@@ -4,12 +4,35 @@ import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore, syncUserWorkspaceNow } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
-import { buildBriefingInput, type DailyBriefing } from './buildBriefingContext';
+import { buildBriefingInput, type BriefingContextPayload, type DailyBriefing } from './buildBriefingContext';
 
 const BRIEFING_CACHE_KEY = STORAGE_KEYS.BRIEFING_CACHE;
 const AI_UNAVAILABLE_BACKOFF_MS = 10 * 60 * 1000;
 const AUTO_AI_COOLDOWN_MS = 45 * 1000;
 const DATA_CHANGE_DEBOUNCE_MS = 2000;
+
+function toCompactAiPayload(payload: BriefingContextPayload) {
+  return {
+    today: payload.today,
+    tomorrow: payload.tomorrow,
+    pomodoro: payload.pomodoro,
+    dueToday: payload.dueToday.map((r) => ({
+      title: r.title,
+      ...(r.time ? { time: r.time } : {}),
+      tag: r.tag,
+      ...(r.subs.length > 0 ? { subs: r.subs } : {})
+    })),
+    dueTomorrow: payload.dueTomorrow.map((r) => ({
+      title: r.title,
+      ...(r.time ? { time: r.time } : {}),
+      tag: r.tag
+    })),
+    unscheduledActiveCount: payload.unscheduledActiveCount,
+    notes: payload.notes
+      .filter((n) => n.openChecks.length > 0)
+      .map((n) => ({ title: n.title, openChecks: n.openChecks }))
+  };
+}
 const AI_UNAVAILABLE_SESSION_KEY = 'karthik_pg_ai_unavailable_at_v1';
 
 function wasAiRecentlyUnavailable(): boolean {
@@ -104,7 +127,11 @@ export function useDailyBriefing() {
         const res = await fetch('/api/briefing', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ payload, fingerprint, force: forceAi })
+          body: JSON.stringify({
+            payload: toCompactAiPayload(payload),
+            fingerprint,
+            force: forceAi
+          })
         });
         if (isStale()) return;
         if (res.ok) {
