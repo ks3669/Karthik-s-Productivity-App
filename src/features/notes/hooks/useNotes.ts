@@ -8,6 +8,12 @@ import {
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import { getActiveUserScopeId, getScopedStorageKey } from '../../../core/storage/scope';
+import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
+import {
+  executeConfirmedPermanentDelete,
+  executeConfirmedRestore,
+  type TrashNotice
+} from '../../../core/storage/trashSync';
 import { uid } from '../../../core/utils/uid';
 import { SEED_NOTES_10 } from '../data/seedNotes';
 import type { NoteItem, TrashedNoteItem } from '../types';
@@ -96,6 +102,8 @@ export function useNotes() {
     }
     return [];
   });
+  const [pendingTrashIds, setPendingTrashIds] = useState<Set<string>>(() => new Set());
+  const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(null);
 
   const pendingSaveRef = useRef<NoteItem[] | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -354,43 +362,71 @@ export function useNotes() {
         setActiveNoteId(nextNotes[0]?.id ?? '');
       }
 
-      const nextTrash: TrashedNoteItem[] = [{ ...target, deletedAt: Date.now() }, ...trashedNotes];
+      const nextTrash: TrashedNoteItem[] = [
+        { ...target, deletedAt: Date.now() },
+        ...trashedNotes.filter((t) => t.id !== id)
+      ];
       setTrashedNotes(nextTrash);
       persistTrash(nextTrash);
     },
     [activeNoteId, notes, persistNotes, persistTrash, trashedNotes]
   );
 
-  const restoreNoteFromTrash = useCallback(
-    (id: string) => {
-      const item = trashedNotes.find((t) => t.id === id);
-      if (!item) return;
+  const restoreNoteFromTrash = useCallback(async (id: string) => {
+    setTrashNotice(null);
+    setPendingTrashIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await executeConfirmedRestore<NoteItem, TrashedNoteItem>({
+        id,
+        activeKey: STORAGE_KEYS.NOTES,
+        trashKey: STORAGE_KEYS.NOTES_TRASH,
+        toActiveItem: (trashed, restoredAt) => {
+          const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
+          return { ...restored, updatedAt: restoredAt };
+        }
+      });
+      setActiveNoteId(id);
+      if (res.notice) setTrashNotice(res.notice);
+    } finally {
+      setPendingTrashIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, []);
 
-      const { deletedAt: _deletedAt, ...restored } = item;
-      const nextNotes = [restored, ...notes];
-      setNotes(nextNotes);
-      persistNotes(nextNotes, { immediate: true });
-      setActiveNoteId(restored.id);
+  const deleteNotePermanently = useCallback(async (id: string, forcePurge = false) => {
+    setTrashNotice(null);
+    setPendingTrashIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await executeConfirmedPermanentDelete<NoteItem, TrashedNoteItem>({
+        id,
+        activeKey: STORAGE_KEYS.NOTES,
+        trashKey: STORAGE_KEYS.NOTES_TRASH,
+        forcePurge
+      });
+      if (res.notice) setTrashNotice(res.notice);
+    } finally {
+      setPendingTrashIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, []);
 
-      const nextTrash = trashedNotes.filter((t) => t.id !== id);
-      setTrashedNotes(nextTrash);
-      persistTrash(nextTrash);
-    },
-    [notes, persistNotes, persistTrash, trashedNotes]
-  );
-
-  const deleteNotePermanently = useCallback(
-    (id: string) => {
-      const nextTrash = trashedNotes.filter((t) => t.id !== id);
-      setTrashedNotes(nextTrash);
-      persistTrash(nextTrash);
-    },
-    [persistTrash, trashedNotes]
+  const visibleTrashedNotes = useMemo(
+    () => trashedNotes.filter(isVisibleTrashItem),
+    [trashedNotes]
   );
 
   return {
     notes,
-    trashedNotes,
+    trashedNotes: visibleTrashedNotes,
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice: () => setTrashNotice(null),
     filteredNotes,
     searchHitsById,
     notesSearchIndex,

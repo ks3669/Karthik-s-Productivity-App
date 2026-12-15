@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
 import { ExportMenu } from '../../core/export/ExportMenu';
+import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
@@ -26,6 +27,9 @@ export function NotesPage({
   const {
     notes,
     trashedNotes,
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice,
     filteredNotes,
     searchHitsById,
     notesSearchIndex,
@@ -58,6 +62,12 @@ export function NotesPage({
     () => '[data-notes-doc-pane="true"]',
     notes.length
   );
+
+  useEffect(() => {
+    if (binOpen) {
+      void syncRecycleBinOnOpen();
+    }
+  }, [binOpen]);
 
   useEffect(() => {
     if (highlightedNotePane) {
@@ -108,9 +118,15 @@ export function NotesPage({
           <NotesRecycleBinPanel
             key="notes-recycle-bin"
             items={trashedNotes}
-            onRestore={restoreNoteFromTrash}
-            onDeletePermanently={deleteNotePermanently}
-            onBackToNotes={() => setBinOpen(false)}
+            pendingIds={pendingTrashIds}
+            notice={trashNotice}
+            onDismissNotice={dismissTrashNotice}
+            onRestore={(id) => void restoreNoteFromTrash(id)}
+            onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
+            onBackToNotes={() => {
+              dismissTrashNotice();
+              setBinOpen(false);
+            }}
           />
         ) : (
           <m.div

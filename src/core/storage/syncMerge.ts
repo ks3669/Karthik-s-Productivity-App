@@ -1,28 +1,70 @@
 import { STORAGE_KEYS } from './keys';
 
-interface IdItem {
+export interface SyncIdItem {
   id: string;
   createdAt?: number;
   updatedAt?: number;
   deletedAt?: number;
+  purged?: boolean;
+  purgedAt?: number;
 }
 
-function isIdItem(val: unknown): val is IdItem {
-  return Boolean(val && typeof val === 'object' && typeof (val as IdItem).id === 'string');
+function isIdItem(val: unknown): val is SyncIdItem {
+  return Boolean(val && typeof val === 'object' && typeof (val as SyncIdItem).id === 'string');
 }
 
-function itemTimestamp(item: IdItem): number {
-  if (typeof item.deletedAt === 'number') return item.deletedAt;
-  if (typeof item.updatedAt === 'number') return item.updatedAt;
-  if (typeof item.createdAt === 'number') return item.createdAt;
-  return 0;
+export function itemTimestamp(item: SyncIdItem): number {
+  return Math.max(
+    typeof item.purgedAt === 'number' ? item.purgedAt : 0,
+    typeof item.deletedAt === 'number' ? item.deletedAt : 0,
+    typeof item.updatedAt === 'number' ? item.updatedAt : 0,
+    typeof item.createdAt === 'number' ? item.createdAt : 0
+  );
+}
+
+export function isVisibleTrashItem<T extends { purged?: boolean }>(item: T): boolean {
+  return !item?.purged;
+}
+
+/**
+ * Reconciles active items against trash tombstones (`purged: true`) using last-write-wins:
+ * - A tombstone with `purgedAt >= activeTimestamp` suppresses that active item.
+ * - A restore with `activeTimestamp > purgedAt` beats an older tombstone.
+ */
+export function filterActiveByTombstones<T extends SyncIdItem>(
+  activeVal: unknown,
+  trashVal: unknown
+): T[] {
+  const activeArr = Array.isArray(activeVal) ? (activeVal.filter(isIdItem) as T[]) : [];
+  const trashArr = Array.isArray(trashVal) ? trashVal.filter(isIdItem) : [];
+  if (trashArr.length === 0) return activeArr;
+
+  const purgedMap = new Map<string, number>();
+  for (const t of trashArr) {
+    if (t.purged) {
+      const ts = typeof t.purgedAt === 'number' ? t.purgedAt : itemTimestamp(t);
+      const prev = purgedMap.get(t.id) ?? 0;
+      if (ts > prev) purgedMap.set(t.id, ts);
+    }
+  }
+  if (purgedMap.size === 0) return activeArr;
+
+  return activeArr.filter((item) => {
+    const purgedAt = purgedMap.get(item.id);
+    if (purgedAt === undefined) return true;
+    const activeTs = Math.max(
+      typeof item.updatedAt === 'number' ? item.updatedAt : 0,
+      typeof item.createdAt === 'number' ? item.createdAt : 0
+    );
+    return activeTs > purgedAt;
+  });
 }
 
 /**
  * Merges two entity arrays by `id` when both devices edited offline concurrently,
- * keeping whichever version has the newer timestamp and excluding trashed IDs.
+ * keeping whichever version has the newer timestamp and excluding trashed/purged IDs.
  */
-export function mergeArraysById<T extends IdItem>(
+export function mergeArraysById<T extends SyncIdItem>(
   localVal: unknown,
   remoteVal: unknown,
   excludeIds?: Set<string>
@@ -30,7 +72,7 @@ export function mergeArraysById<T extends IdItem>(
   const localArr = Array.isArray(localVal) ? localVal.filter(isIdItem) : [];
   const remoteArr = Array.isArray(remoteVal) ? remoteVal.filter(isIdItem) : [];
 
-  const mergedMap = new Map<string, IdItem>();
+  const mergedMap = new Map<string, SyncIdItem>();
   const orderedIds: string[] = [];
 
   for (const item of localArr) {
