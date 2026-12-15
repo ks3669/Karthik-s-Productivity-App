@@ -403,7 +403,7 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
                   <span className="text-[0.88rem] font-bold truncate">
                     {titleInput.trim() || preview.title}
                   </span>
-                  <span className="briefing-source-pill">
+                  <span className="import-source-pill">
                     {preview.source === 'gemini'
                       ? 'AI · Gemini'
                       : preview.source === 'local'

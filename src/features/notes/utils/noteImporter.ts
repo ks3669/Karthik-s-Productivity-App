@@ -153,6 +153,40 @@ export function inferTitleFromContent(text: string, fallback = 'Imported Note'):
  * Strips repeated PDF page markers, blank gaps, and caps length before any AI call
  * so token consumption stays minimal even on large syllabi or documents.
  */
+function cleanConversationalNoiseLine(line: string): string {
+  const withoutTrailing = line.trimEnd();
+  if (!withoutTrailing) return '';
+  if (/^\s*(?:page\s+\d+(?:\s+of\s+\d+)?|\d+\s*\/\s*\d+)\s*$/i.test(withoutTrailing)) {
+    return '';
+  }
+
+  let s = withoutTrailing
+    // Strip parenthetical hype/filler tokens like (super imp!!), (lol), (idk)
+    .replace(/\s*\((?:super\s+imp(?:ortant)?|very\s+imp(?:ortant)?|imp(?:ortant)?|lol|lmao|idk|fyi)[!.\s]*\)/gi, '')
+    // Normalize stacked exclamation/question punctuation before trimming emotions
+    .replace(/!!+/g, '!')
+    .replace(/\?\?+/g, '?')
+    // Drop conversational hedge/filler prefixes at line start
+    .replace(/^\s*(?:oh\s+yeah|yeah|ok\s+so|okay\s+so|btw|anyway|uh|um)[,\s]+/i, '')
+    // Drop inline lol/lmao/idk tokens
+    .replace(/\b(?:lol|lmao|idk)\b[,!.\s]*/gi, ' ')
+    // Convert "oops forgot #2 ->", "dont forget ->", "remind me to" into crisp TODO marker
+    .replace(
+      /^\s*(?:oops(?:\s+forgot(?:\s*#?\d+)?)?|don'?t\s+forget|remember\s+to|remind\s+me\s+to)\s*(?:->|:|-+)?\s*/i,
+      'TODO: '
+    )
+    // Normalize loud URGENT! prefix cleanly
+    .replace(/^\s*URGENT[!:\s-]+/i, 'URGENT: ')
+    // Strip single trailing conversational ! when not needed
+    .replace(/!\s*$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  // Keep markdown/todo markers clean
+  s = s.replace(/^TODO:\s*->\s*/i, 'TODO: ');
+  return s;
+}
+
 export function prepareTextForPrettify(rawText: string): {
   compactText: string;
   truncated: boolean;
@@ -160,8 +194,8 @@ export function prepareTextForPrettify(rawText: string): {
   const cleaned = rawText
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((line) => line.trimEnd())
     .filter((line) => !/^\s*(?:page\s+\d+(?:\s+of\s+\d+)?|\d+\s*\/\s*\d+)\s*$/i.test(line))
+    .map((line) => cleanConversationalNoiseLine(line))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -228,26 +262,52 @@ function detectDateAndTag(line: string, refDate: Date): {
     }
   }
 
+  const refStart = new Date(
+    refDate.getFullYear(),
+    refDate.getMonth(),
+    refDate.getDate()
+  ).getTime();
+
+  const resolveFutureYear = (m: number, d: number, explicitYear?: number): Date | null => {
+    let y = explicitYear ?? refDate.getFullYear();
+    let dt = new Date(y, m, d);
+    if (dt.getMonth() !== m || dt.getDate() !== d) return null;
+    if (!explicitYear && refStart - dt.getTime() > 30 * 86_400_000) {
+      y += 1;
+      dt = new Date(y, m, d);
+      if (dt.getMonth() !== m || dt.getDate() !== d) return null;
+    }
+    return dt;
+  };
+
+  // Multi-day event/trip ranges (e.g. "jan 10-14", "1/10-1/14") without an explicit deadline preposition
+  // represent the trip window, not a scheduled reminder due date on day 1.
+  const isTripRange =
+    /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\s*[-–—]\s*\d{1,2}\b/i.test(
+      line
+    ) || /\b\d{1,2}\/\d{1,2}\s*[-–—]\s*(?:\d{1,2}\/\d{1,2}|\d{1,2})\b/.test(line);
+  const hasExplicitRangeDeadline = /\b(?:due|deadline|by)\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)/i.test(
+    line
+  );
+
   let date: string | null = null;
   const isoMatch = line.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   if (isoMatch) {
     date = isoMatch[1];
-  } else if (lower.includes('today')) {
+  } else if (/\btoday\b/i.test(lower)) {
     date = toIsoDate(refDate);
-  } else if (lower.includes('tomorrow')) {
+  } else if (/\b(?:tomorrow|tmrw|tmw)\b/i.test(lower)) {
     const tmr = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + 1);
     date = toIsoDate(tmr);
-  } else {
+  } else if (!isTripRange || hasExplicitRangeDeadline) {
     const slashMatch = line.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}|\d{2}))?\b/);
     if (slashMatch) {
       const m = parseInt(slashMatch[1], 10) - 1;
       const d = parseInt(slashMatch[2], 10);
-      let y = slashMatch[3] ? parseInt(slashMatch[3], 10) : refDate.getFullYear();
-      if (y < 100) y += 2000;
-      const dt = new Date(y, m, d);
-      if (dt.getMonth() === m && dt.getDate() === d) {
-        date = toIsoDate(dt);
-      }
+      let explicitYear = slashMatch[3] ? parseInt(slashMatch[3], 10) : undefined;
+      if (explicitYear !== undefined && explicitYear < 100) explicitYear += 2000;
+      const dt = resolveFutureYear(m, d, explicitYear);
+      if (dt) date = toIsoDate(dt);
     } else {
       const monthNameMatch = line.match(
         /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:,?\s*(20\d{2}))?\b/i
@@ -255,16 +315,47 @@ function detectDateAndTag(line: string, refDate: Date): {
       if (monthNameMatch) {
         const m = MONTH_INDEX[monthNameMatch[1].toLowerCase()];
         const d = parseInt(monthNameMatch[2], 10);
-        const y = monthNameMatch[3] ? parseInt(monthNameMatch[3], 10) : refDate.getFullYear();
-        const dt = new Date(y, m, d);
-        if (dt.getMonth() === m && dt.getDate() === d) {
-          date = toIsoDate(dt);
-        }
+        const explicitYear = monthNameMatch[3] ? parseInt(monthNameMatch[3], 10) : undefined;
+        const dt = resolveFutureYear(m, d, explicitYear);
+        if (dt) date = toIsoDate(dt);
       }
     }
   }
 
   return { date, time, tag };
+}
+
+function cleanReminderTitle(rawLine: string): string {
+  let cleaned = rawLine
+    .replace(/^[-*+•#\d.)\s\[\]xX☐☑]+/, '')
+    .replace(/^(?:todo|action|task|urgent)\s*:\s*/gi, '')
+    .replace(
+      /^(?:oh\s+yeah|btw|oops(?:\s+forgot(?:\s*#?\d+)?)?|don'?t\s+forget|remember\s+to|remind\s+me\s+to|need\s+to|make\s+sure\s+to)\s*(?:->|:|-+)?\s*/gi,
+      ''
+    )
+    .replace(/^->\s*/, '')
+    // Strip trailing rationale / panic clauses after a task & date ("or late fee kicks in", "before autopay fails again")
+    .replace(
+      /\s+(?:or\s+(?:else|late\s+fee|penalty|fine)\b.*|before\s+(?:autopay|it\s+expires|i\s+forget)\b.*|so\s+i\s+don'?t\s+forget\b.*|otherwise\b.*)$/i,
+      ''
+    )
+    // Strip inline date/time expressions since date/time are stored in dedicated reminder fields
+    .replace(
+      /\b(?:due\s+by|by|due|on|before)?\s*(?:(?:today|tomorrow|tmrw|tmw)\b|20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/(?:20\d{2}|\d{2}))?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,?\s*20\d{2})?)(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm))?\b/gi,
+      ' '
+    )
+    // Strip any leftover standalone time phrase (e.g. "at 4pm")
+    .replace(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
+    // Strip remaining hype/exclamations
+    .replace(/[!?]+/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/[,;:\s-]+$/, '')
+    .trim();
+
+  if (cleaned) {
+    cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  }
+  return cleaned.slice(0, 120);
 }
 
 /**
@@ -306,12 +397,17 @@ export function localPrettifyAndExtract(
     if (todoPrefix) {
       const taskText = todoPrefix[1].trim();
       mdLines.push(`- [ ] ${taskText}`);
-      if (!seenTitles.has(taskText.toLowerCase()) && reminders.length < 8) {
-        seenTitles.add(taskText.toLowerCase());
+      const cleanedTitle = cleanReminderTitle(taskText);
+      if (
+        cleanedTitle.length >= 4 &&
+        !seenTitles.has(cleanedTitle.toLowerCase()) &&
+        reminders.length < 8
+      ) {
+        seenTitles.add(cleanedTitle.toLowerCase());
         const meta = detectDateAndTag(taskText, refDate);
         reminders.push({
           id: `rem_imp_${reminders.length + 1}`,
-          title: taskText.slice(0, 120),
+          title: cleanedTitle,
           date: meta.date,
           time: meta.time,
           tag: meta.tag,
@@ -324,16 +420,14 @@ export function localPrettifyAndExtract(
     mdLines.push(trimmed);
 
     const hasDeadlineSignal =
-      /\b(due|deadline|submit|turn in|deliver|pay|renew|meeting|exam|quiz|assignment|follow up)\b/i.test(
+      /\b(due|deadline|submit|turn in|deliver|pay|renew|book|schedule|appointment|dentist|doctor|call|meeting|mock|interview|exam|quiz|assignment|follow up)\b/i.test(
         trimmed
       );
+    const isPassiveResearchLine =
+      /\b(?:look\s+up|look\s+into|brain\s+dump|random\s+notes?)\b/i.test(trimmed);
     const meta = detectDateAndTag(trimmed, refDate);
-    if ((hasDeadlineSignal || meta.date) && reminders.length < 8) {
-      const cleanTask = trimmed
-        .replace(/^[-*+•#\d.)\s\[\]xX☐☑]+/, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 120);
+    if (hasDeadlineSignal && !isPassiveResearchLine && reminders.length < 8) {
+      const cleanTask = cleanReminderTitle(trimmed);
       if (cleanTask.length >= 4 && !seenTitles.has(cleanTask.toLowerCase())) {
         seenTitles.add(cleanTask.toLowerCase());
         reminders.push({
