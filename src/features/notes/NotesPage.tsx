@@ -64,9 +64,9 @@ export function NotesPage({
   const [reminderStatus, setReminderStatus] = useState<'idle' | 'added' | 'empty'>('idle');
   const [importedReminderCount, setImportedReminderCount] = useState<number>(0);
 
-  const { highlightedId: highlightedNotePane, clearHighlight } = useScrollAndHighlight(
+  const { highlightedId: highlightedNoteId, clearHighlight } = useScrollAndHighlight(
     'notes',
-    () => '[data-notes-doc-pane="true"]',
+    (id) => (id ? `[data-note-id="${id}"]` : '.note-library-card'),
     notes.length
   );
 
@@ -77,11 +77,11 @@ export function NotesPage({
   }, [binOpen]);
 
   useEffect(() => {
-    if (highlightedNotePane) {
+    if (highlightedNoteId) {
       setBinOpen(false);
-      setViewMode('read');
+      setViewMode('list');
     }
-  }, [highlightedNotePane]);
+  }, [highlightedNoteId]);
 
   useEffect(() => {
     if (reminderStatus === 'idle') return;
@@ -189,6 +189,8 @@ export function NotesPage({
                   notes={filteredNotes}
                   searchHitsById={searchHitsById}
                   searchQuery={searchQuery}
+                  highlightedNoteId={highlightedNoteId}
+                  onStopHighlight={clearHighlight}
                   onSearchChange={setSearchQuery}
                   onNewBlankNote={handleNewBlankNote}
                   onOpenImport={() => setImportOpen(true)}
@@ -201,7 +203,7 @@ export function NotesPage({
               {viewMode === 'read' && activeNote && (
                 <NoteReader
                   note={activeNote}
-                  isHighlighted={Boolean(highlightedNotePane)}
+                  isHighlighted={false}
                   onStopHighlight={clearHighlight}
                   onBackToList={() => setViewMode('list')}
                   onStartEdit={() => {
@@ -219,7 +221,7 @@ export function NotesPage({
                   focusTitleToken={focusTitleToken}
                   savedLabel={savedLabel}
                   searchIndex={notesSearchIndex}
-                  isHighlighted={Boolean(highlightedNotePane)}
+                  isHighlighted={false}
                   onStopHighlight={clearHighlight}
                   onUpdate={updateNote}
                   onOpenRelatedNote={handleOpenNote}

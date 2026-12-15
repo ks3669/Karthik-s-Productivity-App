@@ -2696,8 +2696,15 @@ body[data-pomo-theme="dark"] .rainbow-highlight {
 }
 
 .notes-doc-pane.rainbow-highlight,
-.note-reader-pane.rainbow-highlight {
+.note-reader-pane.rainbow-highlight,
+.note-library-card.rainbow-highlight {
   animation: rainbowDanceSubtle 1s cubic-bezier(0.37, 0, 0.63, 1) 3;
+}
+
+.note-library-card.rainbow-highlight::before {
+  inset: -3px;
+  padding: 3px;
+  border-radius: 17px;
 }
 
 .notes-doc-pane.rainbow-highlight::before,
@@ -3415,7 +3422,7 @@ body[data-notes-theme="dark"] .import-candidate-row {
   gap: 10px;
   max-height: 490px;
   overflow-y: auto;
-  padding: 2px;
+  padding: 6px 8px;
 }
 
 .note-library-card {
@@ -5260,6 +5267,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell h
 body[data-theme-palette]:not([data-theme-palette="classic"]) .service-heading,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-title,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-title-input,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-library-title,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-editor {
   color: var(--pal-text) !important;
 }
@@ -5267,6 +5275,8 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .note-editor {
 body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell header p,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row-summary,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row-meta,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-library-summary,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-library-meta,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .doc-meta,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-meta {
   color: var(--pal-text-muted) !important;
@@ -5277,7 +5287,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .app,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .settings-card,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-composer,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-card,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-library-list,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-library-card,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-doc-pane,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-card,
@@ -5298,6 +5308,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card p {
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn:hover,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-library-card:hover,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row:hover {
   background: var(--pal-card-alt) !important;
   border-color: var(--pal-accent) !important;
