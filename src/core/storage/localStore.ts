@@ -121,6 +121,17 @@ async function writeRawKey(scopedKey: string, value: unknown): Promise<void> {
   }
 }
 
+function formatSupabaseHttpError(prefix: string, status: number, bodyText: string): string {
+  try {
+    const parsed = JSON.parse(bodyText) as { message?: string; hint?: string };
+    const detail = parsed.message || parsed.hint;
+    if (detail) return `${prefix} HTTP ${status}: ${detail}`;
+  } catch {
+    // Plain text fallback.
+  }
+  return `${prefix} HTTP ${status}`;
+}
+
 export async function pushUserWorkspaceToServer(
   userId: string,
   options: { keepalive?: boolean } = {}
@@ -186,7 +197,7 @@ export async function pushUserWorkspaceToServer(
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: `Cloud sync HTTP ${res.status}`
+          lastError: formatSupabaseHttpError('Cloud push', res.status, errText)
         });
         return false;
       }
@@ -260,7 +271,7 @@ export async function hydrateUserWorkspaceFromServer(
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: `Cloud pull HTTP ${res.status}`
+          lastError: formatSupabaseHttpError('Cloud pull', res.status, errText)
         });
         return false;
       }
