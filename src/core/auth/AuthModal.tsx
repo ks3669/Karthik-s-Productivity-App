@@ -25,7 +25,7 @@ export function AuthModal() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [migrateGuestData, setMigrateGuestData] = useState(true);
+  const [migrateGuestData, setMigrateGuestData] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -33,6 +33,7 @@ export function AuthModal() {
     if (!modalOpen) return;
     setErrorMsg(null);
     setPassword('');
+    setMigrateGuestData(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeAuthModal();
     };
@@ -47,7 +48,7 @@ export function AuthModal() {
     setErrorMsg(null);
     setBusy(true);
     try {
-      await signIn({ identifier, password });
+      await signIn({ identifier, password, migrateGuestData });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -194,6 +195,20 @@ export function AuthModal() {
                   </div>
                 </label>
 
+                <label className="auth-checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={migrateGuestData}
+                    onChange={(e) => setMigrateGuestData(e.target.checked)}
+                  />
+                  <span>
+                    Import notes &amp; reminders you created before signing in
+                    <span className="block text-[0.72rem] opacity-75 font-normal">
+                      Off by default — leave unchecked to load only your saved account.
+                    </span>
+                  </span>
+                </label>
+
                 <button type="submit" disabled={busy} className="auth-submit-btn">
                   <Lock size={14} aria-hidden="true" />
                   <span>{busy ? 'Verifying...' : 'Sign In'}</span>
@@ -293,7 +308,12 @@ export function AuthModal() {
                     checked={migrateGuestData}
                     onChange={(e) => setMigrateGuestData(e.target.checked)}
                   />
-                  <span>Copy my current Guest notes &amp; reminders into this account</span>
+                  <span>
+                    Import notes &amp; reminders you created before signing in
+                    <span className="block text-[0.72rem] opacity-75 font-normal">
+                      Off by default — leave unchecked to start with a clean account.
+                    </span>
+                  </span>
                 </label>
 
                 <button

@@ -15,6 +15,7 @@ import {
   getPullCursor,
   hydrateUserWorkspaceFromServer,
   localStore,
+  migrateGuestWorkspaceToUser,
   pushUserWorkspaceToServer,
   syncUserWorkspaceNow
 } from '../storage/localStore';
@@ -638,5 +639,56 @@ describe('Auth cryptography, validation, and user isolation', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const postedBody = String(fetchSpy.mock.calls[0]?.[1]?.body || '');
     expect(postedBody).toContain('Hello world');
+  });
+
+  it('merges Guest reminders and notes into an existing signed-in account without overwriting account data', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+    const userId = '77777777-8888-9999-0000-111111111111';
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_merge',
+        refresh_token: 'ref_merge',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+
+    // Seed Guest items and existing signed-in user items
+    window.localStorage.setItem(
+      STORAGE_KEYS.REMINDERS,
+      JSON.stringify([{ id: 'rem_guest', text: 'Guest task', createdAt: 200 }])
+    );
+    window.localStorage.setItem(
+      STORAGE_KEYS.ACCOUNT_SETTINGS,
+      JSON.stringify({ palette: 'classic', homeMode: 'light' })
+    );
+    window.localStorage.setItem(
+      `u_${userId}::${STORAGE_KEYS.REMINDERS}`,
+      JSON.stringify([{ id: 'rem_cloud', text: 'Cloud task', createdAt: 100 }])
+    );
+    window.localStorage.setItem(
+      `u_${userId}::${STORAGE_KEYS.ACCOUNT_SETTINGS}`,
+      JSON.stringify({ palette: 'lavender', homeMode: 'dark' })
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 201 }));
+
+    await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
+
+    const mergedReminders = JSON.parse(
+      window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.REMINDERS}`) || '[]'
+    ) as Array<{ id: string }>;
+    expect(mergedReminders.map((r) => r.id).sort()).toEqual(['rem_cloud', 'rem_guest']);
+
+    // Existing account theme settings stay untouched
+    const accountSettings = JSON.parse(
+      window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.ACCOUNT_SETTINGS}`) || '{}'
+    ) as { palette?: string };
+    expect(accountSettings.palette).toBe('lavender');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

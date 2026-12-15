@@ -9,6 +9,7 @@ import {
   ThemeProvider,
   useAppTheme
 } from './ThemeContext';
+import { getSnowThemeStyle } from '../ui/SnowfallLayer';
 
 function PaletteHarness() {
   const { settings, setPalette, setHomeMode, updateAccountSettings } = useAppTheme();
@@ -108,5 +109,25 @@ describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it('adapts background snowfall & island cap colors across all themes and light/dark modes', () => {
+    const classicHome = getSnowThemeStyle('classic', 'home', 'light');
+    expect(classicHome.isLightBackdrop).toBe(false);
+    expect(classicHome.flakeOutline).toBeNull();
+
+    const classicPomoLight = getSnowThemeStyle('classic', 'pomodoro', 'light');
+    expect(classicPomoLight.isLightBackdrop).toBe(true);
+    expect(classicPomoLight.flakeOutline).toBeTruthy();
+
+    for (const palette of ['matcha', 'sandstone', 'lavender'] as const) {
+      const lightSnow = getSnowThemeStyle(palette, 'home', 'light');
+      const darkSnow = getSnowThemeStyle(palette, 'home', 'dark');
+      expect(lightSnow.isLightBackdrop).toBe(true);
+      expect(lightSnow.flakeOutline).toBeTruthy();
+      expect(darkSnow.isLightBackdrop).toBe(false);
+      expect(darkSnow.flakeOutline).toBeNull();
+      expect(lightSnow.capBottom).not.toBe(darkSnow.capBottom);
+    }
   });
 });

@@ -16,6 +16,7 @@ export interface SignUpInput {
 export interface SignInInput {
   identifier: string; // Email or Username
   password: string;
+  migrateGuestData?: boolean;
 }
 
 export interface AuthAdapter {

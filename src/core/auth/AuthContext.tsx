@@ -178,6 +178,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         forceDispatch: true,
         fullRefresh: true
       });
+      if (input.migrateGuestData) {
+        await migrateGuestWorkspaceToUser(loggedIn.id, { mergeExisting: true });
+      }
       lastAutoSyncRef.current = Date.now();
       setUser(loggedIn);
       setStatus('authenticated');
