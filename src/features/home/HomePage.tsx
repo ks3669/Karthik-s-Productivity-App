@@ -1,4 +1,4 @@
-import { BellRing, Code2, ExternalLink, Lock, Mail, NotebookPen, Timer, UserRound } from 'lucide-react';
+import { ArrowRight, BellRing, Mail, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
@@ -136,52 +136,32 @@ export function HomePage({
         </div>
 
         <BriefingCard onOpenService={onSelect} />
-
-        <section className="home-about-card" aria-label="About Productivity Hub">
-          <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-            <div className="flex items-center gap-2">
-              <span className="home-about-icon" aria-hidden="true">
-                <UserRound size={15} />
-              </span>
-              <div>
-                <h2 className="home-about-title">About the Creator</h2>
-                <p className="home-about-subtitle">Karthik Srivathsan Sekar</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="home-about-pill">
-                <Lock size={11} aria-hidden="true" />
-                <span>Protected &amp; Encrypted</span>
-              </span>
-              <a
-                href="https://github.com/ks3669/Karthik-s-Productivity-App"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="home-about-pill home-about-link"
-              >
-                <Code2 size={11} aria-hidden="true" />
-                <span>Open Source</span>
-                <ExternalLink size={10} aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-          <p className="home-about-copy">
-            Hi! I&apos;m <strong>Karthik Srivathsan Sekar</strong>, the creator of Productivity Hub.
-            I built this tool to beat procrastination and stay consistent with getting things done.
-            Create a free account to explore every feature across devices—all your data stays
-            protected and encrypted. I&apos;m keeping this project open source so contributors
-            everywhere can build on it and help hundreds more people get stuff done.
-          </p>
-        </section>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpenPalette}
-        className="home-tip-btn mt-4 text-[0.78rem] text-[#b9dce8]/85 hover:text-white bg-transparent border-none cursor-pointer transition-colors"
-      >
-        Tip: Press <kbd className="home-tip-kbd">&#8984;K</kbd> / <kbd className="home-tip-kbd">Ctrl+K</kbd> anywhere to quick-switch or capture
-      </button>
+      <div className="home-footer-row">
+        <button
+          type="button"
+          onClick={onOpenPalette}
+          className="home-tip-btn text-[0.78rem] text-[#b9dce8]/85 hover:text-white bg-transparent border-none cursor-pointer transition-colors"
+        >
+          Tip: Press <kbd className="home-tip-kbd">&#8984;K</kbd> / <kbd className="home-tip-kbd">Ctrl+K</kbd> anywhere to quick-switch or capture
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelect('about')}
+          className="home-about-btn"
+        >
+          <img
+            src="/karthik-creator.jpg"
+            alt=""
+            aria-hidden="true"
+            className="home-about-avatar"
+          />
+          <span>About the Creator</span>
+          <ArrowRight size={13} aria-hidden="true" />
+        </button>
+      </div>
     </m.section>
   );
 }

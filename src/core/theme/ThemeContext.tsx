@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getScopedStorageKey } from '../storage/scope';
 
-export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'gmail';
+export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'gmail' | 'about';
 export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
 export type ThemePalette = 'classic' | 'matcha' | 'sandstone' | 'lavender';
