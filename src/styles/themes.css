@@ -4660,6 +4660,85 @@ body[data-notes-theme="dark"] .related-note-excerpt {
   }
 }
 
+/* ============================================================
+   Laptop & Desktop Island Scaling (keeps mobile untouched)
+   ============================================================ */
+@media (min-width: 900px) {
+  .playground-shell {
+    max-width: min(1040px, 86vw);
+    padding: 46px 46px 40px;
+    border-radius: 32px;
+  }
+
+  .home-auth-corner {
+    top: 24px;
+    left: 28px;
+  }
+
+  .home-export-corner {
+    top: 24px;
+    right: 28px;
+  }
+
+  .playground-shell > header {
+    margin-bottom: 30px;
+  }
+
+  .playground-shell > header h1 {
+    font-size: clamp(2.05rem, 2.4vw, 2.4rem);
+  }
+
+  .playground-shell > header p {
+    font-size: 1.05rem;
+  }
+
+  .service-btn {
+    min-height: 228px;
+    padding: 28px 24px;
+    border-radius: 22px;
+    gap: 16px;
+  }
+
+  .service-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+  }
+
+  .briefing-card {
+    margin-top: 26px;
+    padding: 18px 22px;
+    border-radius: 20px;
+  }
+
+  .briefing-point-btn {
+    padding: 6px 8px;
+    font-size: 0.9rem;
+  }
+
+  .service-shell.reminder-shell {
+    max-width: min(1040px, 86vw);
+    padding: 34px 36px;
+    border-radius: 28px;
+  }
+
+  .service-shell.notes-shell:not(.is-editor-expanded) {
+    max-width: min(1060px, 88vw);
+    padding: 34px 36px;
+    border-radius: 28px;
+  }
+
+  .pomodoro-topbar,
+  .app {
+    max-width: 520px;
+  }
+
+  .app {
+    padding: 32px 34px 28px;
+    border-radius: 28px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
