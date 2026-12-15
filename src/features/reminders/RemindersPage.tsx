@@ -1,13 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellOff, CalendarClock, Mic, Square, Trash2 } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  CalendarClock,
+  Check,
+  Mail,
+  Mic,
+  RefreshCw,
+  Square,
+  Trash2,
+  X
+} from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { createRemindersSearchIndex } from '../../core/search/searchEngine';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
-import { toIsoDate } from './utils/schedule';
+import { useEmailReview } from '../gmail/useEmailReview';
+import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from './utils/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
@@ -20,7 +33,6 @@ import { SchedulePicker } from './components/SchedulePicker';
 import { TagDropdown } from './components/TagDropdown';
 import { useReminders } from './hooks/useReminders';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from './types';
-import { formatScheduleSummary, hasActiveSchedule } from './utils/schedule';
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
 
@@ -66,6 +78,16 @@ export function RemindersPage({
   const [openSubComposerId, setOpenSubComposerId] = useState<string | null>(null);
   const [openCardScheduleId, setOpenCardScheduleId] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(true);
+  const auth = useOptionalAuth();
+  const isAuthenticated = auth?.status === 'authenticated';
+  const {
+    reviewState,
+    approveCandidate,
+    approveAllCandidates,
+    dismissCandidate,
+    clearReviewQueue
+  } = useEmailReview();
+
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
 
@@ -333,6 +355,106 @@ export function RemindersPage({
                   </div>
                 )}
               </AnimatePresence>
+
+              {/* Dedicated Gmail Review Queue (Signed-in only) */}
+              {isAuthenticated &&
+                (reviewState.status === 'scanning' || reviewState.items.length > 0) && (
+                  <section
+                    className="rem-email-review-section"
+                    aria-label="Extracted from Gmail for Review"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+                      <div className="inline-flex items-center gap-2">
+                        <Mail size={15} aria-hidden="true" />
+                        <h2 className="text-[0.86rem] font-extrabold tracking-tight m-0">
+                          {reviewState.status === 'scanning'
+                            ? 'Reviewing Gmail Export...'
+                            : `Extracted from Gmail · ${reviewState.items.length} to Review`}
+                        </h2>
+                      </div>
+
+                      {reviewState.status !== 'scanning' && reviewState.items.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void approveAllCandidates()}
+                            className="voice-status-action"
+                          >
+                            Approve All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void clearReviewQueue()}
+                            className="voice-status-dismiss"
+                          >
+                            Dismiss All
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {reviewState.status === 'scanning' ? (
+                      <div className="flex items-center gap-2.5 text-[0.8rem] font-semibold">
+                        <RefreshCw size={15} className="animate-spin shrink-0" aria-hidden="true" />
+                        <span>
+                          Your mails are getting reviewed and will be turned into scheduled
+                          actionable reminders...
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        {reviewState.items.map((item) => {
+                          const schedLabel = formatScheduleSummary({
+                            date: item.date,
+                            time: item.time,
+                            repeat: 'none'
+                          });
+                          return (
+                            <div key={item.id} className="rem-email-review-card">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className={`rem-tag-pill tag-${item.tag.toLowerCase()}`}
+                                  >
+                                    {item.tag}
+                                  </span>
+                                  <span className="font-bold text-[0.88rem]">{item.title}</span>
+                                </div>
+                                <div className="text-[0.74rem] opacity-75 mt-1 flex items-center gap-2 flex-wrap">
+                                  <span>{schedLabel || 'Unscheduled'}</span>
+                                  {item.sourceSubject && (
+                                    <span>· Email: &ldquo;{item.sourceSubject}&rdquo;</span>
+                                  )}
+                                  {item.reason && <span>({item.reason})</span>}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => void approveCandidate(item.id)}
+                                  aria-label={`Approve reminder: ${item.title}`}
+                                  className="voice-status-action inline-flex items-center gap-1"
+                                >
+                                  <Check size={12} aria-hidden="true" />
+                                  <span>Add</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void dismissCandidate(item.id)}
+                                  aria-label={`Dismiss extracted reminder: ${item.title}`}
+                                  className="voice-status-dismiss inline-flex items-center"
+                                >
+                                  <X size={13} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
 
               {/* Filter & Search Bar */}
               <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">

@@ -11,5 +11,6 @@ export const STORAGE_KEYS = {
   NOTES_TRASH: 'karthik_playground_notes_trash_v1',
   NOTES_SEED_VERSION: 'karthik_playground_seed10_v1',
   BRIEFING_CACHE: 'karthik_playground_briefing_cache_v3',
-  ACCOUNT_SETTINGS: 'karthik_playground_settings_v1'
+  ACCOUNT_SETTINGS: 'karthik_playground_settings_v1',
+  EMAIL_REVIEW: 'karthik_playground_email_review_v1'
 } as const;

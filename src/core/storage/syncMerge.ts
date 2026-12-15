@@ -142,7 +142,7 @@ export function mergeConflictValue(
   }
 
   if (
-    baseKey === STORAGE_KEYS.ACCOUNT_SETTINGS &&
+    (baseKey === STORAGE_KEYS.ACCOUNT_SETTINGS || baseKey === STORAGE_KEYS.EMAIL_REVIEW) &&
     localVal &&
     typeof localVal === 'object' &&
     remoteVal &&

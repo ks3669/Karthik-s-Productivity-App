@@ -5381,6 +5381,104 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-search-input {
   border-color: var(--pal-border) !important;
 }
 
+/* Gmail Upload Visual Guide + Review Queue */
+.gmail-guide-frame {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #d4e4ec;
+  background: #edf5f9;
+}
+
+.gmail-guide-img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+}
+
+.gmail-status-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #eaf6f1;
+  border: 1px solid #bfe0d1;
+  color: #134431;
+}
+
+.gmail-status-box.is-scanning {
+  background: #e9f3f9;
+  border-color: #b7d7ea;
+  color: #093852;
+}
+
+.rem-email-review-section {
+  background: rgba(233, 245, 251, 0.96);
+  color: #06344b;
+  border: 1px solid rgba(152, 204, 226, 0.75);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.rem-email-review-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  color: #06344b;
+  border: 1px solid #d5e6ef;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+body[data-rem-theme="dark"] .rem-email-review-section {
+  background: #17232e;
+  color: #e9f2f7;
+  border-color: rgba(185, 220, 232, 0.25);
+}
+
+body[data-rem-theme="dark"] .rem-email-review-card {
+  background: #1f2b36;
+  color: #f0f5f8;
+  border-color: rgba(185, 220, 232, 0.22);
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-guide-frame {
+  background: #101b24;
+  border-color: #293b4d;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-status-box {
+  background: #142a22;
+  border-color: #274f40;
+  color: #cdeee0;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-status-box.is-scanning {
+  background: #122434;
+  border-color: #264966;
+  color: #cfe6f7;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-section,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-status-box {
+  background: var(--pal-card-alt) !important;
+  color: var(--pal-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-guide-frame {
+  background: var(--pal-card) !important;
+  color: var(--pal-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
