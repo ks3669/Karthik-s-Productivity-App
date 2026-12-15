@@ -4,12 +4,14 @@ import {
   refreshSupabaseSession
 } from '../auth/supabaseAuthAdapter';
 import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
+import { STORAGE_KEYS } from './keys';
 import type { StorageAdapter } from './StorageAdapter';
 import {
   getActiveUserScopeId,
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
+import { mergeConflictValue } from './syncMerge';
 
 const DB_NAME = 'karthik-playground-db';
 const STORE_NAME = 'kv';
@@ -370,9 +372,83 @@ export async function pushUserWorkspaceToServer(
   return p;
 }
 
+async function applyPulledServerRows(
+  userId: string,
+  rows: Array<{ key?: string; value?: unknown; updated_at?: string }>,
+  options: { mergeDirtyConflicts?: boolean } = {}
+): Promise<{ changedCount: number; maxUpdatedAtIso: string | null }> {
+  const allowed = new Set(listCloudSyncBaseKeys());
+  const dirtyNow = getDirtySeqMapForUser(userId);
+  let changedCount = 0;
+  let maxUpdatedAtMs = 0;
+  let maxUpdatedAtIso: string | null = null;
+
+  const validRows: Array<{ key: string; value: unknown }> = [];
+  for (const row of rows) {
+    if (row.updated_at) {
+      const ms = Date.parse(row.updated_at);
+      if (Number.isFinite(ms) && ms > maxUpdatedAtMs) {
+        maxUpdatedAtMs = ms;
+        maxUpdatedAtIso = row.updated_at;
+      }
+    }
+    if (row.key && allowed.has(row.key) && row.value !== undefined && row.value !== null) {
+      validRows.push({ key: row.key, value: row.value });
+    }
+  }
+
+  // Process trash keys first so conflict-merging active lists excludes newly trashed IDs.
+  const trashOrder = new Set<string>([STORAGE_KEYS.REMINDERS_TRASH, STORAGE_KEYS.NOTES_TRASH]);
+  validRows.sort((a, b) => Number(trashOrder.has(b.key)) - Number(trashOrder.has(a.key)));
+
+  const readTrashedIds = async (trashKey: string): Promise<Set<string>> => {
+    const val = await readRawKey(getScopedStorageKey(trashKey, userId));
+    const ids = new Set<string>();
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+          ids.add((item as { id: string }).id);
+        }
+      }
+    }
+    return ids;
+  };
+
+  for (const row of validRows) {
+    const scopedKey = getScopedStorageKey(row.key, userId);
+    const current = await readRawKey(scopedKey);
+    const isDirty = dirtyNow[row.key] !== undefined;
+
+    if (!isDirty) {
+      if (JSON.stringify(current) !== JSON.stringify(row.value)) {
+        await writeRawKey(scopedKey, row.value);
+        changedCount += 1;
+      }
+      continue;
+    }
+
+    if (options.mergeDirtyConflicts) {
+      const trashedIds =
+        row.key === STORAGE_KEYS.REMINDERS
+          ? await readTrashedIds(STORAGE_KEYS.REMINDERS_TRASH)
+          : row.key === STORAGE_KEYS.NOTES
+            ? await readTrashedIds(STORAGE_KEYS.NOTES_TRASH)
+            : undefined;
+      const merged = mergeConflictValue(row.key, current, row.value, trashedIds);
+      if (JSON.stringify(merged) !== JSON.stringify(current)) {
+        await writeRawKey(scopedKey, merged);
+        markKeyDirty(userId, row.key);
+        changedCount += 1;
+      }
+    }
+  }
+
+  return { changedCount, maxUpdatedAtIso };
+}
+
 export async function hydrateUserWorkspaceFromServer(
   userId: string,
-  options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
+  options: { forceDispatch?: boolean; fullRefresh?: boolean; mergeDirtyConflicts?: boolean } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
@@ -425,37 +501,11 @@ export async function hydrateUserWorkspaceFromServer(
       }>;
       updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
 
-      const allowed = new Set(listCloudSyncBaseKeys());
-      const dirtyNow = getDirtySeqMapForUser(userId);
-      let changedCount = 0;
-      let maxUpdatedAtMs = 0;
-      let maxUpdatedAtIso: string | null = null;
-
-      if (Array.isArray(rows)) {
-        for (const row of rows) {
-          if (row.updated_at) {
-            const ms = Date.parse(row.updated_at);
-            if (Number.isFinite(ms) && ms > maxUpdatedAtMs) {
-              maxUpdatedAtMs = ms;
-              maxUpdatedAtIso = row.updated_at;
-            }
-          }
-          if (
-            row.key &&
-            allowed.has(row.key) &&
-            dirtyNow[row.key] === undefined &&
-            row.value !== undefined &&
-            row.value !== null
-          ) {
-            const scopedKey = getScopedStorageKey(row.key, userId);
-            const current = await readRawKey(scopedKey);
-            if (JSON.stringify(current) !== JSON.stringify(row.value)) {
-              await writeRawKey(scopedKey, row.value);
-              changedCount += 1;
-            }
-          }
-        }
-      }
+      const { changedCount, maxUpdatedAtIso } = Array.isArray(rows)
+        ? await applyPulledServerRows(userId, rows, {
+            mergeDirtyConflicts: options.mergeDirtyConflicts
+          })
+        : { changedCount: 0, maxUpdatedAtIso: null };
 
       if (maxUpdatedAtIso) {
         updatePullCursor(userId, maxUpdatedAtIso);
@@ -531,17 +581,24 @@ export async function syncUserWorkspaceNow(
   if (inflightSyncPromise) return inflightSyncPromise;
   inflightSyncPromise = (async () => {
     try {
-      if (
-        hasPendingDirtyKeys(userId) ||
-        syncTimerId !== null ||
-        (options.pushFirst && hasPendingDirtyKeys(userId))
-      ) {
+      const hadDirty = hasPendingDirtyKeys(userId) || syncTimerId !== null;
+      if (hadDirty && syncTimerId !== null) {
+        window.clearTimeout(syncTimerId);
+        syncTimerId = null;
+      }
+
+      // Pull first (merging any concurrent offline dirty keys cleanly), then push
+      // only dirty keys so offline edits on two devices never clobber each other.
+      const pulled = await hydrateUserWorkspaceFromServer(userId, {
+        forceDispatch: options.forceDispatch,
+        fullRefresh: options.fullRefresh,
+        mergeDirtyConflicts: hadDirty
+      });
+
+      if (hadDirty || (options.pushFirst && hasPendingDirtyKeys(userId))) {
         await flushPendingUserSync();
       }
-      return await hydrateUserWorkspaceFromServer(userId, {
-        forceDispatch: options.forceDispatch,
-        fullRefresh: options.fullRefresh
-      });
+      return pulled;
     } finally {
       inflightSyncPromise = null;
     }
