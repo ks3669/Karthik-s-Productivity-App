@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, FileText, Home, Mail, Plus, Search, Settings, Timer } from 'lucide-react';
+import { Bell, FileText, Home, Mail, Plus, Search, Settings, Timer, UserRound } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText, setPendingFocusTask } from '../bridge/playgroundBridge';
 import type { AppView } from '../theme/ThemeContext';
@@ -15,7 +15,7 @@ interface PaletteAction {
   id: string;
   label: string;
   hint: string;
-  icon: 'home' | 'pomodoro' | 'reminder' | 'notes' | 'gmail' | 'settings';
+  icon: 'home' | 'pomodoro' | 'reminder' | 'notes' | 'gmail' | 'settings' | 'about';
   run: () => void | Promise<void>;
 }
 
@@ -25,6 +25,7 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
   if (kind === 'notes') return <FileText size={15} />;
   if (kind === 'gmail') return <Mail size={15} />;
   if (kind === 'settings') return <Settings size={15} />;
+  if (kind === 'about') return <UserRound size={15} />;
   return <Home size={15} />;
 }
 
@@ -106,6 +107,16 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         icon: 'settings',
         run: () => {
           onNavigate('settings');
+          onClose();
+        }
+      },
+      {
+        id: 'go-about',
+        label: 'About the Creator',
+        hint: 'Karthik Srivathsan Sekar',
+        icon: 'about',
+        run: () => {
+          onNavigate('about');
           onClose();
         }
       },

@@ -88,6 +88,7 @@ body::after {
 }
 
 body[data-view="home"],
+body[data-view="about"],
 body[data-view="reminder"][data-rem-theme="light"],
 body[data-view="notes"][data-notes-theme="light"] {
   background-color: #073a53;
@@ -95,6 +96,7 @@ body[data-view="notes"][data-notes-theme="light"] {
 }
 
 body[data-view="home"]::before,
+body[data-view="about"]::before,
 body[data-view="reminder"][data-rem-theme="light"]::before,
 body[data-view="notes"][data-notes-theme="light"]::before {
   opacity: 1;
@@ -5303,7 +5305,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-doc-pane,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-card,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-card,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-modal-card {
   background: var(--pal-card) !important;
   border-color: var(--pal-border) !important;
@@ -5315,8 +5317,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn span {
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn p,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card p,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-card p {
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card p {
   color: var(--pal-text-muted) !important;
 }
 
@@ -5334,8 +5335,9 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-source-pi
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-user-chip,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-guest-chip,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-action-btn:not(.auth-signin-btn),
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-icon,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-pill,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-pill,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-role-badge,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .back-home-btn,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .theme-toggle-btn,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .export-trigger-btn,
@@ -5512,85 +5514,225 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
   border-color: var(--pal-border) !important;
 }
 
-.home-about-card {
-  position: relative;
+.home-footer-row {
   margin-top: 16px;
-  padding: 15px 18px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(185, 220, 232, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
-.home-about-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+.home-about-btn {
+  appearance: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.14);
-  color: #e4f4fa;
-  flex-shrink: 0;
-}
-
-.home-about-title {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 760;
-  color: #ffffff;
-  letter-spacing: -0.01em;
-}
-
-.home-about-subtitle {
-  margin: 0;
-  font-size: 0.72rem;
-  color: #b9dce8;
-}
-
-.home-about-copy {
-  margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.55;
-  color: rgba(229, 244, 250, 0.9);
-}
-
-.home-about-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  gap: 8px;
+  padding: 5px 14px 5px 6px;
   border-radius: 999px;
-  font-size: 0.69rem;
-  font-weight: 700;
+  border: 1px solid rgba(185, 220, 232, 0.34);
   background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(185, 220, 232, 0.22);
-  color: #e2f3fa;
-  text-decoration: none;
-}
-
-.home-about-link {
+  color: #edf8fc;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.12s ease;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(2, 18, 28, 0.22);
+  transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.home-about-link:hover {
+.home-about-btn:hover {
   background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(220, 244, 252, 0.6);
   transform: translateY(-1px);
 }
 
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-title {
+.home-about-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 14%;
+  border: 1.5px solid #25d366;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+/* Separate About the Creator Page */
+.about-shell {
+  max-width: 720px;
+}
+
+.about-card {
+  background: #ffffff;
+  color: #06344b;
+  border: 1px solid rgba(185, 220, 232, 0.52);
+  border-radius: 22px;
+  padding: 28px 26px 26px;
+  box-shadow: 0 14px 34px rgba(3, 24, 36, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+
+.about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.about-avatar-ring {
+  width: 128px;
+  height: 128px;
+  padding: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #25d366 0%, #147496 60%, #0d5679 100%);
+  box-shadow: 0 12px 28px rgba(6, 52, 75, 0.22);
+}
+
+.about-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 14%;
+  border: 3px solid #ffffff;
+  background: #ffffff;
+  display: block;
+}
+
+.about-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #e9f4fa;
+  border: 1px solid #c9e1ee;
+  color: #0c4d6e;
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.about-quote-box {
+  margin: 0;
+  max-width: 600px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #f3f9fc;
+  border: 1px solid #d5e7f1;
+}
+
+.about-story-italic {
+  margin: 0;
+  font-style: italic;
+  font-size: 0.96rem;
+  line-height: 1.72;
+  color: #1c4458;
+}
+
+.about-creator-name-inline {
+  font-style: italic;
+  font-weight: 850;
+  font-size: 1.24em;
+  letter-spacing: -0.02em;
+  color: #084766;
+}
+
+.about-pillars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.about-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #eef6fa;
+  border: 1px solid #cce0eb;
+  color: #0c4866;
+}
+
+.about-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.about-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-card {
+  background: #141c24;
+  color: #edf5f9;
+  border-color: #263646;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-avatar-img {
+  border-color: #141c24;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-quote-box {
+  background: #1a2430;
+  border-color: #2c3d4f;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-story-italic {
+  color: #d4e5f0;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-creator-name-inline {
+  color: #69d2f4;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-role-badge,
+body[data-theme-palette="classic"][data-home-theme="dark"] .about-pill {
+  background: #1c2936;
+  border-color: #304457;
+  color: #bce4f7;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-avatar-ring {
+  background: linear-gradient(135deg, var(--pal-accent) 0%, var(--pal-secondary) 100%) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-avatar-img {
+  border-color: var(--pal-card) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-avatar {
+  border-color: var(--pal-accent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-quote-box {
+  background: var(--pal-card-alt) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-story-italic {
   color: var(--pal-text) !important;
 }
 
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-copy {
-  color: var(--pal-text) !important;
-  opacity: 0.9;
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .home-about-pill {
-  border-width: 1px;
-  border-style: solid;
+body[data-theme-palette]:not([data-theme-palette="classic"]) .about-creator-name-inline {
+  color: var(--pal-accent) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
