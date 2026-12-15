@@ -112,6 +112,8 @@ describe('buildBriefingInput', () => {
       .toEqual({ nudge: 'Start with Morning standup at 9 AM.' });
     expect(parseBriefingJson('{"nudge":"   "}')).toBeNull();
 
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
     vi.stubEnv('GEMINI_API_KEY', 'fake-gemini-key');
     let geminiCalls = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
