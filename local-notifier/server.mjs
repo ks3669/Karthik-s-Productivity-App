@@ -334,7 +334,7 @@ const server = http.createServer(async (req, res) => {
       const bodyText = typeof body.body === 'string' ? body.body : 'Time for a break.';
       const result = await sendMacNotification({
         title,
-        subtitle: "Appu's Pomodoro App",
+        subtitle: 'Focus Timer',
         body: bodyText
       });
       return sendJson(res, 200, { ok: true, ...result });
@@ -435,7 +435,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Karthik's Playground local server + Mac notifier listening on http://localhost:${PORT}/`);
+  console.log(`Productivity Hub local server + Mac notifier listening on http://localhost:${PORT}/`);
   void checkDueReminders();
   setInterval(() => {
     void checkDueReminders();

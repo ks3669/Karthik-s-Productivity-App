@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: "Karthik's Playground",
-        short_name: 'Playground',
-        description: "Karthik's productivity suite: Pomodoro, Reminders, and Doc Notes",
+        name: 'Productivity Hub',
+        short_name: 'Productivity',
+        description: 'Focus timer, smart reminders, notes, and Gmail task extraction.',
         theme_color: '#073a53',
         background_color: '#052b3f',
         display: 'standalone',

@@ -59,8 +59,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     const base: PaletteAction[] = [
       {
         id: 'go-pomodoro',
-        label: "Open Appu's Pomodoro App",
-        hint: 'Focus timer',
+        label: 'Open Focus Timer',
+        hint: 'Timed work & breaks',
         icon: 'pomodoro',
         run: () => {
           onNavigate('pomodoro');
@@ -89,7 +89,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       },
       {
         id: 'go-home',
-        label: "Go to Karthik's Playground Home",
+        label: 'Go to Productivity Hub Home',
         hint: 'Hub',
         icon: 'home',
         run: () => {

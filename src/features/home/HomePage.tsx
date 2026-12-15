@@ -1,4 +1,4 @@
-import { Bell, FileText, Mail, Timer } from 'lucide-react';
+import { BellRing, Mail, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
@@ -19,34 +19,34 @@ interface ServiceCardItem {
 const SERVICES: ServiceCardItem[] = [
   {
     id: 'pomodoro',
-    name: 'Pomodoro',
-    description: "Appu's focus timer with intervals and progress ring.",
-    cta: 'Launch'
+    name: 'Focus Timer',
+    description: 'Work in timed blocks with breaks, calm sounds, and daily goal tracking.',
+    cta: 'Start'
   },
   {
     id: 'reminder',
-    name: 'Reminder',
-    description: 'Checkbox tasks, strike-off history, and linked sub-reminders.',
+    name: 'Reminders',
+    description: 'Plan tasks, sub-tasks, and repeating alerts by typing or talking.',
     cta: 'Open'
   },
   {
     id: 'notes',
     name: 'Notes',
-    description: 'Blank doc-style pages with smart lists and sub-numbering.',
+    description: 'Write, talk, or drop files to build checklists with instant search.',
     cta: 'Open'
   },
   {
     id: 'gmail',
-    name: 'Gmail Upload',
-    description: "Upload a Gmail export (.mbox / .eml) to turn last week's emails into reminders.",
-    cta: 'Import'
+    name: 'Gmail Import',
+    description: "Drop a Gmail file to turn last week's important emails into reminders.",
+    cta: 'Upload'
   }
 ];
 
 function ServiceIcon({ id }: { id: HomeCardId }) {
   if (id === 'pomodoro') return <Timer size={22} aria-hidden="true" />;
-  if (id === 'reminder') return <Bell size={22} aria-hidden="true" />;
-  if (id === 'notes') return <FileText size={22} aria-hidden="true" />;
+  if (id === 'reminder') return <BellRing size={22} aria-hidden="true" />;
+  if (id === 'notes') return <NotebookPen size={22} aria-hidden="true" />;
   return <Mail size={22} aria-hidden="true" />;
 }
 
@@ -71,7 +71,7 @@ export function HomePage({
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.13, ease: 'easeOut' }}
       className="w-full flex flex-col items-center"
-      aria-label="Karthik's Playground Home"
+      aria-label="Productivity Hub Home"
     >
       <div className="playground-shell">
         <div className="home-auth-corner">

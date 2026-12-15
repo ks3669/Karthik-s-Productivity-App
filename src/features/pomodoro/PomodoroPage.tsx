@@ -37,7 +37,7 @@ export function PomodoroPage({
   }, [pomo.lastCompletedSprint]);
 
   useEffect(() => {
-    document.title = `${pomo.formattedTime} — ${MODE_LABELS[pomo.currentMode]} · Appu's Pomodoro App`;
+    document.title = `${pomo.formattedTime} — ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
   }, [pomo.currentMode, pomo.formattedTime]);
 
   useEffect(() => {
@@ -64,10 +64,10 @@ export function PomodoroPage({
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.13, ease: 'easeOut' }}
       className="w-full flex flex-col items-center"
-      aria-label="Appu's Pomodoro App"
+      aria-label="Focus Timer"
     >
       <div className="pomodoro-topbar">
-        <BackButton label="Karthik's Playground" variant="surface" onClick={onBackHome} />
+        <BackButton label="Home" variant="surface" onClick={onBackHome} />
         <ThemeToggle service="pomodoro" variant="surface" />
       </div>
 
@@ -84,7 +84,7 @@ export function PomodoroPage({
         <header className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5 font-bold text-[1.05rem] tracking-tight">
             <span className="brand-dot" aria-hidden="true" />
-            <h1>Appu&apos;s Pomodoro App</h1>
+            <h1>Focus Timer</h1>
           </div>
           <div className="flex gap-2">
             <button

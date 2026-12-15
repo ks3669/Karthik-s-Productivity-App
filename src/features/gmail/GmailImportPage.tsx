@@ -82,7 +82,7 @@ export function GmailImportPage({
             <BackButton label="Home" onClick={onBackHome} />
             <h1 className="service-heading text-[1.45rem] font-bold text-white tracking-tight inline-flex items-center gap-2">
               <Mail size={20} aria-hidden="true" />
-              <span>Gmail Upload</span>
+              <span>Gmail Import</span>
             </h1>
           </div>
 
@@ -181,7 +181,7 @@ export function GmailImportPage({
                   <Lock size={20} aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="settings-card-title">Sign in required for Gmail Upload</h2>
+                  <h2 className="settings-card-title">Sign in required for Gmail Import</h2>
                   <p className="settings-card-sub max-w-[460px] mb-0">
                     Gmail extraction runs only for registered, signed-in accounts so your reviewed
                     reminders stay private and sync across your devices.
