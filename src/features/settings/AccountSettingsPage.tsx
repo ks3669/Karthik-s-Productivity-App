@@ -1,0 +1,417 @@
+import { useState } from 'react';
+import {
+  Bell,
+  Bot,
+  Check,
+  Cloud,
+  LogOut,
+  Mic,
+  Moon,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  Sun,
+  Timer,
+  Trash2,
+  User
+} from 'lucide-react';
+import { m } from 'motion/react';
+import { useAuth } from '../../core/auth/AuthContext';
+import { STORAGE_KEYS } from '../../core/storage/keys';
+import { localStore } from '../../core/storage/localStore';
+import {
+  THEME_PALETTE_OPTIONS,
+  useAppTheme,
+  type ServiceKey
+} from '../../core/theme/ThemeContext';
+import { BackButton } from '../../core/ui/BackButton';
+import { usePomodoroContext } from '../pomodoro/PomodoroContext';
+
+const VOICE_LANGUAGE_OPTIONS = [
+  { code: 'en-US', label: 'English (US)' },
+  { code: 'en-GB', label: 'English (UK)' },
+  { code: 'en-IN', label: 'English (India)' },
+  { code: 'es-ES', label: 'Spanish (ES)' },
+  { code: 'fr-FR', label: 'French (FR)' },
+  { code: 'de-DE', label: 'German (DE)' }
+];
+
+const SERVICE_LIST: Array<{ id: ServiceKey; label: string }> = [
+  { id: 'pomodoro', label: 'Pomodoro' },
+  { id: 'reminder', label: 'Reminder' },
+  { id: 'notes', label: 'Notes' }
+];
+
+export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) {
+  const { status, user, guestId, providerName, syncStatus, syncNow, openAuthModal, signOut } =
+    useAuth();
+  const { themes, settings, setPalette, setHomeMode, toggleTheme, updateAccountSettings } =
+    useAppTheme();
+  const { durations, soundEnabled, autoStart, setSoundEnabled, setAutoStart, updateDuration } =
+    usePomodoroContext();
+
+  const [cacheCleared, setCacheCleared] = useState(false);
+
+  const isAuthenticated = status === 'authenticated' && Boolean(user);
+  const providerLabel =
+    providerName === 'supabase' ? 'Supabase Cloud' : 'Encrypted Local Vault';
+
+  const handleClearAiCache = async () => {
+    await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
+    setCacheCleared(true);
+    window.setTimeout(() => setCacheCleared(false), 3000);
+  };
+
+  return (
+    <m.section
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.13, ease: 'easeOut' }}
+      className="w-full flex flex-col items-center"
+      aria-label="Account Settings"
+    >
+      <div className="service-shell settings-shell">
+        <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+          <div className="flex items-center gap-3">
+            <BackButton label="Home" onClick={onBackHome} />
+            <h1 className="service-heading text-[1.45rem] font-bold text-white tracking-tight">
+              Account Settings
+            </h1>
+          </div>
+
+          {isAuthenticated && user ? (
+            <button
+              type="button"
+              onClick={() => {
+                void signOut();
+                onBackHome();
+              }}
+              className="auth-action-btn"
+              title="Sign out back to Guest mode"
+            >
+              <LogOut size={13} aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAuthModal('signin')}
+              className="auth-action-btn auth-signin-btn"
+            >
+              <User size={13} aria-hidden="true" />
+              <span>Sign In / Sign Up</span>
+            </button>
+          )}
+        </div>
+
+        <div className="settings-grid">
+          {/* Profile & Cloud Sync */}
+          <div className="settings-card">
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+              <div className="flex items-center gap-2.5">
+                {isAuthenticated ? (
+                  <ShieldCheck size={18} aria-hidden="true" />
+                ) : (
+                  <User size={18} aria-hidden="true" />
+                )}
+                <div>
+                  <h2 className="settings-card-title">
+                    {isAuthenticated && user ? `@${user.username}` : 'Guest Session'}
+                  </h2>
+                  <p className="settings-card-sub mb-0">
+                    {isAuthenticated && user
+                      ? `${user.email} · ${providerLabel}`
+                      : `Local workspace (${guestId.slice(0, 12)}) · Sign in to sync across devices`}
+                  </p>
+                </div>
+              </div>
+
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => void syncNow()}
+                  disabled={syncStatus.state === 'syncing'}
+                  className="doc-tool-btn inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw
+                    size={13}
+                    className={syncStatus.state === 'syncing' ? 'animate-spin' : ''}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {syncStatus.state === 'syncing'
+                      ? 'Syncing...'
+                      : syncStatus.state === 'error'
+                        ? 'Retry Sync'
+                        : 'Sync Now'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {isAuthenticated && (
+              <div className="settings-row">
+                <div className="flex items-center gap-2 text-[0.82rem] font-semibold">
+                  <Cloud size={15} aria-hidden="true" />
+                  <span>
+                    {syncStatus.state === 'error'
+                      ? syncStatus.lastError || 'Sync unavailable'
+                      : syncStatus.lastSyncedAt
+                        ? `Last synced at ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                        : 'Settings sync automatically when online'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Theme Studio */}
+          <div className="settings-card">
+            <div className="flex items-center gap-2 mb-1">
+              <Palette size={17} aria-hidden="true" />
+              <h2 className="settings-card-title">Theme Studio</h2>
+            </div>
+            <p className="settings-card-sub">
+              Pick a palette — each theme uses distinct colors for both Light and Dark modes.
+            </p>
+
+            <div className="palette-grid" role="radiogroup" aria-label="Color theme palette">
+              {THEME_PALETTE_OPTIONS.map((opt) => {
+                const selected = settings.palette === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setPalette(opt.id)}
+                    className={`palette-option-btn${selected ? ' is-selected' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="font-bold text-[0.86rem]">{opt.name}</span>
+                      {selected && <Check size={14} aria-hidden="true" />}
+                    </div>
+
+                    <div className="palette-swatch-row" aria-hidden="true">
+                      {opt.lightSwatches.map((hex) => (
+                        <span
+                          key={`l-${hex}`}
+                          className="palette-swatch-dot"
+                          style={{ background: hex }}
+                        />
+                      ))}
+                      <span className="palette-swatch-sep" />
+                      {opt.darkSwatches.map((hex) => (
+                        <span
+                          key={`d-${hex}`}
+                          className="palette-swatch-dot"
+                          style={{ background: hex }}
+                        />
+                      ))}
+                    </div>
+
+                    <span className="text-[0.72rem] opacity-80 leading-snug">
+                      Light: <strong>{opt.lightLabel}</strong> · Dark:{' '}
+                      <strong>{opt.darkLabel}</strong>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-black/10">
+              <div className="text-[0.76rem] font-bold uppercase tracking-wider opacity-70 mb-2">
+                Light / Dark Mode per Space
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setHomeMode(settings.homeMode === 'dark' ? 'light' : 'dark')}
+                  aria-pressed={settings.homeMode === 'dark'}
+                  className="doc-tool-btn inline-flex items-center gap-1.5"
+                >
+                  {settings.homeMode === 'dark' ? (
+                    <Moon size={13} aria-hidden="true" />
+                  ) : (
+                    <Sun size={13} aria-hidden="true" />
+                  )}
+                  <span>Home &amp; Settings: {settings.homeMode === 'dark' ? 'Dark' : 'Light'}</span>
+                </button>
+
+                {SERVICE_LIST.map((svc) => {
+                  const isDark = themes[svc.id] === 'dark';
+                  return (
+                    <button
+                      key={svc.id}
+                      type="button"
+                      onClick={() => toggleTheme(svc.id)}
+                      aria-pressed={isDark}
+                      className="doc-tool-btn inline-flex items-center gap-1.5"
+                    >
+                      {isDark ? (
+                        <Moon size={13} aria-hidden="true" />
+                      ) : (
+                        <Sun size={13} aria-hidden="true" />
+                      )}
+                      <span>
+                        {svc.label}: {isDark ? 'Dark' : 'Light'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* AI & Voice Controls */}
+          <div className="settings-card">
+            <div className="flex items-center gap-2 mb-1">
+              <Bot size={17} aria-hidden="true" />
+              <h2 className="settings-card-title">AI &amp; Voice Controls</h2>
+            </div>
+            <p className="settings-card-sub">
+              Control Gemini usage on your account and choose your speech dictation language.
+            </p>
+
+            <div className="settings-row">
+              <div>
+                <div className="text-[0.85rem] font-bold">Auto-refresh AI Daily Briefing</div>
+                <div className="text-[0.76rem] opacity-75">
+                  Turn off to save Gemini credits and refresh AI only when you click Refresh.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.aiAutoBriefing}
+                onClick={() =>
+                  updateAccountSettings({ aiAutoBriefing: !settings.aiAutoBriefing })
+                }
+                className="doc-tool-btn"
+              >
+                {settings.aiAutoBriefing ? 'Auto (On)' : 'Manual Only ($0)'}
+              </button>
+            </div>
+
+            <div className="settings-row">
+              <div className="flex items-center gap-2">
+                <Mic size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">Voice Dictation Language</div>
+                  <div className="text-[0.76rem] opacity-75">
+                    Used by the browser Web Speech mic in Reminders &amp; Notes ($0 AI cost).
+                  </div>
+                </div>
+              </div>
+              <select
+                aria-label="Voice dictation language"
+                value={settings.voiceLang}
+                onChange={(e) => updateAccountSettings({ voiceLang: e.target.value })}
+                className="settings-select"
+              >
+                {VOICE_LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="settings-row">
+              <div className="flex items-center gap-2">
+                <Trash2 size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">Local Briefing Cache</div>
+                  <div className="text-[0.76rem] opacity-75">
+                    Clear cached briefing on this device to regenerate cleanly.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleClearAiCache()}
+                className="doc-tool-btn"
+              >
+                {cacheCleared ? 'Cleared ✓' : 'Clear Cache'}
+              </button>
+            </div>
+          </div>
+
+          {/* Pomodoro Defaults */}
+          <div className="settings-card">
+            <div className="flex items-center gap-2 mb-1">
+              <Timer size={17} aria-hidden="true" />
+              <h2 className="settings-card-title">Focus &amp; Timer Defaults</h2>
+            </div>
+            <p className="settings-card-sub">
+              Syncs with your Pomodoro timer intervals and sound chime preferences.
+            </p>
+
+            <div className="settings-row">
+              <span className="text-[0.85rem] font-bold">Interval Durations (minutes)</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="text-[0.76rem] font-semibold inline-flex items-center gap-1">
+                  <span>Focus</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={durations.focus}
+                    onChange={(e) => updateDuration('focus', e.target.value, 25)}
+                    className="settings-num-input"
+                  />
+                </label>
+                <label className="text-[0.76rem] font-semibold inline-flex items-center gap-1">
+                  <span>Short</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={durations.short}
+                    onChange={(e) => updateDuration('short', e.target.value, 5)}
+                    className="settings-num-input"
+                  />
+                </label>
+                <label className="text-[0.76rem] font-semibold inline-flex items-center gap-1">
+                  <span>Long</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={durations.long}
+                    onChange={(e) => updateDuration('long', e.target.value, 15)}
+                    className="settings-num-input"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="flex items-center gap-2">
+                <Bell size={15} aria-hidden="true" />
+                <span className="text-[0.85rem] font-bold">Completion Chime &amp; Auto-start</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled(!soundEnabled)}
+                  className="doc-tool-btn"
+                >
+                  Chime: {soundEnabled ? 'On' : 'Muted'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoStart(!autoStart)}
+                  className="doc-tool-btn"
+                >
+                  Auto-next: {autoStart ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </m.section>
+  );
+}

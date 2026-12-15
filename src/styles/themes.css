@@ -4960,6 +4960,416 @@ body[data-notes-theme="dark"] .doc-tool-btn.is-listening {
   color: #ffd9dc !important;
 }
 
+/* =====================================================================
+ * Account Settings Page + 3 Distinct Named Light/Dark Themes
+ * (Classic Ocean stays untouched when data-theme-palette="classic")
+ * ===================================================================== */
+
+.settings-shell {
+  max-width: 780px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.settings-card {
+  background: #ffffff;
+  color: #06344b;
+  border: 1px solid rgba(185, 220, 232, 0.45);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 10px 26px rgba(3, 24, 36, 0.14);
+}
+
+.settings-card-title {
+  margin: 0 0 4px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.settings-card-sub {
+  margin: 0 0 14px;
+  font-size: 0.8rem;
+  opacity: 0.78;
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.palette-option-btn {
+  text-align: left;
+  border: 1.5px solid #d4e4ec;
+  background: #f8fbfd;
+  color: #06344b;
+  border-radius: 14px;
+  padding: 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.13s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.palette-option-btn:hover {
+  transform: translateY(-1px);
+  border-color: #84b4cc;
+}
+
+.palette-option-btn.is-selected {
+  border-color: #0d5679;
+  box-shadow: 0 0 0 2px rgba(13, 86, 121, 0.2);
+}
+
+.palette-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.palette-swatch-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+}
+
+.palette-swatch-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(120, 140, 155, 0.4);
+  margin: 0 3px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid rgba(130, 160, 175, 0.22);
+}
+
+.settings-row:first-of-type {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.settings-select,
+.settings-num-input {
+  border: 1px solid #c9dce6;
+  background: #f4f9fc;
+  color: inherit;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.settings-num-input {
+  width: 72px;
+  text-align: center;
+}
+
+/* Dark Settings in Classic Ocean */
+body[data-theme-palette="classic"][data-home-theme="dark"] .settings-card {
+  background: #141c24;
+  color: #edf5f9;
+  border-color: #263646;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .palette-option-btn {
+  background: #1b2530;
+  color: #edf5f9;
+  border-color: #2d3e4f;
+}
+
+body[data-theme-palette="classic"][data-home-theme="dark"] .settings-select,
+body[data-theme-palette="classic"][data-home-theme="dark"] .settings-num-input {
+  background: #1c2733;
+  border-color: #324457;
+}
+
+/* 1. Matcha Sage (Light: Morning Matcha | Dark: Deep Moss) */
+body[data-theme-palette="matcha"][data-active-mode="light"] {
+  --pal-bg: #d9e7dc;
+  --pal-backdrop:
+    radial-gradient(circle at 86% 14%, rgba(200, 93, 61, 0.14), transparent 44%),
+    radial-gradient(circle at 12% 84%, rgba(37, 109, 71, 0.18), transparent 50%),
+    linear-gradient(145deg, #dce9de 0%, #cddfd0 55%, #e7efe8 100%);
+  --pal-shell: rgba(243, 248, 243, 0.94);
+  --pal-card: #fcfdf8;
+  --pal-card-alt: #eef5ef;
+  --pal-text: #152b1f;
+  --pal-text-muted: #486655;
+  --pal-border: #bfd5c3;
+  --pal-accent: #256d47;
+  --pal-accent-contrast: #ffffff;
+  --pal-secondary: #c85d3d;
+  --pal-pill-bg: #e3efe5;
+  --pal-pill-text: #18442c;
+}
+
+body[data-theme-palette="matcha"][data-active-mode="dark"] {
+  --pal-bg: #0b1710;
+  --pal-backdrop:
+    radial-gradient(circle at 85% 15%, rgba(233, 127, 98, 0.14), transparent 46%),
+    radial-gradient(circle at 14% 84%, rgba(82, 196, 128, 0.14), transparent 52%),
+    linear-gradient(145deg, #09140d 0%, #0f2016 55%, #0a160f 100%);
+  --pal-shell: rgba(18, 35, 25, 0.95);
+  --pal-card: #182e21;
+  --pal-card-alt: #213c2c;
+  --pal-text: #e6f3ea;
+  --pal-text-muted: #98bca4;
+  --pal-border: #2b4d38;
+  --pal-accent: #52c480;
+  --pal-accent-contrast: #081b10;
+  --pal-secondary: #e97f62;
+  --pal-pill-bg: #1e3829;
+  --pal-pill-text: #9fe3b9;
+}
+
+/* 2. Desert Sandstone (Light: Sunlit Clay | Dark: Volcanic Amber) */
+body[data-theme-palette="sandstone"][data-active-mode="light"] {
+  --pal-bg: #f1e4d4;
+  --pal-backdrop:
+    radial-gradient(circle at 86% 16%, rgba(182, 75, 38, 0.14), transparent 46%),
+    radial-gradient(circle at 14% 84%, rgba(200, 132, 31, 0.16), transparent 52%),
+    linear-gradient(145deg, #f4e9dc 0%, #ead6bf 55%, #f7efe4 100%);
+  --pal-shell: rgba(251, 245, 236, 0.95);
+  --pal-card: #fffcf6;
+  --pal-card-alt: #f6ede0;
+  --pal-text: #301e14;
+  --pal-text-muted: #735746;
+  --pal-border: #dec8ae;
+  --pal-accent: #b64b26;
+  --pal-accent-contrast: #ffffff;
+  --pal-secondary: #c8841f;
+  --pal-pill-bg: #f4e4d2;
+  --pal-pill-text: #7c3116;
+}
+
+body[data-theme-palette="sandstone"][data-active-mode="dark"] {
+  --pal-bg: #17110e;
+  --pal-backdrop:
+    radial-gradient(circle at 85% 15%, rgba(229, 94, 76, 0.15), transparent 46%),
+    radial-gradient(circle at 14% 84%, rgba(242, 158, 56, 0.14), transparent 52%),
+    linear-gradient(145deg, #150f0c 0%, #211712 55%, #17100c 100%);
+  --pal-shell: rgba(34, 24, 19, 0.96);
+  --pal-card: #2b1e18;
+  --pal-card-alt: #36261f;
+  --pal-text: #f7ecdf;
+  --pal-text-muted: #c2aa97;
+  --pal-border: #483329;
+  --pal-accent: #f29e38;
+  --pal-accent-contrast: #1a1009;
+  --pal-secondary: #e55e4c;
+  --pal-pill-bg: #39271e;
+  --pal-pill-text: #f8c27a;
+}
+
+/* 3. Lavender Dusk (Light: Periwinkle Air | Dark: Obsidian Plum) */
+body[data-theme-palette="lavender"][data-active-mode="light"] {
+  --pal-bg: #e7e5f6;
+  --pal-backdrop:
+    radial-gradient(circle at 86% 16%, rgba(194, 65, 131, 0.14), transparent 46%),
+    radial-gradient(circle at 14% 84%, rgba(89, 66, 196, 0.16), transparent 52%),
+    linear-gradient(145deg, #ebeaf8 0%, #dcdaef 55%, #f2f1fb 100%);
+  --pal-shell: rgba(246, 245, 253, 0.95);
+  --pal-card: #fcfbff;
+  --pal-card-alt: #f0eefb;
+  --pal-text: #201b40;
+  --pal-text-muted: #595280;
+  --pal-border: #cfccf0;
+  --pal-accent: #5942c4;
+  --pal-accent-contrast: #ffffff;
+  --pal-secondary: #c24183;
+  --pal-pill-bg: #eae6fa;
+  --pal-pill-text: #3e2d96;
+}
+
+body[data-theme-palette="lavender"][data-active-mode="dark"] {
+  --pal-bg: #110d1f;
+  --pal-backdrop:
+    radial-gradient(circle at 85% 15%, rgba(238, 107, 164, 0.15), transparent 46%),
+    radial-gradient(circle at 14% 84%, rgba(156, 136, 255, 0.16), transparent 52%),
+    linear-gradient(145deg, #0f0b1c 0%, #18122d 55%, #110d20 100%);
+  --pal-shell: rgba(26, 20, 48, 0.96);
+  --pal-card: #221b3d;
+  --pal-card-alt: #2d244f;
+  --pal-text: #ece8fb;
+  --pal-text-muted: #aba2d1;
+  --pal-border: #3b3063;
+  --pal-accent: #9c88ff;
+  --pal-accent-contrast: #100b21;
+  --pal-secondary: #ee6ba4;
+  --pal-pill-bg: #2e2452;
+  --pal-pill-text: #cbbfff;
+}
+
+/* Unified styling across all views whenever a non-classic palette is active */
+body[data-theme-palette]:not([data-theme-palette="classic"]) {
+  --bg: var(--pal-bg);
+  --surface: var(--pal-card);
+  --surface-muted: var(--pal-card-alt);
+  --text: var(--pal-text);
+  --text-muted: var(--pal-text-muted);
+  --border: var(--pal-border);
+  --accent: var(--pal-accent);
+  --accent-soft: color-mix(in srgb, var(--pal-accent) 16%, transparent);
+  --accent-hover: color-mix(in srgb, var(--pal-accent) 88%, #000000);
+  --ring-track: var(--pal-card-alt);
+  background-color: var(--pal-bg) !important;
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"])::before {
+  opacity: 1 !important;
+  background: var(--pal-backdrop) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"])::after {
+  opacity: 0 !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-shell {
+  background: var(--pal-shell) !important;
+  border-color: var(--pal-border) !important;
+  color: var(--pal-text) !important;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.18) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell::before {
+  background: radial-gradient(
+    circle at 92% 8%,
+    color-mix(in srgb, var(--pal-secondary) 16%, transparent),
+    transparent 45%
+  ) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell h1,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-heading,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-title,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-title-input,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-editor {
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-shell header p,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row-summary,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row-meta,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .doc-meta,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-meta {
+  color: var(--pal-text-muted) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .app,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .settings-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-composer,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-library-list,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-doc-pane,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-reader-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-modal-card {
+  background: var(--pal-card) !important;
+  border-color: var(--pal-border) !important;
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn span {
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn p,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-card p {
+  color: var(--pal-text-muted) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-btn:hover,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-row:hover {
+  background: var(--pal-card-alt) !important;
+  border-color: var(--pal-accent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-icon,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-badge,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .service-stat-pill,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-source-pill,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-user-chip,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-guest-chip,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .back-home-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .theme-toggle-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .export-trigger-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .doc-tool-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .composer-sched-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-filter-pill,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .palette-option-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .settings-select,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .settings-num-input {
+  background: var(--pal-pill-bg) !important;
+  color: var(--pal-pill-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .palette-option-btn.is-selected {
+  border-color: var(--pal-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pal-accent) 28%, transparent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-badge-dot,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-dot-today,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-bullet-today {
+  background: var(--pal-secondary) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-add-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-focus-primary-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-new-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .btn-primary,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .voice-status-action,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-filter-pill.active,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-check:checked {
+  background: var(--pal-accent) !important;
+  color: var(--pal-accent-contrast) !important;
+  border-color: var(--pal-accent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .reminder-input,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-title,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .sub-title,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-search-input,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-point-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-col-header {
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-table,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-col-right,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .doc-toolbar,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .note-editor-topbar {
+  background: var(--pal-card-alt) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-search-input {
+  background: var(--pal-card) !important;
+  border-color: var(--pal-border) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

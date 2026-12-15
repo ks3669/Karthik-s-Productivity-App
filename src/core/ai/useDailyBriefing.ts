@@ -5,6 +5,7 @@ import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore, syncUserWorkspaceNow, waitForInflightSync } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
+import { useOptionalAppTheme } from '../theme/ThemeContext';
 import { buildBriefingInput, type BriefingContextPayload, type DailyBriefing } from './buildBriefingContext';
 
 const BRIEFING_CACHE_KEY = STORAGE_KEYS.BRIEFING_CACHE;
@@ -60,9 +61,12 @@ function markAiUnavailable(unavailable: boolean): void {
 
 export function useDailyBriefing() {
   const auth = useOptionalAuth();
+  const appTheme = useOptionalAppTheme();
   const authStatus = auth?.status;
   const authStatusRef = useRef(authStatus);
   authStatusRef.current = authStatus;
+  const aiAutoEnabledRef = useRef(appTheme?.settings.aiAutoBriefing !== false);
+  aiAutoEnabledRef.current = appTheme?.settings.aiAutoBriefing !== false;
 
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -119,10 +123,11 @@ export function useDailyBriefing() {
       const inCooldown =
         !forceAi && Date.now() - lastAutoAiCallRef.current < AUTO_AI_COOLDOWN_MS;
       const skipUnavailable = !forceAi && wasAiRecentlyUnavailable();
+      const skipManualOnly = !forceAi && !aiAutoEnabledRef.current;
       const hasScheduledItems = payload.dueToday.length > 0 || payload.dueTomorrow.length > 0;
       const skipEmptyAuto = !forceAi && !hasScheduledItems;
 
-      if (inCooldown || skipUnavailable || skipEmptyAuto) {
+      if (inCooldown || skipUnavailable || skipManualOnly || skipEmptyAuto) {
         if (!isStale()) {
           await localStore.set(BRIEFING_CACHE_KEY, localFallback);
         }
