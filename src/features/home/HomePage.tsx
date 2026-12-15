@@ -112,7 +112,7 @@ export function HomePage({
       <button
         type="button"
         onClick={onOpenPalette}
-        className="mt-4 text-[0.78rem] text-[#b9dce8]/85 hover:text-white bg-transparent border-none cursor-pointer transition-colors"
+        className="home-tip-btn mt-4 text-[0.78rem] text-[#b9dce8]/85 hover:text-white bg-transparent border-none cursor-pointer transition-colors"
       >
         Tip: Press <kbd className="home-tip-kbd">&#8984;K</kbd> / <kbd className="home-tip-kbd">Ctrl+K</kbd> anywhere to quick-switch or capture
       </button>

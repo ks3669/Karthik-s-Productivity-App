@@ -156,8 +156,8 @@ export function SchedulePicker({
       {/* Main Two-Column All-In-One Body */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Left: Full Date / Month / Year Calendar */}
-        <div className="sched-box">
-          <div className="flex items-center justify-between gap-1.5 mb-2.5">
+        <div className="sched-box min-w-0">
+          <div className="flex items-center justify-between gap-1.5 mb-2.5 flex-wrap">
             <div className="flex items-center gap-1.5 text-[0.78rem] font-bold uppercase tracking-wider opacity-80">
               <Calendar size={13} aria-hidden="true" />
               <span>Date</span>
