@@ -12,6 +12,7 @@ import {
   Palette,
   RefreshCw,
   ShieldCheck,
+  Snowflake,
   Sun,
   Timer,
   Trash2,
@@ -400,6 +401,27 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 })}
               </div>
             </div>
+
+            <div className="settings-row mt-4 pt-3">
+              <div className="flex items-center gap-2">
+                <Snowflake size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">Background Snowfall</div>
+                  <div className="text-[0.76rem] opacity-75">
+                    Theme-matched snow falls behind the card, gathers on top, and sheds off the sides.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.snowEffect}
+                onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
+                className="doc-tool-btn"
+              >
+                {settings.snowEffect ? 'Snow On' : 'Snow Off'}
+              </button>
+            </div>
           </div>
 
           {/* AI & Voice Controls */}
@@ -546,6 +568,27 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                   Auto-next: {autoStart ? 'On' : 'Off'}
                 </button>
               </div>
+            </div>
+
+            <div className="settings-row mt-4 pt-3">
+              <div className="flex items-center gap-2">
+                <Snowflake size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">Background Snowfall</div>
+                  <div className="text-[0.76rem] opacity-75">
+                    Theme-matched snow falls behind the card, gathers on top, and sheds off the sides.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.snowEffect}
+                onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
+                className="doc-tool-btn"
+              >
+                {settings.snowEffect ? 'Snow On' : 'Snow Off'}
+              </button>
             </div>
           </div>
         </div>

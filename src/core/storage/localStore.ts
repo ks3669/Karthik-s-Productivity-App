@@ -680,20 +680,57 @@ function scheduleSignedInSync(baseKey: string): void {
 }
 
 /**
- * Copies the current Guest workspace keys into a newly signed-up user's
- * isolated storage namespace when requested.
+ * Imports work from the Guest workspace into a user's account namespace.
+ * When `mergeExisting` is true (signing into an existing account), combines notes,
+ * reminders, trash, and focus history with existing cloud data without overwriting
+ * account preferences or existing items.
  */
-export async function migrateGuestWorkspaceToUser(userId: string): Promise<void> {
+export async function migrateGuestWorkspaceToUser(
+  userId: string,
+  options: { mergeExisting?: boolean } = {}
+): Promise<void> {
+  const mergeableContentKeys = new Set<string>([
+    STORAGE_KEYS.NOTES,
+    STORAGE_KEYS.NOTES_TRASH,
+    STORAGE_KEYS.REMINDERS,
+    STORAGE_KEYS.REMINDERS_TRASH,
+    STORAGE_KEYS.POMODORO_HISTORY
+  ]);
   const migratedKeys: string[] = [];
+
   for (const baseKey of listCloudSyncBaseKeys()) {
     const guestKey = getScopedStorageKey(baseKey, null);
     const guestVal = await readRawKey(guestKey);
     if (guestVal === undefined || guestVal === null) continue;
-    await writeRawKey(getScopedStorageKey(baseKey, userId), guestVal);
+
+    const userKey = getScopedStorageKey(baseKey, userId);
+    const existingVal = options.mergeExisting ? await readRawKey(userKey) : undefined;
+
+    if (options.mergeExisting && existingVal !== undefined && existingVal !== null) {
+      if (!mergeableContentKeys.has(baseKey)) {
+        continue;
+      }
+      const nextVal = mergeConflictValue(baseKey, existingVal, guestVal);
+      if (JSON.stringify(nextVal) === JSON.stringify(existingVal)) {
+        continue;
+      }
+      await writeRawKey(userKey, nextVal);
+    } else {
+      await writeRawKey(userKey, guestVal);
+    }
+
     markKeyDirty(userId, baseKey);
     migratedKeys.push(baseKey);
   }
+
   if (migratedKeys.length > 0) {
+    if (getActiveUserScopeId() === userId) {
+      window.dispatchEvent(
+        new CustomEvent('playground:storage-scope-changed', {
+          detail: { userId }
+        })
+      );
+    }
     await pushUserWorkspaceToServer(userId, { onlyKeys: migratedKeys });
   }
 }

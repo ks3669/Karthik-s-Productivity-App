@@ -1,4 +1,4 @@
-import { BellRing, Mail, NotebookPen, Timer } from 'lucide-react';
+import { BellRing, Code2, ExternalLink, Lock, Mail, NotebookPen, Timer, UserRound } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
@@ -63,8 +63,8 @@ export function HomePage({
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
   const greeting = user?.username
-    ? `Hey ${user.username}! Come lets get stuff done`
-    : 'Hey! Come lets get stuff done';
+    ? `Hey ${user.username}! Let's Get Stuff Done`
+    : "Hey! Let's Get Stuff Done";
   const showGmailReviewBadge =
     status === 'authenticated' &&
     (reviewState.status === 'scanning' || reviewState.items.length > 0);
@@ -136,6 +136,43 @@ export function HomePage({
         </div>
 
         <BriefingCard onOpenService={onSelect} />
+
+        <section className="home-about-card" aria-label="About Productivity Hub">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+            <div className="flex items-center gap-2">
+              <span className="home-about-icon" aria-hidden="true">
+                <UserRound size={15} />
+              </span>
+              <div>
+                <h2 className="home-about-title">About the Creator</h2>
+                <p className="home-about-subtitle">Karthik Srivathsan Sekar</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="home-about-pill">
+                <Lock size={11} aria-hidden="true" />
+                <span>Protected &amp; Encrypted</span>
+              </span>
+              <a
+                href="https://github.com/ks3669/Karthik-s-Productivity-App"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="home-about-pill home-about-link"
+              >
+                <Code2 size={11} aria-hidden="true" />
+                <span>Open Source</span>
+                <ExternalLink size={10} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+          <p className="home-about-copy">
+            Hi! I&apos;m <strong>Karthik Srivathsan Sekar</strong>, the creator of Productivity Hub.
+            I built this tool to beat procrastination and stay consistent with getting things done.
+            Create a free account to explore every feature across devices—all your data stays
+            protected and encrypted. I&apos;m keeping this project open source so contributors
+            everywhere can build on it and help hundreds more people get stuff done.
+          </p>
+        </section>
       </div>
 
       <button

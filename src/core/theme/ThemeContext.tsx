@@ -15,6 +15,7 @@ export interface AccountSettings {
   homeMode: ThemeMode;
   aiAutoBriefing: boolean;
   voiceLang: string;
+  snowEffect: boolean;
   updatedAt: number;
 }
 
@@ -81,6 +82,7 @@ const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   homeMode: 'light',
   aiAutoBriefing: true,
   voiceLang: 'en-US',
+  snowEffect: true,
   updatedAt: 0
 };
 
@@ -95,6 +97,7 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
     aiAutoBriefing: raw?.aiAutoBriefing !== false,
     voiceLang:
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
+    snowEffect: raw?.snowEffect !== false,
     updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : 0
   };
 }
