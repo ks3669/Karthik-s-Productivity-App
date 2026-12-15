@@ -1,4 +1,4 @@
-import { Bell, ChevronsUpDown } from 'lucide-react';
+import { Bell, ChevronsUpDown, Mic, Sparkles, Square } from 'lucide-react';
 
 export type DocCommand =
   | 'h1'
@@ -12,7 +12,9 @@ export type DocCommand =
   | 'outdent'
   | 'checklist'
   | 'collapseOutline'
-  | 'remind';
+  | 'remind'
+  | 'dictate'
+  | 'tidy';
 
 export type ActiveFormatMap = Partial<
   Record<'h1' | 'h2' | 'bold' | 'italic' | 'underline' | 'ul' | 'ol' | 'checklist', boolean>
@@ -22,6 +24,10 @@ interface DocToolbarProps {
   wordCount: number;
   activeFormats?: ActiveFormatMap;
   outlineCollapsed?: boolean;
+  isDictating?: boolean;
+  voiceSupported?: boolean;
+  isTidying?: boolean;
+  canTidy?: boolean;
   onCommand: (cmd: DocCommand) => void;
 }
 
@@ -29,6 +35,10 @@ export function DocToolbar({
   wordCount,
   activeFormats,
   outlineCollapsed = false,
+  isDictating = false,
+  voiceSupported = true,
+  isTidying = false,
+  canTidy = false,
   onCommand
 }: DocToolbarProps) {
   const handleMouseDown = (cmd: DocCommand) => (e: React.MouseEvent) => {
@@ -154,6 +164,39 @@ export function DocToolbar({
         >
           <Bell size={12} aria-hidden="true" />
           <span>Remind</span>
+        </button>
+
+        <span className="doc-tool-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className={`doc-tool-btn inline-flex items-center gap-1${isDictating ? ' is-listening' : ''}${!voiceSupported ? ' opacity-55' : ''}`}
+          aria-pressed={isDictating}
+          title={
+            !voiceSupported
+              ? 'Voice dictation requires Chrome, Edge, or Safari'
+              : isDictating
+                ? 'Stop voice dictation'
+                : 'Dictate note by voice (0 AI credits)'
+          }
+          onMouseDown={handleMouseDown('dictate')}
+        >
+          {isDictating ? <Square size={11} aria-hidden="true" /> : <Mic size={12} aria-hidden="true" />}
+          <span>{isDictating ? 'Stop' : 'Dictate'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`doc-tool-btn inline-flex items-center gap-1${isTidying ? ' is-active' : ''}`}
+          disabled={!canTidy || isTidying}
+          title="Restructure messy text or voice notes into headings & checklist (1 cached AI call when signed in, or $0 local)"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            if (canTidy && !isTidying) onCommand('tidy');
+          }}
+        >
+          <Sparkles size={12} aria-hidden="true" />
+          <span>{isTidying ? 'Tidying...' : 'Tidy'}</span>
         </button>
       </div>
 

@@ -1,0 +1,90 @@
+import {
+  cleanConversationalNoiseLine,
+  cleanReminderTitle,
+  detectDateAndTag
+} from '../../features/notes/utils/noteImporter';
+
+export interface ParsedSpokenReminder {
+  title: string;
+  date: string | null;
+  time: string | null;
+  tag: 'General' | 'Today' | 'Urgent';
+}
+
+function normalizeSpokenCommon(raw: string): string {
+  return (
+    raw
+      .replace(/\s+/g, ' ')
+      // Web Speech often outputs "5 p.m." / "9 a.m." with dots — normalize so date/time rules match cleanly.
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?(?=\s|$|[,.!?])/gi, '$1am')
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?(?=\s|$|[,.!?])/gi, '$1pm')
+      // Strip pure vocal hesitation fillers ("uh", "um", "er", "ah", "like you know")
+      .replace(/\b(?:uh+|um+|er+|ah+|hmm+|you know)\b[,\s]*/gi, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+  );
+}
+
+/**
+ * Pure $0 local cleaner for spoken Note dictation.
+ * Converts spoken formatting cues ("new paragraph", "new line", "comma", "period", "question mark")
+ * and capitalizes sentence starts without spending any AI tokens.
+ */
+export function cleanSpokenNoteText(raw: string): string {
+  const normalized = normalizeSpokenCommon(raw);
+  if (!normalized) return '';
+
+  let s = normalized
+    .replace(/\b(?:new|next)\s+paragraph\b/gi, '\n\n')
+    .replace(/\b(?:new|next)\s+line\b/gi, '\n')
+    .replace(/(?:\s*\n)?\s*\b(?:bullet\s+point|dash)\b\s*/gi, '\n- ')
+    .replace(/\bquestion\s+mark\b/gi, '?')
+    .replace(/\bexclamation\s+(?:point|mark)\b/gi, '!')
+    .replace(/\b(?:full\s+stop|period)\b/gi, '.')
+    .replace(/\bcomma\b/gi, ',')
+    // Clean whitespace around punctuation and line breaks
+    .replace(/\s+([,.!?])/g, '$1')
+    .replace(/([,.!?])(?=[A-Za-z0-9])/g, '$1 ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+  // Capitalize start of text and start of each sentence / newline
+  s = s.replace(/(^|[.!?]\s+|\n|-\s+)([a-z])/g, (_, prefix: string, ch: string) => {
+    return `${prefix}${ch.toUpperCase()}`;
+  });
+
+  return s;
+}
+
+/**
+ * Pure $0 local parser for spoken Reminder dictation.
+ * Strips filler ("uh remind me to ..."), extracts due date / time / urgency tag
+ * using our shared date parser, and returns a crisp reminder title.
+ */
+export function parseSpokenReminder(
+  raw: string,
+  refDate = new Date()
+): ParsedSpokenReminder {
+  const normalized = normalizeSpokenCommon(raw);
+  if (!normalized) {
+    return { title: '', date: null, time: null, tag: 'General' };
+  }
+
+  const noiseTrimmed = cleanConversationalNoiseLine(normalized);
+  const meta = detectDateAndTag(noiseTrimmed, refDate);
+  const strippedTag = (cleanReminderTitle(noiseTrimmed) || noiseTrimmed)
+    .replace(/\s+\b(?:urgent|asap)\b[,!.\s]*$/i, '')
+    .trim();
+  const cleanedTitle = strippedTag
+    ? strippedTag.charAt(0).toUpperCase() + strippedTag.slice(1)
+    : noiseTrimmed;
+
+  return {
+    title: cleanedTitle.slice(0, 140),
+    date: meta.date,
+    time: meta.time,
+    tag: meta.tag
+  };
+}
