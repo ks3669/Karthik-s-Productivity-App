@@ -1,0 +1,34 @@
+import DOMPurify from 'dompurify';
+
+const SAFE_RICH_HTML_CONFIG = {
+  ALLOWED_TAGS: [
+    'h1',
+    'h2',
+    'h3',
+    'p',
+    'br',
+    'strong',
+    'em',
+    'u',
+    'code',
+    'pre',
+    'ul',
+    'ol',
+    'li',
+    'blockquote',
+    'label',
+    'input',
+    'span',
+    'div'
+  ],
+  ALLOWED_ATTR: ['data-type', 'data-checked', 'type', 'checked', 'class']
+};
+
+/**
+ * Strips scripts, inline event handlers (`onerror`, `onclick`), iframes, and
+ * unsafe attributes before rendering or importing HTML into TipTap / previews.
+ */
+export function sanitizeRichHtml(rawHtml: string): string {
+  if (!rawHtml || !rawHtml.trim()) return '';
+  return DOMPurify.sanitize(rawHtml, SAFE_RICH_HTML_CONFIG);
+}

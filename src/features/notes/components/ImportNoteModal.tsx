@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Bell, Check, FileUp, Sparkles, Upload, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBridge';
+import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { useFocusTrap } from '../../../core/ui/useFocusTrap';
 import { formatScheduleSummary } from '../../reminders/utils/schedule';
 import {
@@ -306,7 +307,7 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
                 <div className="rem-preview-box max-h-[160px] overflow-y-auto text-[0.82rem] leading-relaxed">
                   <div
                     className="note-reader-content"
-                    dangerouslySetInnerHTML={{ __html: preview.html }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(preview.html) }}
                   />
                 </div>
 

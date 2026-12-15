@@ -3,15 +3,16 @@ import StarterKit from '@tiptap/starter-kit';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import Underline from '@tiptap/extension-underline';
+import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { LiveMatchHighlight } from './liveMatchExtension';
 
 /**
  * Converts legacy `.note-check-row` DOM markup into native TipTap TaskList HTML
- * so older notes render identically in both Focus Reader and Focus Editor modes.
+ * and sanitizes HTML so older or synced notes render safely in Reader and Editor modes.
  */
 export function normalizeLegacyNoteHtml(html: string): string {
   if (!html || !html.trim()) return '';
-  if (!html.includes('note-check-row')) return html;
+  if (!html.includes('note-check-row')) return sanitizeRichHtml(html);
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
@@ -30,7 +31,7 @@ export function normalizeLegacyNoteHtml(html: string): string {
     ul.appendChild(li);
     row.replaceWith(ul);
   });
-  return doc.body.innerHTML;
+  return sanitizeRichHtml(doc.body.innerHTML);
 }
 
 export function createNoteTipTapExtensions(

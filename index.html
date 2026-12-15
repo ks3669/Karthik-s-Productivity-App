@@ -10,34 +10,7 @@
     <title>Karthik's Playground</title>
   </head>
   <body data-view="home" data-mode="focus" data-pomo-theme="light" data-rem-theme="light" data-notes-theme="light">
-    <script>
-      (function () {
-        try {
-          var b = document.body;
-          var h = (window.location.hash || '').replace(/^#/, '');
-          var v = h === 'pomodoro' || h === 'reminder' || h === 'notes' ? h : 'home';
-          b.setAttribute('data-view', v);
-          var raw = window.localStorage.getItem('karthik_playground_themes_v1');
-          if (raw) {
-            var t = JSON.parse(raw);
-            if (t && t.pomodoro === 'dark') b.setAttribute('data-pomo-theme', 'dark');
-            if (t && t.reminder === 'dark') b.setAttribute('data-rem-theme', 'dark');
-            if (t && t.notes === 'dark') b.setAttribute('data-notes-theme', 'dark');
-          }
-          var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
-          var pomoKey = activeUid
-            ? 'u_' + activeUid + '::karthik_playground_pomodoro_v1'
-            : 'karthik_playground_pomodoro_v1';
-          var pRaw = window.localStorage.getItem(pomoKey);
-          if (pRaw) {
-            var p = JSON.parse(pRaw);
-            if (p && (p.currentMode === 'short' || p.currentMode === 'long')) {
-              b.setAttribute('data-mode', p.currentMode);
-            }
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
