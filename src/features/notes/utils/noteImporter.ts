@@ -1,5 +1,5 @@
 import { getValidSupabaseAccessToken } from '../../../core/auth/supabaseAuthAdapter';
-import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
+import { escapeHtml, sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { isCloudSyncConfigured } from '../../../core/storage/cloudSyncAdapter';
 import { toIsoDate } from '../../reminders/utils/schedule';
 
@@ -23,14 +23,6 @@ export interface ImportedNoteResult {
 
 const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_AI_INPUT_CHARS = 6000;
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function formatInlineMarkdown(raw: string): string {
   let s = escapeHtml(raw);

@@ -38,7 +38,6 @@ export function NotesPage({
     searchHitsById,
     notesSearchIndex,
     activeNote,
-    openedFromBridge,
     setActiveNoteId,
     searchQuery,
     setSearchQuery,
@@ -54,9 +53,7 @@ export function NotesPage({
     deleteNotePermanently
   } = useNotes();
 
-  const [viewMode, setViewMode] = useState<NotesViewMode>(() =>
-    openedFromBridge ? 'read' : 'list'
-  );
+  const [viewMode, setViewMode] = useState<NotesViewMode>('list');
   const [binOpen, setBinOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -203,8 +200,6 @@ export function NotesPage({
               {viewMode === 'read' && activeNote && (
                 <NoteReader
                   note={activeNote}
-                  isHighlighted={false}
-                  onStopHighlight={clearHighlight}
                   onBackToList={() => setViewMode('list')}
                   onStartEdit={() => {
                     setViewMode('edit');
@@ -221,8 +216,6 @@ export function NotesPage({
                   focusTitleToken={focusTitleToken}
                   savedLabel={savedLabel}
                   searchIndex={notesSearchIndex}
-                  isHighlighted={false}
-                  onStopHighlight={clearHighlight}
                   onUpdate={updateNote}
                   onOpenRelatedNote={handleOpenNote}
                   onCreateReminder={async (text) => {

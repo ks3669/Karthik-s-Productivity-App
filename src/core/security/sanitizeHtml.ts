@@ -25,6 +25,17 @@ const SAFE_RICH_HTML_CONFIG = {
 };
 
 /**
+ * Escapes HTML special characters for safe interpolation into generated markup.
+ */
+export function escapeHtml(text: string): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
  * Strips scripts, inline event handlers (`onerror`, `onclick`), iframes, and
  * unsafe attributes before rendering or importing HTML into TipTap / previews.
  */
