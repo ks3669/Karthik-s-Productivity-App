@@ -16,10 +16,18 @@ export function prefetchService(service: ServiceKey): void {
 }
 
 export function prefetchAllIdle(): () => void {
+  const conn =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+      : undefined;
+  if (conn?.saveData) {
+    return () => {};
+  }
+
+  // Only warm lightweight service chunks on idle; keep heavy Notes/TipTap strictly hover/tap-loaded.
   const run = () => {
     prefetchService('pomodoro');
     prefetchService('reminder');
-    prefetchService('notes');
   };
 
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {

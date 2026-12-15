@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { consumePendingNoteId } from '../../../core/bridge/playgroundBridge';
 import {
   createNotesSearchIndex,
@@ -108,11 +109,11 @@ export function useNotes() {
     if (!pending) return;
     pendingSaveRef.current = null;
     void localStore.set(STORAGE_KEYS.NOTES, pending);
-    fetch('/api/notes', {
+    void localBridgeFetch('/api/notes', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ notes: pending })
-    }).catch(() => {});
+    });
     setSavedLabel('Saved');
   }, []);
 
@@ -149,11 +150,11 @@ export function useNotes() {
             setActiveNoteId((cur) => (combined.some((n) => n.id === cur) ? cur : combined[0].id));
           }
           if (combined.length > 0) {
-            fetch('/api/notes', {
+            void localBridgeFetch('/api/notes', {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ notes: combined })
-            }).catch(() => {});
+            });
           }
           return combined;
         });

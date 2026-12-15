@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react';
+import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import type { ReminderItem } from '../types';
@@ -84,16 +85,16 @@ export function ReminderAlertsProvider({
     loadScopedPrefs();
     window.addEventListener('playground:storage-scope-changed', loadScopedPrefs);
 
-    fetch('/api/health')
-      .then((res) => (res.ok ? res.json() : null))
+    localBridgeFetch('/api/health')
+      .then((res) => (res && res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data && data.ok) {
           setMacBridgeConnected(true);
         }
       })
       .catch(() => {});
-    fetch('/api/reminders')
-      .then((res) => (res.ok ? res.json() : null))
+    localBridgeFetch('/api/reminders')
+      .then((res) => (res && res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data && Array.isArray(data.notifiedKeys)) {
           const merged = new Set([
@@ -122,11 +123,11 @@ export function ReminderAlertsProvider({
       nativeNotificationsRef.current.delete(occurrenceKey);
     }
     setActiveAlerts((prev) => prev.filter((a) => a.occurrenceKey !== occurrenceKey));
-    fetch('/api/alerts/ack', {
+    void localBridgeFetch('/api/alerts/ack', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ occurrenceKey })
-    }).catch(() => {});
+    });
   }, []);
 
   const dispatchAlert = useCallback(
@@ -282,11 +283,11 @@ export function ReminderAlertsProvider({
     if (result === 'granted') {
       setAlertsEnabled(true);
       void localStore.set(ALERTS_ENABLED_KEY, true);
-      fetch('/api/alerts/settings', {
+      void localBridgeFetch('/api/alerts/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ alertsEnabled: true })
-      }).catch(() => {});
+      });
       void checkDueReminders();
     }
   }, [checkDueReminders]);
@@ -295,11 +296,11 @@ export function ReminderAlertsProvider({
     setAlertsEnabled((prev) => {
       const next = !prev;
       void localStore.set(ALERTS_ENABLED_KEY, next);
-      fetch('/api/alerts/settings', {
+      void localBridgeFetch('/api/alerts/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ alertsEnabled: next })
-      }).catch(() => {});
+      });
       return next;
     });
   }, []);
@@ -331,11 +332,11 @@ export function ReminderAlertsProvider({
         window.dispatchEvent(
           new CustomEvent('playground:reminders-updated', { detail: { external: true } })
         );
-        fetch('/api/reminders', {
+        void localBridgeFetch('/api/reminders', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reminders: updated })
-        }).catch(() => {});
+        });
         return;
       }
 
@@ -369,11 +370,11 @@ export function ReminderAlertsProvider({
       };
       const key = `test:${Date.now()}`;
       dispatchAlert(key, demo, { skipDedupe: true });
-      fetch('/api/alerts/test', {
+      void localBridgeFetch('/api/alerts/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reminder: demo })
-      }).catch(() => {});
+      });
     },
     [dispatchAlert]
   );

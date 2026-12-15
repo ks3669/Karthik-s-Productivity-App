@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { uid } from '../utils/uid';
+import { localBridgeFetch } from './localBridge';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
@@ -78,11 +79,11 @@ export async function createReminderFromText(rawText: string): Promise<boolean> 
     new CustomEvent('playground:reminders-updated', { detail: { external: true } })
   );
 
-  fetch('/api/reminders', {
+  void localBridgeFetch('/api/reminders', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reminders: next })
-  }).catch(() => {});
+  });
 
   return true;
 }
@@ -136,11 +137,11 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
   }
 
   await localStore.set(NOTES_STORAGE_KEY, list);
-  fetch('/api/notes', {
+  void localBridgeFetch('/api/notes', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ notes: list })
-  }).catch(() => {});
+  });
   window.dispatchEvent(
     new CustomEvent('playground:notes-updated', { detail: { external: true, activeId: targetId } })
   );
