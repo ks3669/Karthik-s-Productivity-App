@@ -165,4 +165,46 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     expect(second.payload.cached).toBe(true);
     expect(geminiCalls).toBe(1);
   });
+
+  it('strips filler/emotions before model & local extractor and skips brain-dump/trip-range false positives', () => {
+    const ref = new Date(2026, 11, 15);
+    const messy = [
+      'ok so cloud sync stuff and random brain dump dec 15',
+      'firstly check supabase logs?? maybe latency was high yesterday idk',
+      'oh yeah URGENT!! renew car insurance by dec 18 at 11:30am or late fee kicks in',
+      'also look into postgres indexing for kv table',
+      'dont forget -> submit project demo video tmrw 4pm (super imp!!)',
+      'remind me to pay electricity bill today 7pm before autopay fails again!!',
+      'oops forgot #2 lol -> system design mock with Rahul on 12/22 at 9:00am',
+      'look up flights houston to denver jan 10-14',
+      'book dentist cleaning 12/29 at 10:00am'
+    ].join('\n');
+
+    const prepared = prepareTextForPrettify(messy);
+    expect(prepared.compactText).not.toMatch(/oops forgot|super imp|!!|\blol\b|\bidk\b/i);
+
+    const out = localPrettifyAndExtract('test import', messy, ref);
+    expect(out.reminders.map((r) => r.title)).toEqual([
+      'Renew car insurance',
+      'Submit project demo video',
+      'Pay electricity bill',
+      'System design mock with Rahul',
+      'Book dentist cleaning'
+    ]);
+    expect(out.reminders[0]).toMatchObject({ date: '2026-12-18', time: '11:30', tag: 'Urgent' });
+    expect(out.reminders[1]).toMatchObject({ date: '2026-12-16', time: '16:00' });
+    expect(out.reminders[2]).toMatchObject({ date: '2026-12-15', time: '19:00', tag: 'Today' });
+    expect(out.reminders[3]).toMatchObject({ date: '2026-12-22', time: '09:00' });
+    expect(out.reminders[4]).toMatchObject({ date: '2026-12-29', time: '10:00' });
+
+    // Even if explicitly marked TODO, a trip range like "jan 10-14" must not schedule day 1 (Jan 10),
+    // while a past-month single deadline ("due Jan 10" in Dec 2026) rolls cleanly into 2027.
+    const edgeOut = localPrettifyAndExtract(
+      'Travel & Jan',
+      'TODO: Look up flights houston to denver jan 10-14\nSubmit visa form due Jan 10',
+      ref
+    );
+    expect(edgeOut.reminders[0]?.date).toBeNull();
+    expect(edgeOut.reminders[1]?.date).toBe('2027-01-10');
+  });
 });

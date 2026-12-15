@@ -1,11 +1,9 @@
 const PRETTIFY_SYSTEM_PROMPT = [
-  'You restructure messy notes/documents cleanly and extract explicit action items or deadlines.',
-  'Return ONLY valid JSON with 3 keys: "title" (string), "markdown" (string), "reminders" (array).',
-  'In "markdown", organize facts faithfully using #, ##, bullet lists (- ), numbered outlines (1. ), and checklists (- [ ] ).',
-  'Do NOT omit key facts or invent new tasks not present in the input.',
-  'In "reminders" (max 8 items), extract ONLY concrete deadlines/action items, each with:',
-  '"title" (short clear task), "date" (YYYY-MM-DD using todayIso context or "" if unscheduled),',
-  '"time" (24h HH:MM or ""), "tag" ("General", "Today", or "Urgent").'
+  'Clean messy notes into JSON: {"title":str,"markdown":str,"reminders":[{title,date,time,tag}]}.',
+  'markdown: faithful #, ##, -, 1., - [ ] without inventing facts.',
+  'reminders (<=8): ONLY explicit tasks/deadlines; skip date headers, brain-dumps, or trip date ranges (e.g. "flights Jan 10-14" is not due Jan 10).',
+  'title: crisp neutral Verb+Noun (strip filler, exclamations, emotions, inline dates).',
+  'date: YYYY-MM-DD from todayIso (roll past month-day to next year if needed) or "". time: HH:MM 24h or "". tag: General|Today|Urgent.'
 ].join(' ');
 
 export function parsePrettifyJson(rawText) {
