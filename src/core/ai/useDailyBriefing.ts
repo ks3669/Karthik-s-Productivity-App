@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STORAGE_KEYS } from '../storage/keys';
-import { localStore } from '../storage/localStore';
+import { localStore, syncUserWorkspaceNow } from '../storage/localStore';
+import { getActiveUserScopeId } from '../storage/scope';
 import { buildBriefingInput, type DailyBriefing } from './buildBriefingContext';
 
 const BRIEFING_CACHE_KEY = STORAGE_KEYS.BRIEFING_CACHE;
@@ -34,13 +35,27 @@ export function useDailyBriefing() {
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastAutoAiCallRef = useRef<number>(0);
+  const requestSeqRef = useRef<number>(0);
 
   const loadBriefing = useCallback(async ({ forceAi = false } = {}) => {
+    const reqId = ++requestSeqRef.current;
+    const scopeAtStart = getActiveUserScopeId();
+    const isStale = () =>
+      reqId !== requestSeqRef.current || getActiveUserScopeId() !== scopeAtStart;
+
     setIsRefreshing(true);
     try {
+      if (forceAi && scopeAtStart) {
+        await syncUserWorkspaceNow(scopeAtStart, { pushFirst: true });
+        if (isStale()) return;
+      }
+
       const { payload, dateKey, fingerprint, localFallback } = await buildBriefingInput();
+      if (isStale()) return;
 
       const cached = await localStore.get<DailyBriefing | null>(BRIEFING_CACHE_KEY, null);
+      if (isStale()) return;
+
       const cacheValidForToday =
         Boolean(cached) &&
         cached?.dateKey === dateKey &&
@@ -60,7 +75,9 @@ export function useDailyBriefing() {
       const skipUnavailable = !forceAi && wasAiRecentlyUnavailable();
 
       if (inCooldown || skipUnavailable) {
-        await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+        if (!isStale()) {
+          await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+        }
         return;
       }
 
@@ -72,12 +89,14 @@ export function useDailyBriefing() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ payload, fingerprint, force: forceAi })
         });
+        if (isStale()) return;
         if (res.ok) {
           const data = (await res.json()) as {
             ok?: boolean;
             available?: boolean;
             briefing?: { nudge?: string; source?: DailyBriefing['source'] };
           };
+          if (isStale()) return;
           if (data.ok && data.available && data.briefing) {
             markAiUnavailable(false);
             const enhanced: DailyBriefing = {
@@ -101,9 +120,13 @@ export function useDailyBriefing() {
         // Offline or no AI provider configured — keep local fallback cleanly.
       }
 
-      await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+      if (!isStale()) {
+        await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+      }
     } finally {
-      setIsRefreshing(false);
+      if (reqId === requestSeqRef.current) {
+        setIsRefreshing(false);
+      }
     }
   }, []);
 

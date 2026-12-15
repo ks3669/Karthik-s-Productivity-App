@@ -3,12 +3,18 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode
 } from 'react';
 import {
+  flushPendingUserSync,
+  getSyncStatus,
   hydrateUserWorkspaceFromServer,
-  migrateGuestWorkspaceToUser
+  migrateGuestWorkspaceToUser,
+  subscribeSyncStatus,
+  syncUserWorkspaceNow,
+  type SyncStatusSnapshot
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import type { AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
@@ -20,6 +26,7 @@ interface AuthContextValue {
   providerName: 'local-encrypted' | 'supabase';
   guestId: string;
   user: AuthUser | null;
+  syncStatus: SyncStatusSnapshot;
   modalOpen: boolean;
   modalTab: 'signin' | 'signup';
   openAuthModal: (tab?: 'signin' | 'signup') => void;
@@ -27,7 +34,11 @@ interface AuthContextValue {
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
   signOut: () => Promise<void>;
+  syncNow: () => Promise<void>;
 }
+
+const AUTO_RESYNC_THROTTLE_MS = 4000;
+const FOREGROUND_POLL_MS = 30000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -36,8 +47,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [guestId] = useState<string>(() => getOrCreateGuestCookieId());
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<'loading' | 'guest' | 'authenticated'>('loading');
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatus());
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'signin' | 'signup'>('signin');
+  const lastAutoSyncRef = useRef<number>(0);
+
+  useEffect(() => subscribeSyncStatus(setSyncStatus), []);
 
   useEffect(() => {
     let mounted = true;
@@ -45,19 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .getSession()
       .then(async (sessUser) => {
         if (!mounted) return;
-        let hydrated = false;
         if (sessUser) {
-          hydrated = await hydrateUserWorkspaceFromServer(sessUser.id);
+          setActiveUserScopeId(sessUser.id);
+          await syncUserWorkspaceNow(sessUser.id, { forceDispatch: true });
+          lastAutoSyncRef.current = Date.now();
+        } else {
+          setActiveUserScopeId(null);
         }
         if (!mounted) return;
-        setActiveUserScopeId(sessUser?.id ?? null);
-        if (sessUser && hydrated) {
-          window.dispatchEvent(
-            new CustomEvent('playground:storage-scope-changed', {
-              detail: { userId: sessUser.id }
-            })
-          );
-        }
         setUser(sessUser);
         setStatus(sessUser ? 'authenticated' : 'guest');
       })
@@ -72,6 +82,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [adapter]);
 
+  useEffect(() => {
+    if (status !== 'authenticated' || !user?.id) return;
+    const uid = user.id;
+
+    const triggerPull = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastAutoSyncRef.current < AUTO_RESYNC_THROTTLE_MS) return;
+      lastAutoSyncRef.current = now;
+      void syncUserWorkspaceNow(uid);
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerPull();
+      }
+    };
+    const onFocus = () => triggerPull();
+    const onPageShow = () => triggerPull();
+    const onOnline = () => triggerPull(true);
+
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        triggerPull();
+      }
+    }, FOREGROUND_POLL_MS);
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [status, user?.id]);
+
   const openAuthModal = useCallback((tab: 'signin' | 'signup' = 'signin') => {
     setModalTab(tab);
     setModalOpen(true);
@@ -84,10 +134,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
+      setActiveUserScopeId(created.id);
       if (input.migrateGuestData) {
         await migrateGuestWorkspaceToUser(created.id);
+      } else {
+        await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true });
       }
-      setActiveUserScopeId(created.id);
+      lastAutoSyncRef.current = Date.now();
       setUser(created);
       setStatus('authenticated');
       setModalOpen(false);
@@ -98,8 +151,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (input: SignInInput) => {
       const loggedIn = await adapter.signIn(input);
-      await hydrateUserWorkspaceFromServer(loggedIn.id);
       setActiveUserScopeId(loggedIn.id);
+      await hydrateUserWorkspaceFromServer(loggedIn.id, { forceDispatch: true });
+      lastAutoSyncRef.current = Date.now();
       setUser(loggedIn);
       setStatus('authenticated');
       setModalOpen(false);
@@ -108,11 +162,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    await flushPendingUserSync({ keepalive: true });
     await adapter.signOut();
     setActiveUserScopeId(null);
     setUser(null);
     setStatus('guest');
   }, [adapter]);
+
+  const syncNow = useCallback(async () => {
+    if (!user?.id) return;
+    lastAutoSyncRef.current = Date.now();
+    await syncUserWorkspaceNow(user.id, { pushFirst: true, forceDispatch: true });
+  }, [user?.id]);
 
   return (
     <AuthContext.Provider
@@ -121,13 +182,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         providerName: adapter.providerName,
         guestId,
         user,
+        syncStatus,
         modalOpen,
         modalTab,
         openAuthModal,
         closeAuthModal,
         signUp,
         signIn,
-        signOut
+        signOut,
+        syncNow
       }}
     >
       {children}

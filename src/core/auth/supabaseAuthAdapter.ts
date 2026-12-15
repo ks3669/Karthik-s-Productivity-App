@@ -7,6 +7,7 @@ const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
 interface SupabaseTokenPayload {
   access_token: string;
   refresh_token: string;
+  expires_in?: number;
   expires_at?: number;
   user?: {
     id: string;
@@ -16,15 +17,95 @@ interface SupabaseTokenPayload {
   };
 }
 
-export function getSupabaseAccessToken(): string | null {
+let inflightRefresh: Promise<string | null> | null = null;
+
+function persistSupabaseSession(payload: SupabaseTokenPayload, fallbackUser?: SupabaseTokenPayload['user']): void {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expiresAt =
+    payload.expires_at ??
+    (typeof payload.expires_in === 'number' ? nowSec + payload.expires_in : undefined);
+  const normalized: SupabaseTokenPayload = {
+    ...payload,
+    expires_at: expiresAt,
+    user: payload.user ?? fallbackUser
+  };
+  window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(normalized));
+}
+
+function readStoredSupabaseSession(): SupabaseTokenPayload | null {
   try {
     const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
     if (!raw) return null;
-    const stored = JSON.parse(raw) as SupabaseTokenPayload;
-    return stored.access_token || null;
+    return JSON.parse(raw) as SupabaseTokenPayload;
   } catch {
     return null;
   }
+}
+
+export function getSupabaseAccessToken(): string | null {
+  return readStoredSupabaseSession()?.access_token || null;
+}
+
+/**
+ * Exchanges the stored Supabase refresh_token for a fresh JWT access token.
+ * Deduplicates concurrent calls so parallel pushes/pulls share one refresh.
+ */
+export async function refreshSupabaseSession(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh;
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  const stored = readStoredSupabaseSession();
+  if (!supabaseUrl || !supabaseAnonKey || !stored?.refresh_token) {
+    return null;
+  }
+
+  inflightRefresh = (async () => {
+    try {
+      const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ refresh_token: stored.refresh_token })
+      });
+      if (!refreshRes.ok) {
+        if (refreshRes.status === 400 || refreshRes.status === 401) {
+          window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+        }
+        return null;
+      }
+      const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
+      if (!refreshed.access_token) return null;
+      persistSupabaseSession(refreshed, stored.user);
+      return refreshed.access_token;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+}
+
+/**
+ * Returns an active Supabase JWT access token, automatically refreshing it
+ * if its expiration timestamp is missing or within `minTtlSeconds` of expiry.
+ */
+export async function getValidSupabaseAccessToken(minTtlSeconds = 60): Promise<string | null> {
+  const stored = readStoredSupabaseSession();
+  if (!stored?.access_token) return null;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (stored.expires_at && stored.expires_at - minTtlSeconds > nowSec) {
+    return stored.access_token;
+  }
+
+  if (stored.refresh_token) {
+    const fresh = await refreshSupabaseSession();
+    if (fresh) return fresh;
+  }
+  return stored.access_token;
 }
 
 function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
@@ -50,40 +131,27 @@ export const supabaseAuthAdapter: AuthAdapter = {
     if (!supabaseUrl || !supabaseAnonKey) return null;
 
     try {
-      const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
-      if (!raw) return null;
-      let stored = JSON.parse(raw) as SupabaseTokenPayload;
-      if (!stored.access_token) return null;
+      const stored = readStoredSupabaseSession();
+      if (!stored?.access_token) return null;
 
+      let token: string | null = stored.access_token;
       let res = await fetch(`${supabaseUrl}/auth/v1/user`, {
         headers: {
           apikey: supabaseAnonKey,
-          Authorization: `Bearer ${stored.access_token}`
+          Authorization: `Bearer ${token}`
         }
       });
 
       // Automatically exchange refresh_token when the 1h JWT access token expires.
       if (!res.ok && stored.refresh_token) {
-        const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: supabaseAnonKey
-          },
-          body: JSON.stringify({ refresh_token: stored.refresh_token })
-        });
-        if (refreshRes.ok) {
-          const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
-          if (refreshed.access_token) {
-            stored = refreshed;
-            window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(refreshed));
-            res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-              headers: {
-                apikey: supabaseAnonKey,
-                Authorization: `Bearer ${refreshed.access_token}`
-              }
-            });
-          }
+        token = await refreshSupabaseSession();
+        if (token) {
+          res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${token}`
+            }
+          });
         }
       }
 
@@ -134,7 +202,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
     if (!data.access_token) {
       throw new Error('Account created — please confirm your email, then click Sign In.');
     }
-    window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
+    persistSupabaseSession(data);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) {
       throw new Error('Account created — please sign in.');
@@ -167,7 +235,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
       throw new Error(data.error_description || data.msg || 'Invalid email or password.');
     }
 
-    window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
+    persistSupabaseSession(data);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) throw new Error('Unable to read signed-in profile.');
     return mapped;

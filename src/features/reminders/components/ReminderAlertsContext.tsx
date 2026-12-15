@@ -71,14 +71,19 @@ export function ReminderAlertsProvider({
 
   useEffect(() => {
     let mounted = true;
-    localStore.get<boolean>(ALERTS_ENABLED_KEY, true).then((val) => {
-      if (mounted) setAlertsEnabled(Boolean(val));
-    });
-    localStore.get<string[]>(NOTIFIED_KEYS_KEY, []).then((keys) => {
-      if (mounted && Array.isArray(keys)) {
-        notifiedSetRef.current = new Set(keys.slice(-200));
-      }
-    });
+    const loadScopedPrefs = () => {
+      localStore.get<boolean>(ALERTS_ENABLED_KEY, true).then((val) => {
+        if (mounted) setAlertsEnabled(Boolean(val));
+      });
+      localStore.get<string[]>(NOTIFIED_KEYS_KEY, []).then((keys) => {
+        if (mounted && Array.isArray(keys)) {
+          notifiedSetRef.current = new Set(keys.slice(-200));
+        }
+      });
+    };
+    loadScopedPrefs();
+    window.addEventListener('playground:storage-scope-changed', loadScopedPrefs);
+
     fetch('/api/health')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -102,6 +107,7 @@ export function ReminderAlertsProvider({
       .catch(() => {});
     return () => {
       mounted = false;
+      window.removeEventListener('playground:storage-scope-changed', loadScopedPrefs);
     };
   }, []);
 
@@ -247,11 +253,13 @@ export function ReminderAlertsProvider({
       void checkDueReminders();
     };
     window.addEventListener('playground:reminders-updated', onUpdated);
+    window.addEventListener('playground:storage-scope-changed', onUpdated);
     window.addEventListener('focus', onUpdated);
 
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('playground:reminders-updated', onUpdated);
+      window.removeEventListener('playground:storage-scope-changed', onUpdated);
       window.removeEventListener('focus', onUpdated);
     };
   }, [checkDueReminders]);
