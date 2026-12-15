@@ -209,13 +209,36 @@ async function readRawKey(scopedKey: string): Promise<unknown> {
   }
 }
 
+const CLOUD_FAST_DEBOUNCE_MS = 50;
+const CLOUD_NOTES_DEBOUNCE_MS = 1500;
+const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH];
+
+function isIdbOnlyScopedKey(scopedKey: string): boolean {
+  return IDB_ONLY_SUFFIXES.some(
+    (base) => scopedKey === base || scopedKey.endsWith(`::${base}`)
+  );
+}
+
 async function writeRawKey(scopedKey: string, value: unknown): Promise<void> {
+  let wroteToIdb = false;
   try {
     const db = await getDb();
     await db.put(STORE_NAME, value, scopedKey);
+    wroteToIdb = true;
   } catch {
-    // Fall through.
+    // Fall through to localStorage fallback.
   }
+
+  // Keep large Recycle Bin trash payloads out of synchronous 5 MB localStorage when IDB works.
+  if (wroteToIdb && isIdbOnlyScopedKey(scopedKey)) {
+    try {
+      window.localStorage.removeItem(scopedKey);
+    } catch {
+      // Ignore storage errors.
+    }
+    return;
+  }
+
   try {
     window.localStorage.setItem(scopedKey, JSON.stringify(value));
   } catch {
@@ -611,16 +634,24 @@ function scheduleSignedInSync(baseKey: string): void {
   if (!uid || typeof window === 'undefined' || !isCloudSyncableKey(baseKey)) return;
   ensureLifecycleFlushHooks();
   markKeyDirty(uid, baseKey);
+  const desiredDelay =
+    baseKey === STORAGE_KEYS.NOTES ? CLOUD_NOTES_DEBOUNCE_MS : CLOUD_FAST_DEBOUNCE_MS;
   if (syncTimerId !== null) {
     window.clearTimeout(syncTimerId);
   }
+  // If any fast key (e.g. Reminders) is also dirty alongside Notes, sync promptly; otherwise
+  // wait 1.5s while typing Notes so rapid pauses don't spam cloud writes.
+  const dirtyKeys = Object.keys(getDirtySeqMapForUser(uid));
+  const hasUrgentKey = dirtyKeys.some((k) => k !== STORAGE_KEYS.NOTES);
+  const delayMs = hasUrgentKey ? CLOUD_FAST_DEBOUNCE_MS : desiredDelay;
+
   syncTimerId = window.setTimeout(() => {
     syncTimerId = null;
     const currentUid = getActiveUserScopeId();
     if (currentUid) {
       void pushUserWorkspaceToServer(currentUid, { onlyDirty: true });
     }
-  }, 50);
+  }, delayMs);
 }
 
 /**
@@ -660,6 +691,13 @@ export const localStore: StorageAdapter = {
       if (legacyRaw !== null) {
         const parsed = JSON.parse(legacyRaw) as T;
         await db.put(STORE_NAME, parsed, scoped);
+        if (isIdbOnlyScopedKey(scoped)) {
+          try {
+            window.localStorage.removeItem(scoped);
+          } catch {
+            // Ignore.
+          }
+        }
         return parsed;
       }
       return fallback;

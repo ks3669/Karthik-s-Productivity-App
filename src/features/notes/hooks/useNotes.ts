@@ -222,7 +222,34 @@ export function useNotes() {
     return notes.find((n) => n.id === activeNoteId) || notes[0];
   }, [activeNoteId, draftNote, notes]);
 
-  const notesSearchIndex = useMemo(() => createNotesSearchIndex(notes), [notes]);
+  const [indexedNotes, setIndexedNotes] = useState<NoteItem[]>(notes);
+  const indexTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (searchQuery.trim().length > 0) {
+      if (indexTimerRef.current !== null) {
+        window.clearTimeout(indexTimerRef.current);
+        indexTimerRef.current = null;
+      }
+      setIndexedNotes(notes);
+      return;
+    }
+    if (indexTimerRef.current !== null) {
+      window.clearTimeout(indexTimerRef.current);
+    }
+    indexTimerRef.current = window.setTimeout(() => {
+      indexTimerRef.current = null;
+      setIndexedNotes(notes);
+    }, 1000);
+    return () => {
+      if (indexTimerRef.current !== null) {
+        window.clearTimeout(indexTimerRef.current);
+        indexTimerRef.current = null;
+      }
+    };
+  }, [notes, searchQuery]);
+
+  const notesSearchIndex = useMemo(() => createNotesSearchIndex(indexedNotes), [indexedNotes]);
 
   const { filteredNotes, searchHitsById } = useMemo(() => {
     const q = searchQuery.trim();

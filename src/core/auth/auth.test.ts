@@ -38,6 +38,7 @@ import {
 
 describe('Auth cryptography, validation, and user isolation', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -594,5 +595,48 @@ describe('Auth cryptography, validation, and user isolation', () => {
     expect(refreshed?.username).toBe('ks3669');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/auth/v1/token?grant_type=refresh_token');
+  });
+
+  it('batches rapid Notes saves locally first and waits 1.5s before pushing to cloud', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '66666666-7777-8888-9999-000000000000';
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_notes',
+        refresh_token: 'ref_notes',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+    setActiveUserScopeId(userId);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 201 }));
+
+    await localStore.set(STORAGE_KEYS.NOTES, [
+      { id: 'n1', title: 'Draft', html: '<p>Hello</p>', updatedAt: 100 }
+    ]);
+    // Saved locally immediately, even before cloud push fires.
+    expect(window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.NOTES}`)).toContain('Draft');
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Another rapid edit resets the 1.5s cloud timer cleanly.
+    await localStore.set(STORAGE_KEYS.NOTES, [
+      { id: 'n1', title: 'Draft', html: '<p>Hello world</p>', updatedAt: 200 }
+    ]);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(400);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const postedBody = String(fetchSpy.mock.calls[0]?.[1]?.body || '');
+    expect(postedBody).toContain('Hello world');
   });
 });
