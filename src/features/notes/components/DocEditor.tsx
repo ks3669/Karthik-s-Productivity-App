@@ -22,8 +22,6 @@ interface DocEditorProps {
   focusTitleToken: number;
   savedLabel: string;
   searchIndex?: NotesSearchIndex;
-  isHighlighted?: boolean;
-  onStopHighlight?: () => void;
   onUpdate: (id: string, patch: Partial<Pick<NoteItem, 'title' | 'html'>>) => void;
   onOpenRelatedNote?: (id: string) => void;
   onCreateReminder?: (text: string) => void;
@@ -63,8 +61,6 @@ export function DocEditor({
   focusTitleToken,
   savedLabel,
   searchIndex,
-  isHighlighted = false,
-  onStopHighlight,
   onUpdate,
   onOpenRelatedNote,
   onCreateReminder,
@@ -352,8 +348,7 @@ export function DocEditor({
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
       data-notes-doc-pane="true"
-      onMouseMove={() => isHighlighted && onStopHighlight?.()}
-      className={`notes-doc-pane flex-1 flex flex-col min-w-0${isHighlighted ? ' rainbow-highlight' : ''}`}
+      className="notes-doc-pane flex-1 flex flex-col min-w-0"
     >
       <div className="note-focus-topbar note-editor-topbar">
         <button type="button" onClick={onBackToList} className="note-focus-back-btn">

@@ -12,8 +12,6 @@ import {
 
 interface NoteReaderProps {
   note: NoteItem;
-  isHighlighted?: boolean;
-  onStopHighlight?: () => void;
   onBackToList: () => void;
   onStartEdit: () => void;
   onTogglePin: (id: string) => void;
@@ -22,8 +20,6 @@ interface NoteReaderProps {
 
 export function NoteReader({
   note,
-  isHighlighted = false,
-  onStopHighlight,
   onBackToList,
   onStartEdit,
   onTogglePin,
@@ -65,8 +61,7 @@ export function NoteReader({
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
       data-notes-doc-pane="true"
-      onMouseMove={() => isHighlighted && onStopHighlight?.()}
-      className={`note-reader-pane${isHighlighted ? ' rainbow-highlight' : ''}`}
+      className="note-reader-pane"
     >
       <div className="note-focus-topbar">
         <button type="button" onClick={onBackToList} className="note-focus-back-btn">

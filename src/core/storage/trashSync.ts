@@ -23,14 +23,14 @@ export interface TrashActionResult {
   notice?: TrashNotice;
 }
 
-type TrashLikeItem = SyncIdItem & {
+export type TrashLikeItem = SyncIdItem & {
   title?: string;
   deletedAt: number;
   purged?: boolean;
   purgedAt?: number;
 };
 
-type ActiveLikeItem = SyncIdItem & {
+export type ActiveLikeItem = SyncIdItem & {
   title?: string;
 };
 

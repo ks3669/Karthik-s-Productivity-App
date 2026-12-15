@@ -1,14 +1,19 @@
 import crypto from 'node:crypto';
-import { checkRateLimit, verifyCallerUserId } from '../local-notifier/authGuard.mjs';
+import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generatePrettifiedNote } from '../local-notifier/prettify.mjs';
 import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCache.mjs';
+import { BoundedTtlCache } from '../local-notifier/ttlCache.mjs';
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const PRETTIFY_DB_CACHE_KEY = 'ai_prettify_cache_v1';
 const MAX_DB_PRETTIFY_ENTRIES = 8;
 const MAX_PRETTIFY_TEXT_CHARS = 20_000;
 const MAX_PRETTIFY_TITLE_CHARS = 300;
-const prettifyCache = new Map();
+
+const prettifyCache = new BoundedTtlCache({
+  maxEntries: 300,
+  ttlMs: CACHE_TTL_MS
+});
 
 // Exported for tests to simulate Vercel cold starts.
 export function clearPrettifyMemoryCacheForTest() {
@@ -24,26 +29,8 @@ function pruneDbEntries(rawEntries, now) {
   return Object.fromEntries(kept);
 }
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed' });
-    return;
-  }
-
-  try {
-    const auth = await verifyCallerUserId(req);
-    if (auth.configured && !auth.userId) {
-      res.status(401).json({ error: 'Authentication required' });
-      return;
-    }
-
-    let body;
-    try {
-      body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    } catch {
-      res.status(400).json({ error: 'Invalid JSON body' });
-      return;
-    }
+export default createProtectedPostHandler({
+  async handle({ req, res, body, userId }) {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     const title =
       typeof body?.title === 'string' ? body.title.trim().slice(0, MAX_PRETTIFY_TITLE_CHARS) : '';
@@ -58,39 +45,34 @@ export default async function handler(req, res) {
       return;
     }
 
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-
     const now = Date.now();
     const contentHash = crypto
       .createHash('sha256')
       .update(`${todayIso}|${title}|${text.slice(0, 6000)}`)
       .digest('hex');
-    const cacheKey = `${auth.userId || 'anon'}:${contentHash}`;
-    const hit = prettifyCache.get(cacheKey);
-    if (hit && hit.expiresAt > now) {
+    const cacheKey = `${userId}:${contentHash}`;
+
+    const memHit = prettifyCache.get(cacheKey, now);
+    if (memHit) {
       res.setHeader('Cache-Control', 'no-store');
-      res.status(200).json({ ok: true, available: true, cached: true, result: hit.result });
+      res.status(200).json({ ok: true, available: true, cached: true, result: memHit });
       return;
     }
 
     let existingDbEntries = {};
-    if (auth.userId) {
-      const dbBlob = await readUserKvCache(req, auth.userId, PRETTIFY_DB_CACHE_KEY);
+    if (userId !== 'anon') {
+      const dbBlob = await readUserKvCache(req, userId, PRETTIFY_DB_CACHE_KEY);
       existingDbEntries = pruneDbEntries(dbBlob?.entries, now);
       const dbHit = existingDbEntries[contentHash];
       if (dbHit && dbHit.expiresAt > now && dbHit.result) {
-        if (prettifyCache.size > 300) prettifyCache.clear();
-        prettifyCache.set(cacheKey, {
-          result: dbHit.result,
-          expiresAt: Number(dbHit.expiresAt)
-        });
+        prettifyCache.set(cacheKey, dbHit.result, Number(dbHit.expiresAt) - now, now);
         res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({ ok: true, available: true, cached: true, result: dbHit.result });
         return;
       }
     }
 
-    if (!checkRateLimit('prettify', auth.userId || 'anon', 10)) {
+    if (!checkRateLimit('prettify', userId, 10)) {
       res.status(429).json({ error: 'Rate limit exceeded. Try Normal Import or wait a bit.' });
       return;
     }
@@ -106,13 +88,9 @@ export default async function handler(req, res) {
     }
 
     const expiresAt = Date.now() + CACHE_TTL_MS;
-    if (prettifyCache.size > 300) prettifyCache.clear();
-    prettifyCache.set(cacheKey, {
-      result: generated,
-      expiresAt
-    });
+    prettifyCache.set(cacheKey, generated);
 
-    if (auth.userId) {
+    if (userId !== 'anon') {
       const nextEntries = pruneDbEntries(
         {
           ...existingDbEntries,
@@ -120,12 +98,10 @@ export default async function handler(req, res) {
         },
         Date.now()
       );
-      await writeUserKvCache(req, auth.userId, PRETTIFY_DB_CACHE_KEY, { entries: nextEntries });
+      await writeUserKvCache(req, userId, PRETTIFY_DB_CACHE_KEY, { entries: nextEntries });
     }
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({ ok: true, available: true, cached: false, result: generated });
-  } catch {
-    res.status(500).json({ error: 'Internal server error' });
   }
-}
+});

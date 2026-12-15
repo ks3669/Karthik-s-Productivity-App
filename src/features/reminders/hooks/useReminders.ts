@@ -2,13 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
-import { getLocalStorageJson, getScopedStorageKey } from '../../../core/storage/scope';
+import { getLocalStorageJson } from '../../../core/storage/scope';
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
-import {
-  executeConfirmedPermanentDelete,
-  executeConfirmedRestore,
-  type TrashNotice
-} from '../../../core/storage/trashSync';
+import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import type {
   ReminderItem,
@@ -43,19 +39,29 @@ export function useReminders() {
   });
 
   const [trashedReminders, setTrashedReminders] = useState<TrashedReminderItem[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(getScopedStorageKey(REMINDER_TRASH_KEY));
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) return parsed as TrashedReminderItem[];
-      }
-    } catch {
-      // Ignore.
-    }
-    return [];
+    const parsed = getLocalStorageJson<unknown>(REMINDER_TRASH_KEY, []);
+    return Array.isArray(parsed) ? (parsed as TrashedReminderItem[]) : [];
   });
-  const [pendingTrashIds, setPendingTrashIds] = useState<Set<string>>(() => new Set());
-  const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(null);
+
+  const restoreReminderMapper = useCallback(
+    (trashed: TrashedReminderItem, restoredAt: number): ReminderItem => {
+      const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
+      return { ...restored, updatedAt: restoredAt };
+    },
+    []
+  );
+
+  const {
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice,
+    restoreItem: restoreFromTrash,
+    deleteItemPermanently: deletePermanently
+  } = useTrashActions<ReminderItem, TrashedReminderItem>({
+    activeKey: REMINDER_STORAGE_KEY,
+    trashKey: REMINDER_TRASH_KEY,
+    toActiveItem: restoreReminderMapper
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -202,49 +208,6 @@ export function useReminders() {
     [persist, persistTrash, reminders]
   );
 
-  const restoreFromTrash = useCallback(async (id: string) => {
-    setTrashNotice(null);
-    setPendingTrashIds((prev) => new Set(prev).add(id));
-    try {
-      const res = await executeConfirmedRestore<ReminderItem, TrashedReminderItem>({
-        id,
-        activeKey: REMINDER_STORAGE_KEY,
-        trashKey: REMINDER_TRASH_KEY,
-        toActiveItem: (trashed, restoredAt) => {
-          const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
-          return { ...restored, updatedAt: restoredAt };
-        }
-      });
-      if (res.notice) setTrashNotice(res.notice);
-    } finally {
-      setPendingTrashIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }
-  }, []);
-
-  const deletePermanently = useCallback(async (id: string, forcePurge = false) => {
-    setTrashNotice(null);
-    setPendingTrashIds((prev) => new Set(prev).add(id));
-    try {
-      const res = await executeConfirmedPermanentDelete<ReminderItem, TrashedReminderItem>({
-        id,
-        activeKey: REMINDER_STORAGE_KEY,
-        trashKey: REMINDER_TRASH_KEY,
-        forcePurge
-      });
-      if (res.notice) setTrashNotice(res.notice);
-    } finally {
-      setPendingTrashIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }
-  }, []);
-
   const addSubReminder = useCallback(
     (parentId: string, title: string) => {
       const clean = title.trim();
@@ -359,7 +322,7 @@ export function useReminders() {
     trashedReminders: visibleTrashedReminders,
     pendingTrashIds,
     trashNotice,
-    dismissTrashNotice: () => setTrashNotice(null),
+    dismissTrashNotice,
     addReminder,
     editReminderTitle,
     editSubReminderTitle,

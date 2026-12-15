@@ -1,10 +1,4 @@
-function normalizeSupabaseUrl(raw) {
-  if (!raw) return '';
-  return String(raw)
-    .trim()
-    .replace(/\/+(?:rest|auth|storage)\/v1\/*$/i, '')
-    .replace(/\/+$/, '');
-}
+import { normalizeSupabaseUrl } from './ttlCache.mjs';
 
 function getSupabaseRequestContext(req, userId) {
   const supabaseUrl = normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL);

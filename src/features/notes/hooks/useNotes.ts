@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
-import { consumePendingNoteId } from '../../../core/bridge/playgroundBridge';
 import {
   createNotesSearchIndex,
   type NoteSearchHit
 } from '../../../core/search/searchEngine';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
-import { getActiveUserScopeId, getScopedStorageKey } from '../../../core/storage/scope';
-import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
 import {
-  executeConfirmedPermanentDelete,
-  executeConfirmedRestore,
-  type TrashNotice
-} from '../../../core/storage/trashSync';
+  getActiveUserScopeId,
+  getLocalStorageJson,
+  getScopedStorageKey
+} from '../../../core/storage/scope';
+import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
+import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import { SEED_NOTES_10 } from '../data/seedNotes';
 import type { NoteItem, TrashedNoteItem } from '../types';
@@ -54,18 +53,8 @@ function mergeSeedNotesOnce(existing: NoteItem[]): { merged: NoteItem[]; changed
 
 export function useNotes() {
   const [notes, setNotes] = useState<NoteItem[]>(() => {
-    let base: NoteItem[] = [];
-    try {
-      const raw = window.localStorage.getItem(getScopedStorageKey(STORAGE_KEYS.NOTES));
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          base = parsed as NoteItem[];
-        }
-      }
-    } catch {
-      // Fallback.
-    }
+    const raw = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES, []);
+    const base = Array.isArray(raw) ? (raw as NoteItem[]) : [];
     const { merged, changed } = mergeSeedNotesOnce(base);
     if (changed) {
       try {
@@ -77,33 +66,33 @@ export function useNotes() {
     return merged;
   });
 
-  const openedFromBridgeRef = useRef(false);
-  const [activeNoteId, setActiveNoteId] = useState<string>(() => {
-    const pending = consumePendingNoteId();
-    if (pending) {
-      openedFromBridgeRef.current = true;
-      return pending;
-    }
-    return notes[0]?.id ?? '';
-  });
+  const [activeNoteId, setActiveNoteId] = useState<string>(() => notes[0]?.id ?? '');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedLabel, setSavedLabel] = useState('Saved locally');
   const [draftNote, setDraftNote] = useState<NoteItem | null>(null);
   const draftNoteRef = useRef<NoteItem | null>(null);
   const [trashedNotes, setTrashedNotes] = useState<TrashedNoteItem[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(getScopedStorageKey(STORAGE_KEYS.NOTES_TRASH));
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) return parsed as TrashedNoteItem[];
-      }
-    } catch {
-      // Fallback.
-    }
-    return [];
+    const raw = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES_TRASH, []);
+    return Array.isArray(raw) ? (raw as TrashedNoteItem[]) : [];
   });
-  const [pendingTrashIds, setPendingTrashIds] = useState<Set<string>>(() => new Set());
-  const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(null);
+
+  const restoreNoteMapper = useCallback((trashed: TrashedNoteItem, restoredAt: number): NoteItem => {
+    const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
+    return { ...restored, updatedAt: restoredAt };
+  }, []);
+
+  const {
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice,
+    restoreItem: restoreNoteFromTrash,
+    deleteItemPermanently: deleteNotePermanently
+  } = useTrashActions<NoteItem, TrashedNoteItem>({
+    activeKey: STORAGE_KEYS.NOTES,
+    trashKey: STORAGE_KEYS.NOTES_TRASH,
+    toActiveItem: restoreNoteMapper,
+    onRestored: setActiveNoteId
+  });
 
   const pendingSaveRef = useRef<NoteItem[] | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -395,50 +384,6 @@ export function useNotes() {
     [activeNoteId, notes, persistNotes, persistTrash, trashedNotes]
   );
 
-  const restoreNoteFromTrash = useCallback(async (id: string) => {
-    setTrashNotice(null);
-    setPendingTrashIds((prev) => new Set(prev).add(id));
-    try {
-      const res = await executeConfirmedRestore<NoteItem, TrashedNoteItem>({
-        id,
-        activeKey: STORAGE_KEYS.NOTES,
-        trashKey: STORAGE_KEYS.NOTES_TRASH,
-        toActiveItem: (trashed, restoredAt) => {
-          const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
-          return { ...restored, updatedAt: restoredAt };
-        }
-      });
-      setActiveNoteId(id);
-      if (res.notice) setTrashNotice(res.notice);
-    } finally {
-      setPendingTrashIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }
-  }, []);
-
-  const deleteNotePermanently = useCallback(async (id: string, forcePurge = false) => {
-    setTrashNotice(null);
-    setPendingTrashIds((prev) => new Set(prev).add(id));
-    try {
-      const res = await executeConfirmedPermanentDelete<NoteItem, TrashedNoteItem>({
-        id,
-        activeKey: STORAGE_KEYS.NOTES,
-        trashKey: STORAGE_KEYS.NOTES_TRASH,
-        forcePurge
-      });
-      if (res.notice) setTrashNotice(res.notice);
-    } finally {
-      setPendingTrashIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }
-  }, []);
-
   const visibleTrashedNotes = useMemo(
     () => trashedNotes.filter(isVisibleTrashItem),
     [trashedNotes]
@@ -449,13 +394,12 @@ export function useNotes() {
     trashedNotes: visibleTrashedNotes,
     pendingTrashIds,
     trashNotice,
-    dismissTrashNotice: () => setTrashNotice(null),
+    dismissTrashNotice,
     filteredNotes,
     searchHitsById,
     notesSearchIndex,
     activeNote,
     activeNoteId,
-    openedFromBridge: openedFromBridgeRef.current,
     setActiveNoteId,
     searchQuery,
     setSearchQuery,

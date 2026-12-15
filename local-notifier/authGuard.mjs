@@ -1,20 +1,19 @@
 import crypto from 'node:crypto';
+import {
+  BoundedTtlCache,
+  SlidingWindowLimiter,
+  normalizeSupabaseUrl
+} from './ttlCache.mjs';
 
-const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
-const verifiedTokenCache = new Map();
-const rateLimitBuckets = new Map();
-
-function normalizeSupabaseUrl(raw) {
-  if (!raw) return '';
-  return String(raw)
-    .trim()
-    .replace(/\/+(?:rest|auth|storage)\/v1\/*$/i, '')
-    .replace(/\/+$/, '');
-}
+const verifiedTokenCache = new BoundedTtlCache({
+  maxEntries: 500,
+  ttlMs: 5 * 60 * 1000
+});
+const rateLimiter = new SlidingWindowLimiter({ maxBuckets: 1500 });
 
 /**
  * Verifies the caller's Supabase JWT Bearer token (caching verified token
- * hashes for 5 minutes to avoid redundant /auth/v1/user calls).
+ * hashes in an LRU TTL cache to avoid redundant /auth/v1/user calls).
  */
 export async function verifyCallerUserId(req) {
   const supabaseUrl = normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL);
@@ -30,10 +29,9 @@ export async function verifyCallerUserId(req) {
   }
 
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const now = Date.now();
-  const cached = verifiedTokenCache.get(tokenHash);
-  if (cached && cached.expiresAt > now) {
-    return { configured: true, userId: cached.userId };
+  const cachedUserId = verifiedTokenCache.get(tokenHash);
+  if (cachedUserId) {
+    return { configured: true, userId: cachedUserId };
   }
 
   const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
@@ -48,27 +46,71 @@ export async function verifyCallerUserId(req) {
   const userObj = await res.json();
   const userId = userObj?.id || null;
   if (userId) {
-    if (verifiedTokenCache.size > 500) verifiedTokenCache.clear();
-    verifiedTokenCache.set(tokenHash, { userId, expiresAt: now + TOKEN_CACHE_TTL_MS });
+    verifiedTokenCache.set(tokenHash, userId);
   }
   return { configured: true, userId };
 }
 
 /**
- * Lightweight in-memory sliding window rate limit per namespace + user.
+ * Lightweight LRU-bounded sliding window rate limit per namespace + user.
  */
 export function checkRateLimit(namespace, bucketKey, maxCalls = 15, windowMs = 15 * 60 * 1000) {
-  const now = Date.now();
-  const fullKey = `${namespace}:${bucketKey}`;
-  const existing = rateLimitBuckets.get(fullKey);
-  if (!existing || existing.resetAt <= now) {
-    if (rateLimitBuckets.size > 1500) rateLimitBuckets.clear();
-    rateLimitBuckets.set(fullKey, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (existing.count >= maxCalls) {
-    return false;
-  }
-  existing.count += 1;
-  return true;
+  return rateLimiter.allow(namespace, bucketKey, maxCalls, windowMs);
+}
+
+/**
+ * Wraps Vercel Serverless POST endpoints with consistent method validation,
+ * Supabase JWT auth verification, JSON body parsing, security headers, and
+ * non-leaking 500 error responses.
+ * @param {{
+ *   rateLimitNamespace?: string,
+ *   maxCalls?: number,
+ *   enforceRateLimitEarly?: boolean,
+ *   rateLimitMessage?: string,
+ *   handle: (ctx: { req: any, res: any, body: any, userId: string }) => Promise<void>
+ * }} options
+ */
+export function createProtectedPostHandler({
+  rateLimitNamespace,
+  maxCalls = 15,
+  enforceRateLimitEarly = false,
+  rateLimitMessage = 'Rate limit exceeded. Please try again shortly.',
+  handle
+}) {
+  return async function handler(req, res) {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    try {
+      const auth = await verifyCallerUserId(req);
+      if (auth.configured && !auth.userId) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+
+      if (
+        enforceRateLimitEarly &&
+        rateLimitNamespace &&
+        !checkRateLimit(rateLimitNamespace, auth.userId || 'anon', maxCalls)
+      ) {
+        res.status(429).json({ error: rateLimitMessage });
+        return;
+      }
+
+      let body;
+      try {
+        body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      } catch {
+        res.status(400).json({ error: 'Invalid JSON body' });
+        return;
+      }
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      await handle({ req, res, body, userId: auth.userId || 'anon' });
+    } catch {
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  };
 }
