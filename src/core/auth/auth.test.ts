@@ -10,7 +10,8 @@ import { STORAGE_KEYS } from '../storage/keys';
 import {
   hydrateUserWorkspaceFromServer,
   localStore,
-  pushUserWorkspaceToServer
+  pushUserWorkspaceToServer,
+  syncUserWorkspaceNow
 } from '../storage/localStore';
 import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
@@ -253,5 +254,86 @@ describe('Auth cryptography, validation, and user isolation', () => {
       []
     );
     expect(loaded[0]?.title).toBe('Synced from laptop');
+  });
+
+  it('never overwrites remote reminders when a second device only writes briefing cache or pomodoro state on refresh', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '22222222-3333-4444-5555-666666666666';
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_device_b',
+        refresh_token: 'ref_b',
+        expires_at: futureExp,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+
+    // Pre-existing stale reminder cached on Device B before Device A added "test reminder".
+    const staleReminders = [
+      { id: 'old_1', title: 'Previous reminder', tag: 'Today', completed: false, subReminders: [] }
+    ];
+    window.localStorage.setItem(
+      `u_${userId}::${STORAGE_KEYS.REMINDERS}`,
+      JSON.stringify(staleReminders)
+    );
+    setActiveUserScopeId(userId);
+
+    // Device B mounts/refreshes: writes local BRIEFING_CACHE and updates POMODORO_STATE.
+    await localStore.set(STORAGE_KEYS.BRIEFING_CACHE, {
+      dateKey: '2026-12-15',
+      todayPoints: [],
+      tomorrowPoints: [],
+      nudge: 'stale',
+      source: 'local',
+      fingerprint: 'old',
+      generatedAt: 1
+    });
+    await localStore.set(STORAGE_KEYS.POMODORO_STATE, { completedFocusSessions: 2 });
+
+    const pushedKeySets: string[][] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
+        const body = JSON.parse(String(init?.body || '[]')) as Array<{ key: string }>;
+        pushedKeySets.push(body.map((r) => r.key));
+        return new Response(null, { status: 201 });
+      }
+      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}`)) {
+        return new Response(
+          JSON.stringify([
+            {
+              key: STORAGE_KEYS.REMINDERS,
+              value: [
+                {
+                  id: 'mac_new',
+                  title: 'test reminder',
+                  tag: 'General',
+                  completed: false,
+                  subReminders: []
+                },
+                ...staleReminders
+              ]
+            }
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const changed = await syncUserWorkspaceNow(userId, { forceDispatch: true });
+    expect(changed).toBe(true);
+    // Crucial: Device B must ONLY push POMODORO_STATE (not BRIEFING_CACHE and NOT stale REMINDERS!).
+    expect(pushedKeySets).toEqual([[STORAGE_KEYS.POMODORO_STATE]]);
+
+    const after = await localStore.get<Array<{ id: string; title: string }>>(
+      STORAGE_KEYS.REMINDERS,
+      []
+    );
+    expect(after.some((r) => r.title === 'test reminder')).toBe(true);
   });
 });

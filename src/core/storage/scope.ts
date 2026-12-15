@@ -16,6 +16,11 @@ const SCOPED_DATA_KEYS = new Set<string>([
   STORAGE_KEYS.BRIEFING_CACHE
 ]);
 
+const CLOUD_EXCLUDED_KEYS = new Set<string>([
+  STORAGE_KEYS.BRIEFING_CACHE,
+  STORAGE_KEYS.NOTES_SEED_VERSION
+]);
+
 let activeUserId: string | null = (() => {
   try {
     return window.localStorage.getItem(ACTIVE_USER_HINT_KEY) || null;
@@ -67,4 +72,13 @@ export function getLocalStorageJson<T>(baseKey: string, fallback: T): T {
 
 export function listScopedDataBaseKeys(): string[] {
   return Array.from(SCOPED_DATA_KEYS);
+}
+
+/**
+ * Keys mirrored to remote cloud storage. Purely derived/local keys like
+ * `BRIEFING_CACHE` and `NOTES_SEED_VERSION` stay local per device so booting on
+ * another browser never pushes stale workspace data.
+ */
+export function listCloudSyncBaseKeys(): string[] {
+  return Array.from(SCOPED_DATA_KEYS).filter((k) => !CLOUD_EXCLUDED_KEYS.has(k));
 }
