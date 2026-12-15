@@ -4,11 +4,8 @@ import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2 } from 'lucide-react';
 import { m } from 'motion/react';
 import type { NoteItem } from '../types';
 import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount } from '../utils/noteSummary';
-import {
-  createNoteTipTapExtensions,
-  hasNestedOutline,
-  normalizeLegacyNoteHtml
-} from '../utils/tiptapConfig';
+import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
+import { LinkedRemindersStrip } from './LinkedRemindersStrip';
 
 interface NoteReaderProps {
   note: NoteItem;
@@ -16,6 +13,7 @@ interface NoteReaderProps {
   onStartEdit: () => void;
   onTogglePin: (id: string) => void;
   onRequestDeleteNote: (id: string) => void;
+  onOpenReminders?: () => void;
 }
 
 export function NoteReader({
@@ -23,7 +21,8 @@ export function NoteReader({
   onBackToList,
   onStartEdit,
   onTogglePin,
-  onRequestDeleteNote
+  onRequestDeleteNote,
+  onOpenReminders
 }: NoteReaderProps) {
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
 
@@ -118,6 +117,13 @@ export function NoteReader({
             {updatedLabel} &middot; {wordCount} {wordCount === 1 ? 'word' : 'words'}
           </p>
         </header>
+
+        <LinkedRemindersStrip
+          noteId={note.id}
+          noteTitle={titleText}
+          noteHtml={normalizedHtml}
+          onOpenReminders={onOpenReminders}
+        />
 
         {isBlank ? (
           <div className="note-reader-empty">

@@ -1,8 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, FileText, Home, Mail, Plus, Search, Settings, Timer, UserRound } from 'lucide-react';
+import {
+  Bell,
+  FileText,
+  Home,
+  Mail,
+  Moon,
+  Palette,
+  Plus,
+  Search,
+  Settings,
+  Snowflake,
+  Timer,
+  UserRound
+} from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText, setPendingFocusTask } from '../bridge/playgroundBridge';
-import type { AppView } from '../theme/ThemeContext';
+import {
+  THEME_PALETTE_OPTIONS,
+  useOptionalAppTheme,
+  type AppView
+} from '../theme/ThemeContext';
 import { useFocusTrap } from './useFocusTrap';
 
 interface CommandPaletteProps {
@@ -15,7 +32,17 @@ interface PaletteAction {
   id: string;
   label: string;
   hint: string;
-  icon: 'home' | 'pomodoro' | 'reminder' | 'notes' | 'gmail' | 'settings' | 'about';
+  icon:
+    | 'home'
+    | 'pomodoro'
+    | 'reminder'
+    | 'notes'
+    | 'gmail'
+    | 'settings'
+    | 'about'
+    | 'theme'
+    | 'mode'
+    | 'snow';
   run: () => void | Promise<void>;
 }
 
@@ -26,11 +53,15 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
   if (kind === 'gmail') return <Mail size={15} />;
   if (kind === 'settings') return <Settings size={15} />;
   if (kind === 'about') return <UserRound size={15} />;
+  if (kind === 'theme') return <Palette size={15} />;
+  if (kind === 'mode') return <Moon size={15} />;
+  if (kind === 'snow') return <Snowflake size={15} />;
   return <Home size={15} />;
 }
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  const themeCtx = useOptionalAppTheme();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -129,7 +160,43 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
           onNavigate('home');
           onClose();
         }
-      }
+      },
+      ...(themeCtx
+        ? [
+            ...THEME_PALETTE_OPTIONS.map((pal) => ({
+              id: `theme-${pal.id}`,
+              label: `Switch Theme: ${pal.name}`,
+              hint: themeCtx.settings.palette === pal.id ? 'Active' : pal.lightLabel,
+              icon: 'theme' as const,
+              run: () => {
+                themeCtx.setPalette(pal.id);
+                onClose();
+              }
+            })),
+            {
+              id: 'toggle-home-mode',
+              label: `Switch Home to ${themeCtx.settings.homeMode === 'dark' ? 'Light' : 'Dark'} Mode`,
+              hint: 'Appearance',
+              icon: 'mode' as const,
+              run: () => {
+                themeCtx.setHomeMode(themeCtx.settings.homeMode === 'dark' ? 'light' : 'dark');
+                onClose();
+              }
+            },
+            {
+              id: 'toggle-snow',
+              label: themeCtx.settings.snowEffect
+                ? 'Turn Off Background Snowfall'
+                : 'Turn On Background Snowfall',
+              hint: 'Seasonal effect',
+              icon: 'snow' as const,
+              run: () => {
+                themeCtx.updateAccountSettings({ snowEffect: !themeCtx.settings.snowEffect });
+                onClose();
+              }
+            }
+          ]
+        : [])
     ];
 
     const q = trimmed.toLowerCase();
@@ -165,7 +232,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     }
 
     return filtered;
-  }, [onClose, onNavigate, trimmed]);
+  }, [onClose, onNavigate, themeCtx, trimmed]);
 
   return (
     <AnimatePresence>

@@ -39,6 +39,8 @@ export interface ReminderItem {
   updatedAt?: number;
   schedule?: ReminderSchedule | null;
   subReminders: SubReminder[];
+  sourceNoteId?: string;
+  sourceNoteTitle?: string;
 }
 
 export interface TrashedReminderItem extends ReminderItem {

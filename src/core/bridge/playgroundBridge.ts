@@ -2,6 +2,7 @@ import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { uid } from '../utils/uid';
+import { parseSpokenReminder } from '../voice/voiceCleaner';
 import { localBridgeFetch } from './localBridge';
 
 const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
@@ -41,6 +42,7 @@ interface MinimalReminder {
   tag: 'General' | 'Today' | 'Urgent';
   completed: boolean;
   createdAt?: number;
+  updatedAt?: number;
   schedule?: {
     date: string | null;
     time: string | null;
@@ -50,6 +52,8 @@ interface MinimalReminder {
     customUnit?: 'days';
   } | null;
   subReminders: never[];
+  sourceNoteId?: string;
+  sourceNoteTitle?: string;
 }
 
 export async function createScheduledRemindersBatch(
@@ -58,6 +62,8 @@ export async function createScheduledRemindersBatch(
     date: string | null;
     time: string | null;
     tag: 'General' | 'Today' | 'Urgent';
+    sourceNoteId?: string;
+    sourceNoteTitle?: string;
   }>
 ): Promise<number> {
   const valid = items
@@ -76,6 +82,7 @@ export async function createScheduledRemindersBatch(
     tag: item.tag,
     completed: false,
     createdAt: now + idx,
+    updatedAt: now + idx,
     schedule:
       item.date || item.time
         ? {
@@ -87,7 +94,13 @@ export async function createScheduledRemindersBatch(
             customUnit: 'days'
           }
         : null,
-    subReminders: []
+    subReminders: [],
+    ...(item.sourceNoteId
+      ? {
+          sourceNoteId: item.sourceNoteId,
+          sourceNoteTitle: (item.sourceNoteTitle || 'Untitled Note').trim().slice(0, 120)
+        }
+      : {})
   }));
 
   const next: MinimalReminder[] = [...created, ...(Array.isArray(current) ? current : [])];
@@ -103,11 +116,125 @@ export async function createScheduledRemindersBatch(
   return created.length;
 }
 
-export async function createReminderFromText(rawText: string): Promise<boolean> {
+export async function createReminderFromText(
+  rawText: string,
+  sourceNote?: { noteId: string; noteTitle?: string }
+): Promise<boolean> {
+  const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
+  if (!cleanedRaw) return false;
+  const parsed = parseSpokenReminder(cleanedRaw);
+  const title = parsed.title || cleanedRaw.slice(0, 140);
   const added = await createScheduledRemindersBatch([
-    { title: rawText, date: null, time: null, tag: 'Today' }
+    {
+      title,
+      date: parsed.date,
+      time: parsed.time,
+      tag: parsed.tag === 'General' ? 'Today' : parsed.tag,
+      ...(sourceNote
+        ? { sourceNoteId: sourceNote.noteId, sourceNoteTitle: sourceNote.noteTitle }
+        : {})
+    }
   ]);
   return added > 0;
+}
+
+/**
+ * Extracts unchecked TipTap checklist items (`data-type="taskItem"`) from note HTML.
+ */
+export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
+  if (!noteHtml || !noteHtml.includes('taskItem')) return [];
+  const tasks: string[] = [];
+  const seen = new Set<string>();
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const doc = new DOMParser().parseFromString(noteHtml, 'text/html');
+      const nodes = doc.querySelectorAll('li[data-type="taskItem"]');
+      nodes.forEach((node) => {
+        if (node.getAttribute('data-checked') === 'true') return;
+        const clone = node.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('ul, ol').forEach((sub) => sub.remove());
+        const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+        if (text && !seen.has(text.toLowerCase())) {
+          seen.add(text.toLowerCase());
+          tasks.push(text.slice(0, 140));
+        }
+      });
+      return tasks;
+    } catch {
+      // Fallback below.
+    }
+  }
+
+  const re = /<li[^>]*data-type="taskItem"[^>]*data-checked="false"[^>]*>([\s\S]*?)<\/li>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(noteHtml)) !== null) {
+    const text = match[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (text && !seen.has(text.toLowerCase())) {
+      seen.add(text.toLowerCase());
+      tasks.push(text.slice(0, 140));
+    }
+  }
+  return tasks;
+}
+
+/**
+ * Turns unchecked checklist items inside a Note into scheduled Reminders linked back
+ * to that note, skipping items whose titles already exist in the account.
+ */
+export async function syncNoteChecklistToReminders(
+  noteId: string,
+  noteTitle: string,
+  noteHtml: string
+): Promise<{ added: number; total: number }> {
+  const unchecked = extractUncheckedChecklistTasks(noteHtml);
+  if (unchecked.length === 0) return { added: 0, total: 0 };
+
+  const existing = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  const existingTitles = new Set(
+    (Array.isArray(existing) ? existing : [])
+      .filter((r) => !r.completed)
+      .map((r) => r.title.trim().toLowerCase())
+  );
+
+  const toCreate = unchecked
+    .map((raw) => {
+      const parsed = parseSpokenReminder(raw);
+      return {
+        title: (parsed.title || raw).slice(0, 140),
+        date: parsed.date,
+        time: parsed.time,
+        tag: (parsed.tag === 'General' ? 'Today' : parsed.tag) as 'General' | 'Today' | 'Urgent',
+        sourceNoteId: noteId,
+        sourceNoteTitle: noteTitle || 'Untitled Note'
+      };
+    })
+    .filter((item) => item.title && !existingTitles.has(item.title.toLowerCase()));
+
+  if (toCreate.length === 0) {
+    return { added: 0, total: unchecked.length };
+  }
+
+  const added = await createScheduledRemindersBatch(toCreate);
+  return { added, total: unchecked.length };
+}
+
+export async function toggleLinkedReminderById(reminderId: string): Promise<void> {
+  const current = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  if (!Array.isArray(current)) return;
+  const now = Date.now();
+  const next = current.map((rem) =>
+    rem.id === reminderId ? { ...rem, completed: !rem.completed, updatedAt: now } : rem
+  );
+  await localStore.set(STORAGE_KEYS.REMINDERS, next);
+  window.dispatchEvent(
+    new CustomEvent('playground:reminders-updated', { detail: { external: true } })
+  );
+  void localBridgeFetch('/api/reminders', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders: next })
+  });
 }
 
 interface MinimalNote {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   Bot,
@@ -27,7 +27,8 @@ import { localStore, syncUserWorkspaceNow } from '../../core/storage/localStore'
 import {
   THEME_PALETTE_OPTIONS,
   useAppTheme,
-  type ServiceKey
+  type ServiceKey,
+  type SnowIntensity
 } from '../../core/theme/ThemeContext';
 import { BackButton } from '../../core/ui/BackButton';
 import { usePomodoroContext } from '../pomodoro/PomodoroContext';
@@ -50,8 +51,18 @@ const SERVICE_LIST: Array<{ id: ServiceKey; label: string }> = [
 export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) {
   const { status, user, guestId, providerName, syncStatus, syncNow, openAuthModal, signOut } =
     useAuth();
-  const { themes, settings, setPalette, setHomeMode, toggleTheme, updateAccountSettings } =
-    useAppTheme();
+  const {
+    themes,
+    settings,
+    previewPalette,
+    setPreviewPalette,
+    setPalette,
+    setHomeMode,
+    toggleTheme,
+    updateAccountSettings
+  } = useAppTheme();
+
+  useEffect(() => () => setPreviewPalette(null), [setPreviewPalette]);
   const { durations, soundEnabled, autoStart, setSoundEnabled, setAutoStart, updateDuration } =
     usePomodoroContext();
 
@@ -312,10 +323,17 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
               <h2 className="settings-card-title">Theme Studio</h2>
             </div>
             <p className="settings-card-sub">
-              Pick a palette — each theme uses distinct colors for both Light and Dark modes.
+              {previewPalette
+                ? `Previewing ${THEME_PALETTE_OPTIONS.find((p) => p.id === previewPalette)?.name} — click to save.`
+                : 'Hover any theme to preview colors & matching snow live, or click to apply.'}
             </p>
 
-            <div className="palette-grid" role="radiogroup" aria-label="Color theme palette">
+            <div
+              className="palette-grid"
+              role="radiogroup"
+              aria-label="Color theme palette"
+              onMouseLeave={() => setPreviewPalette(null)}
+            >
               {THEME_PALETTE_OPTIONS.map((opt) => {
                 const selected = settings.palette === opt.id;
                 return (
@@ -324,7 +342,14 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setPalette(opt.id)}
+                    onMouseEnter={() => setPreviewPalette(opt.id)}
+                    onMouseLeave={() => setPreviewPalette(null)}
+                    onFocus={() => setPreviewPalette(opt.id)}
+                    onBlur={() => setPreviewPalette(null)}
+                    onClick={() => {
+                      setPalette(opt.id);
+                      setPreviewPalette(null);
+                    }}
                     className={`palette-option-btn${selected ? ' is-selected' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-2 w-full">
@@ -412,15 +437,31 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.snowEffect}
-                onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
-                className="doc-tool-btn"
-              >
-                {settings.snowEffect ? 'Snow On' : 'Snow Off'}
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {settings.snowEffect && (
+                  <select
+                    aria-label="Snowfall density"
+                    value={settings.snowIntensity}
+                    onChange={(e) =>
+                      updateAccountSettings({ snowIntensity: e.target.value as SnowIntensity })
+                    }
+                    className="settings-select"
+                  >
+                    <option value="gentle">Gentle</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="blizzard">Cozy Flurry</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.snowEffect}
+                  onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
+                  className="doc-tool-btn"
+                >
+                  {settings.snowEffect ? 'Snow On' : 'Snow Off'}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -580,15 +621,31 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.snowEffect}
-                onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
-                className="doc-tool-btn"
-              >
-                {settings.snowEffect ? 'Snow On' : 'Snow Off'}
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {settings.snowEffect && (
+                  <select
+                    aria-label="Snowfall density"
+                    value={settings.snowIntensity}
+                    onChange={(e) =>
+                      updateAccountSettings({ snowIntensity: e.target.value as SnowIntensity })
+                    }
+                    className="settings-select"
+                  >
+                    <option value="gentle">Gentle</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="blizzard">Cozy Flurry</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.snowEffect}
+                  onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
+                  className="doc-tool-btn"
+                >
+                  {settings.snowEffect ? 'Snow On' : 'Snow Off'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

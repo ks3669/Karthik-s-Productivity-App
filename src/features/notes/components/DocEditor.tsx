@@ -15,6 +15,7 @@ import {
 } from '../utils/noteImporter';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
 import { type ActiveFormatMap, type DocCommand, DocToolbar } from './DocToolbar';
+import { LinkedRemindersStrip } from './LinkedRemindersStrip';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
 
 interface DocEditorProps {
@@ -25,6 +26,7 @@ interface DocEditorProps {
   onUpdate: (id: string, patch: Partial<Pick<NoteItem, 'title' | 'html'>>) => void;
   onOpenRelatedNote?: (id: string) => void;
   onCreateReminder?: (text: string) => void;
+  onOpenReminders?: () => void;
   onBackToList: () => void;
   onSaveDone: () => void;
 }
@@ -64,6 +66,7 @@ export function DocEditor({
   onUpdate,
   onOpenRelatedNote,
   onCreateReminder,
+  onOpenReminders,
   onBackToList,
   onSaveDone
 }: DocEditorProps) {
@@ -417,13 +420,15 @@ export function DocEditor({
               <button
                 type="button"
                 className="voice-status-action"
-                onClick={async () => {
+                    onClick={async () => {
                   const count = await createScheduledRemindersBatch(
                     tidyNotice.reminders.map((r) => ({
                       title: r.title,
                       date: r.date,
                       time: r.time,
-                      tag: r.tag
+                      tag: r.tag,
+                      sourceNoteId: note.id,
+                      sourceNoteTitle: note.title || 'Untitled Note'
                     }))
                   );
                   setTidyNotice({ ...tidyNotice, reminders: [], addedCount: count });
@@ -455,6 +460,12 @@ export function DocEditor({
             outlineCollapsed ? ' outline-collapsed' : ''
           }`}
         >
+          <LinkedRemindersStrip
+            noteId={note.id}
+            noteTitle={note.title || 'Untitled Note'}
+            noteHtml={note.html}
+            onOpenReminders={onOpenReminders}
+          />
           <EditorContent editor={editor} className="flex-1 flex flex-col min-h-0" />
         </div>
 

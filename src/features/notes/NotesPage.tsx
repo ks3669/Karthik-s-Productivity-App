@@ -207,6 +207,7 @@ export function NotesPage({
                   }}
                   onTogglePin={togglePinNote}
                   onRequestDeleteNote={(id) => setPendingDeleteId(id)}
+                  onOpenReminders={onOpenReminders}
                 />
               )}
 
@@ -218,8 +219,12 @@ export function NotesPage({
                   searchIndex={notesSearchIndex}
                   onUpdate={updateNote}
                   onOpenRelatedNote={handleOpenNote}
+                  onOpenReminders={onOpenReminders}
                   onCreateReminder={async (text) => {
-                    const ok = await createReminderFromText(text);
+                    const ok = await createReminderFromText(text, {
+                      noteId: activeNote.id,
+                      noteTitle: activeNote.title || 'Untitled Note'
+                    });
                     setReminderStatus(ok ? 'added' : 'empty');
                   }}
                   onBackToList={() => {
