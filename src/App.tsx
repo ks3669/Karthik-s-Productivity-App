@@ -1,0 +1,141 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
+import { AuthProvider } from './core/auth/AuthContext';
+import { AuthModal } from './core/auth/AuthModal';
+import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
+import { CommandPalette } from './core/ui/CommandPalette';
+import { ErrorBoundary } from './core/ui/ErrorBoundary';
+import { TooltipLayer } from './core/ui/TooltipLayer';
+import { prefetchAllIdle } from './core/ui/prefetch';
+import { HomePage } from './features/home';
+import { PomodoroProvider } from './features/pomodoro/provider';
+import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
+
+const loadMotionFeatures = () => import('./core/ui/motionFeatures').then((m) => m.default);
+
+const PomodoroPage = lazy(() =>
+  import('./features/pomodoro').then((m) => ({ default: m.PomodoroPage }))
+);
+const RemindersPage = lazy(() =>
+  import('./features/reminders').then((m) => ({ default: m.RemindersPage }))
+);
+const NotesPage = lazy(() =>
+  import('./features/notes').then((m) => ({ default: m.NotesPage }))
+);
+
+const VALID_VIEWS = new Set<AppView>(['home', 'pomodoro', 'reminder', 'notes']);
+
+function parseViewFromHash(): AppView {
+  const raw = window.location.hash.replace(/^#/, '') as AppView;
+  return VALID_VIEWS.has(raw) ? raw : 'home';
+}
+
+function ViewFallback() {
+  return (
+    <div className="py-12 text-center text-sm font-medium opacity-75">
+      Loading workspace...
+    </div>
+  );
+}
+
+export function App() {
+  const [view, setView] = useState<AppView>(parseViewFromHash);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const navigateTo = useCallback((nextView: AppView, pushHash = true) => {
+    const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+    setView(target);
+    if (pushHash) {
+      const nextHash = target === 'home' ? '' : `#${target}`;
+      if (window.location.hash !== nextHash) {
+        window.history.pushState(null, '', nextHash || window.location.pathname);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      navigateTo(parseViewFromHash(), false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [navigateTo]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    return prefetchAllIdle();
+  }, []);
+
+  useEffect(() => {
+    if (view === 'home') {
+      document.title = "Karthik's Playground";
+    }
+  }, [view]);
+
+  return (
+    <LazyMotion features={loadMotionFeatures} strict>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider activeView={view}>
+          <AuthProvider>
+            <PomodoroProvider>
+              <ReminderAlertsProvider onOpenReminders={() => navigateTo('reminder')}>
+                <AlertToastStack onOpenReminders={() => navigateTo('reminder')} />
+                <AuthModal />
+                <TooltipLayer />
+              <CommandPalette
+                open={paletteOpen}
+                onClose={() => setPaletteOpen(false)}
+                onNavigate={(v) => navigateTo(v)}
+              />
+              <ErrorBoundary onResetHome={() => navigateTo('home')}>
+                <Suspense fallback={<ViewFallback />}>
+                  <AnimatePresence mode="wait">
+                    {view === 'home' && (
+                      <HomePage
+                        key="home"
+                        onSelect={(service) => navigateTo(service)}
+                        onOpenPalette={() => setPaletteOpen(true)}
+                      />
+                    )}
+                    {view === 'pomodoro' && (
+                      <PomodoroPage
+                        key="pomodoro"
+                        onBackHome={() => navigateTo('home')}
+                        onOpenNotes={() => navigateTo('notes')}
+                      />
+                    )}
+                    {view === 'reminder' && (
+                      <RemindersPage
+                        key="reminder"
+                        onBackHome={() => navigateTo('home')}
+                        onLaunchPomodoro={() => navigateTo('pomodoro')}
+                      />
+                    )}
+                    {view === 'notes' && (
+                      <NotesPage
+                        key="notes"
+                        onBackHome={() => navigateTo('home')}
+                        onOpenReminders={() => navigateTo('reminder')}
+                      />
+                    )}
+                  </AnimatePresence>
+                </Suspense>
+              </ErrorBoundary>
+            </ReminderAlertsProvider>
+          </PomodoroProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </MotionConfig>
+    </LazyMotion>
+  );
+}

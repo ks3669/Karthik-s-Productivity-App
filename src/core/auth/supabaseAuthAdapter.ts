@@ -1,0 +1,170 @@
+import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
+import type { AuthAdapter, AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
+import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
+
+const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
+
+interface SupabaseTokenPayload {
+  access_token: string;
+  refresh_token: string;
+  expires_at?: number;
+  user?: {
+    id: string;
+    email?: string;
+    created_at?: string;
+    user_metadata?: { username?: string };
+  };
+}
+
+export function getSupabaseAccessToken(): string | null {
+  try {
+    const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as SupabaseTokenPayload;
+    return stored.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
+  if (!raw?.id || !raw.email) return null;
+  return {
+    id: raw.id,
+    email: raw.email,
+    username: raw.user_metadata?.username || raw.email.split('@')[0],
+    createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
+    provider: 'supabase'
+  };
+}
+
+/**
+ * Drop-in online AuthAdapter for Supabase Auth REST endpoints.
+ * Automatically activated once VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.
+ */
+export const supabaseAuthAdapter: AuthAdapter = {
+  providerName: 'supabase',
+
+  async getSession(): Promise<AuthUser | null> {
+    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+    if (!supabaseUrl || !supabaseAnonKey) return null;
+
+    try {
+      const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
+      if (!raw) return null;
+      const stored = JSON.parse(raw) as SupabaseTokenPayload;
+      if (!stored.access_token) return null;
+
+      const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${stored.access_token}`
+        }
+      });
+      if (!res.ok) {
+        window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+        return null;
+      }
+      const userObj = (await res.json()) as SupabaseTokenPayload['user'];
+      return mapSupabaseUser(userObj);
+    } catch {
+      return null;
+    }
+  },
+
+  async signUp(input: SignUpInput): Promise<AuthUser> {
+    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error('Supabase credentials are not configured.');
+    }
+
+    const uCheck = validateUsername(input.username);
+    if (!uCheck.valid) throw new Error(uCheck.error || 'Invalid username.');
+    const eCheck = validateEmail(input.email);
+    if (!eCheck.valid) throw new Error(eCheck.error || 'Invalid email.');
+    if (!evaluatePasswordStrength(input.password).valid) {
+      throw new Error(
+        'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.'
+      );
+    }
+
+    const res = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey
+      },
+      body: JSON.stringify({
+        email: eCheck.value,
+        password: input.password,
+        data: { username: uCheck.value }
+      })
+    });
+
+    const data = (await res.json()) as SupabaseTokenPayload & { msg?: string; error_description?: string };
+    if (!res.ok) {
+      throw new Error(data.error_description || data.msg || 'Sign up failed.');
+    }
+    if (data.access_token) {
+      window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
+    }
+    const mapped = mapSupabaseUser(data.user);
+    if (!mapped) {
+      throw new Error('Account created — please check your email to confirm before signing in.');
+    }
+    return mapped;
+  },
+
+  async signIn(input: SignInInput): Promise<AuthUser> {
+    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error('Supabase credentials are not configured.');
+    }
+
+    const email = input.identifier.trim().toLowerCase();
+    if (!email.includes('@')) {
+      throw new Error('Please sign in with your email address for online accounts.');
+    }
+
+    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey
+      },
+      body: JSON.stringify({ email, password: input.password })
+    });
+
+    const data = (await res.json()) as SupabaseTokenPayload & { msg?: string; error_description?: string };
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || 'Invalid email or password.');
+    }
+
+    window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
+    const mapped = mapSupabaseUser(data.user);
+    if (!mapped) throw new Error('Unable to read signed-in profile.');
+    return mapped;
+  },
+
+  async signOut(): Promise<void> {
+    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+    try {
+      const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
+      window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+      if (raw && supabaseUrl && supabaseAnonKey) {
+        const stored = JSON.parse(raw) as SupabaseTokenPayload;
+        if (stored.access_token) {
+          await fetch(`${supabaseUrl}/auth/v1/logout`, {
+            method: 'POST',
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${stored.access_token}`
+            }
+          });
+        }
+      }
+    } catch {
+      // Ignore network signout errors.
+    }
+  }
+};

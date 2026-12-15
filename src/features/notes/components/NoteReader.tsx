@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'react';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2 } from 'lucide-react';
+import { m } from 'motion/react';
+import type { NoteItem } from '../types';
+import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount } from '../utils/noteSummary';
+import {
+  createNoteTipTapExtensions,
+  hasNestedOutline,
+  normalizeLegacyNoteHtml
+} from '../utils/tiptapConfig';
+
+interface NoteReaderProps {
+  note: NoteItem;
+  isHighlighted?: boolean;
+  onStopHighlight?: () => void;
+  onBackToList: () => void;
+  onStartEdit: () => void;
+  onTogglePin: (id: string) => void;
+  onRequestDeleteNote: (id: string) => void;
+}
+
+export function NoteReader({
+  note,
+  isHighlighted = false,
+  onStopHighlight,
+  onBackToList,
+  onStartEdit,
+  onTogglePin,
+  onRequestDeleteNote
+}: NoteReaderProps) {
+  const [outlineCollapsed, setOutlineCollapsed] = useState(false);
+
+  const normalizedHtml = normalizeLegacyNoteHtml(note.html || '');
+  const hasNested = hasNestedOutline(normalizedHtml);
+  const wordCount = getNoteWordCount(normalizedHtml);
+  const updatedLabel = formatNoteUpdatedLabel(note.updatedAt);
+
+  const editor = useEditor({
+    editable: false,
+    extensions: createNoteTipTapExtensions(),
+    content: normalizedHtml,
+    editorProps: {
+      attributes: {
+        class: 'note-editor note-reader-prosemirror',
+        'aria-label': 'Note contents'
+      }
+    }
+  });
+
+  useEffect(() => {
+    if (!editor) return;
+    setOutlineCollapsed(false);
+    editor.commands.setContent(normalizedHtml, { emitUpdate: false });
+  }, [editor, note.id, normalizedHtml]);
+
+  const titleText = note.title.trim() || 'Untitled Note';
+  const isBlank = !normalizedHtml.trim();
+
+  return (
+    <m.div
+      key={`note-read-${note.id}`}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      data-notes-doc-pane="true"
+      onMouseMove={() => isHighlighted && onStopHighlight?.()}
+      className={`note-reader-pane${isHighlighted ? ' rainbow-highlight' : ''}`}
+    >
+      <div className="note-focus-topbar">
+        <button type="button" onClick={onBackToList} className="note-focus-back-btn">
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>All Notes</span>
+        </button>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {hasNested && (
+            <button
+              type="button"
+              onClick={() => setOutlineCollapsed((v) => !v)}
+              aria-pressed={outlineCollapsed}
+              className={`note-focus-icon-pill${outlineCollapsed ? ' is-active' : ''}`}
+            >
+              <ChevronsUpDown size={14} aria-hidden="true" />
+              <span>{outlineCollapsed ? 'Unfold' : 'Fold'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onTogglePin(note.id)}
+            aria-pressed={Boolean(note.pinned)}
+            title={note.pinned ? 'Unpin' : 'Pin to top'}
+            className={`note-focus-icon-pill${note.pinned ? ' is-active' : ''}`}
+          >
+            <Pin size={14} aria-hidden="true" />
+            <span>{note.pinned ? 'Pinned' : 'Pin'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onRequestDeleteNote(note.id)}
+            title="Move to Recycle Bin"
+            aria-label={`Delete note: ${titleText}`}
+            className="note-focus-icon-pill note-focus-danger-pill"
+          >
+            <Trash2 size={14} aria-hidden="true" />
+          </button>
+
+          <button type="button" onClick={onStartEdit} className="note-focus-primary-btn">
+            <Pencil size={14} aria-hidden="true" />
+            <span>Edit Note</span>
+          </button>
+        </div>
+      </div>
+
+      <article className={`note-reader-body${outlineCollapsed ? ' outline-collapsed' : ''}`}>
+        <header className="note-reader-header">
+          <h2 className="note-reader-title">{titleText}</h2>
+          <p className="note-reader-submeta">
+            Created {formatMmDdYyyy(note.createdAt ?? note.updatedAt)} &middot; Updated{' '}
+            {updatedLabel} &middot; {wordCount} {wordCount === 1 ? 'word' : 'words'}
+          </p>
+        </header>
+
+        {isBlank ? (
+          <div className="note-reader-empty">
+            <p>This note has no body content yet.</p>
+            <button type="button" onClick={onStartEdit} className="note-reader-empty-cta">
+              <Pencil size={14} aria-hidden="true" />
+              <span>Write in this note</span>
+            </button>
+          </div>
+        ) : (
+          <div className={`note-tiptap-wrap note-reader-wrap${outlineCollapsed ? ' outline-collapsed' : ''}`}>
+            <EditorContent editor={editor} />
+          </div>
+        )}
+      </article>
+    </m.div>
+  );
+}
