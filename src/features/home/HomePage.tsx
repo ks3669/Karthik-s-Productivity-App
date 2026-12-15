@@ -5,6 +5,7 @@ import { useAuth } from '../../core/auth/AuthContext';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { prefetchService } from '../../core/ui/prefetch';
+import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
 
 type HomeCardId = ServiceKey | 'gmail';
@@ -59,10 +60,14 @@ export function HomePage({
   onOpenPalette: () => void;
   onOpenSettings: () => void;
 }) {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
+  const { reviewState } = useEmailReview();
   const greeting = user?.username
     ? `Hey ${user.username}! Come lets get stuff done`
     : 'Hey! Come lets get stuff done';
+  const showGmailReviewBadge =
+    status === 'authenticated' &&
+    (reviewState.status === 'scanning' || reviewState.items.length > 0);
 
   return (
     <m.section
@@ -107,9 +112,18 @@ export function HomePage({
               onClick={() => onSelect(service.id)}
               className="service-btn"
             >
-              <span className="service-icon">
-                <ServiceIcon id={service.id} />
-              </span>
+              <div className="flex items-center justify-between gap-2 w-full">
+                <span className="service-icon">
+                  <ServiceIcon id={service.id} />
+                </span>
+                {service.id === 'reminder' && showGmailReviewBadge && (
+                  <span className="home-review-pill">
+                    {reviewState.status === 'scanning'
+                      ? 'Scanning Gmail...'
+                      : `${reviewState.items.length} from Gmail`}
+                  </span>
+                )}
+              </div>
               <span className="text-[1.15rem] font-bold text-[#06344b] tracking-tight">
                 {service.name}
               </span>

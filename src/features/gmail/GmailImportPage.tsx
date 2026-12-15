@@ -16,6 +16,7 @@ import { m } from 'motion/react';
 import { useAuth } from '../../core/auth/AuthContext';
 import { BackButton } from '../../core/ui/BackButton';
 import { useEmailReview } from './useEmailReview';
+import { createSampleGmailFile } from './utils/sampleGmail';
 
 const GUIDE_STEPS = [
   {
@@ -209,19 +210,32 @@ export function GmailImportPage({
                     </p>
                   </div>
 
-                  <label className="text-[0.78rem] font-bold inline-flex items-center gap-1.5">
-                    <span>Window:</span>
-                    <select
-                      aria-label="Email scan window"
-                      value={windowDays}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
                       disabled={reviewState.status === 'scanning'}
-                      onChange={(e) => setWindowDays(Number(e.target.value) === 14 ? 14 : 7)}
-                      className="settings-select"
+                      onClick={() => void handleSelectedFile(createSampleGmailFile())}
+                      className="doc-tool-btn inline-flex items-center gap-1"
+                      title="Test the Gmail filter & Review Queue with fake sample emails ($0)"
                     >
-                      <option value={7}>Last 7 days (Recommended)</option>
-                      <option value={14}>Last 14 days</option>
-                    </select>
-                  </label>
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>Test with Sample Emails</span>
+                    </button>
+
+                    <label className="text-[0.78rem] font-bold inline-flex items-center gap-1.5">
+                      <span>Window:</span>
+                      <select
+                        aria-label="Email scan window"
+                        value={windowDays}
+                        disabled={reviewState.status === 'scanning'}
+                        onChange={(e) => setWindowDays(Number(e.target.value) === 14 ? 14 : 7)}
+                        className="settings-select"
+                      >
+                        <option value={7}>Last 7 days (Recommended)</option>
+                        <option value={14}>Last 14 days</option>
+                      </select>
+                    </label>
+                  </div>
                 </div>
 
                 {reviewState.status === 'scanning' ? (

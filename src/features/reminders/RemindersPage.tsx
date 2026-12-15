@@ -7,6 +7,7 @@ import {
   Check,
   Mail,
   Mic,
+  Pencil,
   RefreshCw,
   Square,
   Trash2,
@@ -82,12 +83,14 @@ export function RemindersPage({
   const isAuthenticated = auth?.status === 'authenticated';
   const {
     reviewState,
+    updateCandidate,
     approveCandidate,
     approveAllCandidates,
     dismissCandidate,
     clearReviewQueue
   } = useEmailReview();
 
+  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
 
@@ -404,6 +407,7 @@ export function RemindersPage({
                     ) : (
                       <div className="flex flex-col gap-2">
                         {reviewState.items.map((item) => {
+                          const isEditing = editingCandidateId === item.id;
                           const schedLabel = formatScheduleSummary({
                             date: item.date,
                             time: item.time,
@@ -411,43 +415,119 @@ export function RemindersPage({
                           });
                           return (
                             <div key={item.id} className="rem-email-review-card">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span
-                                    className={`rem-tag-pill tag-${item.tag.toLowerCase()}`}
-                                  >
-                                    {item.tag}
-                                  </span>
-                                  <span className="font-bold text-[0.88rem]">{item.title}</span>
-                                </div>
-                                <div className="text-[0.74rem] opacity-75 mt-1 flex items-center gap-2 flex-wrap">
-                                  <span>{schedLabel || 'Unscheduled'}</span>
-                                  {item.sourceSubject && (
-                                    <span>· Email: &ldquo;{item.sourceSubject}&rdquo;</span>
-                                  )}
-                                  {item.reason && <span>({item.reason})</span>}
-                                </div>
-                              </div>
+                              {isEditing ? (
+                                <div className="w-full flex flex-col gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <input
+                                      type="text"
+                                      maxLength={120}
+                                      value={item.title}
+                                      aria-label="Edit extracted reminder title"
+                                      onChange={(e) =>
+                                        void updateCandidate(item.id, { title: e.target.value })
+                                      }
+                                      className="reminder-input border border-[#c9dce6] rounded-lg px-2.5 py-1 text-[0.86rem]"
+                                    />
+                                    <select
+                                      aria-label="Edit extracted reminder tag"
+                                      value={item.tag}
+                                      onChange={(e) =>
+                                        void updateCandidate(item.id, {
+                                          tag: e.target.value as ReminderTag
+                                        })
+                                      }
+                                      className="settings-select"
+                                    >
+                                      <option value="General">General</option>
+                                      <option value="Today">Today</option>
+                                      <option value="Urgent">Urgent</option>
+                                    </select>
+                                  </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => void approveCandidate(item.id)}
-                                  aria-label={`Approve reminder: ${item.title}`}
-                                  className="voice-status-action inline-flex items-center gap-1"
-                                >
-                                  <Check size={12} aria-hidden="true" />
-                                  <span>Add</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void dismissCandidate(item.id)}
-                                  aria-label={`Dismiss extracted reminder: ${item.title}`}
-                                  className="voice-status-dismiss inline-flex items-center"
-                                >
-                                  <X size={13} aria-hidden="true" />
-                                </button>
-                              </div>
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <input
+                                        type="date"
+                                        aria-label="Edit extracted reminder date"
+                                        value={item.date || ''}
+                                        onChange={(e) =>
+                                          void updateCandidate(item.id, {
+                                            date: e.target.value || null
+                                          })
+                                        }
+                                        className="settings-select"
+                                      />
+                                      <input
+                                        type="time"
+                                        aria-label="Edit extracted reminder time"
+                                        value={item.time || ''}
+                                        onChange={(e) =>
+                                          void updateCandidate(item.id, {
+                                            time: e.target.value || null
+                                          })
+                                        }
+                                        className="settings-select"
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingCandidateId(null)}
+                                      className="voice-status-action"
+                                    >
+                                      Done
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        className={`rem-tag-pill tag-${item.tag.toLowerCase()}`}
+                                      >
+                                        {item.tag}
+                                      </span>
+                                      <span className="font-bold text-[0.88rem]">{item.title}</span>
+                                    </div>
+                                    <div className="text-[0.74rem] opacity-75 mt-1 flex items-center gap-2 flex-wrap">
+                                      <span>{schedLabel || 'Unscheduled'}</span>
+                                      {item.sourceSubject && (
+                                        <span>· Email: &ldquo;{item.sourceSubject}&rdquo;</span>
+                                      )}
+                                      {item.reason && <span>({item.reason})</span>}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingCandidateId(item.id)}
+                                      aria-label={`Edit extracted reminder: ${item.title}`}
+                                      title="Edit title, date, time, or tag before adding"
+                                      className="voice-status-dismiss inline-flex items-center gap-1"
+                                    >
+                                      <Pencil size={12} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void approveCandidate(item.id)}
+                                      aria-label={`Approve reminder: ${item.title}`}
+                                      className="voice-status-action inline-flex items-center gap-1"
+                                    >
+                                      <Check size={12} aria-hidden="true" />
+                                      <span>Add</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void dismissCandidate(item.id)}
+                                      aria-label={`Dismiss extracted reminder: ${item.title}`}
+                                      className="voice-status-dismiss inline-flex items-center"
+                                    >
+                                      <X size={13} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
                             </div>
                           );
                         })}

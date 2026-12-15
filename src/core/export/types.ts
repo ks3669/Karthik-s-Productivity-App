@@ -1,4 +1,4 @@
-export type ExportFormat = 'pdf' | 'docx' | 'csv' | 'md';
+export type ExportFormat = 'pdf' | 'docx' | 'csv' | 'md' | 'json';
 export type ExportScope = 'all' | 'reminders' | 'notes-all' | 'note-single';
 
 export interface ExportSubReminder {

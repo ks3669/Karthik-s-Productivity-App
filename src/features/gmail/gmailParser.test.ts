@@ -6,6 +6,7 @@ import {
   localExtractGmailReminders,
   parseAndFilterGmailExport
 } from './utils/gmailParser';
+import { createSampleGmailFile } from './utils/sampleGmail';
 
 function makeMockMboxFile(content: string, name = 'All mail.mbox'): File {
   const blob = new Blob([content], { type: 'text/plain' });
@@ -198,5 +199,16 @@ describe('Gmail Export Parser, Filter & Secure Extractor', () => {
     expect(second.s).toBe(200);
     expect(second.payload.cached).toBe(true);
     expect(geminiCalls).toBe(1);
+  });
+
+  it('builds a dynamic realistic sample .mbox file that cleanly yields 3 actionable reminders', async () => {
+    const ref = new Date(2026, 11, 15);
+    const sampleFile = createSampleGmailFile(ref);
+    const res = await parseAndFilterGmailExport(sampleFile, { windowDays: 7, refDate: ref });
+
+    expect(res.scannedTotal).toBe(6);
+    expect(res.filtered.length).toBe(3);
+    const extracted = localExtractGmailReminders(res.filtered, ref);
+    expect(extracted.length).toBe(3);
   });
 });
