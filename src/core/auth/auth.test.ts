@@ -22,6 +22,10 @@ import { mergeConflictValue } from '../storage/syncMerge';
 import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
 import {
+  getCachedSupabaseSessionUser,
+  supabaseAuthAdapter
+} from './supabaseAuthAdapter';
+import {
   decryptJsonWithKey,
   encryptJsonWithKey,
   evaluatePasswordStrength,
@@ -527,5 +531,68 @@ describe('Auth cryptography, validation, and user isolation', () => {
     );
     expect(finalLocal.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
     expect(pushedReminders.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
+  });
+
+  it('restores valid cached Supabase user in 0ms without /auth/v1/user calls and refreshes only when expiring', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '55555555-6666-7777-8888-999999999999';
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_fresh',
+        refresh_token: 'ref_fresh',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: userId,
+          email: 'karthik@example.com',
+          user_metadata: { username: 'ks3669' }
+        }
+      })
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const cached = getCachedSupabaseSessionUser();
+    expect(cached?.username).toBe('ks3669');
+    const sess = await supabaseAuthAdapter.getSession();
+    expect(sess?.id).toBe(userId);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // When JWT is expiring soon (< 60s left), getSession refreshes cleanly via refresh_token.
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_old',
+        refresh_token: 'ref_valid',
+        expires_at: Math.floor(Date.now() / 1000) + 10,
+        user: {
+          id: userId,
+          email: 'karthik@example.com',
+          user_metadata: { username: 'ks3669' }
+        }
+      })
+    );
+    expect(getCachedSupabaseSessionUser()).toBeNull();
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          access_token: 'tok_new',
+          refresh_token: 'ref_new',
+          expires_in: 3600,
+          user: {
+            id: userId,
+            email: 'karthik@example.com',
+            user_metadata: { username: 'ks3669' }
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    const refreshed = await supabaseAuthAdapter.getSession();
+    expect(refreshed?.username).toBe('ks3669');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/auth/v1/token?grant_type=refresh_token');
   });
 });
