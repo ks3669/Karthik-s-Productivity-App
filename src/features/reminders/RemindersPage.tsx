@@ -273,10 +273,9 @@ export function RemindersPage({
                         ? 'Stop listening'
                         : 'Speak reminder (0 AI credits — auto-fills title, date & time)'
                   }
-                  className={`voice-mic-btn${voice.listening ? ' is-listening' : ''}${!voice.supported ? ' is-unsupported' : ''}`}
+                  className={`voice-mic-icon-btn${voice.listening ? ' is-listening' : ''}${!voice.supported ? ' is-unsupported' : ''}`}
                 >
-                  {voice.listening ? <Square size={13} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
-                  <span>{voice.listening ? 'Stop' : 'Mic'}</span>
+                  {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
                 </button>
 
                 <button

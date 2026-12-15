@@ -4824,33 +4824,37 @@ body[data-notes-theme="dark"] .related-note-excerpt {
   }
 }
 
-.voice-mic-btn {
+.voice-mic-icon-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  border: 1px solid #d4e4ec;
-  background: #edf5f9;
-  color: var(--ocean-deep);
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 750;
-  border-radius: 10px;
-  padding: 7px 11px;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #466c80;
+  border-radius: 50%;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: color 0.14s ease, transform 0.14s ease, background-color 0.14s ease;
 }
 
-.voice-mic-btn:hover {
-  background: #dfeef6;
-  border-color: #acc9d8;
+.voice-mic-icon-btn:hover {
+  color: var(--ocean-deep);
+  background: rgba(13, 86, 121, 0.08);
 }
 
-.voice-mic-btn.is-unsupported {
-  opacity: 0.6;
+.voice-mic-icon-btn.is-unsupported {
+  opacity: 0.45;
 }
 
-.voice-mic-btn.is-listening,
+.voice-mic-icon-btn.is-listening {
+  color: #d63a45 !important;
+  background: transparent !important;
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+
 .doc-tool-btn.is-listening {
   background: #fdecec !important;
   border-color: #d63a45 !important;
@@ -4925,14 +4929,13 @@ body[data-notes-theme="dark"] .related-note-excerpt {
   opacity: 1;
 }
 
-body[data-rem-theme="dark"] .voice-mic-btn {
-  background: #173041;
-  border-color: rgba(185, 220, 232, 0.25);
-  color: #d6ecf6;
+body[data-rem-theme="dark"] .voice-mic-icon-btn {
+  color: #8cb6cb;
 }
 
-body[data-rem-theme="dark"] .voice-mic-btn:hover {
-  background: #1d3c52;
+body[data-rem-theme="dark"] .voice-mic-icon-btn:hover {
+  color: #d6ecf6;
+  background: rgba(185, 220, 232, 0.1);
 }
 
 body[data-rem-theme="dark"] .voice-status-banner:not(.is-notes) {
@@ -4947,7 +4950,10 @@ body[data-notes-theme="dark"] .voice-status-banner.is-notes {
   color: #d5ebf6;
 }
 
-body[data-rem-theme="dark"] .voice-mic-btn.is-listening,
+body[data-rem-theme="dark"] .voice-mic-icon-btn.is-listening {
+  color: #ff6b78 !important;
+}
+
 body[data-notes-theme="dark"] .doc-tool-btn.is-listening {
   background: #3d1820 !important;
   border-color: #e4636e !important;
