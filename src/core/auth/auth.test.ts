@@ -2,10 +2,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM server helper without .d.ts
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
+import { getCloudSyncConfig, normalizeSupabaseUrl } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
+import {
+  hydrateUserWorkspaceFromServer,
+  localStore,
+  pushUserWorkspaceToServer
+} from '../storage/localStore';
 import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
 import {
@@ -20,6 +26,11 @@ import {
 } from './crypto';
 
 describe('Auth cryptography, validation, and user isolation', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     setActiveUserScopeId(null);
@@ -134,5 +145,113 @@ describe('Auth cryptography, validation, and user isolation', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('normalizes pasted Supabase URLs with /rest/v1 or trailing slashes', () => {
+    expect(normalizeSupabaseUrl(' https://abc.supabase.co/rest/v1/ ')).toBe(
+      'https://abc.supabase.co'
+    );
+    expect(normalizeSupabaseUrl('https://abc.supabase.co/auth/v1')).toBe('https://abc.supabase.co');
+    expect(normalizeSupabaseUrl('https://abc.supabase.co///')).toBe('https://abc.supabase.co');
+    expect(normalizeSupabaseUrl('   ')).toBeUndefined();
+
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co/rest/v1/');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', ' sb_publishable_test ');
+    expect(getCloudSyncConfig()).toEqual({
+      supabaseUrl: 'https://proj.supabase.co',
+      supabaseAnonKey: 'sb_publishable_test',
+      vapidPublicKey: undefined
+    });
+  });
+
+  it('pushes with 401 token refresh retry and hydrates scoped keys for cross-device sync', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co/rest/v1/');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '11111111-2222-3333-4444-555555555555';
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_initial',
+        refresh_token: 'ref_123',
+        expires_at: futureExp,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+    setActiveUserScopeId(userId);
+    await localStore.set(STORAGE_KEYS.REMINDERS, [
+      { id: 'r1', title: 'Call dentist', tag: 'Today', completed: false, subReminders: [] }
+    ]);
+
+    const calls: Array<{ url: string; auth?: string }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url, auth: headers.Authorization });
+
+      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
+        if (headers.Authorization === 'Bearer tok_initial') {
+          return new Response('JWT expired', { status: 401 });
+        }
+        return new Response(null, { status: 201 });
+      }
+      if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'tok_refreshed',
+            refresh_token: 'ref_456',
+            expires_in: 3600
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}`)) {
+        return new Response(
+          JSON.stringify([
+            {
+              key: STORAGE_KEYS.REMINDERS,
+              value: [
+                {
+                  id: 'r_remote',
+                  title: 'Synced from laptop',
+                  tag: 'Today',
+                  completed: false,
+                  subReminders: []
+                }
+              ]
+            }
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const pushed = await pushUserWorkspaceToServer(userId);
+    expect(pushed).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url.startsWith('https://proj.supabase.co/rest/v1/playground_kv') &&
+          c.auth === 'Bearer tok_refreshed'
+      )
+    ).toBe(true);
+
+    let scopeEventFired = false;
+    const onScope = () => {
+      scopeEventFired = true;
+    };
+    window.addEventListener('playground:storage-scope-changed', onScope);
+    const hydrated = await hydrateUserWorkspaceFromServer(userId);
+    window.removeEventListener('playground:storage-scope-changed', onScope);
+
+    expect(hydrated).toBe(true);
+    expect(scopeEventFired).toBe(true);
+    const loaded = await localStore.get<Array<{ id: string; title: string }>>(
+      STORAGE_KEYS.REMINDERS,
+      []
+    );
+    expect(loaded[0]?.title).toBe('Synced from laptop');
   });
 });

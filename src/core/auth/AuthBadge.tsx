@@ -1,19 +1,37 @@
-import { LogIn, LogOut, ShieldCheck, User } from 'lucide-react';
+import { AlertCircle, LogIn, LogOut, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
 export function AuthBadge() {
-  const { status, user, guestId, providerName, openAuthModal, signOut } = useAuth();
+  const { status, user, guestId, providerName, syncStatus, openAuthModal, signOut, syncNow } =
+    useAuth();
 
   if (status === 'authenticated' && user) {
+    const isError = syncStatus.state === 'error';
+    const isSyncing = syncStatus.state === 'syncing';
+    const providerLabel = providerName === 'supabase' ? 'Supabase Cloud' : 'Encrypted Local Vault';
+    const syncLabel = isError
+      ? syncStatus.lastError || 'Sync issue — click to retry'
+      : isSyncing
+        ? 'Syncing across devices...'
+        : 'Synced — click to refresh';
+
     return (
       <div className="auth-pill-group">
-        <span
-          className="auth-user-chip"
-          title={`${user.email} (${providerName === 'supabase' ? 'Supabase Cloud' : 'Encrypted Local Vault'})`}
+        <button
+          type="button"
+          onClick={() => void syncNow()}
+          className="auth-user-chip cursor-pointer"
+          title={`${user.email} (${providerLabel}) · ${syncLabel}`}
         >
-          <ShieldCheck size={13} className="text-[#6ee7b7]" aria-hidden="true" />
+          {isError ? (
+            <AlertCircle size={13} className="text-[#fca5a5]" aria-hidden="true" />
+          ) : isSyncing ? (
+            <RefreshCw size={13} className="text-[#93c5fd] animate-spin" aria-hidden="true" />
+          ) : (
+            <ShieldCheck size={13} className="text-[#6ee7b7]" aria-hidden="true" />
+          )}
           <span className="truncate max-w-[130px]">@{user.username}</span>
-        </span>
+        </button>
         <button
           type="button"
           onClick={() => void signOut()}
