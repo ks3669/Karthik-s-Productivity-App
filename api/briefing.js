@@ -1,8 +1,15 @@
 import { checkRateLimit, verifyCallerUserId } from '../local-notifier/authGuard.mjs';
 import { generateAiBriefing } from '../local-notifier/briefing.mjs';
+import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCache.mjs';
 
 const BRIEFING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const BRIEFING_DB_CACHE_KEY = 'ai_briefing_cache_v1';
 const briefingResultCache = new Map();
+
+// Exported for tests to simulate Vercel cold starts.
+export function clearBriefingMemoryCacheForTest() {
+  briefingResultCache.clear();
+}
 
 /**
  * Vercel Serverless endpoint (/api/briefing) sharing the exact same Gemini/OpenAI
@@ -32,9 +39,10 @@ export default async function handler(req, res) {
       return;
     }
 
+    const now = Date.now();
     const cacheKey = `${auth.userId || 'anon'}:${body.fingerprint}`;
     const cachedEntry = !body.force ? briefingResultCache.get(cacheKey) : undefined;
-    if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+    if (cachedEntry && cachedEntry.expiresAt > now) {
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         ok: true,
@@ -45,17 +53,50 @@ export default async function handler(req, res) {
       return;
     }
 
+    if (!body.force && auth.userId) {
+      const dbEntry = await readUserKvCache(req, auth.userId, BRIEFING_DB_CACHE_KEY);
+      if (
+        dbEntry &&
+        dbEntry.cacheKey === cacheKey &&
+        Number(dbEntry.expiresAt) > now &&
+        dbEntry.briefing
+      ) {
+        if (briefingResultCache.size > 500) briefingResultCache.clear();
+        briefingResultCache.set(cacheKey, {
+          briefing: dbEntry.briefing,
+          expiresAt: Number(dbEntry.expiresAt)
+        });
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: true,
+          available: true,
+          cached: true,
+          briefing: dbEntry.briefing
+        });
+        return;
+      }
+    }
+
     const generated = await generateAiBriefing(body.payload);
     if (!generated) {
       res.status(200).json({ ok: true, available: false });
       return;
     }
 
+    const expiresAt = Date.now() + BRIEFING_CACHE_TTL_MS;
     if (briefingResultCache.size > 500) briefingResultCache.clear();
     briefingResultCache.set(cacheKey, {
       briefing: generated,
-      expiresAt: Date.now() + BRIEFING_CACHE_TTL_MS
+      expiresAt
     });
+
+    if (auth.userId) {
+      await writeUserKvCache(req, auth.userId, BRIEFING_DB_CACHE_KEY, {
+        cacheKey,
+        briefing: generated,
+        expiresAt
+      });
+    }
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({

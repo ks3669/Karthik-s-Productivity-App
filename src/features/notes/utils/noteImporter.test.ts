@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM serverless endpoint without .d.ts
-import prettifyHandler from '../../../../api/prettify.js';
+import prettifyHandler, { clearPrettifyMemoryCacheForTest } from '../../../../api/prettify.js';
 // @ts-expect-error ESM helper without .d.ts
 import { parsePrettifyJson } from '../../../../local-notifier/prettify.mjs';
 import {
@@ -206,5 +206,92 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     );
     expect(edgeOut.reminders[0]?.date).toBeNull();
     expect(edgeOut.reminders[1]?.date).toBe('2027-01-10');
+  });
+
+  it('persists /api/prettify cache in Supabase playground_kv across cold starts', async () => {
+    clearPrettifyMemoryCacheForTest();
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+    vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
+
+    let geminiCalls = 0;
+    let storedDbValue: unknown = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: 'user_prettify_db_1' }), { status: 200 });
+      }
+      if (url.includes('/rest/v1/playground_kv') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(storedDbValue ? [{ value: storedDbValue }] : []), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (url.includes('/rest/v1/playground_kv') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body || '[]')) as Array<{ value: unknown }>;
+        storedDbValue = body[0]?.value ?? null;
+        return new Response(null, { status: 201 });
+      }
+      if (url.includes('generativelanguage.googleapis.com')) {
+        geminiCalls += 1;
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        title: 'Cross Device Note',
+                        markdown: '# Cross Device Note\n- [ ] Pay rent',
+                        reminders: [{ title: 'Pay rent', date: '2026-12-20', time: '', tag: 'General' }]
+                      })
+                    }
+                  ]
+                }
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const invoke = async (token: string) => {
+      let s = 0;
+      let payload: Record<string, unknown> = {};
+      await prettifyHandler(
+        {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          body: { todayIso: '2026-12-15', title: 'Rent', text: 'TODO: Pay rent Dec 20' }
+        },
+        {
+          setHeader: vi.fn(),
+          status(c: number) {
+            s = c;
+            return this;
+          },
+          json(d: Record<string, unknown>) {
+            payload = d;
+          }
+        }
+      );
+      return { s, payload };
+    };
+
+    const first = await invoke('jwt_mac_2');
+    expect(first.s).toBe(200);
+    expect(first.payload.cached).toBe(false);
+    expect(geminiCalls).toBe(1);
+
+    // Wipe serverless memory cache to simulate cold start / second device.
+    clearPrettifyMemoryCacheForTest();
+    const second = await invoke('jwt_iphone_2');
+    expect(second.s).toBe(200);
+    expect(second.payload.cached).toBe(true);
+    expect(geminiCalls).toBe(1);
   });
 });
