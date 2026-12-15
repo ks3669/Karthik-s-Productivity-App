@@ -3,7 +3,9 @@
     var b = document.body;
     var h = (window.location.hash || '').replace(/^#/, '');
     var v =
-      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings' ? h : 'home';
+      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings' || h === 'gmail'
+        ? h
+        : 'home';
     b.setAttribute('data-view', v);
 
     var raw = window.localStorage.getItem('karthik_playground_themes_v1');

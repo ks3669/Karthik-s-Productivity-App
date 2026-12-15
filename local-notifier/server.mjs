@@ -8,6 +8,7 @@ import {
   sendMacNotification
 } from './scheduler.mjs';
 import { generateAiBriefing } from './briefing.mjs';
+import { generateGmailActionReminders } from './gmailExtractor.mjs';
 import { generatePrettifiedNote } from './prettify.mjs';
 import { createLocalAuthVault } from './authVault.mjs';
 
@@ -373,6 +374,20 @@ const server = http.createServer(async (req, res) => {
         title,
         text: text.slice(0, 6000)
       });
+      if (!generated) {
+        return sendJson(res, 200, { ok: true, available: false });
+      }
+      return sendJson(res, 200, { ok: true, available: true, cached: false, result: generated });
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/gmail-extract') {
+      const body = await parseBody(req);
+      const todayIso = typeof body?.todayIso === 'string' ? body.todayIso.trim() : '';
+      const emails = Array.isArray(body?.emails) ? body.emails.slice(0, 20) : [];
+      if (emails.length === 0) {
+        return sendJson(res, 400, { error: 'emails array required' });
+      }
+      const generated = await generateGmailActionReminders({ todayIso, emails });
       if (!generated) {
         return sendJson(res, 200, { ok: true, available: false });
       }

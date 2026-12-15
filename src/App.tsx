@@ -25,8 +25,11 @@ const NotesPage = lazy(() =>
 const AccountSettingsPage = lazy(() =>
   import('./features/settings/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage }))
 );
+const GmailImportPage = lazy(() =>
+  import('./features/gmail/GmailImportPage').then((m) => ({ default: m.GmailImportPage }))
+);
 
-const VALID_VIEWS = new Set<AppView>(['home', 'pomodoro', 'reminder', 'notes', 'settings']);
+const VALID_VIEWS = new Set<AppView>(['home', 'pomodoro', 'reminder', 'notes', 'settings', 'gmail']);
 
 function parseViewFromHash(): AppView {
   const raw = window.location.hash.replace(/^#/, '') as AppView;
@@ -115,6 +118,13 @@ export function App() {
                       <AccountSettingsPage
                         key="settings"
                         onBackHome={() => navigateTo('home')}
+                      />
+                    )}
+                    {view === 'gmail' && (
+                      <GmailImportPage
+                        key="gmail"
+                        onBackHome={() => navigateTo('home')}
+                        onOpenReminders={() => navigateTo('reminder')}
                       />
                     )}
                     {view === 'pomodoro' && (

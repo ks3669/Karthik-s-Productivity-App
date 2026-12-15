@@ -1,14 +1,16 @@
-import { Bell, FileText, Timer } from 'lucide-react';
+import { Bell, FileText, Mail, Timer } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
 import { ExportMenu } from '../../core/export/ExportMenu';
-import type { ServiceKey } from '../../core/theme/ThemeContext';
+import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { prefetchService } from '../../core/ui/prefetch';
 import { BriefingCard } from './components/BriefingCard';
 
+type HomeCardId = ServiceKey | 'gmail';
+
 interface ServiceCardItem {
-  id: ServiceKey;
+  id: HomeCardId;
   name: string;
   description: string;
   cta: string;
@@ -32,13 +34,20 @@ const SERVICES: ServiceCardItem[] = [
     name: 'Notes',
     description: 'Blank doc-style pages with smart lists and sub-numbering.',
     cta: 'Open'
+  },
+  {
+    id: 'gmail',
+    name: 'Gmail Upload',
+    description: "Upload a Gmail export (.mbox / .eml) to turn last week's emails into reminders.",
+    cta: 'Import'
   }
 ];
 
-function ServiceIcon({ id }: { id: ServiceKey }) {
+function ServiceIcon({ id }: { id: HomeCardId }) {
   if (id === 'pomodoro') return <Timer size={22} aria-hidden="true" />;
   if (id === 'reminder') return <Bell size={22} aria-hidden="true" />;
-  return <FileText size={22} aria-hidden="true" />;
+  if (id === 'notes') return <FileText size={22} aria-hidden="true" />;
+  return <Mail size={22} aria-hidden="true" />;
 }
 
 export function HomePage({
@@ -46,7 +55,7 @@ export function HomePage({
   onOpenPalette,
   onOpenSettings
 }: {
-  onSelect: (service: ServiceKey) => void;
+  onSelect: (service: AppView) => void;
   onOpenPalette: () => void;
   onOpenSettings: () => void;
 }) {
@@ -83,14 +92,18 @@ export function HomePage({
           <p className="text-[0.98rem] text-[#b9dce8]">Choose a service to get started</p>
         </header>
 
-        <div className="relative grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-4">
           {SERVICES.map((service) => (
             <button
               key={service.id}
               type="button"
               data-target={service.id}
-              onMouseEnter={() => prefetchService(service.id)}
-              onFocus={() => prefetchService(service.id)}
+              onMouseEnter={() => {
+                if (service.id !== 'gmail') prefetchService(service.id);
+              }}
+              onFocus={() => {
+                if (service.id !== 'gmail') prefetchService(service.id);
+              }}
               onClick={() => onSelect(service.id)}
               className="service-btn"
             >
