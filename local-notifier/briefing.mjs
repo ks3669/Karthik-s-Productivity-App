@@ -91,6 +91,7 @@ async function callOpenAI(payload) {
 }
 
 async function callOllama(payload) {
+  if (process.env.VERCEL && !process.env.OLLAMA_URL) return null;
   const baseUrl = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const model = process.env.OLLAMA_MODEL || 'llama3.2:3b';
 
