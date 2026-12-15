@@ -23,11 +23,6 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
       <div className="service-shell about-shell">
         <div className="service-topbar">
           <BackButton onClick={onBackHome} />
-          <div className="service-title-group">
-            <h1 className="service-heading">About the Creator</h1>
-            <p className="service-subheading">Why Productivity Hub was built</p>
-          </div>
-          <span className="service-stat-pill">Open Source</span>
         </div>
 
         <article className="about-card">
@@ -54,7 +49,7 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
               stop procrastinating and actually get stuff done! If you enjoy using it, please feel
               free to create an account and explore every feature. Your workspace data is
               protected and encrypted, and I&apos;m keeping this project open source so builders
-              everywhere can contribute—and hopefully help hundreds of people get stuff done.&rdquo;
+              everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
             </p>
           </blockquote>
 
