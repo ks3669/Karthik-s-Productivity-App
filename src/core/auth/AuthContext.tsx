@@ -21,6 +21,7 @@ import { setActiveUserScopeId } from '../storage/scope';
 import type { AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
+import { getCachedSupabaseSessionUser } from './supabaseAuthAdapter';
 
 interface AuthContextValue {
   status: 'loading' | 'guest' | 'authenticated';
@@ -45,15 +46,35 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const adapter = getActiveAuthAdapter();
+  const initialUserRef = useRef<AuthUser | null | undefined>(undefined);
+  if (initialUserRef.current === undefined) {
+    initialUserRef.current =
+      adapter.providerName === 'supabase' ? getCachedSupabaseSessionUser() : null;
+    if (initialUserRef.current) {
+      setActiveUserScopeId(initialUserRef.current.id);
+    }
+  }
   const [guestId] = useState<string>(() => getOrCreateGuestCookieId());
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [status, setStatus] = useState<'loading' | 'guest' | 'authenticated'>('loading');
+  const [user, setUser] = useState<AuthUser | null>(initialUserRef.current);
+  const [status, setStatus] = useState<'loading' | 'guest' | 'authenticated'>(() =>
+    initialUserRef.current ? 'authenticated' : 'loading'
+  );
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatus());
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'signin' | 'signup'>('signin');
   const lastAutoSyncRef = useRef<number>(0);
 
   useEffect(() => subscribeSyncStatus(setSyncStatus), []);
+
+  useEffect(() => {
+    const onExpired = () => {
+      setActiveUserScopeId(null);
+      setUser(null);
+      setStatus('guest');
+    };
+    window.addEventListener('playground:auth-session-expired', onExpired);
+    return () => window.removeEventListener('playground:auth-session-expired', onExpired);
+  }, []);
 
   useEffect(() => {
     let mounted = true;

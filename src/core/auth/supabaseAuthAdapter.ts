@@ -71,6 +71,9 @@ export async function refreshSupabaseSession(): Promise<string | null> {
       if (!refreshRes.ok) {
         if (refreshRes.status === 400 || refreshRes.status === 401) {
           window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+          }
         }
         return null;
       }
@@ -120,6 +123,24 @@ function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
 }
 
 /**
+ * Synchronously reads the locally cached Supabase session profile if the JWT
+ * still has > `minTtlSeconds` remaining, avoiding blocking UI or extra Auth calls.
+ */
+export function getCachedSupabaseSessionUser(minTtlSeconds = 60): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+
+  const stored = readStoredSupabaseSession();
+  if (!stored?.access_token || !stored.user) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!stored.expires_at || stored.expires_at - minTtlSeconds <= nowSec) {
+    return null;
+  }
+  return mapSupabaseUser(stored.user);
+}
+
+/**
  * Drop-in online AuthAdapter for Supabase Auth REST endpoints.
  * Automatically activated once VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.
  */
@@ -130,33 +151,38 @@ export const supabaseAuthAdapter: AuthAdapter = {
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
     if (!supabaseUrl || !supabaseAnonKey) return null;
 
+    const fastCached = getCachedSupabaseSessionUser();
+    if (fastCached) return fastCached;
+
     try {
       const stored = readStoredSupabaseSession();
       if (!stored?.access_token) return null;
 
-      let token: string | null = stored.access_token;
-      let res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      let token: string | null = null;
+      if (stored.refresh_token) {
+        token = await refreshSupabaseSession();
+        const refreshedUser = mapSupabaseUser(readStoredSupabaseSession()?.user);
+        if (token && refreshedUser) {
+          return refreshedUser;
+        }
+      } else {
+        token = stored.access_token;
+      }
+
+      if (!token) return null;
+
+      const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
         headers: {
           apikey: supabaseAnonKey,
           Authorization: `Bearer ${token}`
         }
       });
 
-      // Automatically exchange refresh_token when the 1h JWT access token expires.
-      if (!res.ok && stored.refresh_token) {
-        token = await refreshSupabaseSession();
-        if (token) {
-          res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-            headers: {
-              apikey: supabaseAnonKey,
-              Authorization: `Bearer ${token}`
-            }
-          });
-        }
-      }
-
       if (!res.ok) {
         window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+        }
         return null;
       }
       const userObj = (await res.json()) as SupabaseTokenPayload['user'];
