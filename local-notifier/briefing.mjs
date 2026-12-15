@@ -29,7 +29,7 @@ export function parseBriefingJson(rawText) {
 async function callGemini(payload) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(url, {
@@ -41,7 +41,8 @@ async function callGemini(payload) {
       contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
       generationConfig: {
         temperature: 0.3,
-        maxOutputTokens: 60,
+        maxOutputTokens: 120,
+        thinkingConfig: { thinkingLevel: 'minimal' },
         responseMimeType: 'application/json',
         responseSchema: {
           type: 'OBJECT',
@@ -53,7 +54,10 @@ async function callGemini(payload) {
       }
     })
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`[AI Briefing] Gemini ${model} failed with HTTP ${res.status}`);
+    return null;
+  }
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   const parsed = parseBriefingJson(text);
