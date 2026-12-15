@@ -2,9 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBridge';
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
+import { useSpeechToText } from '../../../core/voice/useSpeechToText';
+import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
 import type { NoteItem } from '../types';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
+import {
+  markdownToTipTapHtml,
+  prettifyNoteWithCache,
+  type ExtractedReminderCandidate
+} from '../utils/noteImporter';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
 import { type ActiveFormatMap, type DocCommand, DocToolbar } from './DocToolbar';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
@@ -76,6 +84,32 @@ export function DocEditor({
   const [relatedNotes, setRelatedNotes] = useState<RelatedNoteHit[]>([]);
   const [activeFormats, setActiveFormats] = useState<ActiveFormatMap>({});
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
+  const [isTidying, setIsTidying] = useState(false);
+  const [tidyNotice, setTidyNotice] = useState<{
+    message: string;
+    reminders: ExtractedReminderCandidate[];
+    addedCount?: number;
+  } | null>(null);
+
+  const voice = useSpeechToText({
+    continuous: true,
+    onFinal: (spoken) => {
+      const ed = editorInstanceRef.current;
+      if (!ed || ed.isDestroyed) return;
+      const cleaned = cleanSpokenNoteText(spoken);
+      if (!cleaned) return;
+
+      if (cleaned.includes('\n')) {
+        ed.chain().focus().insertContent(markdownToTipTapHtml(cleaned)).run();
+        return;
+      }
+
+      const { $from } = ed.state.selection;
+      const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
+      const needsSpace = textBefore.length > 0 && !/\s$/.test(textBefore);
+      ed.chain().focus().insertContent(`${needsSpace ? ' ' : ''}${cleaned}`).run();
+    }
+  });
 
   activeNoteIdRef.current = note.id;
   onUpdateRef.current = onUpdate;
@@ -198,10 +232,53 @@ export function DocEditor({
     }
   }, [focusTitleToken]);
 
+  useEffect(() => {
+    voice.stop();
+    setTidyNotice(null);
+  }, [note.id, voice.stop]);
+
+  const handleTidyNote = useCallback(async () => {
+    if (!editor || isTidying) return;
+    const raw = editor.getText().trim();
+    if (!raw) return;
+
+    voice.stop();
+    setIsTidying(true);
+    setTidyNotice(null);
+    try {
+      const res = await prettifyNoteWithCache(note.title, raw);
+      if (res.html) {
+        editor.commands.setContent(res.html, { emitUpdate: true });
+      }
+      if (!note.title.trim() && res.title) {
+        onUpdate(note.id, { title: res.title });
+      }
+      const sourceLabel =
+        res.source === 'local' ? 'Local $0 tidy' : res.cached ? 'AI cached tidy' : 'AI tidy';
+      setTidyNotice({
+        message:
+          res.reminders.length > 0
+            ? `${sourceLabel}: structured note & found ${res.reminders.length} action ${res.reminders.length === 1 ? 'item' : 'items'}.`
+            : `${sourceLabel}: note structured cleanly.`,
+        reminders: res.reminders
+      });
+    } finally {
+      setIsTidying(false);
+    }
+  }, [editor, isTidying, note.id, note.title, onUpdate, voice]);
+
   const handleCommand = useCallback(
     (cmd: DocCommand) => {
       if (cmd === 'collapseOutline') {
         setOutlineCollapsed((prev) => !prev);
+        return;
+      }
+      if (cmd === 'dictate') {
+        voice.toggle();
+        return;
+      }
+      if (cmd === 'tidy') {
+        void handleTidyNote();
         return;
       }
       if (!editor) return;
@@ -253,7 +330,7 @@ export function DocEditor({
           break;
       }
     },
-    [editor, onCreateReminder]
+    [editor, handleTidyNote, onCreateReminder, voice]
   );
 
   const handleFlushAndDone = () => {
@@ -315,8 +392,67 @@ export function DocEditor({
         wordCount={wordCount}
         activeFormats={activeFormats}
         outlineCollapsed={outlineCollapsed}
+        isDictating={voice.listening}
+        voiceSupported={voice.supported}
+        isTidying={isTidying}
+        canTidy={wordCount > 0}
         onCommand={handleCommand}
       />
+
+      {(voice.listening || voice.error || tidyNotice) && (
+        <div
+          className={`voice-status-banner is-notes${voice.error ? ' is-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span>
+            {voice.error
+              ? voice.error
+              : voice.listening
+                ? voice.interimText
+                  ? `Hearing: "${voice.interimText}"`
+                  : 'Listening... speak naturally (say "new line" or "bullet point" for structure)'
+                : tidyNotice?.addedCount
+                  ? `Added ${tidyNotice.addedCount} ${tidyNotice.addedCount === 1 ? 'reminder' : 'reminders'} to Reminders.`
+                  : tidyNotice?.message}
+          </span>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {tidyNotice && tidyNotice.reminders.length > 0 && !tidyNotice.addedCount && (
+              <button
+                type="button"
+                className="voice-status-action"
+                onClick={async () => {
+                  const count = await createScheduledRemindersBatch(
+                    tidyNotice.reminders.map((r) => ({
+                      title: r.title,
+                      date: r.date,
+                      time: r.time,
+                      tag: r.tag
+                    }))
+                  );
+                  setTidyNotice({ ...tidyNotice, reminders: [], addedCount: count });
+                }}
+              >
+                Add {tidyNotice.reminders.length}{' '}
+                {tidyNotice.reminders.length === 1 ? 'reminder' : 'reminders'}
+              </button>
+            )}
+            {(voice.error || tidyNotice) && (
+              <button
+                type="button"
+                className="voice-status-dismiss"
+                onClick={() => {
+                  voice.clearError();
+                  setTidyNotice(null);
+                }}
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="notes-doc-layout flex-1 flex min-h-0">
         <div

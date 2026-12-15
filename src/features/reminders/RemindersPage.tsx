@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellOff, CalendarClock, Trash2 } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, Mic, Square, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { createRemindersSearchIndex } from '../../core/search/searchEngine';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
+import { useSpeechToText } from '../../core/voice/useSpeechToText';
+import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
+import { toIsoDate } from './utils/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
@@ -65,6 +68,29 @@ export function RemindersPage({
   const [showCompleted, setShowCompleted] = useState(true);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
+
+  const voice = useSpeechToText({
+    continuous: false,
+    onInterim: (interim) => {
+      setDraftTitle(interim.slice(0, 140));
+    },
+    onFinal: (spoken) => {
+      const parsed = parseSpokenReminder(spoken);
+      if (parsed.title) {
+        setDraftTitle(parsed.title);
+      }
+      if (parsed.date || parsed.time) {
+        setDraftSchedule({
+          date: parsed.date || toIsoDate(new Date()),
+          time: parsed.time,
+          repeat: 'none'
+        });
+      }
+      if (parsed.tag !== 'General') {
+        setDraftTag(parsed.tag);
+      }
+    }
+  });
 
   useEffect(() => {
     if (binOpen) {
@@ -230,10 +256,28 @@ export function RemindersPage({
                   maxLength={140}
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  placeholder="Add a primary reminder..."
+                  placeholder={voice.listening ? 'Listening...' : 'Add a primary reminder...'}
                   aria-label="New primary reminder"
                   className="reminder-input"
                 />
+
+                <button
+                  type="button"
+                  onClick={() => voice.toggle()}
+                  aria-pressed={voice.listening}
+                  aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
+                  title={
+                    !voice.supported
+                      ? 'Voice dictation requires Chrome, Edge, or Safari'
+                      : voice.listening
+                        ? 'Stop listening'
+                        : 'Speak reminder (0 AI credits — auto-fills title, date & time)'
+                  }
+                  className={`voice-mic-btn${voice.listening ? ' is-listening' : ''}${!voice.supported ? ' is-unsupported' : ''}`}
+                >
+                  {voice.listening ? <Square size={13} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
+                  <span>{voice.listening ? 'Stop' : 'Mic'}</span>
+                </button>
 
                 <button
                   type="button"
@@ -252,6 +296,31 @@ export function RemindersPage({
                   + Add
                 </button>
               </form>
+
+              {(voice.listening || voice.error) && (
+                <div
+                  className={`voice-status-banner${voice.error ? ' is-error' : ''}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>
+                    {voice.error
+                      ? voice.error
+                      : voice.interimText
+                        ? `Hearing: "${voice.interimText}"`
+                        : 'Listening... say task + optional date/time (e.g. "Pay bill tomorrow 7pm")'}
+                  </span>
+                  {voice.error && (
+                    <button
+                      type="button"
+                      onClick={voice.clearError}
+                      className="voice-status-dismiss"
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              )}
 
               <AnimatePresence>
                 {composerSchedOpen && (

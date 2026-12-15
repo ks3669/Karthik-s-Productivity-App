@@ -1,3 +1,5 @@
+import { getValidSupabaseAccessToken } from '../../../core/auth/supabaseAuthAdapter';
+import { isCloudSyncConfigured } from '../../../core/storage/cloudSyncAdapter';
 import { toIsoDate } from '../../reminders/utils/schedule';
 
 export interface ExtractedReminderCandidate {
@@ -153,7 +155,7 @@ export function inferTitleFromContent(text: string, fallback = 'Imported Note'):
  * Strips repeated PDF page markers, blank gaps, and caps length before any AI call
  * so token consumption stays minimal even on large syllabi or documents.
  */
-function cleanConversationalNoiseLine(line: string): string {
+export function cleanConversationalNoiseLine(line: string): string {
   const withoutTrailing = line.trimEnd();
   if (!withoutTrailing) return '';
   if (/^\s*(?:page\s+\d+(?:\s+of\s+\d+)?|\d+\s*\/\s*\d+)\s*$/i.test(withoutTrailing)) {
@@ -236,7 +238,7 @@ const MONTH_INDEX: Record<string, number> = {
   december: 11
 };
 
-function detectDateAndTag(line: string, refDate: Date): {
+export function detectDateAndTag(line: string, refDate: Date): {
   date: string | null;
   time: string | null;
   tag: 'General' | 'Today' | 'Urgent';
@@ -325,7 +327,7 @@ function detectDateAndTag(line: string, refDate: Date): {
   return { date, time, tag };
 }
 
-function cleanReminderTitle(rawLine: string): string {
+export function cleanReminderTitle(rawLine: string): string {
   let cleaned = rawLine
     .replace(/^[-*+•#\d.)\s\[\]xX☐☑]+/, '')
     .replace(/^(?:todo|action|task|urgent)\s*:\s*/gi, '')
@@ -584,4 +586,136 @@ export async function extractTextFromImportedFile(file: File): Promise<{
   }
 
   throw new Error('Unsupported file type. Please choose a .pdf, .docx, .md, or .txt file.');
+}
+
+const PRETTIFY_CLIENT_CACHE_PREFIX = 'karthik_pg_prettify_v1_';
+
+async function hashContentForPrettify(text: string): Promise<string> {
+  try {
+    if (crypto?.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .slice(0, 24);
+    }
+  } catch {
+    // Fallback hash below.
+  }
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
+  }
+  return String(h);
+}
+
+/**
+ * Shared client helper for Prettify + Action Extraction.
+ * Uses sessionStorage hash cache first, then `/api/prettify` (with Supabase cross-device
+ * cache) for signed-in users, and falls back to $0 local structuring offline or for Guests.
+ */
+export async function prettifyNoteWithCache(
+  rawTitle: string,
+  rawText: string
+): Promise<ImportedNoteResult> {
+  const clean = rawText.trim();
+  const titleTrimmed = rawTitle.trim();
+  const todayIso = toIsoDate(new Date());
+  const { compactText, truncated } = prepareTextForPrettify(clean);
+  const cacheKey = `${PRETTIFY_CLIENT_CACHE_PREFIX}${await hashContentForPrettify(
+    `${todayIso}|${titleTrimmed}|${compactText}`
+  )}`;
+
+  try {
+    const cachedRaw = window.sessionStorage.getItem(cacheKey);
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw) as ImportedNoteResult;
+      return {
+        ...cached,
+        cached: true,
+        reminders: cached.reminders.map((r) => ({ ...r, selected: true }))
+      };
+    }
+  } catch {
+    // Ignore session cache errors.
+  }
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  let canCallCloudAi = true;
+  if (isCloudSyncConfigured()) {
+    const token = await getValidSupabaseAccessToken();
+    if (!token) {
+      canCallCloudAi = false;
+    } else {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  let finalResult: ImportedNoteResult | null = null;
+  if (canCallCloudAi) {
+    try {
+      const res = await fetch('/api/prettify', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          todayIso,
+          title: titleTrimmed,
+          text: compactText
+        })
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          available?: boolean;
+          cached?: boolean;
+          result?: {
+            title?: string;
+            markdown: string;
+            source?: ImportedNoteResult['source'];
+            reminders?: Array<{
+              id: string;
+              title: string;
+              date: string | null;
+              time: string | null;
+              tag: 'General' | 'Today' | 'Urgent';
+            }>;
+          };
+        };
+        if (data.ok && data.available && data.result?.markdown) {
+          const mappedReminders: ExtractedReminderCandidate[] = (
+            data.result.reminders ?? []
+          ).map((r, idx) => ({
+            id: r.id || `rem_ai_${idx + 1}`,
+            title: r.title,
+            date: r.date ?? null,
+            time: r.time ?? null,
+            tag: r.tag || 'General',
+            selected: true
+          }));
+          finalResult = {
+            title: titleTrimmed || data.result.title || inferTitleFromContent(compactText),
+            html: markdownToTipTapHtml(data.result.markdown),
+            reminders: mappedReminders,
+            source: data.result.source || 'gemini',
+            cached: Boolean(data.cached),
+            truncated
+          };
+        }
+      }
+    } catch {
+      // Fall through cleanly to local $0 structurer.
+    }
+  }
+
+  if (!finalResult) {
+    finalResult = localPrettifyAndExtract(titleTrimmed, clean);
+  }
+
+  try {
+    window.sessionStorage.setItem(cacheKey, JSON.stringify(finalResult));
+  } catch {
+    // Ignore quota errors.
+  }
+
+  return finalResult;
 }
