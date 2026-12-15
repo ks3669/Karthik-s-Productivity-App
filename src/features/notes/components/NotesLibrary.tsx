@@ -14,6 +14,8 @@ interface NotesLibraryProps {
   notes: NoteItem[];
   searchHitsById?: Record<string, NoteSearchHit>;
   searchQuery: string;
+  highlightedNoteId?: string | null;
+  onStopHighlight?: () => void;
   onSearchChange: (q: string) => void;
   onNewBlankNote: () => void;
   onOpenImport: () => void;
@@ -26,6 +28,8 @@ export function NotesLibrary({
   notes,
   searchHitsById = {},
   searchQuery,
+  highlightedNoteId = null,
+  onStopHighlight,
   onSearchChange,
   onNewBlankNote,
   onOpenImport,
@@ -119,12 +123,16 @@ export function NotesLibrary({
             const updatedLabel = formatNoteUpdatedLabel(note.updatedAt);
             const createdLabel = formatMmDdYyyy(note.createdAt ?? note.updatedAt);
             const searchHit = searchHitsById[note.id];
+            const isHighlighted = highlightedNoteId === note.id;
 
             return (
               <div
                 key={note.id}
                 role="listitem"
                 data-note-id={note.id}
+                onMouseMove={() => {
+                  if (isHighlighted) onStopHighlight?.();
+                }}
                 onClick={() => onOpenNote(note.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -133,7 +141,7 @@ export function NotesLibrary({
                   }
                 }}
                 tabIndex={0}
-                className="note-library-card group"
+                className={`note-library-card group${isHighlighted ? ' rainbow-highlight' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">

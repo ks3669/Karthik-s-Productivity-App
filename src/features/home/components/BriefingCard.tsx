@@ -1,7 +1,7 @@
 import { RefreshCw, Sparkles } from 'lucide-react';
 import type { BriefingPoint } from '../../../core/ai/buildBriefingContext';
 import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
-import { setPendingHighlightTarget, setPendingNoteId } from '../../../core/bridge/playgroundBridge';
+import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
 import { prefetchService } from '../../../core/ui/prefetch';
 
@@ -22,9 +22,6 @@ export function BriefingCard({
   if (!briefing) return null;
 
   const handlePointClick = (pt: BriefingPoint) => {
-    if (pt.targetView === 'notes' && pt.targetId) {
-      setPendingNoteId(pt.targetId);
-    }
     setPendingHighlightTarget(pt.targetView, pt.targetId);
     onOpenService(pt.targetView);
   };
