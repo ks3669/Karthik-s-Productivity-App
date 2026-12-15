@@ -616,6 +616,12 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
  * unmodified keys on this device can never overwrite recent edits made on
  * another device, then pulls updates from other devices and refreshes views.
  */
+export async function waitForInflightSync(): Promise<void> {
+  if (inflightSyncPromise) {
+    await inflightSyncPromise.catch(() => false);
+  }
+}
+
 export async function syncUserWorkspaceNow(
   userId: string,
   options: { pushFirst?: boolean; forceDispatch?: boolean; fullRefresh?: boolean } = {}

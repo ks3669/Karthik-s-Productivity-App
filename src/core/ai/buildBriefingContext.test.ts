@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM serverless endpoint without .d.ts
-import briefingHandler from '../../../api/briefing.js';
+import briefingHandler, { clearBriefingMemoryCacheForTest } from '../../../api/briefing.js';
 // @ts-expect-error ESM helper without .d.ts
 import { parseBriefingJson } from '../../../local-notifier/briefing.mjs';
 import { STORAGE_KEYS } from '../storage/keys';
@@ -171,6 +171,84 @@ describe('buildBriefingInput', () => {
     const second = await invoke(false);
     expect(second.status).toBe(200);
     expect(second.jsonOut.cached).toBe(true);
+    expect(geminiCalls).toBe(1);
+  });
+
+  it('persists briefing cache in Supabase playground_kv across Vercel cold starts and devices', async () => {
+    clearBriefingMemoryCacheForTest();
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+    vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
+
+    let geminiCalls = 0;
+    let storedDbValue: unknown = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: 'user_cross_dev_1' }), { status: 200 });
+      }
+      if (url.includes('/rest/v1/playground_kv') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(storedDbValue ? [{ value: storedDbValue }] : []), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (url.includes('/rest/v1/playground_kv') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body || '[]')) as Array<{ value: unknown }>;
+        storedDbValue = body[0]?.value ?? null;
+        return new Response(null, { status: 201 });
+      }
+      if (url.includes('generativelanguage.googleapis.com')) {
+        geminiCalls += 1;
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: JSON.stringify({ nudge: 'Finish sprint demo first.' }) }] } }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const invoke = async (token: string) => {
+      let status = 0;
+      let jsonOut: Record<string, unknown> = {};
+      await briefingHandler(
+        {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          body: { payload: { dueToday: [{ title: 'Sprint demo' }] }, fingerprint: 'fp_cross_1' }
+        },
+        {
+          setHeader: vi.fn(),
+          status(c: number) {
+            status = c;
+            return this;
+          },
+          json(d: Record<string, unknown>) {
+            jsonOut = d;
+          }
+        }
+      );
+      return { status, jsonOut };
+    };
+
+    // Mac triggers first generation -> 1 Gemini call + persists to playground_kv.
+    const mac = await invoke('jwt_mac_1');
+    expect(mac.status).toBe(200);
+    expect(mac.jsonOut.cached).toBe(false);
+    expect(geminiCalls).toBe(1);
+    expect(storedDbValue).not.toBeNull();
+
+    // Simulate Vercel cold start / brand-new container before iPhone opens.
+    clearBriefingMemoryCacheForTest();
+    const iphone = await invoke('jwt_iphone_1');
+    expect(iphone.status).toBe(200);
+    expect(iphone.jsonOut.cached).toBe(true);
+    expect((iphone.jsonOut.briefing as { nudge: string }).nudge).toBe('Finish sprint demo first.');
     expect(geminiCalls).toBe(1);
   });
 });

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOptionalAuth } from '../auth/AuthContext';
 import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
 import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
-import { localStore, syncUserWorkspaceNow } from '../storage/localStore';
+import { localStore, syncUserWorkspaceNow, waitForInflightSync } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
 import { buildBriefingInput, type BriefingContextPayload, type DailyBriefing } from './buildBriefingContext';
 
@@ -58,6 +59,11 @@ function markAiUnavailable(unavailable: boolean): void {
 }
 
 export function useDailyBriefing() {
+  const auth = useOptionalAuth();
+  const authStatus = auth?.status;
+  const authStatusRef = useRef(authStatus);
+  authStatusRef.current = authStatus;
+
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastAutoAiCallRef = useRef<number>(0);
@@ -73,6 +79,15 @@ export function useDailyBriefing() {
     try {
       if (forceAi && scopeAtStart) {
         await syncUserWorkspaceNow(scopeAtStart, { pushFirst: true });
+        if (isStale()) return;
+      } else if (!forceAi && authStatusRef.current === 'loading') {
+        const { localFallback } = await buildBriefingInput();
+        if (!isStale()) {
+          setBriefing((prev) => prev ?? localFallback);
+        }
+        return;
+      } else if (!forceAi && scopeAtStart) {
+        await waitForInflightSync();
         if (isStale()) return;
       }
 
@@ -211,6 +226,12 @@ export function useDailyBriefing() {
       window.removeEventListener('playground:storage-scope-changed', onScopeChange);
     };
   }, [loadBriefing]);
+
+  useEffect(() => {
+    if (authStatus && authStatus !== 'loading') {
+      void loadBriefing();
+    }
+  }, [authStatus, loadBriefing]);
 
   return {
     briefing,
