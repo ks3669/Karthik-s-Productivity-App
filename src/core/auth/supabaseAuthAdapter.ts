@@ -52,15 +52,41 @@ export const supabaseAuthAdapter: AuthAdapter = {
     try {
       const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
       if (!raw) return null;
-      const stored = JSON.parse(raw) as SupabaseTokenPayload;
+      let stored = JSON.parse(raw) as SupabaseTokenPayload;
       if (!stored.access_token) return null;
 
-      const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      let res = await fetch(`${supabaseUrl}/auth/v1/user`, {
         headers: {
           apikey: supabaseAnonKey,
           Authorization: `Bearer ${stored.access_token}`
         }
       });
+
+      // Automatically exchange refresh_token when the 1h JWT access token expires.
+      if (!res.ok && stored.refresh_token) {
+        const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: supabaseAnonKey
+          },
+          body: JSON.stringify({ refresh_token: stored.refresh_token })
+        });
+        if (refreshRes.ok) {
+          const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
+          if (refreshed.access_token) {
+            stored = refreshed;
+            window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(refreshed));
+            res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+              headers: {
+                apikey: supabaseAnonKey,
+                Authorization: `Bearer ${refreshed.access_token}`
+              }
+            });
+          }
+        }
+      }
+
       if (!res.ok) {
         window.localStorage.removeItem(SUPABASE_SESSION_KEY);
         return null;
@@ -105,12 +131,13 @@ export const supabaseAuthAdapter: AuthAdapter = {
     if (!res.ok) {
       throw new Error(data.error_description || data.msg || 'Sign up failed.');
     }
-    if (data.access_token) {
-      window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
+    if (!data.access_token) {
+      throw new Error('Account created — please confirm your email, then click Sign In.');
     }
+    window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(data));
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) {
-      throw new Error('Account created — please check your email to confirm before signing in.');
+      throw new Error('Account created — please sign in.');
     }
     return mapped;
   },
