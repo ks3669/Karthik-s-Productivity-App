@@ -87,9 +87,14 @@ export function useDailyBriefing() {
         cached?.dateKey === dateKey &&
         cached?.fingerprint === fingerprint;
 
-      // Serve cached daily briefing immediately on page refreshes or repeat logins today (0 AI calls).
+      // Serve cached AI nudge while keeping today's/tomorrow's local stats fresh (0 AI calls).
       if (!forceAi && cacheValidForToday && cached) {
-        setBriefing(cached);
+        setBriefing({
+          ...localFallback,
+          nudge: cached.nudge,
+          source: cached.source,
+          generatedAt: cached.generatedAt
+        });
         setIsRefreshing(false);
         return;
       }
