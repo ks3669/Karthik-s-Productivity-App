@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dev-dist/
+.vercel/
 
 # Environment Variables & Secrets (keep env.example committed)
 .env
@@ -14,3 +15,4 @@ dev-dist/
 # OS & Editor Artifacts
 .DS_Store
 *.log
+.vercel
