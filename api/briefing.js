@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import { generateAiBriefing } from '../local-notifier/briefing.mjs';
 
 const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
+const BRIEFING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const RATE_MAX_CALLS = 15;
 
 const verifiedTokenCache = new Map();
+const briefingResultCache = new Map();
 const rateLimitMap = new Map();
 
 function normalizeSupabaseUrl(raw) {
@@ -97,11 +99,30 @@ export default async function handler(req, res) {
       return;
     }
 
+    const cacheKey = `${auth.userId || 'anon'}:${body.fingerprint}`;
+    const cachedEntry = !body.force ? briefingResultCache.get(cacheKey) : undefined;
+    if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: true,
+        available: true,
+        cached: true,
+        briefing: cachedEntry.briefing
+      });
+      return;
+    }
+
     const generated = await generateAiBriefing(body.payload);
     if (!generated) {
       res.status(200).json({ ok: true, available: false });
       return;
     }
+
+    if (briefingResultCache.size > 500) briefingResultCache.clear();
+    briefingResultCache.set(cacheKey, {
+      briefing: generated,
+      expiresAt: Date.now() + BRIEFING_CACHE_TTL_MS
+    });
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({

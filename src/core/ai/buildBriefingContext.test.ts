@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @ts-expect-error ESM serverless endpoint without .d.ts
+import briefingHandler from '../../../api/briefing.js';
+// @ts-expect-error ESM helper without .d.ts
+import { parseBriefingJson } from '../../../local-notifier/briefing.mjs';
 import { STORAGE_KEYS } from '../storage/keys';
 import { toIsoDate } from '../../features/reminders/utils/schedule';
 import { buildBriefingInput } from './buildBriefingContext';
 
 describe('buildBriefingInput', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -96,5 +105,59 @@ describe('buildBriefingInput', () => {
     window.localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(existingNotes));
     const afterTaskEdit = await buildBriefingInput();
     expect(afterTaskEdit.fingerprint).not.toBe(fingerprint);
+  });
+
+  it('parses minimal single-key nudge JSON and caches /api/briefing hits per user+fingerprint', async () => {
+    expect(parseBriefingJson('{"nudge":"Start with Morning standup at 9 AM."}'))
+      .toEqual({ nudge: 'Start with Morning standup at 9 AM.' });
+    expect(parseBriefingJson('{"nudge":"   "}')).toBeNull();
+
+    vi.stubEnv('GEMINI_API_KEY', 'fake-gemini-key');
+    let geminiCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      geminiCalls += 1;
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: JSON.stringify({ nudge: 'Knock out Urgent call first.' }) }] } }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const invoke = async (force = false) => {
+      let status = 0;
+      let jsonOut: Record<string, unknown> = {};
+      await briefingHandler(
+        {
+          method: 'POST',
+          headers: {},
+          body: { payload: { dueToday: [{ title: 'Urgent call' }] }, fingerprint: 'fp_test_1', force }
+        },
+        {
+          setHeader: vi.fn(),
+          status(c: number) {
+            status = c;
+            return this;
+          },
+          json(d: Record<string, unknown>) {
+            jsonOut = d;
+          }
+        }
+      );
+      return { status, jsonOut };
+    };
+
+    const first = await invoke(false);
+    expect(first.status).toBe(200);
+    expect(first.jsonOut.cached).toBe(false);
+    expect((first.jsonOut.briefing as { nudge: string }).nudge).toBe('Knock out Urgent call first.');
+
+    // Repeat call with same fingerprint hits warm in-memory cache (0 extra Gemini calls).
+    const second = await invoke(false);
+    expect(second.status).toBe(200);
+    expect(second.jsonOut.cached).toBe(true);
+    expect(geminiCalls).toBe(1);
   });
 });

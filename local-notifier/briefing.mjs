@@ -1,12 +1,12 @@
 const SYSTEM_PROMPT = [
-  'You are a concise personal productivity assistant.',
-  'Given a small JSON summary of Today, Tomorrow, Pomodoro, Reminders, and Notes,',
-  'return ONLY valid JSON with exactly 3 string keys: "today", "tomorrow", "nudge".',
-  'Keep all 3 values combined under 45 words total, friendly, direct, and actionable.',
-  'Never invent tasks that are not in the input JSON.'
+  'You are a concise personal productivity coach.',
+  'Given compact Today, Tomorrow, Pomodoro, and Notes data,',
+  'return ONLY valid JSON with 1 string key: "nudge".',
+  'Write 1 short actionable sentence (max 20 words) highlighting the single best next action.',
+  'Never invent tasks not present in the input.'
 ].join(' ');
 
-function parseBriefingJson(rawText) {
+export function parseBriefingJson(rawText) {
   if (!rawText || typeof rawText !== 'string') return null;
   const cleaned = rawText
     .trim()
@@ -15,15 +15,8 @@ function parseBriefingJson(rawText) {
     .replace(/\s*```$/, '');
   try {
     const parsed = JSON.parse(cleaned);
-    if (
-      parsed &&
-      typeof parsed.today === 'string' &&
-      typeof parsed.tomorrow === 'string' &&
-      typeof parsed.nudge === 'string'
-    ) {
+    if (parsed && typeof parsed.nudge === 'string' && parsed.nudge.trim()) {
       return {
-        today: parsed.today.trim(),
-        tomorrow: parsed.tomorrow.trim(),
         nudge: parsed.nudge.trim()
       };
     }
@@ -48,8 +41,15 @@ async function callGemini(payload) {
       contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
       generationConfig: {
         temperature: 0.3,
-        maxOutputTokens: 160,
-        responseMimeType: 'application/json'
+        maxOutputTokens: 60,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            nudge: { type: 'STRING' }
+          },
+          required: ['nudge']
+        }
       }
     })
   });
@@ -75,7 +75,7 @@ async function callOpenAI(payload) {
     body: JSON.stringify({
       model,
       temperature: 0.3,
-      max_tokens: 160,
+      max_tokens: 60,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -104,7 +104,7 @@ async function callOllama(payload) {
         model,
         stream: false,
         format: 'json',
-        options: { temperature: 0.3, num_predict: 140 },
+        options: { temperature: 0.3, num_predict: 60 },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: JSON.stringify(payload) }
