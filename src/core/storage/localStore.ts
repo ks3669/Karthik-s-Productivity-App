@@ -5,12 +5,16 @@ import {
 } from '../auth/supabaseAuthAdapter';
 import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
 import type { StorageAdapter } from './StorageAdapter';
-import { getActiveUserScopeId, getScopedStorageKey, listScopedDataBaseKeys } from './scope';
+import {
+  getActiveUserScopeId,
+  getScopedStorageKey,
+  listCloudSyncBaseKeys
+} from './scope';
 
 const DB_NAME = 'karthik-playground-db';
 const STORE_NAME = 'kv';
 const DB_VERSION = 1;
-const DIRTY_SYNC_UID_KEY = 'karthik_pg_dirty_uid_v1';
+const DIRTY_SYNC_KEYS_KEY = 'karthik_pg_dirty_keys_v1';
 
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -20,10 +24,14 @@ export interface SyncStatusSnapshot {
   lastError?: string;
 }
 
+type DirtyKeySeqMap = Record<string, Record<string, number>>;
+
 let dbPromise: Promise<IDBPDatabase> | null = null;
 let syncTimerId: number | null = null;
+let inflightPushPromise: Promise<boolean> | null = null;
 let inflightSyncPromise: Promise<boolean> | null = null;
 let lifecycleHooked = false;
+let dirtyWriteCounter = 0;
 let syncStatus: SyncStatusSnapshot = { state: 'idle' };
 const syncListeners = new Set<(next: SyncStatusSnapshot) => void>();
 
@@ -44,24 +52,70 @@ export function subscribeSyncStatus(listener: (next: SyncStatusSnapshot) => void
   };
 }
 
-function getDirtySyncUid(): string | null {
+function isCloudSyncableKey(baseKey: string): boolean {
+  return listCloudSyncBaseKeys().includes(baseKey);
+}
+
+function readAllDirtyMaps(): DirtyKeySeqMap {
   try {
-    return window.localStorage.getItem(DIRTY_SYNC_UID_KEY) || null;
+    const raw = window.localStorage.getItem(DIRTY_SYNC_KEYS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as DirtyKeySeqMap) : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-function setDirtySyncUid(userId: string | null): void {
+function writeAllDirtyMaps(map: DirtyKeySeqMap): void {
   try {
-    if (userId) {
-      window.localStorage.setItem(DIRTY_SYNC_UID_KEY, userId);
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(DIRTY_SYNC_KEYS_KEY);
     } else {
-      window.localStorage.removeItem(DIRTY_SYNC_UID_KEY);
+      window.localStorage.setItem(DIRTY_SYNC_KEYS_KEY, JSON.stringify(map));
     }
   } catch {
     // Ignore storage errors.
   }
+}
+
+function getDirtySeqMapForUser(userId: string): Record<string, number> {
+  const all = readAllDirtyMaps();
+  const userMap = all[userId];
+  return userMap && typeof userMap === 'object' ? { ...userMap } : {};
+}
+
+function markKeyDirty(userId: string, baseKey: string): void {
+  if (!isCloudSyncableKey(baseKey)) return;
+  dirtyWriteCounter += 1;
+  const all = readAllDirtyMaps();
+  const userMap = all[userId] && typeof all[userId] === 'object' ? { ...all[userId] } : {};
+  userMap[baseKey] = dirtyWriteCounter;
+  all[userId] = userMap;
+  writeAllDirtyMaps(all);
+}
+
+function clearPushedKeysIfUnchanged(userId: string, pushedSeqs: Record<string, number>): void {
+  const keys = Object.keys(pushedSeqs);
+  if (keys.length === 0) return;
+  const all = readAllDirtyMaps();
+  const userMap = all[userId];
+  if (!userMap || typeof userMap !== 'object') return;
+  for (const key of keys) {
+    if (userMap[key] === pushedSeqs[key]) {
+      delete userMap[key];
+    }
+  }
+  if (Object.keys(userMap).length === 0) {
+    delete all[userId];
+  } else {
+    all[userId] = userMap;
+  }
+  writeAllDirtyMaps(all);
+}
+
+function hasPendingDirtyKeys(userId: string): boolean {
+  return Object.keys(getDirtySeqMapForUser(userId)).length > 0;
 }
 
 function ensureLifecycleFlushHooks(): void {
@@ -134,104 +188,140 @@ function formatSupabaseHttpError(prefix: string, status: number, bodyText: strin
 
 export async function pushUserWorkspaceToServer(
   userId: string,
-  options: { keepalive?: boolean } = {}
+  options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  const kv: Record<string, unknown> = {};
-  for (const baseKey of listScopedDataBaseKeys()) {
-    const val = await readRawKey(getScopedStorageKey(baseKey, userId));
-    if (val !== undefined && val !== null) {
-      kv[baseKey] = val;
-    }
-  }
 
-  if (isCloudSyncConfigured()) {
-    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-    let token = await getValidSupabaseAccessToken();
-    if (!supabaseUrl || !supabaseAnonKey || !token) {
-      updateSyncStatus({
-        state: 'error',
-        lastSyncedAt: syncStatus.lastSyncedAt,
-        lastError: 'Session expired — please sign in again to sync.'
-      });
-      return false;
+  const runPush = async (): Promise<boolean> => {
+    const dirtySnapshot = getDirtySeqMapForUser(userId);
+    let targetKeys: string[];
+    if (options.onlyKeys) {
+      targetKeys = options.onlyKeys.filter(isCloudSyncableKey);
+    } else if (options.onlyDirty) {
+      targetKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
+    } else {
+      const dirtyKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
+      targetKeys = dirtyKeys.length > 0 ? dirtyKeys : listCloudSyncBaseKeys();
     }
-    const rows = Object.entries(kv).map(([key, value]) => ({
-      user_id: userId,
-      key,
-      value,
-      updated_at: new Date().toISOString()
-    }));
-    if (rows.length === 0) {
-      setDirtySyncUid(null);
+
+    if (targetKeys.length === 0) {
       return true;
     }
 
-    updateSyncStatus({ state: 'syncing', lastSyncedAt: syncStatus.lastSyncedAt });
-
-    const sendPush = async (bearer: string) =>
-      fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
-        method: 'POST',
-        keepalive: Boolean(options.keepalive),
-        headers: {
-          'Content-Type': 'application/json',
-          Prefer: 'resolution=merge-duplicates,return=minimal',
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${bearer}`
-        },
-        body: JSON.stringify(rows)
-      });
-
-    try {
-      let res = await sendPush(token);
-      if (res.status === 401) {
-        const refreshed = await refreshSupabaseSession();
-        if (refreshed) {
-          token = refreshed;
-          res = await sendPush(token);
-        }
+    const pushedSeqs: Record<string, number> = {};
+    const kv: Record<string, unknown> = {};
+    for (const baseKey of targetKeys) {
+      if (dirtySnapshot[baseKey] !== undefined) {
+        pushedSeqs[baseKey] = dirtySnapshot[baseKey];
       }
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.warn('[Playground Sync] Cloud push failed:', res.status, errText);
+      const val = await readRawKey(getScopedStorageKey(baseKey, userId));
+      if (val !== undefined && val !== null) {
+        kv[baseKey] = val;
+      }
+    }
+
+    if (isCloudSyncConfigured()) {
+      const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+      let token = await getValidSupabaseAccessToken();
+      if (!supabaseUrl || !supabaseAnonKey || !token) {
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: formatSupabaseHttpError('Cloud push', res.status, errText)
+          lastError: 'Session expired — please sign in again to sync.'
         });
         return false;
       }
-      if (getDirtySyncUid() === userId) {
-        setDirtySyncUid(null);
+      const rows = Object.entries(kv).map(([key, value]) => ({
+        user_id: userId,
+        key,
+        value,
+        updated_at: new Date().toISOString()
+      }));
+      if (rows.length === 0) {
+        clearPushedKeysIfUnchanged(userId, pushedSeqs);
+        return true;
       }
-      updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
-      return true;
-    } catch (err) {
-      console.warn('[Playground Sync] Cloud push network error:', err);
-      updateSyncStatus({
-        state: 'error',
-        lastSyncedAt: syncStatus.lastSyncedAt,
-        lastError: 'Offline — changes queued locally.'
+
+      updateSyncStatus({ state: 'syncing', lastSyncedAt: syncStatus.lastSyncedAt });
+
+      const sendPush = async (bearer: string) =>
+        fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
+          method: 'POST',
+          keepalive: Boolean(options.keepalive),
+          headers: {
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates,return=minimal',
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${bearer}`
+          },
+          body: JSON.stringify(rows)
+        });
+
+      try {
+        let res = await sendPush(token);
+        if (res.status === 401) {
+          const refreshed = await refreshSupabaseSession();
+          if (refreshed) {
+            token = refreshed;
+            res = await sendPush(token);
+          }
+        }
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          console.warn('[Playground Sync] Cloud push failed:', res.status, errText);
+          updateSyncStatus({
+            state: 'error',
+            lastSyncedAt: syncStatus.lastSyncedAt,
+            lastError: formatSupabaseHttpError('Cloud push', res.status, errText)
+          });
+          return false;
+        }
+        clearPushedKeysIfUnchanged(userId, pushedSeqs);
+        updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+        return true;
+      } catch (err) {
+        console.warn('[Playground Sync] Cloud push network error:', err);
+        updateSyncStatus({
+          state: 'error',
+          lastSyncedAt: syncStatus.lastSyncedAt,
+          lastError: 'Offline — changes queued locally.'
+        });
+        return false;
+      }
+    }
+
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        keepalive: Boolean(options.keepalive),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kv })
       });
+      if (res.ok) {
+        clearPushedKeysIfUnchanged(userId, pushedSeqs);
+      }
+      return res.ok;
+    } catch {
       return false;
+    }
+  };
+
+  if (inflightPushPromise) {
+    await inflightPushPromise;
+    // If another write came in while waiting, run once more for remaining dirty keys.
+    if (!options.onlyKeys && !hasPendingDirtyKeys(userId)) {
+      return true;
     }
   }
 
-  try {
-    const res = await fetch('/api/workspace', {
-      method: 'PUT',
-      credentials: 'same-origin',
-      keepalive: Boolean(options.keepalive),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kv })
-    });
-    if (res.ok && getDirtySyncUid() === userId) {
-      setDirtySyncUid(null);
+  const p = runPush().finally(() => {
+    if (inflightPushPromise === p) {
+      inflightPushPromise = null;
     }
-    return res.ok;
-  } catch {
-    return false;
-  }
+  });
+  inflightPushPromise = p;
+  return p;
 }
 
 export async function hydrateUserWorkspaceFromServer(
@@ -239,6 +329,10 @@ export async function hydrateUserWorkspaceFromServer(
   options: { forceDispatch?: boolean } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+
+  if (inflightPushPromise) {
+    await inflightPushPromise;
+  }
 
   if (isCloudSyncConfigured()) {
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
@@ -279,11 +373,19 @@ export async function hydrateUserWorkspaceFromServer(
       const rows = (await res.json()) as Array<{ key?: string; value?: unknown }>;
       updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
 
-      const allowed = new Set(listScopedDataBaseKeys());
+      const allowed = new Set(listCloudSyncBaseKeys());
+      const dirtyNow = getDirtySeqMapForUser(userId);
       let changedCount = 0;
+
       if (Array.isArray(rows)) {
         for (const row of rows) {
-          if (row.key && allowed.has(row.key) && row.value !== undefined && row.value !== null) {
+          if (
+            row.key &&
+            allowed.has(row.key) &&
+            dirtyNow[row.key] === undefined &&
+            row.value !== undefined &&
+            row.value !== null
+          ) {
             const scopedKey = getScopedStorageKey(row.key, userId);
             const current = await readRawKey(scopedKey);
             if (JSON.stringify(current) !== JSON.stringify(row.value)) {
@@ -314,9 +416,10 @@ export async function hydrateUserWorkspaceFromServer(
     const data = (await res.json()) as { ok?: boolean; kv?: Record<string, unknown> };
     if (!data.ok || !data.kv || typeof data.kv !== 'object') return false;
 
+    const dirtyNow = getDirtySeqMapForUser(userId);
     let changedCount = 0;
-    for (const baseKey of listScopedDataBaseKeys()) {
-      if (data.kv[baseKey] !== undefined) {
+    for (const baseKey of listCloudSyncBaseKeys()) {
+      if (data.kv[baseKey] !== undefined && dirtyNow[baseKey] === undefined) {
         const scopedKey = getScopedStorageKey(baseKey, userId);
         const current = await readRawKey(scopedKey);
         if (JSON.stringify(current) !== JSON.stringify(data.kv[baseKey])) {
@@ -347,14 +450,14 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
   }
   const uid = getActiveUserScopeId();
   if (!uid) return false;
-  if (!hasTimer && getDirtySyncUid() !== uid) return true;
-  return pushUserWorkspaceToServer(uid, options);
+  if (!hasTimer && !hasPendingDirtyKeys(uid)) return true;
+  return pushUserWorkspaceToServer(uid, { ...options, onlyDirty: true });
 }
 
 /**
- * Full two-step cloud sync: pushes any queued local changes first so edits made
- * offline or right before switching apps are preserved, then pulls updates from
- * other devices and refreshes active views if anything changed.
+ * Full two-step cloud sync: pushes ONLY locally modified keys first so stale
+ * unmodified keys on this device can never overwrite recent edits made on
+ * another device, then pulls updates from other devices and refreshes views.
  */
 export async function syncUserWorkspaceNow(
   userId: string,
@@ -363,7 +466,11 @@ export async function syncUserWorkspaceNow(
   if (inflightSyncPromise) return inflightSyncPromise;
   inflightSyncPromise = (async () => {
     try {
-      if (options.pushFirst || getDirtySyncUid() === userId || syncTimerId !== null) {
+      if (
+        hasPendingDirtyKeys(userId) ||
+        syncTimerId !== null ||
+        (options.pushFirst && hasPendingDirtyKeys(userId))
+      ) {
         await flushPendingUserSync();
       }
       return await hydrateUserWorkspaceFromServer(userId, {
@@ -376,11 +483,11 @@ export async function syncUserWorkspaceNow(
   return inflightSyncPromise;
 }
 
-function scheduleSignedInSync(): void {
+function scheduleSignedInSync(baseKey: string): void {
   const uid = getActiveUserScopeId();
-  if (!uid || typeof window === 'undefined') return;
+  if (!uid || typeof window === 'undefined' || !isCloudSyncableKey(baseKey)) return;
   ensureLifecycleFlushHooks();
-  setDirtySyncUid(uid);
+  markKeyDirty(uid, baseKey);
   if (syncTimerId !== null) {
     window.clearTimeout(syncTimerId);
   }
@@ -388,9 +495,9 @@ function scheduleSignedInSync(): void {
     syncTimerId = null;
     const currentUid = getActiveUserScopeId();
     if (currentUid) {
-      void pushUserWorkspaceToServer(currentUid);
+      void pushUserWorkspaceToServer(currentUid, { onlyDirty: true });
     }
-  }, 120);
+  }, 50);
 }
 
 /**
@@ -398,19 +505,23 @@ function scheduleSignedInSync(): void {
  * isolated storage namespace when requested.
  */
 export async function migrateGuestWorkspaceToUser(userId: string): Promise<void> {
-  const keys = listScopedDataBaseKeys();
-  for (const baseKey of keys) {
+  const migratedKeys: string[] = [];
+  for (const baseKey of listCloudSyncBaseKeys()) {
     const guestKey = getScopedStorageKey(baseKey, null);
     const guestVal = await readRawKey(guestKey);
-    if (guestVal === undefined) continue;
+    if (guestVal === undefined || guestVal === null) continue;
     await writeRawKey(getScopedStorageKey(baseKey, userId), guestVal);
+    markKeyDirty(userId, baseKey);
+    migratedKeys.push(baseKey);
   }
-  await pushUserWorkspaceToServer(userId);
+  if (migratedKeys.length > 0) {
+    await pushUserWorkspaceToServer(userId, { onlyKeys: migratedKeys });
+  }
 }
 
 /**
  * Local-first IndexedDB storage adapter with per-user namespace isolation,
- * automatic legacy key migration, and cross-browser sync when signed in.
+ * automatic legacy key migration, and per-key cross-browser sync when signed in.
  */
 export const localStore: StorageAdapter = {
   async get<T>(key: string, fallback: T): Promise<T> {
@@ -441,9 +552,13 @@ export const localStore: StorageAdapter = {
 
   async set<T>(key: string, value: T): Promise<void> {
     const scoped = getScopedStorageKey(key);
+    const existing = await readRawKey(scoped);
+    if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(value)) {
+      return;
+    }
     await writeRawKey(scoped, value);
-    if (getScopedStorageKey(key) !== key) {
-      scheduleSignedInSync();
+    if (scoped !== key && isCloudSyncableKey(key)) {
+      scheduleSignedInSync(key);
     }
   },
 
@@ -460,8 +575,8 @@ export const localStore: StorageAdapter = {
     } catch {
       // Ignore.
     }
-    if (scoped !== key) {
-      scheduleSignedInSync();
+    if (scoped !== key && isCloudSyncableKey(key)) {
+      scheduleSignedInSync(key);
     }
   }
 };

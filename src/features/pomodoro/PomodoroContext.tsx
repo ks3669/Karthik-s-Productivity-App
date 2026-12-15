@@ -210,6 +210,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const endTimeRef = useRef<number | null>(init.endTime);
   const soundEnabledRef = useRef(soundEnabled);
   const autoStartRef = useRef(autoStart);
+  const hasMountedPersistRef = useRef(false);
 
   soundEnabledRef.current = soundEnabled;
   autoStartRef.current = autoStart;
@@ -229,11 +230,27 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         setTodayHistory(entry || { minutes: 0, sessions: 0 });
       });
     };
+    const loadScopedPomodoro = () => {
+      loadHistory();
+      if (!endTimeRef.current) {
+        const next = loadInitialPomodoroState();
+        hasMountedPersistRef.current = false;
+        setDurations(next.durations);
+        setCurrentMode(next.currentMode);
+        setRemainingSeconds(next.remainingSeconds);
+        setIsRunning(next.isRunning);
+        endTimeRef.current = next.endTime;
+        setCompletedFocusSessions(next.completedFocusSessions);
+        setSoundEnabledState(next.soundEnabled);
+        setAutoStartState(next.autoStart);
+        setTaskLabelState(next.taskLabel);
+      }
+    };
     loadHistory();
-    window.addEventListener('playground:storage-scope-changed', loadHistory);
+    window.addEventListener('playground:storage-scope-changed', loadScopedPomodoro);
     return () => {
       mounted = false;
-      window.removeEventListener('playground:storage-scope-changed', loadHistory);
+      window.removeEventListener('playground:storage-scope-changed', loadScopedPomodoro);
     };
   }, []);
 
@@ -247,6 +264,10 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!hasMountedPersistRef.current) {
+      hasMountedPersistRef.current = true;
+      return;
+    }
     const snapshot: PersistedPomodoroState = {
       durations,
       currentMode,

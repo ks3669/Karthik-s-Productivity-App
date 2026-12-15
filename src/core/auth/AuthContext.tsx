@@ -37,8 +37,8 @@ interface AuthContextValue {
   syncNow: () => Promise<void>;
 }
 
-const AUTO_RESYNC_THROTTLE_MS = 4000;
-const FOREGROUND_POLL_MS = 30000;
+const AUTO_RESYNC_THROTTLE_MS = 2500;
+const FOREGROUND_POLL_MS = 10000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
