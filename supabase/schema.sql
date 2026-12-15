@@ -9,6 +9,28 @@ create table if not exists public.playground_kv (
   primary key (user_id, key)
 );
 
+-- Speeds up incremental delta pulls: WHERE user_id = $1 AND updated_at > $2
+create index if not exists idx_playground_kv_user_updated
+  on public.playground_kv (user_id, updated_at);
+
+-- Stamp updated_at using Postgres's single server clock on every insert/upsert
+-- so multi-device delta cursors never suffer from client clock skew.
+create or replace function public.set_playground_kv_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_playground_kv_updated_at on public.playground_kv;
+create trigger trg_playground_kv_updated_at
+  before insert or update on public.playground_kv
+  for each row
+  execute function public.set_playground_kv_updated_at();
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table public.playground_kv to authenticated;
 

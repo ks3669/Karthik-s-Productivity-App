@@ -18,6 +18,7 @@ import {
   pushUserWorkspaceToServer,
   syncUserWorkspaceNow
 } from '../storage/localStore';
+import { mergeConflictValue } from '../storage/syncMerge';
 import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
 import {
@@ -436,5 +437,95 @@ describe('Auth cryptography, validation, and user isolation', () => {
 
     expect(statusCode).toBe(401);
     expect(bodyOut.error).toMatch(/Authentication required/i);
+  });
+
+  it('merges concurrent offline reminder/note edits by id+timestamp without resurrecting trashed items', async () => {
+    const mergedHistory = mergeConflictValue(
+      STORAGE_KEYS.POMODORO_HISTORY,
+      { '2026-12-15': { minutes: 50, sessions: 2 } },
+      { '2026-12-15': { minutes: 25, sessions: 1 }, '2026-12-14': { minutes: 75, sessions: 3 } }
+    ) as Record<string, { minutes: number; sessions: number }>;
+    expect(mergedHistory['2026-12-15']).toEqual({ minutes: 50, sessions: 2 });
+    expect(mergedHistory['2026-12-14']).toEqual({ minutes: 75, sessions: 3 });
+
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '44444444-5555-6666-7777-888888888888';
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_merge',
+        refresh_token: 'ref_merge',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+    setActiveUserScopeId(userId);
+
+    // Local device edited offline: added rem_local and kept older rem_trashed before seeing remote trash.
+    await localStore.set(STORAGE_KEYS.REMINDERS, [
+      { id: 'rem_local', title: 'Local offline task', tag: 'Today', completed: false, createdAt: 200, subReminders: [] },
+      { id: 'rem_trashed', title: 'Should stay trashed', tag: 'General', completed: false, createdAt: 100, subReminders: [] }
+    ]);
+
+    let pushedReminders: Array<{ id: string; title: string }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}`)) {
+        return new Response(
+          JSON.stringify([
+            {
+              key: STORAGE_KEYS.REMINDERS_TRASH,
+              value: [
+                {
+                  id: 'rem_trashed',
+                  title: 'Should stay trashed',
+                  tag: 'General',
+                  completed: false,
+                  deletedAt: 300,
+                  subReminders: []
+                }
+              ],
+              updated_at: '2026-12-15T08:15:00.000Z'
+            },
+            {
+              key: STORAGE_KEYS.REMINDERS,
+              value: [
+                {
+                  id: 'rem_remote',
+                  title: 'Remote laptop task',
+                  tag: 'Today',
+                  completed: false,
+                  createdAt: 250,
+                  subReminders: []
+                }
+              ],
+              updated_at: '2026-12-15T08:15:00.000Z'
+            }
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
+        const body = JSON.parse(String(init?.body || '[]')) as Array<{
+          key: string;
+          value: Array<{ id: string; title: string }>;
+        }>;
+        const remRow = body.find((r) => r.key === STORAGE_KEYS.REMINDERS);
+        if (remRow) pushedReminders = remRow.value;
+        return new Response(null, { status: 201 });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    await syncUserWorkspaceNow(userId, { forceDispatch: true });
+
+    const finalLocal = await localStore.get<Array<{ id: string; title: string }>>(
+      STORAGE_KEYS.REMINDERS,
+      []
+    );
+    expect(finalLocal.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
+    expect(pushedReminders.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
   });
 });
