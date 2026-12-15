@@ -4,6 +4,8 @@ import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCac
 
 const BRIEFING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const BRIEFING_DB_CACHE_KEY = 'ai_briefing_cache_v1';
+const MAX_BRIEFING_PAYLOAD_CHARS = 24_000;
+const MAX_FINGERPRINT_CHARS = 256;
 const briefingResultCache = new Map();
 
 // Exported for tests to simulate Vercel cold starts.
@@ -33,11 +35,29 @@ export default async function handler(req, res) {
       return;
     }
 
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    if (!body || !body.payload || typeof body.fingerprint !== 'string') {
-      res.status(400).json({ error: 'payload and fingerprint required' });
+    let body;
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    } catch {
+      res.status(400).json({ error: 'Invalid JSON body' });
       return;
     }
+    if (
+      !body ||
+      !body.payload ||
+      typeof body.payload !== 'object' ||
+      typeof body.fingerprint !== 'string' ||
+      body.fingerprint.length > MAX_FINGERPRINT_CHARS
+    ) {
+      res.status(400).json({ error: 'payload and valid fingerprint required' });
+      return;
+    }
+    if (JSON.stringify(body.payload).length > MAX_BRIEFING_PAYLOAD_CHARS) {
+      res.status(413).json({ error: 'Payload too large' });
+      return;
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
 
     const now = Date.now();
     const cacheKey = `${auth.userId || 'anon'}:${body.fingerprint}`;
@@ -105,7 +125,7 @@ export default async function handler(req, res) {
       cached: false,
       briefing: generated
     });
-  } catch (err) {
-    res.status(500).json({ error: err?.message || 'Internal error' });
+  } catch {
+    res.status(500).json({ error: 'Internal server error' });
   }
 }

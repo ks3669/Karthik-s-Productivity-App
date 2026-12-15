@@ -1,4 +1,5 @@
 import { getValidSupabaseAccessToken } from '../../../core/auth/supabaseAuthAdapter';
+import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { isCloudSyncConfigured } from '../../../core/storage/cloudSyncAdapter';
 import { toIsoDate } from '../../reminders/utils/schedule';
 
@@ -134,7 +135,7 @@ export function markdownToTipTapHtml(rawInput: string): string {
   }
 
   closeList();
-  return out.join('');
+  return sanitizeRichHtml(out.join(''));
 }
 
 export function stripFileExtension(filename: string): string {

@@ -120,9 +120,35 @@ async function checkDueReminders() {
   return fired;
 }
 
+const BASE_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin'
+};
+
+function isAllowedLocalRequest(req) {
+  const host = String(req.headers.host || '').trim().toLowerCase();
+  const hostMatch = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(host);
+  if (!hostMatch) return false;
+
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const parsed = new URL(String(origin));
+      if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 function sendJson(res, statusCode, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
+    ...BASE_SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...extraHeaders
@@ -175,6 +201,7 @@ function serveStatic(reqPath, res) {
       : 'public, max-age=31536000, immutable';
 
   res.writeHead(200, {
+    ...BASE_SECURITY_HEADERS,
     'Content-Type': contentType,
     'Cache-Control': cacheControl
   });
@@ -183,6 +210,10 @@ function serveStatic(reqPath, res) {
 
 const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
+
+  if (urlPath.startsWith('/api/') && !isAllowedLocalRequest(req)) {
+    return sendJson(res, 403, { error: 'Forbidden origin' });
+  }
 
   try {
     if (req.method === 'GET' && urlPath === '/api/auth/session') {
@@ -383,8 +414,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     return serveStatic(req.url || '/', res);
-  } catch (err) {
-    return sendJson(res, 500, { error: err?.message || 'Internal error' });
+  } catch {
+    return sendJson(res, 500, { error: 'Internal server error' });
   }
 });
 
