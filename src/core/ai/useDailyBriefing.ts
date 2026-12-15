@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { STORAGE_KEYS } from '../storage/keys';
+import { localStore } from '../storage/localStore';
+import { buildBriefingInput, type DailyBriefing } from './buildBriefingContext';
+
+const BRIEFING_CACHE_KEY = STORAGE_KEYS.BRIEFING_CACHE;
+const AI_UNAVAILABLE_BACKOFF_MS = 10 * 60 * 1000;
+const AUTO_AI_COOLDOWN_MS = 45 * 1000;
+const AI_UNAVAILABLE_SESSION_KEY = 'karthik_pg_ai_unavailable_at_v1';
+
+function wasAiRecentlyUnavailable(): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(AI_UNAVAILABLE_SESSION_KEY);
+    if (!raw) return false;
+    return Date.now() - Number(raw) < AI_UNAVAILABLE_BACKOFF_MS;
+  } catch {
+    return false;
+  }
+}
+
+function markAiUnavailable(unavailable: boolean): void {
+  try {
+    if (unavailable) {
+      window.sessionStorage.setItem(AI_UNAVAILABLE_SESSION_KEY, String(Date.now()));
+    } else {
+      window.sessionStorage.removeItem(AI_UNAVAILABLE_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function useDailyBriefing() {
+  const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastAutoAiCallRef = useRef<number>(0);
+
+  const loadBriefing = useCallback(async ({ forceAi = false } = {}) => {
+    setIsRefreshing(true);
+    try {
+      const { payload, dateKey, fingerprint, localFallback } = await buildBriefingInput();
+
+      const cached = await localStore.get<DailyBriefing | null>(BRIEFING_CACHE_KEY, null);
+      const cacheValidForToday =
+        Boolean(cached) &&
+        cached?.dateKey === dateKey &&
+        cached?.fingerprint === fingerprint;
+
+      // Serve cached daily briefing immediately on page refreshes or repeat logins today (0 AI calls).
+      if (!forceAi && cacheValidForToday && cached) {
+        setBriefing(cached);
+        setIsRefreshing(false);
+        return;
+      }
+
+      setBriefing(localFallback);
+
+      const inCooldown =
+        !forceAi && Date.now() - lastAutoAiCallRef.current < AUTO_AI_COOLDOWN_MS;
+      const skipUnavailable = !forceAi && wasAiRecentlyUnavailable();
+
+      if (inCooldown || skipUnavailable) {
+        await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+        return;
+      }
+
+      lastAutoAiCallRef.current = Date.now();
+
+      try {
+        const res = await fetch('/api/briefing', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payload, fingerprint, force: forceAi })
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            available?: boolean;
+            briefing?: { nudge?: string; source?: DailyBriefing['source'] };
+          };
+          if (data.ok && data.available && data.briefing) {
+            markAiUnavailable(false);
+            const enhanced: DailyBriefing = {
+              ...localFallback,
+              dateKey,
+              nudge: data.briefing.nudge || localFallback.nudge,
+              source: data.briefing.source || 'local',
+              generatedAt: Date.now()
+            };
+            setBriefing(enhanced);
+            await localStore.set(BRIEFING_CACHE_KEY, enhanced);
+            return;
+          }
+          if (data.ok && data.available === false) {
+            markAiUnavailable(true);
+          }
+        } else if (res.status === 404) {
+          markAiUnavailable(true);
+        }
+      } catch {
+        // Offline or no AI provider configured — keep local fallback cleanly.
+      }
+
+      await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBriefing();
+
+    const onDataChange = () => {
+      void loadBriefing();
+    };
+    window.addEventListener('playground:reminders-updated', onDataChange);
+    window.addEventListener('playground:notes-updated', onDataChange);
+    window.addEventListener('playground:storage-scope-changed', onDataChange);
+    return () => {
+      window.removeEventListener('playground:reminders-updated', onDataChange);
+      window.removeEventListener('playground:notes-updated', onDataChange);
+      window.removeEventListener('playground:storage-scope-changed', onDataChange);
+    };
+  }, [loadBriefing]);
+
+  return {
+    briefing,
+    isRefreshing,
+    refresh: () => void loadBriefing({ forceAi: true })
+  };
+}

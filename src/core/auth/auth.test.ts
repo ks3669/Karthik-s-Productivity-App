@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, beforeEach } from 'vitest';
+// @ts-expect-error ESM server helper without .d.ts
+import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
+import { STORAGE_KEYS } from '../storage/keys';
+import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
+import { getOrCreateGuestCookieId } from './cookies';
+import {
+  decryptJsonWithKey,
+  encryptJsonWithKey,
+  evaluatePasswordStrength,
+  generateVaultAesKey,
+  hashPassword,
+  validateEmail,
+  validateUsername,
+  verifyPassword
+} from './crypto';
+
+describe('Auth cryptography, validation, and user isolation', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setActiveUserScopeId(null);
+  });
+
+  it('enforces strong password rules (length, upper, lower, number, symbol)', () => {
+    expect(evaluatePasswordStrength('weak').valid).toBe(false);
+    expect(evaluatePasswordStrength('Password1').valid).toBe(false); // missing symbol
+    expect(evaluatePasswordStrength('password1!').valid).toBe(false); // missing uppercase
+    expect(evaluatePasswordStrength('PASSWORD1!').valid).toBe(false); // missing lowercase
+    expect(evaluatePasswordStrength('Password!!').valid).toBe(false); // missing number
+    expect(evaluatePasswordStrength('Pass1!').valid).toBe(false); // under 8 chars
+
+    const strong = evaluatePasswordStrength('Karthik#2026!');
+    expect(strong.valid).toBe(true);
+    expect(strong.score).toBe(5);
+    expect(strong.label).toBe('Strong');
+  });
+
+  it('validates usernames and normalizes emails safely', () => {
+    expect(validateUsername('ab').valid).toBe(false);
+    expect(validateUsername('bad name').valid).toBe(false);
+    expect(validateUsername('karthik_dev').valid).toBe(true);
+
+    expect(validateEmail('not-an-email').valid).toBe(false);
+    const e = validateEmail('  Karthik@Example.COM ');
+    expect(e.valid).toBe(true);
+    expect(e.value).toBe('karthik@example.com');
+  });
+
+  it('hashes passwords with salted PBKDF2-SHA256 and verifies in constant time', async () => {
+    const d1 = await hashPassword('MyVault#2026', undefined, 5000);
+    const d2 = await hashPassword('MyVault#2026', undefined, 5000);
+
+    expect(d1.algorithm).toBe('PBKDF2-SHA256');
+    expect(d1.saltBase64).not.toBe(d2.saltBase64);
+    expect(d1.hashBase64).not.toBe(d2.hashBase64);
+
+    expect(await verifyPassword('MyVault#2026', d1)).toBe(true);
+    expect(await verifyPassword('WrongPass#2026', d1)).toBe(false);
+  });
+
+  it('encrypts and decrypts profile/session payloads with AES-GCM-256', async () => {
+    const key = await generateVaultAesKey();
+    const secret = { id: 'u1', username: 'karthik', email: 'karthik@example.com' };
+    const envelope = await encryptJsonWithKey(key, secret);
+
+    expect(envelope.alg).toBe('AES-GCM-256');
+    expect(envelope.ciphertextBase64).not.toContain('karthik@example.com');
+
+    const restored = await decryptJsonWithKey<typeof secret>(key, envelope);
+    expect(restored).toEqual(secret);
+  });
+
+  it('isolates storage keys per signed-in user while preserving Guest cookies', () => {
+    const g1 = getOrCreateGuestCookieId();
+    const g2 = getOrCreateGuestCookieId();
+    expect(g1).toBe(g2);
+    expect(g1.startsWith('guest_')).toBe(true);
+
+    // Guest reads base keys; User A & B read separate prefixed namespaces.
+    expect(getScopedStorageKey(STORAGE_KEYS.NOTES)).toBe(STORAGE_KEYS.NOTES);
+    expect(getScopedStorageKey(STORAGE_KEYS.THEMES)).toBe(STORAGE_KEYS.THEMES);
+
+    setActiveUserScopeId('user_alpha');
+    expect(getScopedStorageKey(STORAGE_KEYS.NOTES)).toBe(`u_user_alpha::${STORAGE_KEYS.NOTES}`);
+    expect(getScopedStorageKey(STORAGE_KEYS.THEMES)).toBe(STORAGE_KEYS.THEMES);
+
+    setActiveUserScopeId('user_beta');
+    expect(getScopedStorageKey(STORAGE_KEYS.NOTES)).toBe(`u_user_beta::${STORAGE_KEYS.NOTES}`);
+
+    setActiveUserScopeId(null);
+    expect(getScopedStorageKey(STORAGE_KEYS.NOTES)).toBe(STORAGE_KEYS.NOTES);
+  });
+
+  it('persists encrypted cross-browser accounts and workspaces in the local server vault', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-vault-test-'));
+    try {
+      const vault = createLocalAuthVault(tmpDir);
+      const created = await vault.signUp({
+        username: 'karthik_cross',
+        email: 'Karthik.Cross@Example.com',
+        password: 'Strong#Password2026'
+      });
+
+      expect(created.user.username).toBe('karthik_cross');
+      expect(created.sessionToken.length).toBeGreaterThan(20);
+
+      // Sign in from a second browser using username OR email.
+      const loginByUser = await vault.signIn({
+        identifier: 'karthik_cross',
+        password: 'Strong#Password2026'
+      });
+      expect(loginByUser.user.id).toBe(created.user.id);
+      expect(vault.getSession(loginByUser.sessionToken)?.email).toBe('karthik.cross@example.com');
+
+      await expect(
+        vault.signIn({ identifier: 'karthik_cross', password: 'Wrong#Password1' })
+      ).rejects.toThrow(/Invalid/);
+
+      // Workspace data written on disk is AES-256-GCM encrypted (no plaintext titles).
+      vault.writeUserWorkspace(created.user.id, {
+        [STORAGE_KEYS.NOTES]: [{ id: 'n1', title: 'Top Secret Note', html: '<p>Hi</p>', updatedAt: 1 }]
+      });
+      const encFiles = fs.readdirSync(path.join(tmpDir, 'users-kv'));
+      expect(encFiles.length).toBe(1);
+      const rawEnc = fs.readFileSync(path.join(tmpDir, 'users-kv', encFiles[0]), 'utf8');
+      expect(rawEnc).not.toContain('Top Secret Note');
+
+      const decrypted = vault.readUserWorkspace(created.user.id);
+      expect(decrypted[STORAGE_KEYS.NOTES][0].title).toBe('Top Secret Note');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

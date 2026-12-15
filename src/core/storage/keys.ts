@@ -1,0 +1,14 @@
+export const STORAGE_KEYS = {
+  THEMES: 'karthik_playground_themes_v1',
+  POMODORO_STATE: 'karthik_playground_pomodoro_v1',
+  POMODORO_HISTORY: 'karthik_playground_pomo_history_v1',
+  REMINDERS: 'karthik_playground_reminders_v1',
+  REMINDERS_TRASH: 'karthik_playground_reminders_trash_v1',
+  ALERTS_ENABLED: 'karthik_playground_alerts_enabled_v1',
+  NOTIFIED_KEYS: 'karthik_playground_notified_v1',
+  SNOOZED_ALERTS: 'karthik_playground_snoozed_v1',
+  NOTES: 'karthik_playground_notes_v1',
+  NOTES_TRASH: 'karthik_playground_notes_trash_v1',
+  NOTES_SEED_VERSION: 'karthik_playground_seed10_v1',
+  BRIEFING_CACHE: 'karthik_playground_briefing_cache_v3'
+} as const;

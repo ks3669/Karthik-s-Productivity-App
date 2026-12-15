@@ -1,0 +1,301 @@
+import { useEffect, useRef, useState } from 'react';
+import { CalendarClock, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import type { ReminderItem, ReminderSchedule } from '../types';
+import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
+import { SchedulePicker } from './SchedulePicker';
+import { SubReminderTree } from './SubReminderTree';
+
+interface ReminderCardProps {
+  reminder: ReminderItem;
+  isHighlighted?: boolean;
+  onStopHighlight?: () => void;
+  isSubComposerOpen: boolean;
+  isScheduleOpen: boolean;
+  draggableEnabled?: boolean;
+  onDragStartCard?: (id: string) => void;
+  onDropOnCard?: (targetId: string) => void;
+  onTogglePrimary: (id: string) => void;
+  onEditPrimaryTitle?: (id: string, nextTitle: string) => void;
+  onDeletePrimary: (id: string) => void;
+  onToggleSubComposer: (id: string) => void;
+  onCloseSubComposer: () => void;
+  onToggleSchedule: (id: string) => void;
+  onCloseSchedule: () => void;
+  onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
+  onAdvanceRecurring: (id: string) => void;
+  onAddSub: (parentId: string, title: string) => void;
+  onEditSubTitle?: (parentId: string, subId: string, nextTitle: string) => void;
+  onToggleSub: (parentId: string, subId: string) => void;
+  onDeleteSub: (parentId: string, subId: string) => void;
+  onFocusTask?: (taskTitle: string) => void;
+}
+
+export function ReminderCard({
+  reminder,
+  isHighlighted = false,
+  onStopHighlight,
+  isSubComposerOpen,
+  isScheduleOpen,
+  draggableEnabled = false,
+  onDragStartCard,
+  onDropOnCard,
+  onTogglePrimary,
+  onEditPrimaryTitle,
+  onDeletePrimary,
+  onToggleSubComposer,
+  onCloseSubComposer,
+  onToggleSchedule,
+  onCloseSchedule,
+  onUpdateSchedule,
+  onAdvanceRecurring,
+  onAddSub,
+  onEditSubTitle,
+  onToggleSub,
+  onDeleteSub,
+  onFocusTask
+}: ReminderCardProps) {
+  const [editing, setEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(reminder.title);
+  const [dragOver, setDragOver] = useState(false);
+  const editInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (editing) {
+      editInputRef.current?.focus();
+      editInputRef.current?.select();
+    }
+  }, [editing]);
+
+  const commitTitleEdit = () => {
+    const clean = titleDraft.trim();
+    if (clean && clean !== reminder.title && onEditPrimaryTitle) {
+      onEditPrimaryTitle(reminder.id, clean);
+    } else {
+      setTitleDraft(reminder.title);
+    }
+    setEditing(false);
+  };
+
+  const totalSubs = reminder.subReminders.length;
+  const doneSubs = reminder.subReminders.filter((s) => s.completed).length;
+  const pct = totalSubs > 0 ? Math.round((doneSubs / totalSubs) * 100) : 0;
+
+  const scheduleSummary = formatScheduleSummary(reminder.schedule);
+  const hasSched = hasActiveSchedule(reminder.schedule);
+  const isRecurring = Boolean(reminder.schedule && reminder.schedule.repeat !== 'none');
+
+  return (
+    <m.div
+      layout
+      data-reminder-id={reminder.id}
+      draggable={draggableEnabled && !editing && !isScheduleOpen && !isSubComposerOpen}
+      onDragStart={(e) => {
+        if (!draggableEnabled) return;
+        const dt = (e as unknown as React.DragEvent).dataTransfer;
+        if (dt) dt.effectAllowed = 'move';
+        onDragStartCard?.(reminder.id);
+      }}
+      onDragOver={(e) => {
+        if (!draggableEnabled) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        if (!draggableEnabled) return;
+        e.preventDefault();
+        setDragOver(false);
+        onDropOnCard?.(reminder.id);
+      }}
+      onPointerEnter={() => {
+        if (isHighlighted) onStopHighlight?.();
+      }}
+      onMouseEnter={() => {
+        if (isHighlighted) onStopHighlight?.();
+      }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className={`reminder-card${reminder.completed ? ' completed' : ''}${
+        isHighlighted ? ' rainbow-highlight' : ''
+      }${dragOver ? ' ring-2 ring-[var(--red-tint)]' : ''}`}
+    >
+      <div className="flex items-center gap-2.5">
+        {draggableEnabled && !reminder.completed && (
+          <span
+            className="rem-drag-handle"
+            title="Drag to reorder"
+            aria-hidden="true"
+          >
+            <GripVertical size={14} />
+          </span>
+        )}
+
+        <input
+          type="checkbox"
+          className="rem-check"
+          checked={reminder.completed}
+          aria-label={`Toggle reminder: ${reminder.title}`}
+          onChange={() => onTogglePrimary(reminder.id)}
+        />
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            {editing ? (
+              <input
+                ref={editInputRef}
+                type="text"
+                maxLength={140}
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                onBlur={commitTitleEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitTitleEdit();
+                  } else if (e.key === 'Escape') {
+                    setTitleDraft(reminder.title);
+                    setEditing(false);
+                  }
+                }}
+                aria-label="Edit reminder title"
+                className="rem-inline-edit-input"
+              />
+            ) : (
+              <span
+                title={!reminder.completed && onEditPrimaryTitle ? 'Edit title' : undefined}
+                onClick={() => {
+                  if (!reminder.completed && onEditPrimaryTitle) {
+                    setTitleDraft(reminder.title);
+                    setEditing(true);
+                  }
+                }}
+                className={`rem-title text-[0.98rem] font-semibold break-words${
+                  !reminder.completed && onEditPrimaryTitle ? ' cursor-text' : ''
+                }`}
+              >
+                {reminder.title}
+              </span>
+            )}
+            {reminder.tag && reminder.tag !== 'General' && (
+              <span className="rem-tag" data-tag={reminder.tag}>
+                {reminder.tag}
+              </span>
+            )}
+            {hasSched && (
+              <button
+                type="button"
+                onClick={() => onToggleSchedule(reminder.id)}
+                title="Edit reminder schedule"
+                className="rem-schedule-pill"
+              >
+                {isRecurring ? (
+                  <Repeat size={11} aria-hidden="true" />
+                ) : (
+                  <CalendarClock size={11} aria-hidden="true" />
+                )}
+                <span>{scheduleSummary}</span>
+              </button>
+            )}
+          </div>
+
+          {totalSubs > 0 && (
+            <div className="flex items-center gap-2 mt-1.5">
+              <div className="rem-progress-track">
+                <div className="rem-progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="rem-progress-label text-[0.74rem] font-semibold text-[#4f7080]">
+                {doneSubs}/{totalSubs} linked
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          {reminder.completed && isRecurring && (
+            <button
+              type="button"
+              className="rem-mini-btn inline-flex items-center gap-1"
+              title="Skip to next occurrence"
+              onClick={() => onAdvanceRecurring(reminder.id)}
+            >
+              <RotateCw size={11} aria-hidden="true" />
+              <span>Next</span>
+            </button>
+          )}
+          {!reminder.completed && (
+            <>
+              {onFocusTask && (
+                <button
+                  type="button"
+                  className="rem-mini-btn inline-flex items-center gap-1"
+                  title="Focus in Pomodoro"
+                  aria-label={`Focus on reminder: ${reminder.title}`}
+                  onClick={() => onFocusTask(reminder.title)}
+                >
+                  <Timer size={12} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                className={`rem-mini-btn inline-flex items-center gap-1${isScheduleOpen ? ' active' : ''}`}
+                title="Schedule reminder"
+                aria-label={`Schedule reminder: ${reminder.title}`}
+                aria-expanded={isScheduleOpen}
+                onClick={() => onToggleSchedule(reminder.id)}
+              >
+                <CalendarClock size={12} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="rem-mini-btn"
+                title="Add sub-reminder"
+                onClick={() => onToggleSubComposer(reminder.id)}
+              >
+                + Sub
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="rem-del-btn"
+            aria-label={`Delete reminder: ${reminder.title}`}
+            onClick={() => onDeletePrimary(reminder.id)}
+          >
+            &times;
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {isScheduleOpen && (
+          <div className="mt-3">
+            <SchedulePicker
+              value={reminder.schedule ?? null}
+              onChange={(next) => onUpdateSchedule(reminder.id, next)}
+              onClear={() => onUpdateSchedule(reminder.id, null)}
+              onClose={onCloseSchedule}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      <SubReminderTree
+        parentId={reminder.id}
+        subReminders={reminder.subReminders}
+        isComposerOpen={isSubComposerOpen}
+        parentCompleted={reminder.completed}
+        onToggleSub={onToggleSub}
+        onDeleteSub={onDeleteSub}
+        onAddSub={onAddSub}
+        onEditSub={onEditSubTitle}
+        onFocusSub={
+          onFocusTask ? (subTitle) => onFocusTask(`${reminder.title}: ${subTitle}`) : undefined
+        }
+        onCloseComposer={onCloseSubComposer}
+      />
+    </m.div>
+  );
+}

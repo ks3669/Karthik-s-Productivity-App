@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, FileText, Home, Plus, Search, Timer } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { createReminderFromText, setPendingFocusTask } from '../bridge/playgroundBridge';
+import type { AppView } from '../theme/ThemeContext';
+import { useFocusTrap } from './useFocusTrap';
+
+interface CommandPaletteProps {
+  open: boolean;
+  onClose: () => void;
+  onNavigate: (view: AppView) => void;
+}
+
+interface PaletteAction {
+  id: string;
+  label: string;
+  hint: string;
+  icon: 'home' | 'pomodoro' | 'reminder' | 'notes';
+  run: () => void | Promise<void>;
+}
+
+function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
+  if (kind === 'pomodoro') return <Timer size={15} />;
+  if (kind === 'reminder') return <Bell size={15} />;
+  if (kind === 'notes') return <FileText size={15} />;
+  return <Home size={15} />;
+}
+
+export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useFocusTrap(cardRef, open);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      const id = window.setTimeout(() => inputRef.current?.focus(), 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose, open]);
+
+  const trimmed = query.trim();
+
+  const actions = useMemo<PaletteAction[]>(() => {
+    const base: PaletteAction[] = [
+      {
+        id: 'go-pomodoro',
+        label: "Open Appu's Pomodoro App",
+        hint: 'Focus timer',
+        icon: 'pomodoro',
+        run: () => {
+          onNavigate('pomodoro');
+          onClose();
+        }
+      },
+      {
+        id: 'go-reminder',
+        label: 'Open Reminders',
+        hint: 'Tasks & alerts',
+        icon: 'reminder',
+        run: () => {
+          onNavigate('reminder');
+          onClose();
+        }
+      },
+      {
+        id: 'go-notes',
+        label: 'Open Notes',
+        hint: 'Doc editor',
+        icon: 'notes',
+        run: () => {
+          onNavigate('notes');
+          onClose();
+        }
+      },
+      {
+        id: 'go-home',
+        label: "Go to Karthik's Playground Home",
+        hint: 'Hub',
+        icon: 'home',
+        run: () => {
+          onNavigate('home');
+          onClose();
+        }
+      }
+    ];
+
+    const q = trimmed.toLowerCase();
+    const filtered = q
+      ? base.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+      : base;
+
+    if (trimmed.length >= 2) {
+      filtered.push(
+        {
+          id: 'quick-rem',
+          label: `Add reminder: "${trimmed}"`,
+          hint: 'Save to Reminders',
+          icon: 'reminder',
+          run: async () => {
+            await createReminderFromText(trimmed);
+            onNavigate('reminder');
+            onClose();
+          }
+        },
+        {
+          id: 'quick-focus',
+          label: `Start Pomodoro for: "${trimmed}"`,
+          hint: 'Launch timer',
+          icon: 'pomodoro',
+          run: () => {
+            setPendingFocusTask(trimmed);
+            onNavigate('pomodoro');
+            onClose();
+          }
+        }
+      );
+    }
+
+    return filtered;
+  }, [onClose, onNavigate, trimmed]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <m.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.12 }}
+          className="cmd-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick command palette"
+          onClick={onClose}
+        >
+          <m.div
+            ref={cardRef}
+            initial={{ opacity: 0, scale: 0.97, y: -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            transition={{ duration: 0.13 }}
+            className="cmd-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cmd-input-row">
+              <Search size={16} className="opacity-60 shrink-0" aria-hidden="true" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && actions[0]) {
+                    e.preventDefault();
+                    void actions[0].run();
+                  }
+                }}
+                placeholder="Jump to an app, or type a task to add / focus..."
+                className="cmd-input"
+              />
+              <kbd className="cmd-kbd">Esc</kbd>
+            </div>
+
+            <div className="cmd-list">
+              {actions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => void action.run()}
+                  className="cmd-item"
+                >
+                  <span className="cmd-item-left">
+                    <span className="cmd-item-icon" aria-hidden="true">
+                      {action.id.startsWith('quick-') ? (
+                        <Plus size={14} />
+                      ) : (
+                        <ActionIcon kind={action.icon} />
+                      )}
+                    </span>
+                    <span className="font-semibold text-[0.88rem]">{action.label}</span>
+                  </span>
+                  <span className="text-[0.75rem] opacity-65 font-medium">{action.hint}</span>
+                </button>
+              ))}
+            </div>
+          </m.div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}

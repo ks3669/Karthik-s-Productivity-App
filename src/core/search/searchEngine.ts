@@ -1,0 +1,342 @@
+import MiniSearch from 'minisearch';
+import type { NoteItem } from '../../features/notes/types';
+import type { ReminderItem } from '../../features/reminders/types';
+import { formatScheduleSummary } from '../../features/reminders/utils/schedule';
+
+const SEARCH_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'this', 'that', 'from', 'they', 'will', 'when',
+  'have', 'has', 'had', 'were', 'was', 'are', 'been', 'being', 'what', 'which',
+  'where', 'while', 'about', 'into', 'over', 'after', 'before', 'between', 'through',
+  'during', 'under', 'above', 'some', 'such', 'other', 'more', 'most', 'only', 'also',
+  'very', 'just', 'like', 'even', 'back', 'there', 'their', 'them', 'then', 'than',
+  'these', 'those', 'could', 'would', 'should', 'might', 'must', 'make', 'made',
+  'take', 'took', 'come', 'came', 'work', 'well', 'good', 'great', 'many', 'much',
+  'note', 'notes', 'using', 'used', 'both', 'each', 'rather', 'instead', 'across',
+  'within', 'without', 'around', 'every', 'still', 'often', 'helps', 'keep', 'keeps'
+]);
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+export function extractNotePlainSections(html: string): {
+  headingsText: string;
+  bodyText: string;
+} {
+  if (!html || !html.trim()) {
+    return { headingsText: '', bodyText: '' };
+  }
+
+  const headings: string[] = [];
+  const headingRegex = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = headingRegex.exec(html)) !== null) {
+    const clean = decodeEntities(match[1].replace(/<[^>]+>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (clean) headings.push(clean);
+  }
+
+  const bodyText = decodeEntities(
+    html
+      .replace(/<\/(p|div|li|h1|h2|h3|ol|ul)>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    headingsText: headings.join(' '),
+    bodyText
+  };
+}
+
+export function formatDateMmDdYyyy(timestamp: number): string {
+  const dt = new Date(timestamp);
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  return `${mm}/${dd}/${yyyy}`;
+}
+
+export interface TextHighlightPart {
+  text: string;
+  matched: boolean;
+}
+
+/**
+ * Splits a text snippet into plain vs matched spans so UI components can
+ * safely highlight terms without `dangerouslySetInnerHTML`.
+ */
+export function splitTextByMatchedTerms(
+  text: string,
+  terms: string[]
+): TextHighlightPart[] {
+  const cleanTerms = Array.from(
+    new Set(
+      terms
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2)
+    )
+  ).sort((a, b) => b.length - a.length);
+
+  if (!text || cleanTerms.length === 0) {
+    return [{ text, matched: false }];
+  }
+
+  const escaped = cleanTerms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // Highlight whole tokens or prefix matches starting on word boundaries.
+  const regex = new RegExp(`(\\b(?:${escaped.join('|')})[\\w'-]*)`, 'gi');
+  const parts: TextHighlightPart[] = [];
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+
+  while ((m = regex.exec(text)) !== null) {
+    if (m.index > lastIdx) {
+      parts.push({ text: text.slice(lastIdx, m.index), matched: false });
+    }
+    parts.push({ text: m[0], matched: true });
+    lastIdx = regex.lastIndex;
+  }
+
+  if (lastIdx < text.length) {
+    parts.push({ text: text.slice(lastIdx), matched: false });
+  }
+
+  return parts.length > 0 ? parts : [{ text, matched: false }];
+}
+
+export function buildMatchedExcerpt(
+  bodyText: string,
+  terms: string[],
+  maxLength = 155
+): string {
+  const clean = bodyText.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+
+  const lower = clean.toLowerCase();
+  let bestPos = -1;
+  for (const term of terms) {
+    const idx = lower.indexOf(term.toLowerCase());
+    if (idx !== -1 && (bestPos === -1 || idx < bestPos)) {
+      bestPos = idx;
+    }
+  }
+
+  if (bestPos === -1 || clean.length <= maxLength) {
+    return clean.length <= maxLength ? clean : `${clean.slice(0, maxLength).replace(/\s+\S*$/, '')}…`;
+  }
+
+  const lead = Math.max(0, bestPos - 48);
+  const start = lead > 0 ? clean.indexOf(' ', lead) + 1 || lead : 0;
+  const rawSlice = clean.slice(start, start + maxLength);
+  const trimmed =
+    start + maxLength < clean.length ? rawSlice.replace(/\s+\S*$/, '').trim() : rawSlice.trim();
+  return `${start > 0 ? '…' : ''}${trimmed}${start + maxLength < clean.length ? '…' : ''}`;
+}
+
+/**
+ * Extracts meaningful topic terms from live editor text, weighting words near
+ * the end (what the user is currently typing) first.
+ */
+export function extractLiveSearchTerms(title: string, bodyText: string, maxTerms = 10): string[] {
+  const combinedRecentFirst = `${title} ${bodyText.slice(-360)} ${bodyText}`;
+  const tokens = combinedRecentFirst
+    .toLowerCase()
+    .replace(/[^a-z0-9\s'-]/g, ' ')
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 4 && !SEARCH_STOPWORDS.has(tok) && !/^\d+$/.test(tok));
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const tok of tokens) {
+    if (!seen.has(tok)) {
+      seen.add(tok);
+      unique.push(tok);
+      if (unique.length >= maxTerms) break;
+    }
+  }
+  return unique;
+}
+
+interface IndexedNoteDoc {
+  id: string;
+  title: string;
+  headings: string;
+  body: string;
+  createdAt: number;
+}
+
+export interface NoteSearchHit {
+  id: string;
+  score: number;
+  matchedTerms: string[];
+  excerpt: string;
+}
+
+export interface RelatedNoteHit {
+  id: string;
+  title: string;
+  createdAt: number;
+  createdAtLabel: string;
+  score: number;
+  matchedTerms: string[];
+  excerpt: string;
+}
+
+export interface NotesSearchIndex {
+  search: (query: string) => NoteSearchHit[];
+  findRelated: (
+    activeNoteId: string,
+    draftTitle: string,
+    draftBodyText: string,
+    limit?: number
+  ) => RelatedNoteHit[];
+}
+
+export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
+  const mini = new MiniSearch<IndexedNoteDoc>({
+    fields: ['title', 'headings', 'body'],
+    storeFields: ['id', 'title', 'createdAt', 'body'],
+    searchOptions: {
+      boost: { title: 3.5, headings: 2.2, body: 1 },
+      prefix: true,
+      fuzzy: 0.22
+    }
+  });
+
+  const docs: IndexedNoteDoc[] = notes.map((note) => {
+    const { headingsText, bodyText } = extractNotePlainSections(note.html);
+    return {
+      id: note.id,
+      title: note.title || '',
+      headings: headingsText,
+      body: bodyText,
+      createdAt: note.createdAt ?? note.updatedAt
+    };
+  });
+
+  mini.addAll(docs);
+
+  const search = (query: string): NoteSearchHit[] => {
+    const q = query.trim();
+    if (!q) return [];
+
+    let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
+    if (results.length === 0) {
+      results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+    }
+
+    return results.map((res) => {
+      const body = String(res.body || '');
+      const queryWords = q.split(/\s+/).filter((w) => w.length >= 2);
+      const allTerms = Array.from(new Set([...(res.terms || []), ...queryWords]));
+      return {
+        id: String(res.id),
+        score: res.score,
+        matchedTerms: allTerms,
+        excerpt: buildMatchedExcerpt(body, allTerms, 150)
+      };
+    });
+  };
+
+  const findRelated = (
+    activeNoteId: string,
+    draftTitle: string,
+    draftBodyText: string,
+    limit = 3
+  ): RelatedNoteHit[] => {
+    const liveTerms = extractLiveSearchTerms(draftTitle, draftBodyText, 12);
+    if (liveTerms.length === 0) return [];
+
+    const query = liveTerms.join(' ');
+    const results = mini.search(query, {
+      combineWith: 'OR',
+      prefix: true,
+      fuzzy: 0.16,
+      filter: (res) => String(res.id) !== activeNoteId
+    });
+
+    const hits: RelatedNoteHit[] = [];
+    for (const res of results) {
+      const matchedTerms = Array.from(new Set(res.terms || [])).filter(
+        (t) => t.length >= 4 && !SEARCH_STOPWORDS.has(t.toLowerCase())
+      );
+      if (matchedTerms.length === 0) continue;
+      // Require either 2+ distinct topic overlaps or one strong high-score match (e.g. title/rare keyword).
+      if (matchedTerms.length === 1 && res.score < 2.2) continue;
+
+      const createdAt = Number(res.createdAt) || Date.now();
+      const body = String(res.body || '');
+      hits.push({
+        id: String(res.id),
+        title: String(res.title || '').trim() || 'Untitled Note',
+        createdAt,
+        createdAtLabel: formatDateMmDdYyyy(createdAt),
+        score: res.score,
+        matchedTerms: matchedTerms.slice(0, 6),
+        excerpt: buildMatchedExcerpt(body, matchedTerms, 130)
+      });
+
+      if (hits.length >= limit) break;
+    }
+
+    return hits;
+  };
+
+  return { search, findRelated };
+}
+
+interface IndexedReminderDoc {
+  id: string;
+  title: string;
+  subText: string;
+  tag: string;
+  scheduleText: string;
+}
+
+export interface RemindersSearchIndex {
+  searchIds: (query: string) => Set<string> | null;
+}
+
+export function createRemindersSearchIndex(reminders: ReminderItem[]): RemindersSearchIndex {
+  const mini = new MiniSearch<IndexedReminderDoc>({
+    fields: ['title', 'subText', 'tag', 'scheduleText'],
+    storeFields: ['id'],
+    searchOptions: {
+      boost: { title: 3.5, subText: 2.0, tag: 1.5, scheduleText: 1.0 },
+      prefix: true,
+      fuzzy: 0.22
+    }
+  });
+
+  mini.addAll(
+    reminders.map((r) => ({
+      id: r.id,
+      title: r.title,
+      subText: r.subReminders.map((s) => s.title).join(' '),
+      tag: r.tag,
+      scheduleText: formatScheduleSummary(r.schedule)
+    }))
+  );
+
+  const searchIds = (query: string): Set<string> | null => {
+    const q = query.trim();
+    if (!q) return null;
+
+    let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
+    if (results.length === 0) {
+      results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+    }
+    return new Set(results.map((r) => String(r.id)));
+  };
+
+  return { searchIds };
+}

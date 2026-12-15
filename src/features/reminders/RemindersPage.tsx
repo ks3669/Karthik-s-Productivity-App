@@ -1,0 +1,435 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, BellOff, CalendarClock, Trash2 } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
+import { createRemindersSearchIndex } from '../../core/search/searchEngine';
+import { ExportMenu } from '../../core/export/ExportMenu';
+import { ThemeToggle } from '../../core/theme/ThemeToggle';
+import { BackButton } from '../../core/ui/BackButton';
+import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
+import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import { RecycleBinPanel } from './components/RecycleBinPanel';
+import { useReminderAlerts } from './components/ReminderAlertsContext';
+import { ReminderCard } from './components/ReminderCard';
+import { SchedulePicker } from './components/SchedulePicker';
+import { TagDropdown } from './components/TagDropdown';
+import { useReminders } from './hooks/useReminders';
+import type { ReminderItem, ReminderSchedule, ReminderTag } from './types';
+import { formatScheduleSummary, hasActiveSchedule } from './utils/schedule';
+
+type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
+
+export function RemindersPage({
+  onBackHome,
+  onLaunchPomodoro
+}: {
+  onBackHome: () => void;
+  onLaunchPomodoro: () => void;
+}) {
+  const {
+    reminders,
+    activeReminders,
+    completedReminders,
+    trashedReminders,
+    addReminder,
+    editReminderTitle,
+    editSubReminderTitle,
+    reorderActiveReminders,
+    updateReminderSchedule,
+    advanceRecurringReminder,
+    toggleReminder,
+    moveReminderToTrash,
+    restoreFromTrash,
+    deletePermanently,
+    addSubReminder,
+    toggleSubReminder,
+    deleteSubReminder
+  } = useReminders();
+
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftTag, setDraftTag] = useState<ReminderTag>('General');
+  const [draftSchedule, setDraftSchedule] = useState<ReminderSchedule | null>(null);
+  const [composerSchedOpen, setComposerSchedOpen] = useState(false);
+
+  const [activeFilter, setActiveFilter] = useState<ReminderFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+
+  const [openSubComposerId, setOpenSubComposerId] = useState<string | null>(null);
+  const [openCardScheduleId, setOpenCardScheduleId] = useState<string | null>(null);
+  const [showCompleted, setShowCompleted] = useState(true);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [binOpen, setBinOpen] = useState(false);
+
+  const { highlightedId: highlightedReminderId, clearHighlight } = useScrollAndHighlight(
+    'reminder',
+    (id) => (id ? `[data-reminder-id="${id}"]` : '.reminder-card'),
+    activeReminders.length
+  );
+
+  const {
+    permission,
+    alertsEnabled,
+    macBridgeConnected,
+    enableAlerts,
+    toggleAlertsMuted,
+    triggerTestAlert
+  } = useReminderAlerts();
+
+  useEffect(() => {
+    document.title = binOpen
+      ? "Recycle Bin · Reminder · Karthik's Playground"
+      : "Reminder · Karthik's Playground";
+  }, [binOpen]);
+
+  const remindersSearchIndex = useMemo(
+    () => createRemindersSearchIndex(activeReminders),
+    [activeReminders]
+  );
+
+  const filteredActive = useMemo(() => {
+    const matchedIds = searchQuery.trim() ? remindersSearchIndex.searchIds(searchQuery) : null;
+    return activeReminders.filter((rem) => {
+      if (activeFilter === 'today' && rem.tag !== 'Today') return false;
+      if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
+      if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
+      if (matchedIds && !matchedIds.has(rem.id)) return false;
+      return true;
+    });
+  }, [activeFilter, activeReminders, remindersSearchIndex, searchQuery]);
+
+  const canDragReorder = activeFilter === 'all' && !searchQuery.trim() && filteredActive.length > 1;
+
+  const draftSchedSummary = formatScheduleSummary(draftSchedule);
+  const draftHasSched = hasActiveSchedule(draftSchedule);
+  const pendingDeleteReminder: ReminderItem | null =
+    pendingDeleteId ? reminders.find((r) => r.id === pendingDeleteId) ?? null : null;
+
+  return (
+    <m.section
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.13, ease: 'easeOut' }}
+      className="w-full flex flex-col items-center"
+      aria-label="Reminder"
+    >
+      <AnimatePresence mode="wait">
+        {binOpen ? (
+          <RecycleBinPanel
+            key="bin"
+            items={trashedReminders}
+            onRestore={restoreFromTrash}
+            onDeletePermanently={deletePermanently}
+            onBackToReminders={() => setBinOpen(false)}
+          />
+        ) : (
+          <m.div
+            key="workspace"
+            initial={{ opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -5 }}
+            transition={{ duration: 0.13, ease: 'easeOut' }}
+            className="w-full flex flex-col items-center"
+          >
+            <div className="service-shell reminder-shell max-w-[740px]">
+              <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <BackButton label="Home" onClick={onBackHome} />
+                  <h1 className="service-heading text-[1.45rem] font-bold text-white tracking-tight">
+                    Reminders
+                  </h1>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="service-stat-pill">
+                    {activeReminders.length} active &middot; {completedReminders.length} done
+                  </span>
+                  {permission !== 'granted' && !macBridgeConnected ? (
+                    <button
+                      type="button"
+                      onClick={() => void enableAlerts()}
+                      title={
+                        permission === 'denied'
+                          ? 'Alerts blocked in browser'
+                          : 'Enable desktop alerts'
+                      }
+                      className="alerts-pill-btn"
+                    >
+                      <Bell size={13} aria-hidden="true" />
+                      <span>{permission === 'denied' ? 'Alerts Blocked' : 'Enable Alerts'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={toggleAlertsMuted}
+                      aria-pressed={alertsEnabled}
+                      title={
+                        macBridgeConnected
+                          ? 'Mac background alerts active'
+                          : 'Toggle desktop alerts'
+                      }
+                      className={`alerts-pill-btn${alertsEnabled ? ' active' : ''}`}
+                    >
+                      {alertsEnabled ? (
+                        <Bell size={13} aria-hidden="true" />
+                      ) : (
+                        <BellOff size={13} aria-hidden="true" />
+                      )}
+                      <span>
+                        {alertsEnabled
+                          ? macBridgeConnected
+                            ? 'Mac Alerts On'
+                            : 'Alerts On'
+                          : 'Alerts Muted'}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => triggerTestAlert(activeReminders[0])}
+                    title="Preview alert"
+                    className="alerts-test-btn"
+                  >
+                    Test Alert
+                  </button>
+                  <ExportMenu mode="reminders" themeScope="reminder" />
+                  <ThemeToggle service="reminder" />
+                </div>
+              </div>
+
+              <form
+                className="reminder-composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!draftTitle.trim()) return;
+                  addReminder(draftTitle, draftTag, draftSchedule);
+                  setDraftTitle('');
+                  setDraftSchedule(null);
+                  setComposerSchedOpen(false);
+                }}
+              >
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="Add a primary reminder..."
+                  aria-label="New primary reminder"
+                  className="reminder-input"
+                />
+
+                <button
+                  type="button"
+                  aria-expanded={composerSchedOpen}
+                  aria-label="Schedule reminder date, time and repeat"
+                  onClick={() => setComposerSchedOpen((v) => !v)}
+                  className={`composer-sched-btn${draftHasSched ? ' has-sched' : ''}${composerSchedOpen ? ' open' : ''}`}
+                >
+                  <CalendarClock size={15} aria-hidden="true" />
+                  <span>{draftHasSched ? draftSchedSummary : 'Schedule'}</span>
+                </button>
+
+                <TagDropdown value={draftTag} onChange={setDraftTag} />
+
+                <button type="submit" className="reminder-add-btn">
+                  + Add
+                </button>
+              </form>
+
+              <AnimatePresence>
+                {composerSchedOpen && (
+                  <div className="mb-5">
+                    <SchedulePicker
+                      value={draftSchedule}
+                      onChange={(next) => setDraftSchedule(next)}
+                      onClear={() => setDraftSchedule(null)}
+                      onClose={() => setComposerSchedOpen(false)}
+                    />
+                  </div>
+                )}
+              </AnimatePresence>
+
+              {/* Filter & Search Bar */}
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="Filter reminders">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'today', label: 'Today' },
+                      { id: 'urgent', label: 'Urgent' },
+                      { id: 'scheduled', label: 'Scheduled' }
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === tab.id}
+                      onClick={() => setActiveFilter(tab.id)}
+                      className={`rem-filter-pill${activeFilter === tab.id ? ' active' : ''}`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(activeReminders.length > 0 || searchQuery.length > 0) && (
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search reminders..."
+                    aria-label="Search reminders"
+                    className="rem-search-input"
+                  />
+                )}
+              </div>
+
+              <div className="reminder-section-label text-[0.78rem] font-bold tracking-[0.06em] uppercase text-[#b9dce8] mx-0.5 mt-1 mb-2.5 flex items-center justify-between">
+                <span>Active Reminders</span>
+                {canDragReorder && (
+                  <span className="text-[0.68rem] opacity-70 font-semibold normal-case tracking-normal">
+                    Drag &#8942;&#8942; to reorder
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-3">
+                {filteredActive.length === 0 ? (
+                  <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-5 text-center text-[#b9dce8] text-[0.9rem]">
+                    {activeReminders.length === 0
+                      ? 'All caught up! Add a primary reminder above.'
+                      : 'No reminders match this filter.'}
+                  </div>
+                ) : (
+                  <AnimatePresence initial={false}>
+                    {filteredActive.map((rem) => (
+                      <ReminderCard
+                        key={rem.id}
+                        reminder={rem}
+                        isHighlighted={highlightedReminderId === rem.id}
+                        onStopHighlight={clearHighlight}
+                        draggableEnabled={canDragReorder}
+                        onDragStartCard={(id) => setDraggedId(id)}
+                        onDropOnCard={(targetId) => {
+                          if (draggedId && draggedId !== targetId) {
+                            reorderActiveReminders(draggedId, targetId);
+                          }
+                          setDraggedId(null);
+                        }}
+                        onEditPrimaryTitle={editReminderTitle}
+                        isSubComposerOpen={openSubComposerId === rem.id}
+                        isScheduleOpen={openCardScheduleId === rem.id}
+                        onTogglePrimary={toggleReminder}
+                        onDeletePrimary={(id) => setPendingDeleteId(id)}
+                        onToggleSubComposer={(id) =>
+                          setOpenSubComposerId((cur) => (cur === id ? null : id))
+                        }
+                        onCloseSubComposer={() => setOpenSubComposerId(null)}
+                        onToggleSchedule={(id) =>
+                          setOpenCardScheduleId((cur) => (cur === id ? null : id))
+                        }
+                        onCloseSchedule={() => setOpenCardScheduleId(null)}
+                        onUpdateSchedule={updateReminderSchedule}
+                        onAdvanceRecurring={advanceRecurringReminder}
+                        onAddSub={addSubReminder}
+                        onEditSubTitle={editSubReminderTitle}
+                        onToggleSub={toggleSubReminder}
+                        onDeleteSub={deleteSubReminder}
+                        onFocusTask={(taskTitle) => {
+                          setPendingFocusTask(taskTitle);
+                          onLaunchPomodoro();
+                        }}
+                      />
+                    ))}
+                  </AnimatePresence>
+                )}
+              </div>
+
+              {completedReminders.length > 0 && (
+                <div className="completed-drawer mt-5.5 pt-3.5 border-t border-[#b9dce8]/20">
+                  <button
+                    type="button"
+                    aria-expanded={showCompleted}
+                    onClick={() => setShowCompleted((v) => !v)}
+                    className="completed-toggle w-full bg-transparent border-none text-[#b9dce8] text-[0.8rem] font-bold tracking-[0.05em] uppercase flex items-center justify-between cursor-pointer pt-1 pb-2.5 px-0.5"
+                  >
+                    <span>
+                      Completed ({completedReminders.length}) &mdash; click checkbox to restore
+                    </span>
+                    <span>{showCompleted ? 'Hide' : 'Show'}</span>
+                  </button>
+
+                  {showCompleted && (
+                    <div className="flex flex-col gap-3">
+                      <AnimatePresence initial={false}>
+                        {completedReminders.map((rem) => (
+                          <ReminderCard
+                            key={rem.id}
+                            reminder={rem}
+                            isSubComposerOpen={false}
+                            isScheduleOpen={openCardScheduleId === rem.id}
+                            onTogglePrimary={toggleReminder}
+                            onDeletePrimary={(id) => setPendingDeleteId(id)}
+                            onToggleSubComposer={() => {}}
+                            onCloseSubComposer={() => {}}
+                            onToggleSchedule={(id) =>
+                              setOpenCardScheduleId((cur) => (cur === id ? null : id))
+                            }
+                            onCloseSchedule={() => setOpenCardScheduleId(null)}
+                            onUpdateSchedule={updateReminderSchedule}
+                            onAdvanceRecurring={advanceRecurringReminder}
+                            onAddSub={addSubReminder}
+                            onToggleSub={toggleSubReminder}
+                            onDeleteSub={deleteSubReminder}
+                          />
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+
+      {!binOpen &&
+        createPortal(
+          <div className="recycle-bottom-bar">
+            <button
+              type="button"
+              onClick={() => setBinOpen(true)}
+              className="recycle-red-btn"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>
+                Recycle Bin{trashedReminders.length > 0 ? ` (${trashedReminders.length})` : ''}
+              </span>
+            </button>
+          </div>,
+          document.body
+        )}
+
+      <AnimatePresence>
+        {pendingDeleteReminder && (
+          <DeleteConfirmModal
+            reminder={pendingDeleteReminder}
+            onCancel={() => setPendingDeleteId(null)}
+            onConfirm={() => {
+              if (openCardScheduleId === pendingDeleteReminder.id) {
+                setOpenCardScheduleId(null);
+              }
+              if (openSubComposerId === pendingDeleteReminder.id) {
+                setOpenSubComposerId(null);
+              }
+              moveReminderToTrash(pendingDeleteReminder.id);
+              setPendingDeleteId(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </m.section>
+  );
+}
