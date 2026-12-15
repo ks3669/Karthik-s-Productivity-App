@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react';
+import { localBridgeFetch } from '../../core/bridge/localBridge';
 import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
@@ -120,11 +121,11 @@ function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string) {
       : 'Great focus session! Time for a short break.'
     : 'Ready for your next focus sprint.';
 
-  fetch('/api/pomodoro/notify', {
+  void localBridgeFetch('/api/pomodoro/notify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title, body })
-  }).catch(() => {});
+  });
 
   if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
     try {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
+import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore, syncUserWorkspaceNow } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -7,6 +9,7 @@ import { buildBriefingInput, type DailyBriefing } from './buildBriefingContext';
 const BRIEFING_CACHE_KEY = STORAGE_KEYS.BRIEFING_CACHE;
 const AI_UNAVAILABLE_BACKOFF_MS = 10 * 60 * 1000;
 const AUTO_AI_COOLDOWN_MS = 45 * 1000;
+const DATA_CHANGE_DEBOUNCE_MS = 2000;
 const AI_UNAVAILABLE_SESSION_KEY = 'karthik_pg_ai_unavailable_at_v1';
 
 function wasAiRecentlyUnavailable(): boolean {
@@ -73,12 +76,26 @@ export function useDailyBriefing() {
       const inCooldown =
         !forceAi && Date.now() - lastAutoAiCallRef.current < AUTO_AI_COOLDOWN_MS;
       const skipUnavailable = !forceAi && wasAiRecentlyUnavailable();
+      const hasScheduledItems = payload.dueToday.length > 0 || payload.dueTomorrow.length > 0;
+      const skipEmptyAuto = !forceAi && !hasScheduledItems;
 
-      if (inCooldown || skipUnavailable) {
+      if (inCooldown || skipUnavailable || skipEmptyAuto) {
         if (!isStale()) {
           await localStore.set(BRIEFING_CACHE_KEY, localFallback);
         }
         return;
+      }
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (isCloudSyncConfigured()) {
+        const token = await getValidSupabaseAccessToken();
+        if (isStale()) return;
+        if (!token) {
+          // Guest users keep instant local summary without burning cloud Gemini quota.
+          await localStore.set(BRIEFING_CACHE_KEY, localFallback);
+          return;
+        }
+        headers.Authorization = `Bearer ${token}`;
       }
 
       lastAutoAiCallRef.current = Date.now();
@@ -86,7 +103,7 @@ export function useDailyBriefing() {
       try {
         const res = await fetch('/api/briefing', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ payload, fingerprint, force: forceAi })
         });
         if (isStale()) return;
@@ -113,7 +130,7 @@ export function useDailyBriefing() {
           if (data.ok && data.available === false) {
             markAiUnavailable(true);
           }
-        } else if (res.status === 404) {
+        } else if (res.status === 404 || res.status === 401 || res.status === 429) {
           markAiUnavailable(true);
         }
       } catch {
@@ -133,16 +150,33 @@ export function useDailyBriefing() {
   useEffect(() => {
     void loadBriefing();
 
-    const onDataChange = () => {
+    let changeTimerId: number | null = null;
+    const onScopeChange = () => {
+      if (changeTimerId !== null) {
+        window.clearTimeout(changeTimerId);
+        changeTimerId = null;
+      }
       void loadBriefing();
+    };
+    const onDataChange = () => {
+      if (changeTimerId !== null) {
+        window.clearTimeout(changeTimerId);
+      }
+      changeTimerId = window.setTimeout(() => {
+        changeTimerId = null;
+        void loadBriefing();
+      }, DATA_CHANGE_DEBOUNCE_MS);
     };
     window.addEventListener('playground:reminders-updated', onDataChange);
     window.addEventListener('playground:notes-updated', onDataChange);
-    window.addEventListener('playground:storage-scope-changed', onDataChange);
+    window.addEventListener('playground:storage-scope-changed', onScopeChange);
     return () => {
+      if (changeTimerId !== null) {
+        window.clearTimeout(changeTimerId);
+      }
       window.removeEventListener('playground:reminders-updated', onDataChange);
       window.removeEventListener('playground:notes-updated', onDataChange);
-      window.removeEventListener('playground:storage-scope-changed', onDataChange);
+      window.removeEventListener('playground:storage-scope-changed', onScopeChange);
     };
   }, [loadBriefing]);
 

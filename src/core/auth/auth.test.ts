@@ -3,11 +3,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @ts-expect-error ESM serverless endpoint without .d.ts
+import briefingHandler from '../../../api/briefing.js';
 // @ts-expect-error ESM server helper without .d.ts
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
+import { localBridgeFetch } from '../bridge/localBridge';
 import { getCloudSyncConfig, normalizeSupabaseUrl } from '../storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../storage/keys';
 import {
+  clearPullCursor,
+  getPullCursor,
   hydrateUserWorkspaceFromServer,
   localStore,
   pushUserWorkspaceToServer,
@@ -335,5 +340,101 @@ describe('Auth cryptography, validation, and user isolation', () => {
       []
     );
     expect(after.some((r) => r.title === 'test reminder')).toBe(true);
+  });
+
+  it('uses updated_at delta cursor on incremental pulls and clears cursor cleanly', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    const userId = '33333333-4444-5555-6666-777777777777';
+    window.localStorage.setItem(
+      'karthik_playground_supabase_session_v1',
+      JSON.stringify({
+        access_token: 'tok_delta',
+        refresh_token: 'ref_delta',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: userId, email: 'k@example.com' }
+      })
+    );
+    setActiveUserScopeId(userId);
+
+    const requestedUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (requestedUrls.length === 1) {
+        return new Response(
+          JSON.stringify([
+            {
+              key: STORAGE_KEYS.REMINDERS,
+              value: [{ id: 'd1', title: 'Delta item', tag: 'Today', completed: false, subReminders: [] }],
+              updated_at: '2026-12-15T08:00:00.000Z'
+            }
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+
+    await hydrateUserWorkspaceFromServer(userId);
+    expect(getPullCursor(userId)).toBe('2026-12-15T08:00:00.000Z');
+
+    // Second incremental pull appends updated_at=gt.<cursor> to skip unchanged rows.
+    const changed = await hydrateUserWorkspaceFromServer(userId);
+    expect(changed).toBe(false);
+    expect(requestedUrls[1]).toContain('updated_at=gt.2026-12-15T08%3A00%3A00.000Z');
+
+    // fullRefresh ignores cursor.
+    await hydrateUserWorkspaceFromServer(userId, { fullRefresh: true });
+    expect(requestedUrls[2]).not.toContain('updated_at=gt.');
+
+    clearPullCursor(userId);
+    expect(getPullCursor(userId)).toBeNull();
+  });
+
+  it('skips dead local bridge /api calls on remote production hostnames', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const origLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...origLocation, hostname: 'karthik-productivity-app.vercel.app' }
+    });
+    try {
+      const res = await localBridgeFetch('/api/reminders', { method: 'PUT', body: '{}' });
+      expect(res).toBeNull();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+    }
+  });
+
+  it('rejects unauthenticated requests to /api/briefing when Supabase is configured', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
+
+    let statusCode = 0;
+    let bodyOut: Record<string, unknown> = {};
+    const mockRes = {
+      setHeader: vi.fn(),
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(data: Record<string, unknown>) {
+        bodyOut = data;
+      }
+    };
+
+    await briefingHandler(
+      { method: 'POST', headers: {}, body: { payload: {}, fingerprint: 'fp' } },
+      mockRes
+    );
+
+    expect(statusCode).toBe(401);
+    expect(bodyOut.error).toMatch(/Authentication required/i);
   });
 });

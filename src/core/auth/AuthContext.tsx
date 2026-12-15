@@ -8,6 +8,7 @@ import {
   type ReactNode
 } from 'react';
 import {
+  clearPullCursor,
   flushPendingUserSync,
   getSyncStatus,
   hydrateUserWorkspaceFromServer,
@@ -38,7 +39,7 @@ interface AuthContextValue {
 }
 
 const AUTO_RESYNC_THROTTLE_MS = 2500;
-const FOREGROUND_POLL_MS = 10000;
+const FOREGROUND_POLL_MS = 60000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -62,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!mounted) return;
         if (sessUser) {
           setActiveUserScopeId(sessUser.id);
-          await syncUserWorkspaceNow(sessUser.id, { forceDispatch: true });
+          await syncUserWorkspaceNow(sessUser.id, { forceDispatch: true, fullRefresh: true });
           lastAutoSyncRef.current = Date.now();
         } else {
           setActiveUserScopeId(null);
@@ -152,7 +153,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: SignInInput) => {
       const loggedIn = await adapter.signIn(input);
       setActiveUserScopeId(loggedIn.id);
-      await hydrateUserWorkspaceFromServer(loggedIn.id, { forceDispatch: true });
+      await hydrateUserWorkspaceFromServer(loggedIn.id, {
+        forceDispatch: true,
+        fullRefresh: true
+      });
       lastAutoSyncRef.current = Date.now();
       setUser(loggedIn);
       setStatus('authenticated');
@@ -162,17 +166,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const prevUid = user?.id;
     await flushPendingUserSync({ keepalive: true });
     await adapter.signOut();
+    clearPullCursor(prevUid);
     setActiveUserScopeId(null);
     setUser(null);
     setStatus('guest');
-  }, [adapter]);
+  }, [adapter, user?.id]);
 
   const syncNow = useCallback(async () => {
     if (!user?.id) return;
     lastAutoSyncRef.current = Date.now();
-    await syncUserWorkspaceNow(user.id, { pushFirst: true, forceDispatch: true });
+    await syncUserWorkspaceNow(user.id, {
+      pushFirst: true,
+      forceDispatch: true,
+      fullRefresh: true
+    });
   }, [user?.id]);
 
   return (

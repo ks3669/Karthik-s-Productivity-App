@@ -15,6 +15,7 @@ const DB_NAME = 'karthik-playground-db';
 const STORE_NAME = 'kv';
 const DB_VERSION = 1;
 const DIRTY_SYNC_KEYS_KEY = 'karthik_pg_dirty_keys_v1';
+const PULL_CURSOR_KEY = 'karthik_pg_pull_cursor_v1';
 
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -116,6 +117,51 @@ function clearPushedKeysIfUnchanged(userId: string, pushedSeqs: Record<string, n
 
 function hasPendingDirtyKeys(userId: string): boolean {
   return Object.keys(getDirtySeqMapForUser(userId)).length > 0;
+}
+
+function readAllPullCursors(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(PULL_CURSOR_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getPullCursor(userId: string): string | null {
+  return readAllPullCursors()[userId] || null;
+}
+
+export function clearPullCursor(userId?: string | null): void {
+  try {
+    if (!userId) {
+      window.localStorage.removeItem(PULL_CURSOR_KEY);
+      return;
+    }
+    const all = readAllPullCursors();
+    delete all[userId];
+    if (Object.keys(all).length === 0) {
+      window.localStorage.removeItem(PULL_CURSOR_KEY);
+    } else {
+      window.localStorage.setItem(PULL_CURSOR_KEY, JSON.stringify(all));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function updatePullCursor(userId: string, maxIso: string): void {
+  try {
+    const all = readAllPullCursors();
+    const prev = all[userId];
+    if (prev && Date.parse(prev) >= Date.parse(maxIso)) return;
+    all[userId] = maxIso;
+    window.localStorage.setItem(PULL_CURSOR_KEY, JSON.stringify(all));
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 function ensureLifecycleFlushHooks(): void {
@@ -326,7 +372,7 @@ export async function pushUserWorkspaceToServer(
 
 export async function hydrateUserWorkspaceFromServer(
   userId: string,
-  options: { forceDispatch?: boolean } = {}
+  options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
@@ -339,9 +385,11 @@ export async function hydrateUserWorkspaceFromServer(
     let token = await getValidSupabaseAccessToken();
     if (!supabaseUrl || !supabaseAnonKey || !token) return false;
 
+    const cursor = options.fullRefresh ? null : getPullCursor(userId);
+    const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
     const sendPull = async (bearer: string) =>
       fetch(
-        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}&select=key,value`,
+        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&select=key,value,updated_at`,
         {
           headers: {
             apikey: supabaseAnonKey,
@@ -370,15 +418,28 @@ export async function hydrateUserWorkspaceFromServer(
         return false;
       }
 
-      const rows = (await res.json()) as Array<{ key?: string; value?: unknown }>;
+      const rows = (await res.json()) as Array<{
+        key?: string;
+        value?: unknown;
+        updated_at?: string;
+      }>;
       updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
 
       const allowed = new Set(listCloudSyncBaseKeys());
       const dirtyNow = getDirtySeqMapForUser(userId);
       let changedCount = 0;
+      let maxUpdatedAtMs = 0;
+      let maxUpdatedAtIso: string | null = null;
 
       if (Array.isArray(rows)) {
         for (const row of rows) {
+          if (row.updated_at) {
+            const ms = Date.parse(row.updated_at);
+            if (Number.isFinite(ms) && ms > maxUpdatedAtMs) {
+              maxUpdatedAtMs = ms;
+              maxUpdatedAtIso = row.updated_at;
+            }
+          }
           if (
             row.key &&
             allowed.has(row.key) &&
@@ -394,6 +455,10 @@ export async function hydrateUserWorkspaceFromServer(
             }
           }
         }
+      }
+
+      if (maxUpdatedAtIso) {
+        updatePullCursor(userId, maxUpdatedAtIso);
       }
 
       if ((changedCount > 0 || options.forceDispatch) && getActiveUserScopeId() === userId) {
@@ -461,7 +526,7 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
  */
 export async function syncUserWorkspaceNow(
   userId: string,
-  options: { pushFirst?: boolean; forceDispatch?: boolean } = {}
+  options: { pushFirst?: boolean; forceDispatch?: boolean; fullRefresh?: boolean } = {}
 ): Promise<boolean> {
   if (inflightSyncPromise) return inflightSyncPromise;
   inflightSyncPromise = (async () => {
@@ -474,7 +539,8 @@ export async function syncUserWorkspaceNow(
         await flushPendingUserSync();
       }
       return await hydrateUserWorkspaceFromServer(userId, {
-        forceDispatch: options.forceDispatch
+        forceDispatch: options.forceDispatch,
+        fullRefresh: options.fullRefresh
       });
     } finally {
       inflightSyncPromise = null;

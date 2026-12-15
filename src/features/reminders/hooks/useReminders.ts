@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import { getLocalStorageJson, getScopedStorageKey } from '../../../core/storage/scope';
@@ -66,11 +67,11 @@ export function useReminders() {
     localStore.get<ReminderItem[]>(REMINDER_STORAGE_KEY, DEFAULT_REMINDERS).then((loaded) => {
       if (mounted && Array.isArray(loaded)) {
         setReminders(loaded);
-        fetch('/api/reminders', {
+        void localBridgeFetch('/api/reminders', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reminders: loaded })
-        }).catch(() => {});
+        });
       }
     });
     localStore.get<TrashedReminderItem[]>(REMINDER_TRASH_KEY, []).then((loadedTrash) => {
@@ -101,11 +102,11 @@ export function useReminders() {
       void localStore.set(REMINDER_STORAGE_KEY, next).then(() => {
         window.dispatchEvent(new CustomEvent('playground:reminders-updated'));
       });
-      fetch('/api/reminders', {
+      void localBridgeFetch('/api/reminders', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reminders: next })
-      }).catch(() => {});
+      });
       return next;
     });
   }, []);
