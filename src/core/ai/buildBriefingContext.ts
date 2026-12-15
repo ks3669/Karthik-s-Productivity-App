@@ -301,10 +301,11 @@ export async function buildBriefingInput(): Promise<{
   };
 
   const dateKey = toIsoDate(today);
-  // Fingerprint ignores minor prose edits unless note titles, open tasks, reminders, pomodoro, or day changed.
+  // Fingerprint ignores prose edits and Pomodoro sprint count ticks so completing a
+  // sprint updates local focus stats immediately without re-calling Gemini.
   const fingerprint = JSON.stringify({
     dateKey,
-    pomodoro: payload.pomodoro,
+    activeFocusTask: payload.pomodoro.activeTask,
     dueToday: payload.dueToday,
     dueTomorrow: payload.dueTomorrow,
     unscheduledActiveCount: payload.unscheduledActiveCount,

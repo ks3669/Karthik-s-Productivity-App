@@ -99,6 +99,17 @@ describe('buildBriefingInput', () => {
     const afterProseEdit = await buildBriefingInput();
     expect(afterProseEdit.fingerprint).toBe(fingerprint);
 
+    // Completing Pomodoro focus sprints updates localFallback points without changing AI fingerprint.
+    window.localStorage.setItem(
+      STORAGE_KEYS.POMODORO_STATE,
+      JSON.stringify({ durations: { focus: 25 }, completedFocusSessions: 2 })
+    );
+    const afterPomodoro = await buildBriefingInput();
+    expect(afterPomodoro.fingerprint).toBe(fingerprint);
+    expect(
+      afterPomodoro.localFallback.todayPoints.some((p) => p.label.includes('50m focused'))
+    ).toBe(true);
+
     // Adding a new open task changes fingerprint so AI refreshes cleanly on next check.
     existingNotes[0].html +=
       '<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>New check</p></li></ul>';
