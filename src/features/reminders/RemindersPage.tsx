@@ -4,6 +4,7 @@ import { Bell, BellOff, CalendarClock, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { createRemindersSearchIndex } from '../../core/search/searchEngine';
+import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
@@ -32,6 +33,9 @@ export function RemindersPage({
     activeReminders,
     completedReminders,
     trashedReminders,
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice,
     addReminder,
     editReminderTitle,
     editSubReminderTitle,
@@ -61,6 +65,12 @@ export function RemindersPage({
   const [showCompleted, setShowCompleted] = useState(true);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
+
+  useEffect(() => {
+    if (binOpen) {
+      void syncRecycleBinOnOpen();
+    }
+  }, [binOpen]);
 
   const { highlightedId: highlightedReminderId, clearHighlight } = useScrollAndHighlight(
     'reminder',
@@ -120,9 +130,15 @@ export function RemindersPage({
           <RecycleBinPanel
             key="bin"
             items={trashedReminders}
-            onRestore={restoreFromTrash}
-            onDeletePermanently={deletePermanently}
-            onBackToReminders={() => setBinOpen(false)}
+            pendingIds={pendingTrashIds}
+            notice={trashNotice}
+            onDismissNotice={dismissTrashNotice}
+            onRestore={(id) => void restoreFromTrash(id)}
+            onDeletePermanently={(id, forcePurge) => void deletePermanently(id, forcePurge)}
+            onBackToReminders={() => {
+              dismissTrashNotice();
+              setBinOpen(false);
+            }}
           />
         ) : (
           <m.div

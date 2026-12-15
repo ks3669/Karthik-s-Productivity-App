@@ -36,10 +36,13 @@ export interface ReminderItem {
   tag: ReminderTag;
   completed: boolean;
   createdAt?: number;
+  updatedAt?: number;
   schedule?: ReminderSchedule | null;
   subReminders: SubReminder[];
 }
 
 export interface TrashedReminderItem extends ReminderItem {
   deletedAt: number;
+  purged?: boolean;
+  purgedAt?: number;
 }

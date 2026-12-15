@@ -1,14 +1,19 @@
 import { CalendarClock, Clock, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import type { TrashNotice } from '../../../core/storage/trashSync';
 import { BackButton } from '../../../core/ui/BackButton';
+import { TrashNoticeBanner } from '../../../core/ui/TrashNoticeBanner';
 import { ThemeToggle } from '../../../core/theme/ThemeToggle';
 import type { TrashedReminderItem } from '../types';
 import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
 
 interface RecycleBinPanelProps {
   items: TrashedReminderItem[];
+  pendingIds?: Set<string>;
+  notice?: TrashNotice | null;
+  onDismissNotice?: () => void;
   onRestore: (id: string) => void;
-  onDeletePermanently: (id: string) => void;
+  onDeletePermanently: (id: string, forcePurge?: boolean) => void;
   onBackToReminders: () => void;
 }
 
@@ -29,6 +34,9 @@ function formatDeletedAt(timestamp: number): string {
 
 export function RecycleBinPanel({
   items,
+  pendingIds,
+  notice = null,
+  onDismissNotice,
   onRestore,
   onDeletePermanently,
   onBackToReminders
@@ -58,6 +66,13 @@ export function RecycleBinPanel({
           <ThemeToggle service="reminder" />
         </div>
       </div>
+
+      <TrashNoticeBanner
+        notice={notice}
+        pending={Boolean(notice && pendingIds?.has(notice.itemId))}
+        onDismiss={() => onDismissNotice?.()}
+        onForceDelete={(id) => onDeletePermanently(id, true)}
+      />
 
       {items.length === 0 ? (
         <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-10 text-center text-[#b9dce8] text-[0.92rem]">
@@ -136,18 +151,20 @@ export function RecycleBinPanel({
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
+                      disabled={Boolean(pendingIds?.has(item.id))}
                       onClick={() => onRestore(item.id)}
-                      className="rem-restore-btn"
+                      className="rem-restore-btn disabled:opacity-60"
                     >
                       <RotateCcw size={13} aria-hidden="true" />
                       <span>Put it back</span>
                     </button>
                     <button
                       type="button"
+                      disabled={Boolean(pendingIds?.has(item.id))}
                       onClick={() => onDeletePermanently(item.id)}
-                      className="rem-danger-btn rem-danger-btn-sm"
+                      className="rem-danger-btn rem-danger-btn-sm disabled:opacity-60"
                     >
-                      Delete Permanently
+                      {pendingIds?.has(item.id) ? 'Deleting…' : 'Delete Permanently'}
                     </button>
                   </div>
                 </m.div>

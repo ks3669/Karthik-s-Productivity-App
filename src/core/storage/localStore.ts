@@ -11,7 +11,7 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { mergeConflictValue } from './syncMerge';
+import { filterActiveByTombstones, mergeConflictValue, type SyncIdItem } from './syncMerge';
 
 const DB_NAME = 'karthik-playground-db';
 const STORE_NAME = 'kv';
@@ -461,6 +461,25 @@ async function applyPulledServerRows(
       if (JSON.stringify(merged) !== JSON.stringify(current)) {
         await writeRawKey(scopedKey, merged);
         markKeyDirty(userId, row.key);
+        changedCount += 1;
+      }
+    }
+  }
+
+  // Reconcile active lists against any newer purged tombstones (e.g. Put It Back vs Delete Permanently).
+  const pairs: Array<[string, string]> = [
+    [STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH],
+    [STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH]
+  ];
+  for (const [activeKey, trashKey] of pairs) {
+    const activeScoped = getScopedStorageKey(activeKey, userId);
+    const trashScoped = getScopedStorageKey(trashKey, userId);
+    const activeVal = await readRawKey(activeScoped);
+    const trashVal = await readRawKey(trashScoped);
+    if (Array.isArray(activeVal) && Array.isArray(trashVal)) {
+      const filtered = filterActiveByTombstones<SyncIdItem>(activeVal, trashVal);
+      if (filtered.length !== activeVal.length) {
+        await writeRawKey(activeScoped, filtered);
         changedCount += 1;
       }
     }

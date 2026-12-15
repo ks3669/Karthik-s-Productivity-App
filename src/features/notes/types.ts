@@ -9,4 +9,6 @@ export interface NoteItem {
 
 export interface TrashedNoteItem extends NoteItem {
   deletedAt: number;
+  purged?: boolean;
+  purgedAt?: number;
 }

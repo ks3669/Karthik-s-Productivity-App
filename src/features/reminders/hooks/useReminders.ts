@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import { getLocalStorageJson, getScopedStorageKey } from '../../../core/storage/scope';
+import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
+import {
+  executeConfirmedPermanentDelete,
+  executeConfirmedRestore,
+  type TrashNotice
+} from '../../../core/storage/trashSync';
 import { uid } from '../../../core/utils/uid';
 import type {
   ReminderItem,
@@ -48,6 +54,8 @@ export function useReminders() {
     }
     return [];
   });
+  const [pendingTrashIds, setPendingTrashIds] = useState<Set<string>>(() => new Set());
+  const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -186,28 +194,56 @@ export function useReminders() {
       const target = reminders.find((r) => r.id === id);
       if (!target) return;
       persist((prev) => prev.filter((rem) => rem.id !== id));
-      persistTrash((prev) => [{ ...target, deletedAt: Date.now() }, ...prev]);
+      persistTrash((prev) => [
+        { ...target, deletedAt: Date.now() },
+        ...prev.filter((t) => t.id !== id)
+      ]);
     },
     [persist, persistTrash, reminders]
   );
 
-  const restoreFromTrash = useCallback(
-    (id: string) => {
-      const target = trashedReminders.find((r) => r.id === id);
-      if (!target) return;
-      const { deletedAt: _ignored, ...restored } = target;
-      persistTrash((prev) => prev.filter((r) => r.id !== id));
-      persist((prev) => [restored, ...prev]);
-    },
-    [persist, persistTrash, trashedReminders]
-  );
+  const restoreFromTrash = useCallback(async (id: string) => {
+    setTrashNotice(null);
+    setPendingTrashIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await executeConfirmedRestore<ReminderItem, TrashedReminderItem>({
+        id,
+        activeKey: REMINDER_STORAGE_KEY,
+        trashKey: REMINDER_TRASH_KEY,
+        toActiveItem: (trashed, restoredAt) => {
+          const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
+          return { ...restored, updatedAt: restoredAt };
+        }
+      });
+      if (res.notice) setTrashNotice(res.notice);
+    } finally {
+      setPendingTrashIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, []);
 
-  const deletePermanently = useCallback(
-    (id: string) => {
-      persistTrash((prev) => prev.filter((r) => r.id !== id));
-    },
-    [persistTrash]
-  );
+  const deletePermanently = useCallback(async (id: string, forcePurge = false) => {
+    setTrashNotice(null);
+    setPendingTrashIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await executeConfirmedPermanentDelete<ReminderItem, TrashedReminderItem>({
+        id,
+        activeKey: REMINDER_STORAGE_KEY,
+        trashKey: REMINDER_TRASH_KEY,
+        forcePurge
+      });
+      if (res.notice) setTrashNotice(res.notice);
+    } finally {
+      setPendingTrashIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, []);
 
   const addSubReminder = useCallback(
     (parentId: string, title: string) => {
@@ -311,11 +347,19 @@ export function useReminders() {
     [persist]
   );
 
+  const visibleTrashedReminders = useMemo(
+    () => trashedReminders.filter(isVisibleTrashItem),
+    [trashedReminders]
+  );
+
   return {
     reminders,
     activeReminders: reminders.filter((r) => !r.completed),
     completedReminders: reminders.filter((r) => r.completed),
-    trashedReminders,
+    trashedReminders: visibleTrashedReminders,
+    pendingTrashIds,
+    trashNotice,
+    dismissTrashNotice: () => setTrashNotice(null),
     addReminder,
     editReminderTitle,
     editSubReminderTitle,
