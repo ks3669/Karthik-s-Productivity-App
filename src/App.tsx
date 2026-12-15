@@ -22,8 +22,11 @@ const RemindersPage = lazy(() =>
 const NotesPage = lazy(() =>
   import('./features/notes').then((m) => ({ default: m.NotesPage }))
 );
+const AccountSettingsPage = lazy(() =>
+  import('./features/settings/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage }))
+);
 
-const VALID_VIEWS = new Set<AppView>(['home', 'pomodoro', 'reminder', 'notes']);
+const VALID_VIEWS = new Set<AppView>(['home', 'pomodoro', 'reminder', 'notes', 'settings']);
 
 function parseViewFromHash(): AppView {
   const raw = window.location.hash.replace(/^#/, '') as AppView;
@@ -105,6 +108,13 @@ export function App() {
                         key="home"
                         onSelect={(service) => navigateTo(service)}
                         onOpenPalette={() => setPaletteOpen(true)}
+                        onOpenSettings={() => navigateTo('settings')}
+                      />
+                    )}
+                    {view === 'settings' && (
+                      <AccountSettingsPage
+                        key="settings"
+                        onBackHome={() => navigateTo('home')}
                       />
                     )}
                     {view === 'pomodoro' && (

@@ -141,5 +141,17 @@ export function mergeConflictValue(
     return out;
   }
 
+  if (
+    baseKey === STORAGE_KEYS.ACCOUNT_SETTINGS &&
+    localVal &&
+    typeof localVal === 'object' &&
+    remoteVal &&
+    typeof remoteVal === 'object'
+  ) {
+    const lTs = Number((localVal as { updatedAt?: unknown }).updatedAt) || 0;
+    const rTs = Number((remoteVal as { updatedAt?: unknown }).updatedAt) || 0;
+    return rTs > lTs ? remoteVal : localVal;
+  }
+
   return localVal !== undefined ? localVal : remoteVal;
 }

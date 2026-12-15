@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOptionalAppTheme } from '../theme/ThemeContext';
 
 interface BrowserSpeechAlternative {
   transcript?: string;
@@ -72,10 +73,12 @@ function mapSpeechErrorMessage(code: string | undefined): string {
  */
 export function useSpeechToText({
   continuous = false,
-  lang = 'en-US',
+  lang,
   onInterim,
   onFinal
 }: UseSpeechToTextOptions = {}) {
+  const appTheme = useOptionalAppTheme();
+  const resolvedLang = lang || appTheme?.settings.voiceLang || 'en-US';
   const supported = getSpeechRecognitionCtor() !== null;
   const [listening, setListening] = useState(false);
   const [interimText, setInterimText] = useState('');
@@ -135,7 +138,7 @@ export function useSpeechToText({
     const rec = new Ctor();
     rec.continuous = continuous;
     rec.interimResults = true;
-    rec.lang = lang;
+    rec.lang = resolvedLang;
 
     let emittedFinalCount = 0;
 
@@ -198,7 +201,7 @@ export function useSpeechToText({
       setListening(false);
       setError('Unable to access microphone. Close other recordings and retry.');
     }
-  }, [continuous, lang, stop]);
+  }, [continuous, resolvedLang, stop]);
 
   const toggle = useCallback(() => {
     if (listening) {

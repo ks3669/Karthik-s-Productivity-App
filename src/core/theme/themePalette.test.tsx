@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { STORAGE_KEYS } from '../storage/keys';
+import { setActiveUserScopeId } from '../storage/scope';
+import {
+  THEME_PALETTE_OPTIONS,
+  ThemeProvider,
+  useAppTheme
+} from './ThemeContext';
+
+function PaletteHarness() {
+  const { settings, setPalette, setHomeMode, updateAccountSettings } = useAppTheme();
+  return (
+    <div>
+      <span data-testid="palette">{settings.palette}</span>
+      <span data-testid="home-mode">{settings.homeMode}</span>
+      <span data-testid="auto-ai">{String(settings.aiAutoBriefing)}</span>
+      <span data-testid="voice-lang">{settings.voiceLang}</span>
+      <button type="button" onClick={() => setPalette('matcha')}>
+        matcha
+      </button>
+      <button type="button" onClick={() => setHomeMode('dark')}>
+        dark
+      </button>
+      <button
+        type="button"
+        onClick={() => updateAccountSettings({ aiAutoBriefing: false, voiceLang: 'en-IN' })}
+      >
+        prefs
+      </button>
+    </div>
+  );
+}
+
+describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    window.localStorage.clear();
+    setActiveUserScopeId(null);
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('defines 4 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
+    expect(THEME_PALETTE_OPTIONS.map((p) => p.id)).toEqual([
+      'classic',
+      'matcha',
+      'sandstone',
+      'lavender'
+    ]);
+
+    const allLightSwatches = new Set<string>();
+    const allDarkSwatches = new Set<string>();
+    for (const p of THEME_PALETTE_OPTIONS) {
+      for (const hex of p.lightSwatches) {
+        expect(allLightSwatches.has(hex.toLowerCase())).toBe(false);
+        allLightSwatches.add(hex.toLowerCase());
+      }
+      for (const hex of p.darkSwatches) {
+        expect(allDarkSwatches.has(hex.toLowerCase())).toBe(false);
+        allDarkSwatches.add(hex.toLowerCase());
+      }
+    }
+  });
+
+  it('applies palette & mode attributes on document.body and persists per-user settings', async () => {
+    setActiveUserScopeId('user_theme_1');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider activeView="settings">
+          <PaletteHarness />
+        </ThemeProvider>
+      );
+    });
+
+    expect(document.body.getAttribute('data-view')).toBe('settings');
+    expect(document.body.getAttribute('data-theme-palette')).toBe('classic');
+
+    const buttons = Array.from(host.querySelectorAll('button'));
+    await act(async () => {
+      buttons.find((b) => b.textContent === 'matcha')?.click();
+      buttons.find((b) => b.textContent === 'dark')?.click();
+      buttons.find((b) => b.textContent === 'prefs')?.click();
+    });
+
+    const getVal = (id: string) =>
+      host.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
+    expect(getVal('palette')).toBe('matcha');
+    expect(getVal('home-mode')).toBe('dark');
+    expect(getVal('auto-ai')).toBe('false');
+    expect(getVal('voice-lang')).toBe('en-IN');
+
+    expect(document.body.getAttribute('data-theme-palette')).toBe('matcha');
+    expect(document.body.getAttribute('data-active-mode')).toBe('dark');
+    expect(
+      window.localStorage.getItem(`u_user_theme_1::${STORAGE_KEYS.ACCOUNT_SETTINGS}`)
+    ).toContain('"palette":"matcha"');
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});

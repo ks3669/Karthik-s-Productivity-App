@@ -43,10 +43,12 @@ function ServiceIcon({ id }: { id: ServiceKey }) {
 
 export function HomePage({
   onSelect,
-  onOpenPalette
+  onOpenPalette,
+  onOpenSettings
 }: {
   onSelect: (service: ServiceKey) => void;
   onOpenPalette: () => void;
+  onOpenSettings: () => void;
 }) {
   const { user } = useAuth();
   const greeting = user?.username
@@ -64,7 +66,7 @@ export function HomePage({
     >
       <div className="playground-shell">
         <div className="home-auth-corner">
-          <AuthBadge />
+          <AuthBadge onOpenSettings={onOpenSettings} />
         </div>
         <div className="home-export-corner">
           <ExportMenu mode="all" themeScope="home" />

@@ -1,7 +1,7 @@
-import { AlertCircle, LogIn, LogOut, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { AlertCircle, LogIn, LogOut, RefreshCw, Settings, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
-export function AuthBadge() {
+export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
   const { status, user, guestId, providerName, syncStatus, openAuthModal, signOut, syncNow } =
     useAuth();
 
@@ -10,18 +10,18 @@ export function AuthBadge() {
     const isSyncing = syncStatus.state === 'syncing';
     const providerLabel = providerName === 'supabase' ? 'Supabase Cloud' : 'Encrypted Local Vault';
     const syncLabel = isError
-      ? syncStatus.lastError || 'Sync issue — click to retry'
+      ? syncStatus.lastError || 'Sync issue'
       : isSyncing
         ? 'Syncing across devices...'
-        : 'Synced — click to refresh';
+        : 'Synced';
 
     return (
       <div className="auth-pill-group">
         <button
           type="button"
-          onClick={() => void syncNow()}
+          onClick={() => (onOpenSettings ? onOpenSettings() : void syncNow())}
           className="auth-user-chip cursor-pointer"
-          title={`${user.email} (${providerLabel}) · ${syncLabel}`}
+          title={`${user.email} (${providerLabel}) · ${syncLabel} — Click for Account Settings`}
         >
           {isError ? (
             <AlertCircle size={13} className="text-[#fca5a5]" aria-hidden="true" />
@@ -47,13 +47,25 @@ export function AuthBadge() {
 
   return (
     <div className="auth-pill-group">
-      <span
-        className="auth-guest-chip"
-        title={`Guest session cookie (${guestId.slice(0, 12)})`}
-      >
-        <User size={12} aria-hidden="true" />
-        <span>Guest</span>
-      </span>
+      {onOpenSettings ? (
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="auth-guest-chip cursor-pointer"
+          title={`Guest session (${guestId.slice(0, 12)}) — Click for Theme & App Settings`}
+        >
+          <Settings size={12} aria-hidden="true" />
+          <span>Guest</span>
+        </button>
+      ) : (
+        <span
+          className="auth-guest-chip"
+          title={`Guest session cookie (${guestId.slice(0, 12)})`}
+        >
+          <User size={12} aria-hidden="true" />
+          <span>Guest</span>
+        </span>
+      )}
       <button
         type="button"
         onClick={() => openAuthModal('signin')}
