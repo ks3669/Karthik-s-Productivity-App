@@ -10,7 +10,7 @@ function buildFileName(scope: ExportScope, format: ExportFormat, customBase?: st
     .slice(0, 40);
 
   if (scope === 'all') {
-    return `karthiks-playground-${dateStamp}.${format}`;
+    return `productivity-hub-${dateStamp}.${format}`;
   }
   if (scope === 'reminders') {
     return `reminders-${dateStamp}.${format}`;

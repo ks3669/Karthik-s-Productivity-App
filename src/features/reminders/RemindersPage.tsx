@@ -137,8 +137,8 @@ export function RemindersPage({
 
   useEffect(() => {
     document.title = binOpen
-      ? "Recycle Bin · Reminder · Karthik's Playground"
-      : "Reminder · Karthik's Playground";
+      ? 'Recycle Bin · Reminders · Productivity Hub'
+      : 'Reminders · Productivity Hub';
   }, [binOpen]);
 
   const remindersSearchIndex = useMemo(

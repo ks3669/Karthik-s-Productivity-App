@@ -84,7 +84,7 @@ export function App() {
 
   useEffect(() => {
     if (view === 'home') {
-      document.title = "Karthik's Playground";
+      document.title = 'Productivity Hub';
     }
   }, [view]);
 

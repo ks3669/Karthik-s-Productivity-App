@@ -87,7 +87,7 @@ export function NotesPage({
   }, [reminderStatus]);
 
   useEffect(() => {
-    document.title = binOpen ? "Recycle Bin · Notes" : "Notes · Karthik's Playground";
+    document.title = binOpen ? 'Recycle Bin · Notes' : 'Notes · Productivity Hub';
   }, [binOpen]);
 
   const pendingDeleteNote = pendingDeleteId

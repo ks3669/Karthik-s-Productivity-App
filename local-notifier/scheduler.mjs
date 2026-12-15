@@ -172,7 +172,7 @@ export function getDueOccurrence(reminder, now) {
 export function buildNotificationContent(reminder) {
   const prefix = reminder.tag === 'Urgent' ? '🚨' : '🔔';
   const title = `${prefix} ${reminder.title}`;
-  const subtitle = formatScheduleSummary(reminder.schedule) || "Karthik's Playground";
+  const subtitle = formatScheduleSummary(reminder.schedule) || 'Productivity Hub';
 
   const pendingSubs = Array.isArray(reminder.subReminders)
     ? reminder.subReminders.filter((s) => !s.completed)

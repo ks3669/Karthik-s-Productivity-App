@@ -37,8 +37,8 @@ const VOICE_LANGUAGE_OPTIONS = [
 ];
 
 const SERVICE_LIST: Array<{ id: ServiceKey; label: string }> = [
-  { id: 'pomodoro', label: 'Pomodoro' },
-  { id: 'reminder', label: 'Reminder' },
+  { id: 'pomodoro', label: 'Focus Timer' },
+  { id: 'reminder', label: 'Reminders' },
   { id: 'notes', label: 'Notes' }
 ];
 

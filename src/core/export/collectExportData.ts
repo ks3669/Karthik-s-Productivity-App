@@ -218,12 +218,12 @@ export async function collectExportBundle(
   const bundle: ExportBundle = {
     documentTitle:
       scope === 'all'
-        ? "Karthik's Playground — Complete Export"
+        ? 'Productivity Hub — Complete Export'
         : scope === 'reminders'
-          ? "Reminders — Karthik's Playground"
+          ? 'Reminders — Productivity Hub'
           : scope === 'note-single'
-            ? "Note Export — Karthik's Playground"
-            : "All Notes — Karthik's Playground",
+            ? 'Note Export — Productivity Hub'
+            : 'All Notes — Productivity Hub',
     exportedAtIso: now.toISOString(),
     exportedAtLabel,
     scope

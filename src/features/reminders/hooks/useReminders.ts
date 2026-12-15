@@ -20,12 +20,12 @@ const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;
 const DEFAULT_REMINDERS: ReminderItem[] = [
   {
     id: 'starter_rem_1',
-    title: "Build Karthik's Playground workflow",
+    title: 'Plan your daily workflow',
     tag: 'Today',
     completed: false,
     schedule: null,
     subReminders: [
-      { id: 'starter_sub_1', title: "Run a 25m focus sprint in Appu's Pomodoro App", completed: false },
+      { id: 'starter_sub_1', title: 'Run a 25m sprint in Focus Timer', completed: false },
       { id: 'starter_sub_2', title: 'Outline weekly goals in Notes', completed: false }
     ]
   }

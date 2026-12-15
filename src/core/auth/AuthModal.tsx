@@ -164,8 +164,8 @@ export function AuthModal() {
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder={
                       providerName === 'supabase'
-                        ? 'karthik@example.com'
-                        : 'karthik or karthik@example.com'
+                        ? 'alex@example.com'
+                        : 'alex or alex@example.com'
                     }
                     className="auth-input"
                   />
@@ -209,7 +209,7 @@ export function AuthModal() {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="karthik_dev"
+                    placeholder="alex_dev"
                     className="auth-input"
                   />
                 </label>
@@ -222,7 +222,7 @@ export function AuthModal() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="karthik@example.com"
+                    placeholder="alex@example.com"
                     className="auth-input"
                   />
                 </label>
