@@ -8,6 +8,7 @@ import {
   sendMacNotification
 } from './scheduler.mjs';
 import { generateAiBriefing } from './briefing.mjs';
+import { generatePrettifiedNote } from './prettify.mjs';
 import { createLocalAuthVault } from './authVault.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -326,6 +327,25 @@ const server = http.createServer(async (req, res) => {
         cachedAt: Date.now()
       });
       return sendJson(res, 200, { ok: true, available: true, cached: false, briefing: generated });
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/prettify') {
+      const body = await parseBody(req);
+      const text = typeof body?.text === 'string' ? body.text.trim() : '';
+      const title = typeof body?.title === 'string' ? body.title.trim() : '';
+      const todayIso = typeof body?.todayIso === 'string' ? body.todayIso.trim() : '';
+      if (!text) {
+        return sendJson(res, 400, { error: 'text required' });
+      }
+      const generated = await generatePrettifiedNote({
+        todayIso,
+        title,
+        text: text.slice(0, 6000)
+      });
+      if (!generated) {
+        return sendJson(res, 200, { ok: true, available: false });
+      }
+      return sendJson(res, 200, { ok: true, available: true, cached: false, result: generated });
     }
 
     if (req.method === 'PUT' && urlPath === '/api/alerts/settings') {

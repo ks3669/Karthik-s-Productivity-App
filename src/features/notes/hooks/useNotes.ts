@@ -326,6 +326,29 @@ export function useNotes() {
     return blank.id;
   }, []);
 
+  const importCreatedNote = useCallback(
+    (payload: { title: string; html: string }) => {
+      const now = Date.now();
+      const created: NoteItem = {
+        id: uid(),
+        title: payload.title.trim() || 'Imported Note',
+        html: payload.html,
+        createdAt: now,
+        updatedAt: now
+      };
+      draftNoteRef.current = null;
+      setDraftNote(null);
+      setNotes((prev) => {
+        const next = [created, ...prev];
+        persistNotes(next, { immediate: true });
+        return next;
+      });
+      setActiveNoteId(created.id);
+      return created.id;
+    },
+    [persistNotes]
+  );
+
   const discardDraft = useCallback(() => {
     const draft = draftNoteRef.current;
     if (!draft) return;
@@ -440,6 +463,7 @@ export function useNotes() {
     isDraftActive: Boolean(draftNote && activeNoteId === draftNote.id),
     updateNote,
     createBlankNote,
+    importCreatedNote,
     discardDraft,
     togglePinNote,
     moveNoteToTrash,
