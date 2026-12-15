@@ -4,6 +4,8 @@ import {
   Bot,
   Check,
   Cloud,
+  Download,
+  KeyRound,
   LogOut,
   Mic,
   Moon,
@@ -17,8 +19,10 @@ import {
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useAuth } from '../../core/auth/AuthContext';
+import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
+import { runExport } from '../../core/export/runExport';
 import { STORAGE_KEYS } from '../../core/storage/keys';
-import { localStore } from '../../core/storage/localStore';
+import { localStore, syncUserWorkspaceNow } from '../../core/storage/localStore';
 import {
   THEME_PALETTE_OPTIONS,
   useAppTheme,
@@ -51,6 +55,10 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
     usePomodoroContext();
 
   const [cacheCleared, setCacheCleared] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [confirmClearLocal, setConfirmClearLocal] = useState(false);
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
   const providerLabel =
@@ -60,6 +68,44 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
     await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
     setCacheCleared(true);
     window.setTimeout(() => setCacheCleared(false), 3000);
+  };
+
+  const handlePasswordReset = async () => {
+    if (!user?.email || resetBusy) return;
+    setResetBusy(true);
+    setResetMessage(null);
+    try {
+      await sendSupabasePasswordReset(user.email);
+      setResetMessage(`Reset link sent to ${user.email}`);
+    } catch (err) {
+      setResetMessage(
+        err instanceof Error ? err.message : 'Unable to send reset email right now.'
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleFullBackup = async (format: 'json' | 'md') => {
+    const filename = await runExport('all', format);
+    setBackupNotice(`Downloaded ${filename}`);
+    window.setTimeout(() => setBackupNotice(null), 3500);
+  };
+
+  const handleResetLocalDeviceCache = async () => {
+    await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
+    if (isAuthenticated && user) {
+      await syncUserWorkspaceNow(user.id, { forceDispatch: true, fullRefresh: true });
+      setBackupNotice('Local cache refreshed from cloud.');
+    } else {
+      await localStore.remove(STORAGE_KEYS.REMINDERS);
+      await localStore.remove(STORAGE_KEYS.NOTES);
+      await localStore.remove(STORAGE_KEYS.POMODORO_STATE);
+      window.dispatchEvent(new CustomEvent('playground:storage-scope-changed'));
+      setBackupNotice('Guest local workspace cleared.');
+    }
+    setConfirmClearLocal(false);
+    window.setTimeout(() => setBackupNotice(null), 3500);
   };
 
   return (
@@ -164,6 +210,98 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 </div>
               </div>
             )}
+
+            {isAuthenticated && providerName === 'supabase' && user?.email && (
+              <div className="settings-row">
+                <div className="flex items-center gap-2">
+                  <KeyRound size={15} aria-hidden="true" />
+                  <div>
+                    <div className="text-[0.85rem] font-bold">Password &amp; Recovery</div>
+                    <div className="text-[0.76rem] opacity-75">
+                      {resetMessage || `Send a secure password reset link to ${user.email}.`}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => void handlePasswordReset()}
+                  className="doc-tool-btn"
+                >
+                  {resetBusy ? 'Sending...' : 'Send Reset Email'}
+                </button>
+              </div>
+            )}
+
+            <div className="settings-row">
+              <div className="flex items-center gap-2">
+                <Download size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">Full Workspace Backup</div>
+                  <div className="text-[0.76rem] opacity-75">
+                    {backupNotice || 'Download all your notes & reminders safely anytime.'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => void handleFullBackup('json')}
+                  className="doc-tool-btn"
+                >
+                  Backup (.json)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFullBackup('md')}
+                  className="doc-tool-btn"
+                >
+                  Notes &amp; Tasks (.md)
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="flex items-center gap-2">
+                <Trash2 size={15} aria-hidden="true" />
+                <div>
+                  <div className="text-[0.85rem] font-bold">
+                    {isAuthenticated ? 'Refresh Local Device Cache' : 'Clear Guest Workspace'}
+                  </div>
+                  <div className="text-[0.76rem] opacity-75">
+                    {isAuthenticated
+                      ? 'Clears stale cached summaries and reloads fresh data from Supabase.'
+                      : 'Resets local Guest reminders, notes, and timer data on this device.'}
+                  </div>
+                </div>
+              </div>
+              {confirmClearLocal ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleResetLocalDeviceCache()}
+                    className="voice-status-action"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearLocal(false)}
+                    className="voice-status-dismiss"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearLocal(true)}
+                  className="doc-tool-btn"
+                >
+                  {isAuthenticated ? 'Refresh Cache' : 'Clear Data'}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Theme Studio */}

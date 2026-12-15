@@ -50,6 +50,8 @@ export async function runExport(
   } else if (format === 'md') {
     const { generateMarkdownBlob } = await import('./exportMarkdown');
     blob = generateMarkdownBlob(bundle);
+  } else if (format === 'json') {
+    blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
   } else {
     const { generatePdfBlob } = await import('./exportPdf');
     blob = generatePdfBlob(bundle);

@@ -289,3 +289,30 @@ export const supabaseAuthAdapter: AuthAdapter = {
     }
   }
 };
+
+/**
+ * Triggers a Supabase password reset email for the currently signed-in account.
+ */
+export async function sendSupabasePasswordReset(email: string): Promise<void> {
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error('Supabase cloud authentication is not configured.');
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    throw new Error('Account email is required.');
+  }
+
+  const res = await fetch(`${supabaseUrl}/auth/v1/recover`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseAnonKey
+    },
+    body: JSON.stringify({ email: cleanEmail })
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { msg?: string; error_description?: string };
+    throw new Error(err.error_description || err.msg || 'Could not send reset email right now.');
+  }
+}

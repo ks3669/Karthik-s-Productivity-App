@@ -247,9 +247,35 @@ export function useEmailReview() {
     await persistReviewState(next);
   }, []);
 
+  const updateCandidate = useCallback(
+    async (
+      id: string,
+      patch: Partial<Pick<EmailReminderCandidate, 'title' | 'date' | 'time' | 'tag'>>
+    ) => {
+      const updatedItems = state.items.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              ...patch,
+              title: (patch.title ?? item.title).slice(0, 120)
+            }
+          : item
+      );
+      const next: EmailReviewState = {
+        ...state,
+        updatedAt: Date.now(),
+        items: updatedItems
+      };
+      setState(next);
+      await persistReviewState(next);
+    },
+    [state]
+  );
+
   return {
     reviewState: state,
     runGmailFileImport,
+    updateCandidate,
     approveCandidate,
     approveAllCandidates,
     dismissCandidate,

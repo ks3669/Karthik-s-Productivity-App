@@ -5479,6 +5479,23 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-guide-frame 
   border-color: var(--pal-border) !important;
 }
 
+.home-review-pill {
+  font-size: 0.7rem;
+  font-weight: 750;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(13, 86, 121, 0.12);
+  color: #094563;
+  border: 1px solid rgba(13, 86, 121, 0.25);
+  white-space: nowrap;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
+  background: var(--pal-pill-bg) !important;
+  color: var(--pal-pill-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

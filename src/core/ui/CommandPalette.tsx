@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, FileText, Home, Plus, Search, Timer } from 'lucide-react';
+import { Bell, FileText, Home, Mail, Plus, Search, Settings, Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText, setPendingFocusTask } from '../bridge/playgroundBridge';
 import type { AppView } from '../theme/ThemeContext';
@@ -15,7 +15,7 @@ interface PaletteAction {
   id: string;
   label: string;
   hint: string;
-  icon: 'home' | 'pomodoro' | 'reminder' | 'notes';
+  icon: 'home' | 'pomodoro' | 'reminder' | 'notes' | 'gmail' | 'settings';
   run: () => void | Promise<void>;
 }
 
@@ -23,6 +23,8 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
   if (kind === 'pomodoro') return <Timer size={15} />;
   if (kind === 'reminder') return <Bell size={15} />;
   if (kind === 'notes') return <FileText size={15} />;
+  if (kind === 'gmail') return <Mail size={15} />;
+  if (kind === 'settings') return <Settings size={15} />;
   return <Home size={15} />;
 }
 
@@ -84,6 +86,26 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         icon: 'notes',
         run: () => {
           onNavigate('notes');
+          onClose();
+        }
+      },
+      {
+        id: 'go-gmail',
+        label: 'Open Gmail Import',
+        hint: 'Email to reminders',
+        icon: 'gmail',
+        run: () => {
+          onNavigate('gmail');
+          onClose();
+        }
+      },
+      {
+        id: 'go-settings',
+        label: 'Open Account Settings',
+        hint: 'Themes, AI & sync',
+        icon: 'settings',
+        run: () => {
+          onNavigate('settings');
           onClose();
         }
       },
