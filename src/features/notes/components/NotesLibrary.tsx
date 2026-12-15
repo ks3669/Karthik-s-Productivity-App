@@ -1,4 +1,4 @@
-import { FileText, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
@@ -16,6 +16,7 @@ interface NotesLibraryProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onNewBlankNote: () => void;
+  onOpenImport: () => void;
   onOpenNote: (id: string) => void;
   onTogglePin: (id: string) => void;
   onRequestDeleteNote: (id: string) => void;
@@ -27,6 +28,7 @@ export function NotesLibrary({
   searchQuery,
   onSearchChange,
   onNewBlankNote,
+  onOpenImport,
   onOpenNote,
   onTogglePin,
   onRequestDeleteNote
@@ -64,14 +66,25 @@ export function NotesLibrary({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onNewBlankNote}
-          className="new-note-btn notes-library-new-btn"
-        >
-          <Plus size={16} aria-hidden="true" />
-          <span>New Blank Note</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="new-note-btn notes-library-import-btn"
+            title="Import .pdf, .docx, .md, .txt or prettify messy notes"
+          >
+            <FileUp size={16} aria-hidden="true" />
+            <span>Import</span>
+          </button>
+          <button
+            type="button"
+            onClick={onNewBlankNote}
+            className="new-note-btn notes-library-new-btn"
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span>New Blank Note</span>
+          </button>
+        </div>
       </div>
 
       {/* Saved notes fill the rest of the island */}

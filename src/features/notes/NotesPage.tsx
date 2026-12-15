@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
@@ -14,6 +14,10 @@ import { NoteReader } from './components/NoteReader';
 import { NotesLibrary } from './components/NotesLibrary';
 import { NotesRecycleBinPanel } from './components/NotesRecycleBinPanel';
 import { useNotes } from './hooks/useNotes';
+
+const ImportNoteModal = lazy(() =>
+  import('./components/ImportNoteModal').then((m) => ({ default: m.ImportNoteModal }))
+);
 
 type NotesViewMode = 'list' | 'read' | 'edit';
 
@@ -42,6 +46,7 @@ export function NotesPage({
     isDraftActive,
     updateNote,
     createBlankNote,
+    importCreatedNote,
     discardDraft,
     togglePinNote,
     moveNoteToTrash,
@@ -53,9 +58,11 @@ export function NotesPage({
     openedFromBridge ? 'read' : 'list'
   );
   const [binOpen, setBinOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [focusTitleToken, setFocusTitleToken] = useState(0);
   const [reminderStatus, setReminderStatus] = useState<'idle' | 'added' | 'empty'>('idle');
+  const [importedReminderCount, setImportedReminderCount] = useState<number>(0);
 
   const { highlightedId: highlightedNotePane, clearHighlight } = useScrollAndHighlight(
     'notes',
@@ -153,7 +160,9 @@ export function NotesPage({
                     onClick={onOpenReminders}
                     className="service-stat-pill cursor-pointer hover:brightness-110"
                   >
-                    Added to Reminders &middot; Open &rarr;
+                    {importedReminderCount > 0
+                      ? `Added ${importedReminderCount} ${importedReminderCount === 1 ? 'reminder' : 'reminders'} · Open →`
+                      : 'Added to Reminders · Open →'}
                   </button>
                 ) : reminderStatus === 'empty' ? (
                   <span className="service-stat-pill">
@@ -182,6 +191,7 @@ export function NotesPage({
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   onNewBlankNote={handleNewBlankNote}
+                  onOpenImport={() => setImportOpen(true)}
                   onOpenNote={handleOpenNote}
                   onTogglePin={togglePinNote}
                   onRequestDeleteNote={(id) => setPendingDeleteId(id)}
@@ -271,6 +281,24 @@ export function NotesPage({
           />
         )}
       </AnimatePresence>
+
+      {importOpen && (
+        <Suspense fallback={null}>
+          <ImportNoteModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={({ noteTitle, noteHtml, remindersAdded }) => {
+              const id = importCreatedNote({ title: noteTitle, html: noteHtml });
+              setActiveNoteId(id);
+              setViewMode('read');
+              if (remindersAdded > 0) {
+                setImportedReminderCount(remindersAdded);
+                setReminderStatus('added');
+              }
+            }}
+          />
+        </Suspense>
+      )}
     </m.section>
   );
 }

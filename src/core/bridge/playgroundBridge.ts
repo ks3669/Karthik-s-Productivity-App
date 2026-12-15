@@ -52,8 +52,66 @@ interface MinimalReminder {
   tag: 'General' | 'Today' | 'Urgent';
   completed: boolean;
   createdAt?: number;
-  schedule?: null;
+  schedule?: {
+    date: string | null;
+    time: string | null;
+    repeat: 'none';
+    weeklyDays?: number[];
+    customEvery?: number;
+    customUnit?: 'days';
+  } | null;
   subReminders: never[];
+}
+
+export async function createScheduledRemindersBatch(
+  items: Array<{
+    title: string;
+    date: string | null;
+    time: string | null;
+    tag: 'General' | 'Today' | 'Urgent';
+  }>
+): Promise<number> {
+  const valid = items
+    .map((item) => ({
+      ...item,
+      cleanTitle: item.title.replace(/\s+/g, ' ').trim().slice(0, 140)
+    }))
+    .filter((item) => Boolean(item.cleanTitle));
+  if (valid.length === 0) return 0;
+
+  const current = await localStore.get<MinimalReminder[]>(REMINDER_STORAGE_KEY, []);
+  const now = Date.now();
+  const created: MinimalReminder[] = valid.map((item, idx) => ({
+    id: uid(),
+    title: item.cleanTitle,
+    tag: item.tag,
+    completed: false,
+    createdAt: now + idx,
+    schedule:
+      item.date || item.time
+        ? {
+            date: item.date,
+            time: item.time,
+            repeat: 'none',
+            weeklyDays: [],
+            customEvery: 2,
+            customUnit: 'days'
+          }
+        : null,
+    subReminders: []
+  }));
+
+  const next: MinimalReminder[] = [...created, ...(Array.isArray(current) ? current : [])];
+  await localStore.set(REMINDER_STORAGE_KEY, next);
+  window.dispatchEvent(
+    new CustomEvent('playground:reminders-updated', { detail: { external: true } })
+  );
+  void localBridgeFetch('/api/reminders', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders: next })
+  });
+  return created.length;
 }
 
 export async function createReminderFromText(rawText: string): Promise<boolean> {

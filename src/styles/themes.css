@@ -3328,10 +3328,67 @@ body[data-notes-theme="dark"] .note-editor ul[data-type="taskList"] li[data-type
 }
 
 .notes-library-new-btn {
+  flex: 1;
   width: 100%;
   padding: 11px 16px;
   border-radius: 12px;
   font-size: 0.92rem;
+}
+
+.notes-library-import-btn {
+  width: auto;
+  flex-shrink: 0;
+  padding: 11px 15px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(185, 220, 232, 0.32);
+  color: #f4fbfe;
+}
+
+.notes-library-import-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.import-dropzone {
+  border-radius: 14px;
+  border: 2px dashed rgba(11, 82, 112, 0.35);
+  background: rgba(11, 82, 112, 0.05);
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.import-dropzone:hover {
+  background: rgba(11, 82, 112, 0.1);
+  border-color: rgba(11, 82, 112, 0.55);
+}
+
+.import-candidate-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #d6e7f0;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+body[data-notes-theme="dark"] .import-dropzone {
+  border-color: rgba(91, 156, 246, 0.42);
+  background: rgba(91, 156, 246, 0.08);
+}
+
+body[data-notes-theme="dark"] .import-dropzone:hover {
+  background: rgba(91, 156, 246, 0.14);
+}
+
+body[data-notes-theme="dark"] .import-candidate-row {
+  background: #171b25;
+  border-color: #2f384e;
+  color: #e9f0fb;
 }
 
 .notes-library-list {
