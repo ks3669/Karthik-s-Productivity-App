@@ -4,7 +4,9 @@ import {
   Bell,
   BellOff,
   CalendarClock,
+  CalendarDays,
   Check,
+  List,
   Mail,
   Mic,
   Pencil,
@@ -15,7 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
-import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
+import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { createRemindersSearchIndex } from '../../core/search/searchEngine';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
@@ -32,17 +34,21 @@ import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
 import { SchedulePicker } from './components/SchedulePicker';
 import { TagDropdown } from './components/TagDropdown';
+import { WeekAgendaView } from './components/WeekAgendaView';
 import { useReminders } from './hooks/useReminders';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from './types';
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
+type ReminderDisplayMode = 'list' | 'agenda';
 
 export function RemindersPage({
   onBackHome,
-  onLaunchPomodoro
+  onLaunchPomodoro,
+  onOpenNote
 }: {
   onBackHome: () => void;
   onLaunchPomodoro: () => void;
+  onOpenNote?: (noteId: string) => void;
 }) {
   const {
     reminders,
@@ -73,6 +79,8 @@ export function RemindersPage({
   const [composerSchedOpen, setComposerSchedOpen] = useState(false);
 
   const [activeFilter, setActiveFilter] = useState<ReminderFilter>('all');
+  const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
+  const [weekOffset, setWeekOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
@@ -560,78 +568,118 @@ export function RemindersPage({
                   ))}
                 </div>
 
-                {(activeReminders.length > 0 || searchQuery.length > 0) && (
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search reminders..."
-                    aria-label="Search reminders"
-                    className="rem-search-input"
-                  />
-                )}
-              </div>
-
-              <div className="reminder-section-label text-[0.78rem] font-bold tracking-[0.06em] uppercase text-[#b9dce8] mx-0.5 mt-1 mb-2.5 flex items-center justify-between">
-                <span>Active Reminders</span>
-                {canDragReorder && (
-                  <span className="text-[0.68rem] opacity-70 font-semibold normal-case tracking-normal">
-                    Drag &#8942;&#8942; to reorder
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-3">
-                {filteredActive.length === 0 ? (
-                  <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-5 text-center text-[#b9dce8] text-[0.9rem]">
-                    {activeReminders.length === 0
-                      ? 'All caught up! Add a primary reminder above.'
-                      : 'No reminders match this filter.'}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="agenda-mode-toggle" role="group" aria-label="Reminders layout">
+                    <button
+                      type="button"
+                      aria-pressed={displayMode === 'list'}
+                      onClick={() => setDisplayMode('list')}
+                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'list' ? ' active' : ''}`}
+                    >
+                      <List size={12} aria-hidden="true" />
+                      <span>List</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={displayMode === 'agenda'}
+                      onClick={() => setDisplayMode('agenda')}
+                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'agenda' ? ' active' : ''}`}
+                    >
+                      <CalendarDays size={12} aria-hidden="true" />
+                      <span>Week</span>
+                    </button>
                   </div>
-                ) : (
-                  <AnimatePresence initial={false}>
-                    {filteredActive.map((rem) => (
-                      <ReminderCard
-                        key={rem.id}
-                        reminder={rem}
-                        isHighlighted={highlightedReminderId === rem.id}
-                        onStopHighlight={clearHighlight}
-                        draggableEnabled={canDragReorder}
-                        onDragStartCard={(id) => setDraggedId(id)}
-                        onDropOnCard={(targetId) => {
-                          if (draggedId && draggedId !== targetId) {
-                            reorderActiveReminders(draggedId, targetId);
-                          }
-                          setDraggedId(null);
-                        }}
-                        onEditPrimaryTitle={editReminderTitle}
-                        isSubComposerOpen={openSubComposerId === rem.id}
-                        isScheduleOpen={openCardScheduleId === rem.id}
-                        onTogglePrimary={toggleReminder}
-                        onDeletePrimary={(id) => setPendingDeleteId(id)}
-                        onToggleSubComposer={(id) =>
-                          setOpenSubComposerId((cur) => (cur === id ? null : id))
-                        }
-                        onCloseSubComposer={() => setOpenSubComposerId(null)}
-                        onToggleSchedule={(id) =>
-                          setOpenCardScheduleId((cur) => (cur === id ? null : id))
-                        }
-                        onCloseSchedule={() => setOpenCardScheduleId(null)}
-                        onUpdateSchedule={updateReminderSchedule}
-                        onAdvanceRecurring={advanceRecurringReminder}
-                        onAddSub={addSubReminder}
-                        onEditSubTitle={editSubReminderTitle}
-                        onToggleSub={toggleSubReminder}
-                        onDeleteSub={deleteSubReminder}
-                        onFocusTask={(taskTitle) => {
-                          setPendingFocusTask(taskTitle);
-                          onLaunchPomodoro();
-                        }}
-                      />
-                    ))}
-                  </AnimatePresence>
-                )}
+
+                  {(activeReminders.length > 0 || searchQuery.length > 0) && (
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search reminders..."
+                      aria-label="Search reminders"
+                      className="rem-search-input"
+                    />
+                  )}
+                </div>
               </div>
+
+              {displayMode === 'agenda' ? (
+                <WeekAgendaView
+                  reminders={filteredActive}
+                  weekOffset={weekOffset}
+                  onChangeWeekOffset={setWeekOffset}
+                  onToggleReminder={toggleReminder}
+                  onSelectReminder={(id) => {
+                    setPendingHighlightTarget('reminder', id);
+                    setDisplayMode('list');
+                  }}
+                  onOpenNote={onOpenNote}
+                />
+              ) : (
+                <>
+                  <div className="reminder-section-label text-[0.78rem] font-bold tracking-[0.06em] uppercase text-[#b9dce8] mx-0.5 mt-1 mb-2.5 flex items-center justify-between">
+                    <span>Active Reminders</span>
+                    {canDragReorder && (
+                      <span className="text-[0.68rem] opacity-70 font-semibold normal-case tracking-normal">
+                        Drag &#8942;&#8942; to reorder
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    {filteredActive.length === 0 ? (
+                      <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-5 text-center text-[#b9dce8] text-[0.9rem]">
+                        {activeReminders.length === 0
+                          ? 'All caught up! Add a primary reminder above.'
+                          : 'No reminders match this filter.'}
+                      </div>
+                    ) : (
+                      <AnimatePresence initial={false}>
+                        {filteredActive.map((rem) => (
+                          <ReminderCard
+                            key={rem.id}
+                            reminder={rem}
+                            isHighlighted={highlightedReminderId === rem.id}
+                            onStopHighlight={clearHighlight}
+                            draggableEnabled={canDragReorder}
+                            onDragStartCard={(id) => setDraggedId(id)}
+                            onDropOnCard={(targetId) => {
+                              if (draggedId && draggedId !== targetId) {
+                                reorderActiveReminders(draggedId, targetId);
+                              }
+                              setDraggedId(null);
+                            }}
+                            onEditPrimaryTitle={editReminderTitle}
+                            isSubComposerOpen={openSubComposerId === rem.id}
+                            isScheduleOpen={openCardScheduleId === rem.id}
+                            onTogglePrimary={toggleReminder}
+                            onDeletePrimary={(id) => setPendingDeleteId(id)}
+                            onToggleSubComposer={(id) =>
+                              setOpenSubComposerId((cur) => (cur === id ? null : id))
+                            }
+                            onCloseSubComposer={() => setOpenSubComposerId(null)}
+                            onToggleSchedule={(id) =>
+                              setOpenCardScheduleId((cur) => (cur === id ? null : id))
+                            }
+                            onCloseSchedule={() => setOpenCardScheduleId(null)}
+                            onUpdateSchedule={updateReminderSchedule}
+                            onAdvanceRecurring={advanceRecurringReminder}
+                            onAddSub={addSubReminder}
+                            onEditSubTitle={editSubReminderTitle}
+                            onToggleSub={toggleSubReminder}
+                            onDeleteSub={deleteSubReminder}
+                            onOpenNote={onOpenNote}
+                            onFocusTask={(taskTitle) => {
+                              setPendingFocusTask(taskTitle);
+                              onLaunchPomodoro();
+                            }}
+                          />
+                        ))}
+                      </AnimatePresence>
+                    )}
+                  </div>
+                </>
+              )}
 
               {completedReminders.length > 0 && (
                 <div className="completed-drawer mt-5.5 pt-3.5 border-t border-[#b9dce8]/20">
@@ -669,6 +717,7 @@ export function RemindersPage({
                             onAddSub={addSubReminder}
                             onToggleSub={toggleSubReminder}
                             onDeleteSub={deleteSubReminder}
+                            onOpenNote={onOpenNote}
                           />
                         ))}
                       </AnimatePresence>

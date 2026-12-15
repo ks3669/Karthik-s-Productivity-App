@@ -12,22 +12,40 @@ import {
 import { getSnowThemeStyle } from '../ui/SnowfallLayer';
 
 function PaletteHarness() {
-  const { settings, setPalette, setHomeMode, updateAccountSettings } = useAppTheme();
+  const {
+    settings,
+    effectivePalette,
+    setPreviewPalette,
+    setPalette,
+    setHomeMode,
+    updateAccountSettings
+  } = useAppTheme();
   return (
     <div>
       <span data-testid="palette">{settings.palette}</span>
+      <span data-testid="effective-palette">{effectivePalette}</span>
       <span data-testid="home-mode">{settings.homeMode}</span>
       <span data-testid="auto-ai">{String(settings.aiAutoBriefing)}</span>
       <span data-testid="voice-lang">{settings.voiceLang}</span>
+      <span data-testid="snow-intensity">{settings.snowIntensity}</span>
       <button type="button" onClick={() => setPalette('matcha')}>
         matcha
+      </button>
+      <button type="button" onMouseEnter={() => setPreviewPalette('lavender')} onMouseLeave={() => setPreviewPalette(null)}>
+        hover-lavender
       </button>
       <button type="button" onClick={() => setHomeMode('dark')}>
         dark
       </button>
       <button
         type="button"
-        onClick={() => updateAccountSettings({ aiAutoBriefing: false, voiceLang: 'en-IN' })}
+        onClick={() =>
+          updateAccountSettings({
+            aiAutoBriefing: false,
+            voiceLang: 'en-IN',
+            snowIntensity: 'blizzard'
+          })
+        }
       >
         prefs
       </button>
@@ -99,6 +117,7 @@ describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
     expect(getVal('home-mode')).toBe('dark');
     expect(getVal('auto-ai')).toBe('false');
     expect(getVal('voice-lang')).toBe('en-IN');
+    expect(getVal('snow-intensity')).toBe('blizzard');
 
     expect(document.body.getAttribute('data-theme-palette')).toBe('matcha');
     expect(document.body.getAttribute('data-active-mode')).toBe('dark');

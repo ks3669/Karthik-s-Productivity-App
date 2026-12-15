@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
+import { CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReminderItem, ReminderSchedule } from '../types';
 import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
@@ -29,6 +29,7 @@ interface ReminderCardProps {
   onToggleSub: (parentId: string, subId: string) => void;
   onDeleteSub: (parentId: string, subId: string) => void;
   onFocusTask?: (taskTitle: string) => void;
+  onOpenNote?: (noteId: string) => void;
 }
 
 export function ReminderCard({
@@ -53,7 +54,8 @@ export function ReminderCard({
   onEditSubTitle,
   onToggleSub,
   onDeleteSub,
-  onFocusTask
+  onFocusTask,
+  onOpenNote
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(reminder.title);
@@ -197,6 +199,19 @@ export function ReminderCard({
                   <CalendarClock size={11} aria-hidden="true" />
                 )}
                 <span>{scheduleSummary}</span>
+              </button>
+            )}
+            {reminder.sourceNoteId && onOpenNote && (
+              <button
+                type="button"
+                onClick={() => onOpenNote(reminder.sourceNoteId!)}
+                title={`Jump to source note: ${reminder.sourceNoteTitle || 'Note'}`}
+                className="rem-note-link-pill"
+              >
+                <FileText size={11} aria-hidden="true" />
+                <span className="truncate max-w-[140px]">
+                  {reminder.sourceNoteTitle || 'Linked Note'}
+                </span>
               </button>
             )}
           </div>

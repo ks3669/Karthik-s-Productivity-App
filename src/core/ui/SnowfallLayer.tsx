@@ -230,7 +230,7 @@ function traceRoundedRectPath(
 
 export function SnowfallLayer({ activeView }: { activeView: AppView }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { settings, themes } = useAppTheme();
+  const { settings, effectivePalette, themes } = useAppTheme();
 
   const activeMode: ThemeMode =
     activeView === 'pomodoro' || activeView === 'reminder' || activeView === 'notes'
@@ -238,8 +238,8 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
       : settings.homeMode;
 
   const snowStyle = useMemo(
-    () => getSnowThemeStyle(settings.palette, activeView, activeMode),
-    [settings.palette, activeView, activeMode]
+    () => getSnowThemeStyle(effectivePalette, activeView, activeMode),
+    [effectivePalette, activeView, activeMode]
   );
 
   const styleRef = useRef<SnowThemeStyle>(snowStyle);
@@ -274,7 +274,13 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
     };
     resize();
 
-    const flakeCount = width < 640 ? 36 : 68;
+    const densityScale =
+      settings.snowIntensity === 'gentle'
+        ? 0.55
+        : settings.snowIntensity === 'blizzard'
+          ? 1.55
+          : 1;
+    const flakeCount = Math.round((width < 640 ? 36 : 68) * densityScale);
     const flakes: FallingFlake[] = Array.from({ length: flakeCount }, () =>
       createFlake(width, height, true)
     );
@@ -532,7 +538,7 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [settings.snowEffect]);
+  }, [settings.snowEffect, settings.snowIntensity]);
 
   if (!settings.snowEffect) return null;
 

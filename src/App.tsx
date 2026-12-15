@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
+import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { CommandPalette } from './core/ui/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
@@ -155,6 +156,10 @@ export function App() {
                         key="reminder"
                         onBackHome={() => navigateTo('home')}
                         onLaunchPomodoro={() => navigateTo('pomodoro')}
+                        onOpenNote={(noteId) => {
+                          setPendingHighlightTarget('notes', noteId);
+                          navigateTo('notes');
+                        }}
                       />
                     )}
                     {view === 'notes' && (

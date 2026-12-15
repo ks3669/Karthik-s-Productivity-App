@@ -10,12 +10,15 @@ export type ThemePalette = 'classic' | 'matcha' | 'sandstone' | 'lavender';
 
 export type ThemeMap = Record<ServiceKey, ThemeMode>;
 
+export type SnowIntensity = 'gentle' | 'balanced' | 'blizzard';
+
 export interface AccountSettings {
   palette: ThemePalette;
   homeMode: ThemeMode;
   aiAutoBriefing: boolean;
   voiceLang: string;
   snowEffect: boolean;
+  snowIntensity: SnowIntensity;
   updatedAt: number;
 }
 
@@ -83,11 +86,16 @@ const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   aiAutoBriefing: true,
   voiceLang: 'en-US',
   snowEffect: true,
+  snowIntensity: 'balanced',
   updatedAt: 0
 };
 
 function normalizePalette(raw: unknown): ThemePalette {
   return raw === 'matcha' || raw === 'sandstone' || raw === 'lavender' ? raw : 'classic';
+}
+
+function normalizeSnowIntensity(raw: unknown): SnowIntensity {
+  return raw === 'gentle' || raw === 'blizzard' ? raw : 'balanced';
 }
 
 function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefined): AccountSettings {
@@ -98,6 +106,7 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
     voiceLang:
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
     snowEffect: raw?.snowEffect !== false,
+    snowIntensity: normalizeSnowIntensity(raw?.snowIntensity),
     updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : 0
   };
 }
@@ -117,6 +126,9 @@ function readSyncSettingsHint(): AccountSettings {
 interface ThemeContextValue {
   themes: ThemeMap;
   settings: AccountSettings;
+  effectivePalette: ThemePalette;
+  previewPalette: ThemePalette | null;
+  setPreviewPalette: (palette: ThemePalette | null) => void;
   toggleTheme: (service: ServiceKey) => void;
   getTheme: (service: ServiceKey) => ThemeMode;
   setPalette: (palette: ThemePalette) => void;
@@ -151,6 +163,8 @@ export function ThemeProvider({
   });
 
   const [settings, setSettings] = useState<AccountSettings>(readSyncSettingsHint);
+  const [previewPalette, setPreviewPalette] = useState<ThemePalette | null>(null);
+  const effectivePalette = previewPalette ?? settings.palette;
 
   useEffect(() => {
     let mounted = true;
@@ -188,13 +202,13 @@ export function ThemeProvider({
         : settings.homeMode;
 
     body.setAttribute('data-view', activeView);
-    body.setAttribute('data-theme-palette', settings.palette);
+    body.setAttribute('data-theme-palette', effectivePalette);
     body.setAttribute('data-active-mode', effectiveMode);
     body.setAttribute('data-home-theme', settings.homeMode);
     body.setAttribute('data-pomo-theme', themes.pomodoro);
     body.setAttribute('data-rem-theme', themes.reminder);
     body.setAttribute('data-notes-theme', themes.notes);
-  }, [activeView, settings.homeMode, settings.palette, themes]);
+  }, [activeView, effectivePalette, settings.homeMode, themes]);
 
   const toggleTheme = useCallback((service: ServiceKey) => {
     setThemes((prev) => {
@@ -244,6 +258,9 @@ export function ThemeProvider({
       value={{
         themes,
         settings,
+        effectivePalette,
+        previewPalette,
+        setPreviewPalette,
         toggleTheme,
         getTheme,
         setPalette,

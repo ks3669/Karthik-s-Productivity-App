@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { buildWeekAgendaDays } from '../components/WeekAgendaView';
+import type { ReminderItem } from '../types';
 import {
   createEmptySchedule,
   formatRepeatLabel,
@@ -44,5 +46,43 @@ describe('schedule utilities', () => {
       customUnit: 'weeks' as const
     };
     expect(formatRepeatLabel(custom)).toBe('Every 3 weeks');
+  });
+
+  it('groups scheduled, recurring, and unscheduled reminders into 7-day Week Agenda buckets', () => {
+    const ref = new Date(2026, 11, 15); // Tue Dec 15, 2026
+    const items: ReminderItem[] = [
+      {
+        id: 'r1',
+        title: 'Morning standup',
+        tag: 'Today',
+        completed: false,
+        schedule: { date: '2026-12-15', time: '09:30', repeat: 'daily' },
+        subReminders: []
+      },
+      {
+        id: 'r2',
+        title: 'Submit sprint report',
+        tag: 'Urgent',
+        completed: false,
+        schedule: { date: '2026-12-17', time: '16:00', repeat: 'none' },
+        subReminders: []
+      },
+      {
+        id: 'r3',
+        title: 'Someday idea',
+        tag: 'General',
+        completed: false,
+        schedule: null,
+        subReminders: []
+      }
+    ];
+
+    const { days, unscheduled } = buildWeekAgendaDays(items, 0, ref);
+    expect(days).toHaveLength(7);
+    expect(days[0]?.isToday).toBe(true);
+    expect(days[0]?.items.map((r) => r.id)).toEqual(['r1']);
+    expect(days[2]?.iso).toBe('2026-12-17');
+    expect(days[2]?.items.map((r) => r.id)).toEqual(['r1', 'r2']);
+    expect(unscheduled.map((r) => r.id)).toEqual(['r3']);
   });
 });
