@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import {
   BellRing,
+  ChevronLeft,
+  ChevronRight,
   Command,
+  Folder,
   LayoutDashboard,
   Mail,
   Moon,
@@ -20,13 +23,17 @@ import { prefetchService } from './prefetch';
 
 interface AppShellProps {
   activeView: AppView;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onBack?: () => void;
+  onForward?: () => void;
   onNavigate: (view: AppView) => void;
   onOpenPalette: () => void;
   children: ReactNode;
 }
 
 const VIEW_LABELS: Record<AppView, string> = {
-  home: 'Overview',
+  home: 'Home',
   pomodoro: 'Focus Timer',
   reminder: 'Reminders',
   notes: 'Notes',
@@ -43,14 +50,23 @@ interface NavEntry {
 }
 
 const WORKSPACE_NAV: NavEntry[] = [
-  { id: 'home', label: 'Overview', mobileLabel: 'Home', icon: LayoutDashboard },
+  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: LayoutDashboard },
   { id: 'pomodoro', label: 'Focus Timer', mobileLabel: 'Focus', icon: Timer },
   { id: 'reminder', label: 'Reminders', mobileLabel: 'Tasks', icon: BellRing },
   { id: 'notes', label: 'Notes', mobileLabel: 'Notes', icon: NotebookPen },
   { id: 'gmail', label: 'Gmail Import', mobileLabel: 'Gmail', icon: Mail }
 ];
 
-export function AppShell({ activeView, onNavigate, onOpenPalette, children }: AppShellProps) {
+export function AppShell({
+  activeView,
+  canGoBack = false,
+  canGoForward = false,
+  onBack,
+  onForward,
+  onNavigate,
+  onOpenPalette,
+  children
+}: AppShellProps) {
   const { status } = useAuth();
   const { reviewState } = useEmailReview();
   const pomo = usePomodoroContext();
@@ -178,16 +194,58 @@ export function AppShell({ activeView, onNavigate, onOpenPalette, children }: Ap
       <div className="ws-stage">
         <header className="ws-stage-header">
           <div className="ws-stage-left">
-            <span className="ws-crumb-root hidden sm:inline">Workspace</span>
-            <span className="ws-crumb-sep hidden sm:inline" aria-hidden="true">/</span>
-            <span className="ws-crumb-current">{VIEW_LABELS[activeView]}</span>
+            <div className="ws-history-btns" role="group" aria-label="Navigation history">
+              <button
+                type="button"
+                disabled={!canGoBack}
+                onClick={onBack}
+                aria-label="Go back"
+                title="Go back"
+                className="ws-history-btn"
+              >
+                <ChevronLeft size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!canGoForward}
+                onClick={onForward}
+                aria-label="Go forward"
+                title="Go forward"
+                className="ws-history-btn"
+              >
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+
+            <nav className="ws-breadcrumb-path" aria-label="Breadcrumb path">
+              <button
+                type="button"
+                onClick={() => onNavigate('home')}
+                aria-current={activeView === 'home' ? 'page' : undefined}
+                className={`ws-crumb-btn${activeView === 'home' ? ' is-current' : ''}`}
+              >
+                <Folder size={13} className="hidden sm:inline shrink-0" aria-hidden="true" />
+                <span>Home</span>
+              </button>
+              {activeView !== 'home' && (
+                <>
+                  <span className="ws-crumb-sep" aria-hidden="true">
+                    /
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(activeView)}
+                    aria-current="page"
+                    className="ws-crumb-btn is-current"
+                  >
+                    <span>{VIEW_LABELS[activeView]}</span>
+                  </button>
+                </>
+              )}
+            </nav>
           </div>
 
           <div className="ws-stage-actions">
-            <div className="ws-mobile-auth">
-              <AuthBadge onOpenSettings={() => onNavigate('settings')} />
-            </div>
-
             <button
               type="button"
               onClick={onOpenPalette}
@@ -213,6 +271,10 @@ export function AppShell({ activeView, onNavigate, onOpenPalette, children }: Ap
             </button>
 
             <ExportMenu mode="all" themeScope="home" />
+          </div>
+
+          <div className="ws-mobile-auth">
+            <AuthBadge onOpenSettings={() => onNavigate('settings')} />
           </div>
         </header>
 

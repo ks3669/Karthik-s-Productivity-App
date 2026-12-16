@@ -14,7 +14,16 @@ import {
   UserRound
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { createReminderFromText, setPendingFocusTask } from '../bridge/playgroundBridge';
+import type { NoteItem } from '../../features/notes/types';
+import type { ReminderItem } from '../../features/reminders/types';
+import {
+  createReminderFromText,
+  setPendingFocusTask,
+  setPendingHighlightTarget
+} from '../bridge/playgroundBridge';
+import { searchUniversalWorkspace } from '../search/searchEngine';
+import { STORAGE_KEYS } from '../storage/keys';
+import { localStore } from '../storage/localStore';
 import {
   THEME_PALETTE_OPTIONS,
   useOptionalAppTheme,
@@ -61,6 +70,8 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const themeCtx = useOptionalAppTheme();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +81,13 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   useEffect(() => {
     if (open) {
       setQuery('');
+      void Promise.all([
+        localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []),
+        localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, [])
+      ]).then(([loadedNotes, loadedRems]) => {
+        if (Array.isArray(loadedNotes)) setNotes(loadedNotes);
+        if (Array.isArray(loadedRems)) setReminders(loadedRems);
+      });
       const id = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(id);
     }
@@ -205,6 +223,32 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       : base;
 
     if (trimmed.length >= 2) {
+      const hits = searchUniversalWorkspace(trimmed, notes, reminders, 4);
+      const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
+        id: `hit-rem-${rem.id}`,
+        label: rem.title,
+        hint: rem.scheduleLabel ? `Reminder · ${rem.scheduleLabel}` : 'Reminder',
+        icon: 'reminder',
+        run: () => {
+          setPendingHighlightTarget('reminder', rem.id);
+          onNavigate('reminder');
+          onClose();
+        }
+      }));
+      const noteMatches: PaletteAction[] = hits.notes.map((n) => ({
+        id: `hit-note-${n.id}`,
+        label: n.title,
+        hint: 'Note',
+        icon: 'notes',
+        run: () => {
+          setPendingHighlightTarget('notes', n.id);
+          onNavigate('notes');
+          onClose();
+        }
+      }));
+
+      filtered.unshift(...reminderMatches, ...noteMatches);
+
       filtered.push(
         {
           id: 'quick-rem',
@@ -232,7 +276,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     }
 
     return filtered;
-  }, [onClose, onNavigate, themeCtx, trimmed]);
+  }, [notes, onClose, onNavigate, reminders, themeCtx, trimmed]);
 
   return (
     <AnimatePresence>

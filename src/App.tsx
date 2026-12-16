@@ -59,19 +59,55 @@ function ViewFallback() {
 }
 
 export function App() {
-  const [view, setView] = useState<AppView>(parseViewFromHash);
+  const [navHistory, setNavHistory] = useState<{ stack: AppView[]; index: number }>(() => {
+    const initial = parseViewFromHash();
+    return { stack: [initial], index: 0 };
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const navigateTo = useCallback((nextView: AppView, pushHash = true) => {
-    const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
-    setView(target);
-    if (pushHash) {
-      const nextHash = target === 'home' ? '' : `#${target}`;
-      if (window.location.hash !== nextHash) {
-        window.history.pushState(null, '', nextHash || window.location.pathname);
-      }
+  const view = navHistory.stack[navHistory.index] ?? 'home';
+  const canGoBack = navHistory.index > 0;
+  const canGoForward = navHistory.index < navHistory.stack.length - 1;
+
+  const syncUrlHash = useCallback((target: AppView, pushHash: boolean) => {
+    if (!pushHash) return;
+    const nextHash = target === 'home' ? '' : `#${target}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash || window.location.pathname);
     }
   }, []);
+
+  const navigateTo = useCallback(
+    (nextView: AppView, pushHash = true) => {
+      const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+      setNavHistory((prev) => {
+        const cur = prev.stack[prev.index];
+        if (cur === target) return prev;
+        const nextStack = [...prev.stack.slice(0, prev.index + 1), target].slice(-25);
+        return { stack: nextStack, index: nextStack.length - 1 };
+      });
+      syncUrlHash(target, pushHash);
+    },
+    [syncUrlHash]
+  );
+
+  const goBack = useCallback(() => {
+    setNavHistory((prev) => {
+      if (prev.index <= 0) return prev;
+      const nextIndex = prev.index - 1;
+      syncUrlHash(prev.stack[nextIndex], true);
+      return { ...prev, index: nextIndex };
+    });
+  }, [syncUrlHash]);
+
+  const goForward = useCallback(() => {
+    setNavHistory((prev) => {
+      if (prev.index >= prev.stack.length - 1) return prev;
+      const nextIndex = prev.index + 1;
+      syncUrlHash(prev.stack[nextIndex], true);
+      return { ...prev, index: nextIndex };
+    });
+  }, [syncUrlHash]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -121,6 +157,10 @@ export function App() {
               <ErrorBoundary onResetHome={() => navigateTo('home')}>
                 <AppShell
                   activeView={view}
+                  canGoBack={canGoBack}
+                  canGoForward={canGoForward}
+                  onBack={goBack}
+                  onForward={goForward}
                   onNavigate={(v) => navigateTo(v)}
                   onOpenPalette={() => setPaletteOpen(true)}
                 >

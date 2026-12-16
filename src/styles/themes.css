@@ -6114,6 +6114,20 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   display: none !important;
 }
 
+.ws-shell {
+  width: min(1440px, 100%);
+  min-height: calc(100dvh - 36px);
+  border-radius: 14px;
+  border: 1px solid rgba(185, 220, 232, 0.22);
+  background: #062b3f;
+  color: #f3f9fc;
+  box-shadow: 0 18px 48px rgba(2, 16, 26, 0.36);
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  overflow: hidden;
+  position: relative;
+}
+
 @media (min-width: 960px) {
   .ws-shell {
     height: calc(100dvh - 36px);
@@ -6139,32 +6153,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   .ws-stage-body .home-footer-row {
     display: none;
   }
-}
-
-/* Remove redundant bottom reduced-motion duplicate — single canonical rule remains at file end */
-
-/* =====================================================================
- * Pro Serious Workspace Shell + Crisp Architectural UI System
- * (Replaces cramped floating toy-island chrome while keeping v1-island-ui rollback intact)
- * ===================================================================== */
-
-body {
-  padding: 18px 20px;
-  justify-content: flex-start;
-}
-
-.ws-shell {
-  width: min(1440px, 100%);
-  min-height: calc(100dvh - 36px);
-  border-radius: 14px;
-  border: 1px solid rgba(185, 220, 232, 0.22);
-  background: #062b3f;
-  color: #f3f9fc;
-  box-shadow: 0 18px 48px rgba(2, 16, 26, 0.36);
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  overflow: hidden;
-  position: relative;
 }
 
 .ws-sidebar {
@@ -6341,6 +6329,336 @@ body {
 .ws-sidebar-auth .auth-pill-group {
   width: 100%;
   justify-content: space-between;
+  gap: 3px;
+}
+
+.ws-sidebar-auth .auth-guest-chip,
+.ws-sidebar-auth .auth-user-chip,
+.ws-sidebar-auth .auth-action-btn {
+  padding: 4px 7px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+/* Middle Sign Up Capsule: crisp white border + transparent center */
+.auth-signup-btn {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+}
+
+.auth-signup-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ws-history-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 4px;
+}
+
+.ws-history-btn {
+  appearance: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 6px;
+  border: 1px solid rgba(185, 220, 232, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.ws-history-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ws-history-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.ws-breadcrumb-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ws-crumb-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.81rem;
+  font-weight: 550;
+  opacity: 0.72;
+  padding: 3px 7px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.13s ease, opacity 0.13s ease, border-color 0.13s ease;
+}
+
+.ws-crumb-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.ws-crumb-btn.is-current {
+  opacity: 1;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(185, 220, 232, 0.2);
+}
+
+/* Universal Home Search Bar (Notes + Reminders) */
+.universal-search-wrap {
+  position: relative;
+  margin-bottom: 18px;
+}
+
+.universal-search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(185, 220, 232, 0.26);
+  background: rgba(255, 255, 255, 0.08);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.universal-search-input-row:focus-within {
+  border-color: rgba(185, 220, 232, 0.56);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.universal-search-icon {
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.universal-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.universal-search-input::placeholder {
+  color: rgba(210, 232, 242, 0.65);
+}
+
+.universal-search-hint {
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(185, 220, 232, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0.78;
+  white-space: nowrap;
+}
+
+.universal-search-clear {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.universal-search-results {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(185, 220, 232, 0.28);
+  background: #ffffff;
+  color: #06344b;
+  box-shadow: 0 12px 30px rgba(2, 18, 29, 0.22);
+}
+
+.universal-search-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+
+.universal-search-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 639px) {
+  .universal-search-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.universal-search-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.universal-search-group-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.68;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid rgba(13, 86, 121, 0.12);
+}
+
+.universal-search-group-empty {
+  font-size: 0.78rem;
+  opacity: 0.6;
+  padding: 6px 4px;
+}
+
+.universal-search-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.universal-result-btn {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #dfedf4;
+  background: #f6fafc;
+  color: inherit;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.universal-result-btn:hover {
+  background: #eaf4fa;
+  border-color: #147496;
+}
+
+.universal-result-title {
+  font-size: 0.84rem;
+  font-weight: 680;
+  word-break: break-word;
+}
+
+.universal-result-sub {
+  font-size: 0.74rem;
+  opacity: 0.74;
+  line-height: 1.35;
+}
+
+/* Apple-Style Vertical Scroll Story on Gmail Import */
+.gmail-scroll-story {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 8px;
+}
+
+.gmail-story-step {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 24px;
+  padding: 18px 0;
+  border-top: 1px solid rgba(130, 160, 175, 0.22);
+}
+
+.gmail-story-step.is-reversed .gmail-story-copy {
+  order: 2;
+}
+
+.gmail-story-step.is-reversed .gmail-story-media {
+  order: 1;
+}
+
+.gmail-story-numeral {
+  font-size: 2.4rem;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  opacity: 0.16;
+  margin-bottom: 6px;
+}
+
+.gmail-story-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #147496;
+  margin-bottom: 5px;
+}
+
+.gmail-story-title {
+  margin: 0 0 8px;
+  font-size: 1.18rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.gmail-story-body {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  opacity: 0.82;
+}
+
+.gmail-story-media .gmail-guide-img {
+  max-height: 300px;
+}
+
+@media (max-width: 767px) {
+  .gmail-story-step {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .gmail-story-step.is-reversed .gmail-story-copy,
+  .gmail-story-step.is-reversed .gmail-story-media {
+    order: initial;
+  }
 }
 
 .ws-stage {
@@ -6667,6 +6985,44 @@ body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"
   color: #1c1b18;
 }
 
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .auth-signup-btn {
+  background: transparent;
+  color: #1c1b18;
+  border-color: #b7b2a6;
+}
+
+body[data-theme-palette="classic"][data-active-mode="dark"] .universal-search-results {
+  background: #191d27;
+  color: #eef2f8;
+  border-color: #2c3446;
+}
+
+body[data-theme-palette="classic"][data-active-mode="dark"] .universal-result-btn {
+  background: #202634;
+  border-color: #30384c;
+}
+
+body[data-theme-palette="classic"][data-active-mode="dark"] .universal-result-btn:hover {
+  background: #283042;
+  border-color: #5b82b8;
+}
+
+body[data-theme-palette="classic"][data-active-mode="dark"] .gmail-story-eyebrow {
+  color: #6cc4e8;
+}
+
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-history-btn {
+  background: #ffffff;
+  border-color: #d8d4ca;
+  color: #1c1b18;
+}
+
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-crumb-btn:hover,
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-crumb-btn.is-current {
+  background: #ffffff;
+  border-color: #d8d4ca;
+}
+
 /* Non-Classic Theme Palettes (Matcha, Sandstone, Lavender — Light & Dark) for Workspace Shell */
 body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-shell {
   background: var(--pal-shell) !important;
@@ -6756,9 +7112,46 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .alerts-pill-btn.ac
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-search-input::placeholder,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::placeholder {
+body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::placeholder,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-input::placeholder {
   color: var(--pal-text-muted) !important;
   opacity: 0.78;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-signup-btn {
+  background: transparent !important;
+  color: var(--pal-text) !important;
+  border: 1px solid var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-history-btn,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-input-row,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-results {
+  background: var(--pal-card) !important;
+  border-color: var(--pal-border) !important;
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-result-btn {
+  background: var(--pal-card-alt) !important;
+  border-color: var(--pal-border) !important;
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-hint {
+  background: var(--pal-pill-bg) !important;
+  color: var(--pal-pill-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-story-eyebrow {
+  color: var(--pal-accent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn:hover,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-current {
+  background: var(--pal-card) !important;
+  border-color: var(--pal-border) !important;
 }
 
 .ws-mobile-dock {
@@ -6788,8 +7181,9 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::plac
   }
 
   .ws-stage-header {
-    padding: 9px 10px;
+    padding: 9px 12px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .ws-stage-left {
@@ -6797,14 +7191,8 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::plac
     flex: 1;
   }
 
-  .ws-crumb-current {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .ws-stage-actions {
-    gap: 5px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -6814,14 +7202,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::plac
     white-space: nowrap;
     padding: 3px 8px;
     font-size: 0.7rem;
-  }
-
-  .ws-stage-header .export-trigger-btn span {
-    display: none;
-  }
-
-  .ws-stage-header .export-trigger-btn {
-    padding: 6px 8px;
   }
 
   .ws-stage-body {
@@ -6909,6 +7289,53 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::plac
   }
 }
 
+@media (min-width: 640px) and (max-width: 959px) {
+  .ws-stage-header {
+    flex-wrap: nowrap;
+  }
+
+  .ws-mobile-auth {
+    order: 2;
+  }
+
+  .ws-stage-actions {
+    order: 3;
+  }
+}
+
+@media (max-width: 639px) {
+  .ws-mobile-auth {
+    order: 3;
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+
+  .ws-history-btns {
+    gap: 2px;
+    margin-right: 2px;
+  }
+
+  .ws-history-btn {
+    width: 22px;
+    height: 22px;
+  }
+
+  .ws-crumb-btn {
+    font-size: 0.76rem;
+    padding: 2px 5px;
+    max-width: 145px;
+  }
+
+  .ws-stage-header .export-trigger-btn span {
+    display: none;
+  }
+
+  .ws-stage-header .export-trigger-btn {
+    padding: 6px 8px;
+  }
+}
+
 .briefing-heading {
   font-size: 0.74rem;
   font-weight: 700;
@@ -6930,34 +7357,15 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .notes-search::plac
   display: none !important;
 }
 
-@media (min-width: 960px) {
-  .ws-shell {
-    height: calc(100dvh - 36px);
-    min-height: 0;
-  }
-
-  .ws-sidebar {
-    height: 100%;
-    overflow-y: auto;
-  }
-
-  .ws-stage {
-    height: 100%;
-    min-height: 0;
-  }
-
-  .ws-stage-body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .ws-stage-body .home-footer-row {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
-
-/* Remove redundant bottom reduced-motion duplicate — single canonical rule remains at file end */
 
 
 

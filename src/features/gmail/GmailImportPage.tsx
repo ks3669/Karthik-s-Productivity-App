@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Lock,
   Mail,
@@ -21,22 +20,25 @@ import { createSampleGmailFile } from './utils/sampleGmail';
 const GUIDE_STEPS = [
   {
     step: 1,
+    numeral: '01',
     title: 'Select only "Mail" in Google Takeout',
-    body: 'Visit takeout.google.com, click "Deselect all", scroll down, and check ONLY the "Mail" box so you only download emails.',
+    body: 'Visit takeout.google.com, click "Deselect all", scroll down, and check only the "Mail" box so you download strictly your email archive.',
     image: '/guides/gmail-step-1.jpg',
     alt: 'Google Takeout step 1 showing Deselect all clicked and only Mail selected'
   },
   {
     step: 2,
-    title: 'Export once as a .zip and download',
-    body: 'Click Next step, choose "Export once" and ".zip", download your export, and unzip it (or upload the .zip directly here).',
+    numeral: '02',
+    title: 'Export once as a .zip archive',
+    body: 'Click Next step, choose "Export once" and ".zip", download your export, and drop the .zip or .mbox file directly below.',
     image: '/guides/gmail-step-2.jpg',
     alt: 'Google Takeout step 2 export settings and .mbox file inside folder'
   },
   {
     step: 3,
-    title: 'Upload .mbox, .eml, or .zip here',
-    body: 'We scan only the last week in your browser, filter out spam & promos, turn real deadlines into reminders, and clear all raw mail data.',
+    numeral: '03',
+    title: 'Local scan turns last week into reminders',
+    body: 'We filter out spam, newsletters, and old threads in browser memory, turn real deadlines into reviewable reminders, and erase raw email data.',
     image: '/guides/gmail-step-3.jpg',
     alt: 'Step 3 diagram showing Gmail file filtered to Last 7 Days and turned into reminders'
   }
@@ -52,13 +54,12 @@ export function GmailImportPage({
   const { status, openAuthModal } = useAuth();
   const { reviewState, runGmailFileImport } = useEmailReview();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const [guideIdx, setGuideIdx] = useState(0);
   const [windowDays, setWindowDays] = useState<7 | 14>(7);
   const [dragOver, setDragOver] = useState(false);
 
   const isAuthenticated = status === 'authenticated';
-  const currentStep = GUIDE_STEPS[guideIdx];
 
   const handleSelectedFile = async (file: File | undefined) => {
     if (!file || !isAuthenticated || reviewState.status === 'scanning') return;
@@ -101,81 +102,72 @@ export function GmailImportPage({
         </div>
 
         <div className="settings-grid">
-          {/* Visual 3-Step Demo Guide */}
-          <div className="settings-card">
-            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          {/* Apple-Style Vertical Scroll Walkthrough */}
+          <div className="settings-card gmail-story-card">
+            <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
               <div>
-                <h2 className="settings-card-title">How to get your Gmail file (3 easy steps)</h2>
+                <h2 className="settings-card-title">How to export &amp; import your Gmail</h2>
                 <p className="settings-card-sub mb-0">
-                  Follow this quick visual guide to export your Gmail safely from Google.
+                  Scroll down through the 3 quick steps below, then upload your file at the end.
                 </p>
               </div>
-              <a
-                href="https://takeout.google.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="doc-tool-btn inline-flex items-center gap-1.5 no-underline"
-              >
-                <span>Open Google Takeout</span>
-                <ExternalLink size={12} aria-hidden="true" />
-              </a>
-            </div>
-
-            <div className="gmail-guide-frame">
-              <img
-                src={currentStep.image}
-                alt={currentStep.alt}
-                className="gmail-guide-img"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 mt-3 flex-wrap">
-              <div className="flex-1 min-w-[220px]">
-                <div className="text-[0.86rem] font-extrabold">
-                  Step {currentStep.step} of {GUIDE_STEPS.length}: {currentStep.title}
-                </div>
-                <p className="text-[0.79rem] opacity-80 mt-0.5 mb-0">{currentStep.body}</p>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <a
+                  href="https://takeout.google.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="doc-tool-btn inline-flex items-center gap-1.5 no-underline"
+                >
+                  <span>Open Google Takeout</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
                 <button
                   type="button"
-                  aria-label="Previous guide step"
                   onClick={() =>
-                    setGuideIdx((i) => (i - 1 + GUIDE_STEPS.length) % GUIDE_STEPS.length)
+                    uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
                   className="doc-tool-btn inline-flex items-center gap-1"
                 >
-                  <ChevronLeft size={14} aria-hidden="true" />
-                  <span>Prev</span>
-                </button>
-                {GUIDE_STEPS.map((st, idx) => (
-                  <button
-                    key={st.step}
-                    type="button"
-                    aria-label={`View step ${st.step}`}
-                    aria-pressed={guideIdx === idx}
-                    onClick={() => setGuideIdx(idx)}
-                    className={`doc-tool-btn${guideIdx === idx ? ' is-active' : ''}`}
-                  >
-                    {st.step}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  aria-label="Next guide step"
-                  onClick={() => setGuideIdx((i) => (i + 1) % GUIDE_STEPS.length)}
-                  className="doc-tool-btn inline-flex items-center gap-1"
-                >
-                  <span>Next</span>
-                  <ChevronRight size={14} aria-hidden="true" />
+                  <span>Skip to Upload</span>
+                  <ArrowDown size={12} aria-hidden="true" />
                 </button>
               </div>
+            </div>
+
+            <div className="gmail-scroll-story">
+              {GUIDE_STEPS.map((step, index) => (
+                <m.article
+                  key={step.step}
+                  initial={{ opacity: 0, y: 24, scale: 0.985 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                  className={`gmail-story-step${index % 2 === 1 ? ' is-reversed' : ''}`}
+                >
+                  <div className="gmail-story-copy">
+                    <div className="gmail-story-numeral" aria-hidden="true">
+                      {step.numeral}
+                    </div>
+                    <div className="gmail-story-eyebrow">Step {step.step} of {GUIDE_STEPS.length}</div>
+                    <h3 className="gmail-story-title">{step.title}</h3>
+                    <p className="gmail-story-body">{step.body}</p>
+                  </div>
+
+                  <div className="gmail-guide-frame gmail-story-media">
+                    <img
+                      src={step.image}
+                      alt={step.alt}
+                      className="gmail-guide-img"
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                    />
+                  </div>
+                </m.article>
+              ))}
             </div>
           </div>
 
           {/* Registered-only Upload & Live Review Box */}
-          <div className="settings-card">
+          <div ref={uploadSectionRef} id="gmail-upload-zone" className="settings-card">
             {!isAuthenticated ? (
               <div className="flex flex-col items-center text-center py-5 px-3 gap-3">
                 <span className="service-icon">
