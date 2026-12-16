@@ -162,7 +162,6 @@ export function App() {
                   onBack={goBack}
                   onForward={goForward}
                   onNavigate={(v) => navigateTo(v)}
-                  onOpenPalette={() => setPaletteOpen(true)}
                 >
                   <Suspense fallback={<ViewFallback />}>
                     <AnimatePresence mode="wait">

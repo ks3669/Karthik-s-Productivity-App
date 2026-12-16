@@ -84,6 +84,9 @@ describe('Stage 1 fuzzy search engine & 10-note dataset', () => {
     expect(index.searchIds('insurnce')?.has('rem-1')).toBe(true);
     expect(index.searchIds('balcny')?.has('rem-2')).toBe(true);
     expect(index.searchIds('insurnce')?.has('rem-2')).toBe(false);
+    // Partial mid-word substrings and 1-char prefixes work reliably too
+    expect(index.searchIds('lcony')?.has('rem-2')).toBe(true);
+    expect(index.searchIds('d')?.has('rem-1')).toBe(true);
   });
 
   it('searches across both Notes and Reminders simultaneously for Universal Home Search', () => {

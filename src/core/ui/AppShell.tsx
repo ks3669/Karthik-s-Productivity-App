@@ -3,7 +3,6 @@ import {
   BellRing,
   ChevronLeft,
   ChevronRight,
-  Command,
   Folder,
   LayoutDashboard,
   Mail,
@@ -28,7 +27,6 @@ interface AppShellProps {
   onBack?: () => void;
   onForward?: () => void;
   onNavigate: (view: AppView) => void;
-  onOpenPalette: () => void;
   children: ReactNode;
 }
 
@@ -64,13 +62,17 @@ export function AppShell({
   onBack,
   onForward,
   onNavigate,
-  onOpenPalette,
   children
 }: AppShellProps) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { reviewState } = useEmailReview();
   const pomo = usePomodoroContext();
   const { settings, themes, setHomeMode, toggleTheme } = useAppTheme();
+
+  const isAuthenticated = status === 'authenticated' && Boolean(user);
+  const settingsNavLabel = isAuthenticated ? 'Account Settings' : 'Guest Settings';
+  const currentViewLabel =
+    activeView === 'settings' ? settingsNavLabel : VIEW_LABELS[activeView];
 
   const currentServiceTheme =
     activeView === 'pomodoro' || activeView === 'reminder' || activeView === 'notes'
@@ -107,19 +109,6 @@ export function AppShell({
             <span className="ws-brand-title">Productivity Hub</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onOpenPalette}
-          className="ws-cmd-trigger"
-          aria-label="Open command palette"
-        >
-          <span className="inline-flex items-center gap-2 min-w-0">
-            <Command size={13} className="shrink-0 opacity-70" aria-hidden="true" />
-            <span className="truncate">Search or command...</span>
-          </span>
-          <kbd className="ws-cmd-kbd">&#8984;K</kbd>
-        </button>
 
         <nav className="ws-nav-section" aria-label="Core tools">
           <div className="ws-nav-heading">Workspace</div>
@@ -164,7 +153,7 @@ export function AppShell({
           >
             <span className="ws-nav-item-left">
               <Settings size={15} aria-hidden="true" />
-              <span>Settings &amp; Themes</span>
+              <span>{settingsNavLabel}</span>
             </span>
           </button>
 
@@ -238,7 +227,7 @@ export function AppShell({
                     aria-current="page"
                     className="ws-crumb-btn is-current"
                   >
-                    <span>{VIEW_LABELS[activeView]}</span>
+                    <span>{currentViewLabel}</span>
                   </button>
                 </>
               )}
@@ -248,12 +237,12 @@ export function AppShell({
           <div className="ws-stage-actions">
             <button
               type="button"
-              onClick={onOpenPalette}
-              title="Command Palette (Cmd+K)"
-              aria-label="Command Palette"
-              className="ws-header-icon-btn sm:hidden"
+              onClick={() => onNavigate('settings')}
+              title={settingsNavLabel}
+              aria-label={settingsNavLabel}
+              className={`ws-header-icon-btn ws-mobile-settings-btn${activeView === 'settings' ? ' is-active' : ''}`}
             >
-              <Command size={14} aria-hidden="true" />
+              <Settings size={14} aria-hidden="true" />
             </button>
 
             <button

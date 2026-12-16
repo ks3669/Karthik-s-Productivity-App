@@ -6322,29 +6322,40 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
 
 .ws-sidebar-auth {
   margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(185, 220, 232, 0.12);
+  padding-top: 12px;
+  border-top: 1px solid rgba(185, 220, 232, 0.14);
 }
 
-.ws-sidebar-auth .auth-pill-group {
+.ws-sidebar-auth .auth-capsule-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   width: 100%;
-  justify-content: space-between;
-  gap: 3px;
 }
 
-.ws-sidebar-auth .auth-guest-chip,
 .ws-sidebar-auth .auth-user-chip,
 .ws-sidebar-auth .auth-action-btn {
-  padding: 4px 7px;
-  font-size: 0.7rem;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  justify-content: center;
+  font-size: 0.77rem;
+  font-weight: 700;
+  border-radius: 999px;
   white-space: nowrap;
 }
 
-/* Middle Sign Up Capsule: crisp white border + transparent center */
+.auth-capsule-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Sign Up Capsule: crisp white outline + transparent center */
 .auth-signup-btn {
   background: transparent;
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.65);
 }
 
 .auth-signup-btn:hover {
@@ -6706,7 +6717,8 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   gap: 8px;
 }
 
-.ws-mobile-auth {
+.ws-mobile-auth,
+.ws-mobile-settings-btn {
   display: none;
 }
 
@@ -6973,22 +6985,22 @@ body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"
   border-color: #dedbd2;
 }
 
-body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-pill-group {
-  background: #ffffff;
-  border-color: #d8d4ca;
-}
-
-body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-guest-chip,
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-user-chip,
-body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-action-btn {
-  background: #eeece5;
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-action-btn:not(.auth-signup-btn):not(.auth-signin-btn) {
+  background: #ffffff;
   color: #1c1b18;
+  border: 1px solid #d8d4ca;
 }
 
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .auth-signup-btn {
   background: transparent;
   color: #1c1b18;
-  border-color: #b7b2a6;
+  border-color: #7c776b;
+}
+
+body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .auth-signin-btn {
+  background: #1c1b18;
+  color: #ffffff;
 }
 
 body[data-theme-palette="classic"][data-active-mode="dark"] .universal-search-results {
@@ -7121,7 +7133,13 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-i
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-signup-btn {
   background: transparent !important;
   color: var(--pal-text) !important;
-  border: 1px solid var(--pal-border) !important;
+  border: 1px solid color-mix(in srgb, var(--pal-text) 48%, transparent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-signin-btn {
+  background: var(--pal-accent) !important;
+  color: var(--pal-accent-contrast) !important;
+  border: 1px solid var(--pal-accent) !important;
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-history-btn,
@@ -7180,6 +7198,15 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
     align-items: center;
   }
 
+  .ws-mobile-settings-btn {
+    display: inline-flex;
+  }
+
+  .ws-mobile-settings-btn.is-active {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(185, 220, 232, 0.45);
+  }
+
   .ws-stage-header {
     padding: 9px 12px;
     gap: 8px;
@@ -7197,11 +7224,11 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
   }
 
   .ws-mobile-auth .auth-action-btn,
-  .ws-mobile-auth .auth-guest-chip,
   .ws-mobile-auth .auth-user-chip {
     white-space: nowrap;
-    padding: 3px 8px;
-    font-size: 0.7rem;
+    height: 28px;
+    padding: 0 11px;
+    font-size: 0.74rem;
   }
 
   .ws-stage-body {

@@ -310,6 +310,16 @@ export function useReminders() {
     [persist]
   );
 
+  const activeReminders = useMemo(
+    () => reminders.filter((r) => !r.completed),
+    [reminders]
+  );
+
+  const completedReminders = useMemo(
+    () => reminders.filter((r) => r.completed),
+    [reminders]
+  );
+
   const visibleTrashedReminders = useMemo(
     () => trashedReminders.filter(isVisibleTrashItem),
     [trashedReminders]
@@ -317,8 +327,8 @@ export function useReminders() {
 
   return {
     reminders,
-    activeReminders: reminders.filter((r) => !r.completed),
-    completedReminders: reminders.filter((r) => r.completed),
+    activeReminders,
+    completedReminders,
     trashedReminders: visibleTrashedReminders,
     pendingTrashIds,
     trashNotice,
