@@ -425,8 +425,33 @@ export interface UniversalReminderHit {
   tag: ReminderItem['tag'];
   completed: boolean;
   scheduleLabel: string;
+  subMatch?: string;
   matchedTerms: string[];
   score: number;
+}
+
+function findReminderSecondaryMatch(rem: ReminderItem, terms: string[]): string | undefined {
+  if (terms.length === 0) return undefined;
+  const titleLower = (rem.title || '').toLowerCase();
+  const titleCoversAll = terms.every((t) => titleLower.includes(t.toLowerCase()));
+
+  if (Array.isArray(rem.subReminders)) {
+    for (const sub of rem.subReminders) {
+      if (!sub || typeof sub.title !== 'string') continue;
+      const subLower = sub.title.toLowerCase();
+      if (terms.some((t) => subLower.includes(t.toLowerCase()))) {
+        return `Sub-task: ${sub.title}`;
+      }
+    }
+  }
+
+  if (!titleCoversAll && typeof rem.sourceNoteTitle === 'string' && rem.sourceNoteTitle.trim()) {
+    const noteLower = rem.sourceNoteTitle.toLowerCase();
+    if (terms.some((t) => noteLower.includes(t.toLowerCase()))) {
+      return `From note: ${rem.sourceNoteTitle.trim()}`;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -464,7 +489,7 @@ export function searchUniversalWorkspace(
 
   const reminderHits = createRemindersSearchIndex(reminders)
     .search(q)
-    .map((hit) => {
+    .map((hit): UniversalReminderHit | null => {
       const rem = reminderById.get(hit.id);
       if (!rem) return null;
       return {
@@ -473,6 +498,7 @@ export function searchUniversalWorkspace(
         tag: rem.tag,
         completed: rem.completed,
         scheduleLabel: formatScheduleSummary(rem.schedule),
+        subMatch: findReminderSecondaryMatch(rem, hit.matchedTerms),
         matchedTerms: hit.matchedTerms,
         score: hit.score
       };

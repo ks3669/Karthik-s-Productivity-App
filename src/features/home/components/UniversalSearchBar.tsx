@@ -3,8 +3,10 @@ import { BellRing, FileText, Search, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import { searchUniversalWorkspace } from '../../../core/search/searchEngine';
-import { STORAGE_KEYS } from '../../../core/storage/keys';
-import { localStore } from '../../../core/storage/localStore';
+import {
+  loadWorkspaceSearchData,
+  readInitialWorkspaceSearchDataSync
+} from '../../../core/search/workspaceSearchData';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import type { NoteItem } from '../../notes/types';
 import type { ReminderItem } from '../../reminders/types';
@@ -15,21 +17,18 @@ export function UniversalSearchBar({
   onNavigate: (view: AppView) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [reminders, setReminders] = useState<ReminderItem[]>([]);
+  const [notes, setNotes] = useState<NoteItem[]>(() => readInitialWorkspaceSearchDataSync().notes);
+  const [reminders, setReminders] = useState<ReminderItem[]>(
+    () => readInitialWorkspaceSearchDataSync().reminders
+  );
 
   useEffect(() => {
     let mounted = true;
     const loadAll = () => {
-      localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []).then((loadedNotes) => {
-        if (mounted && Array.isArray(loadedNotes)) {
-          setNotes(loadedNotes);
-        }
-      });
-      localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []).then((loadedRems) => {
-        if (mounted && Array.isArray(loadedRems)) {
-          setReminders(loadedRems);
-        }
+      void loadWorkspaceSearchData().then(({ notes: nextNotes, reminders: nextReminders }) => {
+        if (!mounted) return;
+        setNotes(nextNotes);
+        setReminders(nextReminders);
       });
     };
 
@@ -125,8 +124,14 @@ export function UniversalSearchBar({
                               </span>
                             )}
                           </div>
-                          {rem.scheduleLabel && (
-                            <span className="universal-result-sub">{rem.scheduleLabel}</span>
+                          {(rem.subMatch || rem.scheduleLabel) && (
+                            <span className="universal-result-sub">
+                              {rem.subMatch && (
+                                <HighlightedText text={rem.subMatch} terms={rem.matchedTerms} />
+                              )}
+                              {rem.subMatch && rem.scheduleLabel ? ' · ' : ''}
+                              {rem.scheduleLabel}
+                            </span>
                           )}
                         </button>
                       </li>

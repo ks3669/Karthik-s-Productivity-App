@@ -6,6 +6,7 @@ import { getLocalStorageJson } from '../../../core/storage/scope';
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
+import { DEFAULT_REMINDERS } from '../data/defaultReminders';
 import type {
   ReminderItem,
   ReminderSchedule,
@@ -16,20 +17,6 @@ import { computeNextOccurrence, hasActiveSchedule } from '../utils/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;
-
-const DEFAULT_REMINDERS: ReminderItem[] = [
-  {
-    id: 'starter_rem_1',
-    title: 'Plan your daily workflow',
-    tag: 'Today',
-    completed: false,
-    schedule: null,
-    subReminders: [
-      { id: 'starter_sub_1', title: 'Run a 25m sprint in Focus Timer', completed: false },
-      { id: 'starter_sub_2', title: 'Outline weekly goals in Notes', completed: false }
-    ]
-  }
-];
 
 export function useReminders() {
   const [reminders, setReminders] = useState<ReminderItem[]>(() => {

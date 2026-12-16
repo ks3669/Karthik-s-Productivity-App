@@ -105,5 +105,18 @@ describe('Stage 1 fuzzy search engine & 10-note dataset', () => {
     const res = searchUniversalWorkspace('raft', notes, reminders);
     expect(res.notes.map((n) => n.id)).toContain('seed-distributed-raft');
     expect(res.reminders.map((r) => r.id)).toEqual(['r-consensus']);
+
+    const subMatched = searchUniversalWorkspace('sprint', notes, [
+      {
+        id: 'starter_rem_1',
+        title: 'Plan your daily workflow',
+        tag: 'Today',
+        completed: false,
+        schedule: null,
+        subReminders: [{ id: 's1', title: 'Run a 25m sprint in Focus Timer', completed: false }]
+      }
+    ]);
+    expect(subMatched.reminders[0]?.id).toBe('starter_rem_1');
+    expect(subMatched.reminders[0]?.subMatch).toBe('Sub-task: Run a 25m sprint in Focus Timer');
   });
 });
