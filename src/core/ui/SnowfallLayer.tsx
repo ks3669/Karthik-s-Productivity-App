@@ -26,6 +26,31 @@ export function getSnowThemeStyle(
   activeView: AppView,
   activeMode: ThemeMode
 ): SnowThemeStyle {
+  if (palette === 'monochrome') {
+    if (activeMode === 'light') {
+      return {
+        flakePrimary: 'rgba(255, 255, 255, 0.98)',
+        flakeSecondary: 'rgba(228, 228, 231, 0.92)',
+        flakeOutline: 'rgba(24, 24, 27, 0.34)',
+        capTop: '#ffffff',
+        capBottom: '#d4d4d8',
+        capStroke: 'rgba(24, 24, 27, 0.32)',
+        glowColor: 'rgba(255, 255, 255, 0.36)',
+        isLightBackdrop: true
+      };
+    }
+    return {
+      flakePrimary: 'rgba(250, 250, 250, 0.94)',
+      flakeSecondary: 'rgba(212, 212, 216, 0.8)',
+      flakeOutline: null,
+      capTop: '#fafafa',
+      capBottom: '#b8b8c2',
+      capStroke: 'rgba(228, 228, 231, 0.34)',
+      glowColor: 'rgba(255, 255, 255, 0.28)',
+      isLightBackdrop: false
+    };
+  }
+
   if (palette === 'classic') {
     const isLightBackdrop = activeView === 'pomodoro' && activeMode === 'light';
     if (isLightBackdrop) {

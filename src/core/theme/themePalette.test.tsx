@@ -53,7 +53,7 @@ function PaletteHarness() {
   );
 }
 
-describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
+describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.clear();
@@ -65,8 +65,9 @@ describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
     document.body.innerHTML = '';
   });
 
-  it('defines 4 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
+  it('defines 5 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
     expect(THEME_PALETTE_OPTIONS.map((p) => p.id)).toEqual([
+      'monochrome',
       'classic',
       'matcha',
       'sandstone',
@@ -102,7 +103,7 @@ describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
     });
 
     expect(document.body.getAttribute('data-view')).toBe('settings');
-    expect(document.body.getAttribute('data-theme-palette')).toBe('classic');
+    expect(document.body.getAttribute('data-theme-palette')).toBe('monochrome');
 
     const buttons = Array.from(host.querySelectorAll('button'));
     await act(async () => {
@@ -139,7 +140,7 @@ describe('Account Settings & 4 Named Light/Dark Theme Palettes', () => {
     expect(classicPomoLight.isLightBackdrop).toBe(true);
     expect(classicPomoLight.flakeOutline).toBeTruthy();
 
-    for (const palette of ['matcha', 'sandstone', 'lavender'] as const) {
+    for (const palette of ['monochrome', 'matcha', 'sandstone', 'lavender'] as const) {
       const lightSnow = getSnowThemeStyle(palette, 'home', 'light');
       const darkSnow = getSnowThemeStyle(palette, 'home', 'dark');
       expect(lightSnow.isLightBackdrop).toBe(true);
