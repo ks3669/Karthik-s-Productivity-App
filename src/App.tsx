@@ -4,6 +4,7 @@ import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
+import { AppShell } from './core/ui/AppShell';
 import { CommandPalette } from './core/ui/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { SnowfallLayer } from './core/ui/SnowfallLayer';
@@ -118,59 +119,65 @@ export function App() {
                 onNavigate={(v) => navigateTo(v)}
               />
               <ErrorBoundary onResetHome={() => navigateTo('home')}>
-                <Suspense fallback={<ViewFallback />}>
-                  <AnimatePresence mode="wait">
-                    {view === 'home' && (
-                      <HomePage
-                        key="home"
-                        onSelect={(service) => navigateTo(service)}
-                        onOpenPalette={() => setPaletteOpen(true)}
-                        onOpenSettings={() => navigateTo('settings')}
-                      />
-                    )}
-                    {view === 'settings' && (
-                      <AccountSettingsPage
-                        key="settings"
-                        onBackHome={() => navigateTo('home')}
-                      />
-                    )}
-                    {view === 'gmail' && (
-                      <GmailImportPage
-                        key="gmail"
-                        onBackHome={() => navigateTo('home')}
-                        onOpenReminders={() => navigateTo('reminder')}
-                      />
-                    )}
-                    {view === 'about' && (
-                      <AboutPage key="about" onBackHome={() => navigateTo('home')} />
-                    )}
-                    {view === 'pomodoro' && (
-                      <PomodoroPage
-                        key="pomodoro"
-                        onBackHome={() => navigateTo('home')}
-                        onOpenNotes={() => navigateTo('notes')}
-                      />
-                    )}
-                    {view === 'reminder' && (
-                      <RemindersPage
-                        key="reminder"
-                        onBackHome={() => navigateTo('home')}
-                        onLaunchPomodoro={() => navigateTo('pomodoro')}
-                        onOpenNote={(noteId) => {
-                          setPendingHighlightTarget('notes', noteId);
-                          navigateTo('notes');
-                        }}
-                      />
-                    )}
-                    {view === 'notes' && (
-                      <NotesPage
-                        key="notes"
-                        onBackHome={() => navigateTo('home')}
-                        onOpenReminders={() => navigateTo('reminder')}
-                      />
-                    )}
-                  </AnimatePresence>
-                </Suspense>
+                <AppShell
+                  activeView={view}
+                  onNavigate={(v) => navigateTo(v)}
+                  onOpenPalette={() => setPaletteOpen(true)}
+                >
+                  <Suspense fallback={<ViewFallback />}>
+                    <AnimatePresence mode="wait">
+                      {view === 'home' && (
+                        <HomePage
+                          key="home"
+                          onSelect={(service) => navigateTo(service)}
+                          onOpenPalette={() => setPaletteOpen(true)}
+                          onOpenSettings={() => navigateTo('settings')}
+                        />
+                      )}
+                      {view === 'settings' && (
+                        <AccountSettingsPage
+                          key="settings"
+                          onBackHome={() => navigateTo('home')}
+                        />
+                      )}
+                      {view === 'gmail' && (
+                        <GmailImportPage
+                          key="gmail"
+                          onBackHome={() => navigateTo('home')}
+                          onOpenReminders={() => navigateTo('reminder')}
+                        />
+                      )}
+                      {view === 'about' && (
+                        <AboutPage key="about" onBackHome={() => navigateTo('home')} />
+                      )}
+                      {view === 'pomodoro' && (
+                        <PomodoroPage
+                          key="pomodoro"
+                          onBackHome={() => navigateTo('home')}
+                          onOpenNotes={() => navigateTo('notes')}
+                        />
+                      )}
+                      {view === 'reminder' && (
+                        <RemindersPage
+                          key="reminder"
+                          onBackHome={() => navigateTo('home')}
+                          onLaunchPomodoro={() => navigateTo('pomodoro')}
+                          onOpenNote={(noteId) => {
+                            setPendingHighlightTarget('notes', noteId);
+                            navigateTo('notes');
+                          }}
+                        />
+                      )}
+                      {view === 'notes' && (
+                        <NotesPage
+                          key="notes"
+                          onBackHome={() => navigateTo('home')}
+                          onOpenReminders={() => navigateTo('reminder')}
+                        />
+                      )}
+                    </AnimatePresence>
+                  </Suspense>
+                </AppShell>
               </ErrorBoundary>
             </ReminderAlertsProvider>
           </PomodoroProvider>

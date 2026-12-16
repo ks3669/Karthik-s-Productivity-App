@@ -610,43 +610,6 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 </button>
               </div>
             </div>
-
-            <div className="settings-row mt-4 pt-3">
-              <div className="flex items-center gap-2">
-                <Snowflake size={15} aria-hidden="true" />
-                <div>
-                  <div className="text-[0.85rem] font-bold">Background Snowfall</div>
-                  <div className="text-[0.76rem] opacity-75">
-                    Theme-matched snow falls behind the card, gathers on top, and sheds off the sides.
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {settings.snowEffect && (
-                  <select
-                    aria-label="Snowfall density"
-                    value={settings.snowIntensity}
-                    onChange={(e) =>
-                      updateAccountSettings({ snowIntensity: e.target.value as SnowIntensity })
-                    }
-                    className="settings-select"
-                  >
-                    <option value="gentle">Gentle</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="blizzard">Cozy Flurry</option>
-                  </select>
-                )}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.snowEffect}
-                  onClick={() => updateAccountSettings({ snowEffect: !settings.snowEffect })}
-                  className="doc-tool-btn"
-                >
-                  {settings.snowEffect ? 'Snow On' : 'Snow Off'}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </div>

@@ -17,7 +17,7 @@ export interface SnowThemeStyle {
   isLightBackdrop: boolean;
 }
 
-const ISLAND_SELECTOR = '.playground-shell, .service-shell, .app';
+const ISLAND_SELECTOR = '.ws-shell, .playground-shell, .service-shell, .app';
 const BINS = 88;
 const MAX_SPILL_FLAKES = 48;
 
@@ -349,7 +349,10 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
       const capLeft = islandVisible ? islandVisible.left + roofInset : 0;
       const capRight = islandVisible ? islandVisible.right - roofInset : 0;
       const capWidth = Math.max(1, capRight - capLeft);
-      const maxCap = width < 640 ? 8.5 : 13.5;
+      const maxCap = Math.max(
+        4,
+        Math.min(width < 640 ? 6.5 : 10.5, (islandVisible?.top ?? 14) - 3)
+      );
 
       // Update and draw background snowflakes
       for (let i = 0; i < flakes.length; i += 1) {

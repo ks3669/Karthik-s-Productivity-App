@@ -13,7 +13,12 @@ export function BackButton({
 }: BackButtonProps) {
   const className = variant === 'surface' ? 'back-link-light' : 'back-home-btn';
   return (
-    <button type="button" onClick={onClick} className={className}>
+    <button
+      type="button"
+      onClick={onClick}
+      data-back-target={label === 'Home' ? 'home' : 'sub'}
+      className={className}
+    >
       <ArrowLeft size={15} aria-hidden="true" />
       <span>{label}</span>
     </button>

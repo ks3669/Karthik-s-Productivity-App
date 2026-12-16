@@ -454,18 +454,19 @@ export function DocEditor({
         </div>
       )}
 
+      <LinkedRemindersStrip
+        noteId={note.id}
+        noteTitle={note.title || 'Untitled Note'}
+        noteHtml={note.html}
+        onOpenReminders={onOpenReminders}
+      />
+
       <div className="notes-doc-layout flex-1 flex min-h-0">
         <div
           className={`note-tiptap-wrap flex-1 flex flex-col min-w-0 min-h-0${
             outlineCollapsed ? ' outline-collapsed' : ''
           }`}
         >
-          <LinkedRemindersStrip
-            noteId={note.id}
-            noteTitle={note.title || 'Untitled Note'}
-            noteHtml={note.html}
-            onOpenReminders={onOpenReminders}
-          />
           <EditorContent editor={editor} className="flex-1 flex flex-col min-h-0" />
         </div>
 

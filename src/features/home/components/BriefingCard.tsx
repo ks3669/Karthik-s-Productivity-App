@@ -30,10 +30,8 @@ export function BriefingCard({
     <aside className="briefing-card" aria-label="Today and Tomorrow Summary">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
-          <Sparkles size={13} className="text-[#e89294]" aria-hidden="true" />
-          <span className="text-[0.74rem] font-bold uppercase tracking-[0.06em] text-[#e6f3f8]">
-            Today &amp; Tomorrow
-          </span>
+          <Sparkles size={13} className="briefing-sparkles" aria-hidden="true" />
+          <span className="briefing-heading">Today &amp; Tomorrow</span>
           <span className="briefing-source-pill">{SOURCE_LABELS[briefing.source]}</span>
         </div>
 

@@ -65,6 +65,11 @@ export function HomePage({
   const greeting = user?.username
     ? `Hey ${user.username}! Let's Get Stuff Done`
     : "Hey! Let's Get Stuff Done";
+  const todayLabel = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric'
+  });
   const showGmailReviewBadge =
     status === 'authenticated' &&
     (reviewState.status === 'scanning' || reviewState.items.length > 0);
@@ -86,18 +91,25 @@ export function HomePage({
           <ExportMenu mode="all" themeScope="home" />
         </div>
 
-        <header className="relative text-center mb-6">
-          <div className="playground-badge">
-            <span className="playground-badge-dot" aria-hidden="true" />
-            <span>Productivity Hub</span>
+        <header className="home-hero-header">
+          <div>
+            <div className="home-date-eyebrow">{todayLabel}</div>
+            <h1 className="home-hero-title">{greeting}</h1>
+            <p className="home-hero-sub">
+              Focus sessions, scheduled tasks, structured notes, and email triage in one workspace.
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-[1.95rem] font-extrabold tracking-tight text-white mb-2">
-            {greeting}
-          </h1>
-          <p className="text-[0.98rem] text-[#b9dce8]">Choose a service to get started</p>
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className="home-quick-cmd-btn hidden md:inline-flex"
+          >
+            <span>Quick Switch</span>
+            <kbd className="home-tip-kbd">&#8984;K</kbd>
+          </button>
         </header>
 
-        <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           {SERVICES.map((service) => (
             <button
               key={service.id}
@@ -124,12 +136,8 @@ export function HomePage({
                   </span>
                 )}
               </div>
-              <span className="text-[1.15rem] font-bold text-[#06344b] tracking-tight">
-                {service.name}
-              </span>
-              <span className="text-[0.84rem] leading-snug text-[#3d6375]">
-                {service.description}
-              </span>
+              <span className="service-card-title">{service.name}</span>
+              <span className="service-card-desc">{service.description}</span>
               <span className="service-cta">{service.cta} &rarr;</span>
             </button>
           ))}
@@ -150,7 +158,7 @@ export function HomePage({
         <button
           type="button"
           onClick={() => onSelect('about')}
-          className="home-about-btn"
+          className="home-about-btn lg:hidden"
         >
           <img
             src="/karthik-creator.jpg"
