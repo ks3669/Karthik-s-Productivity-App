@@ -22,8 +22,7 @@ import {
   setPendingHighlightTarget
 } from '../bridge/playgroundBridge';
 import { searchUniversalWorkspace } from '../search/searchEngine';
-import { STORAGE_KEYS } from '../storage/keys';
-import { localStore } from '../storage/localStore';
+import { loadWorkspaceSearchData } from '../search/workspaceSearchData';
 import {
   THEME_PALETTE_OPTIONS,
   useOptionalAppTheme,
@@ -81,12 +80,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   useEffect(() => {
     if (open) {
       setQuery('');
-      void Promise.all([
-        localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []),
-        localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, [])
-      ]).then(([loadedNotes, loadedRems]) => {
-        if (Array.isArray(loadedNotes)) setNotes(loadedNotes);
-        if (Array.isArray(loadedRems)) setReminders(loadedRems);
+      void loadWorkspaceSearchData().then(({ notes: loadedNotes, reminders: loadedRems }) => {
+        setNotes(loadedNotes);
+        setReminders(loadedRems);
       });
       const id = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(id);

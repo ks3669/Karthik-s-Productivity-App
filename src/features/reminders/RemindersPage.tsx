@@ -133,7 +133,7 @@ export function RemindersPage({
   const { highlightedId: highlightedReminderId, clearHighlight } = useScrollAndHighlight(
     'reminder',
     (id) => (id ? `[data-reminder-id="${id}"]` : '.reminder-card'),
-    activeReminders.length
+    activeReminders.length + completedReminders.length
   );
 
   const {
@@ -716,6 +716,8 @@ export function RemindersPage({
                           <ReminderCard
                             key={rem.id}
                             reminder={rem}
+                            isHighlighted={highlightedReminderId === rem.id}
+                            onStopHighlight={clearHighlight}
                             isSubComposerOpen={false}
                             isScheduleOpen={openCardScheduleId === rem.id}
                             onTogglePrimary={toggleReminder}
