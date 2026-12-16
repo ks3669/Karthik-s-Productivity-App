@@ -152,20 +152,34 @@ export function RemindersPage({
   }, [binOpen]);
 
   const remindersSearchIndex = useMemo(
-    () => createRemindersSearchIndex(activeReminders),
-    [activeReminders]
+    () => createRemindersSearchIndex(reminders),
+    [reminders]
+  );
+
+  const matchedSearchIds = useMemo(
+    () => (searchQuery.trim() ? remindersSearchIndex.searchIds(searchQuery) : null),
+    [remindersSearchIndex, searchQuery]
   );
 
   const filteredActive = useMemo(() => {
-    const matchedIds = searchQuery.trim() ? remindersSearchIndex.searchIds(searchQuery) : null;
     return activeReminders.filter((rem) => {
       if (activeFilter === 'today' && rem.tag !== 'Today') return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
-      if (matchedIds && !matchedIds.has(rem.id)) return false;
+      if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [activeFilter, activeReminders, remindersSearchIndex, searchQuery]);
+  }, [activeFilter, activeReminders, matchedSearchIds]);
+
+  const filteredCompleted = useMemo(() => {
+    return completedReminders.filter((rem) => {
+      if (activeFilter === 'today' && rem.tag !== 'Today') return false;
+      if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
+      if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
+      if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
+      return true;
+    });
+  }, [activeFilter, completedReminders, matchedSearchIds]);
 
   const canDragReorder = activeFilter === 'all' && !searchQuery.trim() && filteredActive.length > 1;
 
@@ -589,9 +603,10 @@ export function RemindersPage({
                     </button>
                   </div>
 
-                  {(activeReminders.length > 0 || searchQuery.length > 0) && (
+                  {(reminders.length > 0 || searchQuery.length > 0) && (
                     <input
-                      type="search"
+                      type="text"
+                      role="searchbox"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search reminders..."
@@ -680,7 +695,7 @@ export function RemindersPage({
                 </>
               )}
 
-              {completedReminders.length > 0 && (
+              {filteredCompleted.length > 0 && (
                 <div className="completed-drawer mt-5.5 pt-3.5 border-t border-[#b9dce8]/20">
                   <button
                     type="button"
@@ -689,7 +704,7 @@ export function RemindersPage({
                     className="completed-toggle w-full bg-transparent border-none text-[#b9dce8] text-[0.8rem] font-bold tracking-[0.05em] uppercase flex items-center justify-between cursor-pointer pt-1 pb-2.5 px-0.5"
                   >
                     <span>
-                      Completed ({completedReminders.length}) &mdash; click checkbox to restore
+                      Completed ({filteredCompleted.length}) &mdash; click checkbox to restore
                     </span>
                     <span>{showCompleted ? 'Hide' : 'Show'}</span>
                   </button>
@@ -697,7 +712,7 @@ export function RemindersPage({
                   {showCompleted && (
                     <div className="flex flex-col gap-3">
                       <AnimatePresence initial={false}>
-                        {completedReminders.map((rem) => (
+                        {filteredCompleted.map((rem) => (
                           <ReminderCard
                             key={rem.id}
                             reminder={rem}

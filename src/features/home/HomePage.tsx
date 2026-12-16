@@ -100,14 +100,6 @@ export function HomePage({
               Focus sessions, scheduled tasks, structured notes, and email triage in one workspace.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenPalette}
-            className="home-quick-cmd-btn hidden md:inline-flex"
-          >
-            <span>Quick Switch</span>
-            <kbd className="home-tip-kbd">&#8984;K</kbd>
-          </button>
         </header>
 
         <UniversalSearchBar onNavigate={onSelect} />

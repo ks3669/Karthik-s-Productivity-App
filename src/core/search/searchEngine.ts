@@ -300,6 +300,8 @@ interface IndexedReminderDoc {
   subText: string;
   tag: string;
   scheduleText: string;
+  noteTitle: string;
+  haystack: string;
 }
 
 export interface ReminderSearchHit {
@@ -315,39 +317,89 @@ export interface RemindersSearchIndex {
 
 export function createRemindersSearchIndex(reminders: ReminderItem[]): RemindersSearchIndex {
   const mini = new MiniSearch<IndexedReminderDoc>({
-    fields: ['title', 'subText', 'tag', 'scheduleText'],
+    fields: ['title', 'subText', 'tag', 'scheduleText', 'noteTitle'],
     storeFields: ['id'],
     searchOptions: {
-      boost: { title: 3.5, subText: 2.0, tag: 1.5, scheduleText: 1.0 },
+      boost: { title: 3.5, subText: 2.0, tag: 1.5, noteTitle: 1.2, scheduleText: 1.0 },
       prefix: true,
       fuzzy: 0.22
     }
   });
 
-  mini.addAll(
-    reminders.map((r) => ({
+  const seenIds = new Set<string>();
+  const docs: IndexedReminderDoc[] = [];
+  for (const r of reminders) {
+    if (!r || typeof r.id !== 'string' || !r.id || seenIds.has(r.id)) continue;
+    seenIds.add(r.id);
+    const title = typeof r.title === 'string' ? r.title : '';
+    const subText = Array.isArray(r.subReminders)
+      ? r.subReminders.map((s) => (typeof s?.title === 'string' ? s.title : '')).join(' ')
+      : '';
+    const tag = typeof r.tag === 'string' ? r.tag : '';
+    const scheduleText = formatScheduleSummary(r.schedule);
+    const noteTitle = typeof r.sourceNoteTitle === 'string' ? r.sourceNoteTitle : '';
+    docs.push({
       id: r.id,
-      title: r.title,
-      subText: r.subReminders.map((s) => s.title).join(' '),
-      tag: r.tag,
-      scheduleText: formatScheduleSummary(r.schedule)
-    }))
-  );
+      title,
+      subText,
+      tag,
+      scheduleText,
+      noteTitle,
+      haystack: `${title} ${subText} ${tag} ${scheduleText} ${noteTitle}`.toLowerCase()
+    });
+  }
+
+  try {
+    mini.addAll(docs);
+  } catch {
+    // Substring matching below still works cleanly if MiniSearch encounters malformed data.
+  }
 
   const search = (query: string): ReminderSearchHit[] => {
     const q = query.trim();
     if (!q) return [];
 
-    let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
-    if (results.length === 0) {
-      results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+    const qLower = q.toLowerCase();
+    const queryWords = qLower.split(/\s+/).filter(Boolean);
+    const hitMap = new Map<string, ReminderSearchHit>();
+
+    // Exact & mid-word substring matching (handles 1-char queries, punctuation, partial substrings)
+    for (const doc of docs) {
+      const fullMatch = doc.haystack.includes(qLower);
+      const allWordsMatch = queryWords.length > 0 && queryWords.every((w) => doc.haystack.includes(w));
+      if (fullMatch || allWordsMatch) {
+        hitMap.set(doc.id, {
+          id: doc.id,
+          score: fullMatch && doc.title.toLowerCase().includes(qLower) ? 10 : 5,
+          matchedTerms: queryWords
+        });
+      }
     }
-    const queryWords = q.split(/\s+/).filter((w) => w.length >= 2);
-    return results.map((r) => ({
-      id: String(r.id),
-      score: r.score,
-      matchedTerms: Array.from(new Set([...(r.terms || []), ...queryWords]))
-    }));
+
+    // Add MiniSearch fuzzy/prefix matches for typo tolerance
+    if (q.length >= 2) {
+      try {
+        let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
+        if (results.length === 0) {
+          results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+        }
+        for (const r of results) {
+          const id = String(r.id);
+          const terms = Array.from(new Set([...(r.terms || []), ...queryWords]));
+          const prev = hitMap.get(id);
+          if (prev) {
+            prev.score = Math.max(prev.score, r.score + 4);
+            prev.matchedTerms = Array.from(new Set([...prev.matchedTerms, ...terms]));
+          } else {
+            hitMap.set(id, { id, score: r.score, matchedTerms: terms });
+          }
+        }
+      } catch {
+        // Substring results remain intact.
+      }
+    }
+
+    return Array.from(hitMap.values()).sort((a, b) => b.score - a.score);
   };
 
   const searchIds = (query: string): Set<string> | null => {
