@@ -227,7 +227,7 @@ export function PomodoroPage({
                       );
                       setSprintLogged(true);
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white font-semibold cursor-pointer border-none"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] text-[var(--pal-accent-contrast,#ffffff)] font-semibold cursor-pointer border-none"
                   >
                     <FileText size={12} aria-hidden="true" />
                     <span>Log to Notes</span>

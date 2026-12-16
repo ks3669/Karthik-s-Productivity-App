@@ -6,7 +6,7 @@ import { getScopedStorageKey } from '../storage/scope';
 export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'gmail' | 'about';
 export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
-export type ThemePalette = 'classic' | 'matcha' | 'sandstone' | 'lavender';
+export type ThemePalette = 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
 
 export type ThemeMap = Record<ServiceKey, ThemeMode>;
 
@@ -33,6 +33,15 @@ export interface PaletteCatalogEntry {
 }
 
 export const THEME_PALETTE_OPTIONS: PaletteCatalogEntry[] = [
+  {
+    id: 'monochrome',
+    name: 'Studio Monochrome',
+    lightLabel: 'Crisp Paper',
+    darkLabel: 'Obsidian Noir',
+    description: 'High-contrast white & black by day; matte black & crisp white by night.',
+    lightSwatches: ['#f4f4f5', '#ffffff', '#09090b'],
+    darkSwatches: ['#09090b', '#141416', '#fafafa']
+  },
   {
     id: 'classic',
     name: 'Classic Ocean',
@@ -81,7 +90,7 @@ const DEFAULT_THEMES: ThemeMap = {
 };
 
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
-  palette: 'classic',
+  palette: 'monochrome',
   homeMode: 'light',
   aiAutoBriefing: true,
   voiceLang: 'en-US',
@@ -91,7 +100,9 @@ const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
 };
 
 function normalizePalette(raw: unknown): ThemePalette {
-  return raw === 'matcha' || raw === 'sandstone' || raw === 'lavender' ? raw : 'classic';
+  return raw === 'classic' || raw === 'matcha' || raw === 'sandstone' || raw === 'lavender'
+    ? raw
+    : 'monochrome';
 }
 
 function normalizeSnowIntensity(raw: unknown): SnowIntensity {

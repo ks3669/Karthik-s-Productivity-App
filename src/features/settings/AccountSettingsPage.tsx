@@ -384,7 +384,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
               })}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-black/10">
+            <div className="mt-4 pt-3 border-t border-[var(--border)]">
               <div className="text-[0.76rem] font-bold uppercase tracking-wider opacity-70 mb-2">
                 Light / Dark Mode per Space
               </div>
