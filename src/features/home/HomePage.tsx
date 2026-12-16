@@ -7,6 +7,7 @@ import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { prefetchService } from '../../core/ui/prefetch';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
+import { UniversalSearchBar } from './components/UniversalSearchBar';
 
 type HomeCardId = ServiceKey | 'gmail';
 
@@ -108,6 +109,8 @@ export function HomePage({
             <kbd className="home-tip-kbd">&#8984;K</kbd>
           </button>
         </header>
+
+        <UniversalSearchBar onNavigate={onSelect} />
 
         <div className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           {SERVICES.map((service) => (

@@ -302,8 +302,15 @@ interface IndexedReminderDoc {
   scheduleText: string;
 }
 
+export interface ReminderSearchHit {
+  id: string;
+  score: number;
+  matchedTerms: string[];
+}
+
 export interface RemindersSearchIndex {
   searchIds: (query: string) => Set<string> | null;
+  search: (query: string) => ReminderSearchHit[];
 }
 
 export function createRemindersSearchIndex(reminders: ReminderItem[]): RemindersSearchIndex {
@@ -327,16 +334,100 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
     }))
   );
 
-  const searchIds = (query: string): Set<string> | null => {
+  const search = (query: string): ReminderSearchHit[] => {
     const q = query.trim();
-    if (!q) return null;
+    if (!q) return [];
 
     let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
     if (results.length === 0) {
       results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
     }
-    return new Set(results.map((r) => String(r.id)));
+    const queryWords = q.split(/\s+/).filter((w) => w.length >= 2);
+    return results.map((r) => ({
+      id: String(r.id),
+      score: r.score,
+      matchedTerms: Array.from(new Set([...(r.terms || []), ...queryWords]))
+    }));
   };
 
-  return { searchIds };
+  const searchIds = (query: string): Set<string> | null => {
+    if (!query.trim()) return null;
+    return new Set(search(query).map((r) => r.id));
+  };
+
+  return { searchIds, search };
+}
+
+export interface UniversalNoteHit {
+  id: string;
+  title: string;
+  excerpt: string;
+  matchedTerms: string[];
+  updatedAt: number;
+  score: number;
+}
+
+export interface UniversalReminderHit {
+  id: string;
+  title: string;
+  tag: ReminderItem['tag'];
+  completed: boolean;
+  scheduleLabel: string;
+  matchedTerms: string[];
+  score: number;
+}
+
+/**
+ * Pure $0 local universal search across both Notes and Reminders for the Home bar
+ * and Command Palette, reusing the existing MiniSearch indexes cleanly.
+ */
+export function searchUniversalWorkspace(
+  query: string,
+  notes: NoteItem[],
+  reminders: ReminderItem[],
+  limitPerGroup = 6
+): { notes: UniversalNoteHit[]; reminders: UniversalReminderHit[] } {
+  const q = query.trim();
+  if (!q) return { notes: [], reminders: [] };
+
+  const noteById = new Map(notes.map((n) => [n.id, n]));
+  const reminderById = new Map(reminders.map((r) => [r.id, r]));
+
+  const noteHits = createNotesSearchIndex(notes)
+    .search(q)
+    .slice(0, limitPerGroup)
+    .map((hit) => {
+      const note = noteById.get(hit.id);
+      if (!note) return null;
+      return {
+        id: note.id,
+        title: note.title.trim() || 'Untitled Note',
+        excerpt: hit.excerpt,
+        matchedTerms: hit.matchedTerms,
+        updatedAt: note.updatedAt,
+        score: hit.score
+      };
+    })
+    .filter((v): v is UniversalNoteHit => Boolean(v));
+
+  const reminderHits = createRemindersSearchIndex(reminders)
+    .search(q)
+    .map((hit) => {
+      const rem = reminderById.get(hit.id);
+      if (!rem) return null;
+      return {
+        id: rem.id,
+        title: rem.title,
+        tag: rem.tag,
+        completed: rem.completed,
+        scheduleLabel: formatScheduleSummary(rem.schedule),
+        matchedTerms: hit.matchedTerms,
+        score: hit.score
+      };
+    })
+    .filter((v): v is UniversalReminderHit => Boolean(v))
+    .sort((a, b) => Number(a.completed) - Number(b.completed) || b.score - a.score)
+    .slice(0, limitPerGroup);
+
+  return { notes: noteHits, reminders: reminderHits };
 }

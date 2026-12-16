@@ -68,6 +68,13 @@ export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = 
       )}
       <button
         type="button"
+        onClick={() => openAuthModal('signup')}
+        className="auth-action-btn auth-signup-btn"
+      >
+        <span>Sign Up</span>
+      </button>
+      <button
+        type="button"
         onClick={() => openAuthModal('signin')}
         className="auth-action-btn auth-signin-btn"
       >

@@ -6,6 +6,7 @@ import {
   createRemindersSearchIndex,
   extractNotePlainSections,
   formatDateMmDdYyyy,
+  searchUniversalWorkspace,
   splitTextByMatchedTerms
 } from './searchEngine';
 
@@ -83,5 +84,23 @@ describe('Stage 1 fuzzy search engine & 10-note dataset', () => {
     expect(index.searchIds('insurnce')?.has('rem-1')).toBe(true);
     expect(index.searchIds('balcny')?.has('rem-2')).toBe(true);
     expect(index.searchIds('insurnce')?.has('rem-2')).toBe(false);
+  });
+
+  it('searches across both Notes and Reminders simultaneously for Universal Home Search', () => {
+    const notes = SEED_NOTES_10.slice(0, 2);
+    const reminders: ReminderItem[] = [
+      {
+        id: 'r-consensus',
+        title: 'Review Raft consensus slides',
+        tag: 'Today',
+        completed: false,
+        subReminders: [],
+        schedule: { date: '2026-12-16', time: '10:00', repeat: 'none' }
+      }
+    ];
+
+    const res = searchUniversalWorkspace('raft', notes, reminders);
+    expect(res.notes.map((n) => n.id)).toContain('seed-distributed-raft');
+    expect(res.reminders.map((r) => r.id)).toEqual(['r-consensus']);
   });
 });
