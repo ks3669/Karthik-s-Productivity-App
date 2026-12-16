@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
@@ -242,28 +241,26 @@ export function NotesPage({
         )}
       </AnimatePresence>
 
-      {!binOpen &&
-        createPortal(
-          <div className="recycle-bottom-bar">
-            <button
-              type="button"
-              onClick={() => {
-                if (isDraftActive) {
-                  discardDraft();
-                  setViewMode('list');
-                }
-                setBinOpen(true);
-              }}
-              className="recycle-red-btn"
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              <span>
-                Recycle Bin{trashedNotes.length > 0 ? ` (${trashedNotes.length})` : ''}
-              </span>
-            </button>
-          </div>,
-          document.body
-        )}
+      {!binOpen && (
+        <div className="recycle-bottom-bar">
+          <button
+            type="button"
+            onClick={() => {
+              if (isDraftActive) {
+                discardDraft();
+                setViewMode('list');
+              }
+              setBinOpen(true);
+            }}
+            className="recycle-red-btn"
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            <span>
+              Recycle Bin{trashedNotes.length > 0 ? ` (${trashedNotes.length})` : ''}
+            </span>
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>
         {pendingDeleteNote && (

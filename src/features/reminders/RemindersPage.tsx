@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Bell,
   BellOff,
@@ -568,7 +567,7 @@ export function RemindersPage({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                   <div className="agenda-mode-toggle" role="group" aria-label="Reminders layout">
                     <button
                       type="button"
@@ -730,22 +729,20 @@ export function RemindersPage({
         )}
       </AnimatePresence>
 
-      {!binOpen &&
-        createPortal(
-          <div className="recycle-bottom-bar">
-            <button
-              type="button"
-              onClick={() => setBinOpen(true)}
-              className="recycle-red-btn"
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              <span>
-                Recycle Bin{trashedReminders.length > 0 ? ` (${trashedReminders.length})` : ''}
-              </span>
-            </button>
-          </div>,
-          document.body
-        )}
+      {!binOpen && (
+        <div className="recycle-bottom-bar">
+          <button
+            type="button"
+            onClick={() => setBinOpen(true)}
+            className="recycle-red-btn"
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            <span>
+              Recycle Bin{trashedReminders.length > 0 ? ` (${trashedReminders.length})` : ''}
+            </span>
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>
         {pendingDeleteReminder && (
