@@ -17,11 +17,13 @@ const SAFE_RICH_HTML_CONFIG = {
     'li',
     'blockquote',
     'label',
-    'input',
     'span',
     'div'
   ],
-  ALLOWED_ATTR: ['data-type', 'data-checked', 'type', 'checked', 'class']
+  // TipTap reconstructs checkboxes from these two attributes.
+  ALLOWED_ATTR: ['data-type', 'data-checked'],
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false
 };
 
 /**
