@@ -1,4 +1,4 @@
-import type { NoteItem } from '../types';
+import type { NoteItem } from '../../../domain/notes/types';
 
 const TRAILING_DANGLING_WORDS = new Set([
   'a',

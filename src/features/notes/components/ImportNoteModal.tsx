@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBridge';
 import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { useFocusTrap } from '../../../core/ui/useFocusTrap';
-import { formatScheduleSummary } from '../../reminders/utils/schedule';
+import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import {
   extractTextFromImportedFile,
   inferTitleFromContent,

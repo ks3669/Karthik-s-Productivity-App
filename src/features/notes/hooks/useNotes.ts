@@ -14,8 +14,8 @@ import {
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
-import { SEED_NOTES_10 } from '../data/seedNotes';
-import type { NoteItem, TrashedNoteItem } from '../types';
+import { SEED_NOTES_10 } from '../../../domain/notes/seedNotes';
+import type { NoteItem, TrashedNoteItem } from '../../../domain/notes/types';
 import { isNoteEffectivelyEmpty } from '../utils/noteSummary';
 
 function createBlankNoteItem(): NoteItem {
@@ -307,6 +307,18 @@ export function useNotes() {
     [persistNotes]
   );
 
+  const linkShare = (id: string, shareId: string) => {
+    setNotes(current => {
+      const source = current.find(note => note.id === id);
+      if (!source || source.shareIds?.includes(shareId)) return current;
+      const next = current.map(note => note.id === id
+        ? { ...note, shareIds: [...(note.shareIds ?? []), shareId] }
+        : note);
+      persistNotes(next, { immediate: true });
+      return next;
+    });
+  };
+
   const createBlankNote = useCallback(() => {
     const blank = createBlankNoteItem();
     draftNoteRef.current = blank;
@@ -405,6 +417,7 @@ export function useNotes() {
     setSearchQuery,
     savedLabel: draftNote && activeNoteId === draftNote.id ? 'Draft (empty)' : savedLabel,
     isDraftActive: Boolean(draftNote && activeNoteId === draftNote.id),
+    linkShare,
     updateNote,
     createBlankNote,
     importCreatedNote,

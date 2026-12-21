@@ -6,7 +6,7 @@ import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBr
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
-import type { NoteItem } from '../types';
+import type { NoteItem } from '../../../domain/notes/types';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
 import {
   markdownToTipTapHtml,

@@ -5,7 +5,7 @@ import briefingHandler, { clearBriefingMemoryCacheForTest } from '../../../api/b
 // @ts-expect-error ESM helper without .d.ts
 import { parseBriefingJson } from '../../../local-notifier/briefing.mjs';
 import { STORAGE_KEYS } from '../storage/keys';
-import { toIsoDate } from '../../features/reminders/utils/schedule';
+import { toIsoDate } from '../../domain/reminders/schedule';
 import { buildBriefingInput } from './buildBriefingContext';
 
 describe('buildBriefingInput', () => {

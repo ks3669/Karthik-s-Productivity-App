@@ -1,4 +1,4 @@
-import type { NoteItem } from '../types';
+import type { NoteItem } from './types';
 
 function dateTs(month: number, day: number, year = 2026, hour = 10): number {
   return new Date(year, month - 1, day, hour, 15, 0, 0).getTime();

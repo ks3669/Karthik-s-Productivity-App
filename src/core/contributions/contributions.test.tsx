@@ -6,7 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeSnapshot, rpc, type Share, type Snapshot } from './api';
 import { SharedNote } from './SharedNote';
 import Center from './Center';
-import { SharedCards } from './SharedCards';
+import { useSharedLibrary } from './sharedLibrary';
+import { NotesLibrary } from '../../features/notes/components/NotesLibrary';
+import { libraryRows, visibleRows } from '../../features/notes/utils/libraryRows';
+import type { NoteItem } from '../../domain/notes/types';
 import { SharedWorkspace } from './workspace';
 import { sharedText } from '../../features/notes/utils/sharedText';
 import { setActiveUserScopeId } from '../storage/scope';
@@ -18,6 +21,18 @@ vi.mock('../auth/supabaseAuthAdapter', () => ({
 vi.mock('../storage/cloudSyncAdapter', () => ({
   getCloudSyncConfig: () => ({ supabaseUrl: 'https://example.invalid', supabaseAnonKey: 'test' }),
 }));
+
+function Library({ query = '', notes = [], open = vi.fn() }: {
+  query?: string; notes?: NoteItem[]; open?: (id: string) => void;
+}) {
+  const [shared, filter] = React.useState(false);
+  const sharing = useSharedLibrary(true);
+  const library = libraryRows(notes, sharing.library?.items ?? []);
+  return <NotesLibrary rows={visibleRows(library, notes, query, shared)}
+    sharing={sharing} sharedOnly={shared} onFilter={filter} searchQuery={query}
+    onOpenNote={open} onTogglePin={vi.fn()} onRequestDeleteNote={vi.fn()}
+    onNewBlankNote={vi.fn()} onOpenImport={vi.fn()} onSearchChange={vi.fn()} />;
+}
 
 const share: Share = {
   id: 'one',
@@ -182,14 +197,14 @@ it('does not poll an open note in a hidden tab', async () => {
   }
 });
 
-async function search(fuzzy = false) {
+async function search(fuzzy = false, onSent = vi.fn()) {
   vi.useFakeTimers();
   await act(async () =>
     root.render(
       <Center
         uid="alice"
         close={vi.fn()}
-        invitation={{ title: 'Plan', summary: 'Local summary', lines: ['A'] }}
+        invitation={{ title: 'Plan', summary: 'Local summary', lines: ['A'], onSent }}
       />,
     ),
   );
@@ -212,7 +227,8 @@ async function search(fuzzy = false) {
   expect(host.textContent).toContain('Local summary');
 }
 it.each(['read', 'write'])('confirms the selected recipient with %s access', async (access) => {
-  await search();
+  const onSent = vi.fn();
+  await search(false, onSent);
   if (access === 'write')
     await act(async () =>
       host
@@ -226,6 +242,7 @@ it.each(['read', 'write'])('confirms the selected recipient with %s access', asy
       .querySelector('form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
+  expect(onSent).toHaveBeenCalledWith('new-id');
   expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
     action: 'invite',
     args: { recipient: 'sam', email: 'sam@example.com', access, title: 'Plan', lines: ['A'] },
@@ -256,12 +273,12 @@ it('lists one shared card with both avatars and opens it without requesting a bo
   await act(async () =>
     root.render(
       <SharedWorkspace.Provider value={{ uid: 'alice', openNote, refresh: 0 }}>
-        <SharedCards query="Plan" />
+        <Library query="Plan" />
       </SharedWorkspace.Provider>,
     ),
   );
   expect(host.querySelectorAll('.shared-pair svg')).toHaveLength(2);
-  await act(async () => host.querySelector('button')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.note-library-card')!.click());
   expect(openNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'one' }));
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -296,27 +313,87 @@ it('checks access again on return while reusing a recent peer photo', async () =
     openNote: vi.fn(),
     refresh: 1,
     photos: new Map(),
-    setSharedCount: vi.fn(),
+
   };
   const items = [{ ...share, peer: 'sam' }];
   reply({ items, avatars: { sam: 12 } });
   await act(async () =>
     root.render(
       <SharedWorkspace.Provider value={value}>
-        <SharedCards query="" />
+        <Library query="" />
       </SharedWorkspace.Provider>,
     ),
   );
-  expect(value.setSharedCount).toHaveBeenCalledWith(1);
+  expect(host.querySelectorAll('.note-library-card')).toHaveLength(1);
   reply({ items: [], avatars: {} });
   await act(async () =>
     root.render(
       <SharedWorkspace.Provider value={{ ...value, refresh: 2 }}>
-        <SharedCards query="" />
+        <Library query="" />
       </SharedWorkspace.Provider>,
     ),
   );
   expect(JSON.parse(fetcher.mock.calls[1][1].body).args.known).toEqual(['sam']);
   expect(value.photos.size).toBe(0);
-  expect(host.querySelector('.shared-card')).toBeNull();
+  expect(host.querySelector('.shared-pair')).toBeNull();
+});
+
+const original = { id: 'private', title: 'Plan', html: '<p>Two words</p>', updatedAt: 100 };
+const owned = { ...share, owner: true, peer: 'sam' };
+
+it('shows one owner card, preserves both destinations and filters without refetching', async () => {
+  const openNote = vi.fn();
+  const open = vi.fn();
+  const notes = [original, { ...original, id: 'other', title: 'Other' }];
+  reply({ items: [owned], avatars: {} });
+  await act(async () => root.render(
+    <SharedWorkspace.Provider value={{ uid: 'alice', openNote, refresh: 0 }}>
+      <Library notes={notes} open={open} />
+    </SharedWorkspace.Provider>
+  ));
+  const count = () => host.querySelectorAll('[role=listitem]').length;
+  expect(count()).toBe(2);
+  expect(host.querySelector('.note-library-meta')?.textContent).toContain('2 words');
+  expect(host.querySelectorAll('.note-library-meta .shared-pair svg')).toHaveLength(2);
+  const [all, shared] = host.querySelectorAll<HTMLButtonElement>('.library-filter button');
+  await act(async () => shared.click());
+  expect(count()).toBe(1);
+  expect(shared.getAttribute('aria-pressed')).toBe('true');
+  await act(async () => host.querySelector<HTMLElement>('.note-library-card')!.click());
+  expect(openNote).toHaveBeenCalledWith(owned);
+  await act(async () => host.querySelector<HTMLButtonElement>('.library-version')!.click());
+  expect(open).toHaveBeenCalledWith('private');
+  expect(openNote).toHaveBeenCalledTimes(1);
+  await act(async () => all.click());
+  expect(count()).toBe(2);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('uses links after renames, never groups incoming copies, and does not guess ambiguous titles', () => {
+  const other = { ...original, id: 'other' };
+  expect(libraryRows([original, other], [owned]).separate).toHaveLength(1);
+  expect(libraryRows([original], [owned], [other]).separate).toHaveLength(1);
+  expect(libraryRows([original], [{ ...owned, owner: false }]).separate).toHaveLength(1);
+  const renamed = { ...original, title: 'New', shareIds: ['one', 'two'] };
+  const rows = libraryRows([renamed, other], [owned, { ...owned, id: 'two', peer: 'pat' },
+    { ...owned, id: '3', state: 'pending' }]);
+  expect(rows.separate).toEqual([]);
+  expect(visibleRows(rows, [], '@sam', true)).toEqual([expect.objectContaining({
+    note: renamed, shares: [owned, expect.objectContaining({ id: 'two' })]
+  })]);
+  expect(visibleRows(rows, [], 'missing', false)).toEqual([]);
+  expect(visibleRows(libraryRows([renamed], []), [renamed], '', true)).toEqual([]);
+});
+
+it('lets a user retry when membership lookup fails', async () => {
+  reply({}, 503);
+  await act(async () => root.render(
+    <SharedWorkspace.Provider value={{ uid: 'alice', openNote: vi.fn(), refresh: 0 }}>
+      <Library />
+    </SharedWorkspace.Provider>
+  ));
+  const retry = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('Retry'));
+  reply({ items: [owned], avatars: {} });
+  await act(async () => retry!.click());
+  expect(host.querySelector('.shared-pair')).toBeTruthy();
 });

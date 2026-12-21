@@ -1,6 +1,6 @@
 import { BellRing, CalendarClock, Check, Clock, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
+import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { useReminderAlerts } from './ReminderAlertsContext';
 
 export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => void }) {

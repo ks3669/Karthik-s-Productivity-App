@@ -5,7 +5,7 @@ import { isCloudSyncConfigured } from '../../core/storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getLocalStorageJson } from '../../core/storage/scope';
-import { toIsoDate } from '../reminders/utils/schedule';
+import { toIsoDate } from '../../domain/reminders/schedule';
 import {
   EMPTY_EMAIL_REVIEW_STATE,
   type EmailReminderCandidate,

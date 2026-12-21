@@ -4,8 +4,8 @@ import type { TrashNotice } from '../../../core/storage/trashSync';
 import { BackButton } from '../../../core/ui/BackButton';
 import { TrashNoticeBanner } from '../../../core/ui/TrashNoticeBanner';
 import { ThemeToggle } from '../../../core/theme/ThemeToggle';
-import type { TrashedReminderItem } from '../types';
-import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
+import type { TrashedReminderItem } from '../../../domain/reminders/types';
+import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 interface RecycleBinPanelProps {
   items: TrashedReminderItem[];

@@ -8,8 +8,8 @@ import {
   readInitialWorkspaceSearchDataSync
 } from '../../../core/search/workspaceSearchData';
 import type { AppView } from '../../../core/theme/ThemeContext';
-import type { NoteItem } from '../../notes/types';
-import type { ReminderItem } from '../../reminders/types';
+import type { NoteItem } from '../../../domain/notes/types';
+import type { ReminderItem } from '../../../domain/reminders/types';
 
 export function UniversalSearchBar({
   onNavigate

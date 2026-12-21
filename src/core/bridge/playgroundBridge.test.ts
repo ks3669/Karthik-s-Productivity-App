@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
 import { setActiveUserScopeId } from '../storage/scope';
-import type { ReminderItem } from '../../features/reminders/types';
+import type { ReminderItem } from '../../domain/reminders/types';
 import {
   createReminderFromText,
   extractUncheckedChecklistTasks,

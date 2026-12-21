@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import type { SubReminder } from '../types';
+import type { SubReminder } from '../../../domain/reminders/types';
 
 interface SubReminderTreeProps {
   parentId: string;

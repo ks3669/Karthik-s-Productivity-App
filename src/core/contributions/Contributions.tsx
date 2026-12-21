@@ -53,8 +53,6 @@ export function Contributions({
 }) {
   const [page, setPage] = useState<{ uid: string; note: Share }>();
   const photos = useMemo<PhotoCache>(() => new Map(), [uid]);
-  const [sharedCount, setSharedCount] = useState(0);
-  useEffect(() => setSharedCount(0), [uid]);
   const [refresh, bump] = useState(0);
   useEffect(() => {
     if (!inNotes) setPage(undefined);
@@ -134,8 +132,6 @@ export function Contributions({
                 openNote,
                 refresh: refresh + count,
                 photos,
-                sharedCount,
-                setSharedCount,
               }
             : null
         }
