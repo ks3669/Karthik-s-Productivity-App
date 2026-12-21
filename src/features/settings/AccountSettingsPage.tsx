@@ -11,7 +11,6 @@ import {
   Moon,
   Palette,
   RefreshCw,
-  ShieldCheck,
   Snowflake,
   Sun,
   Timer,
@@ -19,6 +18,7 @@ import {
   User
 } from 'lucide-react';
 import { m } from 'motion/react';
+import { AvatarEditor } from '../../core/avatar/AvatarEditor';
 import { useAuth } from '../../core/auth/AuthContext';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { runExport } from '../../core/export/runExport';
@@ -167,9 +167,9 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
           {/* Profile & Cloud Sync */}
           <div className="settings-card">
             <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-              <div className="flex items-center gap-2.5">
-                {isAuthenticated ? (
-                  <ShieldCheck size={18} aria-hidden="true" />
+              <div className="flex items-center gap-2.5 min-w-0 [overflow-wrap:anywhere]">
+                {isAuthenticated && user ? (
+                  <AvatarEditor key={user.id} uid={user.id} />
                 ) : (
                   <User size={18} aria-hidden="true" />
                 )}

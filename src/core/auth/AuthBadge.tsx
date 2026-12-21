@@ -1,4 +1,5 @@
-import { AlertCircle, LogIn, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { AccountAvatar } from '../avatar/Avatar';
 import { useAuth } from './AuthContext';
 
 export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
@@ -22,13 +23,12 @@ export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = 
           className="auth-user-chip cursor-pointer"
           title={`${user.email} (${providerLabel}) · ${syncLabel} — Click for Account Settings`}
         >
+          <AccountAvatar uid={user.id} />
           {isError ? (
             <AlertCircle size={13} className="text-[#fca5a5] shrink-0" aria-hidden="true" />
           ) : isSyncing ? (
             <RefreshCw size={13} className="text-[#93c5fd] animate-spin shrink-0" aria-hidden="true" />
-          ) : (
-            <ShieldCheck size={13} className="text-[#6ee7b7] shrink-0" aria-hidden="true" />
-          )}
+          ) : null}
           <span className="truncate max-w-[110px]">@{user.username}</span>
         </button>
         <button
