@@ -18,6 +18,7 @@ create index if not exists idx_playground_kv_user_updated
 create or replace function public.set_playground_kv_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at := clock_timestamp();
@@ -32,6 +33,8 @@ create trigger trg_playground_kv_updated_at
   execute function public.set_playground_kv_updated_at();
 
 grant usage on schema public to anon, authenticated;
+revoke all on table public.playground_kv from public, anon, authenticated;
+revoke all on function public.set_playground_kv_updated_at() from public, anon, authenticated;
 grant select, insert, update, delete on table public.playground_kv to authenticated;
 
 alter table public.playground_kv enable row level security;

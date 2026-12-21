@@ -5,6 +5,20 @@ create schema auth;
 create table auth.users(id uuid primary key,email_confirmed_at timestamptz,raw_user_meta_data jsonb,email text,deleted_at timestamptz,banned_until timestamptz);
 create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
 \ir ../schema.sql
+-- Simulate broad inherited defaults on an older installation.
+grant all on table public.playground_kv to anon, authenticated, public;
+grant execute on function public.set_playground_kv_updated_at() to public;
+alter function public.set_playground_kv_updated_at() reset search_path;
+\ir ../stage-a.sql
+\ir ../stage-a.sql
+do $$
+begin
+ assert not has_table_privilege('authenticated','public.playground_kv','TRUNCATE, REFERENCES, TRIGGER');
+ assert not has_function_privilege('anon','public.set_playground_kv_updated_at()','EXECUTE');
+ assert not has_function_privilege('authenticated','public.set_playground_kv_updated_at()','EXECUTE');
+ assert exists(select from pg_proc where oid='public.set_playground_kv_updated_at()'::regprocedure
+   and 'search_path=""'=any(proconfig));
+end $$;
 insert into auth.users select gen_random_uuid(),now(),jsonb_build_object('username','member'||i),'member'||i||'@example.com',null,null from generate_series(1,3) i;
 insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'guest@example.com','{"username":"guest"}');
 insert into public.playground_kv select id,'notes','"never leak"' from auth.users;
@@ -48,10 +62,12 @@ declare
 begin
  perform set_config('test.uid',owner_id::text,true);
  assert not has_table_privilege('anon','public.playground_kv','SELECT, INSERT, UPDATE, DELETE');
- foreach item in array array['notes','reminders','settings','trash'] loop
+ foreach item in array array['notes','reminders','settings','trash','email_review','private_cache'] loop
    insert into public.playground_kv(user_id,key,value) values(owner_id,item,'{}')
      on conflict (user_id,key) do update set value=excluded.value;
    assert found;
+   update public.playground_kv set updated_at='2000-01-01' where key=item;
+   assert exists(select from public.playground_kv where key=item and updated_at > '2000-01-02');
    assert exists(select from public.playground_kv where user_id=owner_id and key=item);
 
    perform set_config('test.uid',other_id::text,true);

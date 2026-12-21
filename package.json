@@ -21,6 +21,7 @@
     "@vercel/functions": "^4.0.7",
     "docx": "^9.16.2",
     "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
     "idb": "^8.0.2",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.475.0",
