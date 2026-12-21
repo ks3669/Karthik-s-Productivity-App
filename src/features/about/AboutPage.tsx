@@ -47,8 +47,8 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
               <strong className="about-creator-name-inline">Karthik Srivathsan Sekar</strong>,
               the creator of Productivity Hub. My primary motivation for building this tool was to
               stop procrastinating and actually get stuff done! If you enjoy using it, please feel
-              free to create an account and explore every feature. Your workspace data is
-              protected and encrypted, and I&apos;m keeping this project open source so builders
+              free to create an account and explore every feature. Account permissions control access to your synced workspace.
+              I&apos;m keeping this project open source so builders
               everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
             </p>
           </blockquote>
@@ -56,7 +56,7 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
           <div className="about-pillars">
             <span className="about-pill">
               <Lock size={13} aria-hidden="true" />
-              <span>Protected &amp; Encrypted Data</span>
+              <span>Account-based access</span>
             </span>
             <span className="about-pill">
               <Code2 size={13} aria-hidden="true" />

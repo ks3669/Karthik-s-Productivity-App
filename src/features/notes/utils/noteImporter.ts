@@ -1,3 +1,4 @@
+import { readArchive } from '../../../core/security/readArchive';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { getValidSupabaseAccessToken } from '../../../core/auth/supabaseAuthAdapter';
 import { escapeHtml, sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
@@ -259,18 +260,20 @@ export function localPrettifyAndExtract(
   };
 }
 
-async function extractDocxText(file: File): Promise<string> {
-  const { strFromU8, unzipSync } = await import('fflate');
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const archive = unzipSync(buf);
-  const docBytes = archive['word/document.xml'];
-  if (!docBytes) {
-    throw new Error('Could not find Word document content inside this .docx file.');
-  }
-
-  const xml = strFromU8(docBytes);
+async function extractDocxText(file: File, signal?: AbortSignal): Promise<string> {
+  const archive = await readArchive(file, {
+    maxEntries: 2000,
+    maxBytes: 8 * 1024 * 1024,
+    accepts: name => name === 'word/document.xml',
+    advice: 'Export the document as plain text and import that file.'
+  }, signal);
+  const document = archive.get('word/document.xml');
+  if (!document) throw new Error('Could not find Word document content inside this .docx file.');
+  const xml = await document.text();
+  signal?.throwIfAborted();
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('The Word document is damaged.');
   const paragraphs = Array.from(doc.getElementsByTagName('w:p'));
   const lines: string[] = [];
 
@@ -360,7 +363,7 @@ async function readPdfPages(doc: import('pdfjs-dist').PDFDocumentProxy) {
 /**
  * Parses .txt, .md, .docx, or .pdf cleanly inside the browser ($0 cost).
  */
-export async function extractTextFromImportedFile(file: File): Promise<{
+export async function extractTextFromImportedFile(file: File, signal?: AbortSignal): Promise<{
   title: string;
   text: string;
   format: 'pdf' | 'docx' | 'md' | 'txt';
@@ -382,7 +385,7 @@ export async function extractTextFromImportedFile(file: File): Promise<{
   }
 
   if (ext === 'docx') {
-    const text = await extractDocxText(file);
+    const text = await extractDocxText(file, signal);
     return {
       title: inferTitleFromContent(text, baseTitle),
       text,

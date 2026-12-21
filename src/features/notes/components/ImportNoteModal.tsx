@@ -22,6 +22,8 @@ interface ImportNoteModalProps {
 }
 
 export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalProps) {
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backdropPressedRef = useRef(false);
@@ -70,12 +72,17 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
     setPreview(null);
     setBusyMode('file');
     try {
-      const parsed = await extractTextFromImportedFile(file);
+      const controller = new AbortController();
+      reading.current = controller;
+      const parsed = await extractTextFromImportedFile(file, controller.signal);
+      if (controller.signal.aborted) return;
       setTitleInput((prev) => prev.trim() || parsed.title);
       setRawText(parsed.text);
       setFileLabel(`${file.name} (${parsed.format.toUpperCase()})`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to read that file.');
+      if (!reading.current?.signal.aborted) {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to read that file.');
+      }
     } finally {
       setBusyMode(null);
     }

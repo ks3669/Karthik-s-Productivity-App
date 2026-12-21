@@ -76,6 +76,19 @@ describe('Auth cryptography, validation, and user isolation', () => {
       );
     });
 
+    it('preserves the current session on a temporary auth outage without retrying', async () => {
+      const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
+      expect(await refreshSupabaseSession()).toBeNull();
+      expect(JSON.parse(localStorage.getItem(SUPABASE_SESSION_KEY)!).access_token).toBe('first');
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears a rejected session without returning the old access token', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }));
+      expect(await getValidSupabaseAccessToken()).toBeNull();
+      expect(localStorage.getItem(SUPABASE_SESSION_KEY)).toBeNull();
+    });
+
     it('clears this browser and reports unconfirmed remote logout when offline', async () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
       expect(await supabaseAuthAdapter.signOut()).toBe(false);
@@ -104,6 +117,24 @@ describe('Auth cryptography, validation, and user isolation', () => {
       expect(await previous).toBeNull();
       expect(JSON.parse(localStorage.getItem(SUPABASE_SESSION_KEY)!).access_token).toBe('new');
     });
+  });
+
+  it('keeps account and guest workspace keys separate on every switch', () => {
+    try {
+      for (const key of [STORAGE_KEYS.NOTES, STORAGE_KEYS.REMINDERS, STORAGE_KEYS.NOTES_TRASH,
+        STORAGE_KEYS.EMAIL_REVIEW, STORAGE_KEYS.ACCOUNT_SETTINGS, STORAGE_KEYS.BRIEFING_CACHE]) {
+        setActiveUserScopeId('alpha');
+        localStorage.setItem(getScopedStorageKey(key), 'alpha-only');
+        setActiveUserScopeId('beta');
+        expect(localStorage.getItem(getScopedStorageKey(key))).toBeNull();
+        setActiveUserScopeId(null);
+        expect(localStorage.getItem(getScopedStorageKey(key))).toBeNull();
+        setActiveUserScopeId('alpha');
+        expect(localStorage.getItem(getScopedStorageKey(key))).toBe('alpha-only');
+      }
+    } finally {
+      setActiveUserScopeId(null);
+    }
   });
 
   it('enforces strong password rules (length, upper, lower, number, symbol)', () => {
