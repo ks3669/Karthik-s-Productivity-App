@@ -209,7 +209,7 @@ async function readRawKey(scopedKey: string): Promise<unknown> {
   }
 }
 
-const CLOUD_FAST_DEBOUNCE_MS = 50;
+export const CLOUD_FAST_DEBOUNCE_MS = 500;
 const CLOUD_NOTES_DEBOUNCE_MS = 1500;
 const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH];
 
