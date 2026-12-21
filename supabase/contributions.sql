@@ -2,6 +2,40 @@
 begin;
 create schema if not exists contributions;
 revoke all on schema contributions from public,anon,authenticated;
+-- Keep the search index outside the exposed API schema. A duplicate aborts the
+-- signup transaction, including two concurrent attempts for the same name.
+create schema if not exists extensions;
+create extension if not exists pg_trgm with schema extensions;
+create table if not exists contributions.directory(
+ uid uuid primary key references auth.users(id) on delete cascade,
+ handle text unique,
+ email_key text unique
+);
+alter table contributions.directory enable row level security;
+create index if not exists directory_handle_trgm on contributions.directory
+ using gin (handle extensions.gin_trgm_ops);
+
+create or replace function contributions.sync_directory()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.deleted_at is not null then
+   delete from contributions.directory where uid=new.id;
+ else
+   insert into contributions.directory(uid,handle,email_key)
+   values(new.id,nullif(lower(btrim(new.raw_user_meta_data->>'username')),''),nullif(lower(btrim(new.email)),''))
+   on conflict(uid) do update set handle=excluded.handle,email_key=excluded.email_key;
+ end if;
+ return new;
+end $$;
+revoke all on function contributions.sync_directory() from public,anon,authenticated;
+drop trigger if exists sync_note_directory on auth.users;
+create trigger sync_note_directory after insert or update of email,raw_user_meta_data,deleted_at
+ on auth.users for each row execute function contributions.sync_directory();
+insert into contributions.directory(uid,handle,email_key)
+ select id,nullif(lower(btrim(raw_user_meta_data->>'username')),''),nullif(lower(btrim(email)),'')
+ from auth.users where deleted_at is null
+ on conflict(uid) do update set handle=excluded.handle,email_key=excluded.email_key;
+
 create table if not exists contributions.members(
  uid uuid primary key references auth.users on delete cascade,
  sent_on date not null default current_date, sent int not null default 0
@@ -51,7 +85,7 @@ begin
    then raise exception 'verified_account_required'; end if;
  if args is null or octet_length(args::text)>131072 then raise exception 'too_large'; end if;
  if action='search' then
-   -- Exact matches only. Charge hits and misses alike; never expose a wildcard directory.
+   -- Charge hits and misses alike. Escape LIKE wildcards in usernames.
    if term is null or length(term) not between 3 and 254 then return '[]'; end if;
    insert into contributions.members as m(uid,lookups) values(me,1)
      on conflict(uid) do update set
@@ -59,16 +93,41 @@ begin
        lookup_start=case when m.lookup_start<=now()-interval '1 hour' then now() else m.lookup_start end
      returning lookups into n;
    if n>60 then raise exception 'lookup_limit'; end if;
-   select coalesce(jsonb_agg(jsonb_build_object('id',person.id,'email',person.email,
-     'name',person.username,'avatar',case when octet_length(k.value::text)<128000 then k.value end)), '[]')
+   if strpos(term,'@')=0 and term !~ '^[a-z0-9_.-]{3,24}$' then return '[]'; end if;
+   select coalesce(jsonb_agg(jsonb_build_object('id',person.id,
+     'email',case when person.exact then person.email else null end,
+     'name',person.username,'avatar',case when octet_length(k.value::text)<128000 then k.value end)
+     order by person.score desc,person.id),'[]')
      into result from (
-       select u.id,u.email,left(coalesce(u.raw_user_meta_data->>'username','Member'),40) username
-       from auth.users u
-       where u.id<>me and u.email_confirmed_at is not null and u.email is not null
+       select u.id,u.email,left(coalesce(u.raw_user_meta_data->>'username','Member'),40) username,
+         (d.email_key=term or d.handle=term) as exact,
+         case when d.handle=term or d.email_key=term then 3
+              when starts_with(d.handle,term) then 2
+              else extensions.similarity(d.handle,term) end score
+       from contributions.directory d join auth.users u on u.id=d.uid
+       where d.uid<>me and u.email_confirmed_at is not null and u.email is not null
          and (u.banned_until is null or u.banned_until<=now()) and u.deleted_at is null
-         and (lower(u.email)=term or (strpos(term,'@')=0 and lower(u.raw_user_meta_data->>'username')=term))
-       order by u.id limit 5
+         and (d.email_key=term or (strpos(term,'@')=0 and
+           (d.handle like '%'||replace(term,'_','!_')||'%' escape '!' or
+            (length(term)>=4 and d.handle operator(extensions.%) term))))
+       order by score desc,u.id limit 5
      ) person left join public.playground_kv k on k.user_id=person.id and k.key='karthik_playground_avatar_v1';
+   return result;
+ elsif action='library' then
+   -- Return metadata only, with one avatar per collaborator regardless of note count.
+   with accepted as (
+     select s.id,s.title,s.mode,s.changed,s.owner_id=me as owner,
+       case when s.owner_id=me then s.guest_id else s.owner_id end peer
+     from contributions.shares s where s.state='accepted' and (s.owner_id=me or s.guest_id=me)
+   )
+   select jsonb_build_object('items',coalesce((select jsonb_agg(jsonb_build_object(
+     'id',a.id,'title',a.title,'access',a.mode,'owner',a.owner,'state','accepted',
+     'peer',a.peer,'name',left(coalesce(u.raw_user_meta_data->>'username','Member'),40))
+     order by a.changed desc) from accepted a join auth.users u on u.id=a.peer),'[]'),
+     'avatars',coalesce((select jsonb_object_agg(k.user_id,k.value) from public.playground_kv k
+       where k.key='karthik_playground_avatar_v1' and not (coalesce(args->'known','[]'::jsonb) ? k.user_id::text)
+         and k.user_id in (select a.peer from accepted a)
+         and octet_length(k.value::text)<128000),'{}')) into result;
    return result;
  elsif action='count' then
    return (select to_jsonb(count(*)) from contributions.shares where (owner_id=me or guest_id=me) and attention=me);
@@ -82,9 +141,10 @@ begin
      where s.owner_id=me or (s.guest_id=me and (s.state in ('pending','accepted') or s.attention=me));
    return jsonb_build_object('items',coalesce(result,'[]'::jsonb));
  elsif action='invite' then
-   -- Revalidate the selected email and immutable account ID together.
+   -- A fuzzy result supplies the selected handle instead of a private email.
    select id into peer from auth.users where id=(args->>'recipient')::uuid
-     and email=args->>'email' and email_confirmed_at is not null and deleted_at is null
+     and (email=args->>'email' or (args->>'email' is null and raw_user_meta_data->>'username'=args->>'handle'))
+     and email_confirmed_at is not null and deleted_at is null
      and (banned_until is null or banned_until<=now());
    if peer is null or peer=me then raise exception 'invalid_invite'; end if;
    insert into contributions.members(uid) select unnest(array[me,peer]) order by 1 on conflict do nothing;

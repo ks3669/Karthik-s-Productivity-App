@@ -4,7 +4,7 @@ import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { explain, rpc, type Access, type Invitation } from './api';
 
-type Person = { id: string; name: string; email: string; avatar: unknown };
+type Person = { id: string; name: string; email: string | null; avatar: unknown };
 function Profile({ person }: { person: Person }) {
   return (
     <>
@@ -16,7 +16,7 @@ function Profile({ person }: { person: Person }) {
         <strong>
           <bdi>@{person.name}</bdi>
         </strong>
-        <small>{person.email}</small>
+        <small>{person.email || 'Email hidden · username match'}</small>
       </span>
     </>
   );
@@ -46,11 +46,11 @@ export function Invite({ uid, note, busy, send, cancel }: Props) {
         const found = await rpc<Person[]>(uid, 'search', { query });
         if (!active) return;
         results(found);
-        report(found.length ? '' : 'No match yet. Check the full username or email.');
+        report(found.length ? '' : 'No match yet. Try another spelling or the full email.');
       } catch (error) {
         if (active) report(explain(error));
       }
-    }, 400);
+    }, 280);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -65,7 +65,7 @@ export function Invite({ uid, note, busy, send, cancel }: Props) {
             title: note.title,
             lines: note.lines,
             recipient: person.id,
-            email: person.email,
+            ...(person.email ? { email: person.email } : { handle: person.name }),
             access,
           });
       }}
@@ -83,7 +83,7 @@ export function Invite({ uid, note, busy, send, cancel }: Props) {
               autoCapitalize="none"
               spellCheck={false}
               maxLength={254}
-              placeholder="Full username or email"
+              placeholder="Username or full email"
               value={text}
               onChange={(e) => {
                 setText(e.target.value);

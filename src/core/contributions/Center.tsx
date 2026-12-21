@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
 import { explain, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Invite } from './Invite';
-import { SharedNote } from './SharedNote';
 
 interface Props {
   uid: string;
   invitation: Invitation | null;
   close(): void;
+  openNote?(item: Share): void;
 }
 const labels = {
   pending: 'Awaiting reply',
@@ -17,15 +17,15 @@ const labels = {
   left: 'Left the note',
 };
 
-export default function Center({ uid, invitation, close }: Props) {
+export default function Center({ uid, invitation, close, openNote }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentRequest = useRef(0);
   const [invite, setInvite] = useState(invitation);
-  const [selected, select] = useState<Share>();
+
   const [inbox, setInbox] = useState<Inbox>();
   const [busy, setBusy] = useState(false);
   const [message, notify] = useState('');
-  const [dirty, setDirty] = useState(false);
+
   const [error, fail] = useState('');
 
   const [decision, decide] = useState<{ id: string; action: 'accept' | 'decline' }>();
@@ -74,12 +74,12 @@ export default function Center({ uid, invitation, close }: Props) {
   }, []);
 
   function exit(back = false) {
-    if (busy || (dirty && !window.confirm('Discard your unsaved line?'))) return;
+    if (busy) return;
     if (decision && !confirm('Cancel your pending response and close?')) return;
     if (!back) return close();
-    select(undefined);
+
     setInvite(null);
-    setDirty(false);
+
     void refresh();
   }
 
@@ -124,7 +124,7 @@ export default function Center({ uid, invitation, close }: Props) {
                   className="cn-primary"
                   onClick={() => {
                     notify('');
-                    select(item);
+                    openNote?.(item);
                     if (item.unread) void rpc(uid, 'seen', { id: item.id }).catch(() => {});
                   }}
                 >
@@ -188,15 +188,15 @@ export default function Center({ uid, invitation, close }: Props) {
       }}
     >
       <header className="cn-row">
-        {selected || invite ? (
+        {invite ? (
           <button aria-label="Back to Notifications" onClick={() => exit(true)}>
             <ArrowLeft size={17} />
           </button>
         ) : (
           <Bell size={20} />
         )}
-        <h2>{invite ? 'Invite to note' : selected ? 'Shared note' : 'Notifications'}</h2>
-        {!selected && !invite && (
+        <h2>{invite ? 'Invite to note' : 'Notifications'}</h2>
+        {!invite && (
           <button
             aria-label="Refresh notifications"
             disabled={busy || !!decision}
@@ -211,9 +211,7 @@ export default function Center({ uid, invitation, close }: Props) {
       </header>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      {selected ? (
-        <SharedNote uid={uid} share={selected} setDirty={setDirty} />
-      ) : invite ? (
+      {invite ? (
         <Invite
           uid={uid}
           note={invite}

@@ -11,6 +11,22 @@ insert into public.playground_kv select id,'notes','"never leak"' from auth.user
 insert into public.playground_kv select id,'karthik_playground_avatar_v1','12' from auth.users;
 \ir ../contributions.sql
 \ir ../contributions.sql
+do $$
+begin
+ begin
+   insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'another@example.com','{"username":" MEMBER2 "}');
+   raise exception 'duplicate username accepted';
+ exception when unique_violation then null; end;
+ begin
+   update auth.users set email=' MEMBER2@EXAMPLE.COM ' where email='member1@example.com';
+   raise exception 'duplicate email accepted';
+ exception when unique_violation then null; end;
+ insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at)
+   values(gen_random_uuid(),'unique@example.com','{"username":"different"}',now());
+ assert exists(select from contributions.directory where handle='different');
+ delete from auth.users where email='unique@example.com';
+ assert not exists(select from contributions.directory where handle='different');
+end $$;
 create function public.denied(a text,b jsonb,reason text) returns boolean language plpgsql as $$
 begin
  perform public.contribution(a,b);
@@ -35,13 +51,17 @@ begin
  invite:=jsonb_build_object('recipient',ids->>1,'email','member2@example.com','title','Plan','lines',jsonb_build_array('A','B'),'access','read');
  assert denied('invite',invite,'invalid_invite');
  perform set_config('test.uid',ids->>0,true);
- assert contribution('search','{"query":"member1"}')='[]'::jsonb;
- assert contribution('search','{"query":"member"}')='[]'::jsonb;
+ assert not exists(select from jsonb_array_elements(contribution('search','{"query":"member1"}')) e where e->>'id'=ids->>0);
+ assert jsonb_array_length(contribution('search','{"query":"member"}'))=2;
+ assert contribution('search','{"query":"membr2"}')->0->>'email' is null;
+ assert jsonb_array_length(contribution('search','{"query":"membr2"}'))>0;
+ assert contribution('library')->'items'='[]'::jsonb;
  assert contribution('search','{"query":"guest@example.com"}')='[]'::jsonb;
  assert contribution('search','{"query":"MEMBER2"}')->0->>'email'='member2@example.com';
  assert contribution('search','{"query":"member2@example.com"}')->0->>'avatar'='12';
  assert denied('invite',invite||'{"email":"member3@example.com"}','invalid_invite');
- ref:=jsonb_build_object('id',contribution('invite',invite));
+ assert denied('invite',(invite-'email')||'{"handle":"member3"}','invalid_invite');
+ ref:=jsonb_build_object('id',contribution('invite',(invite-'email')||'{"handle":"member2"}'));
  assert denied('accept',ref,'unavailable');
  perform set_config('test.uid',ids->>2,true);
  assert denied('open',ref,'unavailable');
@@ -52,6 +72,10 @@ begin
  assert contribution('count')='1'::jsonb;
  assert denied('open',ref,'unavailable');
  perform contribution('accept',ref);
+ assert contribution('library')->'items'->0->>'peer'=ids->>0;
+ assert contribution('library')->'avatars'->>(ids->>0)='12';
+ assert contribution('library',jsonb_build_object('known',jsonb_build_array(ids->>0)))->'avatars'='{}'::jsonb;
+ assert contribution('library')::text not like '%never leak%';
  assert denied('append',ref,'read_only');
  assert denied('permission',ref,'read_only');
  assert contribution('open',ref)->>'avatar'='12';
@@ -74,6 +98,7 @@ begin
  perform contribution('remove',edit||'{"version":2}');
  assert contribution('open',ref||'{"revision":5}')->>'partial'='false';
  perform contribution('revoke',ref);
+ assert contribution('library')->'items'='[]'::jsonb;
  perform set_config('test.uid',ids->>1,true);
  assert denied('open',ref,'unavailable');
  assert denied('edit',edit,'unavailable');
@@ -85,6 +110,6 @@ begin
  assert denied('open',ref,'unavailable');
  perform set_config('test.uid',ids->>0,true);
  assert contribution('inbox')->'items'->0->>'state'='declined' or contribution('inbox')->'items'->1->>'state'='declined';
- for i in 1..55 loop perform contribution('search','{"query":"nobody"}'); end loop;
+ for i in 1..53 loop perform contribution('search','{"query":"nobody"}'); end loop;
  assert denied('search','{"query":"member2"}','lookup_limit');
 end $$;
