@@ -1,6 +1,8 @@
 import { SharedWorkspace } from '../../core/contributions/workspace';
 import { SharedNote } from '../../core/contributions/SharedNote';
-import { useContext, lazy, Suspense, useEffect, useState } from 'react';
+import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
+import { libraryRows, visibleRows } from './utils/libraryRows';
+import { useMemo, useContext, lazy, Suspense, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
@@ -44,6 +46,7 @@ export function NotesPage({
     setSearchQuery,
     savedLabel,
     isDraftActive,
+    linkShare,
     updateNote,
     createBlankNote,
     importCreatedNote,
@@ -57,6 +60,13 @@ export function NotesPage({
   const workspace = useContext(SharedWorkspace);
   const [viewMode, setViewMode] = useState<NotesViewMode>('list');
   const [binOpen, setBinOpen] = useState(false);
+  const [sharedOnly, setSharedOnly] = useState(false);
+  const sharing = useSharedLibrary(!workspace?.page && !binOpen && viewMode === 'list');
+  const library = useMemo(
+    () => libraryRows(notes, sharing.library?.items ?? [], trashedNotes),
+    [notes, sharing.library, trashedNotes]
+  );
+  const rows = visibleRows(library, filteredNotes, searchQuery, sharedOnly);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [focusTitleToken, setFocusTitleToken] = useState(0);
@@ -77,6 +87,7 @@ export function NotesPage({
 
   useEffect(() => {
     if (highlightedNoteId) {
+      setSharedOnly(false);
       setBinOpen(false);
       setViewMode('list');
     }
@@ -103,6 +114,7 @@ export function NotesPage({
   };
 
   const handleNewBlankNote = () => {
+    setSharedOnly(false);
     createBlankNote();
     setViewMode('edit');
     setFocusTitleToken((t) => t + 1);
@@ -123,7 +135,7 @@ export function NotesPage({
     );
   }
 
-  const total = notes.length + (workspace?.sharedCount ?? 0);
+  const total = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
   const isEditorExpanded = !binOpen && viewMode === 'edit';
 
   return (
@@ -201,7 +213,10 @@ export function NotesPage({
             <AnimatePresence mode="wait">
               {viewMode === 'list' && (
                 <NotesLibrary
-                  notes={filteredNotes}
+                  rows={rows}
+                  sharing={sharing}
+                  sharedOnly={sharedOnly}
+                  onFilter={setSharedOnly}
                   searchHitsById={searchHitsById}
                   searchQuery={searchQuery}
                   highlightedNoteId={highlightedNoteId}
@@ -217,6 +232,7 @@ export function NotesPage({
 
               {viewMode === 'read' && activeNote && (
                 <NoteReader
+                  onShared={(id) => linkShare(activeNote.id, id)}
                   note={activeNote}
                   onBackToList={() => setViewMode('list')}
                   onStartEdit={() => {
@@ -304,6 +320,7 @@ export function NotesPage({
             open={importOpen}
             onClose={() => setImportOpen(false)}
             onImported={({ noteTitle, noteHtml, remindersAdded }) => {
+              setSharedOnly(false);
               const id = importCreatedNote({ title: noteTitle, html: noteHtml });
               setActiveNoteId(id);
               setViewMode('read');

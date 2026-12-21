@@ -51,8 +51,9 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     notify('');
     try {
       if (action) {
-        await rpc(uid, action, args);
+        const result = await rpc<unknown>(uid, action, args);
         if (action === 'invite') {
+          if (typeof result === 'string') invite?.onSent?.(result);
           setInvite(null);
           notify('Invitation sent. You can keep editing the shared version here.');
         }
