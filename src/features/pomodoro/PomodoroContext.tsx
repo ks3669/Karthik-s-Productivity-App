@@ -264,6 +264,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // The deadline restores a running session. Only a stopped timer needs its exact seconds.
+  const stoppedSeconds = isRunning ? null : remainingSeconds;
   useEffect(() => {
     if (!hasMountedPersistRef.current) {
       hasMountedPersistRef.current = true;
@@ -272,7 +274,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     const snapshot: PersistedPomodoroState = {
       durations,
       currentMode,
-      remainingSeconds,
+      remainingSeconds: stoppedSeconds ?? Math.max(
+        0, Math.ceil(((endTimeRef.current ?? Date.now()) - Date.now()) / 1000)
+      ),
       isRunning,
       endTime: endTimeRef.current,
       completedFocusSessions,
@@ -287,7 +291,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     currentMode,
     durations,
     isRunning,
-    remainingSeconds,
+    stoppedSeconds,
     soundEnabled,
     taskLabel
   ]);
@@ -415,7 +419,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isRunning) return;
-    const id = window.setInterval(() => {
+    let id: number;
+    const tick = () => {
       if (endTimeRef.current === null) return;
       const leftMs = Math.max(0, endTimeRef.current - Date.now());
       const nextSeconds = Math.ceil(leftMs / 1000);
@@ -423,9 +428,13 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       if (leftMs <= 0) {
         playCompletionChime(soundEnabledRef.current);
         advanceSession(true);
+      } else {
+        // Wake at the next displayed second, even after a delayed background tick.
+        id = window.setTimeout(tick, leftMs % 1000 || 1000);
       }
-    }, 100);
-    return () => window.clearInterval(id);
+    };
+    tick();
+    return () => window.clearTimeout(id);
   }, [advanceSession, isRunning]);
 
   const statusText = isRunning
