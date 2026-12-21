@@ -34,11 +34,11 @@ export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = 
         <button
           type="button"
           onClick={() => void signOut()}
-          title="Sign out back to Guest mode"
+          title={providerName === 'supabase' ? 'Sign out everywhere' : 'Sign out back to Guest mode'}
           className="auth-action-btn"
         >
           <LogOut size={12} aria-hidden="true" />
-          <span>Sign Out</span>
+          <span>{providerName === 'supabase' ? 'Sign out all' : 'Sign Out'}</span>
         </button>
       </div>
     );
