@@ -433,7 +433,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 <div>
                   <div className="text-[0.85rem] font-bold">Background Snowfall</div>
                   <div className="text-[0.76rem] opacity-75">
-                    Theme-matched snow falls behind the card, gathers on top, and sheds off the sides.
+                    Subtle snow falls behind your workspace and follows the current theme.
                   </div>
                 </div>
               </div>

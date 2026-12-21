@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 
+// Large touch tablets need explicit navigation even in landscape orientation.
+const drawerQuery = '(max-width: 959px), (hover: none), (pointer: coarse)';
 const key = 'workspace.sidebar.mode';
 type Mode = 'auto' | 'pinned' | 'hidden';
 export function useSidebar() {
@@ -14,7 +16,7 @@ export function useSidebar() {
   });
   const [opened, setOpen] = useState(false);
   const [compact, setCompact] = useState(
-    () => window.matchMedia?.('(max-width:959px)').matches ?? false,
+    () => window.matchMedia?.(drawerQuery).matches ?? false,
   );
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -30,7 +32,7 @@ export function useSidebar() {
     if (value === 'hidden') requestAnimationFrame(() => trigger.current?.focus());
   }
   useEffect(() => {
-    const media = window.matchMedia?.('(max-width:959px)');
+    const media = window.matchMedia?.(drawerQuery);
     if (!media) return;
     const resized = () => {
       setCompact(media.matches);
