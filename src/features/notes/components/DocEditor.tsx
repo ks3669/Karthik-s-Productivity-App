@@ -1,3 +1,5 @@
+import { prepareTidy, type TidyDraft } from '../utils/tidyDraft';
+import { TidyPreview } from './TidyPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { ArrowLeft, Check } from 'lucide-react';
@@ -10,7 +12,6 @@ import type { NoteItem } from '../../../domain/notes/types';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
 import {
   markdownToTipTapHtml,
-  prettifyNoteWithCache,
   type ExtractedReminderCandidate
 } from '../utils/noteImporter';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
@@ -84,10 +85,13 @@ export function DocEditor({
   const [activeFormats, setActiveFormats] = useState<ActiveFormatMap>({});
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
   const [isTidying, setIsTidying] = useState(false);
+  const [draft, setDraft] = useState<TidyDraft | null>(null);
+  const request = useRef(0);
   const [tidyNotice, setTidyNotice] = useState<{
     message: string;
     reminders: ExtractedReminderCandidate[];
     addedCount?: number;
+    undo?: () => boolean;
   } | null>(null);
 
   const voice = useSpeechToText({
@@ -233,38 +237,56 @@ export function DocEditor({
 
   useEffect(() => {
     voice.stop();
-    setTidyNotice(null);
   }, [note.id, voice.stop]);
+
+  useEffect(() => {
+    const reset = () => {
+      request.current++;
+      setIsTidying(false);
+      setDraft(null);
+      setTidyNotice(null);
+    };
+    reset();
+    window.addEventListener('playground:storage-scope-changed', reset);
+    return () => {
+      request.current++;
+      window.removeEventListener('playground:storage-scope-changed', reset);
+    };
+  }, [note.id, note.title, editor]);
+
+  const stale = () => setTidyNotice({
+    message: 'Your note changed. Nothing was replaced. Run Tidy again to review the latest text.',
+    reminders: []
+  });
 
   const handleTidyNote = useCallback(async () => {
     if (!editor || isTidying) return;
-    const raw = editor.getText().trim();
-    if (!raw) return;
-
+    const ticket = ++request.current;
     voice.stop();
     setIsTidying(true);
     setTidyNotice(null);
     try {
-      const res = await prettifyNoteWithCache(note.title, raw);
-      if (res.html) {
-        editor.commands.setContent(res.html, { emitUpdate: true });
-      }
-      if (!note.title.trim() && res.title) {
-        onUpdate(note.id, { title: res.title });
-      }
-      const sourceLabel =
-        res.source === 'local' ? 'Local $0 tidy' : res.cached ? 'AI cached tidy' : 'AI tidy';
-      setTidyNotice({
-        message:
-          res.reminders.length > 0
-            ? `${sourceLabel}: structured note & found ${res.reminders.length} action ${res.reminders.length === 1 ? 'item' : 'items'}.`
-            : `${sourceLabel}: note structured cleanly.`,
-        reminders: res.reminders
+      const suggestion = await prepareTidy(editor, note.title);
+      if (ticket !== request.current) return;
+      if (!suggestion.current()) return stale();
+      setDraft(suggestion);
+    } catch (error) {
+      if (ticket === request.current) setTidyNotice({
+        message: error instanceof Error ? error.message : 'Formatting failed. Your note is unchanged.',
+        reminders: []
       });
     } finally {
-      setIsTidying(false);
+      if (ticket === request.current) setIsTidying(false);
     }
-  }, [editor, isTidying, note.id, note.title, onUpdate, voice]);
+  }, [editor, isTidying, note.title, voice]);
+
+  const applyTidy = () => {
+    if (!draft) return;
+    setDraft(null);
+    const undo = draft.apply();
+    if (!undo) return stale();
+    setTidyNotice({ message: 'Formatting applied.', reminders: draft.result.reminders, undo });
+  };
 
   const handleCommand = useCallback(
     (cmd: DocCommand) => {
@@ -397,6 +419,8 @@ export function DocEditor({
         onCommand={handleCommand}
       />
 
+      {draft && <TidyPreview draft={draft} apply={applyTidy} discard={() => setDraft(null)} />}
+
       {(voice.listening || voice.error || tidyNotice) && (
         <div
           className={`voice-status-banner is-notes${voice.error ? ' is-error' : ''}`}
@@ -416,6 +440,12 @@ export function DocEditor({
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
+            {tidyNotice?.undo && (
+              <button type="button" className="voice-status-dismiss" onClick={() => {
+                if (tidyNotice.undo?.()) setTidyNotice(null);
+                else setTidyNotice({ message: 'Later edits were kept. Use editor undo to step back.', reminders: [] });
+              }}>Undo formatting</button>
+            )}
             {tidyNotice && tidyNotice.reminders.length > 0 && !tidyNotice.addedCount && (
               <button
                 type="button"

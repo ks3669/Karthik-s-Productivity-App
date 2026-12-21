@@ -189,11 +189,9 @@ export function DocToolbar({
           type="button"
           className={`doc-tool-btn inline-flex items-center gap-1${isTidying ? ' is-active' : ''}`}
           disabled={!canTidy || isTidying}
-          title="Restructure messy text or voice notes into headings & checklist (1 cached AI call when signed in, or $0 local)"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            if (canTidy && !isTidying) onCommand('tidy');
-          }}
+          title="Preview formatting for this note or up to 6,000 selected characters"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onCommand('tidy')}
         >
           <Sparkles size={12} aria-hidden="true" />
           <span>{isTidying ? 'Tidying...' : 'Tidy'}</span>

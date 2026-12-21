@@ -1,3 +1,4 @@
+import { runOnce } from '../local-notifier/pendingAi.mjs';
 import crypto from 'node:crypto';
 import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generatePrettifiedNote } from '../local-notifier/prettify.mjs';
@@ -7,7 +8,7 @@ import { BoundedTtlCache } from '../local-notifier/ttlCache.mjs';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const PRETTIFY_DB_CACHE_KEY = 'ai_prettify_cache_v1';
 const MAX_DB_PRETTIFY_ENTRIES = 8;
-const MAX_PRETTIFY_TEXT_CHARS = 20_000;
+const MAX_PRETTIFY_TEXT_CHARS = 6000;
 const MAX_PRETTIFY_TITLE_CHARS = 300;
 
 const prettifyCache = new BoundedTtlCache({
@@ -41,14 +42,14 @@ export default createProtectedPostHandler({
       return;
     }
     if (text.length > MAX_PRETTIFY_TEXT_CHARS) {
-      res.status(413).json({ error: 'Text exceeds maximum allowed size' });
+      res.status(413).json({ error: 'Select up to 6,000 characters to format at a time.' });
       return;
     }
 
     const now = Date.now();
     const contentHash = crypto
       .createHash('sha256')
-      .update(`${todayIso}|${title}|${text.slice(0, 6000)}`)
+      .update(JSON.stringify([process.env.GEMINI_MODEL, todayIso, title, text]))
       .digest('hex');
     const cacheKey = `${userId}:${contentHash}`;
 
@@ -77,11 +78,7 @@ export default createProtectedPostHandler({
       return;
     }
 
-    const generated = await generatePrettifiedNote({
-      todayIso,
-      title,
-      text: text.slice(0, 6000)
-    });
+    const generated = await runOnce(userId, 'prettify', { todayIso, title, text }, generatePrettifiedNote);
     if (!generated) {
       res.status(200).json({ ok: true, available: false });
       return;

@@ -1,3 +1,4 @@
+import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { getValidSupabaseAccessToken } from '../../../core/auth/supabaseAuthAdapter';
 import { escapeHtml, sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { isCloudSyncConfigured } from '../../../core/storage/cloudSyncAdapter';
@@ -23,11 +24,12 @@ export interface ImportedNoteResult {
   reminders: ExtractedReminderCandidate[];
   source: 'normal' | 'local' | 'gemini' | 'openai' | 'ollama';
   cached?: boolean;
-  truncated?: boolean;
 }
 
 const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_AI_INPUT_CHARS = 6000;
+export const MAX_AI_INPUT_CHARS = 6000;
+export const TIDY_LIMIT_MESSAGE =
+  'Select up to 6,000 characters to tidy at a time. For long imports, use Normal Import first.';
 
 function formatInlineMarkdown(raw: string): string {
   let s = escapeHtml(raw);
@@ -149,10 +151,8 @@ export function inferTitleFromContent(text: string, fallback = 'Imported Note'):
   return firstLine.length > 72 ? `${firstLine.slice(0, 69).trim()}...` : firstLine;
 }
 
-export function prepareTextForPrettify(rawText: string): {
-  compactText: string;
-  truncated: boolean;
-} {
+export function prepareTextForPrettify(rawText: string) {
+  if (rawText.trim().length > MAX_AI_INPUT_CHARS) throw new Error(TIDY_LIMIT_MESSAGE);
   const cleaned = rawText
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -162,13 +162,9 @@ export function prepareTextForPrettify(rawText: string): {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  if (cleaned.length <= MAX_AI_INPUT_CHARS) {
-    return { compactText: cleaned, truncated: false };
-  }
-  return {
-    compactText: cleaned.slice(0, MAX_AI_INPUT_CHARS).trimEnd(),
-    truncated: true
-  };
+  if (cleaned.length > MAX_AI_INPUT_CHARS) throw new Error(TIDY_LIMIT_MESSAGE);
+  if (!cleaned) throw new Error('No text to format. Your original is unchanged.');
+  return { compactText: cleaned };
 }
 
 /**
@@ -179,7 +175,7 @@ export function localPrettifyAndExtract(
   rawText: string,
   refDate = new Date()
 ): ImportedNoteResult {
-  const { compactText, truncated } = prepareTextForPrettify(rawText);
+  const { compactText } = prepareTextForPrettify(rawText);
   const title = rawTitle.trim() || inferTitleFromContent(compactText);
   const lines = compactText.split('\n');
 
@@ -259,8 +255,7 @@ export function localPrettifyAndExtract(
     title,
     html: markdownToTipTapHtml(mdLines.join('\n')),
     reminders,
-    source: 'local',
-    truncated
+    source: 'local'
   };
 }
 
@@ -315,11 +310,22 @@ async function extractPdfText(file: File): Promise<string> {
   pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
 
   const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjs.getDocument({ data }).promise;
-  const maxPages = Math.min(doc.numPages, 40);
+  const task = pdfjs.getDocument({ data });
+  try {
+    const doc = await task.promise;
+    if (doc.numPages > 40) {
+      throw new Error('Split this PDF into files of up to 40 pages each to import every page.');
+    }
+    return await readPdfPages(doc);
+  } finally {
+    await task.destroy();
+  }
+}
+
+async function readPdfPages(doc: import('pdfjs-dist').PDFDocumentProxy) {
   const pages: string[] = [];
 
-  for (let p = 1; p <= maxPages; p++) {
+  for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
     const lines: string[] = [];
@@ -399,32 +405,13 @@ export async function extractTextFromImportedFile(file: File): Promise<{
   throw new Error('Unsupported file type. Please choose a .pdf, .docx, .md, or .txt file.');
 }
 
-const PRETTIFY_CLIENT_CACHE_PREFIX = 'karthik_pg_prettify_v1_';
-
-async function hashContentForPrettify(text: string): Promise<string> {
-  try {
-    if (crypto?.subtle) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return Array.from(new Uint8Array(buf))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-        .slice(0, 24);
-    }
-  } catch {
-    // Fallback hash below.
-  }
-  let h = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
-  }
-  return String(h);
+// Keep only recent successful AI results in memory. Never persist private note HTML
+// in session storage or reuse a temporary offline fallback after reconnecting.
+const recent = new Map<string, { until: number; result: ImportedNoteResult }>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('playground:storage-scope-changed', () => recent.clear());
 }
 
-/**
- * Shared client helper for Prettify + Action Extraction.
- * Uses sessionStorage hash cache first, then `/api/prettify` (with Supabase cross-device
- * cache) for signed-in users, and falls back to $0 local structuring offline or for Guests.
- */
 export async function prettifyNoteWithCache(
   rawTitle: string,
   rawText: string
@@ -432,23 +419,12 @@ export async function prettifyNoteWithCache(
   const clean = rawText.trim();
   const titleTrimmed = rawTitle.trim();
   const todayIso = toIsoDate(new Date());
-  const { compactText, truncated } = prepareTextForPrettify(clean);
-  const cacheKey = `${PRETTIFY_CLIENT_CACHE_PREFIX}${await hashContentForPrettify(
-    `${todayIso}|${titleTrimmed}|${compactText}`
-  )}`;
-
-  try {
-    const cachedRaw = window.sessionStorage.getItem(cacheKey);
-    if (cachedRaw) {
-      const cached = JSON.parse(cachedRaw) as ImportedNoteResult;
-      return {
-        ...cached,
-        cached: true,
-        reminders: cached.reminders.map((r) => ({ ...r, selected: true }))
-      };
-    }
-  } catch {
-    // Ignore session cache errors.
+  const { compactText } = prepareTextForPrettify(clean);
+  const account = getActiveUserScopeId();
+  const cacheKey = JSON.stringify([account, todayIso, titleTrimmed, compactText]);
+  const cached = recent.get(cacheKey);
+  if (cached && cached.until > Date.now()) {
+    return structuredClone({ ...cached.result, cached: true });
   }
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -462,6 +438,7 @@ export async function prettifyNoteWithCache(
     }
   }
 
+  if (account !== getActiveUserScopeId()) throw new Error('Account changed. Please try again.');
   let finalResult: ImportedNoteResult | null = null;
   if (canCallCloudAi) {
     try {
@@ -508,8 +485,7 @@ export async function prettifyNoteWithCache(
             html: markdownToTipTapHtml(data.result.markdown),
             reminders: mappedReminders,
             source: data.result.source || 'gemini',
-            cached: Boolean(data.cached),
-            truncated
+            cached: Boolean(data.cached)
           };
         }
       }
@@ -518,15 +494,10 @@ export async function prettifyNoteWithCache(
     }
   }
 
-  if (!finalResult) {
-    finalResult = localPrettifyAndExtract(titleTrimmed, clean);
-  }
+  if (account !== getActiveUserScopeId()) throw new Error('Account changed. Please try again.');
+  if (!finalResult?.html) return localPrettifyAndExtract(titleTrimmed, clean, new Date());
 
-  try {
-    window.sessionStorage.setItem(cacheKey, JSON.stringify(finalResult));
-  } catch {
-    // Ignore quota errors.
-  }
-
+  if (recent.size >= 8) recent.delete(recent.keys().next().value!);
+  recent.set(cacheKey, { until: Date.now() + 30 * 60_000, result: structuredClone(finalResult) });
   return finalResult;
 }
