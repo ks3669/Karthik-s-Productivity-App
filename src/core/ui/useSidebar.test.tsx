@@ -37,3 +37,37 @@ it('persists pin and hide modes, allows temporary reopening and dismisses on Esc
     vi.unstubAllGlobals();
   }
 });
+
+it('uses a drawer on wide touch screens and restores the desktop pin when input changes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('React', React);
+  const media = Object.assign(new EventTarget(), { matches: true });
+  const matchMedia = vi.fn(() => media);
+  vi.stubGlobal('matchMedia', matchMedia);
+  localStorage.setItem('workspace.sidebar.mode', 'pinned');
+  let state!: ReturnType<typeof useSidebar>;
+  function Shell() {
+    state = useSidebar();
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(<Shell />));
+    expect(matchMedia).toHaveBeenCalledWith(expect.stringContaining('(pointer: coarse)'));
+    expect(state.compact).toBe(true);
+    expect(state.pinned).toBe(false);
+    await act(async () => state.setOpen(true));
+    expect(state.opened).toBe(true);
+    await act(async () => {
+      media.matches = false;
+      media.dispatchEvent(new Event('change'));
+    });
+    expect(state.opened).toBe(false);
+    expect(state.pinned).toBe(true);
+    expect(localStorage.getItem('workspace.sidebar.mode')).toBe('pinned');
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('workspace.sidebar.mode');
+    vi.unstubAllGlobals();
+  }
+});
