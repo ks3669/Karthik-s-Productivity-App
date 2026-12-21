@@ -1,7 +1,7 @@
 import { runOnce } from '../local-notifier/pendingAi.mjs';
 import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generateAiBriefing } from '../local-notifier/briefing.mjs';
-import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCache.mjs';
+import { readUserKvCache, scheduleUserKvCacheWrite } from '../local-notifier/supabaseCache.mjs';
 import { BoundedTtlCache } from '../local-notifier/ttlCache.mjs';
 
 const BRIEFING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -88,7 +88,7 @@ export default createProtectedPostHandler({
 
     briefingResultCache.set(cacheKey, generated);
     if (userId !== 'anon') {
-      await writeUserKvCache(req, userId, BRIEFING_DB_CACHE_KEY, {
+      scheduleUserKvCacheWrite(req, userId, BRIEFING_DB_CACHE_KEY, {
         cacheKey,
         briefing: generated,
         expiresAt: Date.now() + BRIEFING_CACHE_TTL_MS
