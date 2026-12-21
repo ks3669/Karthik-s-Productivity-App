@@ -20,7 +20,7 @@ import {
   syncUserWorkspaceNow
 } from '../storage/localStore';
 import { mergeConflictValue } from '../storage/syncMerge';
-import { getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
+import { listCloudSyncBaseKeys, getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
 import {
   getCachedSupabaseSessionUser,
@@ -398,6 +398,13 @@ describe('Auth cryptography, validation, and user isolation', () => {
     // fullRefresh ignores cursor.
     await hydrateUserWorkspaceFromServer(userId, { fullRefresh: true });
     expect(requestedUrls[2]).not.toContain('updated_at=gt.');
+    for (const url of requestedUrls) {
+      const params = new URL(url).searchParams;
+      expect(params.get('user_id')).toBe('eq.' + userId);
+      expect(params.get('key')).toBe('in.(' + listCloudSyncBaseKeys().join(',') + ')');
+      expect(params.get('key')).toContain(STORAGE_KEYS.NOTES);
+      expect(params.get('key')).not.toContain(STORAGE_KEYS.BRIEFING_CACHE);
+    }
 
     clearPullCursor(userId);
     expect(getPullCursor(userId)).toBeNull();
