@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Pin } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFocusTrap } from '../../../core/ui/useFocusTrap';
-import type { NoteItem } from '../types';
+import type { NoteItem } from '../../../domain/notes/types';
 import {
   formatNoteUpdatedLabel,
   getNoteWordCount,

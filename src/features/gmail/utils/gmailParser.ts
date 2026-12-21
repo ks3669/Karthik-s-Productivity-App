@@ -1,10 +1,10 @@
 import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
-import { toIsoDate } from '../../reminders/utils/schedule';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 import {
   cleanConversationalNoiseLine,
   cleanReminderTitle,
   detectDateAndTag
-} from '../../notes/utils/noteImporter';
+} from '../../../domain/reminders/parseReminder';
 import type { CompactFilteredEmail, EmailReminderCandidate } from '../types';
 
 const CHUNK_SIZE_BYTES = 2 * 1024 * 1024;

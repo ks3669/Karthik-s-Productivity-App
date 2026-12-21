@@ -4,7 +4,7 @@ import type { TrashNotice } from '../../../core/storage/trashSync';
 import { ThemeToggle } from '../../../core/theme/ThemeToggle';
 import { BackButton } from '../../../core/ui/BackButton';
 import { TrashNoticeBanner } from '../../../core/ui/TrashNoticeBanner';
-import type { TrashedNoteItem } from '../types';
+import type { TrashedNoteItem } from '../../../domain/notes/types';
 import { getNoteWordCount, summarizeNoteOneSentence } from '../utils/noteSummary';
 
 interface NotesRecycleBinPanelProps {

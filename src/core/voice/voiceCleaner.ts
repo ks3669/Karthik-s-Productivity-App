@@ -2,7 +2,7 @@ import {
   cleanConversationalNoiseLine,
   cleanReminderTitle,
   detectDateAndTag
-} from '../../features/notes/utils/noteImporter';
+} from '../../domain/reminders/parseReminder';
 
 export interface ParsedSpokenReminder {
   title: string;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import type { ReminderTag } from '../types';
+import type { ReminderTag } from '../../../domain/reminders/types';
 
 const TAG_OPTIONS: Array<{ value: ReminderTag; label: string; dotClass: string }> = [
   { value: 'General', label: 'General', dotClass: 'tag-dot-general' },

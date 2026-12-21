@@ -1,4 +1,4 @@
-import { toIsoDate } from '../../reminders/utils/schedule';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 
 function formatRfcDate(date: Date): string {
   return date.toUTCString().replace('GMT', '+0000');

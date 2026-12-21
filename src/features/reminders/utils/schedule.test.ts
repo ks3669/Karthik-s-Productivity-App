@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWeekAgendaDays } from '../components/WeekAgendaView';
-import type { ReminderItem } from '../types';
+import type { ReminderItem } from '../../../domain/reminders/types';
 import {
   createEmptySchedule,
   formatRepeatLabel,
@@ -8,7 +8,7 @@ import {
   hasActiveSchedule,
   parseIsoDate,
   toIsoDate
-} from './schedule';
+} from '../../../domain/reminders/schedule';
 
 describe('schedule utilities', () => {
   it('formats 24h times to 12h AM/PM', () => {

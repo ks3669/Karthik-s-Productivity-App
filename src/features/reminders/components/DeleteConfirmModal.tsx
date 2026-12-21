@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { CalendarClock, Repeat } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFocusTrap } from '../../../core/ui/useFocusTrap';
-import type { ReminderItem } from '../types';
-import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 interface DeleteConfirmModalProps {
   reminder: ReminderItem;

@@ -9,8 +9,6 @@ export const SharedWorkspace = createContext<{
   openNote: (note?: Share) => void;
   refresh: number;
   photos?: PhotoCache;
-  sharedCount?: number;
-  setSharedCount?: (count: number) => void;
 } | null>(null);
 
 // A draft can veto navigation until the writer decides whether to discard it.

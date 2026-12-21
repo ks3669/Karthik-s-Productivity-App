@@ -10,9 +10,9 @@ import {
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
-import type { ReminderItem } from '../types';
+import type { ReminderItem } from '../../../domain/reminders/types';
 import { buildNotificationPayload, getDueOccurrence } from '../utils/notifications';
-import { toIsoDate } from '../utils/schedule';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const ALERTS_ENABLED_KEY = STORAGE_KEYS.ALERTS_ENABLED;

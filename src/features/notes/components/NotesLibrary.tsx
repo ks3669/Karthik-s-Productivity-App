@@ -1,9 +1,11 @@
-import { SharedCards } from '../../../core/contributions/SharedCards';
+import { useContext } from 'react';
+import { SharedAvatars, type useSharedLibrary } from '../../../core/contributions/sharedLibrary';
+import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
-import type { NoteItem } from '../types';
+import type { LibraryRow } from '../utils/libraryRows';
 import {
   formatMmDdYyyy,
   formatNoteUpdatedLabel,
@@ -12,7 +14,10 @@ import {
 } from '../utils/noteSummary';
 
 interface NotesLibraryProps {
-  notes: NoteItem[];
+  rows: LibraryRow[];
+  sharing: ReturnType<typeof useSharedLibrary>;
+  sharedOnly: boolean;
+  onFilter: (shared: boolean) => void;
   searchHitsById?: Record<string, NoteSearchHit>;
   searchQuery: string;
   highlightedNoteId?: string | null;
@@ -26,7 +31,7 @@ interface NotesLibraryProps {
 }
 
 export function NotesLibrary({
-  notes,
+  rows, sharing, sharedOnly, onFilter,
   searchHitsById = {},
   searchQuery,
   highlightedNoteId = null,
@@ -38,6 +43,7 @@ export function NotesLibrary({
   onTogglePin,
   onRequestDeleteNote
 }: NotesLibraryProps) {
+  const workspace = useContext(SharedWorkspace);
   return (
     <m.div
       key="notes-library"
@@ -92,10 +98,17 @@ export function NotesLibrary({
         </div>
       </div>
 
-      {/* Saved notes fill the rest of the island */}
+      <div className="library-filter" role="group" aria-label="Filter notes">
+        <button type="button" aria-pressed={!sharedOnly} onClick={() => onFilter(false)}>All</button>
+        <button type="button" aria-pressed={sharedOnly} onClick={() => onFilter(true)}>Shared</button>
+      </div>
+      {sharing.failed && (
+        <button type="button" onClick={sharing.retry}>Couldn’t load shared notes. Retry</button>
+      )}
       <div className="notes-library-list" role="list" aria-label="Saved notes">
-        <SharedCards query={searchQuery} />
-        {notes.length === 0 ? (
+        {rows.length === 0 ? (
+          sharing.loading ? <p role="status">Loading notes…</p> :
+          sharing.failed && sharedOnly ? null :
           searchQuery.trim() ? (
             <div className="notes-library-empty">
               <FileText size={26} className="opacity-65 mb-2" aria-hidden="true" />
@@ -105,9 +118,11 @@ export function NotesLibrary({
                 onClick={() => onSearchChange('')}
                 className="notes-library-clear-btn"
               >
-                Show all notes
+                Clear search
               </button>
             </div>
+          ) : sharedOnly ? (
+            <div className="notes-library-empty">No shared notes yet. Accepted invitations appear here.</div>
           ) : (
             <div className="notes-library-empty">
               <FileText size={26} className="opacity-65 mb-2" aria-hidden="true" />
@@ -118,7 +133,29 @@ export function NotesLibrary({
             </div>
           )
         ) : (
-          notes.map((note) => {
+          rows.map(({ note, shares }) => {
+            const avatars = shares.length > 0 && sharing.library && (
+              <SharedAvatars items={shares} library={sharing.library} mine={sharing.mine} />
+            );
+            if (!note) {
+              const item = shares[0];
+              return (
+                <div role="listitem" key={'share:' + item.id}>
+                  <button type="button" className="note-library-card w-full text-left"
+                    onClick={() => workspace?.openNote(item)}>
+                    <span className="note-library-title block">{item.title}</span>
+                    <span className="note-library-meta">
+                      {avatars}
+                      <span>Shared with <bdi>@{item.name}</bdi> · {item.owner ? 'Owner' : item.access === 'write' ? 'Editor' : 'Viewer'}</span>
+                    </span>
+                  </button>
+                </div>
+              );
+            }
+            const open = () => {
+              if (shares.length === 1) workspace?.openNote(shares[0]);
+              else onOpenNote(note.id);
+            };
             const titleText = note.title.trim() || 'Untitled Note';
             const aiSummary = summarizeNoteOneSentence(note);
             const wordCount = getNoteWordCount(note.html);
@@ -135,11 +172,12 @@ export function NotesLibrary({
                 onMouseMove={() => {
                   if (isHighlighted) onStopHighlight?.();
                 }}
-                onClick={() => onOpenNote(note.id)}
+                onClick={open}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onOpenNote(note.id);
+                    open();
                   }
                 }}
                 tabIndex={0}
@@ -182,8 +220,8 @@ export function NotesLibrary({
 
                     <button
                       type="button"
-                      aria-label={`Delete note: ${titleText}`}
-                      title="Move to Recycle Bin"
+                      aria-label={shares.length ? `Delete private original: ${titleText}` : `Delete note: ${titleText}`}
+                      title={shares.length ? 'Move private original to Recycle Bin' : 'Move to Recycle Bin'}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRequestDeleteNote(note.id);
@@ -200,9 +238,22 @@ export function NotesLibrary({
                   <span aria-hidden="true">&middot;</span>
                   <span>Updated {updatedLabel}</span>
                   <span aria-hidden="true">&middot;</span>
-                  <span>
+                  <span title={shares.length ? 'Word count of your private original' : undefined}>
                     {wordCount} {wordCount === 1 ? 'word' : 'words'}
                   </span>
+                  {avatars}
+                  {shares.length === 1 && (
+                    <button className="library-version" type="button" onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenNote(note.id);
+                    }}>Private original</button>
+                  )}
+                  {shares.length > 1 && shares.map((share, index) => (
+                    <button key={share.id} type="button" className="library-version" onClick={(e) => {
+                      e.stopPropagation();
+                      workspace?.openNote(share);
+                    }}>Open @{share.name} · {index + 1}</button>
+                  ))}
                 </div>
               </div>
             );

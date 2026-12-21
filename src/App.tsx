@@ -5,12 +5,12 @@ import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
-import { AppShell } from './core/ui/AppShell';
-import { CommandPalette } from './core/ui/CommandPalette';
+import { AppShell } from './app/AppShell';
+import { CommandPalette } from './app/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { SnowfallLayer } from './core/ui/SnowfallLayer';
 import { TooltipLayer } from './core/ui/TooltipLayer';
-import { prefetchAllIdle } from './core/ui/prefetch';
+import { prefetchAllIdle, prefetchService } from './app/prefetch';
 import { HomePage } from './features/home';
 import { PomodoroProvider } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
@@ -174,6 +174,7 @@ export function App() {
                     <AnimatePresence mode="wait">
                       {view === 'home' && (
                         <HomePage
+                          prefetchService={prefetchService}
                           key="home"
                           onSelect={(service) => navigateTo(service)}
                           onOpenPalette={() => setPaletteOpen(true)}

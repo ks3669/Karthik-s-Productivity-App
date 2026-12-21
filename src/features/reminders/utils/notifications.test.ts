@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReminderItem } from '../types';
+import type { ReminderItem } from '../../../domain/reminders/types';
 import { doesScheduleOccurOnDate, getDueOccurrence } from './notifications';
 
 describe('doesScheduleOccurOnDate', () => {

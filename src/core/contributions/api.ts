@@ -3,7 +3,7 @@ import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
 
 export type Access = 'read' | 'write';
-export type Invitation = { title: string; summary: string; lines: string[] };
+export type Invitation = { title: string; summary: string; lines: string[]; onSent?: (id: string) => void };
 export interface Share {
   id: string;
   title: string;
