@@ -42,7 +42,11 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('playground:storage-scope-changed', onClose);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('playground:storage-scope-changed', onClose);
+    };
   }, [open, onClose]);
 
   const resetAll = () => {
@@ -61,7 +65,7 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
   };
 
   const handleFilePicked = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busyMode) return;
     setErrorMsg(null);
     setPreview(null);
     setBusyMode('file');
@@ -106,6 +110,8 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
       const finalResult = await prettifyNoteWithCache(titleInput, clean);
       setPreview(finalResult);
       setCandidates(finalResult.reminders);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Formatting failed. Your input is unchanged.');
     } finally {
       setBusyMode(null);
     }
@@ -240,6 +246,7 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
 
                 <input
                   type="text"
+                  disabled={busyMode !== null}
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder="Optional Note Title"
@@ -248,6 +255,7 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
                 />
 
                 <textarea
+                  disabled={busyMode !== null}
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
                   placeholder="...or paste raw lecture notes, syllabus deadlines, or meeting bullets here"
@@ -297,12 +305,6 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
                     {preview.cached ? ' · Cached' : ''}
                   </span>
                 </div>
-
-                {preview.truncated && (
-                  <p className="m-0 text-[0.74rem] opacity-75">
-                    Trimmed to the first 6,000 characters to save AI credits.
-                  </p>
-                )}
 
                 <div className="rem-preview-box max-h-[160px] overflow-y-auto text-[0.82rem] leading-relaxed">
                   <div

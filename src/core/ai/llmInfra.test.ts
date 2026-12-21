@@ -1,3 +1,5 @@
+// @ts-expect-error ESM helper without .d.ts
+import { runOnce } from '../../../local-notifier/pendingAi.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM server utility without .d.ts
 import { LlmJsonClient } from '../../../local-notifier/llmClient.mjs';
@@ -8,6 +10,34 @@ describe('BoundedTtlCache, SlidingWindowLimiter, and LlmJsonClient', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('shares only identical pending work within an account and releases errors for retry', async () => {
+    const generate = vi.fn(async (input: string) => input);
+    const request = (uid: string, task: string, text: string) => runOnce(uid, task, text, generate);
+    const work = request('alice', 'notes', 'a');
+    expect(request('alice', 'notes', 'a')).toBe(work);
+    await Promise.all([work, request('bob', 'notes', 'a'), request('alice', 'notes', 'b'),
+      request('alice', 'gmail', 'a')]);
+    expect(generate).toHaveBeenCalledTimes(4);
+    generate.mockRejectedValueOnce(new Error('offline'));
+    await expect(request('alice', 'notes', 'a')).rejects.toThrow('offline');
+    await expect(request('alice', 'notes', 'a')).resolves.toBe('a');
+  });
+
+  it('does not accept a token-limited Gemini response even with parseable JSON', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'test');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (!String(url).includes('generativelanguage.googleapis.com')) return new Response(null, { status: 503 });
+      return Response.json({
+        candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"ok":true}' }] } }]
+      });
+    });
+    const parser = vi.fn(() => ({ ok: true }));
+    const result = await new LlmJsonClient().generateJson({ systemPrompt: 'test', input: {}, parser });
+    expect(result).toBeNull();
+    expect(parser).not.toHaveBeenCalled();
   });
 
   it('evicts least-recently-used key (not whole cache) when full and expires TTL', () => {

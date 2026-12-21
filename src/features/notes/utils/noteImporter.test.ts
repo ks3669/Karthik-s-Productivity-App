@@ -5,8 +5,10 @@ import prettifyHandler, { clearPrettifyMemoryCacheForTest } from '../../../../ap
 // @ts-expect-error ESM helper without .d.ts
 import { parsePrettifyJson } from '../../../../local-notifier/prettify.mjs';
 import {
+  extractTextFromImportedFile,
   localPrettifyAndExtract,
   markdownToTipTapHtml,
+  prettifyNoteWithCache,
   prepareTextForPrettify
 } from './noteImporter';
 
@@ -39,12 +41,32 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     expect(html).toContain('&lt;script&gt;');
   });
 
-  it('compacts noisy pages and caps AI input at 6,000 chars', () => {
-    const noisy = ['Lecture Title', 'Page 1 of 10', '2 / 10', '', '', '', 'A'.repeat(6500)].join('\n');
-    const res = prepareTextForPrettify(noisy);
-    expect(res.truncated).toBe(true);
-    expect(res.compactText).not.toContain('Page 1 of 10');
-    expect(res.compactText.length).toBeLessThanOrEqual(6000);
+  it('rejects oversized PDFs before extracting partial content and releases the worker', async () => {
+    const destroy = vi.fn();
+    const getPage = vi.fn();
+    vi.doMock('pdfjs-dist', () => ({
+      GlobalWorkerOptions: {},
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 41, getPage }), destroy })
+    }));
+    try {
+      const file = new File(['sample'], 'long.pdf');
+      Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(6) });
+      await expect(extractTextFromImportedFile(file)).rejects.toThrow('40 pages');
+      expect(getPage).not.toHaveBeenCalled();
+      expect(destroy).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock('pdfjs-dist');
+    }
+  });
+
+  it('removes page markers but refuses partial input locally and before a cloud call', async () => {
+    expect(prepareTextForPrettify('Title\nPage 1 of 10\nText').compactText).toBe('Title\nText');
+    expect(prepareTextForPrettify('a'.repeat(6000)).compactText).toHaveLength(6000);
+    const long = 'a'.repeat(6000) + ' last paragraph';
+    const send = vi.spyOn(globalThis, 'fetch');
+    expect(() => localPrettifyAndExtract('', long)).toThrow('6,000');
+    await expect(prettifyNoteWithCache('', long)).rejects.toThrow('6,000');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('extracts deadlines and restructures messy text locally at $0 cost', () => {
@@ -102,6 +124,14 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     );
     expect(statusCode).toBe(401);
 
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+    await prettifyHandler(
+      { method: 'POST', headers: {}, body: { text: 'x'.repeat(6001) } },
+      { setHeader: vi.fn(), status(c: number) { statusCode = c; return this; }, json: vi.fn() }
+    );
+    expect(statusCode).toBe(413);
+
     // Local/authenticated cache hit returns cached: true with only 1 Gemini call.
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
@@ -156,7 +186,8 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
       return { s, payload };
     };
 
-    const first = await invoke();
+    const [first, overlapping] = await Promise.all([invoke(), invoke()]);
+    expect(overlapping.payload.result).toEqual(first.payload.result);
     expect(first.s).toBe(200);
     expect(first.payload.cached).toBe(false);
 

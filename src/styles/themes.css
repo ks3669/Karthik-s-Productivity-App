@@ -5682,6 +5682,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
 }
 
 .home-about-btn {
+  min-height: 42px;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -6300,7 +6301,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
     overflow-y: auto;
   }
 
-  .ws-stage-body .home-footer-row {
+  .ws-stage-body .home-footer-row .home-tip-btn {
     display: none;
   }
 }
@@ -6458,16 +6459,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
-}
-
-.ws-nav-creator-avatar {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: center 14%;
-  border: 1px solid rgba(185, 220, 232, 0.45);
-  flex-shrink: 0;
 }
 
 .ws-sidebar-auth {

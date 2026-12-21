@@ -156,7 +156,7 @@ export function HomePage({
         <button
           type="button"
           onClick={() => onSelect('about')}
-          className="home-about-btn lg:hidden"
+          className="home-about-btn"
         >
           <img
             src="/karthik-creator.jpg"

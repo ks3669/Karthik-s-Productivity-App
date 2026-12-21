@@ -1,3 +1,4 @@
+import { runOnce } from '../local-notifier/pendingAi.mjs';
 import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generateAiBriefing } from '../local-notifier/briefing.mjs';
 import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCache.mjs';
@@ -79,7 +80,7 @@ export default createProtectedPostHandler({
       }
     }
 
-    const generated = await generateAiBriefing(body.payload);
+    const generated = await runOnce(userId, 'briefing', body.payload, generateAiBriefing);
     if (!generated) {
       res.status(200).json({ ok: true, available: false });
       return;
