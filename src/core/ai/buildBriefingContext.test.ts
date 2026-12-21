@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitUntil } from '@vercel/functions';
+
+vi.mock('@vercel/functions', () => ({ waitUntil: vi.fn() }));
+
 // @ts-expect-error ESM serverless endpoint without .d.ts
 import briefingHandler, { clearBriefingMemoryCacheForTest } from '../../../api/briefing.js';
 // @ts-expect-error ESM helper without .d.ts
@@ -175,13 +179,17 @@ describe('buildBriefingInput', () => {
     expect(geminiCalls).toBe(1);
   });
 
-  it('persists briefing cache in Supabase playground_kv across Vercel cold starts and devices', async () => {
+  it.each([true, false])('returns briefing before Supabase finishes (write succeeds: %s)', async success => {
     clearBriefingMemoryCacheForTest();
     vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
     vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
 
     let geminiCalls = 0;
+    // Hold Supabase open until the handler has returned the generated result.
+    const background = vi.mocked(waitUntil).mockClear();
+    let finishWrite!: () => void;
+    const pendingWrite = new Promise<void>(resolve => { finishWrite = resolve; });
     let storedDbValue: unknown = null;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -197,6 +205,8 @@ describe('buildBriefingInput', () => {
       }
       if (url.includes('/rest/v1/playground_kv') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body || '[]')) as Array<{ value: unknown }>;
+        await pendingWrite;
+        if (!success) throw new Error('simulated timeout');
         storedDbValue = body[0]?.value ?? null;
         return new Response(null, { status: 201 });
       }
@@ -242,6 +252,17 @@ describe('buildBriefingInput', () => {
     expect(mac.status).toBe(200);
     expect(mac.jsonOut.cached).toBe(false);
     expect(geminiCalls).toBe(1);
+    expect(storedDbValue).toBeNull();
+    expect(background).toHaveBeenCalledTimes(1);
+    finishWrite();
+    await expect(background.mock.calls[0][0]).resolves.toBe(success);
+    if (!success) {
+      expect(storedDbValue).toBeNull();
+      expect((await invoke('jwt_mac_1')).jsonOut.cached).toBe(true);
+      expect(background).toHaveBeenCalledTimes(1);
+      expect(geminiCalls).toBe(1);
+      return;
+    }
     expect(storedDbValue).not.toBeNull();
 
     // Simulate Vercel cold start / brand-new container before iPhone opens.

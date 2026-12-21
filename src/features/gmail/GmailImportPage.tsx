@@ -23,7 +23,7 @@ const GUIDE_STEPS = [
     numeral: '01',
     title: 'Select only "Mail" in Google Takeout',
     body: 'Visit takeout.google.com, click "Deselect all", scroll down, and check only the "Mail" box so you download strictly your email archive.',
-    image: '/guides/gmail-step-1.jpg',
+    image: '/guides/gmail-step-1.webp',
     alt: 'Google Takeout step 1 showing Deselect all clicked and only Mail selected'
   },
   {
@@ -31,7 +31,7 @@ const GUIDE_STEPS = [
     numeral: '02',
     title: 'Export once as a .zip archive',
     body: 'Click Next step, choose "Export once" and ".zip", download your export, and drop the .zip or .mbox file directly below.',
-    image: '/guides/gmail-step-2.jpg',
+    image: '/guides/gmail-step-2.webp',
     alt: 'Google Takeout step 2 export settings and .mbox file inside folder'
   },
   {
@@ -39,7 +39,7 @@ const GUIDE_STEPS = [
     numeral: '03',
     title: 'Local scan turns last week into reminders',
     body: 'We filter out spam, newsletters, and old threads in browser memory, turn real deadlines into reviewable reminders, and erase raw email data.',
-    image: '/guides/gmail-step-3.jpg',
+    image: '/guides/gmail-step-3.webp',
     alt: 'Step 3 diagram showing Gmail file filtered to Last 7 Days and turned into reminders'
   }
 ];
@@ -158,7 +158,10 @@ export function GmailImportPage({
                       src={step.image}
                       alt={step.alt}
                       className="gmail-guide-img"
-                      loading={index === 0 ? 'eager' : 'lazy'}
+                      width={1344}
+                      height={756}
+                      loading="lazy"
+                      decoding="async"
                     />
                   </div>
                 </m.article>

@@ -2,7 +2,7 @@ import { runOnce } from '../local-notifier/pendingAi.mjs';
 import crypto from 'node:crypto';
 import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generateGmailActionReminders } from '../local-notifier/gmailExtractor.mjs';
-import { readUserKvCache, writeUserKvCache } from '../local-notifier/supabaseCache.mjs';
+import { readUserKvCache, scheduleUserKvCacheWrite } from '../local-notifier/supabaseCache.mjs';
 import { BoundedTtlCache } from '../local-notifier/ttlCache.mjs';
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -83,7 +83,7 @@ export default createProtectedPostHandler({
 
     gmailResultCache.set(cacheKey, generated);
     if (userId !== 'anon') {
-      await writeUserKvCache(req, userId, GMAIL_DB_CACHE_KEY, {
+      scheduleUserKvCacheWrite(req, userId, GMAIL_DB_CACHE_KEY, {
         cacheKey,
         result: generated,
         expiresAt: Date.now() + CACHE_TTL_MS

@@ -5561,6 +5561,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-mini-btn:hover
 
 .gmail-guide-img {
   display: block;
+  height: auto;
   width: 100%;
   max-height: 280px;
   object-fit: contain;
