@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BellRing, FileText, Search, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { HighlightedText } from '../../../core/search/HighlightedText';
-import { searchUniversalWorkspace } from '../../../core/search/searchEngine';
+import { createWorkspaceSearch } from '../../../core/search/searchEngine';
 import {
   loadWorkspaceSearchData,
   readInitialWorkspaceSearchDataSync
@@ -44,12 +44,15 @@ export function UniversalSearchBar({
     };
   }, []);
 
-  const results = useMemo(
-    () => searchUniversalWorkspace(query, notes, reminders, 5),
-    [notes, query, reminders]
-  );
-
   const hasQuery = query.trim().length > 0;
+  const search = useMemo(
+    () => hasQuery ? createWorkspaceSearch(notes, reminders) : null,
+    [hasQuery, notes, reminders]
+  );
+  const results = useMemo(
+    () => search?.(query, 5) ?? { notes: [], reminders: [] },
+    [query, search]
+  );
   const totalCount = results.notes.length + results.reminders.length;
 
   return (
