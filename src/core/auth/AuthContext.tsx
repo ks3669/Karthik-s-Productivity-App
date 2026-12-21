@@ -18,10 +18,10 @@ import {
   type SyncStatusSnapshot
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
-import type { AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
+import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
-import { getCachedSupabaseSessionUser } from './supabaseAuthAdapter';
+import { getCachedSupabaseSessionUser, SUPABASE_SESSION_KEY } from './supabaseAuthAdapter';
 
 interface AuthContextValue {
   status: 'loading' | 'guest' | 'authenticated';
@@ -35,7 +35,7 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
 }
 
@@ -73,8 +73,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('guest');
     };
     window.addEventListener('playground:auth-session-expired', onExpired);
-    return () => window.removeEventListener('playground:auth-session-expired', onExpired);
-  }, []);
+    const onStorage = (event: StorageEvent) => {
+      if (adapter.providerName !== 'supabase' || event.storageArea !== window.localStorage) return;
+      if (event.key !== SUPABASE_SESSION_KEY && event.key !== null) return;
+      if (!window.localStorage.getItem(SUPABASE_SESSION_KEY)) onExpired();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('playground:auth-session-expired', onExpired);
+    };
+  }, [adapter]);
 
   useEffect(() => {
     let mounted = true;
@@ -189,14 +198,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adapter]
   );
 
-  const signOut = useCallback(async () => {
-    const prevUid = user?.id;
-    await flushPendingUserSync({ keepalive: true });
-    await adapter.signOut();
-    clearPullCursor(prevUid);
-    setActiveUserScopeId(null);
-    setUser(null);
-    setStatus('guest');
+  const signingOut = useRef(false);
+  const signOut = useCallback(async (scope: SignOutScope = 'global') => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    try {
+      await flushPendingUserSync({ keepalive: true });
+      const confirmed = await adapter.signOut(scope);
+      clearPullCursor(user?.id);
+      setActiveUserScopeId(null);
+      setUser(null);
+      setStatus('guest');
+      if (confirmed === false) {
+        window.alert('Server sign-out could not be confirmed. Other sessions may still be active.');
+      }
+    } finally {
+      signingOut.current = false;
+    }
   }, [adapter, user?.id]);
 
   const syncNow = useCallback(async () => {

@@ -24,6 +24,9 @@ import { listCloudSyncBaseKeys, getScopedStorageKey, setActiveUserScopeId } from
 import { getOrCreateGuestCookieId } from './cookies';
 import {
   getCachedSupabaseSessionUser,
+  getValidSupabaseAccessToken,
+  refreshSupabaseSession,
+  SUPABASE_SESSION_KEY,
   supabaseAuthAdapter
 } from './supabaseAuthAdapter';
 import {
@@ -47,6 +50,60 @@ describe('Auth cryptography, validation, and user isolation', () => {
   beforeEach(() => {
     window.localStorage.clear();
     setActiveUserScopeId(null);
+  });
+
+  describe('Supabase session controls', () => {
+    function store(token: string) {
+      localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify({
+        access_token: token, refresh_token: token + '-refresh', expires_at: 1
+      }));
+    }
+
+    beforeEach(() => {
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-key');
+      store('first');
+    });
+
+    it.each([undefined, 'local', 'global'] as const)('uses one logout request for %s', async scope => {
+      const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+      expect(await supabaseAuthAdapter.signOut(scope)).toBe(true);
+      expect(localStorage.getItem(SUPABASE_SESSION_KEY)).toBeNull();
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith(
+        'https://proj.supabase.co/auth/v1/logout?scope=' + (scope ?? 'global'),
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+
+    it('clears this browser and reports unconfirmed remote logout when offline', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+      expect(await supabaseAuthAdapter.signOut()).toBe(false);
+      expect(localStorage.getItem(SUPABASE_SESSION_KEY)).toBeNull();
+    });
+
+    it('discards a pending refresh and its fallback token after logout', async () => {
+      const request = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json({ access_token: 'late', refresh_token: 'late-refresh' }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      const first = getValidSupabaseAccessToken();
+      const second = refreshSupabaseSession();
+      await supabaseAuthAdapter.signOut('local');
+      expect(await Promise.all([first, second])).toEqual([null, null]);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem(SUPABASE_SESSION_KEY)).toBeNull();
+    });
+
+    it.each([200, 401])('isolates a new login from a late %s response', async status => {
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json({ access_token: 'old' }, { status }))
+        .mockResolvedValueOnce(Response.json({ access_token: 'new', refresh_token: 'new-refresh' }));
+      const previous = refreshSupabaseSession();
+      store('second');
+      expect(await refreshSupabaseSession()).toBe('new');
+      expect(await previous).toBeNull();
+      expect(JSON.parse(localStorage.getItem(SUPABASE_SESSION_KEY)!).access_token).toBe('new');
+    });
   });
 
   it('enforces strong password rules (length, upper, lower, number, symbol)', () => {

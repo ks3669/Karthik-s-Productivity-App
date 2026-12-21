@@ -19,10 +19,12 @@ export interface SignInInput {
   migrateGuestData?: boolean;
 }
 
+export type SignOutScope = 'local' | 'global';
+
 export interface AuthAdapter {
   readonly providerName: 'local-encrypted' | 'supabase';
   getSession: () => Promise<AuthUser | null>;
   signUp: (input: SignUpInput) => Promise<AuthUser>;
   signIn: (input: SignInInput) => Promise<AuthUser>;
-  signOut: () => Promise<void>;
+  signOut: (scope?: SignOutScope) => Promise<void | boolean>;
 }
