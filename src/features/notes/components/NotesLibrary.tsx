@@ -1,3 +1,4 @@
+import { SharedCards } from '../../../core/contributions/SharedCards';
 import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
@@ -93,6 +94,7 @@ export function NotesLibrary({
 
       {/* Saved notes fill the rest of the island */}
       <div className="notes-library-list" role="list" aria-label="Saved notes">
+        <SharedCards query={searchQuery} />
         {notes.length === 0 ? (
           searchQuery.trim() ? (
             <div className="notes-library-empty">

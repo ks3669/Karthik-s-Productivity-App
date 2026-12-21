@@ -1,3 +1,5 @@
+import { type PhotoCache, SharedWorkspace, canLeaveSharedNote } from './workspace';
+import type { Share } from './api';
 import {
   createContext,
   lazy,
@@ -6,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useMemo,
   type ReactNode,
 } from 'react';
 import { Bell, ChevronRight } from 'lucide-react';
@@ -37,7 +40,38 @@ function chime() {
   }
 }
 
-export function Contributions({ uid, children }: { uid?: string; children?: ReactNode }) {
+export function Contributions({
+  uid,
+  children,
+  inNotes,
+  goNotes,
+}: {
+  uid?: string;
+  children?: ReactNode;
+  inNotes?: boolean;
+  goNotes?: () => void;
+}) {
+  const [page, setPage] = useState<{ uid: string; note: Share }>();
+  const photos = useMemo<PhotoCache>(() => new Map(), [uid]);
+  const [sharedCount, setSharedCount] = useState(0);
+  useEffect(() => setSharedCount(0), [uid]);
+  const [refresh, bump] = useState(0);
+  useEffect(() => {
+    if (!inNotes) setPage(undefined);
+  }, [inNotes]);
+  useEffect(() => {
+    setPage(undefined);
+  }, [uid]);
+  function closeCenter() {
+    show(undefined);
+    bump((n) => n + 1);
+  }
+  function openNote(note?: Share) {
+    if (!uid || !canLeaveSharedNote()) return;
+    if (note) goNotes?.();
+    setPage(note ? { uid, note } : undefined);
+    closeCenter();
+  }
   const [request, show] = useState<{ uid: string; invitation: Invitation | null }>();
   const [badge, setBadge] = useState({ uid: '', count: 0 });
   const count = badge.uid === uid ? badge.count : 0;
@@ -91,14 +125,31 @@ export function Contributions({ uid, children }: { uid?: string; children?: Reac
     <Notifications.Provider
       value={uid ? { count, open: () => show({ uid, invitation: null }) } : null}
     >
-      {children}
+      <SharedWorkspace.Provider
+        value={
+          uid
+            ? {
+                uid,
+                page: page?.uid === uid ? page.note : undefined,
+                openNote,
+                refresh: refresh + count,
+                photos,
+                sharedCount,
+                setSharedCount,
+              }
+            : null
+        }
+      >
+        {children}
+      </SharedWorkspace.Provider>
       {visible && request && (
         <Suspense fallback={<span role="status">Opening…</span>}>
           <Center
             key={uid}
             uid={uid}
             invitation={request.invitation}
-            close={() => show(undefined)}
+            close={closeCenter}
+            openNote={openNote}
           />
         </Suspense>
       )}

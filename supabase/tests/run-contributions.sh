@@ -28,3 +28,20 @@ test "$wins" = 1
 grep -q stale_line "$dir/first" "$dir/second"
 test "$(db -c "select version from contributions.lines where share_id='$share'")" = 2
 echo 'Concurrent update passed. One commit and one stale draft.'
+
+# Both sessions attempt to claim the same handle with distinct email addresses.
+signup() {
+  db -c "begin; insert into auth.users(id,email,raw_user_meta_data)
+    values(gen_random_uuid(),'$2@example.com',jsonb_build_object('username','$1'));
+    select pg_sleep(0.2); commit;"
+}
+signup RaceUser first-account >"$dir/signup-a" 2>&1 &
+a=$!
+signup raceuser second-account >"$dir/signup-b" 2>&1 &
+b=$!
+wins=0
+if wait "$a"; then wins=$((wins+1)); fi
+if wait "$b"; then wins=$((wins+1)); fi
+test "$wins" = 1
+grep -q directory_handle_key "$dir/signup-a" "$dir/signup-b"
+echo "Concurrent signup passed. Only one username registered."
