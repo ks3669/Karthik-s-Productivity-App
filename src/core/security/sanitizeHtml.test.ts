@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import briefingHandler from '../../../api/briefing.js';
 // @ts-expect-error ESM serverless endpoint without .d.ts
 import prettifyHandler from '../../../api/prettify.js';
+// @ts-expect-error ESM serverless endpoint without .d.ts
+import gmailHandler from '../../../api/gmail-extract.js';
+import { normalizeLegacyNoteHtml } from '../../features/notes/utils/tiptapConfig';
 import { sanitizeRichHtml } from './sanitizeHtml';
 
 describe('Security hardening: DOMPurify HTML sanitization & API payload bounds', () => {
@@ -24,7 +27,59 @@ describe('Security hardening: DOMPurify HTML sanitization & API payload bounds',
     expect(clean).toContain('<strong>Pay bill</strong>');
   });
 
+  it('keeps checklist state without importing controls or page styling', () => {
+    const clean = sanitizeRichHtml(
+      '<li data-type="taskItem" data-checked="true" class="overlay" data-extra="x" aria-hidden="true">' +
+      '<input type="text"><p>Review</p></li>'
+    );
+    expect(clean).toBe('<li data-type="taskItem" data-checked="true"><p>Review</p></li>');
+    const legacy = normalizeLegacyNoteHtml(
+      '<div class="note-check-row"><input type="checkbox" checked>' +
+      '<span class="note-check-text">Plan</span></div>'
+    );
+    expect(legacy).toContain('data-checked="true"');
+    expect(legacy).toContain('<p>Plan</p>');
+  });
+
+  it.each([briefingHandler, prettifyHandler, gmailHandler])(
+    'rejects cross-site browser requests before any network call (%#)',
+    async handler => {
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        await handler({ method: 'POST', headers: { 'sec-fetch-site': 'cross-site' } }, res);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
+  it.each([briefingHandler, prettifyHandler, gmailHandler])(
+    'requires hosted authentication before processing content (%#)',
+    async handler => {
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
+      const req = { method: 'POST', headers: {}, body: '{invalid' };
+      try {
+        vi.stubEnv('VERCEL', '1');
+        vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
+        vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+        await handler(req, res);
+        expect(res.status).toHaveBeenLastCalledWith(503);
+
+        vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-key');
+        await handler(req, res);
+        expect(res.status).toHaveBeenLastCalledWith(401);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it('rejects malformed JSON and oversized payloads on /api/briefing and /api/prettify', async () => {
+    vi.stubEnv('VERCEL', undefined);
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
 

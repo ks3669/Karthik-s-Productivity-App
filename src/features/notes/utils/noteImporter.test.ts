@@ -124,6 +124,7 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     );
     expect(statusCode).toBe(401);
 
+    vi.stubEnv('VERCEL', undefined); // Exercise local mode even during hosted builds.
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
     await prettifyHandler(
