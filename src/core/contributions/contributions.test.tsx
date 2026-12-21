@@ -76,6 +76,11 @@ afterEach(async () => {
   setActiveUserScopeId(null);
 });
 it('shares only visible text, preserving paragraph and line boundaries', () => {
+  expect(sharedText(
+    '<ul data-type="taskList">' +
+    '<li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked></label><div><p>Done</p></div></li>' +
+    '<li data-type="taskItem" data-checked="false"><p>Next</p></li></ul>'
+  )).toEqual(['☑ Done', '☐ Next']);
   expect(
     sharedText('<p>First <strong>line</strong></p><p>Next<br>End</p><script>private()</script>'),
   ).toEqual(['First line', 'Next', 'End']);
