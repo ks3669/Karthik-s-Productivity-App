@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+const errors = [];
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE });
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  context.setDefaultTimeout(8000);
+  context.on('weberror', error => errors.push(error.error().message));
+  const signouts = [];
+  // Keep all traffic in this browser or on the local static server.
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
+    if (url.origin === 'https://mock.supabase.co') {
+      if (url.pathname === '/auth/v1/logout') signouts.push(url.searchParams.get('scope'));
+      const rpc = url.pathname.includes('/rpc/contribution');
+      return route.fulfill({ json: rpc ? { items: [], avatars: {} } : [] });
+    }
+    if (url.origin === origin) return route.fulfill({ json: { available: false } });
+    errors.push('Unexpected external request: ' + url.origin);
+    return route.abort();
+  });
+
+  const page = await context.newPage();
+  const open = async view => {
+    await page.goto(origin + '/#' + view);
+    await page.locator('.ws-shell').waitFor();
+  };
+  try {
+    await open('notes');
+    await page.getByRole('button', { name: 'New Blank Note' }).click();
+    await page.getByLabel('Note title').fill('Local release check');
+    await page.locator('.ProseMirror[contenteditable=true]').fill('Keep this paragraph after reload');
+    await page.getByRole('button', { name: 'Save & Done' }).click();
+    await page.getByText('Local release check', { exact: true }).first().waitFor();
+    await page.reload();
+    await page.getByText('Local release check', { exact: true }).first().click();
+    await page.getByText('Keep this paragraph after reload', { exact: true }).first().waitFor();
+    console.log('Notes: editor, save, reload and reader passed');
+
+    await open('reminder');
+    const input = page.getByLabel('New primary reminder');
+    await input.fill('Review release');
+    await input.press('Enter');
+    await page.getByLabel('Focus on reminder: Review release').click();
+    await page.locator('input[aria-label="Current focus task"]').waitFor();
+    await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');
+    console.log('Reminders to focus timer passed');
+
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await open('settings');
+      await page.getByRole('heading', { name: 'Account Settings' }).waitFor();
+      assert(await page.evaluate(() => {
+        const body = document.querySelector('.ws-stage-body');
+        return document.documentElement.scrollWidth <= innerWidth && body.scrollWidth <= body.clientWidth + 1;
+      }), 'Settings overflow at ' + width);
+    }
+    console.log('Phone, tablet and desktop settings passed');
+
+    // Seed a synthetic session once, so logout cannot re-create it on navigation.
+    await page.evaluate(() => localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
+      user: { id: 'demo', email: 'demo@example.invalid', user_metadata: { username: 'Demo' } },
+      access_token: 'test', refresh_token: 'mock', expires_at: Date.now() / 1000 + 3600
+    })));
+    await page.reload();
+    const other = await context.newPage();
+    await other.goto(origin + '/#settings');
+    const here = { name: 'Sign out here' };
+    await other.getByRole('button', here).waitFor();
+    await page.getByRole('button', here).click();
+    for (const tab of [page, other]) {
+      await tab.getByText('Guest Session', { exact: true }).waitFor();
+    }
+    assert.deepEqual(signouts, ['local']);
+    assert.deepEqual(errors, []);
+    console.log('Account settings, session storage and cross-tab logout passed');
+  } catch (error) {
+    console.error((await page.locator('body').innerText()).slice(0, 600), errors);
+    throw error;
+  }
+} finally {
+  await browser?.close();
+  server.httpServer.close();
+}
