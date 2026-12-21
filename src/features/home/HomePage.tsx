@@ -1,3 +1,4 @@
+import { NotificationButton } from '../../core/contributions/Contributions';
 import { ArrowRight, BellRing, Mail, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
@@ -103,6 +104,7 @@ export function HomePage({
         </header>
 
         <UniversalSearchBar onNavigate={onSelect} />
+        <NotificationButton placement="home" />
 
         <div className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           {SERVICES.map((service) => (

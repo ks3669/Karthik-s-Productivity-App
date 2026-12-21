@@ -1,0 +1,297 @@
+dialog.cn-panel.settings-card {
+  position: fixed;
+  margin: auto;
+  width: min(650px, 96vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 26px);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  overscroll-behavior: contain;
+  --cn-border: color-mix(in srgb, currentColor 18%, transparent);
+  --cn-soft: color-mix(in srgb, currentColor 5%, transparent);
+}
+.cn-panel::backdrop {
+  background: rgb(10 19 30 / 55%);
+}
+.cn-panel h2 {
+  font-size: 19px;
+  font-weight: 650;
+  flex: 1;
+}
+.cn-panel h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.cn-panel header {
+  border-bottom: 1px solid var(--cn-border);
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+}
+.cn-panel p {
+  margin: 8px 0 14px;
+  opacity: 0.85;
+}
+.cn-panel [role='alert'] {
+  border-left: 3px solid #d68a42;
+  padding-left: 10px;
+  opacity: 1;
+}
+.cn-panel .cn-row,
+.cn-panel button,
+.cn-people span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cn-panel button {
+  border: 1px solid var(--cn-border);
+  border-radius: 9px;
+  padding: 7px 11px;
+  font-weight: 550;
+  cursor: pointer;
+  min-height: 36px;
+  font-size: 13px;
+}
+.cn-panel button:hover {
+  background: var(--cn-soft);
+}
+.cn-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cn-panel button.cn-primary,
+.cn-new {
+  background: #235c57;
+  color: white;
+}
+.cn-new {
+  border-radius: 14px;
+  font-size: 11px;
+  padding: 2px 8px;
+}
+.cn-card {
+  padding: 15px;
+  border: 1px solid var(--cn-border);
+  border-radius: 14px;
+  margin: 12px 0 18px;
+}
+.cn-panel label {
+  display: block;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.cn-panel :is(input, textarea, select, pre) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  background: var(--cn-soft);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--cn-border);
+  border-radius: 9px;
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.cn-panel option {
+  background: white;
+  color: #152135;
+}
+.cn-panel pre {
+  max-height: 24vh;
+  overflow: auto;
+}
+.cn-panel fieldset {
+  min-width: 0;
+}
+.cn-people {
+  margin: 13px 0;
+}
+.cn-people span {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 20px;
+}
+.cn-lines > div {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  margin: 5px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.cn-lines > div > div {
+  flex: 1;
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.cn-lines button[aria-label] {
+  border: none;
+  padding: 9px;
+}
+.cn-lines small {
+  font-weight: 650;
+}
+.cn-own,
+.cn-people span:first-child {
+  background: rgb(36 157 139 / 10%);
+  border-left: 3px solid #359989;
+}
+.cn-peer,
+.cn-people span:nth-child(2) {
+  background: rgb(120 110 205 / 11%);
+  border-left: 3px solid #8978cd;
+}
+.cn-lines {
+  max-height: 48dvh;
+  overflow: auto;
+}
+.cn-draft + .cn-lines {
+  max-height: 26dvh;
+}
+.cn-sidebar,
+.cn-bell {
+  position: relative;
+}
+.cn-count {
+  display: inline-grid;
+  place-items: center;
+  background: #c32d40;
+  color: #fff;
+  font-size: 11px;
+  border-radius: 99px;
+  min-width: 19px;
+  height: 19px;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.cn-bell .cn-count {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+}
+.cn-home {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding: 13px 16px;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  margin: 0 0 14px;
+}
+.cn-home:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.cn-home span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.cn-home svg:last-child {
+  margin-left: auto;
+}
+.cn-search {
+  position: relative;
+}
+.cn-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.65;
+}
+.cn-panel .cn-search input {
+  padding-left: 39px;
+  font-size: 16px;
+}
+.cn-panel .cn-person {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--cn-soft);
+  border-radius: 12px;
+  margin-block: 8px;
+}
+.cn-person span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.cn-person small,
+.cn-access small {
+  font-weight: 400;
+  opacity: 0.8;
+  font-size: 13px;
+}
+.cn-panel details summary {
+  cursor: pointer;
+  font-weight: 550;
+  font-size: 13px;
+}
+.cn-access {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.cn-panel .cn-access button {
+  text-align: left;
+  padding: 14px;
+  align-content: start;
+  font-size: 14px;
+}
+.cn-access small {
+  width: 100%;
+}
+.cn-panel .cn-access button[aria-pressed='true'] {
+  background: var(--cn-soft);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.cn-panel footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--cn-border);
+  padding-top: 16px;
+  margin-top: 18px;
+}
+.cn-panel button.cn-primary:hover {
+  background: #184943;
+}
+.cn-panel button:focus-visible,
+.cn-home:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .cn-home span {
+    display: none;
+  }
+  .cn-panel button {
+    min-height: 42px;
+  }
+  .cn-panel .cn-access button {
+    padding: 10px;
+  }
+  .cn-person small {
+    font-size: 12px;
+  }
+  .cn-panel .cn-person {
+    gap: 8px;
+    padding: 10px;
+  }
+}

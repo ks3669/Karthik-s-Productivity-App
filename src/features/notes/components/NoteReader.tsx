@@ -1,9 +1,12 @@
+import { useAuth } from '../../../core/auth/AuthContext';
+import { inviteEvent } from '../../../core/contributions/api';
+import { sharedText } from '../utils/sharedText';
 import { useEffect, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2, UserPlus } from 'lucide-react';
 import { m } from 'motion/react';
 import type { NoteItem } from '../types';
-import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount } from '../utils/noteSummary';
+import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount, summarizeNoteOneSentence } from '../utils/noteSummary';
 import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
 import { LinkedRemindersStrip } from './LinkedRemindersStrip';
 
@@ -24,6 +27,7 @@ export function NoteReader({
   onRequestDeleteNote,
   onOpenReminders
 }: NoteReaderProps) {
+  const { user, status } = useAuth();
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
 
   const normalizedHtml = normalizeLegacyNoteHtml(note.html || '');
@@ -69,6 +73,14 @@ export function NoteReader({
         </button>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {status === 'authenticated' && user?.provider === 'supabase' && (
+            <button type="button" className="note-focus-icon-pill" onClick={() =>
+              window.dispatchEvent(new CustomEvent(inviteEvent, {
+                detail: { title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
+              }))}>
+              <UserPlus size={14} /> Invite
+            </button>
+          )}
           {hasNested && (
             <button
               type="button"
