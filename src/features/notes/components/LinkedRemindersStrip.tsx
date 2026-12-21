@@ -8,8 +8,8 @@ import {
 } from '../../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
-import type { ReminderItem } from '../../reminders/types';
-import { formatScheduleSummary } from '../../reminders/utils/schedule';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 
 interface LinkedRemindersStripProps {
   noteId: string;

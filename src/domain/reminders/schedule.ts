@@ -1,4 +1,4 @@
-import type { ReminderSchedule, RepeatFrequency } from '../types';
+import type { ReminderSchedule, RepeatFrequency } from './types';
 
 export const MONTH_NAMES = [
   'January',

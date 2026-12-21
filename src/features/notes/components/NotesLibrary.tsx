@@ -3,7 +3,7 @@ import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
-import type { NoteItem } from '../types';
+import type { NoteItem } from '../../../domain/notes/types';
 import {
   formatMmDdYyyy,
   formatNoteUpdatedLabel,

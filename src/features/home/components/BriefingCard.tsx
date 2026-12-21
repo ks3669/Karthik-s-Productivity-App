@@ -3,7 +3,6 @@ import type { BriefingPoint } from '../../../core/ai/buildBriefingContext';
 import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
-import { prefetchService } from '../../../core/ui/prefetch';
 
 const SOURCE_LABELS = {
   local: 'AI Summary',
@@ -13,8 +12,10 @@ const SOURCE_LABELS = {
 } as const;
 
 export function BriefingCard({
+  prefetchService,
   onOpenService
 }: {
+  prefetchService: (service: ServiceKey) => void;
   onOpenService: (service: ServiceKey) => void;
 }) {
   const { briefing, isRefreshing, refresh } = useDailyBriefing();

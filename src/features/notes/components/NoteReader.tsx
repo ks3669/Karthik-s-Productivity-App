@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2, UserPlus } from 'lucide-react';
 import { m } from 'motion/react';
-import type { NoteItem } from '../types';
+import type { NoteItem } from '../../../domain/notes/types';
 import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount, summarizeNoteOneSentence } from '../utils/noteSummary';
 import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
 import { LinkedRemindersStrip } from './LinkedRemindersStrip';

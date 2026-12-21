@@ -1,7 +1,7 @@
-import { SEED_NOTES_10 } from '../../features/notes/data/seedNotes';
-import type { NoteItem } from '../../features/notes/types';
-import { DEFAULT_REMINDERS } from '../../features/reminders/data/defaultReminders';
-import type { ReminderItem } from '../../features/reminders/types';
+import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
+import type { NoteItem } from '../../domain/notes/types';
+import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
+import type { ReminderItem } from '../../domain/reminders/types';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import {

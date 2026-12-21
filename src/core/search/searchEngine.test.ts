@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_NOTES_10 } from '../../features/notes/data/seedNotes';
-import type { ReminderItem } from '../../features/reminders/types';
+import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
+import type { ReminderItem } from '../../domain/reminders/types';
 import {
   createNotesSearchIndex,
   createRemindersSearchIndex,

@@ -1,4 +1,4 @@
-import type { ReminderItem } from '../types';
+import type { ReminderItem } from './types';
 
 export const DEFAULT_REMINDERS: ReminderItem[] = [
   {

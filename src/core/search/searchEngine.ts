@@ -1,7 +1,7 @@
 import MiniSearch from 'minisearch';
-import type { NoteItem } from '../../features/notes/types';
-import type { ReminderItem } from '../../features/reminders/types';
-import { formatScheduleSummary } from '../../features/reminders/utils/schedule';
+import type { NoteItem } from '../../domain/notes/types';
+import type { ReminderItem } from '../../domain/reminders/types';
+import { formatScheduleSummary } from '../../domain/reminders/schedule';
 
 const SEARCH_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'this', 'that', 'from', 'they', 'will', 'when',

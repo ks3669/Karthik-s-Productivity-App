@@ -31,7 +31,7 @@ import {
   type SnowIntensity
 } from '../../core/theme/ThemeContext';
 import { BackButton } from '../../core/ui/BackButton';
-import { usePomodoroContext } from '../pomodoro/PomodoroContext';
+import { usePomodoroContext } from '../pomodoro/provider';
 
 const VOICE_LANGUAGE_OPTIONS = [
   { code: 'en-US', label: 'English (US)' },
