@@ -1,6 +1,9 @@
+import { useSidebar } from './useSidebar';
+import './sidebar.css';
+import { Contributions, NotificationButton } from '../contributions/Contributions';
 import type { ReactNode } from 'react';
 import {
-  BellRing,
+  BellRing, PanelLeft, Pin, PinOff, X,
   ChevronLeft,
   ChevronRight,
   Folder,
@@ -64,6 +67,7 @@ export function AppShell({
   onNavigate,
   children
 }: AppShellProps) {
+  const sidebar = useSidebar();
   const { status, user } = useAuth();
   const { reviewState } = useEmailReview();
   const pomo = usePomodoroContext();
@@ -90,13 +94,23 @@ export function AppShell({
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
 
   return (
-    <div className="ws-shell">
-      <aside className="ws-sidebar" aria-label="Workspace navigation">
+    <Contributions uid={isAuthenticated && user?.provider === 'supabase' ? user.id : undefined}>
+    <div className="ws-shell" data-sidebar={sidebar.compact ? 'drawer' : sidebar.mode} data-expanded={sidebar.opened}>
+      {sidebar.opened && <button tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={()=>sidebar.setOpen(false)}/>}
+      <aside id="workspace-navigation" ref={sidebar.panel} className="ws-sidebar" aria-label="Workspace navigation"
+        onClick={event=>{ if ((event.target as Element).closest('.ws-nav-item,.ws-brand-btn,.auth-user-chip,.auth-action-btn')) sidebar.setOpen(false); }}>
+        <div className="ws-side-controls">
+          {!sidebar.compact && <button type="button" title={sidebar.pinned?'Auto-hide sidebar':'Pin sidebar'} onClick={()=>sidebar.choose(sidebar.pinned?'auto':'pinned')}>
+            {sidebar.pinned?<PinOff size={15}/>:<Pin size={15}/>} {sidebar.pinned?'Auto-hide':'Pin sidebar'}
+          </button>}
+          {!sidebar.compact && sidebar.mode==='hidden' && <button onClick={()=>sidebar.choose('auto')}>Auto-hide</button>}
+          <button type="button" aria-label="Hide sidebar" title="Hide sidebar" onClick={()=>sidebar.compact?sidebar.setOpen(false):sidebar.choose('hidden')}><X size={17}/></button>
+        </div>
         <div className="ws-brand-row">
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="ws-brand-btn"
+            className="ws-brand-btn" aria-label="Home"
           >
             <span className="ws-brand-mark" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -117,7 +131,7 @@ export function AppShell({
             const active = activeView === item.id;
             return (
               <button
-                key={item.id}
+                key={item.id} aria-label={item.label}
                 type="button"
                 onMouseEnter={() => {
                   if (item.id === 'pomodoro' || item.id === 'reminder' || item.id === 'notes') {
@@ -145,9 +159,11 @@ export function AppShell({
 
         <div className="ws-sidebar-footer">
           <div className="ws-nav-heading">System</div>
+          <NotificationButton placement="sidebar" />
           <button
             type="button"
             onClick={() => onNavigate('settings')}
+            aria-label={settingsNavLabel}
             aria-current={activeView === 'settings' ? 'page' : undefined}
             className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
           >
@@ -160,6 +176,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => onNavigate('about')}
+            aria-label="About the Creator"
             aria-current={activeView === 'about' ? 'page' : undefined}
             className={`ws-nav-item${activeView === 'about' ? ' is-active' : ''}`}
           >
@@ -180,9 +197,12 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="ws-stage">
+      <div className="ws-stage" inert={sidebar.opened}>
         <header className="ws-stage-header">
           <div className="ws-stage-left">
+            {!sidebar.pinned && <button type="button" ref={sidebar.trigger} className="ws-header-icon-btn ws-side-open"
+              aria-controls="workspace-navigation" aria-expanded={sidebar.opened} aria-label="Open sidebar" title="Open sidebar"
+              onClick={()=>sidebar.setOpen(true)}><PanelLeft size={16}/></button>}
             <div className="ws-history-btns" role="group" aria-label="Navigation history">
               <button
                 type="button"
@@ -235,6 +255,7 @@ export function AppShell({
           </div>
 
           <div className="ws-stage-actions">
+            <NotificationButton placement="header" />
             <button
               type="button"
               onClick={() => onNavigate('settings')}
@@ -270,7 +291,7 @@ export function AppShell({
         <div className="ws-stage-body">{children}</div>
       </div>
 
-      <nav className="ws-mobile-dock" aria-label="Mobile navigation">
+      <nav inert={sidebar.opened} className="ws-mobile-dock" aria-label="Mobile navigation">
         {WORKSPACE_NAV.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
@@ -289,5 +310,6 @@ export function AppShell({
         })}
       </nav>
     </div>
+    </Contributions>
   );
 }
