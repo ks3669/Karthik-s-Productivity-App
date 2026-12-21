@@ -307,6 +307,18 @@ export function useNotes() {
     [persistNotes]
   );
 
+  const linkShare = (id: string, shareId: string) => {
+    setNotes(current => {
+      const source = current.find(note => note.id === id);
+      if (!source || source.shareIds?.includes(shareId)) return current;
+      const next = current.map(note => note.id === id
+        ? { ...note, shareIds: [...(note.shareIds ?? []), shareId] }
+        : note);
+      persistNotes(next, { immediate: true });
+      return next;
+    });
+  };
+
   const createBlankNote = useCallback(() => {
     const blank = createBlankNoteItem();
     draftNoteRef.current = blank;
@@ -405,6 +417,7 @@ export function useNotes() {
     setSearchQuery,
     savedLabel: draftNote && activeNoteId === draftNote.id ? 'Draft (empty)' : savedLabel,
     isDraftActive: Boolean(draftNote && activeNoteId === draftNote.id),
+    linkShare,
     updateNote,
     createBlankNote,
     importCreatedNote,

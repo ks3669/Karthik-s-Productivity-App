@@ -12,6 +12,7 @@ import { LinkedRemindersStrip } from './LinkedRemindersStrip';
 
 interface NoteReaderProps {
   note: NoteItem;
+  onShared: (shareId: string) => void;
   onBackToList: () => void;
   onStartEdit: () => void;
   onTogglePin: (id: string) => void;
@@ -21,6 +22,7 @@ interface NoteReaderProps {
 
 export function NoteReader({
   note,
+  onShared,
   onBackToList,
   onStartEdit,
   onTogglePin,
@@ -76,7 +78,7 @@ export function NoteReader({
           {status === 'authenticated' && user?.provider === 'supabase' && (
             <button type="button" className="note-focus-icon-pill" onClick={() =>
               window.dispatchEvent(new CustomEvent(inviteEvent, {
-                detail: { title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
+                detail: { onSent: onShared, title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
               }))}>
               <UserPlus size={14} /> Invite
             </button>
