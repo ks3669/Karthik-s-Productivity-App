@@ -1,3 +1,4 @@
+import { runOnce } from '../local-notifier/pendingAi.mjs';
 import crypto from 'node:crypto';
 import { checkRateLimit, createProtectedPostHandler } from '../local-notifier/authGuard.mjs';
 import { generateGmailActionReminders } from '../local-notifier/gmailExtractor.mjs';
@@ -74,7 +75,7 @@ export default createProtectedPostHandler({
       return;
     }
 
-    const generated = await generateGmailActionReminders({ todayIso, emails });
+    const generated = await runOnce(userId, 'gmail-extract', { todayIso, emails }, generateGmailActionReminders);
     if (!generated) {
       res.status(200).json({ ok: true, available: false });
       return;

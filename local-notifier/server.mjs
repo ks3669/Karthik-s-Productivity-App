@@ -369,10 +369,13 @@ const server = http.createServer(async (req, res) => {
       if (!text) {
         return sendJson(res, 400, { error: 'text required' });
       }
+      if (text.length > 6000) {
+        return sendJson(res, 413, { error: 'Select up to 6,000 characters to format at a time.' });
+      }
       const generated = await generatePrettifiedNote({
         todayIso,
         title,
-        text: text.slice(0, 6000)
+        text
       });
       if (!generated) {
         return sendJson(res, 200, { ok: true, available: false });
