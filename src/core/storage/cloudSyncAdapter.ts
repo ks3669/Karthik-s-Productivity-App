@@ -1,6 +1,3 @@
-import type { StorageAdapter } from './StorageAdapter';
-import { localStore } from './localStore';
-
 export interface CloudSyncConfig {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
@@ -30,72 +27,6 @@ export function getCloudSyncConfig(): CloudSyncConfig {
 export function isCloudSyncConfigured(): boolean {
   const cfg = getCloudSyncConfig();
   return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
-}
-
-/**
- * Local-first StorageAdapter ready to mirror writes to a remote Supabase/REST
- * table once VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.
- */
-export function createCloudAwareStore(userId?: string): StorageAdapter {
-  const cfg = getCloudSyncConfig();
-
-  return {
-    async get<T>(key: string, fallback: T): Promise<T> {
-      const localVal = await localStore.get(key, fallback);
-      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !userId) {
-        return localVal;
-      }
-      try {
-        const res = await fetch(
-          `${cfg.supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}&key=eq.${encodeURIComponent(key)}&select=value`,
-          {
-            headers: {
-              apikey: cfg.supabaseAnonKey,
-              Authorization: `Bearer ${cfg.supabaseAnonKey}`
-            }
-          }
-        );
-        if (res.ok) {
-          const rows = (await res.json()) as Array<{ value?: T }>;
-          if (rows[0]?.value !== undefined) {
-            await localStore.set(key, rows[0].value);
-            return rows[0].value;
-          }
-        }
-      } catch {
-        // Offline-first fallback to localStore.
-      }
-      return localVal;
-    },
-
-    async set<T>(key: string, value: T): Promise<void> {
-      await localStore.set(key, value);
-      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !userId) return;
-      try {
-        await fetch(`${cfg.supabaseUrl}/rest/v1/playground_kv`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates',
-            apikey: cfg.supabaseAnonKey,
-            Authorization: `Bearer ${cfg.supabaseAnonKey}`
-          },
-          body: JSON.stringify({
-            user_id: userId,
-            key,
-            value,
-            updated_at: new Date().toISOString()
-          })
-        });
-      } catch {
-        // Keep local copy safely queued offline.
-      }
-    },
-
-    async remove(key: string): Promise<void> {
-      await localStore.remove(key);
-    }
-  };
 }
 
 /**
