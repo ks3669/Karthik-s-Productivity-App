@@ -123,6 +123,7 @@ describe('buildBriefingInput', () => {
       .toEqual({ nudge: 'Start with Morning standup at 9 AM.' });
     expect(parseBriefingJson('{"nudge":"   "}')).toBeNull();
 
+    vi.stubEnv('VERCEL', undefined); // Exercise local mode even during hosted builds.
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
     vi.stubEnv('GEMINI_API_KEY', 'fake-gemini-key');

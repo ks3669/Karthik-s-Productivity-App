@@ -4,7 +4,7 @@ create role authenticated;
 create schema auth;
 create table auth.users(id uuid primary key,email_confirmed_at timestamptz,raw_user_meta_data jsonb,email text,deleted_at timestamptz,banned_until timestamptz);
 create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
-create table public.playground_kv(user_id uuid,key text,value jsonb);
+\ir ../schema.sql
 insert into auth.users select gen_random_uuid(),now(),jsonb_build_object('username','member'||i),'member'||i||'@example.com',null,null from generate_series(1,3) i;
 insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'guest@example.com','{"username":"guest"}');
 insert into public.playground_kv select id,'notes','"never leak"' from auth.users;
@@ -37,6 +37,43 @@ exception when others then
 end $$;
 select set_config('test.users',jsonb_agg(id order by email)::text,false) from auth.users where email_confirmed_at is not null;
 set role authenticated;
+begin;
+-- Exercise the shipped private workspace policies with synthetic users.
+do $$
+declare
+ ids jsonb := current_setting('test.users')::jsonb;
+ owner_id uuid := (ids->>0)::uuid;
+ other_id uuid := (ids->>1)::uuid;
+ item text;
+begin
+ perform set_config('test.uid',owner_id::text,true);
+ assert not has_table_privilege('anon','public.playground_kv','SELECT, INSERT, UPDATE, DELETE');
+ foreach item in array array['notes','reminders','settings','trash'] loop
+   insert into public.playground_kv(user_id,key,value) values(owner_id,item,'{}')
+     on conflict (user_id,key) do update set value=excluded.value;
+   assert found;
+   assert exists(select from public.playground_kv where user_id=owner_id and key=item);
+
+   perform set_config('test.uid',other_id::text,true);
+   assert not exists(select from public.playground_kv where user_id=owner_id);
+   update public.playground_kv set value='{}' where user_id=owner_id and key=item;
+   assert not found;
+   delete from public.playground_kv where user_id=owner_id and key=item;
+   assert not found;
+   begin
+     insert into public.playground_kv(user_id,key) values(owner_id,item||'_other');
+     raise exception 'cross-account insert allowed';
+   exception when insufficient_privilege then null; end;
+   perform set_config('test.uid',owner_id::text,true);
+ end loop;
+ begin
+   update public.playground_kv set user_id=other_id where key='trash';
+   raise exception 'ownership change allowed';
+ exception when insufficient_privilege then null; end;
+ delete from public.playground_kv where key='trash';
+ assert found;
+end $$;
+rollback;
 do $$
 declare
  ids jsonb:=current_setting('test.users')::jsonb;

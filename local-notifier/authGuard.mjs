@@ -19,7 +19,9 @@ export async function verifyCallerUserId(req) {
   const supabaseUrl = normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL);
   const supabaseAnonKey = String(process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   if (!supabaseUrl || !supabaseAnonKey) {
-    return { configured: false, userId: 'local' };
+    const local = !process.env.VERCEL &&
+      ['development', 'test'].includes(process.env.NODE_ENV);
+    return { configured: false, userId: local ? 'local' : null };
   }
 
   const authHeader = String(req.headers?.authorization || '');
@@ -78,6 +80,11 @@ export function createProtectedPostHandler({
   handle
 }) {
   return async function handler(req, res) {
+    // Browser-provided metadata is an early filter, never a substitute for auth.
+    if (req.headers?.['sec-fetch-site'] === 'cross-site') {
+      res.status(403).json({ error: 'Cross-site request denied' });
+      return;
+    }
     if (req.method !== 'POST') {
       res.status(405).json({ error: 'Method not allowed' });
       return;
@@ -85,7 +92,11 @@ export function createProtectedPostHandler({
 
     try {
       const auth = await verifyCallerUserId(req);
-      if (auth.configured && !auth.userId) {
+      if (!auth.configured && !auth.userId) {
+        res.status(503).json({ error: 'Authentication unavailable' });
+        return;
+      }
+      if (!auth.userId) {
         res.status(401).json({ error: 'Authentication required' });
         return;
       }
