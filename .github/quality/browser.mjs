@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { strToU8, zipSync } from 'fflate';
+import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
@@ -33,6 +35,24 @@ try {
   };
   try {
     await open('notes');
+    const pdf = new jsPDF();
+    pdf.text('Local PDF text', 20, 30);
+    const docx = zipSync({
+      'word/document.xml': strToU8('<w:document xmlns:w="urn:demo"><w:p><w:r><w:t>Local Word text</w:t></w:r></w:p></w:document>')
+    });
+    for (const [name, data, text] of [
+      ['sample.docx', docx, 'Local Word text'],
+      ['sample.pdf', pdf.output('arraybuffer'), 'Local PDF text']
+    ]) {
+      await page.locator('.notes-library-import-btn').click();
+      await page.locator('[role="dialog"] input[type=file]').setInputFiles({
+        name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)
+      });
+      await page.waitForFunction(expected =>
+        document.querySelector('[aria-label="Raw note text"]')?.value.includes(expected), text);
+      await page.getByLabel('Close import dialog').click();
+    }
+    console.log('Word and PDF import previews passed');
     await page.getByRole('button', { name: 'New Blank Note' }).click();
     await page.getByLabel('Note title').fill('Local release check');
     await page.locator('.ProseMirror[contenteditable=true]').fill('Keep this paragraph after reload');
@@ -69,6 +89,15 @@ try {
       access_token: 'test', refresh_token: 'mock', expires_at: Date.now() / 1000 + 3600
     })));
     await page.reload();
+    await page.getByRole('button', { name: 'Sign out here' }).waitFor();
+    await open('gmail');
+    const archive = zipSync({ 'Takeout/Mail/demo.eml': strToU8('Subject: Example\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\n\r\nTest') });
+    await page.locator('#gmail-upload-zone input[type=file]').setInputFiles({
+      name: 'demo.zip', mimeType: 'application/zip', buffer: Buffer.from(archive)
+    });
+    await page.getByText(/Scanned 1 total/).waitFor();
+    console.log('Local Gmail ZIP scan passed');
+    await open('settings');
     const other = await context.newPage();
     await other.goto(origin + '/#settings');
     const here = { name: 'Sign out here' };

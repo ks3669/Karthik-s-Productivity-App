@@ -1,3 +1,4 @@
+import { readArchive } from '../../../core/security/readArchive';
 import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import {
@@ -288,7 +289,7 @@ function finalizeCandidates(raw: CompactFilteredEmail[]): CompactFilteredEmail[]
  */
 export async function parseAndFilterGmailExport(
   file: File,
-  { windowDays = 7, refDate = new Date() }: { windowDays?: number; refDate?: Date } = {}
+  { windowDays = 7, refDate = new Date(), signal }: { windowDays?: number; refDate?: Date; signal?: AbortSignal } = {}
 ): Promise<{
   scannedTotal: number;
   recentCount: number;
@@ -322,12 +323,13 @@ export async function parseAndFilterGmailExport(
         'This .zip file is over 250 MB. Unzip it on your computer and drop the .mbox file directly (supports large exports cleanly).'
       );
     }
-    const { strFromU8, unzipSync } = await import('fflate');
-    const archive = unzipSync(new Uint8Array(await file.arrayBuffer()));
-    const mailEntries = Object.entries(archive).filter(([name]) =>
-      /\.(?:mbox|eml)$/i.test(name)
-    );
-    if (mailEntries.length === 0) {
+    const mailEntries = await readArchive(file, {
+      maxEntries: 2000,
+      maxBytes: 64 * 1024 * 1024,
+      accepts: name => /\.(?:mbox|eml)$/i.test(name),
+      advice: 'Unzip your export locally and import the .mbox file directly.'
+    }, signal);
+    if (mailEntries.size === 0) {
       throw new Error('Could not find a .mbox or .eml email file inside this .zip export.');
     }
 
@@ -335,15 +337,16 @@ export async function parseAndFilterGmailExport(
     let recentCount = 0;
     const rawHits: CompactFilteredEmail[] = [];
 
-    for (const [name, bytes] of mailEntries) {
-      const text = strFromU8(bytes);
+    for (const [name, mail] of mailEntries) {
+      signal?.throwIfAborted();
       if (/\.eml$/i.test(name)) {
+        const text = await readBlobText(mail);
         scannedTotal += 1;
         const parsed = parseSingleEmailChunk(text, cutoffMs, refEnd, scannedTotal);
         if (parsed.recent) recentCount += 1;
         if (parsed.candidate) rawHits.push(parsed.candidate);
       } else {
-        const res = await parseMboxBlob(new Blob([text]), cutoffMs, refEnd);
+        const res = await parseMboxBlob(mail, cutoffMs, refEnd, signal);
         scannedTotal += res.scannedTotal;
         recentCount += res.recentCount;
         rawHits.push(...res.rawHits);
@@ -358,7 +361,7 @@ export async function parseAndFilterGmailExport(
   }
 
   if (ext === 'mbox' || !ext) {
-    const res = await parseMboxBlob(file, cutoffMs, refEnd);
+    const res = await parseMboxBlob(file, cutoffMs, refEnd, signal);
     return {
       scannedTotal: res.scannedTotal,
       recentCount: res.recentCount,
@@ -384,7 +387,8 @@ async function readBlobText(chunk: Blob): Promise<string> {
 async function parseMboxBlob(
   blob: Blob,
   cutoffMs: number,
-  refEndMs: number
+  refEndMs: number,
+  signal?: AbortSignal
 ): Promise<{ scannedTotal: number; recentCount: number; rawHits: CompactFilteredEmail[] }> {
   let scannedTotal = 0;
   let recentCount = 0;
@@ -404,6 +408,7 @@ async function parseMboxBlob(
   };
 
   while (offset < blob.size) {
+    signal?.throwIfAborted();
     const chunkText = await readBlobText(blob.slice(offset, offset + CHUNK_SIZE_BYTES));
     offset += CHUNK_SIZE_BYTES;
     const combined = leftover + chunkText;
