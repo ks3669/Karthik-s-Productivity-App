@@ -4,7 +4,7 @@ import { createScheduledRemindersBatch } from '../../core/bridge/playgroundBridg
 import { isCloudSyncConfigured } from '../../core/storage/cloudSyncAdapter';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { getLocalStorageJson } from '../../core/storage/scope';
+import { getActiveUserScopeId, getLocalStorageJson } from '../../core/storage/scope';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import {
   EMPTY_EMAIL_REVIEW_STATE,
@@ -17,10 +17,14 @@ import {
 } from './utils/gmailParser';
 
 const EMAIL_REVIEW_KEY = STORAGE_KEYS.EMAIL_REVIEW;
+// The scan can outlive the Gmail page, but must never outlive its account.
+let currentScan: { owner: string | null; previous: EmailReviewState; controller: AbortController; state: EmailReviewState } | undefined;
 const REVIEW_EVENT = 'playground:email-review-updated';
 
 async function persistReviewState(next: EmailReviewState): Promise<void> {
+  const owner = getActiveUserScopeId();
   await localStore.set(EMAIL_REVIEW_KEY, next);
+  if (owner !== getActiveUserScopeId()) return;
   window.dispatchEvent(new CustomEvent(REVIEW_EVENT, { detail: next }));
 }
 
@@ -32,12 +36,20 @@ export function useEmailReview() {
 
   useEffect(() => {
     let mounted = true;
+    let generation = 0;
     const load = () => {
+      const expected = ++generation;
+      if (currentScan && currentScan.owner === getActiveUserScopeId()) {
+        setState(currentScan.state);
+        return;
+      }
+      setState(EMPTY_EMAIL_REVIEW_STATE);
       localStore
         .get<EmailReviewState>(EMAIL_REVIEW_KEY, EMPTY_EMAIL_REVIEW_STATE)
         .then((loaded) => {
-          if (mounted && loaded && typeof loaded === 'object') {
-            setState(loaded);
+          if (mounted && expected === generation && !currentScan && loaded && typeof loaded === 'object') {
+            // Progress from older releases cannot resume after a reload.
+            setState(loaded.status === 'scanning' ? { ...loaded, status: 'idle' } : loaded);
           }
         });
     };
@@ -46,6 +58,7 @@ export function useEmailReview() {
     const onLocalUpdate = (ev: Event) => {
       const custom = ev as CustomEvent<EmailReviewState>;
       if (custom.detail && mounted) {
+        generation++;
         setState(custom.detail);
       }
     };
@@ -74,13 +87,24 @@ export function useEmailReview() {
         filteredCount: 0,
         items: state.items
       };
-      setState(scanningState);
-      await persistReviewState(scanningState);
+      if (currentScan) return currentScan.state;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const owner = getActiveUserScopeId();
+      const abandon = () => {
+        if (owner === getActiveUserScopeId()) return;
+        controller.abort();
+        if (currentScan?.controller === controller) currentScan = undefined;
+      };
+      window.addEventListener('playground:storage-scope-changed', abandon);
+      currentScan = { owner, controller, previous: state, state: scanningState };
+      window.dispatchEvent(new CustomEvent(REVIEW_EVENT, { detail: scanningState }));
 
       try {
         const { scannedTotal, recentCount, filtered } = await parseAndFilterGmailExport(file, {
-          windowDays
+          windowDays, signal
         });
+        signal.throwIfAborted();
 
         let extracted: EmailReminderCandidate[] = [];
         let source: EmailReviewState['source'] = 'local';
@@ -100,6 +124,7 @@ export function useEmailReview() {
             }
           }
 
+          signal.throwIfAborted();
           if (canCallAi) {
             try {
               const compactForApi = filtered.map((e) => ({
@@ -111,6 +136,7 @@ export function useEmailReview() {
               const res = await fetch('/api/gmail-extract', {
                 method: 'POST',
                 headers,
+                signal,
                 body: JSON.stringify({ todayIso, emails: compactForApi })
               });
               if (res.ok) {
@@ -139,6 +165,7 @@ export function useEmailReview() {
           }
         }
 
+        signal.throwIfAborted();
         // Merge with any previously unreviewed items (avoiding exact title+date duplicates).
         const existingKeys = new Set(
           state.items.map((i) => `${i.title.toLowerCase()}|${i.date ?? ''}`)
@@ -162,6 +189,7 @@ export function useEmailReview() {
         await persistReviewState(doneState);
         return doneState;
       } catch (err) {
+        if (signal.aborted) return state;
         const errorState: EmailReviewState = {
           status: 'error',
           updatedAt: Date.now(),
@@ -172,12 +200,14 @@ export function useEmailReview() {
           error: err instanceof Error ? err.message : 'Could not scan Gmail export file.',
           items: state.items
         };
-        setState(errorState);
-        await persistReviewState(errorState);
+        window.dispatchEvent(new CustomEvent(REVIEW_EVENT, { detail: errorState }));
         return errorState;
+      } finally {
+        window.removeEventListener('playground:storage-scope-changed', abandon);
+        if (currentScan?.controller === controller) currentScan = undefined;
       }
     },
-    [state.items]
+    [state]
   );
 
   const approveCandidate = useCallback(
@@ -274,6 +304,13 @@ export function useEmailReview() {
 
   return {
     reviewState: state,
+    cancelScan: () => {
+      if (!currentScan) return;
+      const previous = currentScan.previous;
+      currentScan.controller.abort();
+      currentScan = undefined;
+      window.dispatchEvent(new CustomEvent(REVIEW_EVENT, { detail: previous }));
+    },
     runGmailFileImport,
     updateCandidate,
     approveCandidate,

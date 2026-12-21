@@ -52,7 +52,7 @@ export function GmailImportPage({
   onOpenReminders: () => void;
 }) {
   const { status, openAuthModal } = useAuth();
-  const { reviewState, runGmailFileImport } = useEmailReview();
+  const { reviewState, runGmailFileImport, cancelScan } = useEmailReview();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -200,8 +200,8 @@ export function GmailImportPage({
                       <span>Upload Your Gmail File</span>
                     </h2>
                     <p className="settings-card-sub mb-0">
-                      Only emails from your chosen window with real dates or tasks are reviewed. Raw
-                      mail data is cleared immediately after extraction.
+                      The app filters your file locally. Selected subjects, senders, dates and
+                      short excerpts may be sent to the AI service to suggest reminders.
                     </p>
                   </div>
 
@@ -245,6 +245,7 @@ export function GmailImportPage({
                         action items. You can head to Reminders anytime — your review list will appear there.
                       </p>
                     </div>
+                    <button type="button" className="doc-tool-btn" onClick={cancelScan}>Cancel scan</button>
                     <button
                       type="button"
                       onClick={onOpenReminders}
@@ -283,7 +284,7 @@ export function GmailImportPage({
                       here, or click to choose
                     </div>
                     <div className="text-[0.76rem] opacity-75 mt-1">
-                      Parsed in browser memory · Raw emails cleared &amp; never stored on server
+                      ZIP limit of 2,000 entries and 64 MiB of expanded mail. Larger exports can use .mbox directly.
                     </div>
                     <input
                       ref={fileInputRef}
@@ -306,7 +307,7 @@ export function GmailImportPage({
                     <CheckCircle2 size={20} className="shrink-0" aria-hidden="true" />
                     <div className="flex-1 min-w-[200px]">
                       <div className="font-extrabold text-[0.88rem]">
-                        Emails cleared &amp; reviewed — {reviewState.items.length}{' '}
+                        Review complete — {reviewState.items.length}{' '}
                         {reviewState.items.length === 1 ? 'reminder' : 'reminders'} ready for your
                         approval
                       </div>
@@ -330,8 +331,7 @@ export function GmailImportPage({
                 <div className="flex items-center gap-2 mt-3 text-[0.75rem] opacity-75">
                   <ShieldCheck size={14} aria-hidden="true" />
                   <span>
-                    Privacy-first: your uploaded file stays strictly on your device; all raw mail
-                    text is cleared right after scanning.
+                    Review suggestions before adding them to Reminders. The review queue syncs with your account.
                   </span>
                 </div>
               </>

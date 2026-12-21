@@ -28,13 +28,19 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        globIgnores: ['guides/**', 'karthik-creator.*'],
+        globIgnores: ['guides/**', 'karthik-creator.*', 'assets/pdf-*.js'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        // Cache only these public images when viewed. Bump the cache version
-        // when replacing an image at the same URL.
+        // Only public assets. Never cache uploaded content, session data or API calls.
         runtimeCaching: [
+          {
+            // The PDF worker already loads on demand. Keep both files for offline reuse.
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && !url.search && /^\/assets\/(pdf-[\w-]+\.js|pdf\.worker\.min-[\w-]+\.mjs)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdf-import-v1' }
+          },
           {
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && /^\/(?:guides\/gmail-step-[123]|karthik-creator)\.webp$/.test(url.pathname) && !url.search,
