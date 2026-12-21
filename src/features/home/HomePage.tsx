@@ -159,7 +159,7 @@ export function HomePage({
           className="home-about-btn"
         >
           <img
-            src="/karthik-creator.jpg"
+            src="/karthik-creator.webp"
             alt=""
             aria-hidden="true"
             className="home-about-avatar"
