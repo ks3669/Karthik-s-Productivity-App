@@ -146,10 +146,10 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 onBackHome();
               }}
               className="auth-action-btn"
-              title="Sign out back to Guest mode"
+              title={user.provider === 'supabase' ? 'Sign out everywhere' : 'Sign out back to Guest mode'}
             >
               <LogOut size={13} aria-hidden="true" />
-              <span>Sign Out</span>
+              <span>{user.provider === 'supabase' ? 'Sign out everywhere' : 'Sign Out'}</span>
             </button>
           ) : (
             <button
@@ -207,6 +207,22 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 </button>
               )}
             </div>
+
+            {isAuthenticated && user?.provider === 'supabase' && (
+              <div className="settings-row flex-wrap gap-2">
+                <div>
+                  <h3 className="settings-card-title">This browser</h3>
+                  <p className="settings-card-sub mb-0">Keep other devices signed in.</p>
+                </div>
+                <button
+                  type="button"
+                  className="doc-tool-btn"
+                  onClick={() => void signOut('local')}
+                >
+                  Sign out here
+                </button>
+              </div>
+            )}
 
             {isAuthenticated && (
               <div className="settings-row">

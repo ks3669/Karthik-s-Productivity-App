@@ -2,7 +2,7 @@ import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import type { AuthAdapter, AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 
-const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
+export const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
 
 interface SupabaseTokenPayload {
   access_token: string;
@@ -17,7 +17,13 @@ interface SupabaseTokenPayload {
   };
 }
 
-let inflightRefresh: Promise<string | null> | null = null;
+let inflightRefresh: { token: string; request: Promise<string | null> } | null = null;
+
+function isCurrentSession(session: SupabaseTokenPayload): boolean {
+  const current = readStoredSupabaseSession();
+  return current?.access_token === session.access_token &&
+    current?.refresh_token === session.refresh_token;
+}
 
 function persistSupabaseSession(payload: SupabaseTokenPayload, fallbackUser?: SupabaseTokenPayload['user']): void {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -51,14 +57,15 @@ export function getSupabaseAccessToken(): string | null {
  * Deduplicates concurrent calls so parallel pushes/pulls share one refresh.
  */
 export async function refreshSupabaseSession(): Promise<string | null> {
-  if (inflightRefresh) return inflightRefresh;
   const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
   const stored = readStoredSupabaseSession();
   if (!supabaseUrl || !supabaseAnonKey || !stored?.refresh_token) {
     return null;
   }
 
-  inflightRefresh = (async () => {
+  if (inflightRefresh?.token === stored.refresh_token) return inflightRefresh.request;
+
+  const request = (async () => {
     try {
       const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
         method: 'POST',
@@ -68,6 +75,7 @@ export async function refreshSupabaseSession(): Promise<string | null> {
         },
         body: JSON.stringify({ refresh_token: stored.refresh_token })
       });
+      if (!isCurrentSession(stored)) return null;
       if (!refreshRes.ok) {
         if (refreshRes.status === 400 || refreshRes.status === 401) {
           window.localStorage.removeItem(SUPABASE_SESSION_KEY);
@@ -78,17 +86,20 @@ export async function refreshSupabaseSession(): Promise<string | null> {
         return null;
       }
       const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
-      if (!refreshed.access_token) return null;
+      if (!isCurrentSession(stored) || !refreshed.access_token) return null;
       persistSupabaseSession(refreshed, stored.user);
       return refreshed.access_token;
     } catch {
       return null;
-    } finally {
-      inflightRefresh = null;
     }
   })();
 
-  return inflightRefresh;
+  inflightRefresh = { token: stored.refresh_token, request };
+  try {
+    return await request;
+  } finally {
+    if (inflightRefresh?.request === request) inflightRefresh = null;
+  }
 }
 
 /**
@@ -107,6 +118,7 @@ export async function getValidSupabaseAccessToken(minTtlSeconds = 60): Promise<s
   if (stored.refresh_token) {
     const fresh = await refreshSupabaseSession();
     if (fresh) return fresh;
+    if (!isCurrentSession(stored)) return null;
   }
   return stored.access_token;
 }
@@ -178,6 +190,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
         }
       });
 
+      if (!isCurrentSession(stored)) return null;
       if (!res.ok) {
         window.localStorage.removeItem(SUPABASE_SESSION_KEY);
         if (typeof window !== 'undefined') {
@@ -186,7 +199,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
         return null;
       }
       const userObj = (await res.json()) as SupabaseTokenPayload['user'];
-      return mapSupabaseUser(userObj);
+      return isCurrentSession(stored) ? mapSupabaseUser(userObj) : null;
     } catch {
       return null;
     }
@@ -267,7 +280,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
     return mapped;
   },
 
-  async signOut(): Promise<void> {
+  async signOut(scope = 'global'): Promise<boolean> {
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
     try {
       const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
@@ -275,18 +288,20 @@ export const supabaseAuthAdapter: AuthAdapter = {
       if (raw && supabaseUrl && supabaseAnonKey) {
         const stored = JSON.parse(raw) as SupabaseTokenPayload;
         if (stored.access_token) {
-          await fetch(`${supabaseUrl}/auth/v1/logout`, {
+          const response = await fetch(`${supabaseUrl}/auth/v1/logout?scope=${scope}`, {
             method: 'POST',
             headers: {
               apikey: supabaseAnonKey,
               Authorization: `Bearer ${stored.access_token}`
             }
           });
+          return response.ok;
         }
       }
     } catch {
-      // Ignore network signout errors.
+      // The local session is cleared even when the server cannot be reached.
     }
+    return false;
   }
 };
 
