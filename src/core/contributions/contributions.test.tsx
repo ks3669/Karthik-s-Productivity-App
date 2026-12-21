@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeSnapshot, rpc, type Share, type Snapshot } from './api';
 import { SharedNote } from './SharedNote';
 import Center from './Center';
+import { SharedCards } from './SharedCards';
+import { SharedWorkspace } from './workspace';
 import { sharedText } from '../../features/notes/utils/sharedText';
 import { setActiveUserScopeId } from '../storage/scope';
 
@@ -120,7 +122,7 @@ it.each(['accept', 'decline'])('allows undo before submitting %s', async (decisi
 });
 it('renders untrusted lines as text and hides editing from viewers', async () => {
   reply({ ...doc, access: 'read', lines: [{ ...doc.lines[0], body: '<script>test()</script>' }] });
-  await act(async () => root.render(<SharedNote uid="alice" share={share} setDirty={vi.fn()} />));
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
   expect(host.querySelector('script')).toBeNull();
   expect(host.textContent).toContain('<script>');
   expect(host.querySelector('button')).toBeNull();
@@ -128,7 +130,8 @@ it('renders untrusted lines as text and hides editing from viewers', async () =>
 it('preserves a stale draft without overwriting a parallel edit', async () => {
   vi.useFakeTimers();
   reply(doc);
-  await act(async () => root.render(<SharedNote uid="alice" share={share} setDirty={vi.fn()} />));
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
+  await act(async () => host.querySelector<HTMLButtonElement>('.paper-tools .cn-primary')!.click());
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[aria-label="Edit line 1"]')!.click(),
   );
@@ -169,7 +172,7 @@ it('uses one request for home, sidebar and header and hides empty home notificat
 it('does not poll an open note in a hidden tab', async () => {
   vi.useFakeTimers();
   reply(doc);
-  await act(async () => root.render(<SharedNote uid="alice" share={share} setDirty={vi.fn()} />));
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   try {
     await act(async () => vi.advanceTimersByTimeAsync(18000));
@@ -179,7 +182,7 @@ it('does not poll an open note in a hidden tab', async () => {
   }
 });
 
-async function search() {
+async function search(fuzzy = false) {
   vi.useFakeTimers();
   await act(async () =>
     root.render(
@@ -199,12 +202,12 @@ async function search() {
   await type('sa');
   await act(async () => vi.advanceTimersByTimeAsync(500));
   expect(fetcher).not.toHaveBeenCalled();
-  reply([{ id: 'sam', email: 'sam@example.com', name: 'Sam', avatar: 12 }]);
+  reply([{ id: 'sam', email: fuzzy ? null : 'sam@example.com', name: 'Sam', avatar: 12 }]);
   await type('sam');
   await type('@Sam');
   await act(async () => vi.advanceTimersByTimeAsync(401));
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toContain('sam@example.com');
+  expect(host.textContent).toContain(fuzzy ? 'Email hidden' : 'sam@example.com');
   await act(async () => host.querySelector<HTMLButtonElement>('button.cn-person')!.click());
   expect(host.textContent).toContain('Local summary');
 }
@@ -232,4 +235,88 @@ it('does not submit an invite when cancelled', async () => {
   await search();
   await act(async () => host.querySelector<HTMLButtonElement>('footer button')!.click());
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('opens a plain document with both avatars and only tints text in edit mode', async () => {
+  reply(doc);
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
+  expect(host.querySelectorAll('.paper-people svg')).toHaveLength(2);
+  expect(host.querySelector('.mine,.theirs,dialog')).toBeNull();
+  expect(host.querySelector('.paper-line')?.textContent).toBe('First');
+  const edit = host.querySelector<HTMLButtonElement>('.paper-tools button')!;
+  await act(async () => edit.click());
+  expect(host.querySelector('.paper-line .theirs')?.textContent).toBe('First');
+  expect(host.querySelector('.paper-line .mine')?.textContent).toBe('Second');
+  await act(async () => edit.click());
+  expect(host.querySelector('.mine,.theirs')).toBeNull();
+});
+it('lists one shared card with both avatars and opens it without requesting a body', async () => {
+  const openNote = vi.fn();
+  reply({ items: [{ ...share, peer: 'sam' }], avatars: { sam: 12 } });
+  await act(async () =>
+    root.render(
+      <SharedWorkspace.Provider value={{ uid: 'alice', openNote, refresh: 0 }}>
+        <SharedCards query="Plan" />
+      </SharedWorkspace.Provider>,
+    ),
+  );
+  expect(host.querySelectorAll('.shared-pair svg')).toHaveLength(2);
+  await act(async () => host.querySelector('button')!.click());
+  expect(openNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'one' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it('uses a handle and ID for a fuzzy match with a hidden email', async () => {
+  await search(true);
+  reply('id');
+  reply({ items: [] });
+  await act(async () => {
+    host
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).args).toEqual({
+    title: 'Plan',
+    lines: ['A'],
+    recipient: 'sam',
+    handle: 'Sam',
+    access: 'read',
+  });
+});
+it('backs off to one request per 30s after a minute without changes', async () => {
+  vi.useFakeTimers();
+  reply(doc);
+  fetcher.mockImplementation(async () => new Response('{"unchanged":true}'));
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
+  await act(async () => vi.advanceTimersByTimeAsync(120000));
+  expect(fetcher).toHaveBeenCalledTimes(13);
+});
+it('checks access again on return while reusing a recent peer photo', async () => {
+  const value = {
+    uid: 'alice',
+    openNote: vi.fn(),
+    refresh: 1,
+    photos: new Map(),
+    setSharedCount: vi.fn(),
+  };
+  const items = [{ ...share, peer: 'sam' }];
+  reply({ items, avatars: { sam: 12 } });
+  await act(async () =>
+    root.render(
+      <SharedWorkspace.Provider value={value}>
+        <SharedCards query="" />
+      </SharedWorkspace.Provider>,
+    ),
+  );
+  expect(value.setSharedCount).toHaveBeenCalledWith(1);
+  reply({ items: [], avatars: {} });
+  await act(async () =>
+    root.render(
+      <SharedWorkspace.Provider value={{ ...value, refresh: 2 }}>
+        <SharedCards query="" />
+      </SharedWorkspace.Provider>,
+    ),
+  );
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).args.known).toEqual(['sam']);
+  expect(value.photos.size).toBe(0);
+  expect(host.querySelector('.shared-card')).toBeNull();
 });
