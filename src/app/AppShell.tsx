@@ -1,3 +1,4 @@
+import { SnowfallLayer } from '../core/ui/SnowfallLayer';
 import { useSidebar } from '../core/ui/useSidebar';
 import './sidebar.css';
 import { Contributions, NotificationButton } from '../core/contributions/Contributions';
@@ -184,6 +185,7 @@ export function AppShell({
       </aside>
 
       <div className="ws-stage" inert={sidebar.opened}>
+        <SnowfallLayer activeView={activeView} />
         <header className="ws-stage-header">
           <div className="ws-stage-left">
             {!sidebar.pinned && <button type="button" ref={sidebar.trigger} className="ws-header-icon-btn ws-side-open"

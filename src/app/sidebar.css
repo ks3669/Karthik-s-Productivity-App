@@ -43,9 +43,11 @@
   height: 100%;
   overflow-y: auto;
 }
+.ws-shell[data-sidebar='drawer'],
 .ws-shell[data-sidebar='hidden'] {
   grid-template-columns: minmax(0, 1fr);
 }
+.ws-shell[data-sidebar='drawer'][data-expanded='false'] .ws-sidebar,
 .ws-shell[data-sidebar='hidden'][data-expanded='false'] .ws-sidebar {
   display: none;
 }
@@ -106,8 +108,17 @@
   min-height: 42px;
   justify-content: center;
 }
-.ws-shell[data-sidebar='drawer'] .ws-nav-item {
+.ws-shell[data-sidebar='drawer'] .ws-nav-item,
+.ws-shell[data-sidebar='drawer'] .ws-side-open {
   min-height: 44px;
+  min-width: 44px;
+}
+.ws-shell[data-sidebar='drawer'] .ws-nav-item-left {
+  gap: 12px;
+  font-size: .94rem;
+}
+.ws-shell[data-sidebar='drawer'] .ws-sidebar > * {
+  flex-shrink: 0;
 }
 .ws-shell[data-sidebar] .service-btn {
   min-height: 142px;

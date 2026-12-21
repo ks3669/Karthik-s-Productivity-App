@@ -8,7 +8,6 @@ import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
-import { SnowfallLayer } from './core/ui/SnowfallLayer';
 import { TooltipLayer } from './core/ui/TooltipLayer';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
 import { HomePage } from './features/home';
@@ -149,7 +148,6 @@ export function App() {
     <LazyMotion features={loadMotionFeatures} strict>
       <MotionConfig reducedMotion="user">
         <ThemeProvider activeView={view}>
-          <SnowfallLayer activeView={view} />
           <AuthProvider>
             <PomodoroProvider>
               <ReminderAlertsProvider onOpenReminders={() => navigateTo('reminder')}>

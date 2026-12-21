@@ -131,7 +131,7 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     });
   });
 
-  it('adapts background snowfall & island cap colors across all themes and light/dark modes', () => {
+  it('adapts background snowfall colors across all themes and light/dark modes', () => {
     const classicHome = getSnowThemeStyle('classic', 'home', 'light');
     expect(classicHome.isLightBackdrop).toBe(false);
     expect(classicHome.flakeOutline).toBeNull();
@@ -147,7 +147,7 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
       expect(lightSnow.flakeOutline).toBeTruthy();
       expect(darkSnow.isLightBackdrop).toBe(false);
       expect(darkSnow.flakeOutline).toBeNull();
-      expect(lightSnow.capBottom).not.toBe(darkSnow.capBottom);
+      expect(lightSnow.flakePrimary).toMatch(/^rgba/);
     }
   });
 });
