@@ -77,7 +77,9 @@ export class LlmJsonClient {
       return null;
     }
     const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidate = data?.candidates?.[0];
+    if (candidate?.finishReason && candidate.finishReason !== 'STOP') return null;
+    const text = candidate?.content?.parts?.[0]?.text;
     const parsed = opts.parser(stripJsonCodeFences(text));
     return parsed ? { ...parsed, source: 'gemini' } : null;
   }

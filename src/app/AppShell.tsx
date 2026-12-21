@@ -177,24 +177,6 @@ export function AppShell({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('about')}
-            aria-label="About the Creator"
-            aria-current={activeView === 'about' ? 'page' : undefined}
-            className={`ws-nav-item${activeView === 'about' ? ' is-active' : ''}`}
-          >
-            <span className="ws-nav-item-left">
-              <img
-                src="/karthik-creator.jpg"
-                alt=""
-                aria-hidden="true"
-                className="ws-nav-creator-avatar"
-              />
-              <span>About the Creator</span>
-            </span>
-          </button>
-
           <div className="ws-sidebar-auth">
             <AuthBadge onOpenSettings={() => onNavigate('settings')} />
           </div>

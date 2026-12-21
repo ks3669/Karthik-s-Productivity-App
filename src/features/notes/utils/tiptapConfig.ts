@@ -40,6 +40,7 @@ export function createNoteTipTapExtensions(
 ) {
   const base = [
     StarterKit.configure({
+      underline: false, // Registered explicitly below.
       heading: { levels: [1, 2] },
       bulletList: { keepMarks: true },
       orderedList: { keepMarks: true }
