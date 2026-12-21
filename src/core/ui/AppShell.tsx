@@ -94,7 +94,11 @@ export function AppShell({
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
 
   return (
-    <Contributions uid={isAuthenticated && user?.provider === 'supabase' ? user.id : undefined}>
+    <Contributions
+      inNotes={activeView === 'notes'}
+      goNotes={() => onNavigate('notes')}
+      uid={isAuthenticated && user?.provider === 'supabase' ? user.id : undefined}
+    >
     <div className="ws-shell" data-sidebar={sidebar.compact ? 'drawer' : sidebar.mode} data-expanded={sidebar.opened}>
       {sidebar.opened && <button tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={()=>sidebar.setOpen(false)}/>}
       <aside id="workspace-navigation" ref={sidebar.panel} className="ws-sidebar" aria-label="Workspace navigation"

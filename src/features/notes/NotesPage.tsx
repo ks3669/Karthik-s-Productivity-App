@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { SharedWorkspace } from '../../core/contributions/workspace';
+import { SharedNote } from '../../core/contributions/SharedNote';
+import { useContext, lazy, Suspense, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
@@ -52,6 +54,7 @@ export function NotesPage({
     deleteNotePermanently
   } = useNotes();
 
+  const workspace = useContext(SharedWorkspace);
   const [viewMode, setViewMode] = useState<NotesViewMode>('list');
   const [binOpen, setBinOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -105,6 +108,22 @@ export function NotesPage({
     setFocusTitleToken((t) => t + 1);
   };
 
+  if (workspace?.page) {
+    return (
+      <SharedNote
+        key={workspace.uid + workspace.page.id}
+        uid={workspace.uid}
+        share={workspace.page}
+        back={() => {
+          workspace.openNote();
+          setBinOpen(false);
+          setViewMode('list');
+        }}
+      />
+    );
+  }
+
+  const total = notes.length + (workspace?.sharedCount ?? 0);
   const isEditorExpanded = !binOpen && viewMode === 'edit';
 
   return (
@@ -166,7 +185,7 @@ export function NotesPage({
                   </span>
                 ) : (
                   <span className="service-stat-pill">
-                    {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+                    {total} {total === 1 ? 'note' : 'notes'}
                   </span>
                 )}
                 <ExportMenu

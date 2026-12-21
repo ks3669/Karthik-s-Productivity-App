@@ -1,3 +1,4 @@
+import { canLeaveSharedNote } from './core/contributions/workspace';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
@@ -79,6 +80,10 @@ export function App() {
 
   const navigateTo = useCallback(
     (nextView: AppView, pushHash = true) => {
+      if (nextView !== 'notes' && !canLeaveSharedNote()) {
+        if (!pushHash) syncUrlHash('notes', true);
+        return;
+      }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
@@ -92,6 +97,7 @@ export function App() {
   );
 
   const goBack = useCallback(() => {
+    if (!canLeaveSharedNote()) return;
     setNavHistory((prev) => {
       if (prev.index <= 0) return prev;
       const nextIndex = prev.index - 1;
@@ -101,6 +107,7 @@ export function App() {
   }, [syncUrlHash]);
 
   const goForward = useCallback(() => {
+    if (!canLeaveSharedNote()) return;
     setNavHistory((prev) => {
       if (prev.index >= prev.stack.length - 1) return prev;
       const nextIndex = prev.index + 1;
