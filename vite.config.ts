@@ -28,10 +28,20 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
+        globIgnores: ['guides/**', 'karthik-creator.*'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        runtimeCaching: []
+        // Cache only these public images when viewed. Bump the cache version
+        // when replacing an image at the same URL.
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /^\/(?:guides\/gmail-step-[123]|karthik-creator)\.webp$/.test(url.pathname) && !url.search,
+            handler: 'CacheFirst',
+            options: { cacheName: 'public-illustrations-v1' }
+          }
+        ]
       }
     })
   ],

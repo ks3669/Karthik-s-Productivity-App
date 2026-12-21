@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import { normalizeSupabaseUrl } from './ttlCache.mjs';
 
 function getSupabaseRequestContext(req, userId) {
@@ -44,7 +45,7 @@ export async function readUserKvCache(req, userId, kvKey) {
  * different devices and cold-started serverless instances share AI results.
  * Fails soft (`false`) without throwing.
  */
-export async function writeUserKvCache(req, userId, kvKey, value) {
+async function writeUserKvCache(req, userId, kvKey, value) {
   const ctx = getSupabaseRequestContext(req, userId);
   if (!ctx || !kvKey) return false;
 
@@ -70,4 +71,11 @@ export async function writeUserKvCache(req, userId, kvKey, value) {
   } catch {
     return false;
   }
+}
+
+// Only the disposable AI result cache can finish after the response.
+// Register the existing write once, with its original timeout and no retries.
+export function scheduleUserKvCacheWrite(req, userId, kvKey, value) {
+  if (userId === 'local') return;
+  waitUntil(writeUserKvCache(req, userId, kvKey, value));
 }

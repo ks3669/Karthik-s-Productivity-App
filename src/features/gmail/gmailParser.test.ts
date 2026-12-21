@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitUntil } from '@vercel/functions';
+
+vi.mock('@vercel/functions', () => ({ waitUntil: vi.fn() }));
+
 // @ts-expect-error ESM serverless endpoint without .d.ts
 import gmailExtractHandler, { clearGmailMemoryCacheForTest } from '../../../api/gmail-extract.js';
 import {
@@ -106,6 +110,10 @@ describe('Gmail Export Parser, Filter & Secure Extractor', () => {
     expect(unauthStatus).toBe(401);
 
     let geminiCalls = 0;
+    // Hold Supabase open until the handler has returned the generated result.
+    const background = vi.mocked(waitUntil).mockClear();
+    let finishWrite!: () => void;
+    const pendingWrite = new Promise<void>(resolve => { finishWrite = resolve; });
     let storedDbValue: unknown = null;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -119,6 +127,7 @@ describe('Gmail Export Parser, Filter & Secure Extractor', () => {
       }
       if (url.includes('/rest/v1/playground_kv') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body || '[]')) as Array<{ value: unknown }>;
+        await pendingWrite;
         storedDbValue = body[0]?.value ?? null;
         return new Response(null, { status: 201 });
       }
@@ -192,6 +201,10 @@ describe('Gmail Export Parser, Filter & Secure Extractor', () => {
     expect(first.s).toBe(200);
     expect(first.payload.cached).toBe(false);
     expect(geminiCalls).toBe(1);
+    expect(storedDbValue).toBeNull();
+    expect(background).toHaveBeenCalledTimes(1);
+    finishWrite();
+    await expect(background.mock.calls[0][0]).resolves.toBe(true);
 
     // Cold-start memory wipe -> reads from Supabase playground_kv (0 extra Gemini calls).
     clearGmailMemoryCacheForTest();

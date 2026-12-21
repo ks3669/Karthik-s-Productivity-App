@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitUntil } from '@vercel/functions';
+
+vi.mock('@vercel/functions', () => ({ waitUntil: vi.fn() }));
+
 // @ts-expect-error ESM serverless endpoint without .d.ts
 import prettifyHandler, { clearPrettifyMemoryCacheForTest } from '../../../../api/prettify.js';
 // @ts-expect-error ESM helper without .d.ts
@@ -247,6 +251,10 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
 
     let geminiCalls = 0;
+    // Hold Supabase open until the handler has returned the generated result.
+    const background = vi.mocked(waitUntil).mockClear();
+    let finishWrite!: () => void;
+    const pendingWrite = new Promise<void>(resolve => { finishWrite = resolve; });
     let storedDbValue: unknown = null;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -262,6 +270,7 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
       }
       if (url.includes('/rest/v1/playground_kv') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body || '[]')) as Array<{ value: unknown }>;
+        await pendingWrite;
         storedDbValue = body[0]?.value ?? null;
         return new Response(null, { status: 201 });
       }
@@ -318,6 +327,10 @@ describe('Smart Note Importer (Normal & Low-Stress Prettify)', () => {
     expect(first.s).toBe(200);
     expect(first.payload.cached).toBe(false);
     expect(geminiCalls).toBe(1);
+    expect(storedDbValue).toBeNull();
+    expect(background).toHaveBeenCalledTimes(1);
+    finishWrite();
+    await expect(background.mock.calls[0][0]).resolves.toBe(true);
 
     // Wipe serverless memory cache to simulate cold start / second device.
     clearPrettifyMemoryCacheForTest();

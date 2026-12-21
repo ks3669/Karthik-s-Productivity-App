@@ -29,7 +29,7 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
           <div className="about-hero">
             <div className="about-avatar-ring">
               <img
-                src="/karthik-creator.jpg"
+                src="/karthik-creator.webp"
                 alt="Karthik Srivathsan Sekar, creator of Productivity Hub"
                 className="about-avatar-img"
               />
