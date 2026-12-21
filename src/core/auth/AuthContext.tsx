@@ -21,7 +21,12 @@ import { setActiveUserScopeId } from '../storage/scope';
 import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
-import { getCachedSupabaseSessionUser, SUPABASE_SESSION_KEY } from './supabaseAuthAdapter';
+import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
+import {
+  clearInMemorySupabaseSession,
+  getCachedSupabaseSessionUser,
+  SUPABASE_SESSION_KEY
+} from './supabaseAuthAdapter';
 
 interface AuthContextValue {
   status: 'loading' | 'guest' | 'authenticated';
@@ -66,8 +71,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => subscribeSyncStatus(setSyncStatus), []);
 
+  const userIdRef = useRef<string | null>(initialUserRef.current?.id ?? null);
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user?.id]);
+
   useEffect(() => {
     const onExpired = () => {
+      clearPullCursor(userIdRef.current ?? undefined);
+      clearInMemorySupabaseSession();
       setActiveUserScopeId(null);
       setUser(null);
       setStatus('guest');
@@ -78,8 +90,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event.key !== SUPABASE_SESSION_KEY && event.key !== null) return;
       if (!window.localStorage.getItem(SUPABASE_SESSION_KEY)) onExpired();
     };
+    const unsubscribeChannel = subscribeAuthEvents((ev) => {
+      if (adapter.providerName !== 'supabase') return;
+      if (ev.type === 'signed-out' || ev.type === 'session-expired') {
+        onExpired();
+        return;
+      }
+      if (ev.type === 'signed-in' && ev.userId && ev.userId !== userIdRef.current) {
+        clearPullCursor(userIdRef.current ?? undefined);
+        clearInMemorySupabaseSession();
+        setActiveUserScopeId(null);
+        setUser(null);
+        setStatus('loading');
+        void adapter.getSession().then(async (nextUser) => {
+          if (nextUser) {
+            setActiveUserScopeId(nextUser.id);
+            await syncUserWorkspaceNow(nextUser.id, { forceDispatch: true, fullRefresh: true });
+            lastAutoSyncRef.current = Date.now();
+          }
+          setUser(nextUser);
+          setStatus(nextUser ? 'authenticated' : 'guest');
+        });
+      }
+    });
     window.addEventListener('storage', onStorage);
     return () => {
+      unsubscribeChannel();
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('playground:auth-session-expired', onExpired);
     };
@@ -175,6 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(created);
       setStatus('authenticated');
       setModalOpen(false);
+      broadcastAuthEvent({ type: 'signed-in', userId: created.id });
     },
     [adapter]
   );
@@ -194,6 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(loggedIn);
       setStatus('authenticated');
       setModalOpen(false);
+      broadcastAuthEvent({ type: 'signed-in', userId: loggedIn.id });
     },
     [adapter]
   );

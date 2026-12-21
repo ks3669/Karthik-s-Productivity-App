@@ -112,7 +112,9 @@ export function AuthModal() {
                 </h2>
                 <p className="auth-modal-sub">
                   {modalTab === 'signin'
-                    ? 'Sign in to load your encrypted workspace.'
+                    ? providerName === 'supabase'
+                      ? 'Sign in to sync your personal workspace across devices.'
+                      : 'Sign in to unlock your local vault.'
                     : 'Keep your notes, reminders, and focus stats isolated to your account.'}
                 </p>
               </div>
@@ -322,7 +324,15 @@ export function AuthModal() {
                   className="auth-submit-btn"
                 >
                   <Shield size={14} aria-hidden="true" />
-                  <span>{busy ? 'Encrypting Vault...' : 'Create Encrypted Account'}</span>
+                  <span>
+                    {busy
+                      ? providerName === 'supabase'
+                        ? 'Creating Account...'
+                        : 'Encrypting Vault...'
+                      : providerName === 'supabase'
+                        ? 'Create Account'
+                        : 'Create Encrypted Account'}
+                  </span>
                 </button>
               </form>
             )}
@@ -331,8 +341,8 @@ export function AuthModal() {
               <Shield size={12} className="shrink-0" aria-hidden="true" />
               <span>
                 {providerName === 'supabase'
-                  ? 'Connected to Supabase Auth & Cloud Postgres.'
-                  : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers. Ready for Supabase online switch.'}
+                  ? 'Sessions use HttpOnly refresh cookies over HTTPS with Postgres Row-Level Security (not end-to-end encryption).'
+                  : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers.'}
               </span>
             </div>
           </m.div>
