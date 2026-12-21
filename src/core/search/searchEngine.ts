@@ -458,54 +458,56 @@ function findReminderSecondaryMatch(rem: ReminderItem, terms: string[]): string 
  * Pure $0 local universal search across both Notes and Reminders for the Home bar
  * and Command Palette, reusing the existing MiniSearch indexes cleanly.
  */
-export function searchUniversalWorkspace(
-  query: string,
-  notes: NoteItem[],
-  reminders: ReminderItem[],
-  limitPerGroup = 6
-): { notes: UniversalNoteHit[]; reminders: UniversalReminderHit[] } {
-  const q = query.trim();
-  if (!q) return { notes: [], reminders: [] };
-
+export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem[]) {
   const noteById = new Map(notes.map((n) => [n.id, n]));
   const reminderById = new Map(reminders.map((r) => [r.id, r]));
+  const noteIndex = createNotesSearchIndex(notes);
+  const reminderIndex = createRemindersSearchIndex(reminders);
 
-  const noteHits = createNotesSearchIndex(notes)
-    .search(q)
-    .slice(0, limitPerGroup)
-    .map((hit) => {
-      const note = noteById.get(hit.id);
-      if (!note) return null;
-      return {
-        id: note.id,
-        title: note.title.trim() || 'Untitled Note',
-        excerpt: hit.excerpt,
-        matchedTerms: hit.matchedTerms,
-        updatedAt: note.updatedAt,
-        score: hit.score
-      };
-    })
-    .filter((v): v is UniversalNoteHit => Boolean(v));
+  return (query: string, limitPerGroup = 6): {
+    notes: UniversalNoteHit[];
+    reminders: UniversalReminderHit[];
+  } => {
+    const q = query.trim();
+    if (!q) return { notes: [], reminders: [] };
 
-  const reminderHits = createRemindersSearchIndex(reminders)
-    .search(q)
-    .map((hit): UniversalReminderHit | null => {
-      const rem = reminderById.get(hit.id);
-      if (!rem) return null;
-      return {
-        id: rem.id,
-        title: rem.title,
-        tag: rem.tag,
-        completed: rem.completed,
-        scheduleLabel: formatScheduleSummary(rem.schedule),
-        subMatch: findReminderSecondaryMatch(rem, hit.matchedTerms),
-        matchedTerms: hit.matchedTerms,
-        score: hit.score
-      };
-    })
-    .filter((v): v is UniversalReminderHit => Boolean(v))
-    .sort((a, b) => Number(a.completed) - Number(b.completed) || b.score - a.score)
-    .slice(0, limitPerGroup);
+    const noteHits = noteIndex
+      .search(q)
+      .slice(0, limitPerGroup)
+      .map((hit) => {
+        const note = noteById.get(hit.id);
+        if (!note) return null;
+        return {
+          id: note.id,
+          title: note.title.trim() || 'Untitled Note',
+          excerpt: hit.excerpt,
+          matchedTerms: hit.matchedTerms,
+          updatedAt: note.updatedAt,
+          score: hit.score
+        };
+      })
+      .filter((v): v is UniversalNoteHit => Boolean(v));
 
-  return { notes: noteHits, reminders: reminderHits };
+    const reminderHits = reminderIndex
+      .search(q)
+      .map((hit): UniversalReminderHit | null => {
+        const rem = reminderById.get(hit.id);
+        if (!rem) return null;
+        return {
+          id: rem.id,
+          title: rem.title,
+          tag: rem.tag,
+          completed: rem.completed,
+          scheduleLabel: formatScheduleSummary(rem.schedule),
+          subMatch: findReminderSecondaryMatch(rem, hit.matchedTerms),
+          matchedTerms: hit.matchedTerms,
+          score: hit.score
+        };
+      })
+      .filter((v): v is UniversalReminderHit => Boolean(v))
+      .sort((a, b) => Number(a.completed) - Number(b.completed) || b.score - a.score)
+      .slice(0, limitPerGroup);
+
+    return { notes: noteHits, reminders: reminderHits };
+  };
 }

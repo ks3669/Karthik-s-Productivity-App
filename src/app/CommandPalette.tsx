@@ -21,7 +21,7 @@ import {
   setPendingFocusTask,
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
-import { searchUniversalWorkspace } from '../core/search/searchEngine';
+import { createWorkspaceSearch } from '../core/search/searchEngine';
 import { loadWorkspaceSearchData } from '../core/search/workspaceSearchData';
 import {
   THEME_PALETTE_OPTIONS,
@@ -101,7 +101,12 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose, open]);
 
-  const trimmed = query.trim();
+  const trimmed = open ? query.trim() : '';
+  const activeSearch = trimmed.length >= 2;
+  const search = useMemo(
+    () => activeSearch ? createWorkspaceSearch(notes, reminders) : null,
+    [activeSearch, notes, reminders]
+  );
 
   const actions = useMemo<PaletteAction[]>(() => {
     const base: PaletteAction[] = [
@@ -218,8 +223,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       ? base.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
       : base;
 
-    if (trimmed.length >= 2) {
-      const hits = searchUniversalWorkspace(trimmed, notes, reminders, 4);
+    if (search) {
+      const hits = search(trimmed, 4);
       const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
         id: `hit-rem-${rem.id}`,
         label: rem.title,
@@ -272,7 +277,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     }
 
     return filtered;
-  }, [notes, onClose, onNavigate, reminders, themeCtx, trimmed]);
+  }, [onClose, onNavigate, search, themeCtx, trimmed]);
 
   return (
     <AnimatePresence>

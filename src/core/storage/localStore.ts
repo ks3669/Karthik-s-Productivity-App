@@ -505,9 +505,11 @@ export async function hydrateUserWorkspaceFromServer(
 
     const cursor = options.fullRefresh ? null : getPullCursor(userId);
     const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
+    // Keep server AI caches out of both full and incremental workspace downloads.
+    const keys = listCloudSyncBaseKeys().map(key => encodeURIComponent(key)).join(',');
     const sendPull = async (bearer: string) =>
       fetch(
-        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&select=key,value,updated_at`,
+        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&key=in.(${keys})&select=key,value,updated_at`,
         {
           headers: {
             apikey: supabaseAnonKey,
