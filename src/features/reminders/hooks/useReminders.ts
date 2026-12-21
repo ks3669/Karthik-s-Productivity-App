@@ -6,14 +6,14 @@ import { getLocalStorageJson } from '../../../core/storage/scope';
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
-import { DEFAULT_REMINDERS } from '../data/defaultReminders';
+import { DEFAULT_REMINDERS } from '../../../domain/reminders/defaultReminders';
 import type {
   ReminderItem,
   ReminderSchedule,
   ReminderTag,
   TrashedReminderItem
-} from '../types';
-import { computeNextOccurrence, hasActiveSchedule } from '../utils/schedule';
+} from '../../../domain/reminders/types';
+import { computeNextOccurrence, hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;

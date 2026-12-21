@@ -1,6 +1,6 @@
-import { useSidebar } from './useSidebar';
+import { useSidebar } from '../core/ui/useSidebar';
 import './sidebar.css';
-import { Contributions, NotificationButton } from '../contributions/Contributions';
+import { Contributions, NotificationButton } from '../core/contributions/Contributions';
 import type { ReactNode } from 'react';
 import {
   BellRing, PanelLeft, Pin, PinOff, X,
@@ -15,12 +15,12 @@ import {
   Sun,
   Timer
 } from 'lucide-react';
-import { useEmailReview } from '../../features/gmail/useEmailReview';
-import { usePomodoroContext } from '../../features/pomodoro/PomodoroContext';
-import { AuthBadge } from '../auth/AuthBadge';
-import { useAuth } from '../auth/AuthContext';
-import { ExportMenu } from '../export/ExportMenu';
-import { useAppTheme, type AppView } from '../theme/ThemeContext';
+import { useEmailReview } from '../features/gmail/useEmailReview';
+import { usePomodoroContext } from '../features/pomodoro/provider';
+import { AuthBadge } from '../core/auth/AuthBadge';
+import { useAuth } from '../core/auth/AuthContext';
+import { ExportMenu } from '../core/export/ExportMenu';
+import { useAppTheme, type AppView } from '../core/theme/ThemeContext';
 import { prefetchService } from './prefetch';
 
 interface AppShellProps {

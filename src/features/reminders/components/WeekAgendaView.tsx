@@ -1,7 +1,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, FileText, Repeat } from 'lucide-react';
-import type { ReminderItem } from '../types';
+import type { ReminderItem } from '../../../domain/reminders/types';
 import { doesScheduleOccurOnDate } from '../utils/notifications';
-import { formatTime12h, hasActiveSchedule, toIsoDate } from '../utils/schedule';
+import { formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
 
 export interface AgendaDayBucket {
   iso: string;

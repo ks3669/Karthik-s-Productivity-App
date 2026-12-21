@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NoteItem, TrashedNoteItem } from '../../features/notes/types';
+import type { NoteItem, TrashedNoteItem } from '../../domain/notes/types';
 import { STORAGE_KEYS } from './keys';
 import { localStore } from './localStore';
 import { setActiveUserScopeId } from './scope';

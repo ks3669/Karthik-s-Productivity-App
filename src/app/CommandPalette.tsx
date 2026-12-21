@@ -14,21 +14,21 @@ import {
   UserRound
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import type { NoteItem } from '../../features/notes/types';
-import type { ReminderItem } from '../../features/reminders/types';
+import type { NoteItem } from '../domain/notes/types';
+import type { ReminderItem } from '../domain/reminders/types';
 import {
   createReminderFromText,
   setPendingFocusTask,
   setPendingHighlightTarget
-} from '../bridge/playgroundBridge';
-import { searchUniversalWorkspace } from '../search/searchEngine';
-import { loadWorkspaceSearchData } from '../search/workspaceSearchData';
+} from '../core/bridge/playgroundBridge';
+import { searchUniversalWorkspace } from '../core/search/searchEngine';
+import { loadWorkspaceSearchData } from '../core/search/workspaceSearchData';
 import {
   THEME_PALETTE_OPTIONS,
   useOptionalAppTheme,
   type AppView
-} from '../theme/ThemeContext';
-import { useFocusTrap } from './useFocusTrap';
+} from '../core/theme/ThemeContext';
+import { useFocusTrap } from '../core/ui/useFocusTrap';
 
 interface CommandPaletteProps {
   open: boolean;

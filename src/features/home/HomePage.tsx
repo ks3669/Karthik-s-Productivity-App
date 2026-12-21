@@ -5,7 +5,6 @@ import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
-import { prefetchService } from '../../core/ui/prefetch';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
@@ -54,10 +53,12 @@ function ServiceIcon({ id }: { id: HomeCardId }) {
 }
 
 export function HomePage({
+  prefetchService,
   onSelect,
   onOpenPalette,
   onOpenSettings
 }: {
+  prefetchService: (service: ServiceKey) => void;
   onSelect: (service: AppView) => void;
   onOpenPalette: () => void;
   onOpenSettings: () => void;
@@ -140,7 +141,7 @@ export function HomePage({
           ))}
         </div>
 
-        <BriefingCard onOpenService={onSelect} />
+        <BriefingCard prefetchService={prefetchService} onOpenService={onSelect} />
       </div>
 
       <div className="home-footer-row">

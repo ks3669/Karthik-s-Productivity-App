@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import type { ReminderItem, ReminderSchedule } from '../types';
-import { formatScheduleSummary, hasActiveSchedule } from '../utils/schedule';
+import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
 

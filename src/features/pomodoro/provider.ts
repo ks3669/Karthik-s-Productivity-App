@@ -1,1 +1,1 @@
-export { PomodoroProvider } from './PomodoroContext';
+export { PomodoroProvider, usePomodoroContext } from './PomodoroContext';

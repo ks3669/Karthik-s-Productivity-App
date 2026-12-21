@@ -1,5 +1,5 @@
-import type { ReminderItem, ReminderSchedule } from '../types';
-import { formatScheduleSummary, parseIsoDate, toIsoDate } from './schedule';
+import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { formatScheduleSummary, parseIsoDate, toIsoDate } from '../../../domain/reminders/schedule';
 
 const DEFAULT_TIMELESS_HOUR = 9;
 const DEFAULT_TIMELESS_MINUTE = 0;

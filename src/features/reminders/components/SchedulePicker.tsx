@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Clock, Repeat, X } from 'lucide-react';
 import { m } from 'motion/react';
-import type { CustomRepeatUnit, ReminderSchedule, RepeatFrequency } from '../types';
+import type { CustomRepeatUnit, ReminderSchedule, RepeatFrequency } from '../../../domain/reminders/types';
 import {
   buildCalendarDays,
   createEmptySchedule,
@@ -10,7 +10,7 @@ import {
   MONTH_NAMES,
   parseIsoDate,
   toIsoDate
-} from '../utils/schedule';
+} from '../../../domain/reminders/schedule';
 
 interface SchedulePickerProps {
   value: ReminderSchedule | null;

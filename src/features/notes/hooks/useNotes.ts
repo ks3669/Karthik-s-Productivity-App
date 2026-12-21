@@ -14,8 +14,8 @@ import {
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
-import { SEED_NOTES_10 } from '../data/seedNotes';
-import type { NoteItem, TrashedNoteItem } from '../types';
+import { SEED_NOTES_10 } from '../../../domain/notes/seedNotes';
+import type { NoteItem, TrashedNoteItem } from '../../../domain/notes/types';
 import { isNoteEffectivelyEmpty } from '../utils/noteSummary';
 
 function createBlankNoteItem(): NoteItem {

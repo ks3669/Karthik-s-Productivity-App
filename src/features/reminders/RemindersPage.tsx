@@ -22,7 +22,7 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
-import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from './utils/schedule';
+import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
@@ -35,7 +35,7 @@ import { SchedulePicker } from './components/SchedulePicker';
 import { TagDropdown } from './components/TagDropdown';
 import { WeekAgendaView } from './components/WeekAgendaView';
 import { useReminders } from './hooks/useReminders';
-import type { ReminderItem, ReminderSchedule, ReminderTag } from './types';
+import type { ReminderItem, ReminderSchedule, ReminderTag } from '../../domain/reminders/types';
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
 type ReminderDisplayMode = 'list' | 'agenda';

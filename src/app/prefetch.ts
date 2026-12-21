@@ -1,4 +1,4 @@
-import type { ServiceKey } from '../theme/ThemeContext';
+import type { ServiceKey } from '../core/theme/ThemeContext';
 
 const prefetched = new Set<ServiceKey>();
 
@@ -7,11 +7,11 @@ export function prefetchService(service: ServiceKey): void {
   prefetched.add(service);
 
   if (service === 'pomodoro') {
-    void import('../../features/pomodoro');
+    void import('../features/pomodoro');
   } else if (service === 'reminder') {
-    void import('../../features/reminders');
+    void import('../features/reminders');
   } else if (service === 'notes') {
-    void import('../../features/notes');
+    void import('../features/notes');
   }
 }
 
