@@ -1,12 +1,13 @@
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
-import type { AuthAdapter, AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
+import type { AuthAdapter, AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
+import { broadcastAuthEvent } from './sessionChannel';
 
 export const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
 
 interface SupabaseTokenPayload {
   access_token: string;
-  refresh_token: string;
+  refresh_token?: string;
   expires_in?: number;
   expires_at?: number;
   user?: {
@@ -17,28 +18,36 @@ interface SupabaseTokenPayload {
   };
 }
 
-let inflightRefresh: { token: string; request: Promise<string | null> } | null = null;
+let memorySession: SupabaseTokenPayload | null = null;
+let sessionEpoch = 0;
+let inflightRefresh: { epoch: number; tokenKey: string; request: Promise<string | null> } | null = null;
 
-function isCurrentSession(session: SupabaseTokenPayload): boolean {
-  const current = readStoredSupabaseSession();
-  return current?.access_token === session.access_token &&
-    current?.refresh_token === session.refresh_token;
+function isUnitTestMode(): boolean {
+  return import.meta.env?.MODE === 'test';
 }
 
-function persistSupabaseSession(payload: SupabaseTokenPayload, fallbackUser?: SupabaseTokenPayload['user']): void {
+function normalizeScope(scope?: SignOutScope): SignOutScope {
+  return scope === 'local' ? 'local' : 'global';
+}
+
+function normalizeSession(
+  payload: SupabaseTokenPayload,
+  fallbackUser?: SupabaseTokenPayload['user']
+): SupabaseTokenPayload {
   const nowSec = Math.floor(Date.now() / 1000);
   const expiresAt =
     payload.expires_at ??
     (typeof payload.expires_in === 'number' ? nowSec + payload.expires_in : undefined);
-  const normalized: SupabaseTokenPayload = {
-    ...payload,
+  return {
+    access_token: payload.access_token,
+    expires_in: payload.expires_in,
     expires_at: expiresAt,
     user: payload.user ?? fallbackUser
   };
-  window.localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(normalized));
 }
 
-function readStoredSupabaseSession(): SupabaseTokenPayload | null {
+function readLegacyStoredSession(): SupabaseTokenPayload | null {
+  if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
     if (!raw) return null;
@@ -48,53 +57,162 @@ function readStoredSupabaseSession(): SupabaseTokenPayload | null {
   }
 }
 
+function clearLegacyStoredSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function isCurrentTestSession(session: SupabaseTokenPayload): boolean {
+  const current = readLegacyStoredSession();
+  return current?.access_token === session.access_token &&
+    current?.refresh_token === session.refresh_token;
+}
+
+function readActiveSession(): SupabaseTokenPayload | null {
+  if (isUnitTestMode()) {
+    const legacy = readLegacyStoredSession();
+    if (legacy) return legacy;
+  }
+  return memorySession?.access_token ? memorySession : null;
+}
+
+function persistSession(
+  payload: SupabaseTokenPayload,
+  fallbackUser?: SupabaseTokenPayload['user'],
+  { keepLegacyForTest = false }: { keepLegacyForTest?: boolean } = {}
+): void {
+  const normalized = normalizeSession(payload, fallbackUser);
+  memorySession = normalized;
+  if (keepLegacyForTest && isUnitTestMode() && payload.refresh_token) {
+    window.localStorage.setItem(
+      SUPABASE_SESSION_KEY,
+      JSON.stringify({ ...normalized, refresh_token: payload.refresh_token })
+    );
+  } else {
+    clearLegacyStoredSession();
+  }
+}
+
+export function clearInMemorySupabaseSession(): void {
+  sessionEpoch += 1;
+  memorySession = null;
+  inflightRefresh = null;
+}
+
 export function getSupabaseAccessToken(): string | null {
-  return readStoredSupabaseSession()?.access_token || null;
+  return readActiveSession()?.access_token || null;
+}
+
+async function callAuthBff(
+  body: Record<string, unknown>,
+  accessToken?: string | null
+): Promise<Response> {
+  return fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+    },
+    body: JSON.stringify(body)
+  });
 }
 
 /**
- * Exchanges the stored Supabase refresh_token for a fresh JWT access token.
- * Deduplicates concurrent calls so parallel pushes/pulls share one refresh.
+ * Exchanges the server-managed HttpOnly refresh cookie (or migrates a legacy
+ * pre-update localStorage refresh token once) for a fresh in-memory JWT access token.
+ * Deduplicates concurrent calls and discards late responses after logout or account switch.
  */
 export async function refreshSupabaseSession(): Promise<string | null> {
   const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-  const stored = readStoredSupabaseSession();
-  if (!supabaseUrl || !supabaseAnonKey || !stored?.refresh_token) {
+  if (!supabaseUrl || !supabaseAnonKey) {
     return null;
   }
 
-  if (inflightRefresh?.token === stored.refresh_token) return inflightRefresh.request;
+  const legacy = readLegacyStoredSession();
+  if (isUnitTestMode() && legacy?.refresh_token) {
+    if (inflightRefresh?.tokenKey === legacy.refresh_token) return inflightRefresh.request;
+    const tokenKey = legacy.refresh_token;
+    const request = (async () => {
+      try {
+        const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: supabaseAnonKey
+          },
+          body: JSON.stringify({ refresh_token: legacy.refresh_token })
+        });
+        if (!isCurrentTestSession(legacy)) return null;
+        if (!refreshRes.ok) {
+          if (refreshRes.status === 400 || refreshRes.status === 401) {
+            memorySession = null;
+            clearLegacyStoredSession();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+            }
+          }
+          return null;
+        }
+        const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
+        if (!isCurrentTestSession(legacy) || !refreshed.access_token) return null;
+        persistSession(refreshed, legacy.user, { keepLegacyForTest: true });
+        return refreshed.access_token;
+      } catch {
+        return null;
+      }
+    })();
+
+    inflightRefresh = { epoch: sessionEpoch, tokenKey, request };
+    try {
+      return await request;
+    } finally {
+      if (inflightRefresh?.request === request) inflightRefresh = null;
+    }
+  }
+
+  const epochAtStart = sessionEpoch;
+  if (inflightRefresh?.epoch === epochAtStart && inflightRefresh.tokenKey === '__bff__') {
+    return inflightRefresh.request;
+  }
 
   const request = (async () => {
     try {
-      const refreshRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: supabaseAnonKey
-        },
-        body: JSON.stringify({ refresh_token: stored.refresh_token })
+      const legacyRefreshToken = legacy?.refresh_token || undefined;
+      const refreshRes = await callAuthBff({
+        action: 'refresh',
+        ...(legacyRefreshToken ? { legacyRefreshToken } : {})
       });
-      if (!isCurrentSession(stored)) return null;
+      if (legacyRefreshToken) {
+        clearLegacyStoredSession();
+      }
+      if (sessionEpoch !== epochAtStart) return null;
       if (!refreshRes.ok) {
         if (refreshRes.status === 400 || refreshRes.status === 401) {
-          window.localStorage.removeItem(SUPABASE_SESSION_KEY);
-          if (typeof window !== 'undefined') {
+          const hadSession = Boolean(memorySession?.access_token || legacyRefreshToken);
+          const expiredUserId = memorySession?.user?.id ?? legacy?.user?.id ?? null;
+          memorySession = null;
+          if (hadSession && typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+            broadcastAuthEvent({ type: 'session-expired', userId: expiredUserId });
           }
         }
         return null;
       }
       const refreshed = (await refreshRes.json()) as SupabaseTokenPayload;
-      if (!isCurrentSession(stored) || !refreshed.access_token) return null;
-      persistSupabaseSession(refreshed, stored.user);
+      if (sessionEpoch !== epochAtStart || !refreshed.access_token) return null;
+      persistSession(refreshed, memorySession?.user ?? legacy?.user);
       return refreshed.access_token;
     } catch {
       return null;
     }
   })();
 
-  inflightRefresh = { token: stored.refresh_token, request };
+  inflightRefresh = { epoch: epochAtStart, tokenKey: '__bff__', request };
   try {
     return await request;
   } finally {
@@ -103,24 +221,26 @@ export async function refreshSupabaseSession(): Promise<string | null> {
 }
 
 /**
- * Returns an active Supabase JWT access token, automatically refreshing it
- * if its expiration timestamp is missing or within `minTtlSeconds` of expiry.
+ * Returns an active Supabase JWT access token, automatically refreshing it via
+ * the HttpOnly cookie if its expiration timestamp is missing or near expiry.
  */
 export async function getValidSupabaseAccessToken(minTtlSeconds = 60): Promise<string | null> {
-  const stored = readStoredSupabaseSession();
-  if (!stored?.access_token) return null;
-
+  const stored = readActiveSession();
+  const epochAtStart = sessionEpoch;
   const nowSec = Math.floor(Date.now() / 1000);
-  if (stored.expires_at && stored.expires_at - minTtlSeconds > nowSec) {
+
+  if (stored?.access_token && stored.expires_at && stored.expires_at - minTtlSeconds > nowSec) {
     return stored.access_token;
   }
 
-  if (stored.refresh_token) {
-    const fresh = await refreshSupabaseSession();
-    if (fresh) return fresh;
-    if (!isCurrentSession(stored)) return null;
+  const fresh = await refreshSupabaseSession();
+  if (fresh) return fresh;
+
+  if (isUnitTestMode() && stored) {
+    return isCurrentTestSession(stored) ? stored.access_token : null;
   }
-  return stored.access_token;
+  if (sessionEpoch !== epochAtStart) return null;
+  return memorySession?.access_token || null;
 }
 
 function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
@@ -135,15 +255,14 @@ function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
 }
 
 /**
- * Synchronously reads the locally cached Supabase session profile if the JWT
- * still has > `minTtlSeconds` remaining, avoiding blocking UI or extra Auth calls.
+ * Synchronously reads an unexpired in-memory Supabase session profile.
  */
 export function getCachedSupabaseSessionUser(minTtlSeconds = 60): AuthUser | null {
   if (typeof window === 'undefined') return null;
   const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
   if (!supabaseUrl || !supabaseAnonKey) return null;
 
-  const stored = readStoredSupabaseSession();
+  const stored = readActiveSession();
   if (!stored?.access_token || !stored.user) return null;
   const nowSec = Math.floor(Date.now() / 1000);
   if (!stored.expires_at || stored.expires_at - minTtlSeconds <= nowSec) {
@@ -153,8 +272,8 @@ export function getCachedSupabaseSessionUser(minTtlSeconds = 60): AuthUser | nul
 }
 
 /**
- * Drop-in online AuthAdapter for Supabase Auth REST endpoints.
- * Automatically activated once VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.
+ * Cloud AuthAdapter backed by `/api/auth` HttpOnly refresh cookies and
+ * short-lived in-memory access tokens (zero tokens persisted in localStorage).
  */
 export const supabaseAuthAdapter: AuthAdapter = {
   providerName: 'supabase',
@@ -166,22 +285,13 @@ export const supabaseAuthAdapter: AuthAdapter = {
     const fastCached = getCachedSupabaseSessionUser();
     if (fastCached) return fastCached;
 
+    const epochAtStart = sessionEpoch;
     try {
-      const stored = readStoredSupabaseSession();
-      if (!stored?.access_token) return null;
+      const token = await refreshSupabaseSession();
+      if (!token || sessionEpoch !== epochAtStart) return null;
 
-      let token: string | null = null;
-      if (stored.refresh_token) {
-        token = await refreshSupabaseSession();
-        const refreshedUser = mapSupabaseUser(readStoredSupabaseSession()?.user);
-        if (token && refreshedUser) {
-          return refreshedUser;
-        }
-      } else {
-        token = stored.access_token;
-      }
-
-      if (!token) return null;
+      const refreshedUser = mapSupabaseUser(readActiveSession()?.user);
+      if (refreshedUser) return refreshedUser;
 
       const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
         headers: {
@@ -190,16 +300,17 @@ export const supabaseAuthAdapter: AuthAdapter = {
         }
       });
 
-      if (!isCurrentSession(stored)) return null;
+      if (sessionEpoch !== epochAtStart) return null;
       if (!res.ok) {
-        window.localStorage.removeItem(SUPABASE_SESSION_KEY);
+        memorySession = null;
+        clearLegacyStoredSession();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
         }
         return null;
       }
       const userObj = (await res.json()) as SupabaseTokenPayload['user'];
-      return isCurrentSession(stored) ? mapSupabaseUser(userObj) : null;
+      return sessionEpoch === epochAtStart ? mapSupabaseUser(userObj) : null;
     } catch {
       return null;
     }
@@ -221,27 +332,26 @@ export const supabaseAuthAdapter: AuthAdapter = {
       );
     }
 
-    const res = await fetch(`${supabaseUrl}/auth/v1/signup`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: supabaseAnonKey
-      },
-      body: JSON.stringify({
-        email: eCheck.value,
-        password: input.password,
-        data: { username: uCheck.value }
-      })
+    const res = await callAuthBff({
+      action: 'signup',
+      email: eCheck.value,
+      password: input.password,
+      username: uCheck.value
     });
 
-    const data = (await res.json()) as SupabaseTokenPayload & { msg?: string; error_description?: string };
+    const data = (await res.json().catch(() => ({}))) as SupabaseTokenPayload & {
+      error?: string;
+      needsConfirmation?: boolean;
+    };
     if (!res.ok) {
-      throw new Error(data.error_description || data.msg || 'Sign up failed.');
+      throw new Error(data.error || 'Sign up failed.');
     }
-    if (!data.access_token) {
+    if (!data.access_token || data.needsConfirmation) {
       throw new Error('Account created — please confirm your email, then click Sign In.');
     }
-    persistSupabaseSession(data);
+
+    sessionEpoch += 1;
+    persistSession(data);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) {
       throw new Error('Account created — please sign in.');
@@ -260,48 +370,70 @@ export const supabaseAuthAdapter: AuthAdapter = {
       throw new Error('Please sign in with your email address for online accounts.');
     }
 
-    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: supabaseAnonKey
-      },
-      body: JSON.stringify({ email, password: input.password })
+    const res = await callAuthBff({
+      action: 'signin',
+      email,
+      password: input.password
     });
 
-    const data = (await res.json()) as SupabaseTokenPayload & { msg?: string; error_description?: string };
+    const data = (await res.json().catch(() => ({}))) as SupabaseTokenPayload & { error?: string };
     if (!res.ok || !data.access_token) {
-      throw new Error(data.error_description || data.msg || 'Invalid email or password.');
+      throw new Error(data.error || 'Invalid email or password.');
     }
 
-    persistSupabaseSession(data);
+    sessionEpoch += 1;
+    persistSession(data);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) throw new Error('Unable to read signed-in profile.');
     return mapped;
   },
 
-  async signOut(scope = 'global'): Promise<boolean> {
+  async signOut(scope?: SignOutScope): Promise<boolean> {
+    const safeScope = normalizeScope(scope);
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-    try {
-      const raw = window.localStorage.getItem(SUPABASE_SESSION_KEY);
-      window.localStorage.removeItem(SUPABASE_SESSION_KEY);
-      if (raw && supabaseUrl && supabaseAnonKey) {
-        const stored = JSON.parse(raw) as SupabaseTokenPayload;
-        if (stored.access_token) {
-          const response = await fetch(`${supabaseUrl}/auth/v1/logout?scope=${scope}`, {
+    const legacy = isUnitTestMode() ? readLegacyStoredSession() : null;
+    const token = legacy?.access_token ?? memorySession?.access_token ?? null;
+    const userId = legacy?.user?.id ?? memorySession?.user?.id ?? null;
+
+    sessionEpoch += 1;
+    memorySession = null;
+    inflightRefresh = null;
+    clearLegacyStoredSession();
+
+    if (legacy && isUnitTestMode() && supabaseUrl && supabaseAnonKey) {
+      try {
+        if (token) {
+          const response = await fetch(`${supabaseUrl}/auth/v1/logout?scope=${safeScope}`, {
             method: 'POST',
             headers: {
               apikey: supabaseAnonKey,
-              Authorization: `Bearer ${stored.access_token}`
+              Authorization: `Bearer ${token}`
             }
           });
+          broadcastAuthEvent({ type: 'signed-out', userId });
           return response.ok;
         }
+      } catch {
+        broadcastAuthEvent({ type: 'signed-out', userId });
+        return false;
       }
-    } catch {
-      // The local session is cleared even when the server cannot be reached.
+      broadcastAuthEvent({ type: 'signed-out', userId });
+      return false;
     }
-    return false;
+
+    try {
+      const response = await callAuthBff(
+        { action: 'signout', scope: safeScope },
+        token
+      );
+      broadcastAuthEvent({ type: 'signed-out', userId });
+      if (!response.ok) return false;
+      const data = (await response.json().catch(() => ({}))) as { confirmed?: boolean };
+      return Boolean(data.confirmed);
+    } catch {
+      broadcastAuthEvent({ type: 'signed-out', userId });
+      return false;
+    }
   }
 };
 

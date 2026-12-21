@@ -11,6 +11,39 @@ const verifiedTokenCache = new BoundedTtlCache({
 });
 const rateLimiter = new SlidingWindowLimiter({ maxBuckets: 1500 });
 
+export function normalizeEmailInput(raw) {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned) ? cleaned : '';
+}
+
+/**
+ * Checks browser fetch metadata and explicit Origin vs Host header to reject
+ * cross-site CSRF POSTs on cookie- or session-bearing endpoints.
+ */
+export function isSameOriginRequest(req) {
+  const secFetchSite = String(req?.headers?.['sec-fetch-site'] || '').toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return false;
+  }
+
+  const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const origin = String(req?.headers?.origin || '').trim();
+  if (origin && host) {
+    try {
+      if (new URL(origin).host.toLowerCase() !== host) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Verifies the caller's Supabase JWT Bearer token (caching verified token
  * hashes in an LRU TTL cache to avoid redundant /auth/v1/user calls).
@@ -80,8 +113,8 @@ export function createProtectedPostHandler({
   handle
 }) {
   return async function handler(req, res) {
-    // Browser-provided metadata is an early filter, never a substitute for auth.
-    if (req.headers?.['sec-fetch-site'] === 'cross-site') {
+    // Browser-provided metadata + Origin match block cross-site CSRF requests early.
+    if (!isSameOriginRequest(req)) {
       res.status(403).json({ error: 'Cross-site request denied' });
       return;
     }

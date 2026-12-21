@@ -1,0 +1,230 @@
+import {
+  isSameOriginRequest,
+  normalizeEmailInput
+} from '../local-notifier/authGuard.mjs';
+import { normalizeSupabaseUrl } from '../local-notifier/ttlCache.mjs';
+
+const REFRESH_COOKIE_NAME = 'pg_sb_rt';
+const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+function parseCookieValue(req, name) {
+  const raw = String(req?.headers?.cookie || '');
+  if (!raw) return null;
+  const prefix = `${encodeURIComponent(name)}=`;
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function isSecureRequest(req) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https' || process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+}
+
+function buildRefreshCookie(req, token, clear = false) {
+  const securePart = isSecureRequest(req) ? '; Secure' : '';
+  if (clear) {
+    return `${REFRESH_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=0${securePart}`;
+  }
+  return `${REFRESH_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=${REFRESH_MAX_AGE_SECONDS}${securePart}`;
+}
+
+function toSafeClientSession(payload) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expiresAt =
+    typeof payload?.expires_at === 'number'
+      ? payload.expires_at
+      : typeof payload?.expires_in === 'number'
+        ? nowSec + payload.expires_in
+        : undefined;
+
+  return {
+    access_token: typeof payload?.access_token === 'string' ? payload.access_token : '',
+    expires_in: typeof payload?.expires_in === 'number' ? payload.expires_in : undefined,
+    expires_at: expiresAt,
+    user: payload?.user
+      ? {
+          id: payload.user.id,
+          email: payload.user.email,
+          created_at: payload.user.created_at,
+          user_metadata: payload.user.user_metadata
+            ? { username: payload.user.user_metadata.username }
+            : undefined
+        }
+      : undefined
+  };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  if (!isSameOriginRequest(req)) {
+    res.status(403).json({ error: 'Cross-site request denied' });
+    return;
+  }
+
+  const supabaseUrl = normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL);
+  const supabaseAnonKey = String(process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !supabaseAnonKey) {
+    res.status(503).json({ error: 'Authentication unavailable' });
+    return;
+  }
+
+  let body;
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  } catch {
+    res.status(400).json({ error: 'Invalid JSON body' });
+    return;
+  }
+
+  const action = typeof body?.action === 'string' ? body.action.trim() : '';
+
+  try {
+    if (action === 'signin') {
+      const email = normalizeEmailInput(body?.email);
+      const password = typeof body?.password === 'string' ? body.password : '';
+      if (!email || !password) {
+        res.status(400).json({ error: 'Email and password are required.' });
+        return;
+      }
+
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok || !data?.access_token) {
+        res.status(upstream.status >= 400 ? upstream.status : 401).json({
+          error: data?.error_description || data?.msg || 'Invalid email or password.'
+        });
+        return;
+      }
+
+      if (data.refresh_token) {
+        res.setHeader('Set-Cookie', buildRefreshCookie(req, data.refresh_token, false));
+      }
+      res.status(200).json({ ok: true, ...toSafeClientSession(data) });
+      return;
+    }
+
+    if (action === 'signup') {
+      const email = normalizeEmailInput(body?.email);
+      const password = typeof body?.password === 'string' ? body.password : '';
+      const username = typeof body?.username === 'string' ? body.username.trim().slice(0, 24) : '';
+      if (!email || !password || !username) {
+        res.status(400).json({ error: 'Username, email, and password are required.' });
+        return;
+      }
+
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ email, password, data: { username } })
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        res.status(upstream.status >= 400 ? upstream.status : 400).json({
+          error: data?.error_description || data?.msg || 'Sign up failed.'
+        });
+        return;
+      }
+
+      if (data.refresh_token) {
+        res.setHeader('Set-Cookie', buildRefreshCookie(req, data.refresh_token, false));
+      }
+      res.status(200).json({
+        ok: true,
+        needsConfirmation: !data.access_token,
+        ...toSafeClientSession(data)
+      });
+      return;
+    }
+
+    if (action === 'refresh') {
+      const cookieToken = parseCookieValue(req, REFRESH_COOKIE_NAME);
+      const legacyToken =
+        !cookieToken && typeof body?.legacyRefreshToken === 'string'
+          ? body.legacyRefreshToken.trim()
+          : '';
+      const refreshToken = cookieToken || legacyToken;
+
+      if (!refreshToken) {
+        res.status(401).json({ error: 'No active session.' });
+        return;
+      }
+
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      });
+      const data = await upstream.json().catch(() => ({}));
+
+      if (!upstream.ok || !data?.access_token) {
+        if (upstream.status === 400 || upstream.status === 401) {
+          res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
+          res.status(401).json({ error: 'Session expired.' });
+          return;
+        }
+        res.status(503).json({ error: 'Authentication service temporarily unavailable.' });
+        return;
+      }
+
+      if (data.refresh_token) {
+        res.setHeader('Set-Cookie', buildRefreshCookie(req, data.refresh_token, false));
+      }
+      res.status(200).json({ ok: true, ...toSafeClientSession(data) });
+      return;
+    }
+
+    if (action === 'signout') {
+      const scope = body?.scope === 'local' ? 'local' : 'global';
+      const authHeader = String(req.headers?.authorization || '');
+      const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
+
+      let confirmed = false;
+      if (accessToken) {
+        const upstream = await fetch(`${supabaseUrl}/auth/v1/logout?scope=${scope}`, {
+          method: 'POST',
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${accessToken}`
+          }
+        }).catch(() => null);
+        confirmed = Boolean(upstream?.ok);
+      }
+      res.status(200).json({ ok: true, confirmed });
+      return;
+    }
+
+    res.status(400).json({ error: 'Unsupported auth action' });
+  } catch {
+    res.status(500).json({ error: 'Authentication service error' });
+  }
+}

@@ -14,12 +14,35 @@ try {
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   const signouts = [];
+  let cookieSessionActive = false;
   // Keep all traffic in this browser or on the local static server.
-  await context.route('**/*', route => {
+  await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (url.origin === origin && url.pathname === '/api/auth') {
+      const body = JSON.parse(route.request().postData() || '{}');
+      if (body.action === 'refresh') {
+        if (body.legacyRefreshToken || cookieSessionActive) {
+          cookieSessionActive = true;
+          return route.fulfill({
+            json: {
+              ok: true,
+              access_token: 'test',
+              expires_at: Date.now() / 1000 + 3600,
+              user: { id: 'demo', email: 'demo@example.invalid', user_metadata: { username: 'Demo' } }
+            }
+          });
+        }
+        return route.fulfill({ status: 401, json: { error: 'No active session.' } });
+      }
+      if (body.action === 'signout') {
+        cookieSessionActive = false;
+        signouts.push(body.scope || 'global');
+        return route.fulfill({ json: { ok: true, confirmed: true } });
+      }
+      return route.fulfill({ status: 400, json: { error: 'Unsupported auth action' } });
+    }
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.origin === 'https://mock.supabase.co') {
-      if (url.pathname === '/auth/v1/logout') signouts.push(url.searchParams.get('scope'));
       const rpc = url.pathname.includes('/rpc/contribution');
       return route.fulfill({ json: rpc ? { items: [], avatars: {} } : [] });
     }
@@ -83,13 +106,15 @@ try {
     }
     console.log('Phone, tablet and desktop settings passed');
 
-    // Seed a synthetic session once, so logout cannot re-create it on navigation.
+    // Seed a legacy localStorage session once to verify one-time migration into HttpOnly cookie BFF
+    // and confirm the legacy key is removed from localStorage immediately.
     await page.evaluate(() => localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
       user: { id: 'demo', email: 'demo@example.invalid', user_metadata: { username: 'Demo' } },
       access_token: 'test', refresh_token: 'mock', expires_at: Date.now() / 1000 + 3600
     })));
     await page.reload();
     await page.getByRole('button', { name: 'Sign out here' }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('karthik_playground_supabase_session_v1')), null);
     await open('gmail');
     const archive = zipSync({ 'Takeout/Mail/demo.eml': strToU8('Subject: Example\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\n\r\nTest') });
     await page.locator('#gmail-upload-zone input[type=file]').setInputFiles({
