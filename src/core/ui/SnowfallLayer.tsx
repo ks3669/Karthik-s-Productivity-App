@@ -251,6 +251,12 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
       ctx.globalAlpha = 1;
     };
 
+    const isDocHidden = () =>
+      document.hidden || document.visibilityState === 'hidden';
+    let windowFocused =
+      typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    const shouldPause = () => isDocHidden() || !windowFocused;
+
     const stopLoop = () => {
       if (rafId) {
         window.cancelAnimationFrame(rafId);
@@ -260,7 +266,7 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
 
     const tick = (now: number) => {
       rafId = 0;
-      if (stopped || document.hidden || document.visibilityState === 'hidden') return;
+      if (stopped || shouldPause()) return;
 
       const dt = Math.min(0.05, Math.max(0.008, (now - lastTimestamp) / 1000));
       lastTimestamp = now;
@@ -270,18 +276,45 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
     };
 
     const startLoop = () => {
-      if (stopped || rafId || document.hidden || document.visibilityState === 'hidden') return;
+      if (stopped || rafId || shouldPause()) return;
       lastTimestamp = performance.now();
       rafId = window.requestAnimationFrame(tick);
     };
 
-    const onVisibilityChange = () => {
-      if (document.hidden || document.visibilityState === 'hidden') {
+    const resumeIfActive = () => {
+      if (isDocHidden()) {
         stopLoop();
-      } else {
-        // Draw one immediate frame so snow is already alive the instant the user returns.
-        drawFrame(0.016);
-        startLoop();
+        return;
+      }
+      if (!windowFocused) {
+        // Keep flakes visible and still while unfocused (e.g., Chrome Split View) with zero rAF loop.
+        stopLoop();
+        drawFrame(0);
+        return;
+      }
+      // Draw one immediate frame so snow is already alive the instant the user returns.
+      drawFrame(0.016);
+      startLoop();
+    };
+
+    const onVisibilityChange = () => {
+      resumeIfActive();
+    };
+
+    const onBlur = () => {
+      windowFocused = false;
+      stopLoop();
+    };
+
+    const onFocus = () => {
+      windowFocused = true;
+      resumeIfActive();
+    };
+
+    const onResize = () => {
+      resize();
+      if (!isDocHidden() && !windowFocused) {
+        drawFrame(0);
       }
     };
 
@@ -290,19 +323,27 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
         stopLoop();
         ctx.clearRect(0, 0, width, height);
       } else {
-        startLoop();
+        resumeIfActive();
       }
     };
 
-    startLoop();
+    if (!isDocHidden() && !windowFocused) {
+      drawFrame(0);
+    } else {
+      startLoop();
+    }
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('resize', resize);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('resize', onResize);
     reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
     return () => {
       stopped = true;
       stopLoop();
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('resize', onResize);
       reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
     };
   }, [settings.snowEffect, settings.snowIntensity]);
