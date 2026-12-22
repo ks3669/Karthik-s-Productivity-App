@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SmartScheduleChip } from './SmartScheduleChip';
-import { categoryCue } from './categoryCue';
 import { enableLocalMl, predictLocalSchedule } from './registry';
 import type { LocalSchedulePrediction } from './types';
 
@@ -39,14 +38,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('recognizes clear categories without overriding unrelated or conflicting text', () => {
-  expect(categoryCue('Pay my electricity bill')).toBe('finance');
-  expect(categoryCue('Prepare for history quiz')).toBe('study');
-  expect(categoryCue('Review class notes')).toBe('study');
-  expect(categoryCue('Discuss the bill with Congress')).toBeNull();
-  expect(categoryCue('Pay rent and study for exam')).toBeNull();
-});
-
 it('debounces typing and never bundles an inferred day with a category', async () => {
   vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
   type('Buy');
@@ -67,7 +58,6 @@ it('ignores old results after the user edits a title', async () => {
   await settle();
   type('Submit assignment tomorrow at 5pm');
   await act(async () => finish(prediction));
-  expect(host.textContent).toContain('Study');
   expect(host.textContent).toContain('5:00 PM');
   expect(host.textContent).not.toContain('Errands');
 });

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { categoryCue } from './categoryCue';
 import { requestAiScheduleFallback } from './aiFallback';
 import type { ModelLoadState } from './engines/bgeEngine';
 import {
@@ -70,18 +69,16 @@ export function useSmartSchedule(
     // Clear the previous title before the debounce period, including its Apply action.
     const explicit = extractExplicitSchedule(trimmed);
     const active = isLocalMlEnabled();
-    const cue = active ? categoryCue(trimmed) : null;
-    const detected: ScheduleSuggestion | null = explicit || cue ? {
+    const detected: ScheduleSuggestion | null = explicit ? {
       source: 'detected',
-      schedule: explicit?.schedule ?? null,
-      displayLabel: explicit?.displayLabel ?? null,
-      category: cue,
+      schedule: explicit.schedule,
+      displayLabel: explicit.displayLabel,
+      category: null,
       dayType: null,
       confidence: null
     } : null;
     setSuggestion(detected);
     setStatus(detected ? 'ready' : active ? 'idle' : 'needs-opt-in');
-    if (cue) return;
     if (loadFailed) {
       if (!explicit) setStatus('model-error');
       return;

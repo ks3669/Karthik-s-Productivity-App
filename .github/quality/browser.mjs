@@ -92,18 +92,10 @@ try {
     await input.fill('Study for exam tomorrow at 5pm');
     await chip.getByText(/Tomorrow.*5:00 PM/).waitFor();
     await chip.getByRole('button', { name: /Enable smart categories/ }).waitFor();
-    // Simulate a returning opted-in user without downloading external weights in CI.
-    await page.evaluate(() => localStorage.setItem('karthik_pg_smart_categories_enabled_v1', '1'));
-    await input.fill('Pay credit card bill');
-    await chip.getByText('Finance', { exact: true }).waitFor();
-    assert.equal(await chip.getByText(/Schedule for/).count(), 0);
-    await input.fill('Study for exam tomorrow at 5pm');
-    await chip.getByText(/Tomorrow.*5:00 PM.*Study/).waitFor();
     await input.fill('Buy');
     assert.equal(await chip.getByText('Apply').count(), 0);
     await input.clear();
-    await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
-    console.log('Reminder typing, opt-in, category and explicit date passed');
+    console.log('Reminder typing, opt-in, stale clear and explicit date passed');
     await input.fill('Review release');
     await input.press('Enter');
     await page.getByLabel('Focus on reminder: Review release').click();
