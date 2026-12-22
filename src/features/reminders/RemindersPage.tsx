@@ -53,20 +53,21 @@ import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
-import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import { DeleteConfirmModal } from '../../core/ui/DeleteConfirmModal';
 import {
   DuplicateConflictModal,
   type PendingDuplicateConflict
 } from './components/DuplicateConflictModal';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
-import { RecycleBinPanel } from './components/RecycleBinPanel';
+import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
 import { SchedulePicker } from './components/SchedulePicker';
 import { TwoMinuteIgnition } from './components/TwoMinuteIgnition';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import { TagDropdown } from './components/TagDropdown';
-import { WeekAgendaView } from './components/WeekAgendaView';
+import { ReminderResults, type CardMode, type ReminderDisplayMode } from './components/ReminderResults';
 import { useReminders } from './hooks/useReminders';
 import {
   REMINDER_CATEGORY_LABELS,
@@ -77,7 +78,6 @@ import {
 } from '../../domain/reminders/types';
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch';
-type ReminderDisplayMode = 'list' | 'agenda';
 
 export function RemindersPage({
   onBackHome,
@@ -438,6 +438,75 @@ export function RemindersPage({
   const ignitionReminder: ReminderItem | null =
     ignitionReminderId ? activeReminders.find((r) => r.id === ignitionReminderId) ?? null : null;
 
+  const resetComposer = () => {
+    draftFeedbackRef.current = null;
+    lastSuggestedCatRef.current = null;
+    setDraftTitle('');
+    setDraftCategory(null);
+    setDraftSourceNote(null);
+    setDraftSchedule(null);
+    setComposerSchedOpen(false);
+  };
+
+  function renderCard(rem: ReminderItem, mode: CardMode) {
+    const completed = mode === 'completed';
+    return (
+      <ReminderCard
+        key={rem.id}
+        reminder={rem}
+        isHighlighted={highlightedReminderId === rem.id}
+        onStopHighlight={clearHighlight}
+        draggableEnabled={mode === 'active' && canDragReorder}
+        onDragStartCard={mode === 'active' ? setDraggedId : undefined}
+        onDropOnCard={mode === 'active' ? (targetId) => {
+          if (draggedId && draggedId !== targetId) {
+            reorderActiveReminders(draggedId, targetId);
+          }
+          setDraggedId(null);
+        } : undefined}
+        onEditPrimaryTitle={completed ? undefined : editReminderTitle}
+        isSubComposerOpen={!completed && openSubComposerId === rem.id}
+        isScheduleOpen={openCardScheduleId === rem.id}
+        onTogglePrimary={toggleReminder}
+        onDeletePrimary={setPendingDeleteId}
+        onToggleSubComposer={(id) => {
+          if (!completed) setOpenSubComposerId((cur) => (cur === id ? null : id));
+        }}
+        onCloseSubComposer={() => { if (!completed) setOpenSubComposerId(null); }}
+        onToggleSchedule={(id) =>
+          setOpenCardScheduleId((cur) => (cur === id ? null : id))
+        }
+        onCloseSchedule={() => setOpenCardScheduleId(null)}
+        onUpdateSchedule={updateReminderSchedule}
+        onClearCategory={(id) => {
+          const target = reminders.find((r) => r.id === id);
+          let feedback: ReminderItem['categoryFeedback'] = null;
+          if (target?.category) {
+            feedback = { s: 'removed', c: target.category, t: Date.now() };
+            void recordPersonalCategoryFeedback({
+              title: target.title,
+              category: target.category,
+              action: 'removed',
+              updatedAt: feedback.t
+            });
+          }
+          updateReminderCategory(id, null, feedback);
+        }}
+        onAdvanceRecurring={advanceRecurringReminder}
+        onAddSub={addSubReminder}
+        onEditSubTitle={completed ? undefined : editSubReminderTitle}
+        onToggleSub={toggleSubReminder}
+        onDeleteSub={deleteSubReminder}
+        onOpenNote={onOpenNote}
+        onStartIgnition={completed ? undefined : (rem) => setIgnitionReminderId(rem.id)}
+        onFocusTask={completed ? undefined : (taskTitle) => {
+          setPendingFocusTask(taskTitle);
+          onLaunchPomodoro();
+        }}
+      />
+    );
+  }
+
   return (
     <m.section
       initial={{ opacity: 0, y: 6 }}
@@ -450,6 +519,8 @@ export function RemindersPage({
       <AnimatePresence mode="wait">
         {binOpen ? (
           <RecycleBinPanel
+            service="reminder"
+            renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
             key="bin"
             items={trashedReminders}
             pendingIds={pendingTrashIds}
@@ -457,7 +528,7 @@ export function RemindersPage({
             onDismissNotice={dismissTrashNotice}
             onRestore={(id) => void restoreFromTrash(id)}
             onDeletePermanently={(id, forcePurge) => void deletePermanently(id, forcePurge)}
-            onBackToReminders={() => {
+            onBack={() => {
               dismissTrashNotice();
               setBinOpen(false);
             }}
@@ -574,16 +645,6 @@ export function RemindersPage({
                     });
                   }
                   const createdFeedback = feedback;
-                  const resetComposer = () => {
-                    draftFeedbackRef.current = null;
-                    lastSuggestedCatRef.current = null;
-                    setDraftTitle('');
-                    setDraftCategory(null);
-                    setDraftSourceNote(null);
-                    setDraftSchedule(null);
-                    setComposerSchedOpen(false);
-                  };
-
                   const decision = evaluateDuplicateReminder(reminders, {
                     title: finalTitle,
                     schedule: finalSchedule
@@ -1293,204 +1354,22 @@ export function RemindersPage({
                 </div>
               )}
 
-              {displayMode === 'agenda' ? (
-                <WeekAgendaView
-                  reminders={filteredActive}
-                  weekOffset={weekOffset}
-                  onChangeWeekOffset={setWeekOffset}
-                  onSelectReminder={(id) => {
-                    setPendingHighlightTarget('reminder', id);
-                    setDisplayMode('list');
-                  }}
-                  renderReminderCard={(rem) => (
-                    <ReminderCard
-                      key={rem.id}
-                      reminder={rem}
-                      isHighlighted={highlightedReminderId === rem.id}
-                      onStopHighlight={clearHighlight}
-                      onEditPrimaryTitle={editReminderTitle}
-                      isSubComposerOpen={openSubComposerId === rem.id}
-                      isScheduleOpen={openCardScheduleId === rem.id}
-                      onTogglePrimary={toggleReminder}
-                      onDeletePrimary={(id) => setPendingDeleteId(id)}
-                      onToggleSubComposer={(id) =>
-                        setOpenSubComposerId((cur) => (cur === id ? null : id))
-                      }
-                      onCloseSubComposer={() => setOpenSubComposerId(null)}
-                      onToggleSchedule={(id) =>
-                        setOpenCardScheduleId((cur) => (cur === id ? null : id))
-                      }
-                      onCloseSchedule={() => setOpenCardScheduleId(null)}
-                      onUpdateSchedule={updateReminderSchedule}
-                      onClearCategory={(id) => {
-                        const target = reminders.find((r) => r.id === id);
-                        let feedback: ReminderItem['categoryFeedback'] = null;
-                        if (target?.category) {
-                          feedback = { s: 'removed', c: target.category, t: Date.now() };
-                          void recordPersonalCategoryFeedback({
-                            title: target.title,
-                            category: target.category,
-                            action: 'removed',
-                            updatedAt: feedback.t
-                          });
-                        }
-                        updateReminderCategory(id, null, feedback);
-                      }}
-                      onAdvanceRecurring={advanceRecurringReminder}
-                      onAddSub={addSubReminder}
-                      onEditSubTitle={editSubReminderTitle}
-                      onToggleSub={toggleSubReminder}
-                      onDeleteSub={deleteSubReminder}
-                      onOpenNote={onOpenNote}
-                      onStartIgnition={(r) => setIgnitionReminderId(r.id)}
-                      onFocusTask={(taskTitle) => {
-                        setPendingFocusTask(taskTitle);
-                        onLaunchPomodoro();
-                      }}
-                    />
-                  )}
-                />
-              ) : (
-                <>
-                  <div className="reminder-section-label text-[0.78rem] font-bold tracking-[0.06em] uppercase text-[#b9dce8] mx-0.5 mt-1 mb-2.5 flex items-center justify-between">
-                    <span>Active Reminders</span>
-                    {canDragReorder && (
-                      <span className="text-[0.68rem] opacity-70 font-semibold normal-case tracking-normal">
-                        Drag &#8942;&#8942; to reorder
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-3">
-                    {filteredActive.length === 0 ? (
-                      <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-5 text-center text-[#b9dce8] text-[0.9rem]">
-                        {activeReminders.length === 0
-                          ? 'All caught up! Add a primary reminder above.'
-                          : 'No reminders match this filter.'}
-                      </div>
-                    ) : (
-                      <AnimatePresence initial={false}>
-                        {filteredActive.map((rem) => (
-                          <ReminderCard
-                            key={rem.id}
-                            reminder={rem}
-                            isHighlighted={highlightedReminderId === rem.id}
-                            onStopHighlight={clearHighlight}
-                            draggableEnabled={canDragReorder}
-                            onDragStartCard={(id) => setDraggedId(id)}
-                            onDropOnCard={(targetId) => {
-                              if (draggedId && draggedId !== targetId) {
-                                reorderActiveReminders(draggedId, targetId);
-                              }
-                              setDraggedId(null);
-                            }}
-                            onEditPrimaryTitle={editReminderTitle}
-                            isSubComposerOpen={openSubComposerId === rem.id}
-                            isScheduleOpen={openCardScheduleId === rem.id}
-                            onTogglePrimary={toggleReminder}
-                            onDeletePrimary={(id) => setPendingDeleteId(id)}
-                            onToggleSubComposer={(id) =>
-                              setOpenSubComposerId((cur) => (cur === id ? null : id))
-                            }
-                            onCloseSubComposer={() => setOpenSubComposerId(null)}
-                            onToggleSchedule={(id) =>
-                              setOpenCardScheduleId((cur) => (cur === id ? null : id))
-                            }
-                            onCloseSchedule={() => setOpenCardScheduleId(null)}
-                            onUpdateSchedule={updateReminderSchedule}
-                            onClearCategory={(id) => {
-                              const target = reminders.find((r) => r.id === id);
-                              let feedback: ReminderItem['categoryFeedback'] = null;
-                              if (target?.category) {
-                                feedback = { s: 'removed', c: target.category, t: Date.now() };
-                                void recordPersonalCategoryFeedback({
-                                  title: target.title,
-                                  category: target.category,
-                                  action: 'removed',
-                                  updatedAt: feedback.t
-                                });
-                              }
-                              updateReminderCategory(id, null, feedback);
-                            }}
-                            onAdvanceRecurring={advanceRecurringReminder}
-                            onAddSub={addSubReminder}
-                            onEditSubTitle={editSubReminderTitle}
-                            onToggleSub={toggleSubReminder}
-                            onDeleteSub={deleteSubReminder}
-                            onOpenNote={onOpenNote}
-                            onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
-                            onFocusTask={(taskTitle) => {
-                              setPendingFocusTask(taskTitle);
-                              onLaunchPomodoro();
-                            }}
-                          />
-                        ))}
-                      </AnimatePresence>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {filteredCompleted.length > 0 && (
-                <div className="completed-drawer mt-5.5 pt-3.5 border-t border-[#b9dce8]/20">
-                  <button
-                    type="button"
-                    aria-expanded={showCompleted}
-                    onClick={() => setShowCompleted((v) => !v)}
-                    className="completed-toggle w-full bg-transparent border-none text-[#b9dce8] text-[0.8rem] font-bold tracking-[0.05em] uppercase flex items-center justify-between cursor-pointer pt-1 pb-2.5 px-0.5"
-                  >
-                    <span>
-                      Completed ({filteredCompleted.length}) · click checkbox to restore
-                    </span>
-                    <span>{showCompleted ? 'Hide' : 'Show'}</span>
-                  </button>
-
-                  {showCompleted && (
-                    <div className="flex flex-col gap-3">
-                      <AnimatePresence initial={false}>
-                        {filteredCompleted.map((rem) => (
-                          <ReminderCard
-                            key={rem.id}
-                            reminder={rem}
-                            isHighlighted={highlightedReminderId === rem.id}
-                            onStopHighlight={clearHighlight}
-                            isSubComposerOpen={false}
-                            isScheduleOpen={openCardScheduleId === rem.id}
-                            onTogglePrimary={toggleReminder}
-                            onDeletePrimary={(id) => setPendingDeleteId(id)}
-                            onToggleSubComposer={() => {}}
-                            onCloseSubComposer={() => {}}
-                            onToggleSchedule={(id) =>
-                              setOpenCardScheduleId((cur) => (cur === id ? null : id))
-                            }
-                            onCloseSchedule={() => setOpenCardScheduleId(null)}
-                            onUpdateSchedule={updateReminderSchedule}
-                            onClearCategory={(id) => {
-                              const target = reminders.find((r) => r.id === id);
-                              let feedback: ReminderItem['categoryFeedback'] = null;
-                              if (target?.category) {
-                                feedback = { s: 'removed', c: target.category, t: Date.now() };
-                                void recordPersonalCategoryFeedback({
-                                  title: target.title,
-                                  category: target.category,
-                                  action: 'removed',
-                                  updatedAt: feedback.t
-                                });
-                              }
-                              updateReminderCategory(id, null, feedback);
-                            }}
-                            onAdvanceRecurring={advanceRecurringReminder}
-                            onAddSub={addSubReminder}
-                            onToggleSub={toggleSubReminder}
-                            onDeleteSub={deleteSubReminder}
-                            onOpenNote={onOpenNote}
-                          />
-                        ))}
-                      </AnimatePresence>
-                    </div>
-                  )}
-                </div>
-              )}
+              <ReminderResults
+                displayMode={displayMode}
+                weekOffset={weekOffset}
+                onChangeWeekOffset={setWeekOffset}
+                onSelectReminder={(id) => {
+                  setPendingHighlightTarget('reminder', id);
+                  setDisplayMode('list');
+                }}
+                filteredActive={filteredActive}
+                filteredCompleted={filteredCompleted}
+                hasActive={activeReminders.length > 0}
+                canDragReorder={canDragReorder}
+                showCompleted={showCompleted}
+                onToggleCompleted={() => setShowCompleted((v) => !v)}
+                renderCard={renderCard}
+              />
             </div>
           </m.div>
         )}
@@ -1529,13 +1408,7 @@ export function RemindersPage({
             onKeepExisting={() => {
               setDupNotice(`Kept existing “${pendingDuplicate.existing.title}”.`);
               setPendingDuplicate(null);
-              draftFeedbackRef.current = null;
-              lastSuggestedCatRef.current = null;
-              setDraftTitle('');
-              setDraftCategory(null);
-              setDraftSourceNote(null);
-              setDraftSchedule(null);
-              setComposerSchedOpen(false);
+              resetComposer();
             }}
             onUseIncoming={() => {
               mergeDuplicateReminder(pendingDuplicate.existing.id, {
@@ -1550,13 +1423,7 @@ export function RemindersPage({
                 `Updated “${pendingDuplicate.existing.title}”${schedText ? ` to ${schedText}` : ''}.`
               );
               setPendingDuplicate(null);
-              draftFeedbackRef.current = null;
-              lastSuggestedCatRef.current = null;
-              setDraftTitle('');
-              setDraftCategory(null);
-              setDraftSourceNote(null);
-              setDraftSchedule(null);
-              setComposerSchedOpen(false);
+              resetComposer();
             }}
             onKeepBoth={() => {
               addReminder(
@@ -1569,20 +1436,14 @@ export function RemindersPage({
               );
               setDupNotice(`Kept both reminders for “${pendingDuplicate.incoming.title}”.`);
               setPendingDuplicate(null);
-              draftFeedbackRef.current = null;
-              lastSuggestedCatRef.current = null;
-              setDraftTitle('');
-              setDraftCategory(null);
-              setDraftSourceNote(null);
-              setDraftSchedule(null);
-              setComposerSchedOpen(false);
+              resetComposer();
             }}
             onCancel={() => setPendingDuplicate(null)}
           />
         )}
         {pendingDeleteReminder && (
           <DeleteConfirmModal
-            reminder={pendingDeleteReminder}
+            kind="reminder"
             onCancel={() => setPendingDeleteId(null)}
             onConfirm={() => {
               if (openCardScheduleId === pendingDeleteReminder.id) {
@@ -1594,7 +1455,9 @@ export function RemindersPage({
               moveReminderToTrash(pendingDeleteReminder.id);
               setPendingDeleteId(null);
             }}
-          />
+          >
+            <ReminderTrashPreview item={pendingDeleteReminder} />
+          </DeleteConfirmModal>
         )}
       </AnimatePresence>
     </m.section>

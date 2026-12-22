@@ -76,6 +76,25 @@ try {
     await page.locator('.ws-shell').waitFor();
   };
   try {
+    async function verifyTrash(kind, title, back) {
+      const remove = page.getByLabel(`Delete ${kind}: ${title}`, { exact: true });
+      await remove.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText(title, { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      await remove.click();
+      await dialog.getByRole('button', { name: 'Yes, I am sure!' }).click();
+      await remove.waitFor({ state: 'detached' });
+      await page.locator('.recycle-red-btn').click();
+      const row = page.locator('.recycle-item').filter({ hasText: title });
+      await row.getByText(/^Deleted /).waitFor();
+      await row.getByRole('button', { name: 'Put it back' }).click();
+      await row.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: back }).click();
+      await remove.waitFor();
+    }
+
     await open('notes');
     const pdf = new jsPDF();
     pdf.text('Local PDF text', 20, 30);
@@ -113,6 +132,8 @@ try {
     await page.getByText('Keep this paragraph after reload', { exact: true }).first().waitFor();
     console.log('Notes: editor, save, reload and reader passed');
 
+    await open('notes');
+    await verifyTrash('note', 'Local release check', 'Back to Notes');
     await open('reminder');
     const input = page.getByLabel('New primary reminder');
     const chip = page.locator('.smart-sched-row');
@@ -125,6 +146,17 @@ try {
     console.log('Reminder typing, opt-in, stale clear and explicit date passed');
     await input.fill('Review release');
     await input.press('Enter');
+    await verifyTrash('reminder', 'Review release', 'Back to Reminders');
+    const toggle = page.getByLabel('Toggle reminder: Review release');
+    await toggle.click();
+    await page.locator('.completed-drawer').getByText('Review release', { exact: true }).waitFor();
+    assert.equal(await page.locator('.completed-drawer [aria-label^="Focus on reminder"]').count(), 0);
+    await page.locator('.completed-drawer').getByLabel('Toggle reminder: Review release').click();
+    await page.getByLabel('Focus on reminder: Review release').waitFor();
+    const layout = page.getByLabel('Reminders layout');
+    await layout.getByRole('button').nth(1).click();
+    await page.getByLabel('Current Week Calendar').waitFor();
+    await layout.getByRole('button', { name: 'List' }).click();
     await page.getByLabel('Focus on reminder: Review release').click();
     await page.locator('input[aria-label="Current focus task"]').waitFor();
     await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');

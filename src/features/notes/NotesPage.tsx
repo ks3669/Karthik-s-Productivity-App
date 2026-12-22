@@ -12,10 +12,11 @@ import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { DocEditor } from './components/DocEditor';
-import { NoteDeleteConfirmModal } from './components/NoteDeleteConfirmModal';
+import { DeleteConfirmModal } from '../../core/ui/DeleteConfirmModal';
 import { NoteReader } from './components/NoteReader';
 import { NotesLibrary } from './components/NotesLibrary';
-import { NotesRecycleBinPanel } from './components/NotesRecycleBinPanel';
+import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { NoteTrashPreview } from './components/NoteTrashPreview';
 import { useNotes } from './hooks/useNotes';
 
 const ImportNoteModal = lazy(() =>
@@ -149,7 +150,9 @@ export function NotesPage({
     >
       <AnimatePresence mode="wait">
         {binOpen ? (
-          <NotesRecycleBinPanel
+          <RecycleBinPanel
+            service="notes"
+            renderPreview={(item, deletedAt) => <NoteTrashPreview item={item} deletedAt={deletedAt} />}
             key="notes-recycle-bin"
             items={trashedNotes}
             pendingIds={pendingTrashIds}
@@ -157,7 +160,7 @@ export function NotesPage({
             onDismissNotice={dismissTrashNotice}
             onRestore={(id) => void restoreNoteFromTrash(id)}
             onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
-            onBackToNotes={() => {
+            onBack={() => {
               dismissTrashNotice();
               setBinOpen(false);
             }}
@@ -299,8 +302,8 @@ export function NotesPage({
 
       <AnimatePresence>
         {pendingDeleteNote && (
-          <NoteDeleteConfirmModal
-            note={pendingDeleteNote}
+          <DeleteConfirmModal
+            kind="note"
             onCancel={() => setPendingDeleteId(null)}
             onConfirm={() => {
               const targetId = pendingDeleteNote.id;
@@ -310,7 +313,9 @@ export function NotesPage({
                 setViewMode('list');
               }
             }}
-          />
+          >
+            <NoteTrashPreview item={pendingDeleteNote} />
+          </DeleteConfirmModal>
         )}
       </AnimatePresence>
 
