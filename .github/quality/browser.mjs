@@ -22,6 +22,10 @@ try {
       forbiddenRequests.push(url.hostname + url.pathname);
     }
   });
+  const shared = { id: 'fixture', title: 'Planning together', name: 'Sam', peer: 'sam',
+    owner: false, access: 'write', state: 'accepted' };
+  let paragraphs = ['First paragraph', 'Last paragraph'];
+  let revision = 1;
   const vaultRows = new Map();
   let cookieSessionActive = false;
   // Keep all traffic in this browser or on the local static server.
@@ -63,6 +67,20 @@ try {
           ({ key, value, updated_at: '2026-01-01T12:00:00+00:00' })) });
       }
       const rpc = url.pathname.includes('/rpc/contribution');
+      if (rpc) {
+        const { action, args } = route.request().postDataJSON();
+        if (action === 'library') return route.fulfill({ json: { items: [shared], avatars: {} } });
+        if (action === 'open' || action === 'document') {
+          const saving = action === 'document';
+          if (saving) {
+            assert.equal(args.revision, revision);
+            paragraphs = args.lines.map(line => typeof line === 'number' ? paragraphs[line - 1] : line);
+            revision++;
+          }
+          return route.fulfill({ json: { ...shared, revision, saved: saving, partial: false,
+            lines: paragraphs.map((body, id) => ({ id, body, mine: id !== 0, version: revision })) } });
+        }
+      }
       return route.fulfill({ json: rpc ? { items: [], avatars: {} } : [] });
     }
     if (url.origin === origin) return route.fulfill({ json: { available: false } });
@@ -188,6 +206,26 @@ try {
     await page.getByText('On device', { exact: true }).first().waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');
+    await open('notes');
+    await page.getByText(shared.title, { exact: true }).click();
+    const paper = page.getByRole('article', { name: 'Shared note' });
+    await paper.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = paper.getByRole('textbox', { name: 'Shared note text' });
+    assert.equal(await editor.inputValue(), paragraphs.join('\n'));
+    const text = ['First paragraph', 'Wrapped text for both authors. '.repeat(20), '', 'Last paragraph'].join('\n');
+    await editor.fill(text);
+    await paper.locator('.paper-mirror .theirs').getByText('First paragraph').waitFor();
+    await paper.locator('.paper-mirror .mine').getByText(/Wrapped text/).waitFor();
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await editor.evaluate(el => el.scrollHeight <= el.clientHeight + 2 &&
+        el.scrollWidth <= el.clientWidth + 2 && el.clientWidth === el.previousElementSibling.clientWidth));
+    }
+    await paper.getByRole('button', { name: 'Done' }).click();
+    await paper.getByRole('button', { name: 'Edit', exact: true }).waitFor();
+    assert.equal(paragraphs.join('\n'), text);
+    assert.equal(await paper.locator('.mine,.theirs,textarea').count(), 0);
+    console.log('Shared document multiline editing, highlights and save passed');
     await open('settings');
     const other = await context.newPage();
     await other.goto(origin + '/#settings');

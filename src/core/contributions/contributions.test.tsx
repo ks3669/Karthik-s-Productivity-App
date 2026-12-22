@@ -149,25 +149,69 @@ it('renders untrusted lines as text and hides editing from viewers', async () =>
   expect(host.textContent).toContain('<script>');
   expect(host.querySelector('button')).toBeNull();
 });
-it('preserves a stale draft without overwriting a parallel edit', async () => {
+async function typeDocument(value: string) {
+  const field = host.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function beginDocument() {
   vi.useFakeTimers();
   reply(doc);
   await act(async () => root.render(<SharedNote uid="alice" share={share} />));
   await act(async () => host.querySelector<HTMLButtonElement>('.paper-tools .cn-primary')!.click());
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Edit line 1"]')!.click(),
-  );
+}
+
+it('preserves a stale draft without overwriting a parallel edit', async () => {
+  await beginDocument();
+  await typeDocument('Local\nSecond');
   reply({
-    ...doc,
-    partial: true,
-    revision: 2,
+    ...doc, saved: false, partial: true, revision: 2,
     lines: [{ ...doc.lines[0], version: 2, body: 'Changed' }],
   });
   await act(async () => vi.advanceTimersByTimeAsync(6000));
-  expect(host.querySelector('textarea')?.value).toBe('First');
-  expect(host.textContent).toContain('Add as separate line');
+  expect(host.querySelector('textarea')?.value).toBe('Local\nSecond');
+  expect(host.textContent).toContain('Review both versions');
   expect(host.textContent).toContain('Changed');
-  expect(host.textContent).toContain('Second');
+  reply({ unchanged: true });
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(JSON.parse(fetcher.mock.calls[2][1].body).action).toBe('open');
+});
+
+it('merges different paragraphs, sends a single patch per poll and preserves later typing', async () => {
+  await beginDocument();
+  await typeDocument('First\nMine');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  reply({ ...doc, saved: false, revision: 2, partial: true, lines: [{ ...doc.lines[0], body: 'Sam' }] });
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(host.querySelector('textarea')?.value).toBe('Sam\nMine');
+  let finish!: (r: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({
+    action: 'document', args: { id: share.id, revision: 2, lines: [1, 'Mine'] },
+  });
+  await typeDocument('Sam\nMine\nMore');
+  await act(async () => finish(new Response(JSON.stringify({
+    ...doc, saved: true, revision: 3, partial: true, lines: [{ ...doc.lines[1], body: 'Mine' }],
+  }))));
+  expect(host.querySelector('textarea')?.value).toBe('Sam\nMine\nMore');
+  expect(host.textContent).toContain('Unsaved changes');
+});
+
+it('preserves a failed draft and stops writing on loss of permission', async () => {
+  await beginDocument();
+  await typeDocument('Keep this');
+  reply({ message: 'read_only' }, 403);
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(host.querySelector('textarea')?.readOnly).toBe(true);
+  reply({ ...doc, access: 'read', revision: 2 });
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(host.querySelector('textarea')?.value).toBe('Keep this');
+  expect(host.querySelector('.paper-tools .cn-primary')).toBeNull();
+  expect(JSON.parse(fetcher.mock.calls[2][1].body).action).toBe('open');
 });
 
 it('uses one request for home, sidebar and header and hides empty home notifications', async () => {
@@ -269,8 +313,8 @@ it('opens a plain document with both avatars and only tints text in edit mode', 
   expect(host.querySelector('.paper-line')?.textContent).toBe('First');
   const edit = host.querySelector<HTMLButtonElement>('.paper-tools button')!;
   await act(async () => edit.click());
-  expect(host.querySelector('.paper-line .theirs')?.textContent).toBe('First');
-  expect(host.querySelector('.paper-line .mine')?.textContent).toBe('Second');
+  expect(host.querySelector('.paper-mirror .theirs')?.textContent).toBe('First');
+  expect(host.querySelector('.paper-mirror .mine')?.textContent).toBe('Second');
   await act(async () => edit.click());
   expect(host.querySelector('.mine,.theirs')).toBeNull();
 });

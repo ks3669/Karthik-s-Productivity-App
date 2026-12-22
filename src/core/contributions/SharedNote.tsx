@@ -1,56 +1,96 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { explain, mergeSnapshot, rpc, type Line, type Share, type Snapshot } from './api';
+import { explain, mergeSnapshot, rpc, type Share, type Snapshot } from './api';
+import { documentText, mergeDraft, planDocument } from './document';
+import { DocumentEditor } from './DocumentEditor';
 
 interface Props {
   uid: string;
   share: Share;
   back?: () => void;
 }
-type Draft = { original?: Line; body: string };
+
+type Session = { doc?: Snapshot; draft?: string; conflict?: boolean };
+type Reply = (Snapshot & { saved?: boolean }) | { unchanged: true };
 
 export function SharedNote({ uid, share, back }: Props) {
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
-  const lastChange = useRef(Date.now());
-  const [doc, setDoc] = useState<Snapshot>();
-  const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState('');
   const [connection, warn] = useState('');
-  const revision = useRef<number | undefined>(undefined);
+  const [session, setSession] = useState<Session>({});
+  // The timer and pending requests must see keystrokes made after they started.
+  const current = useRef(session);
+  const composing = useRef(false);
+  const inFlight = useRef(false);
   const sequence = useRef(0);
-  const reading = useRef(false);
+  const lastChange = useRef(Date.now());
+  const { doc, draft, conflict } = session;
+  const canEdit = !!doc && (share.owner || doc.access === 'write');
+  const edit = canEdit && editing;
+  const saved = documentText(doc?.lines ?? []);
+  const value = draft ?? saved;
+  const dirty = draft !== undefined;
+  const plan = edit && doc ? planDocument(doc.lines, value) : undefined;
 
-  async function read(force = false) {
-    if (!force && (document.hidden || reading.current)) return;
+  function update(next: Session) {
+    current.current = next;
+    setSession(next);
+  }
+
+  async function sync(finish = false) {
+    if (inFlight.current || composing.current || document.hidden) return;
+    const before = current.current;
+    const base = before.doc;
+    const patch = base && (share.owner || base.access === 'write') &&
+      before.draft !== undefined && !before.conflict
+      ? planDocument(base.lines, before.draft).patch : undefined;
     const ticket = ++sequence.current;
-    reading.current = true;
+    inFlight.current = true;
+    if (patch) setBusy(true);
     try {
-      const data = await rpc<Snapshot | { unchanged: true }>(uid, 'open', {
-        id: share.id,
-        revision: revision.current,
+      const reply = await rpc<Reply>(uid, patch ? 'document' : 'open', {
+        id: share.id, revision: base?.revision, lines: patch,
       });
       if (ticket !== sequence.current) return;
+      // Do not interrupt an IME candidate selection. Reconcile on the next poll.
+      if (composing.current && !patch) return;
       warn('');
-      if ('unchanged' in data) return;
+      if ('unchanged' in reply) {
+        if (current.current.draft === documentText(base?.lines ?? [])) update({ doc: base });
+        return;
+      }
+      const next = mergeSnapshot(base, reply);
       lastChange.current = Date.now();
-      revision.current = data.revision;
-      setDoc((old) => mergeSnapshot(old, data));
-    } catch (e) {
+      const local = current.current.draft;
+      const remote = documentText(next.lines);
+      const old = base ? documentText(base.lines) : '';
+      // When the save succeeded, further typing is based on the submitted text.
+      // A stale revision returns the latest document without applying our write.
+      const merged = reply.saved ? local : local === undefined ? remote :
+        before.conflict || !base ? null : mergeDraft(old, local, remote);
+      const pending = merged === null ? local : merged === remote ? undefined : merged;
+      update({ doc: next, draft: pending, conflict: merged === null && local !== undefined });
+      if (finish && pending === undefined) setEditing(false);
+    } catch (error) {
       if (ticket !== sequence.current) return;
-      warn(explain(e));
-      revision.current = undefined;
-      setDoc(undefined);
+      warn(explain(error));
+      // Revalidate access with a fresh snapshot before allowing any further save.
+      composing.current = false;
+      update({ draft: current.current.draft });
     } finally {
-      if (ticket === sequence.current) reading.current = false;
+      if (ticket === sequence.current) {
+        inFlight.current = false;
+        setBusy(false);
+      }
     }
   }
+
   useEffect(() => {
-    void read();
+    void sync();
     let lastPoll = Date.now();
     let timer: ReturnType<typeof setInterval> | undefined;
     let windowFocused =
@@ -63,7 +103,7 @@ export function SharedNote({ uid, share, back }: Props) {
         const now = Date.now();
         if (isPaused() || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
         lastPoll = now;
-        void read();
+        void sync();
       }, 6000);
     };
     const stopPolling = () => {
@@ -78,7 +118,7 @@ export function SharedNote({ uid, share, back }: Props) {
         return;
       }
       lastPoll = Date.now();
-      void read();
+      void sync();
       startPolling();
     };
     const onBlur = () => {
@@ -95,7 +135,7 @@ export function SharedNote({ uid, share, back }: Props) {
     window.addEventListener('focus', onFocus);
     return () => {
       sequence.current++;
-      reading.current = false;
+      inFlight.current = false;
       stopPolling();
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('blur', onBlur);
@@ -104,9 +144,9 @@ export function SharedNote({ uid, share, back }: Props) {
   }, [uid, share.id]);
 
   useEffect(() => {
-    if (!draft && !busy) return;
+    if (!dirty && !busy) return;
     function guard(event: Event) {
-      if (busy || !window.confirm('Discard your unsaved line?')) event.preventDefault();
+      if (busy || !window.confirm('Discard your unsaved edits?')) event.preventDefault();
     }
     window.addEventListener('playground:leave-shared-note', guard);
     function preventLoss(event: BeforeUnloadEvent) {
@@ -118,78 +158,7 @@ export function SharedNote({ uid, share, back }: Props) {
       window.removeEventListener('playground:leave-shared-note', guard);
       window.removeEventListener('beforeunload', preventLoss);
     };
-  }, [!!draft, busy]);
-
-  const change = useCallback((next?: Draft) => {
-    setDraft(next);
-    lastChange.current = Date.now();
-    fail('');
-  }, []);
-  async function write(action: 'edit' | 'append' | 'remove', line?: Line) {
-    if (busy) return;
-    setBusy(true);
-    fail('');
-    try {
-      await rpc(uid, action, {
-        id: share.id,
-        line: line?.id,
-        version: line?.version,
-        body: draft?.body,
-      });
-      change();
-    } catch (e) {
-      fail(explain(e));
-    } finally {
-      await read(true);
-      setBusy(false);
-    }
-  }
-
-  const canEdit = !!doc && (share.owner || doc.access === 'write');
-  const latest = draft?.original && doc?.lines.find((line) => line.id === draft.original?.id);
-  const conflict = !!doc && !!draft?.original && draft.original.version !== latest?.version;
-
-  const remove = useCallback((line: Line) => write('remove', line), [busy, uid, share.id]);
-  const edit = canEdit && editing;
-  const editor = draft && (
-    <div className="paper-draft">
-      <label>
-        {draft.original ? 'Edit line' : 'New line'}
-        <textarea
-          autoFocus
-          rows={3}
-          value={draft.body}
-          disabled={busy}
-          onChange={(e) => change({ ...draft, body: e.target.value.replace(/[\r\n]+/g, ' ') })}
-        />
-      </label>
-      {conflict && (
-        <p role="alert">
-          {latest ? 'Latest text: ' + latest.body : 'This line was deleted.'} Your draft is still
-          here.
-        </p>
-      )}
-      <div className="cn-row">
-        {canEdit && (
-          <button
-            className="cn-primary"
-            disabled={busy || !draft.body.trim()}
-            onClick={() =>
-              void write(
-                draft.original && !conflict ? 'edit' : 'append',
-                conflict ? undefined : draft.original,
-              )
-            }
-          >
-            {conflict ? 'Add as separate line' : 'Save line'}
-          </button>
-        )}
-        <button disabled={busy} onClick={() => change()}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
+  }, [dirty, busy]);
 
   return (
     <article className="shared-paper cn-panel settings-card" aria-label="Shared note">
@@ -202,10 +171,11 @@ export function SharedNote({ uid, share, back }: Props) {
         {canEdit && (
           <button
             className="cn-primary"
-            disabled={!!draft || busy}
+            disabled={busy || conflict || !!plan?.error || !!connection}
             onClick={() => {
               lastChange.current = Date.now();
-              setEditing(!editing);
+              if (edit && dirty) void sync(true);
+              else setEditing(!editing);
             }}
           >
             <Pencil size={15} /> {edit ? 'Done' : 'Edit'}
@@ -216,7 +186,7 @@ export function SharedNote({ uid, share, back }: Props) {
         <h1>{share.title}</h1>
         {connection && (
           <p role="alert">
-            {connection} <button onClick={() => void read(true)}>Retry</button>
+            {connection} <button onClick={() => void sync()}>Retry</button>
           </p>
         )}
         {!doc && !connection && <p>Opening note…</p>}
@@ -238,74 +208,56 @@ export function SharedNote({ uid, share, back }: Props) {
             )}
           </header>
         )}
-        {edit && (
-          <p className="paper-hint">Select a line to edit. Color shows who last saved it.</p>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {doc?.lines.map((line, index) =>
-          draft?.original?.id === line.id ? (
-            <div key={line.id}>{editor}</div>
-          ) : (
-            <SavedLine
-              key={line.id}
-              line={line}
-              number={index + 1}
-              edit={edit}
-              author={line.mine ? 'You' : '@' + share.name}
-              disabled={busy || !!draft}
-              change={change}
-              remove={remove}
+        {edit && doc ? (
+          <>
+            <p className="paper-hint" id="paper-hint">
+              Color shows who last edited each line.{' '}
+              <span role="status">{busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</span>
+            </p>
+            {plan?.error && <p role="alert">{plan?.error}</p>}
+            {conflict && (
+              <section role="alert" className="paper-conflict">
+                <strong>Review both versions before saving.</strong>
+                <p>Your draft is below. Copy any changes you want from the saved version.</p>
+                <details open>
+                  <summary>Saved version</summary>
+                  <div className="paper-line">{saved || 'Empty note'}</div>
+                </details>
+                <div className="cn-row">
+                  <button onClick={() => update({ doc })}>Use saved version</button>
+                  <button disabled={!!plan?.error} onClick={() => {
+                    if (confirm('Replace the saved version with the draft below?')) {
+                      update({ doc, draft });
+                      void sync();
+                    }
+                  }}>Save my draft</button>
+                </div>
+              </section>
+            )}
+            <DocumentEditor
+              lines={doc.lines}
+              patch={plan?.patch}
+              value={value}
+              onCompose={active => { composing.current = active; }}
+              onChange={text => {
+                lastChange.current = Date.now();
+                update({ doc, draft: text === saved && !inFlight.current ? undefined : text,
+                  conflict: conflict && text !== saved });
+              }}
             />
-          ),
-        )}
-        {draft && !latest && editor}
-        {edit && !draft && (
-          <button className="paper-add" disabled={busy} onClick={() => change({ body: '' })}>
-            <Plus size={16} /> Add line
-          </button>
+          </>
+        ) : (
+          <>
+            {doc?.lines.map(line => <div key={line.id} className="paper-line">{line.body || ' '}</div>)}
+            {dirty && (
+              <section role="alert">
+                Your edits are unsaved. Copy your draft before leaving.
+                <textarea readOnly aria-label="Unsaved draft" value={draft} />
+              </section>
+            )}
+          </>
         )}
       </div>
     </article>
   );
 }
-
-interface LineProps {
-  line: Line;
-  number: number;
-  author: string;
-  edit: boolean;
-  disabled: boolean;
-  change: (next: Draft) => void;
-  remove: (line: Line) => Promise<void>;
-}
-// Keep saved text stable as the active draft changes.
-const SavedLine = memo(function SavedLine({
-  line,
-  number,
-  author,
-  edit,
-  disabled,
-  change,
-  remove,
-}: LineProps) {
-  if (!edit) return <div className="paper-line">{line.body || ' '}</div>;
-  return (
-    <div className="paper-line editable">
-      <button
-        aria-label={'Edit line ' + number}
-        title={'Last edited by ' + author}
-        disabled={disabled}
-        onClick={() => change({ original: line, body: line.body })}
-      >
-        <span className={line.mine ? 'mine' : 'theirs'}>{line.body || ' '}</span>
-      </button>
-      <button
-        aria-label={'Delete line ' + number}
-        disabled={disabled}
-        onClick={() => confirm('Delete this shared line?') && void remove(line)}
-      >
-        <Trash2 size={15} />
-      </button>
-    </div>
-  );
-});

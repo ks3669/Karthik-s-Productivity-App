@@ -213,6 +213,64 @@ begin
         and octet_length(value::text)<128000) end);
  end if;
  if not mine and item.mode<>'write' then raise exception 'read_only'; end if;
+ -- A document save replaces one poll. Each number references an unchanged
+ -- 1-based line in this revision. Strings are new text authored by the caller.
+ if action='document' then
+   if since is distinct from item.revision then
+     return public.contribution('open',args) || '{"saved":false}'::jsonb;
+   end if;
+   declare
+     ids bigint[];
+     bodies text[];
+     authors uuid[];
+     entry jsonb;
+     pos integer := 0;
+     source integer;
+     previous integer := 0;
+     content text;
+     writer uuid;
+     bytes integer := 0;
+   begin
+     if jsonb_typeof(args->'lines') is distinct from 'array'
+       or jsonb_array_length(args->'lines') not between 1 and 400 then
+       raise exception 'too_large';
+     end if;
+     select array_agg(ordinal order by ordinal), array_agg(body order by ordinal),
+            array_agg(author order by ordinal)
+       into ids,bodies,authors from contributions.lines where share_id=item.id;
+     for entry in select value from jsonb_array_elements(args->'lines') loop
+       pos := pos+1;
+       if jsonb_typeof(entry)='number' and entry::text ~ '^[1-9][0-9]{0,2}$' then
+         source := entry::integer;
+         if source<=previous or ids[source] is null then raise exception 'invalid_document'; end if;
+         previous := source;
+         content := bodies[source];
+         writer := authors[source];
+       elsif jsonb_typeof(entry)='string' then
+         content := entry #>> '{}';
+         writer := me;
+       else
+         raise exception 'invalid_document';
+       end if;
+       bytes := bytes+octet_length(content);
+       if bytes>98304 then raise exception 'too_large'; end if;
+       if ids[pos] is null then
+         insert into contributions.lines(share_id,body,author,modified)
+           values(item.id,content,writer,item.revision+1);
+       elsif bodies[pos]<>content or authors[pos]<>writer then
+         update contributions.lines set body=content,author=writer,
+           modified=item.revision+1,version=version+1
+           where share_id=item.id and ordinal=ids[pos];
+       end if;
+     end loop;
+     if pos<cardinality(ids) then
+       delete from contributions.lines where share_id=item.id and ordinal>ids[pos];
+     end if;
+     update contributions.shares set revision=revision+1,changed=now(),
+       reset_at=case when pos<cardinality(ids) then revision+1 else reset_at end where id=item.id;
+     return public.contribution('open',args) || '{"saved":true}'::jsonb;
+   end;
+ end if;
  if action='append' then
    if (select count(*) from contributions.lines where share_id=item.id)>=400 then raise exception 'too_large'; end if;
    insert into contributions.lines(share_id,body,author,modified) values(item.id,args->>'body',me,item.revision+1);
