@@ -368,7 +368,7 @@ export function ReminderAlertsProvider({
         },
         subReminders: [
           { id: 'ts_1', title: 'Review scheduled tasks', completed: false },
-          { id: 'ts_2', title: 'Start 25m Pomodoro sprint', completed: false }
+          { id: 'ts_2', title: 'Start 25m Focus Timer sprint', completed: false }
         ]
       };
       const key = `test:${Date.now()}`;

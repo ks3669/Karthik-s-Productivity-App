@@ -123,7 +123,7 @@ export function SubReminderTree({
               {!parentCompleted && !sub.completed && onFocusSub && (
                 <button
                   type="button"
-                  title="Focus in Pomodoro"
+                  title="Open in Focus Timer"
                   aria-label={`Focus on sub-reminder: ${sub.title}`}
                   onClick={() => onFocusSub(sub.title)}
                   className="rem-del-btn opacity-65 hover:opacity-100"

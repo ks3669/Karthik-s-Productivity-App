@@ -338,7 +338,7 @@ export function buildDeterministicBriefing(
   if (payload.pomodoro.sessionsDone > 0) {
     todayPoints.push({
       id: 'today_pomo_done',
-      label: `${payload.pomodoro.minutesFocused}m focused in Pomodoro`,
+      label: `${payload.pomodoro.minutesFocused}m focused in Focus Timer`,
       meta: `${payload.pomodoro.sessionsDone} ${payload.pomodoro.sessionsDone === 1 ? 'sprint' : 'sprints'}`,
       targetView: 'pomodoro'
     });
