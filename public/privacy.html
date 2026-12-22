@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Productivity Hub</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f8fa;
+        --card: #ffffff;
+        --text: #111827;
+        --muted: #4b5563;
+        --border: #d1d5db;
+        --accent: #0f6f96;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1620;
+          --card: #112231;
+          --text: #f3f4f6;
+          --muted: #b6c4cf;
+          --border: #253c4f;
+          --accent: #67c3e8;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px 16px 56px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 32px 28px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.75rem;
+        line-height: 1.25;
+      }
+      .updated {
+        margin: 0 0 24px;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      h2 {
+        margin: 26px 0 8px;
+        font-size: 1.15rem;
+      }
+      p, ul {
+        margin: 0 0 12px;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .back {
+        display: inline-block;
+        margin-bottom: 18px;
+        font-weight: 600;
+        font-size: 0.92rem;
+      }
+      .callout {
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 0.95rem;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="/">&larr; Back to Productivity Hub</a>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated: December 21, 2026 &middot; Productivity Hub</p>
+
+      <p>
+        Productivity Hub is a personal workspace for focus sessions, reminders, structured notes,
+        and optional Gmail archive review. This policy explains what information we collect, how it
+        is stored, and the choices you control.
+      </p>
+
+      <h2>1. Information We Collect</h2>
+      <ul>
+        <li>
+          <strong>Guest Mode:</strong> You can use Productivity Hub without creating an account.
+          Guest notes, reminders, preferences, and focus timer state stay in your browser&apos;s
+          local storage on your device.
+        </li>
+        <li>
+          <strong>Account Sign-In:</strong> If you sign up with email and password, or optionally
+          sign in with Google or Microsoft, we receive your basic account identity (email address,
+          display name, and provider user ID) through Supabase Auth.
+        </li>
+        <li>
+          <strong>Workspace Data (Signed-In Accounts):</strong> Notes, reminders, focus stats,
+          preferences, and shared-note collaborations you choose to save are synced to your account
+          so you can access them across devices.
+        </li>
+      </ul>
+
+      <h2>2. Google &amp; Microsoft Sign-In</h2>
+      <p>
+        When enabled, Google and Microsoft sign-in are used strictly for identity verification using
+        only basic scopes (<code>openid</code>, <code>email</code>, and <code>profile</code>).
+      </p>
+      <ul>
+        <li>We do <strong>not</strong> request access to Gmail, Outlook, Google Drive, or Calendar via OAuth.</li>
+        <li>We do <strong>not</strong> store Google or Microsoft provider access or refresh tokens in our database or browser storage.</li>
+        <li>Authentication sessions use short-lived in-memory access tokens and <code>HttpOnly</code>, <code>SameSite=Lax</code> refresh cookies over HTTPS.</li>
+      </ul>
+
+      <h2>3. Optional AI &amp; Gmail Import Features</h2>
+      <ul>
+        <li>
+          <strong>On-Device Smart Categories (Opt-In):</strong> If you explicitly enable smart
+          categories, a compact model downloads from Hugging Face and runs locally in your browser.
+          Your reminder text stays on your device during local prediction.
+        </li>
+        <li>
+          <strong>Manual AI Suggestions &amp; Gmail Archive Upload:</strong> Only when you
+          explicitly click an AI feature (such as &ldquo;Ask AI&rdquo;, briefing summary, note
+          tidying, or uploading a Gmail Takeout file while signed in), the relevant text or
+          filtered email snippets are sent to our serverless API and configured AI provider (such as
+          Google Gemini) to generate suggestions. Do not upload confidential emails or documents if
+          you do not want their text processed by an external AI provider.
+        </li>
+      </ul>
+
+      <h2>4. How Your Data Is Protected</h2>
+      <div class="callout">
+        Productivity Hub uses HTTPS in transit and Supabase Postgres Row-Level Security (RLS) so
+        each signed-in account can only read and modify its own records (plus notes explicitly
+        shared with it). <strong>Cloud-synced notes and reminders are stored as standard database
+        records, not end-to-end encrypted data.</strong>
+      </div>
+
+      <h2>5. Data Sharing &amp; Retention</h2>
+      <ul>
+        <li>We do <strong>not</strong> sell your personal information or use it for advertising.</li>
+        <li>
+          Core infrastructure providers (Vercel for hosting/serverless APIs and Supabase for
+          authentication and database storage) process data only to operate the app.
+        </li>
+        <li>
+          You can export your workspace data at any time using the Export menu, and you can delete
+          individual notes or reminders inside the app.
+        </li>
+        <li>
+          For privacy questions or account deletion requests, please open an issue on the project
+          repository:
+          <a href="https://github.com/ks3669/Karthik-s-Productivity-App/issues" rel="noopener noreferrer">
+            github.com/ks3669/Karthik-s-Productivity-App/issues
+          </a>.
+        </li>
+      </ul>
+    </main>
+  </body>
+</html>
