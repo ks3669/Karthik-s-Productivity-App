@@ -11,6 +11,7 @@ import {
   scoreEmbedding,
   validateBgeHeads
 } from './engines/bgeHeads';
+import { isBgeOptedIn, setBgeOptIn, warmupBgeModel } from './engines/bgeEngine';
 import {
   getActiveModelId,
   predictLocalSchedule,
@@ -149,6 +150,13 @@ describe('plug-and-play model registry', () => {
   afterEach(() => {
     setActivePredictorOverride(null);
     resetActivePredictorCache();
+  });
+
+  it('does not persist opt-in when model warmup fails', async () => {
+    setBgeOptIn(false);
+    // jsdom has no Worker constructor, so warmup fails cleanly.
+    await expect(warmupBgeModel()).rejects.toThrow();
+    expect(isBgeOptedIn()).toBe(false);
   });
 
   it('swaps in any async SchedulePredictor seamlessly without touching callers', async () => {
