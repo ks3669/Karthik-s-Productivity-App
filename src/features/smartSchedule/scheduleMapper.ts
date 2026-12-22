@@ -1,5 +1,6 @@
-import { detectDateAndTag } from '../../domain/reminders/parseReminder';
+import { parseReminderDraft } from '../../domain/reminders/parseReminder';
 import {
+  formatRepeatLabel,
   formatTime12h,
   parseIsoDate,
   SHORT_MONTH_NAMES,
@@ -22,60 +23,48 @@ export const SLOT_TIME_LABEL: Record<TimeOfDaySlot, string> = {
 };
 
 /**
- * Canonical deterministic date/time detection reusing `src/domain/reminders/parseReminder.ts`.
- * Returns null if the user did NOT write an explicit date or time phrase.
+ * Canonical deterministic date/time/repeat detection reusing `parseReminderDraft`.
+ * Returns null if the user did NOT write an explicit date, time, or repeat phrase.
  */
 export function extractExplicitSchedule(
   title: string,
   now: Date = new Date()
 ): ExplicitScheduleMatch | null {
-  const parsed = detectDateAndTag(title, now);
-  if (!parsed.date && !parsed.time) return null;
+  const parsed = parseReminderDraft(title, now);
+  if (!parsed.schedule) return null;
 
-  let resolvedDate = parsed.date;
-  if (!resolvedDate && parsed.time) {
-    const [hStr, mStr] = parsed.time.split(':');
-    const slotMinutes = (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (slotMinutes <= nowMinutes) {
-      target.setDate(target.getDate() + 1);
-    }
-    resolvedDate = toIsoDate(target);
-  }
-
-  const schedule: ReminderSchedule = {
-    date: resolvedDate,
-    time: parsed.time,
-    repeat: 'none'
-  };
-
+  const { schedule } = parsed;
   let displayLabel = '';
-  if (resolvedDate) {
+  if (schedule.date) {
     const todayIso = toIsoDate(now);
     const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const tomorrowIso = toIsoDate(tmr);
-    if (resolvedDate === todayIso) {
+    if (schedule.date === todayIso) {
       displayLabel = 'Today';
-    } else if (resolvedDate === tomorrowIso) {
+    } else if (schedule.date === tomorrowIso) {
       displayLabel = 'Tomorrow';
     } else {
-      const dt = parseIsoDate(resolvedDate);
+      const dt = parseIsoDate(schedule.date);
       const base = `${SHORT_MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
       displayLabel = dt.getFullYear() !== now.getFullYear() ? `${base}, ${dt.getFullYear()}` : base;
     }
   }
-  if (parsed.time) {
-    const timeLabel = formatTime12h(parsed.time);
+  if (schedule.time) {
+    const timeLabel = formatTime12h(schedule.time);
     displayLabel = displayLabel ? `${displayLabel} · ${timeLabel}` : timeLabel;
+  }
+  if (schedule.repeat !== 'none') {
+    const repeatLabel = formatRepeatLabel(schedule);
+    displayLabel = displayLabel ? `${displayLabel} · ${repeatLabel}` : repeatLabel;
   }
 
   return {
-    date: resolvedDate,
-    time: parsed.time,
+    date: schedule.date,
+    time: schedule.time,
     tag: parsed.tag,
     schedule,
-    displayLabel
+    displayLabel,
+    cleanedTitle: parsed.didStrip ? parsed.title : null
   };
 }
 

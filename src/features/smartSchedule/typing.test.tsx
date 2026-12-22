@@ -68,6 +68,14 @@ it('debounces typing and never suggests a default date/time on generic reminders
   expect(host.textContent).not.toContain('Errands');
 });
 
+it('shows a live stripped-title preview for explicit date and time phrases', async () => {
+  vi.setSystemTime(new Date(2026, 11, 22, 10, 0));
+  type('Call Jayasri akka tomorrow 8pm');
+  expect(host.textContent).toContain('Will save as:');
+  expect(host.textContent).toContain('Call Jayasri akka');
+  expect(host.textContent).toContain('Tomorrow · 8:00 PM');
+});
+
 it('stays silent when a generic reminder only has a confident ML day prediction', async () => {
   vi.mocked(predictLocalSchedule).mockResolvedValue({
     category: { label: 'errands', confident: false, confidence: 0.45 },

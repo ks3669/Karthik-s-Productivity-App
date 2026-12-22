@@ -46,6 +46,7 @@ import {
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../domain/reminders/overdue';
+import { parseReminderDraft } from '../../domain/reminders/parseReminder';
 import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
@@ -155,11 +156,22 @@ export function RemindersPage({
     childTitle: string;
     parentTitle: string;
   } | null>(null);
+  const [autoParseNotice, setAutoParseNotice] = useState<{
+    id: string;
+    rawTitle: string;
+    savedTitle: string;
+    schedSummary: string;
+  } | null>(null);
   useEffect(() => {
     if (!subtaskNotice) return;
     const timerId = window.setTimeout(() => setSubtaskNotice(null), 5000);
     return () => window.clearTimeout(timerId);
   }, [subtaskNotice]);
+  useEffect(() => {
+    if (!autoParseNotice) return;
+    const timerId = window.setTimeout(() => setAutoParseNotice(null), 8000);
+    return () => window.clearTimeout(timerId);
+  }, [autoParseNotice]);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
   const [semanticVectors, setSemanticVectors] = useState<Map<string, Float32Array>>(() => new Map());
   const sweepingScopeRef = useRef<string | null>(null);
@@ -523,6 +535,11 @@ export function RemindersPage({
                   e.preventDefault();
                   const cleanTitle = draftTitle.trim();
                   if (!cleanTitle) return;
+                  const parsed = !draftSchedule ? parseReminderDraft(cleanTitle) : null;
+                  const finalTitle = parsed ? parsed.title : cleanTitle;
+                  const finalSchedule = draftSchedule ?? parsed?.schedule ?? null;
+                  const finalTag =
+                    draftTag !== 'General' ? draftTag : (parsed?.tag ?? draftTag);
                   let feedback = draftFeedbackRef.current ?? null;
                   const lastSug = lastSuggestedCatRef.current;
                   // Record soft `ignored` signal when a pink category suggestion was visible
@@ -530,20 +547,30 @@ export function RemindersPage({
                   if (!feedback && !draftCategory && lastSug && lastSug.title === cleanTitle) {
                     feedback = { s: 'ignored', c: lastSug.category, t: Date.now() };
                     void recordPersonalCategoryFeedback({
-                      title: cleanTitle,
+                      title: finalTitle,
                       category: lastSug.category,
                       action: 'ignored',
                       updatedAt: feedback.t
                     });
                   }
-                  addReminder(
-                    draftTitle,
-                    draftTag,
-                    draftSchedule,
+                  const createdId = addReminder(
+                    finalTitle,
+                    finalTag,
+                    finalSchedule,
                     draftCategory,
                     draftSourceNote,
                     feedback
                   );
+                  if (createdId && parsed?.schedule && parsed.didStrip) {
+                    setAutoParseNotice({
+                      id: createdId,
+                      rawTitle: parsed.rawTitle,
+                      savedTitle: finalTitle,
+                      schedSummary: formatScheduleSummary(parsed.schedule)
+                    });
+                  } else {
+                    setAutoParseNotice(null);
+                  }
                   draftFeedbackRef.current = null;
                   lastSuggestedCatRef.current = null;
                   setDraftTitle('');
@@ -558,7 +585,11 @@ export function RemindersPage({
                   maxLength={140}
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  placeholder={voice.listening ? 'Listening...' : 'Add a primary reminder...'}
+                  placeholder={
+                    voice.listening
+                      ? 'Listening...'
+                      : 'Try: "Call Jayasri akka tomorrow 8pm" or "Pay rent every month"'
+                  }
                   aria-label="New primary reminder"
                   className="reminder-input"
                 />
@@ -660,6 +691,52 @@ export function RemindersPage({
                   setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
                 }}
               />
+              {autoParseNotice && (
+                <div
+                  className="mb-2 -mt-1 flex items-center justify-between gap-2 flex-wrap text-[0.76rem] opacity-90"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>
+                    Saved <strong>&ldquo;{autoParseNotice.savedTitle}&rdquo;</strong>
+                    {autoParseNotice.schedSummary ? (
+                      <>
+                        {' '}· Scheduled for <strong>{autoParseNotice.schedSummary}</strong>
+                      </>
+                    ) : null}
+                  </span>
+                  <div className="inline-flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        editReminderTitle(autoParseNotice.id, autoParseNotice.rawTitle);
+                        updateReminderSchedule(autoParseNotice.id, null);
+                        setAutoParseNotice(null);
+                      }}
+                      className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"
+                    >
+                      Keep original
+                    </button>
+                    {permission !== 'granted' && !macBridgeConnected && permission !== 'denied' && (
+                      <button
+                        type="button"
+                        onClick={() => void enableAlerts()}
+                        className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"
+                      >
+                        Enable Alerts
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setAutoParseNotice(null)}
+                      aria-label="Dismiss schedule confirmation"
+                      className="opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
               {subtaskNotice && (
                 <div className="mb-2 -mt-1 flex items-center justify-between gap-2 text-[0.75rem] opacity-85" role="status" aria-live="polite">
                   <span>

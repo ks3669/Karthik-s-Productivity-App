@@ -142,11 +142,12 @@ export function useReminders() {
       categoryFeedback?: ReminderCategoryFeedback | null
     ) => {
       const clean = title.trim();
-      if (!clean) return;
+      if (!clean) return null;
       const cleanSchedule = schedule && hasActiveSchedule(schedule) ? schedule : null;
+      const id = uid();
       persist((prev) => [
         {
-          id: uid(),
+          id,
           title: clean,
           tag,
           ...(category ? { category } : {}),
@@ -164,6 +165,7 @@ export function useReminders() {
         },
         ...prev
       ]);
+      return id;
     },
     [persist]
   );

@@ -60,6 +60,7 @@ export interface ExplicitScheduleMatch {
   tag: 'General' | 'Today' | 'Urgent';
   schedule: ReminderSchedule;
   displayLabel: string;
+  cleanedTitle?: string | null;
 }
 
 export interface ScheduleSuggestion {
@@ -69,6 +70,7 @@ export interface ScheduleSuggestion {
   category: ReminderCategory | null;
   dayType: DayTypeSlot | null;
   confidence: number | null;
+  cleanedTitle?: string | null;
   reason?: string;
   personalized?: boolean;
 }

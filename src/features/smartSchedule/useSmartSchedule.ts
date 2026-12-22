@@ -65,7 +65,8 @@ export function useSmartSchedule(
       displayLabel: explicit.displayLabel,
       category: null,
       dayType: null,
-      confidence: null
+      confidence: null,
+      cleanedTitle: explicit.cleanedTitle ?? null
     } : null;
     setSuggestion(detected);
     setStatus(detected ? 'ready' : active ? 'idle' : 'needs-opt-in');
@@ -116,6 +117,7 @@ export function useSmartSchedule(
             category,
             dayType: null,
             confidence,
+            cleanedTitle: explicit?.cleanedTitle ?? null,
             ...(personalized ? { personalized: true } : {})
           });
           setStatus('ready');
