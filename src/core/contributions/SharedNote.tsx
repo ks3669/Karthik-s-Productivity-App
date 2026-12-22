@@ -52,18 +52,38 @@ export function SharedNote({ uid, share, back }: Props) {
   useEffect(() => {
     void read();
     let lastPoll = Date.now();
-    const timer = setInterval(() => {
-      const now = Date.now();
-      if (document.hidden || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
-      lastPoll = now;
+    let timer: ReturnType<typeof setInterval> | undefined;
+
+    const startPolling = () => {
+      if (timer || document.hidden) return;
+      timer = setInterval(() => {
+        const now = Date.now();
+        if (document.hidden || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
+        lastPoll = now;
+        void read();
+      }, 6000);
+    };
+    const stopPolling = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const resume = () => {
+      if (document.hidden) {
+        stopPolling();
+        return;
+      }
+      lastPoll = Date.now();
       void read();
-    }, 6000);
-    const resume = () => void read();
+      startPolling();
+    };
+    startPolling();
     document.addEventListener('visibilitychange', resume);
     return () => {
       sequence.current++;
       reading.current = false;
-      clearInterval(timer);
+      stopPolling();
       document.removeEventListener('visibilitychange', resume);
     };
   }, [uid, share.id]);

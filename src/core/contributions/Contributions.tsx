@@ -110,13 +110,32 @@ export function Contributions({
         loading = false;
       }
     }
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stopTimer = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const startTimer = () => {
+      if (timer || document.hidden) return;
+      timer = setInterval(refresh, 120000);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        void refresh();
+        startTimer();
+      }
+    };
     void refresh();
-    const timer = setInterval(refresh, 120000);
-    document.addEventListener('visibilitychange', refresh);
+    startTimer();
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
+      stopTimer();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [uid, visible]);
   return (

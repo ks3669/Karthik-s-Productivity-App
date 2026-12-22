@@ -252,9 +252,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void syncUserWorkspaceNow(uid);
     };
 
+    let intervalId: number | undefined;
+    const stopPoll = () => {
+      if (intervalId !== undefined) {
+        window.clearInterval(intervalId);
+        intervalId = undefined;
+      }
+    };
+    const startPoll = () => {
+      if (intervalId !== undefined || document.visibilityState !== 'visible') return;
+      intervalId = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          triggerPull();
+        }
+      }, FOREGROUND_POLL_MS);
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         triggerPull();
+        startPoll();
+      } else {
+        stopPoll();
       }
     };
     const onFocus = () => triggerPull();
@@ -265,19 +283,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
-
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        triggerPull();
-      }
-    }, FOREGROUND_POLL_MS);
+    startPoll();
 
     return () => {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.clearInterval(intervalId);
+      stopPoll();
     };
   }, [status, user?.id]);
 
