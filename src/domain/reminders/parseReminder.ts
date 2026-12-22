@@ -62,6 +62,26 @@ const MONTH_INDEX: Record<string, number> = {
   december: 11
 };
 
+const WEEKDAY_INDEX: Record<string, number> = {
+  sun: 0,
+  sunday: 0,
+  mon: 1,
+  monday: 1,
+  tue: 2,
+  tues: 2,
+  tuesday: 2,
+  wed: 3,
+  wednesday: 3,
+  thu: 4,
+  thur: 4,
+  thurs: 4,
+  thursday: 4,
+  fri: 5,
+  friday: 5,
+  sat: 6,
+  saturday: 6
+};
+
 export function detectDateAndTag(line: string, refDate: Date): {
   date: string | null;
   time: string | null;
@@ -76,7 +96,30 @@ export function detectDateAndTag(line: string, refDate: Date): {
         : 'General';
 
   let time: string | null = null;
-  const timeMatch = line.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  let relativeDate: string | null = null;
+
+  const relMatch = line.match(/\bin\s+(\d{1,3})\s*(min(?:ute)?s?|hr?s?|hours?|days?)\b/i);
+  if (relMatch) {
+    const amount = parseInt(relMatch[1], 10);
+    const unit = relMatch[2].toLowerCase();
+    if (Number.isFinite(amount) && amount > 0) {
+      const target = new Date(refDate.getTime());
+      if (unit.startsWith('min')) {
+        target.setMinutes(target.getMinutes() + amount);
+        time = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+        relativeDate = toIsoDate(target);
+      } else if (unit.startsWith('h')) {
+        target.setHours(target.getHours() + amount);
+        time = `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+        relativeDate = toIsoDate(target);
+      } else if (unit.startsWith('d')) {
+        target.setDate(target.getDate() + amount);
+        relativeDate = toIsoDate(target);
+      }
+    }
+  }
+
+  const timeMatch = !time ? line.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) : null;
   if (timeMatch) {
     let hour = parseInt(timeMatch[1], 10);
     const min = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
@@ -86,6 +129,13 @@ export function detectDateAndTag(line: string, refDate: Date): {
     if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
       time = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
     }
+  } else if (!time) {
+    if (/\b(?:midnight)\b/i.test(lower)) time = '00:00';
+    else if (/\b(?:noon|midday)\b/i.test(lower)) time = '12:00';
+    else if (/\b(?:tonight)\b/i.test(lower)) time = '19:00';
+    else if (/\b(?:this|tomorrow|today)?\s*morning\b/i.test(lower)) time = '09:00';
+    else if (/\b(?:this|tomorrow|today)?\s*afternoon\b/i.test(lower)) time = '13:00';
+    else if (/\b(?:this|tomorrow|today)?\s*evening\b/i.test(lower)) time = '18:00';
   }
 
   const refStart = new Date(
@@ -116,16 +166,24 @@ export function detectDateAndTag(line: string, refDate: Date): {
     line
   );
 
-  let date: string | null = null;
+  let date: string | null = relativeDate;
   const isoMatch = line.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   if (isoMatch) {
     date = isoMatch[1];
-  } else if (/\btoday\b/i.test(lower)) {
+  } else if (/\b(?:today|tonight)\b/i.test(lower)) {
     date = toIsoDate(refDate);
   } else if (/\b(?:tomorrow|tmrw|tmw)\b/i.test(lower)) {
     const tmr = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + 1);
     date = toIsoDate(tmr);
-  } else if (!isTripRange || hasExplicitRangeDeadline) {
+  } else if (/\bthis\s+weekend\b/i.test(lower)) {
+    const dow = refDate.getDay();
+    const daysToSat = dow === 6 ? 0 : dow === 0 ? 0 : 6 - dow;
+    const sat = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + daysToSat);
+    date = toIsoDate(sat);
+  } else if (/\bnext\s+week\b/i.test(lower)) {
+    const nw = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + 7);
+    date = toIsoDate(nw);
+  } else if (!date && (!isTripRange || hasExplicitRangeDeadline)) {
     const slashMatch = line.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}|\d{2}))?\b/);
     if (slashMatch) {
       const m = parseInt(slashMatch[1], 10) - 1;
@@ -144,6 +202,22 @@ export function detectDateAndTag(line: string, refDate: Date): {
         const explicitYear = monthNameMatch[3] ? parseInt(monthNameMatch[3], 10) : undefined;
         const dt = resolveFutureYear(m, d, explicitYear);
         if (dt) date = toIsoDate(dt);
+      } else {
+        const wdMatch = line.match(
+          /\b(?:(this|next|on|by)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|sat|sun)\b/i
+        );
+        if (wdMatch) {
+          const qualifier = (wdMatch[1] || '').toLowerCase();
+          const targetDow = WEEKDAY_INDEX[wdMatch[2].toLowerCase()];
+          if (targetDow !== undefined) {
+            let diff = (targetDow - refDate.getDay() + 7) % 7;
+            if (qualifier === 'next' && diff === 0) diff = 7;
+            else if (qualifier === 'next' && diff > 0 && diff < 7) diff += 7;
+            else if (!qualifier && diff === 0) diff = 7;
+            const dt = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diff);
+            date = toIsoDate(dt);
+          }
+        }
       }
     }
   }

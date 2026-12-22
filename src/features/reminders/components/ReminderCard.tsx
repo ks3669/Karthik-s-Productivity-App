@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
@@ -184,6 +184,11 @@ export function ReminderCard({
             {reminder.tag && reminder.tag !== 'General' && (
               <span className="rem-tag" data-tag={reminder.tag}>
                 {reminder.tag}
+              </span>
+            )}
+            {reminder.category && (
+              <span className="rem-tag" data-category={reminder.category}>
+                {REMINDER_CATEGORY_LABELS[reminder.category]}
               </span>
             )}
             {hasSched && (

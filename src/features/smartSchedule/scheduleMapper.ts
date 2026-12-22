@@ -1,6 +1,13 @@
-import { SHORT_WEEKDAYS, toIsoDate } from '../../domain/reminders/schedule';
+import { detectDateAndTag } from '../../domain/reminders/parseReminder';
+import {
+  formatTime12h,
+  parseIsoDate,
+  SHORT_MONTH_NAMES,
+  SHORT_WEEKDAYS,
+  toIsoDate
+} from '../../domain/reminders/schedule';
 import type { ReminderSchedule } from '../../domain/reminders/types';
-import type { DayTypeSlot, LocationSlot, TimeOfDaySlot } from './types';
+import type { DayTypeSlot, ExplicitScheduleMatch, TimeOfDaySlot } from './types';
 
 export const SLOT_TO_TIME_24: Record<TimeOfDaySlot, string> = {
   morning: '09:00',
@@ -14,22 +21,70 @@ export const SLOT_TIME_LABEL: Record<TimeOfDaySlot, string> = {
   evening: '6:00 PM'
 };
 
-export const LOCATION_LABEL: Record<LocationSlot, string> = {
-  home: 'Home',
-  work: 'Work',
-  public: 'Errand'
-};
-
 /**
- * Picks the next realistic calendar date matching weekday/weekend preference.
- * If the suggested time slot has already passed today, advances to the next matching day.
+ * Canonical deterministic date/time detection reusing `src/domain/reminders/parseReminder.ts`.
+ * Returns null if the user did NOT write an explicit date or time phrase.
  */
+export function extractExplicitSchedule(
+  title: string,
+  now: Date = new Date()
+): ExplicitScheduleMatch | null {
+  const parsed = detectDateAndTag(title, now);
+  if (!parsed.date && !parsed.time) return null;
+
+  let resolvedDate = parsed.date;
+  if (!resolvedDate && parsed.time) {
+    const [hStr, mStr] = parsed.time.split(':');
+    const slotMinutes = (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (slotMinutes <= nowMinutes) {
+      target.setDate(target.getDate() + 1);
+    }
+    resolvedDate = toIsoDate(target);
+  }
+
+  const schedule: ReminderSchedule = {
+    date: resolvedDate,
+    time: parsed.time,
+    repeat: 'none'
+  };
+
+  let displayLabel = '';
+  if (resolvedDate) {
+    const todayIso = toIsoDate(now);
+    const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowIso = toIsoDate(tmr);
+    if (resolvedDate === todayIso) {
+      displayLabel = 'Today';
+    } else if (resolvedDate === tomorrowIso) {
+      displayLabel = 'Tomorrow';
+    } else {
+      const dt = parseIsoDate(resolvedDate);
+      const base = `${SHORT_MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
+      displayLabel = dt.getFullYear() !== now.getFullYear() ? `${base}, ${dt.getFullYear()}` : base;
+    }
+  }
+  if (parsed.time) {
+    const timeLabel = formatTime12h(parsed.time);
+    displayLabel = displayLabel ? `${displayLabel} · ${timeLabel}` : timeLabel;
+  }
+
+  return {
+    date: resolvedDate,
+    time: parsed.time,
+    tag: parsed.tag,
+    schedule,
+    displayLabel
+  };
+}
+
+/** Picks the next calendar date matching weekday/weekend preference. */
 export function resolveSuggestedDate(
   dayType: DayTypeSlot,
-  timeOfDay: TimeOfDaySlot,
+  timeOfDay: TimeOfDaySlot | null = null,
   now: Date = new Date()
 ): { date: Date; iso: string; label: string } {
-  const [slotHour] = SLOT_TO_TIME_24[timeOfDay].split(':').map((n) => parseInt(n, 10));
   const target = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const matchesDayType = (d: Date) => {
     const dow = d.getDay();
@@ -37,8 +92,9 @@ export function resolveSuggestedDate(
     return dayType === 'weekend' ? isWeekend : !isWeekend;
   };
 
-  const slotStillAheadToday = now.getHours() < slotHour;
-  if (!matchesDayType(target) || !slotStillAheadToday) {
+  const slotHour = timeOfDay ? parseInt(SLOT_TO_TIME_24[timeOfDay].split(':')[0], 10) : 23;
+  const stillAheadToday = now.getHours() < slotHour;
+  if (!matchesDayType(target) || !stillAheadToday) {
     target.setDate(target.getDate() + 1);
   }
   while (!matchesDayType(target)) {
