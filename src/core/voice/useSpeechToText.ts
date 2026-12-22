@@ -61,7 +61,7 @@ function mapSpeechErrorMessage(code: string | undefined): string {
     case 'audio-capture':
       return 'No working microphone found on this device.';
     case 'no-speech':
-      return 'No speech detected — tap the mic and speak clearly.';
+      return 'No speech detected. Tap the mic and speak clearly.';
     case 'language-not-supported':
       return 'Install this language for on-device dictation or choose another language in Settings.';
     case 'network':

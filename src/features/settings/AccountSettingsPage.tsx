@@ -345,7 +345,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
             </div>
             <p className="settings-card-sub">
               {previewPalette
-                ? `Previewing ${THEME_PALETTE_OPTIONS.find((p) => p.id === previewPalette)?.name} — click to save.`
+                ? `Previewing ${THEME_PALETTE_OPTIONS.find((p) => p.id === previewPalette)?.name}. Click to save.`
                 : 'Hover any theme to preview colors & matching snow live, or click to apply.'}
             </p>
 

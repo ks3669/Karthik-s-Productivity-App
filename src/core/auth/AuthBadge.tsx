@@ -21,7 +21,7 @@ export function AuthBadge({ onOpenSettings }: { onOpenSettings?: () => void } = 
           type="button"
           onClick={() => (onOpenSettings ? onOpenSettings() : void syncNow())}
           className="auth-user-chip cursor-pointer"
-          title={`${user.email} (${providerLabel}) · ${syncLabel} — Click for Account Settings`}
+          title={`${user.email} (${providerLabel}) · ${syncLabel}. Click for Account Settings`}
         >
           <AccountAvatar uid={user.id} />
           {isError ? (
