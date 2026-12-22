@@ -213,39 +213,84 @@ export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
     }
   });
 
-  const docs: IndexedNoteDoc[] = notes.map((note) => {
+  const seenIds = new Set<string>();
+  const docs: (IndexedNoteDoc & { haystack: string; titleLower: string })[] = [];
+  for (const note of notes) {
+    if (!note || typeof note.id !== 'string' || !note.id || seenIds.has(note.id)) continue;
+    seenIds.add(note.id);
     const { headingsText, bodyText } = extractNotePlainSections(note.html);
-    return {
+    const title = typeof note.title === 'string' ? note.title : '';
+    docs.push({
       id: note.id,
-      title: note.title || '',
+      title,
       headings: headingsText,
       body: bodyText,
-      createdAt: note.createdAt ?? note.updatedAt
-    };
-  });
+      createdAt: note.createdAt ?? note.updatedAt,
+      titleLower: title.toLowerCase(),
+      haystack: `${title} ${headingsText} ${bodyText}`.toLowerCase()
+    });
+  }
 
-  mini.addAll(docs);
+  try {
+    mini.addAll(docs);
+  } catch {
+    // Substring matching below still works cleanly if MiniSearch encounters malformed data.
+  }
 
   const search = (query: string): NoteSearchHit[] => {
     const q = query.trim();
     if (!q) return [];
 
-    let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
-    if (results.length === 0) {
-      results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+    const qLower = q.toLowerCase();
+    const queryWords = qLower.split(/\s+/).filter(Boolean);
+    const hitMap = new Map<string, { id: string; score: number; matchedTerms: string[]; body: string }>();
+
+    // Exact & mid-word substring matching (handles 1-char queries, punctuation, hyphens, partial words)
+    for (const doc of docs) {
+      const fullMatch = doc.haystack.includes(qLower);
+      const allWordsMatch = queryWords.length > 0 && queryWords.every((w) => doc.haystack.includes(w));
+      if (fullMatch || allWordsMatch) {
+        hitMap.set(doc.id, {
+          id: doc.id,
+          score: fullMatch && doc.titleLower.includes(qLower) ? 10 : 5,
+          matchedTerms: queryWords,
+          body: doc.body
+        });
+      }
     }
 
-    return results.map((res) => {
-      const body = String(res.body || '');
-      const queryWords = q.split(/\s+/).filter((w) => w.length >= 2);
-      const allTerms = Array.from(new Set([...(res.terms || []), ...queryWords]));
-      return {
-        id: String(res.id),
-        score: res.score,
-        matchedTerms: allTerms,
-        excerpt: buildMatchedExcerpt(body, allTerms, 150)
-      };
-    });
+    // Add MiniSearch fuzzy/prefix matches for typo tolerance
+    if (q.length >= 2) {
+      try {
+        let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
+        if (results.length === 0) {
+          results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
+        }
+        for (const res of results) {
+          const id = String(res.id);
+          const body = String(res.body || '');
+          const terms = Array.from(new Set([...(res.terms || []), ...queryWords]));
+          const prev = hitMap.get(id);
+          if (prev) {
+            prev.score = Math.max(prev.score, res.score + 4);
+            prev.matchedTerms = Array.from(new Set([...prev.matchedTerms, ...terms]));
+          } else {
+            hitMap.set(id, { id, score: res.score, matchedTerms: terms, body });
+          }
+        }
+      } catch {
+        // Substring results remain intact.
+      }
+    }
+
+    return Array.from(hitMap.values())
+      .sort((a, b) => b.score - a.score)
+      .map((hit) => ({
+        id: hit.id,
+        score: hit.score,
+        matchedTerms: hit.matchedTerms,
+        excerpt: buildMatchedExcerpt(hit.body, hit.matchedTerms, 150)
+      }));
   };
 
   const findRelated = (
@@ -413,6 +458,8 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
 
 export interface UniversalNoteHit {
   related?: boolean;
+  shared?: boolean;
+  sharedPeer?: string;
   id: string;
   title: string;
   excerpt: string;

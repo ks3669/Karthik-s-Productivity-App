@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
 import { explain, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Invite } from './Invite';
+import { reconcileSharedNoteCache } from './sharedSearchCache';
 
 interface Props {
   uid: string;
@@ -59,7 +60,10 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         }
       }
       const result = await rpc<Inbox>(uid, 'inbox');
-      if (ticket === currentRequest.current) setInbox(result);
+      if (ticket === currentRequest.current) {
+        setInbox(result);
+        void reconcileSharedNoteCache(uid, result.items);
+      }
     } catch (e) {
       if (ticket === currentRequest.current) fail(explain(e));
     } finally {
