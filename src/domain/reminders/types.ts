@@ -49,11 +49,32 @@ export interface SubReminder {
   completed: boolean;
 }
 
+export type CategoryFeedbackAction =
+  | 'applied'
+  | 'corrected'
+  | 'removed'
+  | 'dismissed'
+  | 'ignored';
+
+/**
+ * Tiny (~40 byte) synced preference signal riding inside existing ReminderItem records.
+ * No vectors are ever sent to Supabase; each device rebuilds local embeddings on demand.
+ */
+export interface ReminderCategoryFeedback {
+  /** Feedback action */
+  s: CategoryFeedbackAction;
+  /** Category referenced by the action */
+  c: ReminderCategory;
+  /** Unix timestamp (ms) for recency weighting */
+  t: number;
+}
+
 export interface ReminderItem {
   id: string;
   title: string;
   tag: ReminderTag;
   category?: ReminderCategory | null;
+  categoryFeedback?: ReminderCategoryFeedback | null;
   completed: boolean;
   /** Unix timestamp (ms) when reminder was last marked completed. */
   completedAt?: number | null;

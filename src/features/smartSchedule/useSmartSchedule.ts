@@ -91,7 +91,9 @@ export function useSmartSchedule(
             const scopeId = getActiveUserScopeId() || 'guest';
             const memories = await listPersonalMemories(scopeId);
             if (reqId !== reqSeqRef.current) return;
-            const resolution = resolvePersonalCategoryMatch(cachedVec, memories);
+            const resolution = resolvePersonalCategoryMatch(cachedVec, memories, {
+              candidateCategory: category
+            });
             if (resolution.kind === 'override') {
               category = resolution.category;
               confidence = resolution.score;

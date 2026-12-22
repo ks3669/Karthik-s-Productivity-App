@@ -32,7 +32,8 @@ import {
   predictLocalSchedule,
   recordPersonalCategoryFeedback,
   runLocalCategorySweep,
-  subscribeBgeState
+  subscribeBgeState,
+  syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import {
@@ -150,6 +151,8 @@ export function RemindersPage({
   }, [subtaskNotice]);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
   const sweepingScopeRef = useRef<string | null>(null);
+  const lastSuggestedCatRef = useRef<{ title: string; category: ReminderCategory } | null>(null);
+  const draftFeedbackRef = useRef<ReminderItem['categoryFeedback']>(null);
   const remindersRef = useRef(reminders);
   useEffect(() => {
     remindersRef.current = reminders;
@@ -234,6 +237,20 @@ export function RemindersPage({
       }
     }
   });
+
+  // Lazy hybrid hydration: rebuilds local IndexedDB vectors from synced tiny feedback flags.
+  useEffect(() => {
+    if (!isLocalMlEnabled() || !scopeId || reminders.length === 0) return;
+    let cancelled = false;
+    const timerId = window.setTimeout(() => {
+      if (cancelled) return;
+      void syncPersonalMemoriesFromReminders(remindersRef.current, scopeId);
+    }, 1800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [scopeId, localMlReadyTick, reminders.length]);
 
   useEffect(() => {
     if (binOpen) {
@@ -431,8 +448,31 @@ export function RemindersPage({
                 className="reminder-composer"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!draftTitle.trim()) return;
-                  addReminder(draftTitle, draftTag, draftSchedule, draftCategory, draftSourceNote);
+                  const cleanTitle = draftTitle.trim();
+                  if (!cleanTitle) return;
+                  let feedback = draftFeedbackRef.current ?? null;
+                  const lastSug = lastSuggestedCatRef.current;
+                  // Record soft `ignored` signal when a pink category suggestion was visible
+                  // for this exact title and the user submitted without clicking Apply or Dismiss.
+                  if (!feedback && !draftCategory && lastSug && lastSug.title === cleanTitle) {
+                    feedback = { s: 'ignored', c: lastSug.category, t: Date.now() };
+                    void recordPersonalCategoryFeedback({
+                      title: cleanTitle,
+                      category: lastSug.category,
+                      action: 'ignored',
+                      updatedAt: feedback.t
+                    });
+                  }
+                  addReminder(
+                    draftTitle,
+                    draftTag,
+                    draftSchedule,
+                    draftCategory,
+                    draftSourceNote,
+                    feedback
+                  );
+                  draftFeedbackRef.current = null;
+                  lastSuggestedCatRef.current = null;
                   setDraftTitle('');
                   setDraftCategory(null);
                   setDraftSourceNote(null);
@@ -497,15 +537,20 @@ export function RemindersPage({
                   if (next.category !== undefined) {
                     setDraftCategory(next.category);
                     if (next.category) {
+                      const nowMs = Date.now();
+                      draftFeedbackRef.current = { s: 'applied', c: next.category, t: nowMs };
+                      lastSuggestedCatRef.current = null;
                       void recordPersonalCategoryFeedback({
                         title: draftTitle,
                         category: next.category,
-                        action: 'applied'
+                        action: 'applied',
+                        updatedAt: nowMs
                       });
                     }
                   }
                 }}
                 onDismissSuggestion={(category) => {
+                  lastSuggestedCatRef.current = null;
                   if (category) {
                     void recordPersonalCategoryFeedback({
                       title: draftTitle,
@@ -513,6 +558,11 @@ export function RemindersPage({
                       action: 'dismissed'
                     });
                   }
+                }}
+                onSuggestedCategoryChange={(category) => {
+                  const cleanTitle = draftTitle.trim();
+                  lastSuggestedCatRef.current =
+                    category && cleanTitle ? { title: cleanTitle, category } : null;
                 }}
               />
               <DejaVuStrip
@@ -526,6 +576,8 @@ export function RemindersPage({
                   if (!cleanTitle) return;
                   if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
                   addSubReminder(parentId, cleanTitle);
+                  draftFeedbackRef.current = null;
+                  lastSuggestedCatRef.current = null;
                   setDraftTitle('');
                   setDraftCategory(null);
                   setDraftSourceNote(null);
@@ -559,7 +611,10 @@ export function RemindersPage({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setDraftCategory(null)}
+                        onClick={() => {
+                          setDraftCategory(null);
+                          draftFeedbackRef.current = null;
+                        }}
                         aria-label="Clear selected category"
                         className="opacity-60 hover:opacity-100 cursor-pointer"
                       >
@@ -973,14 +1028,17 @@ export function RemindersPage({
                             onUpdateSchedule={updateReminderSchedule}
                             onClearCategory={(id) => {
                               const target = reminders.find((r) => r.id === id);
+                              let feedback: ReminderItem['categoryFeedback'] = null;
                               if (target?.category) {
+                                feedback = { s: 'removed', c: target.category, t: Date.now() };
                                 void recordPersonalCategoryFeedback({
                                   title: target.title,
                                   category: target.category,
-                                  action: 'removed'
+                                  action: 'removed',
+                                  updatedAt: feedback.t
                                 });
                               }
-                              updateReminderCategory(id, null);
+                              updateReminderCategory(id, null, feedback);
                             }}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
@@ -1036,14 +1094,17 @@ export function RemindersPage({
                             onUpdateSchedule={updateReminderSchedule}
                             onClearCategory={(id) => {
                               const target = reminders.find((r) => r.id === id);
+                              let feedback: ReminderItem['categoryFeedback'] = null;
                               if (target?.category) {
+                                feedback = { s: 'removed', c: target.category, t: Date.now() };
                                 void recordPersonalCategoryFeedback({
                                   title: target.title,
                                   category: target.category,
-                                  action: 'removed'
+                                  action: 'removed',
+                                  updatedAt: feedback.t
                                 });
                               }
-                              updateReminderCategory(id, null);
+                              updateReminderCategory(id, null, feedback);
                             }}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
