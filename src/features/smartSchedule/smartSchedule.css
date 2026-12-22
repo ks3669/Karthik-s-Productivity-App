@@ -1,0 +1,95 @@
+/* Isolated styles for SmartScheduleChip — adapts to all light/dark themes via currentColor & existing tokens */
+.smart-sched-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: -0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.smart-sched-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.36rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.smart-sched-icon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.smart-sched-text {
+  opacity: 0.92;
+}
+
+.smart-sched-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  opacity: 0.78;
+}
+
+.smart-sched-reason {
+  font-size: 0.73rem;
+  opacity: 0.68;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smart-sched-apply-btn,
+.smart-sched-ai-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.16rem 0.58rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.smart-sched-apply-btn:hover,
+.smart-sched-ai-btn:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.smart-sched-apply-btn:focus-visible,
+.smart-sched-ai-btn:focus-visible,
+.smart-sched-dismiss-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.smart-sched-dismiss-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  padding: 0.12rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.smart-sched-dismiss-btn:hover {
+  opacity: 1;
+}

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const contracts = new Set([
   'features/home/HomePage.tsx -> features/gmail/useEmailReview',
   'features/reminders/RemindersPage.tsx -> features/gmail/useEmailReview',
+  'features/reminders/RemindersPage.tsx -> features/smartSchedule/index',
   'features/settings/AccountSettingsPage.tsx -> features/pomodoro/provider'
 ]);
 
