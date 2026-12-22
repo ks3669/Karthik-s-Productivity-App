@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestAiScheduleFallback } from './aiFallback';
-import { predictLocalSchedule } from './scorer';
+import { predictLocalSchedule } from './registry';
 import type { LocalSchedulePrediction, ScheduleSuggestion } from './types';
 
 const PREDICT_DEBOUNCE_MS = 180;

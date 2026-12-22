@@ -4,11 +4,16 @@ import type {
   LocalSchedulePrediction,
   LocationSlot,
   ModelHead,
+  SchedulePredictor,
   SmartScheduleModel,
   TimeOfDaySlot
-} from './types';
+} from '../types';
 
 const TOKEN_RE = /\p{L}\p{L}+|\p{N}\p{N}+|\w\w+/gu;
+const SUPPORTED_VERSION = 1;
+const EXPECTED_TOD3: readonly TimeOfDaySlot[] = ['morning', 'afternoon', 'evening'];
+const EXPECTED_DAY: readonly DayTypeSlot[] = ['weekday', 'weekend'];
+const EXPECTED_LOC: readonly LocationSlot[] = ['home', 'work', 'public'];
 
 interface CompiledHead<C extends string> {
   classes: C[];
@@ -16,7 +21,7 @@ interface CompiledHead<C extends string> {
   weights: Map<number, number[]>;
 }
 
-interface CompiledModel {
+export interface CompiledTfidfModel {
   wordMap: Map<string, readonly [number, number]>;
   charMap: Map<string, readonly [number, number]>;
   tod3: CompiledHead<TimeOfDaySlot>;
@@ -29,8 +34,6 @@ interface CompiledModel {
   };
 }
 
-let cachedCompiledPromise: Promise<CompiledModel> | null = null;
-
 /** Matches Python's normalize_title() in ~/productivity-ml/benchmark_scheduler.py. */
 export function normalizeTaskTitle(text: string): string {
   return (text || '')
@@ -41,6 +44,56 @@ export function normalizeTaskTitle(text: string): string {
     .replace(/[^a-z0-9'\-\s&/]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function isValidHead(head: unknown, expectedClasses: readonly string[]): head is ModelHead {
+  if (!head || typeof head !== 'object') return false;
+  const h = head as Partial<ModelHead>;
+  if (!Array.isArray(h.classes) || h.classes.length !== expectedClasses.length) return false;
+  for (let i = 0; i < expectedClasses.length; i++) {
+    if (h.classes[i] !== expectedClasses[i]) return false;
+  }
+  if (!Array.isArray(h.bias) || h.bias.length !== expectedClasses.length) return false;
+  if (h.bias.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return false;
+  if (!Array.isArray(h.weights)) return false;
+  for (let i = 0; i < h.weights.length; i++) {
+    const row = h.weights[i];
+    if (!Array.isArray(row) || row.length !== expectedClasses.length + 1) return false;
+    if (row.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return false;
+  }
+  return true;
+}
+
+/**
+ * Runtime contract guard: validates a newly swapped JSON model before activation.
+ * Throws a descriptive error on incompatible/corrupted artifacts so registry.ts can
+ * safely degrade to the Gemini "Ask AI" fallback instead of crashing the UI.
+ */
+export function validateTfidfModel(raw: unknown): asserts raw is SmartScheduleModel {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Smart schedule model must be a JSON object.');
+  }
+  const m = raw as Partial<SmartScheduleModel>;
+  if (m.version !== SUPPORTED_VERSION) {
+    throw new Error(
+      `Unsupported TF-IDF model version: ${String(m.version)} (expected ${SUPPORTED_VERSION}).`
+    );
+  }
+  if (!Array.isArray(m.wordFeatures) || !Array.isArray(m.charFeatures)) {
+    throw new Error('Smart schedule model is missing wordFeatures or charFeatures.');
+  }
+  if (!m.heads || typeof m.heads !== 'object') {
+    throw new Error('Smart schedule model is missing heads.');
+  }
+  if (!isValidHead(m.heads.tod3, EXPECTED_TOD3)) {
+    throw new Error('Smart schedule model has invalid tod3 head.');
+  }
+  if (!isValidHead(m.heads.day, EXPECTED_DAY)) {
+    throw new Error('Smart schedule model has invalid day head.');
+  }
+  if (!isValidHead(m.heads.loc, EXPECTED_LOC)) {
+    throw new Error('Smart schedule model has invalid loc head.');
+  }
 }
 
 function softmax(logits: number[]): number[] {
@@ -74,7 +127,9 @@ function compileHead<C extends string>(head: ModelHead<C>): CompiledHead<C> {
   };
 }
 
-export function compileModel(raw: SmartScheduleModel): CompiledModel {
+export function compileModel(raw: unknown): CompiledTfidfModel {
+  validateTfidfModel(raw);
+
   const wordMap = new Map<string, readonly [number, number]>();
   for (let i = 0; i < raw.wordFeatures.length; i++) {
     const [term, idf, fid] = raw.wordFeatures[i];
@@ -154,14 +209,14 @@ function evalHead<C extends string>(
 }
 
 export function predictWithCompiledModel(
-  model: CompiledModel,
-  title: string
+  model: CompiledTfidfModel,
+  title: string,
+  modelId?: string
 ): LocalSchedulePrediction {
   const norm = normalizeTaskTitle(title);
   const features = new Map<number, number>();
 
   if (norm) {
-    // Word unigrams + bigrams (matches sklearn TfidfVectorizer default token_pattern).
     const tokens = norm.match(TOKEN_RE) ?? [];
     const wordCounts = new Map<string, number>();
     for (let i = 0; i < tokens.length; i++) {
@@ -173,7 +228,6 @@ export function predictWithCompiledModel(
       }
     }
 
-    // Character word-boundary n-grams (3..5) catch typos, plurals, and word roots.
     const charCounts = new Map<string, number>();
     const words = norm.split(' ');
     for (let w = 0; w < words.length; w++) {
@@ -197,6 +251,7 @@ export function predictWithCompiledModel(
   const loc = evalHead(model.loc, features, model.thresholds.loc);
 
   return {
+    ...(modelId ? { modelId } : {}),
     tod3,
     day,
     loc,
@@ -204,23 +259,16 @@ export function predictWithCompiledModel(
   };
 }
 
-/**
- * Lazily downloads and compiles model.json once per session so the initial
- * Home/Notes/Pomodoro bundle carries zero ML weight overhead.
- */
-export function loadSmartScheduleModel(): Promise<CompiledModel> {
-  if (!cachedCompiledPromise) {
-    cachedCompiledPromise = import('./model.json')
-      .then((mod) => compileModel((mod.default ?? mod) as unknown as SmartScheduleModel))
-      .catch((err) => {
-        cachedCompiledPromise = null;
-        throw err;
-      });
-  }
-  return cachedCompiledPromise;
-}
-
-export async function predictLocalSchedule(title: string): Promise<LocalSchedulePrediction> {
-  const model = await loadSmartScheduleModel();
-  return predictWithCompiledModel(model, title);
+export function createTfidfLogregPredictor(
+  id: string,
+  rawModel: unknown
+): SchedulePredictor {
+  const compiled = compileModel(rawModel);
+  return {
+    id,
+    engine: 'tfidf-soft-logreg-v1',
+    predict(title: string) {
+      return predictWithCompiledModel(compiled, title, id);
+    }
+  };
 }
