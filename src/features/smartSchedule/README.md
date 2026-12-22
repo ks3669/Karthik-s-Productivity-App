@@ -1,10 +1,10 @@
 # Smart Schedule (`src/features/smartSchedule/`)
 
 Self-contained, plug-and-play module combining:
-1. **Tier 1 — Deterministic Date/Time Detection** (reusing `src/domain/reminders/parseReminder.ts`: `"by 10pm"`, `"tomorrow"`, `"next Friday"`, `"in 2 hours"`, `"tonight"` — 100% accurate, `$0`).
-2. **Tier 2 — Opt-in On-Device `BGE-small-en-v1.5` WebWorker** (`32.2 MB` int8 cached permanently in browser CacheStorage from Hugging Face CDN; `0 MB` Vercel bandwidth; zero user text leaves the device).
-   - **Category head** (7 classes: `work`, `home`, `errands`, `finance`, `health`, `study`, `travel`) — **86.7% overall / 90.3% at ≥ 0.70**.
-   - **Day head** (`weekday` / `weekend`) — **82.1% overall / 91.5% human agreement**.
+1. **Tier 1 — Date/time detection** reuses the reminder parser. Explicit dates take precedence and never require a model download.
+2. **Tier 2 — Opt-in local categories**. Clear finance and study phrases use local rules. Other titles use the existing BGE-small worker after a 220 ms pause. Changing the title clears stale suggestions. Inferred days have a separate schedule button.
+   - The model and tokenizer come from Hugging Face. The app serves the worker and ONNX runtime. CacheStorage is best effort. With storage disabled a reload may require a new download.
+   - A download failure offers a manual retry. Low confidence is distinct from failure. Category predictions remain suggestions requiring user action.
 3. **Tier 3 — Explicit Click-Only Gemini Fallback** (`POST /api/smart-schedule`).
 
 ## Swapping Models Later
