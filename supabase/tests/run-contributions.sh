@@ -29,6 +29,24 @@ grep -q stale_line "$dir/first" "$dir/second"
 test "$(db -c "select version from contributions.lines where share_id='$share'")" = 2
 echo 'Concurrent update passed. One commit and one stale draft.'
 
+# Only one writer can save a batch against a given document revision.
+write_document() {
+  db -c "begin; set role authenticated; set test.uid='$1';
+    select public.contribution('document',jsonb_build_object('id','$share','revision',2,
+      'lines',jsonb_build_array('$2',1)))->>'saved';" -c "select pg_sleep(0.2); commit;"
+}
+write_document "$owner" owner >"$dir/doc-a" &
+a=$!
+write_document "$guest" guest >"$dir/doc-b" &
+b=$!
+wait "$a"
+wait "$b"
+test "$(cat "$dir/doc-a" "$dir/doc-b" | grep -cx true)" = 1
+test "$(cat "$dir/doc-a" "$dir/doc-b" | grep -cx false)" = 1
+test "$(db -c "select revision from contributions.shares where id='$share'")" = 3
+test "$(db -c "select count(*) from contributions.lines where share_id='$share'")" = 2
+echo 'Concurrent document save passed. One batch committed and one received the latest version.'
+
 # Both sessions attempt to claim the same handle with distinct email addresses.
 signup() {
   db -c "begin; insert into auth.users(id,email,raw_user_meta_data)
