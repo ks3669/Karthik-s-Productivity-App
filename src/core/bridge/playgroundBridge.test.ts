@@ -62,5 +62,14 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
       window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]'
     ) as ReminderItem[];
     expect(afterToggle[0].completed).toBe(true);
+    expect(typeof afterToggle[0].completedAt).toBe('number');
+    expect(typeof afterToggle[0].updatedAt).toBe('number');
+
+    await toggleLinkedReminderById(stored[0].id);
+    const afterUntoggle = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]'
+    ) as ReminderItem[];
+    expect(afterUntoggle[0].completed).toBe(false);
+    expect(afterUntoggle[0].completedAt).toBeNull();
   });
 });

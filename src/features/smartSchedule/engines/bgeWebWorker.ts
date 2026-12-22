@@ -16,6 +16,12 @@ interface LoadedRuntime {
 }
 
 let runtimePromise: Promise<LoadedRuntime> | null = null;
+// Single-threaded WASM ORT sessions cannot run overlapping `session.run()` calls.
+let inferQueue: Promise<void> = Promise.resolve();
+
+function enqueueInference(task: () => Promise<void>): void {
+  inferQueue = inferQueue.then(task, task);
+}
 
 async function fetchCachedBytes(
   url: string,
@@ -152,10 +158,11 @@ self.addEventListener('message', (event: MessageEvent) => {
   }
 
   if (type === 'embed' && typeof text === 'string') {
-    void getRuntime((pct) => {
-      self.postMessage({ type: 'progress', pct });
-    })
-      .then(async ({ tokenizer, session }) => {
+    enqueueInference(async () => {
+      try {
+        const { tokenizer, session } = await getRuntime((pct) => {
+          self.postMessage({ type: 'progress', pct });
+        });
         const enc = tokenizer.encode(text, {
           add_special_tokens: true,
           return_token_type_ids: true
@@ -173,13 +180,13 @@ self.addEventListener('message', (event: MessageEvent) => {
         const hiddenSize = outTensor.dims[outTensor.dims.length - 1];
         const clsVec = (outTensor.data as Float32Array).subarray(0, hiddenSize);
         self.postMessage({ id, type: 'embedding', embedding: l2Normalize(clsVec) });
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         self.postMessage({
           id,
           type: 'error',
           message: err instanceof Error ? err.message : 'Inference failed'
         });
-      });
+      }
+    });
   }
 });
