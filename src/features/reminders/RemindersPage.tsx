@@ -37,7 +37,7 @@ import {
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
-import { getBestBatchCluster } from '../../domain/reminders/batchMode';
+import { getBatchClusters } from '../../domain/reminders/batchMode';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import {
@@ -147,7 +147,8 @@ export function RemindersPage({
     unsureIds: string[];
   } | null>(null);
   const [mirrorOpen, setMirrorOpen] = useState(false);
-  const [dismissedBatchId, setDismissedBatchId] = useState<string | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [dismissedBatchIds, setDismissedBatchIds] = useState<Set<string>>(() => new Set());
   const [ignitionReminderId, setIgnitionReminderId] = useState<string | null>(null);
   const [subtaskNotice, setSubtaskNotice] = useState<{
     childTitle: string;
@@ -308,10 +309,20 @@ export function RemindersPage({
     [reminders]
   );
 
-  const batchCluster = useMemo(
-    () => getBestBatchCluster(activeReminders),
+  const batchClusters = useMemo(
+    () => getBatchClusters(activeReminders),
     [activeReminders]
   );
+
+  const visibleBatchClusters = useMemo(
+    () => batchClusters.filter((c) => !dismissedBatchIds.has(c.id)),
+    [batchClusters, dismissedBatchIds]
+  );
+
+  const activeBatchCluster = useMemo(() => {
+    if (activeFilter !== 'batch' || !selectedBatchId) return null;
+    return batchClusters.find((c) => c.id === selectedBatchId) ?? null;
+  }, [activeFilter, batchClusters, selectedBatchId]);
 
   const weeklyMirror = useMemo(
     () => buildWeeklyMirror(reminders),
@@ -322,10 +333,14 @@ export function RemindersPage({
     if (activeFilter === 'energy' && (!energyMatches || energyMatches.matchedIds.size === 0)) {
       setActiveFilter('all');
     }
-    if (activeFilter === 'batch' && !batchCluster) {
+    if (
+      activeFilter === 'batch' &&
+      (!selectedBatchId || !batchClusters.some((c) => c.id === selectedBatchId))
+    ) {
       setActiveFilter('all');
+      setSelectedBatchId(null);
     }
-  }, [activeFilter, energyMatches, batchCluster]);
+  }, [activeFilter, energyMatches, batchClusters, selectedBatchId]);
 
   const handleBulkMoveOverdue = (target: OverdueTarget) => {
     const ids = overdueReminders.map((r) => r.id);
@@ -345,11 +360,11 @@ export function RemindersPage({
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (activeFilter === 'energy' && !energyMatches?.matchedIds.has(rem.id)) return false;
-      if (activeFilter === 'batch' && !batchCluster?.matchedIds.has(rem.id)) return false;
+      if (activeFilter === 'batch' && !activeBatchCluster?.matchedIds.has(rem.id)) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [activeFilter, activeReminders, energyMatches, batchCluster, matchedSearchIds]);
+  }, [activeFilter, activeReminders, energyMatches, activeBatchCluster, matchedSearchIds]);
 
   const filteredCompleted = useMemo(() => {
     if (activeFilter === 'energy' || activeFilter === 'batch') return [];
@@ -468,6 +483,19 @@ export function RemindersPage({
                   <ThemeToggle service="reminder" />
                 </div>
               </div>
+
+              <OverdueTriageBar
+                overdueCount={overdueReminders.length}
+                onMoveAll={handleBulkMoveOverdue}
+                undoNotice={triageUndo?.notice ?? null}
+                onUndo={() => {
+                  if (triageUndo) {
+                    undoReschedule(triageUndo.snapshot);
+                    setTriageUndo(null);
+                  }
+                }}
+                onDismissUndo={() => setTriageUndo(null)}
+              />
 
               <form
                 className="reminder-composer"
@@ -704,6 +732,188 @@ export function RemindersPage({
                 )}
               </AnimatePresence>
 
+              {/* Filter & Search Bar — fixed cleanly below suggestion capsules */}
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="Filter reminders">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'today', label: 'Today' },
+                      { id: 'urgent', label: 'Urgent' },
+                      { id: 'scheduled', label: 'Scheduled' }
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === tab.id}
+                      onClick={() => {
+                        setActiveFilter(tab.id);
+                        setSelectedBatchId(null);
+                      }}
+                      className={`rem-filter-pill${activeFilter === tab.id ? ' active' : ''}`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  {energyMatches && energyMatches.matchedIds.size > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === 'energy'}
+                      title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
+                      onClick={() => {
+                        setActiveFilter('energy');
+                        setSelectedBatchId(null);
+                      }}
+                      className={`rem-filter-pill inline-flex items-center gap-1${activeFilter === 'energy' ? ' active' : ''}`}
+                    >
+                      <Sparkles size={11} aria-hidden="true" />
+                      <span>Match My Energy</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-pressed={mirrorOpen}
+                    onClick={() => setMirrorOpen((v) => !v)}
+                    className={`rem-filter-pill inline-flex items-center gap-1${mirrorOpen ? ' active' : ''}`}
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>Mirror</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <div className="agenda-mode-toggle" role="group" aria-label="Reminders layout">
+                    <button
+                      type="button"
+                      aria-pressed={displayMode === 'list'}
+                      onClick={() => setDisplayMode('list')}
+                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'list' ? ' active' : ''}`}
+                    >
+                      <List size={12} aria-hidden="true" />
+                      <span>List</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={displayMode === 'agenda'}
+                      onClick={() => setDisplayMode('agenda')}
+                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'agenda' ? ' active' : ''}`}
+                    >
+                      <CalendarDays size={12} aria-hidden="true" />
+                      <span>Week</span>
+                    </button>
+                  </div>
+
+                  {(reminders.length > 0 || searchQuery.length > 0) && (
+                    <input
+                      type="text"
+                      role="searchbox"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search reminders..."
+                      aria-label="Search reminders"
+                      className="rem-search-input"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {mirrorOpen && (
+                <WeeklyMirrorPanel
+                  stats={weeklyMirror}
+                  onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
+                  onShrink={(rem, stepTitle) => {
+                    addSubReminder(rem.id, stepTitle);
+                  }}
+                  onLetGo={(id) => setPendingDeleteId(id)}
+                  onClose={() => setMirrorOpen(false)}
+                />
+              )}
+
+              {/* Hide batch suggestions while actively typing a new reminder */}
+              {visibleBatchClusters.length > 0 && draftTitle.trim().length < 3 && (
+                <div className="rem-pink-capsule" role="region" aria-label="Batch mode suggestions">
+                  <Layers size={13} className="rem-pink-capsule-icon" aria-hidden="true" />
+                  <span>Batch ready:</span>
+                  {visibleBatchClusters.map((cluster) => {
+                    const isActive = activeFilter === 'batch' && selectedBatchId === cluster.id;
+                    return (
+                      <button
+                        key={cluster.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        className={`overdue-triage-btn${isActive ? ' is-active-batch' : ''}`}
+                        onClick={() => {
+                          if (isActive) {
+                            setActiveFilter('all');
+                            setSelectedBatchId(null);
+                          } else {
+                            setSelectedBatchId(cluster.id);
+                            setActiveFilter('batch');
+                          }
+                        }}
+                      >
+                        {cluster.count} {cluster.label}
+                      </button>
+                    );
+                  })}
+                  {activeFilter === 'batch' && (
+                    <button
+                      type="button"
+                      className="overdue-triage-btn"
+                      onClick={() => {
+                        setActiveFilter('all');
+                        setSelectedBatchId(null);
+                      }}
+                    >
+                      Show all
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="overdue-triage-dismiss"
+                    onClick={() => {
+                      if (activeFilter === 'batch') {
+                        setActiveFilter('all');
+                        setSelectedBatchId(null);
+                      }
+                      setDismissedBatchIds((prev) => {
+                        const next = new Set(prev);
+                        for (const c of visibleBatchClusters) next.add(c.id);
+                        return next;
+                      });
+                    }}
+                    aria-label="Dismiss batch suggestions"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {sweepNotice && (
+                <div className="energy-match-banner" role="status" aria-live="polite">
+                  <span>
+                    {sweepNotice.appliedCount > 0
+                      ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'}`
+                      : 'Category sweep finished'}
+                    {sweepNotice.unsureIds.length > 0
+                      ? ` · ${sweepNotice.unsureIds.length} unsure`
+                      : ''}
+                  </span>
+                  <div className="avoidance-radar-actions">
+                    <button
+                      type="button"
+                      className="avoidance-radar-btn is-ghost"
+                      onClick={() => setSweepNotice(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Dedicated Gmail Review Queue (Signed-in only) */}
               {isAuthenticated &&
                 reviewState.items.length > 0 && (
@@ -866,172 +1076,6 @@ export function RemindersPage({
                       </div>
                   </section>
                 )}
-
-              {sweepNotice && (
-                <div className="energy-match-banner" role="status" aria-live="polite">
-                  <span>
-                    {sweepNotice.appliedCount > 0
-                      ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'}`
-                      : 'Category sweep finished'}
-                    {sweepNotice.unsureIds.length > 0
-                      ? ` · ${sweepNotice.unsureIds.length} unsure`
-                      : ''}
-                  </span>
-                  <div className="avoidance-radar-actions">
-                    <button
-                      type="button"
-                      className="avoidance-radar-btn is-ghost"
-                      onClick={() => setSweepNotice(null)}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <OverdueTriageBar
-                overdueCount={overdueReminders.length}
-                onMoveAll={handleBulkMoveOverdue}
-                undoNotice={triageUndo?.notice ?? null}
-                onUndo={() => {
-                  if (triageUndo) {
-                    undoReschedule(triageUndo.snapshot);
-                    setTriageUndo(null);
-                  }
-                }}
-                onDismissUndo={() => setTriageUndo(null)}
-              />
-
-              {/* Filter & Search Bar */}
-              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="Filter reminders">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'today', label: 'Today' },
-                      { id: 'urgent', label: 'Urgent' },
-                      { id: 'scheduled', label: 'Scheduled' }
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === tab.id}
-                      onClick={() => setActiveFilter(tab.id)}
-                      className={`rem-filter-pill${activeFilter === tab.id ? ' active' : ''}`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                  {energyMatches && energyMatches.matchedIds.size > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === 'energy'}
-                      title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
-                      onClick={() => setActiveFilter('energy')}
-                      className={`rem-filter-pill inline-flex items-center gap-1${activeFilter === 'energy' ? ' active' : ''}`}
-                    >
-                      <Sparkles size={11} aria-hidden="true" />
-                      <span>Match My Energy</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-pressed={mirrorOpen}
-                    onClick={() => setMirrorOpen((v) => !v)}
-                    className={`rem-filter-pill inline-flex items-center gap-1${mirrorOpen ? ' active' : ''}`}
-                  >
-                    <Sparkles size={11} aria-hidden="true" />
-                    <span>Mirror</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                  <div className="agenda-mode-toggle" role="group" aria-label="Reminders layout">
-                    <button
-                      type="button"
-                      aria-pressed={displayMode === 'list'}
-                      onClick={() => setDisplayMode('list')}
-                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'list' ? ' active' : ''}`}
-                    >
-                      <List size={12} aria-hidden="true" />
-                      <span>List</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={displayMode === 'agenda'}
-                      onClick={() => setDisplayMode('agenda')}
-                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'agenda' ? ' active' : ''}`}
-                    >
-                      <CalendarDays size={12} aria-hidden="true" />
-                      <span>Week</span>
-                    </button>
-                  </div>
-
-                  {(reminders.length > 0 || searchQuery.length > 0) && (
-                    <input
-                      type="text"
-                      role="searchbox"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search reminders..."
-                      aria-label="Search reminders"
-                      className="rem-search-input"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {mirrorOpen && (
-                <WeeklyMirrorPanel
-                  stats={weeklyMirror}
-                  onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
-                  onShrink={(rem, stepTitle) => {
-                    addSubReminder(rem.id, stepTitle);
-                  }}
-                  onLetGo={(id) => setPendingDeleteId(id)}
-                  onClose={() => setMirrorOpen(false)}
-                />
-              )}
-
-              {batchCluster && dismissedBatchId !== batchCluster.id && (
-                <div className="rem-pink-capsule" role="region" aria-label="Batch mode suggestion">
-                  <Layers size={13} className="rem-pink-capsule-icon" aria-hidden="true" />
-                  <span>
-                    Batch ready: <strong>{batchCluster.count} {batchCluster.label}</strong> together
-                  </span>
-                  {activeFilter === 'batch' ? (
-                    <button
-                      type="button"
-                      className="overdue-triage-btn"
-                      onClick={() => setActiveFilter('all')}
-                    >
-                      Show all
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="overdue-triage-btn"
-                      onClick={() => setActiveFilter('batch')}
-                    >
-                      Show batch
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="overdue-triage-dismiss"
-                    onClick={() => {
-                      if (activeFilter === 'batch') setActiveFilter('all');
-                      setDismissedBatchId(batchCluster.id);
-                    }}
-                    aria-label="Dismiss batch suggestion"
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
 
               {activeFilter === 'energy' && energyMatches && (
                 <div className="energy-match-banner" role="status">

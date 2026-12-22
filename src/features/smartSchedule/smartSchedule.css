@@ -7,7 +7,7 @@
   margin-bottom: 0.9rem;
 }
 
-body[data-reminder-theme="dark"] .smart-sched-row {
+body[data-rem-theme="dark"] .smart-sched-row {
   --gh-ai-pink: #f778ba;
 }
 

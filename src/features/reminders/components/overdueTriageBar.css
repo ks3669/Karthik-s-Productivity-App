@@ -29,7 +29,7 @@
   );
 }
 
-body[data-reminder-theme="dark"] .overdue-triage-bar {
+body[data-rem-theme="dark"] .overdue-triage-bar {
   --gh-ai-pink: #f778ba;
 }
 

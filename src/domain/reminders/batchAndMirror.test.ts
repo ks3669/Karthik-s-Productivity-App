@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBestBatchCluster } from './batchMode';
+import { getBatchClusters, getBestBatchCluster } from './batchMode';
 import { buildWeeklyMirror } from './weeklyMirror';
 import type { ReminderItem } from './types';
 
@@ -45,6 +45,36 @@ describe('Batch Mode (batchMode.ts)', () => {
     ]);
     expect(cluster?.label).toBe('Finance');
     expect(cluster?.count).toBe(3);
+  });
+
+  it('returns all qualifying clusters including Quick Calls, Pharmacy, and Bank & Bills', () => {
+    const clusters = getBatchClusters([
+      makeRem({ id: '1', title: 'Call jayasri akka' }),
+      makeRem({ id: '2', title: 'Call hari about website' }),
+      makeRem({ id: '3', title: 'Call Kannappan about job' }),
+      makeRem({ id: '4', title: 'Pick up prescription at CVS' }),
+      makeRem({ id: '5', title: 'Buy bandages at Walgreens' }),
+      makeRem({ id: '6', title: 'Pay electric utility bill' }),
+      makeRem({ id: '7', title: 'Download 1099 tax form' }),
+      makeRem({ id: '8', title: 'Check 0%APR credit card' })
+    ]);
+
+    expect(clusters.map((c) => `${c.label}:${c.count}`)).toEqual([
+      'Bank & Bills:3',
+      'Quick Calls:3',
+      'Pharmacy:2'
+    ]);
+  });
+
+  it('deduplicates identical place and category sets, keeping the place label', () => {
+    const clusters = getBatchClusters([
+      makeRem({ id: '1', title: 'Pick up prescription at CVS', category: 'health' }),
+      makeRem({ id: '2', title: 'Buy bandages at Walgreens', category: 'health' })
+    ]);
+
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]?.label).toBe('Pharmacy');
+    expect(clusters[0]?.kind).toBe('place');
   });
 });
 
