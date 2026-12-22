@@ -76,6 +76,59 @@ describe('Batch Mode (batchMode.ts)', () => {
     expect(clusters[0]?.label).toBe('Pharmacy');
     expect(clusters[0]?.kind).toBe('place');
   });
+
+  it('batches reminders sharing literal repeated words or close typos via fuzzy matching', () => {
+    const clusters = getBatchClusters([
+      makeRem({ id: '1', title: 'Prepare JPMorgan interview notes' }),
+      makeRem({ id: '2', title: 'Mock intervew practice' }),
+      makeRem({ id: '3', title: 'Send gift to Karthik' }),
+      makeRem({ id: '4', title: 'Dinner with Karthk' }),
+      makeRem({ id: '5', title: 'Walk outside' })
+    ]);
+
+    const interview = clusters.find((c) => c.kind === 'fuzzy' && /interview|intervew/i.test(c.label));
+    const karthik = clusters.find((c) => c.kind === 'fuzzy' && /karthik|karthk/i.test(c.label));
+
+    expect(Array.from(interview?.matchedIds ?? []).sort()).toEqual(['1', '2']);
+    expect(Array.from(karthik?.matchedIds ?? []).sort()).toEqual(['3', '4']);
+  });
+
+  it('batches semantically similar reminders using on-device Déjà Vu vectors', () => {
+    const vectors = new Map<string, number[]>([
+      ['1', [0.95, 0.31, 0]],
+      ['2', [0.93, 0.36, 0]],
+      ['3', [0, 0, 1]]
+    ]);
+    const clusters = getBatchClusters(
+      [
+        makeRem({ id: '1', title: 'Book dentist appointment' }),
+        makeRem({ id: '2', title: 'Get teeth cleaned soon' }),
+        makeRem({ id: '3', title: 'Water balcony plants' })
+      ],
+      { semanticVectors: vectors }
+    );
+
+    const sem = clusters.find((c) => c.kind === 'semantic');
+    expect(sem).toBeDefined();
+    expect(Array.from(sem?.matchedIds ?? []).sort()).toEqual(['1', '2']);
+  });
+
+  it('drops noisy fuzzy/semantic subsets already covered by a larger cluster', () => {
+    const vectors = new Map<string, number[]>([
+      ['1', [0.99, 0.1, 0]],
+      ['2', [0.98, 0.15, 0]]
+    ]);
+    const clusters = getBatchClusters(
+      [
+        makeRem({ id: '1', title: 'Call jayasri akka' }),
+        makeRem({ id: '2', title: 'Call hari about website' }),
+        makeRem({ id: '3', title: 'Call Kannappan about job' })
+      ],
+      { semanticVectors: vectors }
+    );
+
+    expect(clusters.map((c) => c.label)).toEqual(['Quick Calls']);
+  });
 });
 
 describe('Weekly Honest Mirror (weeklyMirror.ts)', () => {

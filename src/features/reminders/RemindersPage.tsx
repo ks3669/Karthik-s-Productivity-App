@@ -29,6 +29,7 @@ import {
   findUncategorizedForSweep,
   hasCompletedCategorySweep,
   isLocalMlEnabled,
+  listDejaVuVectors,
   markCategorySweepCompleted,
   predictLocalSchedule,
   recordPersonalCategoryFeedback,
@@ -160,6 +161,7 @@ export function RemindersPage({
     return () => window.clearTimeout(timerId);
   }, [subtaskNotice]);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
+  const [semanticVectors, setSemanticVectors] = useState<Map<string, Float32Array>>(() => new Map());
   const sweepingScopeRef = useRef<string | null>(null);
   const lastSuggestedCatRef = useRef<{ title: string; category: ReminderCategory } | null>(null);
   const draftFeedbackRef = useRef<ReminderItem['categoryFeedback']>(null);
@@ -309,9 +311,27 @@ export function RemindersPage({
     [reminders]
   );
 
+  // Reuse already-computed on-device Déjà Vu vectors for semantic batching (zero extra inference).
+  useEffect(() => {
+    let cancelled = false;
+    void listDejaVuVectors(scopeId).then((rows) => {
+      if (cancelled) return;
+      const map = new Map<string, Float32Array>();
+      for (const row of rows) {
+        if (row.kind === 'reminder' && row.itemId && row.vector) {
+          map.set(row.itemId, row.vector);
+        }
+      }
+      setSemanticVectors(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scopeId, localMlReadyTick, activeReminders.length]);
+
   const batchClusters = useMemo(
-    () => getBatchClusters(activeReminders),
-    [activeReminders]
+    () => getBatchClusters(activeReminders, { semanticVectors }),
+    [activeReminders, semanticVectors]
   );
 
   const visibleBatchClusters = useMemo(
@@ -419,7 +439,7 @@ export function RemindersPage({
             transition={{ duration: 0.13, ease: 'easeOut' }}
             className="w-full flex flex-col items-center"
           >
-            <div className="service-shell reminder-shell max-w-[740px]">
+            <div className={`service-shell reminder-shell${displayMode === 'agenda' ? ' max-w-[960px]' : ' max-w-[740px]'}`}>
               <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
                 <div className="flex items-center gap-3">
                   <BackButton label="Home" onClick={onBackHome} />
@@ -802,7 +822,7 @@ export function RemindersPage({
                       className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'agenda' ? ' active' : ''}`}
                     >
                       <CalendarDays size={12} aria-hidden="true" />
-                      <span>Week</span>
+                      <span>Calendar</span>
                     </button>
                   </div>
 
@@ -844,6 +864,15 @@ export function RemindersPage({
                         key={cluster.id}
                         type="button"
                         aria-pressed={isActive}
+                        title={
+                          cluster.kind === 'fuzzy'
+                            ? 'Grouped by shared word or similar spelling'
+                            : cluster.kind === 'semantic'
+                              ? 'Grouped by on-device Déjà Vu similarity'
+                              : cluster.kind === 'category'
+                                ? 'Grouped by category'
+                                : 'Grouped by place or action'
+                        }
                         className={`overdue-triage-btn${isActive ? ' is-active-batch' : ''}`}
                         onClick={() => {
                           if (isActive) {
@@ -1099,12 +1128,57 @@ export function RemindersPage({
                   reminders={filteredActive}
                   weekOffset={weekOffset}
                   onChangeWeekOffset={setWeekOffset}
-                  onToggleReminder={toggleReminder}
                   onSelectReminder={(id) => {
                     setPendingHighlightTarget('reminder', id);
                     setDisplayMode('list');
                   }}
-                  onOpenNote={onOpenNote}
+                  renderReminderCard={(rem) => (
+                    <ReminderCard
+                      key={rem.id}
+                      reminder={rem}
+                      isHighlighted={highlightedReminderId === rem.id}
+                      onStopHighlight={clearHighlight}
+                      onEditPrimaryTitle={editReminderTitle}
+                      isSubComposerOpen={openSubComposerId === rem.id}
+                      isScheduleOpen={openCardScheduleId === rem.id}
+                      onTogglePrimary={toggleReminder}
+                      onDeletePrimary={(id) => setPendingDeleteId(id)}
+                      onToggleSubComposer={(id) =>
+                        setOpenSubComposerId((cur) => (cur === id ? null : id))
+                      }
+                      onCloseSubComposer={() => setOpenSubComposerId(null)}
+                      onToggleSchedule={(id) =>
+                        setOpenCardScheduleId((cur) => (cur === id ? null : id))
+                      }
+                      onCloseSchedule={() => setOpenCardScheduleId(null)}
+                      onUpdateSchedule={updateReminderSchedule}
+                      onClearCategory={(id) => {
+                        const target = reminders.find((r) => r.id === id);
+                        let feedback: ReminderItem['categoryFeedback'] = null;
+                        if (target?.category) {
+                          feedback = { s: 'removed', c: target.category, t: Date.now() };
+                          void recordPersonalCategoryFeedback({
+                            title: target.title,
+                            category: target.category,
+                            action: 'removed',
+                            updatedAt: feedback.t
+                          });
+                        }
+                        updateReminderCategory(id, null, feedback);
+                      }}
+                      onAdvanceRecurring={advanceRecurringReminder}
+                      onAddSub={addSubReminder}
+                      onEditSubTitle={editSubReminderTitle}
+                      onToggleSub={toggleSubReminder}
+                      onDeleteSub={deleteSubReminder}
+                      onOpenNote={onOpenNote}
+                      onStartIgnition={(r) => setIgnitionReminderId(r.id)}
+                      onFocusTask={(taskTitle) => {
+                        setPendingFocusTask(taskTitle);
+                        onLaunchPomodoro();
+                      }}
+                    />
+                  )}
                 />
               ) : (
                 <>
