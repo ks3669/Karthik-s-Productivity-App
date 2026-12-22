@@ -53,12 +53,15 @@ export function SharedNote({ uid, share, back }: Props) {
     void read();
     let lastPoll = Date.now();
     let timer: ReturnType<typeof setInterval> | undefined;
+    let windowFocused =
+      typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    const isPaused = () => document.hidden || !windowFocused;
 
     const startPolling = () => {
-      if (timer || document.hidden) return;
+      if (timer || isPaused()) return;
       timer = setInterval(() => {
         const now = Date.now();
-        if (document.hidden || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
+        if (isPaused() || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
         lastPoll = now;
         void read();
       }, 6000);
@@ -70,7 +73,7 @@ export function SharedNote({ uid, share, back }: Props) {
       }
     };
     const resume = () => {
-      if (document.hidden) {
+      if (isPaused()) {
         stopPolling();
         return;
       }
@@ -78,13 +81,25 @@ export function SharedNote({ uid, share, back }: Props) {
       void read();
       startPolling();
     };
+    const onBlur = () => {
+      windowFocused = false;
+      stopPolling();
+    };
+    const onFocus = () => {
+      windowFocused = true;
+      resume();
+    };
     startPolling();
     document.addEventListener('visibilitychange', resume);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     return () => {
       sequence.current++;
       reading.current = false;
       stopPolling();
       document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
     };
   }, [uid, share.id]);
 

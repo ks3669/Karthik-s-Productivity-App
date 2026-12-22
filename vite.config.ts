@@ -40,7 +40,11 @@ export default defineConfig({
           'karthik-creator.*',
           'assets/pdf-*.js',
           'assets/bgeWebWorker-*.js',
-          'assets/bge-small-heads-*.js'
+          'assets/bge-small-heads-*.js',
+          'assets/exportPdf-*.js',
+          'assets/exportDocx-*.js',
+          'assets/html2canvas.esm-*.js',
+          'assets/index.es-*.js'
         ],
         skipWaiting: true,
         clientsClaim: true,
@@ -53,6 +57,17 @@ export default defineConfig({
               sameOrigin && !url.search && /^\/assets\/(pdf-[\w-]+\.js|pdf\.worker\.min-[\w-]+\.mjs)$/.test(url.pathname),
             handler: 'CacheFirst',
             options: { cacheName: 'pdf-import-v1' }
+          },
+          {
+            // Keep heavy PDF/DOCX export libraries off the upfront precache; cache on first use.
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin &&
+              !url.search &&
+              /^\/assets\/(?:exportPdf|exportDocx|html2canvas\.esm|index\.es)-[\w-]+\.js$/.test(
+                url.pathname
+              ),
+            handler: 'CacheFirst',
+            options: { cacheName: 'export-libs-v1' }
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
