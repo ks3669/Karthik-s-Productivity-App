@@ -16,6 +16,7 @@ interface PendingRequest {
   reject: (reason: Error) => void;
 }
 
+let enabledInMemory = false;
 let worker: Worker | null = null;
 let reqCounter = 0;
 const pending = new Map<number, PendingRequest>();
@@ -38,13 +39,14 @@ export function subscribeBgeState(listener: StateListener): () => void {
 
 export function isBgeOptedIn(): boolean {
   try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(OPT_IN_STORAGE_KEY) === '1';
+    return enabledInMemory || (typeof window !== 'undefined' && window.localStorage.getItem(OPT_IN_STORAGE_KEY) === '1');
   } catch {
     return false;
   }
 }
 
 export function setBgeOptIn(enabled: boolean): void {
+  enabledInMemory = enabled;
   try {
     if (typeof window !== 'undefined') {
       if (enabled) window.localStorage.setItem(OPT_IN_STORAGE_KEY, '1');
