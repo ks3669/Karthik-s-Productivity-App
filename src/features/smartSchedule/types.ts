@@ -38,11 +38,26 @@ export interface HeadPrediction<C extends string> {
 }
 
 export interface LocalSchedulePrediction {
+  /** Identifies which model produced this prediction (e.g. "ms-latte-v1"). */
+  modelId?: string;
   tod3: HeadPrediction<TimeOfDaySlot>;
   day: HeadPrediction<DayTypeSlot>;
   loc: HeadPrediction<LocationSlot>;
   /** True when at least one scheduling head (time-of-day or day-type) passes threshold. */
   isConfident: boolean;
+}
+
+/**
+ * Plug-and-play contract for ANY local reminder scheduling model.
+ *
+ * Swap in a new model family (e.g. TF-IDF v2, MLP, decision tree, embeddings)
+ * by implementing this interface in `engines/` and switching one line in `registry.ts`.
+ * UI, hooks, RemindersPage, and the Gemini fallback never need to change.
+ */
+export interface SchedulePredictor {
+  readonly id: string;
+  readonly engine: string;
+  predict(title: string): LocalSchedulePrediction;
 }
 
 export interface ScheduleSuggestion {

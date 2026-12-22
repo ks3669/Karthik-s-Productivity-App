@@ -5,12 +5,24 @@ import path from 'node:path';
 import smartScheduleHandler, { clearSmartScheduleCacheForTest } from '../../../api/smart-schedule.js';
 // @ts-expect-error ESM server helper without .d.ts
 import { parseSmartScheduleJson } from '../../../local-notifier/smartSchedule.mjs';
-import { compileModel, normalizeTaskTitle, predictWithCompiledModel } from './scorer';
+import {
+  compileModel,
+  createTfidfLogregPredictor,
+  normalizeTaskTitle,
+  predictWithCompiledModel,
+  validateTfidfModel
+} from './engines/tfidfLogregEngine';
+import {
+  getActiveModelId,
+  predictLocalSchedule,
+  resetActivePredictorCache,
+  setActivePredictorOverride
+} from './registry';
 import { buildSuggestedSchedule, resolveSuggestedDate } from './scheduleMapper';
-import type { SmartScheduleModel } from './types';
+import type { SchedulePredictor, SmartScheduleModel } from './types';
 
 function loadRawModel(): SmartScheduleModel {
-  const modelPath = path.resolve(__dirname, 'model.json');
+  const modelPath = path.resolve(__dirname, 'models', 'ms-latte-v1.json');
   return JSON.parse(readFileSync(modelPath, 'utf-8')) as SmartScheduleModel;
 }
 
@@ -43,7 +55,7 @@ function makeMockRes() {
   };
 }
 
-describe('smartSchedule local ML scorer', () => {
+describe('smartSchedule local ML engine', () => {
   const model = compileModel(loadRawModel());
 
   it('normalizes numbers, URLs, and whitespace identically to Python training', () => {
@@ -53,7 +65,8 @@ describe('smartSchedule local ML scorer', () => {
   });
 
   it('matches Python exported model predictions for core real-world tasks', () => {
-    const groceries = predictWithCompiledModel(model, 'Buy groceries');
+    const groceries = predictWithCompiledModel(model, 'Buy groceries', 'ms-latte-v1');
+    expect(groceries.modelId).toBe('ms-latte-v1');
     expect(groceries.tod3.label).toBe('evening');
     expect(groceries.tod3.confidence).toBeGreaterThan(0.6);
     expect(groceries.day.label).toBe('weekend');
@@ -83,11 +96,75 @@ describe('smartSchedule local ML scorer', () => {
   it('returns valid probability distributions even for empty or unknown text', () => {
     for (const input of ['', '   ', 'zzzqqqxxx']) {
       const p = predictWithCompiledModel(model, input);
-      const todSum = p.tod3.probabilities.morning + p.tod3.probabilities.afternoon + p.tod3.probabilities.evening;
+      const todSum =
+        p.tod3.probabilities.morning +
+        p.tod3.probabilities.afternoon +
+        p.tod3.probabilities.evening;
       const daySum = p.day.probabilities.weekday + p.day.probabilities.weekend;
       expect(todSum).toBeCloseTo(1, 5);
       expect(daySum).toBeCloseTo(1, 5);
     }
+  });
+});
+
+describe('smartSchedule plug-and-play model registry', () => {
+  afterEach(() => {
+    setActivePredictorOverride(null);
+    resetActivePredictorCache();
+  });
+
+  it('swaps in any SchedulePredictor implementation seamlessly without touching callers', async () => {
+    const fakePredictor: SchedulePredictor = {
+      id: 'custom-v2-demo',
+      engine: 'mock-mlp',
+      predict: () => ({
+        modelId: 'custom-v2-demo',
+        tod3: {
+          label: 'morning',
+          confidence: 0.91,
+          probabilities: { morning: 0.91, afternoon: 0.05, evening: 0.04 },
+          confident: true
+        },
+        day: {
+          label: 'weekday',
+          confidence: 0.88,
+          probabilities: { weekday: 0.88, weekend: 0.12 },
+          confident: true
+        },
+        loc: {
+          label: 'home',
+          confidence: 0.7,
+          probabilities: { home: 0.7, work: 0.2, public: 0.1 },
+          confident: true
+        },
+        isConfident: true
+      })
+    };
+
+    setActivePredictorOverride(fakePredictor);
+    expect(getActiveModelId()).toBe('custom-v2-demo');
+    const pred = await predictLocalSchedule('Anything');
+    expect(pred.modelId).toBe('custom-v2-demo');
+    expect(pred.tod3.label).toBe('morning');
+    expect(pred.isConfident).toBe(true);
+  });
+
+  it('rejects incompatible or corrupted JSON models before activation', () => {
+    expect(() => validateTfidfModel(null)).toThrow(/JSON object/i);
+    expect(() => validateTfidfModel({ version: 99 })).toThrow(/Unsupported TF-IDF model version/i);
+
+    const raw = loadRawModel();
+    const badClasses = structuredClone(raw);
+    badClasses.heads.tod3.classes = ['morning', 'evening', 'afternoon'];
+    expect(() => createTfidfLogregPredictor('bad-order', badClasses)).toThrow(/tod3/i);
+
+    const nanBias = structuredClone(raw);
+    nanBias.heads.day.bias = [Number.NaN, 0];
+    expect(() => createTfidfLogregPredictor('nan-bias', nanBias)).toThrow(/day/i);
+
+    const badRow = structuredClone(raw);
+    badRow.heads.loc.weights = [[0, 0.1]]; // missing class weights
+    expect(() => createTfidfLogregPredictor('bad-row', badRow)).toThrow(/loc/i);
   });
 });
 
@@ -132,7 +209,9 @@ describe('smartSchedule Gemini fallback backend', () => {
 
   it('validates structured LLM JSON strictly and strips code fences', () => {
     expect(
-      parseSmartScheduleJson('```json\n{"timeOfDay":"morning","dayType":"weekday","location":"work","reason":"Best before work starts"}\n```')
+      parseSmartScheduleJson(
+        '```json\n{"timeOfDay":"morning","dayType":"weekday","location":"work","reason":"Best before work starts"}\n```'
+      )
     ).toEqual({
       timeOfDay: 'morning',
       dayType: 'weekday',
