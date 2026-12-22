@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Why On-Device AI — Productivity Hub</title>
+    <meta
+      name="description"
+      content="Why Productivity Hub keeps notes, reminders, and intelligence on your device instead of sending them to cloud AI APIs — with verbatim citations to official provider policies."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f8fa;
+        --card: #ffffff;
+        --card-alt: #f0f4f8;
+        --text: #111827;
+        --muted: #4b5563;
+        --border: #d1d5db;
+        --accent: #0f6f96;
+        --good: #15803d;
+        --warn: #b45309;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1620;
+          --card: #112231;
+          --card-alt: #162b3d;
+          --text: #f3f4f6;
+          --muted: #b6c4cf;
+          --border: #253c4f;
+          --accent: #67c3e8;
+          --good: #4ade80;
+          --warn: #fbbf24;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px 16px 64px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+      main {
+        max-width: 820px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 32px 28px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.8rem;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+      .updated {
+        margin: 0 0 22px;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      h2 {
+        margin: 30px 0 10px;
+        font-size: 1.18rem;
+        line-height: 1.35;
+      }
+      h3 {
+        margin: 18px 0 6px;
+        font-size: 1rem;
+      }
+      p, ul {
+        margin: 0 0 12px;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .nav-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 18px;
+        font-size: 0.92rem;
+      }
+      .callout {
+        padding: 14px 16px;
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: 10px;
+        background: var(--card-alt);
+        font-size: 0.95rem;
+        margin: 14px 0 18px;
+      }
+      .provider-card {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px 18px;
+        margin: 14px 0;
+        background: var(--card-alt);
+      }
+      .provider-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .provider-title {
+        font-weight: 700;
+        font-size: 1rem;
+      }
+      .provider-tier {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      blockquote {
+        margin: 10px 0 10px;
+        padding: 10px 14px;
+        border-left: 3px solid var(--accent);
+        background: var(--card);
+        border-radius: 0 8px 8px 0;
+        font-size: 0.92rem;
+        color: var(--text);
+      }
+      .source-link {
+        display: inline-block;
+        font-size: 0.84rem;
+        margin-right: 12px;
+      }
+      .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin: 14px 0;
+      }
+      @media (max-width: 640px) {
+        .compare-grid {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding: 24px 18px;
+        }
+      }
+      .compare-box {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        background: var(--card-alt);
+      }
+      .compare-box h3 {
+        margin-top: 0;
+      }
+      .is-good {
+        color: var(--good);
+      }
+      .is-warn {
+        color: var(--warn);
+      }
+      .table-wrap {
+        overflow-x: auto;
+        margin: 14px 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        background: var(--card-alt);
+        font-weight: 700;
+      }
+      .disclaimer {
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav class="nav-row" aria-label="Legal and privacy navigation">
+        <a href="/">&larr; Back to Productivity Hub</a>
+        <a href="/privacy.html">Privacy Policy</a>
+      </nav>
+
+      <h1>Why We Don&rsquo;t Send Your Workspace to Cloud AI</h1>
+      <p class="updated">
+        Quotes verified directly from official provider pages on December 22, 2026 &middot; Productivity Hub
+      </p>
+
+      <div class="callout">
+        <strong>Our principle is simple:</strong> Your private notes, reminders, drafts, and personal
+        plans belong on your device &mdash; not in someone else&rsquo;s abuse-monitoring queue, even
+        temporarily and even when the provider acts in good faith. That is why Productivity Hub runs
+        its smart features locally inside your browser.
+      </div>
+
+      <h2>1. Why Major AI Providers Have Human-Review Policies</h2>
+      <p>
+        This page is <strong>not</strong> a criticism of Google, Anthropic, OpenAI, Perplexity, or
+        xAI. Large AI labs have genuine safety, legal, and abuse-prevention obligations &mdash; and
+        on paid/business APIs they generally do <em>not</em> train models on your data and they
+        apply strict access controls. Still, by default on standard API and free tiers, automated
+        safety flags can retain prompts and allow authorized personnel to review flagged text.
+      </p>
+      <p>
+        Below are the exact published policies from each provider, linked directly to the source
+        text so you can verify them yourself. Policies change over time, so always check the linked
+        official page for the latest version.
+      </p>
+
+      <div class="provider-card">
+        <div class="provider-head">
+          <span class="provider-title">Google (Gemini API)</span>
+          <span class="provider-tier">Unpaid Services &amp; Paid Abuse Monitoring</span>
+        </div>
+        <p><strong>Free / Unpaid Tier:</strong></p>
+        <blockquote>
+          &ldquo;To help with quality and improve our products, human reviewers may read, annotate,
+          and process your API input and output. Google takes steps to protect your privacy as part
+          of this process. This includes disconnecting this data from your Google Account, API key,
+          and Cloud project before reviewers see or annotate it. Do not submit sensitive,
+          confidential, or personal information to the Unpaid Services.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://ai.google.dev/gemini-api/terms#:~:text=human%20reviewers%20may%20read%2C%20annotate%2C%20and%20process%20your%20API%20input%20and%20output"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text in Google Gemini API Terms &rarr;
+        </a>
+        <p style="margin-top: 12px;"><strong>Paid Tier (Abuse Monitoring):</strong></p>
+        <blockquote>
+          &ldquo;Google retains the following data for fifty-five (55) days for the purposes of
+          detecting and preventing violations of the Prohibited Use Policy to maintain the safety
+          and security of the Services, and any required legal or regulatory disclosures:&rdquo;
+        </blockquote>
+        <blockquote>
+          &ldquo;Data can be accessed for human review only by authorized Google employees via an
+          internal governance assessment and review management platform.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://ai.google.dev/gemini-api/docs/usage-policies#:~:text=Data%20can%20be%20accessed%20for%20human%20review%20only%20by%20authorized%20Google%20employees"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text in Google Abuse Monitoring Policy &rarr;
+        </a>
+      </div>
+
+      <div class="provider-card">
+        <div class="provider-head">
+          <span class="provider-title">Anthropic (Claude)</span>
+          <span class="provider-tier">Covered Models &amp; Trust &amp; Safety</span>
+        </div>
+        <blockquote>
+          &ldquo;Human review can occur only through a controlled access path&mdash;for example,
+          when content is flagged by our automated trust and safety systems for potential harm.
+          These reviews can only be performed by a small set of approved reviewers. Every instance of
+          access is recorded in a tamper-proof log that reviewers cannot suppress or modify.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://privacy.claude.com/en/articles/15425996-data-retention-practices-for-covered-models#:~:text=Human%20review%20can%20occur%20only%20through%20a%20controlled%20access%20path"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text on Claude Covered Models &rarr;
+        </a>
+        <blockquote>
+          &ldquo;We retain inputs and outputs for up to 2 years and trust and safety classification
+          scores for up to 7 years if your chat or session is flagged by our automated trust and
+          safety systems as violating our Usage Policy.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data#:~:text=We%20retain%20inputs%20and%20outputs%20for%20up%20to%202%20years"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text on Claude Data Retention &rarr;
+        </a>
+      </div>
+
+      <div class="provider-card">
+        <div class="provider-head">
+          <span class="provider-title">OpenAI (API Platform)</span>
+          <span class="provider-tier">Standard API (Enterprise ZDR available separately)</span>
+        </div>
+        <blockquote>
+          &ldquo;Our access to API business data stored on our systems is limited to (1) authorized
+          employees that require access for engineering support, investigating potential platform
+          abuse, and legal compliance and (2) specialized third-party contractors who are bound by
+          confidentiality and security obligations, solely to review for abuse and misuse.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://openai.com/enterprise-privacy/#:~:text=Our%20access%20to%20API%20business%20data%20stored%20on%20our%20systems%20is%20limited%20to"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text in OpenAI Enterprise Privacy &rarr;
+        </a>
+      </div>
+
+      <div class="provider-card">
+        <div class="provider-head">
+          <span class="provider-title">Perplexity (API)</span>
+          <span class="provider-tier">Standard API (ZDR requires written agreement)</span>
+        </div>
+        <blockquote>
+          &ldquo;Zero Data Retention is not default: ZDR is available only to eligible customers
+          through an account-level configuration under a written agreement with Perplexity. If ZDR
+          has not been enabled for your account, do not assume that Perplexity or its model
+          providers apply zero data retention to your requests.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://docs.perplexity.ai/docs/resources/privacy-security#:~:text=Zero%20Data%20Retention%20is%20not%20default"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text in Perplexity API Privacy &amp; Security &rarr;
+        </a>
+      </div>
+
+      <div class="provider-card">
+        <div class="provider-head">
+          <span class="provider-title">xAI / Grok API (SpaceXSI)</span>
+          <span class="provider-tier">Default API (Self-serve ZDR available where eligible)</span>
+        </div>
+        <blockquote>
+          &ldquo;API requests and responses are stored on our servers (encrypted at rest) for 30
+          days for auditing purposes in the event of suspected abuse or misuse. SpaceXSI does not
+          train on this data, and it is automatically deleted after 30 days.&rdquo;
+        </blockquote>
+        <a
+          class="source-link"
+          href="https://docs.grok.com/developers/faq/security#:~:text=API%20requests%20and%20responses%20are%20stored%20on%20our%20servers"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read exact text in Grok API Security FAQ &rarr;
+        </a>
+        <p style="margin-top: 8px; font-size: 0.85rem; color: var(--muted);">
+          Note: xAI&rsquo;s consumer privacy policy is published separately at
+          <a href="https://x.ai/legal/privacy-policy" target="_blank" rel="noopener noreferrer">x.ai/legal/privacy-policy</a>
+          (automated access checks may restrict non-browser requests on that URL).
+        </p>
+      </div>
+
+      <h2>2. Honest Comparison: Where Our On-Device Model Is Weaker &mdash; and Stronger</h2>
+      <p>
+        We refuse to pretend a small browser model does everything a giant cloud model can do. Here
+        is the honest trade-off we made &mdash; and why we chose it anyway:
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-box">
+          <h3 class="is-warn">Where Cloud LLMs Are Better</h3>
+          <ul>
+            <li>Deep free-form writing, rewriting, and brainstorming from messy paragraphs.</li>
+            <li>Broad world knowledge and complex multi-step reasoning.</li>
+            <li>Turning unstructured essays into custom diagrams or polished prose automatically.</li>
+            <li>Zero browser download or local device RAM/CPU needed.</li>
+          </ul>
+        </div>
+        <div class="compare-box">
+          <h3 class="is-good">Where Our On-Device Model Is Better</h3>
+          <ul>
+            <li><strong>Privacy by architecture:</strong> Your note and reminder text never leaves your browser for inference or human review.</li>
+            <li><strong>Zero training risk:</strong> Your personal writing is never sent to external model-training or abuse-logging queues.</li>
+            <li><strong>Fast &amp; predictable:</strong> Categorization runs in milliseconds after loading, even offline.</li>
+            <li><strong>Free forever:</strong> No token bills, rate-limit lockouts, or sudden API paywalls.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p>
+        <strong>Privacy is the exact reason we accept those limits.</strong> We would rather give
+        you slightly simpler tools (like fast local category suggestions, structured local outline
+        diagrams, Déjà Vu semantic search, Avoidance Radar, and Energy Matcher) than silently route
+        your private life through a third-party cloud API.
+      </p>
+
+      <h2>3. Full Transparency About What Productivity Hub <em>Does</em> Do</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>What happens right now</th>
+              <th>External AI reviewers?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Guest mode</strong></td>
+              <td>Notes, reminders, and timer data stay in your browser&rsquo;s local storage.</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td><strong>Smart Categories &amp; Déjà Vu</strong></td>
+              <td>Optional on-device model downloaded once from Hugging Face (which sees normal connection info like your IP address). All text predictions stay inside your browser.</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td><strong>Diagrams, Daily Summary, Energy Matcher, Avoidance Radar</strong></td>
+              <td>Run purely in local JavaScript on your device.</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td><strong>Signed-in cloud sync</strong></td>
+              <td>Synced over HTTPS to Supabase Postgres with Row-Level Security (RLS). <strong>Until opt-in End-to-End Encryption (E2EE) is enabled/deployed for your account, standard database records are not E2EE</strong> and authorized database administrators may be able to access stored records.</td>
+              <td>No external AI reviewers</td>
+            </tr>
+            <tr>
+              <td><strong>Earlier app versions</strong></td>
+              <td>Earlier releases did include optional Gemini API features (retired in PR #37). We cannot recall prior submissions already sent to a provider under earlier versions.</td>
+              <td>Historical only &mdash; retired</td>
+            </tr>
+            <tr>
+              <td><strong>User-initiated exports &amp; copies</strong></td>
+              <td>When you copy text or download a file (<code>.mmd</code>, PDF, DOCX, CSV, JSON), you control where you put it. External apps you paste into have their own privacy terms.</td>
+              <td>Controlled by you</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="disclaimer">
+        This document is provided for plain-language product transparency and is not legal advice.
+        Quoted policy excerpts reflect the official pages linked above as verified on
+        <strong>December 22, 2026</strong>. Enterprise agreements, regional laws (such as GDPR /
+        EEA terms), and opt-in Zero Data Retention configurations may differ from standard defaults.
+        Please check each provider&rsquo;s linked official documentation for the most current terms.
+        For questions about Productivity Hub, see our
+        <a href="/privacy.html">Privacy Policy</a>.
+      </div>
+    </main>
+  </body>
+</html>
