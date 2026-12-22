@@ -6327,27 +6327,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   border-color: var(--pal-border) !important;
 }
 
-.briefing-heading {
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #e6f3f8;
-}
-
-.briefing-sparkles {
-  color: #e89294;
-}
-
-.notes-doc-pane > .note-linked-reminders-strip {
-  margin: 12px 24px 0;
-  flex-shrink: 0;
-}
-
-.ws-stage-body .about-shell .service-topbar {
-  display: none !important;
-}
-
 .ws-shell {
   width: 100%;
   height: 100vh;

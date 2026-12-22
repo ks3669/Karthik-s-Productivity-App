@@ -28,28 +28,3 @@ export function isCloudSyncConfigured(): boolean {
   const cfg = getCloudSyncConfig();
   return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
 }
-
-/**
- * Helper for subscribing the user's device to VAPID Web Push when deployed online.
- */
-export async function subscribeToWebPush(): Promise<PushSubscription | null> {
-  const { vapidPublicKey } = getCloudSyncConfig();
-  if (!vapidPublicKey || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    return null;
-  }
-  const reg = await navigator.serviceWorker.ready;
-  const existing = await reg.pushManager.getSubscription();
-  if (existing) return existing;
-
-  const padding = '='.repeat((4 - (vapidPublicKey.length % 4)) % 4);
-  const base64 = (vapidPublicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = window.atob(base64);
-  const keyArray = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) {
-    keyArray[i] = raw.charCodeAt(i);
-  }
-  return reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: keyArray
-  });
-}

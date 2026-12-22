@@ -73,10 +73,6 @@ export function getLocalStorageJson<T>(baseKey: string, fallback: T): T {
   }
 }
 
-export function listScopedDataBaseKeys(): string[] {
-  return Array.from(SCOPED_DATA_KEYS);
-}
-
 /**
  * Keys mirrored to remote cloud storage. Purely derived/local keys like
  * `BRIEFING_CACHE` and `NOTES_SEED_VERSION` stay local per device so booting on
