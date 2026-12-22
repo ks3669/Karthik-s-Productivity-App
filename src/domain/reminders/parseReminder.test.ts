@@ -26,9 +26,9 @@ it('ignores page markers and leaves unscheduled text undated', () => {
 
 it('parses natural typed reminder and strips date/time cleanly', () => {
   const ref = new Date(2026, 11, 22, 10, 0); // Tue Dec 22, 2026 10:00 AM
-  const res = parseReminderDraft('Call Jayasri akka tomorrow 8pm', ref);
-  expect(res.title).toBe('Call Jayasri akka');
-  expect(res.rawTitle).toBe('Call Jayasri akka tomorrow 8pm');
+  const res = parseReminderDraft('Call dentist tomorrow 8pm', ref);
+  expect(res.title).toBe('Call dentist');
+  expect(res.rawTitle).toBe('Call dentist tomorrow 8pm');
   expect(res.didStrip).toBe(true);
   expect(res.schedule).toEqual({
     date: '2026-12-23',
