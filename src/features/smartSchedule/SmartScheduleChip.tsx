@@ -32,6 +32,7 @@ export function SmartScheduleChip({
     suggestion,
     downloadProgress,
     aiMessage,
+    canEnable,
     enableModel,
     askAi,
     dismiss
@@ -40,14 +41,16 @@ export function SmartScheduleChip({
   if (status === 'idle') return null;
 
   const canApplySchedule = Boolean(suggestion?.schedule && !alreadyHasSched);
+  // A weekday/weekend prediction is optional, never part of applying a category.
+  const optionalDay = canApplySchedule && suggestion?.source === 'local-ml' && suggestion.dayType;
   const canApplyCategory = Boolean(suggestion?.category && suggestion.category !== currentCategory);
 
-  if (status === 'ready' && !canApplySchedule && !canApplyCategory) {
+  if (status === 'ready' && !canApplySchedule && !canApplyCategory && (!canEnable || currentCategory)) {
     return null;
   }
 
   const parts: string[] = [];
-  if (canApplySchedule && suggestion?.displayLabel) parts.push(suggestion.displayLabel);
+  if (canApplySchedule && !optionalDay && suggestion?.displayLabel) parts.push(suggestion.displayLabel);
   if (canApplyCategory && suggestion?.category) {
     parts.push(REMINDER_CATEGORY_LABELS[suggestion.category]);
   }
@@ -72,36 +75,41 @@ export function SmartScheduleChip({
 
         {status === 'ready' && suggestion && (
           <>
-            <span className="smart-sched-text">
-              Suggested: <strong>{parts.join(' · ')}</strong>
-            </span>
-            {sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
+            {parts.length > 0 && (
+              <span className="smart-sched-text">Suggested: <strong>{parts.join(' · ')}</strong></span>
+            )}
+            {(parts.length > 0 || optionalDay) && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
             {suggestion.reason && (
               <span className="smart-sched-reason" title={suggestion.reason}>
                 {suggestion.reason}
               </span>
             )}
-            <button
-              type="button"
-              className="smart-sched-apply-btn"
-              onClick={() =>
-                onApply({
-                  ...(canApplySchedule ? { schedule: suggestion.schedule } : {}),
-                  ...(canApplyCategory ? { category: suggestion.category } : {})
-                })
-              }
-            >
-              Apply
-            </button>
+            {parts.length > 0 && (
+              <button
+                type="button"
+                className="smart-sched-apply-btn"
+                onClick={() =>
+                  onApply({
+                    ...(canApplySchedule && !optionalDay ? { schedule: suggestion.schedule } : {}),
+                    ...(canApplyCategory ? { category: suggestion.category } : {})
+                  })
+                }
+              >
+                Apply
+              </button>
+            )}
+            {optionalDay && (
+              <button type="button" className="smart-sched-ai-btn"
+                onClick={() => onApply({ schedule: suggestion.schedule })}>
+                Schedule for {suggestion.displayLabel}
+              </button>
+            )}
           </>
         )}
 
         {status === 'needs-opt-in' && (
           <>
             <span className="smart-sched-text">Smart categories run privately on your device</span>
-            <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>
-              Enable (32 MB once)
-            </button>
             <button type="button" className="smart-sched-ai-btn" onClick={askAi}>
               Ask AI
             </button>
@@ -114,6 +122,19 @@ export function SmartScheduleChip({
               ? 'Preparing on-device model…'
               : `Downloading on-device model… ${downloadProgress}%`}
           </span>
+        )}
+
+        {(status === 'needs-opt-in' || (status === 'ready' && canEnable && !currentCategory)) && (
+          <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>
+            Enable smart categories (32 MB)
+          </button>
+        )}
+
+        {status === 'model-error' && (
+          <>
+            <span className="smart-sched-text">Smart categories couldn’t load.</span>
+            <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>Retry</button>
+          </>
         )}
 
         {status === 'unsure' && (

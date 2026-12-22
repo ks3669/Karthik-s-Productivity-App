@@ -21,17 +21,24 @@ async function fetchCachedBytes(
   url: string,
   onProgress?: (pct: number) => void
 ): Promise<Uint8Array> {
-  const hasCaches = typeof caches !== 'undefined';
-  const cache = hasCaches ? await caches.open(CACHE_NAME) : null;
+  // Private browsing and full device storage can deny CacheStorage.
+  // In that case the initialized session still works for this page.
+  let cache: Cache | null = null;
+  try {
+    cache = await caches.open(CACHE_NAME);
+  } catch {
+    // No persistent storage.
+  }
   if (cache) {
-    const hit = await cache.match(url);
-    if (hit) {
+    const hit = await cache.match(url).catch(() => undefined);
+    const bytes = await hit?.arrayBuffer().catch(() => undefined);
+    if (bytes?.byteLength) {
       onProgress?.(100);
-      return new Uint8Array(await hit.arrayBuffer());
+      return new Uint8Array(bytes);
     }
   }
 
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout?.(120_000) });
   if (!res.ok) {
     throw new Error(`Model download failed (HTTP ${res.status})`);
   }
@@ -40,7 +47,7 @@ async function fetchCachedBytes(
   if (!res.body || !totalHeader || !onProgress) {
     const buf = new Uint8Array(await res.arrayBuffer());
     if (cache) {
-      await cache.put(url, new Response(buf.slice(), { headers: res.headers }));
+      await cache.put(url, new Response(buf.slice())).catch(() => undefined);
     }
     onProgress?.(100);
     return buf;
@@ -69,7 +76,7 @@ async function fetchCachedBytes(
     await cache.put(
       url,
       new Response(out.slice(), { headers: { 'content-type': 'application/octet-stream' } })
-    );
+    ).catch(() => undefined);
   }
   onProgress(100);
   return out;
@@ -83,15 +90,21 @@ function getRuntime(onProgress: (pct: number) => void): Promise<LoadedRuntime> {
         fetchCachedBytes(TOKENIZER_CFG_URL),
         fetchCachedBytes(MODEL_URL, onProgress)
       ]);
-      const decoder = new TextDecoder();
-      const tokenizer = new Tokenizer(
-        JSON.parse(decoder.decode(tokBytes)) as object,
-        JSON.parse(decoder.decode(cfgBytes)) as object
-      );
-      const session = await ort.InferenceSession.create(modelBytes, {
-        executionProviders: ['wasm']
-      });
-      return { tokenizer, session };
+      try {
+        const decoder = new TextDecoder();
+        const tokenizer = new Tokenizer(
+          JSON.parse(decoder.decode(tokBytes)) as object,
+          JSON.parse(decoder.decode(cfgBytes)) as object
+        );
+        const session = await ort.InferenceSession.create(modelBytes, {
+          executionProviders: ['wasm']
+        });
+        return { tokenizer, session };
+      } catch (err) {
+        // Corrupt assets must not poison the next manual retry.
+        try { await caches.delete(CACHE_NAME); } catch { /* CacheStorage unavailable */ }
+        throw err;
+      }
     })().catch((err: unknown) => {
       runtimePromise = null;
       throw err;
