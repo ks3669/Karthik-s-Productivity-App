@@ -78,8 +78,22 @@ describe('categorySweep', () => {
 
     const res = await runLocalCategorySweep(candidates, predict);
     expect(res.aborted).toBe(false);
+    expect(res.errorCount).toBe(1);
+    expect(res.failedAll).toBe(false);
     expect(res.applied).toEqual([{ id: '1', category: 'finance' }]);
     expect(res.unsureIds).toEqual(['2', '3']);
+  });
+
+  it('flags failedAll when every prediction errors so callers can retry later', async () => {
+    const candidates = [makeRem('1', 'Pay rent'), makeRem('2', 'Call mom')];
+    const predict = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const res = await runLocalCategorySweep(candidates, predict);
+    expect(res.aborted).toBe(false);
+    expect(res.errorCount).toBe(2);
+    expect(res.failedAll).toBe(true);
+    expect(res.applied).toEqual([]);
   });
 
   it('strictly caps Gemini fallback at MAX_GEMINI_SWEEP_ITEMS and stops on auth-required', async () => {

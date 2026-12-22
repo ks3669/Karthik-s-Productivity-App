@@ -18,6 +18,7 @@ import {
   type SyncStatusSnapshot
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
+import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
 import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
@@ -100,7 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onExpired = () => {
-      clearPullCursor(userIdRef.current ?? undefined);
+      const expiredUserId = userIdRef.current;
+      userIdRef.current = null;
+      clearPullCursor(expiredUserId ?? undefined);
+      if (expiredUserId) {
+        void clearScopeDejaVuVectors(expiredUserId);
+      }
       clearInMemorySupabaseSession();
       setActiveUserScopeId(null);
       setUser(null);
@@ -186,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           lastAutoSyncRef.current = Date.now();
           if (!mounted) return;
+          userIdRef.current = oauthUser.id;
           setUser(oauthUser);
           setStatus('authenticated');
           setOauthError(null);
@@ -330,6 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true });
       }
       lastAutoSyncRef.current = Date.now();
+      userIdRef.current = created.id;
       setUser(created);
       setStatus('authenticated');
       setModalOpen(false);
@@ -350,6 +358,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await migrateGuestWorkspaceToUser(loggedIn.id, { mergeExisting: true });
       }
       lastAutoSyncRef.current = Date.now();
+      userIdRef.current = loggedIn.id;
       setUser(loggedIn);
       setStatus('authenticated');
       setModalOpen(false);
@@ -372,7 +381,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await flushPendingUserSync({ keepalive: true });
       const confirmed = await adapter.signOut(scope);
-      clearPullCursor(user?.id);
+      const signedOutUserId = user?.id ?? userIdRef.current;
+      userIdRef.current = null;
+      clearPullCursor(signedOutUserId ?? undefined);
+      if (signedOutUserId) {
+        void clearScopeDejaVuVectors(signedOutUserId);
+      }
       setActiveUserScopeId(null);
       setUser(null);
       setStatus('guest');

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { STORAGE_KEYS } from '../../../core/storage/keys';
+import { useReminders } from '../hooks/useReminders';
 import {
   applyPostponeToReminder,
   formatShortCompletedDate,
@@ -186,6 +188,59 @@ describe('OverdueTriageBar', () => {
       });
       expect(onUndo).toHaveBeenCalledTimes(1);
       expect(onDismissUndo).toHaveBeenCalledTimes(1);
+    } finally {
+      await view.unmount();
+    }
+  });
+});
+
+describe('useReminders updatedAt sync-merge safety', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('bumps updatedAt on title edit, sub-reminder mutations, and recurring advance', async () => {
+    const initial: ReminderItem[] = [
+      makeReminder({
+        id: 'rem-sync',
+        title: 'Weekly review',
+        updatedAt: 100,
+        schedule: { date: '2026-12-21', time: '09:00', repeat: 'daily' },
+        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: false }]
+      })
+    ];
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(initial));
+
+    let api!: ReturnType<typeof useReminders>;
+    function Harness() {
+      api = useReminders();
+      return null;
+    }
+
+    const view = await mount(<Harness />);
+    try {
+      let prevTs = 100;
+      const assertBumped = (label: string) => {
+        const cur = api.reminders.find((r) => r.id === 'rem-sync')!;
+        expect(cur.updatedAt, label).toBeGreaterThan(prevTs);
+        prevTs = cur.updatedAt!;
+      };
+
+      const step = async (fn: () => void, label: string) => {
+        await new Promise((r) => setTimeout(r, 2));
+        await act(async () => fn());
+        assertBumped(label);
+      };
+
+      await step(() => api.editReminderTitle('rem-sync', 'Updated review'), 'editReminderTitle');
+      await step(() => api.addSubReminder('rem-sync', 'Plan tomorrow'), 'addSubReminder');
+      await step(() => api.toggleSubReminder('rem-sync', 'sub-1'), 'toggleSubReminder');
+      await step(
+        () => api.editSubReminderTitle('rem-sync', 'sub-1', 'Inbox zero'),
+        'editSubReminderTitle'
+      );
+      await step(() => api.deleteSubReminder('rem-sync', 'sub-1'), 'deleteSubReminder');
+      await step(() => api.advanceRecurringReminder('rem-sync'), 'advanceRecurringReminder');
     } finally {
       await view.unmount();
     }

@@ -1,9 +1,14 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import { clearScopeDejaVuVectors } from '../../../core/storage/dejaVuCleanup';
+import { DEJA_VU_DB } from '../../../core/storage/keys';
 import type { DejaVuCandidate, DejaVuItemKind } from './similarity';
 
-const DB_NAME = 'karthik_pg_dejavu_v1';
-const DB_VERSION = 1;
-const STORE_NAME = 'vectors';
+const DB_NAME = DEJA_VU_DB.NAME;
+const DB_VERSION = DEJA_VU_DB.VERSION;
+const STORE_NAME = DEJA_VU_DB.STORE;
+const SCOPE_INDEX = DEJA_VU_DB.SCOPE_INDEX;
+
+export { clearScopeDejaVuVectors };
 
 export interface StoredDejaVuVector {
   key: string;
@@ -31,7 +36,7 @@ function getDb(): Promise<IDBPDatabase> | null {
       upgrade(db) {
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           const store = db.createObjectStore(STORE_NAME, { keyPath: 'key' });
-          store.createIndex('by_scope', 'scopeId', { unique: false });
+          store.createIndex(SCOPE_INDEX, 'scopeId', { unique: false });
         }
       }
     }).catch((err) => {
@@ -51,7 +56,7 @@ export async function listDejaVuVectors(scopeId: string): Promise<StoredDejaVuVe
   if (!promise) return [];
   try {
     const db = await promise;
-    return (await db.getAllFromIndex(STORE_NAME, 'by_scope', scopeId)) as StoredDejaVuVector[];
+    return (await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId)) as StoredDejaVuVector[];
   } catch {
     return [];
   }
@@ -92,7 +97,7 @@ export async function pruneDejaVuVectors(scopeId: string, validKeys: Set<string>
     const db = await promise;
     const existing = (await db.getAllFromIndex(
       STORE_NAME,
-      'by_scope',
+      SCOPE_INDEX,
       scopeId
     )) as StoredDejaVuVector[];
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -104,26 +109,6 @@ export async function pruneDejaVuVectors(scopeId: string, validKeys: Set<string>
     await tx.done;
   } catch {
     // Best-effort cleanup.
-  }
-}
-
-export async function clearScopeDejaVuVectors(scopeId: string): Promise<void> {
-  const promise = getDb();
-  if (!promise) return;
-  try {
-    const db = await promise;
-    const existing = (await db.getAllFromIndex(
-      STORE_NAME,
-      'by_scope',
-      scopeId
-    )) as StoredDejaVuVector[];
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    for (const row of existing) {
-      await tx.store.delete(row.key);
-    }
-    await tx.done;
-  } catch {
-    // Ignore storage errors.
   }
 }
 
