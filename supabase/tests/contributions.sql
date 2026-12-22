@@ -130,6 +130,7 @@ begin
  assert contribution('library',jsonb_build_object('known',jsonb_build_array(ids->>0)))->'avatars'='{}'::jsonb;
  assert contribution('library')::text not like '%never leak%';
  assert denied('append',ref,'read_only');
+ assert denied('document',ref,'read_only');
  assert denied('permission',ref,'read_only');
  assert contribution('open',ref)->>'avatar'='12';
  assert contribution('open',ref)::text not like '%never leak%';
@@ -150,11 +151,27 @@ begin
  assert contribution('open',ref||'{"revision":5}')->>'unchanged'='true';
  perform contribution('remove',edit||'{"version":2}');
  assert contribution('open',ref||'{"revision":5}')->>'partial'='false';
+ -- Atomic multiline save, unchanged author, invalid references, stale and denied writes.
+ perform set_config('test.uid',ids->>1,true);
+ assert contribution('document',ref||'{"revision":6,"lines":["new",1,""]}')->>'saved'='true';
+ assert contribution('open',ref)->'lines'->1->>'mine'='false';
+ assert contribution('document',ref||'{"revision":6,"lines":["lost"]}')->>'saved'='false';
+ assert denied('document',ref||'{"revision":7,"lines":["bad",2,2]}','invalid_document');
+ assert denied('document',ref||'{"revision":7,"lines":[4]}','invalid_document');
+ assert denied('document',ref||'{"revision":7,"lines":[]}', 'too_large');
+ assert denied('document',ref||jsonb_build_object('revision',7,'lines',array_fill(repeat('x',8192),array[13])), 'too_large');
+ assert contribution('open',ref)->'lines'->0->>'body'='new';
+ assert contribution('document',ref||'{"revision":7,"lines":[2]}')->>'partial'='false';
+ assert contribution('open',ref)->'lines'->0->>'body'='owner';
+ perform set_config('test.uid',ids->>2,true);
+ assert denied('document',ref,'unavailable');
+ perform set_config('test.uid',ids->>0,true);
  perform contribution('revoke',ref);
  assert contribution('library')->'items'='[]'::jsonb;
  perform set_config('test.uid',ids->>1,true);
  assert denied('open',ref,'unavailable');
  assert denied('edit',edit,'unavailable');
+ assert denied('document',ref,'unavailable');
  assert denied('accept',ref,'unavailable');
  perform set_config('test.uid',ids->>0,true);
  ref:=jsonb_build_object('id',contribution('invite',invite));
