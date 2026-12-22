@@ -14,6 +14,7 @@ import {
 import { isBgeOptedIn, setBgeOptIn, warmupBgeModel } from './engines/bgeEngine';
 import {
   getActiveModelId,
+  loadActivePredictor,
   predictLocalSchedule,
   resetActivePredictorCache,
   setActivePredictorOverride
@@ -26,7 +27,7 @@ import {
 import type { BgeHeadsArtifact, SchedulePredictor } from './types';
 
 function loadHeads(): BgeHeadsArtifact {
-  const headsPath = path.resolve(__dirname, 'models', 'bge-small-heads-v1.json');
+  const headsPath = path.resolve(__dirname, 'models', 'bge-small-heads-v2.json');
   return JSON.parse(readFileSync(headsPath, 'utf-8')) as BgeHeadsArtifact;
 }
 
@@ -99,7 +100,7 @@ describe('explicit date/time detection (canonical domain parser)', () => {
 describe('bgeHeads validator & scorer', () => {
   const heads = loadHeads();
 
-  it('validates the shipped bge-small-heads-v1.json artifact and scores embeddings cleanly', () => {
+  it('validates the shipped bge-small-heads-v2.json artifact and scores embeddings cleanly', () => {
     expect(() => validateBgeHeads(heads)).not.toThrow();
     expect(heads.dim).toBe(384);
     expect(heads.heads.category.classes).toEqual([
@@ -116,12 +117,32 @@ describe('bgeHeads validator & scorer', () => {
     const unit = l2Normalize(Array.from({ length: 384 }, (_, i) => (i === 0 ? 3 : 0)));
     expect(unit[0]).toBeCloseTo(1, 5);
 
-    const pred = scoreEmbedding(heads, unit, 'bge-small-v1');
-    expect(pred.modelId).toBe('bge-small-v1');
+    const pred = scoreEmbedding(heads, unit, 'bge-small-v2');
+    expect(pred.modelId).toBe('bge-small-v2');
     const catSum = Object.values(pred.category.probabilities).reduce((a, b) => a + b, 0);
     const daySum = pred.day.probabilities.weekday + pred.day.probabilities.weekend;
     expect(catSum).toBeCloseTo(1, 5);
     expect(daySum).toBeCloseTo(1, 5);
+  });
+
+  it('loads V2 categories and preserves the existing day classifier', async () => {
+    expect(getActiveModelId()).toBe('bge-small-v2');
+    expect((await loadActivePredictor()).id).toBe('bge-small-v2');
+    expect(heads.heads.category.threshold).toBe(0.7);
+    const original = JSON.parse(readFileSync(
+      path.resolve(__dirname, 'models', 'bge-small-heads-v1.json'), 'utf-8'
+    ));
+    expect(heads.heads.day).toEqual(original.heads.day);
+  });
+
+  it.each([0.6999, 0.7001])('filters V2 category scores around 70%% (%f)', score => {
+    // A zero vector leaves only the biases. Give the other six labels equal weight.
+    const fixture = structuredClone(heads);
+    fixture.heads.category.bias.fill(0);
+    fixture.heads.category.bias[0] = Math.log(6 * score / (1 - score));
+    const { category } = scoreEmbedding(fixture, new Float32Array(heads.dim));
+    expect(category.confidence).toBeCloseTo(score, 6);
+    expect(category.confident).toBe(score >= 0.7);
   });
 
   it('normalizes text identically to Python training', () => {
