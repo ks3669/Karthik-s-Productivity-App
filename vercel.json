@@ -3,6 +3,12 @@
   "framework": "vite",
   "buildCommand": "npm test && npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/auth/callback",
+      "destination": "/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

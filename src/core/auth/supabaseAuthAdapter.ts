@@ -103,6 +103,18 @@ export function clearInMemorySupabaseSession(): void {
   inflightRefresh = null;
 }
 
+/**
+ * Stores a short-lived Supabase access token returned by a server-side auth flow
+ * (such as `/api/auth-oauth`) in memory only, clearing any legacy localStorage copy.
+ */
+export function applyInMemorySupabaseSession(payload: SupabaseTokenPayload): AuthUser | null {
+  if (!payload?.access_token) return null;
+  sessionEpoch += 1;
+  inflightRefresh = null;
+  persistSession(payload);
+  return mapSupabaseUser(payload.user);
+}
+
 export function getSupabaseAccessToken(): string | null {
   return readActiveSession()?.access_token || null;
 }

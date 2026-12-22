@@ -4,16 +4,54 @@ import { AnimatePresence, m } from 'motion/react';
 import { useFocusTrap } from '../ui/useFocusTrap';
 import { useAuth } from './AuthContext';
 import { evaluatePasswordStrength } from './crypto';
+import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
+
+function GoogleMark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.29 14.3A7.2 7.2 0 0 1 4.91 12c0-.8.14-1.57.38-2.3v-3.1H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.4l4-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.6l4 3.1C6.23 6.86 8.88 4.75 12 4.75Z"
+      />
+    </svg>
+  );
+}
+
+function MicrosoftMark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
+      <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+      <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+      <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+      <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+    </svg>
+  );
+}
 
 export function AuthModal() {
   const {
     modalOpen,
     modalTab,
     providerName,
+    oauthError,
+    clearOAuthError,
     closeAuthModal,
     openAuthModal,
     signIn,
-    signUp
+    signUp,
+    startOAuth
   } = useAuth();
 
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -27,13 +65,17 @@ export function AuthModal() {
   const [showPassword, setShowPassword] = useState(false);
   const [migrateGuestData, setMigrateGuestData] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const enabledOAuthProviders =
+    providerName === 'supabase' ? getEnabledOAuthProviders() : [];
 
   useEffect(() => {
     if (!modalOpen) return;
     setErrorMsg(null);
     setPassword('');
     setMigrateGuestData(false);
+    setOauthBusy(null);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeAuthModal();
     };
@@ -43,9 +85,26 @@ export function AuthModal() {
 
   const strength = evaluatePasswordStrength(password);
 
+  const handleOAuthClick = async (provider: OAuthProviderId) => {
+    setErrorMsg(null);
+    clearOAuthError();
+    setOauthBusy(provider);
+    try {
+      await startOAuth(provider, { migrateGuestData });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to start sign-in. Please try again.'
+      );
+      setOauthBusy(null);
+    }
+  };
+
+  const displayedError = errorMsg || oauthError;
+
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearOAuthError();
     setBusy(true);
     try {
       await signIn({ identifier, password, migrateGuestData });
@@ -59,6 +118,7 @@ export function AuthModal() {
   const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearOAuthError();
     if (!strength.valid) {
       setErrorMsg('Please satisfy all 5 strong password requirements below.');
       return;
@@ -149,10 +209,46 @@ export function AuthModal() {
               </button>
             </div>
 
-            {errorMsg && (
+            {displayedError && (
               <div className="auth-error-banner" role="alert">
-                {errorMsg}
+                {displayedError}
               </div>
+            )}
+
+            {enabledOAuthProviders.length > 0 && (
+              <>
+                <div className="auth-oauth-group">
+                  {enabledOAuthProviders.includes('google') && (
+                    <button
+                      type="button"
+                      className="auth-oauth-btn"
+                      disabled={busy || oauthBusy !== null}
+                      onClick={() => void handleOAuthClick('google')}
+                    >
+                      <GoogleMark />
+                      <span>
+                        {oauthBusy === 'google' ? 'Redirecting...' : 'Continue with Google'}
+                      </span>
+                    </button>
+                  )}
+                  {enabledOAuthProviders.includes('azure') && (
+                    <button
+                      type="button"
+                      className="auth-oauth-btn"
+                      disabled={busy || oauthBusy !== null}
+                      onClick={() => void handleOAuthClick('azure')}
+                    >
+                      <MicrosoftMark />
+                      <span>
+                        {oauthBusy === 'azure' ? 'Redirecting...' : 'Continue with Microsoft'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+                <div className="auth-oauth-divider" role="presentation">
+                  <span>or continue with email</span>
+                </div>
+              </>
             )}
 
             {modalTab === 'signin' ? (

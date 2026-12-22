@@ -23,6 +23,15 @@ import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
 import {
+  consumeOAuthCallbackParams,
+  consumeOAuthGuestMigrationIntent,
+  runSingleOAuthExchange,
+  startOAuthSignIn,
+  type OAuthCallbackParams,
+  type OAuthProviderId
+} from './oauthClient';
+import {
+  applyInMemorySupabaseSession,
   clearInMemorySupabaseSession,
   getCachedSupabaseSessionUser,
   SUPABASE_SESSION_KEY
@@ -36,10 +45,13 @@ interface AuthContextValue {
   syncStatus: SyncStatusSnapshot;
   modalOpen: boolean;
   modalTab: 'signin' | 'signup';
+  oauthError: string | null;
+  clearOAuthError: () => void;
   openAuthModal: (tab?: 'signin' | 'signup') => void;
   closeAuthModal: () => void;
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
+  startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => Promise<void>;
   signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
 }
@@ -67,7 +79,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatus());
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'signin' | 'signup'>('signin');
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const lastAutoSyncRef = useRef<number>(0);
+  const oauthCallbackRef = useRef<OAuthCallbackParams | null | undefined>(undefined);
+  const oauthCallbackDoneRef = useRef(false);
+  if (oauthCallbackRef.current === undefined) {
+    oauthCallbackRef.current =
+      adapter.providerName === 'supabase' ? consumeOAuthCallbackParams() : null;
+  }
 
   useEffect(() => subscribeSyncStatus(setSyncStatus), []);
 
@@ -123,6 +142,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
+    const callback = oauthCallbackRef.current;
+
+    if (callback && adapter.providerName === 'supabase') {
+      if (callback.kind === 'error') {
+        if (!oauthCallbackDoneRef.current) {
+          oauthCallbackDoneRef.current = true;
+          oauthCallbackRef.current = null;
+          consumeOAuthGuestMigrationIntent();
+          setActiveUserScopeId(null);
+          setUser(null);
+          setStatus('guest');
+          setOauthError(callback.message);
+          setModalTab('signin');
+          setModalOpen(true);
+        }
+        return () => {
+          mounted = false;
+        };
+      }
+
+      runSingleOAuthExchange(callback.code, callback.state)
+        .then(async (session) => {
+          if (!mounted || oauthCallbackDoneRef.current) return;
+          oauthCallbackDoneRef.current = true;
+          oauthCallbackRef.current = null;
+
+          const oauthUser = applyInMemorySupabaseSession(session);
+          if (!oauthUser) {
+            throw new Error('Unable to read signed-in profile.');
+          }
+          const shouldMigrateGuest = consumeOAuthGuestMigrationIntent();
+          setActiveUserScopeId(oauthUser.id);
+          await hydrateUserWorkspaceFromServer(oauthUser.id, {
+            forceDispatch: true,
+            fullRefresh: true
+          });
+          if (shouldMigrateGuest) {
+            await migrateGuestWorkspaceToUser(oauthUser.id, { mergeExisting: true });
+          }
+          lastAutoSyncRef.current = Date.now();
+          if (!mounted) return;
+          setUser(oauthUser);
+          setStatus('authenticated');
+          setOauthError(null);
+          setModalOpen(false);
+          broadcastAuthEvent({ type: 'signed-in', userId: oauthUser.id });
+        })
+        .catch((err) => {
+          if (!mounted || oauthCallbackDoneRef.current) return;
+          oauthCallbackDoneRef.current = true;
+          oauthCallbackRef.current = null;
+          consumeOAuthGuestMigrationIntent();
+          clearInMemorySupabaseSession();
+          setActiveUserScopeId(null);
+          setUser(null);
+          setStatus('guest');
+          setOauthError(
+            err instanceof Error
+              ? err.message
+              : 'Sign-in could not be completed. Please try again.'
+          );
+          setModalTab('signin');
+          setModalOpen(true);
+        });
+      return () => {
+        mounted = false;
+      };
+    }
+
     adapter
       .getSession()
       .then(async (sessUser) => {
@@ -189,14 +277,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [status, user?.id]);
 
+  const clearOAuthError = useCallback(() => {
+    setOauthError(null);
+  }, []);
+
   const openAuthModal = useCallback((tab: 'signin' | 'signup' = 'signin') => {
+    setOauthError(null);
     setModalTab(tab);
     setModalOpen(true);
   }, []);
 
   const closeAuthModal = useCallback(() => {
+    setOauthError(null);
     setModalOpen(false);
   }, []);
+
+  const startOAuth = useCallback(
+    async (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => {
+      if (adapter.providerName !== 'supabase') {
+        throw new Error('Social sign-in requires cloud authentication.');
+      }
+      setOauthError(null);
+      await startOAuthSignIn(provider, options);
+    },
+    [adapter.providerName]
+  );
 
   const signUp = useCallback(
     async (input: SignUpInput) => {
@@ -275,10 +380,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         syncStatus,
         modalOpen,
         modalTab,
+        oauthError,
+        clearOAuthError,
         openAuthModal,
         closeAuthModal,
         signUp,
         signIn,
+        startOAuth,
         signOut,
         syncNow
       }}
