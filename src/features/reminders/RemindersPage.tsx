@@ -23,12 +23,18 @@ import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { SmartScheduleChip } from '../smartSchedule/index';
+import {
+  getOverdueReminders,
+  type OverdueTarget,
+  type RescheduleSnapshotEntry
+} from '../../domain/reminders/overdue';
 import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { RecycleBinPanel } from './components/RecycleBinPanel';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
@@ -69,6 +75,8 @@ export function RemindersPage({
     editSubReminderTitle,
     reorderActiveReminders,
     updateReminderSchedule,
+    rescheduleReminders,
+    undoReschedule,
     advanceRecurringReminder,
     toggleReminder,
     moveReminderToTrash,
@@ -108,6 +116,10 @@ export function RemindersPage({
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
+  const [triageUndo, setTriageUndo] = useState<{
+    notice: TriageUndoNotice;
+    snapshot: RescheduleSnapshotEntry[];
+  } | null>(null);
 
   const voice = useSpeechToText({
     continuous: false,
@@ -168,6 +180,23 @@ export function RemindersPage({
     () => (searchQuery.trim() ? remindersSearchIndex.searchIds(searchQuery) : null),
     [remindersSearchIndex, searchQuery]
   );
+
+  const overdueReminders = useMemo(
+    () => getOverdueReminders(activeReminders),
+    [activeReminders]
+  );
+
+  const handleBulkMoveOverdue = (target: OverdueTarget) => {
+    const ids = overdueReminders.map((r) => r.id);
+    const snapshot = rescheduleReminders(ids, target);
+    if (snapshot.length === 0) return;
+    const targetLabel =
+      target === 'today' ? 'Today' : target === 'tomorrow' ? 'Tomorrow' : 'This Weekend';
+    setTriageUndo({
+      notice: { count: snapshot.length, targetLabel },
+      snapshot
+    });
+  };
 
   const filteredActive = useMemo(() => {
     return activeReminders.filter((rem) => {
@@ -595,6 +624,19 @@ export function RemindersPage({
                     )}
                   </section>
                 )}
+
+              <OverdueTriageBar
+                overdueCount={overdueReminders.length}
+                onMoveAll={handleBulkMoveOverdue}
+                undoNotice={triageUndo?.notice ?? null}
+                onUndo={() => {
+                  if (triageUndo) {
+                    undoReschedule(triageUndo.snapshot);
+                    setTriageUndo(null);
+                  }
+                }}
+                onDismissUndo={() => setTriageUndo(null)}
+              />
 
               {/* Filter & Search Bar */}
               <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
