@@ -246,6 +246,8 @@ describe('oauthClient', () => {
     document.body.appendChild(container);
     let root: Root = createRoot(container);
 
+    vi.stubEnv('VITE_OAUTH_GOOGLE_ENABLED', '');
+    vi.stubEnv('VITE_OAUTH_AZURE_ENABLED', '');
     await act(async () => {
       root.render(<AuthModal />);
     });
