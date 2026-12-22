@@ -9,10 +9,14 @@ import { setActiveUserScopeId } from '../../../core/storage/scope';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import { UniversalSearchBar } from './UniversalSearchBar';
 
-const runtime = vi.hoisted(() => ({ available: vi.fn<() => Promise<boolean>>() }));
+const runtime = vi.hoisted(() => ({
+  available: vi.fn<() => Promise<boolean>>(),
+  warmup: vi.fn<() => Promise<void>>()
+}));
 vi.mock('../../../core/ml/embeddings', async (original) => ({
   ...(await original<typeof import('../../../core/ml/embeddings')>()),
-  searchRuntimeAvailable: runtime.available
+  searchRuntimeAvailable: runtime.available,
+  warmupBgeModel: runtime.warmup
 }));
 
 function setInputValue(input: HTMLInputElement, value: string) {
@@ -28,6 +32,7 @@ describe('UniversalSearchBar', () => {
     setActiveUserScopeId(null);
     document.body.innerHTML = '';
     runtime.available.mockReset().mockResolvedValue(false);
+    runtime.warmup.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -142,14 +147,42 @@ describe('UniversalSearchBar', () => {
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
     const badge = host.querySelector('.universal-search-hint')!;
-    expect(badge.textContent).toBe(example.smart ? 'Smart Search' : 'Keyword search');
-    expect(badge.querySelector('svg') !== null).toBe(example.smart);
+    // Without a usable model the badge is the way to turn it on, never a claim that it works.
+    expect(badge.textContent).toBe(example.smart ? 'Smart Search' : 'Turn on smart search');
+    expect(badge.tagName).toBe(example.smart ? 'SPAN' : 'BUTTON');
     expect(input.placeholder.includes('by meaning')).toBe(example.smart);
     expect(input.getAttribute('aria-label')).toContain(example.smart ? 'Smart Search' : 'Search notes');
 
     // Turning the feature off updates the open page.
     await act(async () => setBgeOptIn(false));
-    expect(badge.textContent).toBe('Keyword search');
+    expect(host.querySelector('.universal-search-hint')!.textContent).toBe('Turn on smart search');
+    expect(runtime.warmup).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it('turns smart search on from the results without leaving Home, and offers a retry after a failure', async () => {
+    const onNavigate = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} />));
+    await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
+    const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
+    expect(action()!.textContent).toBe('Turn on smart search');
+    expect(host.querySelector('.smart-search-status')!.textContent).toContain('41 MB');
+    expect(runtime.warmup).not.toHaveBeenCalled();
+
+    runtime.warmup.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { action()!.click(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(action()!.textContent).toBe('Try again');
+
+    runtime.available.mockResolvedValue(true);
+    runtime.warmup.mockImplementationOnce(async () => setBgeOptIn(true));
+    await act(async () => { action()!.click(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(action()).toBeNull();
+    expect(host.querySelector('.smart-search-status')!.textContent).toContain('Still reading your notes');
+    expect(host.querySelector('input')!.value).toBe('teeth');
+    expect(onNavigate).not.toHaveBeenCalled();
     act(() => root.unmount());
   });
 });

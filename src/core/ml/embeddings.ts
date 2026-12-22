@@ -215,8 +215,10 @@ export async function searchRuntimeAvailable(): Promise<boolean> {
     const runtime = await caches.open('local-inference-v1');
     const model = await caches.open('smart-schedule-bge-v1');
     const base = 'https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/main/';
+    // The small worker script (~125 KB) is renamed by app updates and simply loads
+    // again. Only the large files decide whether search would start a big download.
     const assets = await Promise.all([
-      runtime.match(workerUrl), runtime.match(wasmUrl),
+      runtime.match(wasmUrl),
       ...['onnx/model_int8.onnx', 'tokenizer.json', 'tokenizer_config.json']
         .map(file => model.match(base + file))
     ]);

@@ -43,7 +43,10 @@ it('continues beyond eight, reuses unchanged vectors and prunes missing records'
   const publish = vi.fn();
   const task = run(publish);
   await vi.runAllTimersAsync();
-  await task;
+  expect(await task).toBe(true);
+  // Reports saved work first, and the full amount from the start.
+  expect(publish.mock.calls[0][0]).toHaveLength(1);
+  expect(publish.mock.calls.every(([, total]) => total === 12)).toBe(true);
   expect(pruneDejaVuVectors).toHaveBeenCalledOnce();
   expect(embedLocalText).toHaveBeenCalledTimes(11);
   expect(publish.mock.calls.at(-1)?.[0]).toHaveLength(12);
@@ -62,7 +65,7 @@ it('covers the end of long and untitled notes, ranking each note only once', () 
 
 it('skips unavailable runtime, opt-out and locked accounts', async () => {
   vi.mocked(searchRuntimeAvailable).mockResolvedValueOnce(false);
-  await run();
+  expect(await run()).toBe(false);
   setBgeOptIn(false);
   await run();
   setBgeOptIn(true);
@@ -84,9 +87,9 @@ it.each(['switch', 'abort', 'disable'])('discards a late embedding after %s', as
   const publish = vi.fn();
   const task = run(publish, controller.signal);
   await vi.runAllTimersAsync();
-  await task;
+  expect(await task).toBe(false);
   expect(upsertDejaVuVector).not.toHaveBeenCalled();
-  expect(publish).not.toHaveBeenCalled();
+  expect(publish.mock.calls.every(([rows]) => rows.length === 0)).toBe(true);
 });
 
 it('keeps keyword results first, validates live IDs, deduplicates and respects the cap', () => {

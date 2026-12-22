@@ -6686,6 +6686,45 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   white-space: nowrap;
 }
 
+.universal-search-enable {
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.universal-search-enable:hover {
+  text-decoration: underline;
+}
+
+.smart-search-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  padding: 8px 4px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.smart-search-status-detail {
+  font-variant-numeric: tabular-nums;
+}
+
+.smart-search-status-btn {
+  min-height: 28px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cmd-card .smart-search-status {
+  margin: 0;
+  padding: 8px 14px 10px;
+}
+
 .universal-search-clear {
   appearance: none;
   border: none;

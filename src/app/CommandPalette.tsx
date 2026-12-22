@@ -19,6 +19,7 @@ import {
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../core/contributions/workspace';
+import { SmartSearchStatus } from '../core/search/SmartSearchStatus';
 import { useWorkspaceSearch } from '../core/search/useWorkspaceSearch';
 import {
   THEME_PALETTE_OPTIONS,
@@ -323,6 +324,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
                 </button>
               ))}
             </div>
+            {trimmed.length >= 3 && (
+              <SmartSearchStatus phase={hits.phase} onEnable={hits.enableSmartSearch} />
+            )}
           </m.div>
         </m.div>
       )}

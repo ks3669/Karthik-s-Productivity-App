@@ -5,8 +5,10 @@ import { getE2eeState, isVaultLockedForUser, subscribeE2eeState } from '../crypt
 import { isBgeOptedIn } from '../ml/optIn';
 import { getActiveUserScopeId } from '../storage/scope';
 import { findDejaVuMatches, type DejaVuCandidate, type DejaVuMatch } from './similarity';
+import type { SemanticProgress } from './smartSearchPhase';
 
 const empty: DejaVuMatch[] = [];
+const idleProgress: SemanticProgress = { status: 'idle', done: 0, total: 0 };
 
 function subscribe(refresh: () => void) {
   const events = ['playground:local-ml', 'playground:storage-scope-changed', 'storage'];
@@ -28,17 +30,32 @@ function available() {
   return !document.hidden && isBgeOptedIn();
 }
 
+export function useSemanticMatches(query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true) {
+  return useSemanticSearch(query, reminders, notes, enabled).matches;
+}
+
 // An absent notes argument means reminder composition, where the note library
 // is loaded lazily. Home and the palette already have an authorized snapshot.
-export function useSemanticMatches(query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true) {
+// Changing `revision` starts over, for example after the model was repaired.
+export function useSemanticSearch(
+  query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true, revision = 0
+): { matches: DejaVuMatch[]; progress: SemanticProgress } {
   const context = useSearchScope();
   const visible = useSyncExternalStore(subscribe, available);
   const workspace = !!notes;
   const term = query.trim().slice(0, 360);
   const eligible = term.length >= (workspace ? 3 : 5) && /[a-z]/i.test(term);
-  const active = enabled && visible && !context.locked && (!workspace || eligible);
-  const session = useMemo(() => ({ active, notes, reminders, context }), [active, notes, reminders, context]);
-  const [index, setIndex] = useState<{ session: typeof session; rows: DejaVuCandidate[] }>();
+  // Workspaces are read before the first keystroke. Vault accounts never store
+  // vectors on disk, so reading ahead would repeat all the work on every visit.
+  const readAhead = workspace && context.vault.status !== 'unlocked';
+  const active = enabled && visible && !context.locked && (!workspace || readAhead || eligible);
+  const session = useMemo(
+    () => ({ active, notes, reminders, context, revision }),
+    [active, notes, reminders, context, revision]
+  );
+  const [index, setIndex] = useState<{
+    session: typeof session; rows: DejaVuCandidate[]; total: number; status: 'reading' | 'ready' | 'failed';
+  }>();
   const [vector, setVector] = useState<{ session: typeof session; term: string; data: number[] }>();
 
   useEffect(() => {
@@ -50,11 +67,19 @@ export function useSemanticMatches(query: string, reminders: ReminderItem[], not
       void import('./semanticIndex').then(async ({ buildSemanticIndex, loadLocalNotes }) => {
         const source = notes ?? await loadLocalNotes();
         if (signal.aborted) return;
-        await buildSemanticIndex(source, reminders, workspace, signal, rows => {
-          if (!signal.aborted) setIndex({ session, rows });
+        const complete = await buildSemanticIndex(source, reminders, workspace, signal, (rows, total) => {
+          if (!signal.aborted) setIndex({ session, rows, total, status: 'reading' });
         });
-      }).catch(() => { /* Keyword search stays available offline. */ });
+        finish(complete ? 'ready' : 'failed');
+      }).catch(() => finish('failed')); // Keyword search stays available.
     }, workspace ? 320 : 900);
+    // Keep whatever was read, so a late failure never removes earlier matches.
+    function finish(status: 'ready' | 'failed') {
+      if (signal.aborted) return;
+      setIndex(prev => prev?.session === session
+        ? { ...prev, status }
+        : { session, rows: [], total: 0, status });
+    }
     return () => { controller.abort(); clearTimeout(timer); };
   }, [active, session, notes, reminders, workspace]);
 
@@ -74,10 +99,17 @@ export function useSemanticMatches(query: string, reminders: ReminderItem[], not
     return () => { cancelled = true; clearTimeout(timer); };
   }, [ready, eligible, session, term, workspace]);
 
-  return useMemo(() => {
+  const matches = useMemo(() => {
     if (!ready || !index || vector?.session !== session || vector.term !== term) return empty;
     return findDejaVuMatches(vector.data, index.rows, {
       minScore: 0.68, limit: workspace ? 16 : 2, queryTitle: term
     });
   }, [index, ready, vector, session, term, workspace]);
+
+  const progress = useMemo<SemanticProgress>(() => {
+    if (!active) return idleProgress;
+    if (!ready || !index) return { status: 'reading', done: 0, total: 0 };
+    return { status: index.status, done: index.rows.length, total: index.total };
+  }, [active, ready, index]);
+  return { matches, progress };
 }
