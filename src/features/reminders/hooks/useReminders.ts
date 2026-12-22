@@ -14,6 +14,13 @@ import type {
   ReminderTag,
   TrashedReminderItem
 } from '../../../domain/reminders/types';
+import {
+  applyPostponeToReminder,
+  isSchedulePostponed,
+  resolveOverdueTargetDate,
+  type OverdueTarget,
+  type RescheduleSnapshotEntry
+} from '../../../domain/reminders/overdue';
 import { computeNextOccurrence, hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
@@ -154,10 +161,71 @@ export function useReminders() {
   const updateReminderSchedule = useCallback(
     (id: string, schedule: ReminderSchedule | null) => {
       const cleanSchedule = schedule && hasActiveSchedule(schedule) ? schedule : null;
+      const nowMs = Date.now();
       persist((prev) =>
-        prev.map((rem) =>
-          rem.id === id ? { ...rem, schedule: cleanSchedule, createdAt: Date.now() } : rem
-        )
+        prev.map((rem) => {
+          if (rem.id !== id) return rem;
+          const postponed = isSchedulePostponed(rem.schedule, cleanSchedule);
+          return {
+            ...rem,
+            schedule: cleanSchedule,
+            updatedAt: nowMs,
+            ...(postponed
+              ? {
+                  postponeCount: (rem.postponeCount ?? 0) + 1,
+                  lastPostponedAt: nowMs
+                }
+              : {})
+          };
+        })
+      );
+    },
+    [persist]
+  );
+
+  const rescheduleReminders = useCallback(
+    (ids: string[], target: OverdueTarget): RescheduleSnapshotEntry[] => {
+      if (ids.length === 0) return [];
+      const idSet = new Set(ids);
+      const now = new Date();
+      const targetIso = resolveOverdueTargetDate(target, now);
+      const snapshot: RescheduleSnapshotEntry[] = [];
+      for (const rem of reminders) {
+        if (!idSet.has(rem.id)) continue;
+        snapshot.push({
+          id: rem.id,
+          schedule: rem.schedule ?? null,
+          postponeCount: rem.postponeCount,
+          lastPostponedAt: rem.lastPostponedAt,
+          updatedAt: rem.updatedAt
+        });
+      }
+      if (snapshot.length === 0) return [];
+      // Single batched persist -> 1 local write + 1 cloud sync upsert regardless of count.
+      persist((prev) =>
+        prev.map((rem) => (idSet.has(rem.id) ? applyPostponeToReminder(rem, targetIso, now) : rem))
+      );
+      return snapshot;
+    },
+    [persist, reminders]
+  );
+
+  const undoReschedule = useCallback(
+    (snapshot: RescheduleSnapshotEntry[]) => {
+      if (snapshot.length === 0) return;
+      const map = new Map(snapshot.map((entry) => [entry.id, entry]));
+      persist((prev) =>
+        prev.map((rem) => {
+          const orig = map.get(rem.id);
+          if (!orig) return rem;
+          return {
+            ...rem,
+            schedule: orig.schedule,
+            postponeCount: orig.postponeCount,
+            lastPostponedAt: orig.lastPostponedAt,
+            updatedAt: Date.now()
+          };
+        })
       );
     },
     [persist]
@@ -182,8 +250,18 @@ export function useReminders() {
 
   const toggleReminder = useCallback(
     (id: string) => {
+      const nowMs = Date.now();
       persist((prev) =>
-        prev.map((rem) => (rem.id === id ? { ...rem, completed: !rem.completed } : rem))
+        prev.map((rem) => {
+          if (rem.id !== id) return rem;
+          const nextCompleted = !rem.completed;
+          return {
+            ...rem,
+            completed: nextCompleted,
+            completedAt: nextCompleted ? nowMs : null,
+            updatedAt: nowMs
+          };
+        })
       );
     },
     [persist]
@@ -332,6 +410,8 @@ export function useReminders() {
     editSubReminderTitle,
     reorderActiveReminders,
     updateReminderSchedule,
+    rescheduleReminders,
+    undoReschedule,
     advanceRecurringReminder,
     toggleReminder,
     moveReminderToTrash,
