@@ -169,7 +169,7 @@ describe('UniversalSearchBar', () => {
     await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
     const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
     expect(action()!.textContent).toBe('Turn on smart search');
-    expect(host.querySelector('.smart-search-status')!.textContent).toContain('41 MB');
+    expect(host.querySelector('.smart-search-status')!.textContent).toContain('38 MB');
     expect(runtime.warmup).not.toHaveBeenCalled();
 
     runtime.warmup.mockRejectedValueOnce(new Error('offline'));

@@ -55,9 +55,9 @@ export default defineConfig({
             // Reuse the opt-in runtime offline. No models or private data in precache.
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && !url.search &&
-              /^\/assets\/(bgeWebWorker-[\w-]+\.js|ort-wasm-simd-threaded\.jsep-[\w-]+\.wasm)$/.test(url.pathname),
+              /^\/assets\/(bgeWebWorker-[\w-]+\.js|ort-wasm-simd-threaded-[\w-]+\.wasm)$/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'local-inference-v1', expiration: { maxEntries: 2 } }
+            options: { cacheName: 'local-inference-v2', expiration: { maxEntries: 2 } }
           },
           {
             // The PDF worker already loads on demand. Keep both files for offline reuse.
