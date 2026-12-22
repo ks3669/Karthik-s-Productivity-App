@@ -63,9 +63,9 @@ export function formatTime(secs: number): string {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-function loadInitialPomodoroState(): PersistedPomodoroState {
+function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomodoroState {
   try {
-    const raw = window.localStorage.getItem(getScopedStorageKey(POMODORO_STORAGE_KEY));
+    const raw = saved ? JSON.stringify(saved) : window.localStorage.getItem(getScopedStorageKey(POMODORO_STORAGE_KEY));
     if (!raw) return DEFAULT_PERSISTED;
     const parsed = JSON.parse(raw) as Partial<PersistedPomodoroState>;
     const durations: Record<PomodoroMode, number> = {
@@ -231,10 +231,12 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         setTodayHistory(entry || { minutes: 0, sessions: 0 });
       });
     };
-    const loadScopedPomodoro = () => {
+    const loadScopedPomodoro = async () => {
       loadHistory();
+      const saved = await localStore.get<PersistedPomodoroState | undefined>(POMODORO_STORAGE_KEY, undefined);
+      if (!mounted) return;
       if (!endTimeRef.current) {
-        const next = loadInitialPomodoroState();
+        const next = loadInitialPomodoroState(saved);
         hasMountedPersistRef.current = false;
         setDurations(next.durations);
         setCurrentMode(next.currentMode);
@@ -247,7 +249,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         setTaskLabelState(next.taskLabel);
       }
     };
-    loadHistory();
+    void loadScopedPomodoro();
     window.addEventListener('playground:storage-scope-changed', loadScopedPomodoro);
     return () => {
       mounted = false;

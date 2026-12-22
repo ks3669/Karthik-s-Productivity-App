@@ -19,6 +19,7 @@ import {
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
+import { clearE2eeSession } from '../crypto/e2eeSession';
 import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (expiredUserId) {
         void clearScopeDejaVuVectors(expiredUserId);
       }
+      void clearE2eeSession(expiredUserId);
       clearInMemorySupabaseSession();
       setActiveUserScopeId(null);
       setUser(null);
@@ -127,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (ev.type === 'signed-in' && ev.userId && ev.userId !== userIdRef.current) {
         clearPullCursor(userIdRef.current ?? undefined);
         clearInMemorySupabaseSession();
+        void clearE2eeSession();
         setActiveUserScopeId(null);
         setUser(null);
         setStatus('loading');
@@ -331,11 +334,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
       setActiveUserScopeId(created.id);
-      if (input.migrateGuestData) {
-        await migrateGuestWorkspaceToUser(created.id);
-      } else {
-        await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true });
-      }
+      await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true, fullRefresh: true });
+      if (input.migrateGuestData) await migrateGuestWorkspaceToUser(created.id, { mergeExisting: true });
       lastAutoSyncRef.current = Date.now();
       userIdRef.current = created.id;
       setUser(created);
@@ -387,6 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (signedOutUserId) {
         void clearScopeDejaVuVectors(signedOutUserId);
       }
+      void clearE2eeSession(signedOutUserId);
       setActiveUserScopeId(null);
       setUser(null);
       setStatus('guest');

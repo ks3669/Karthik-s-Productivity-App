@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
+import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
@@ -145,6 +146,7 @@ export function App() {
       <MotionConfig reducedMotion="user">
         <ThemeProvider activeView={view}>
           <AuthProvider>
+            <VaultBoundary>
             <PomodoroProvider>
               <ReminderAlertsProvider onOpenReminders={() => navigateTo('reminder')}>
                 <AlertToastStack onOpenReminders={() => navigateTo('reminder')} />
@@ -214,7 +216,8 @@ export function App() {
                 </AppShell>
               </ErrorBoundary>
             </ReminderAlertsProvider>
-          </PomodoroProvider>
+            </PomodoroProvider>
+            </VaultBoundary>
           </AuthProvider>
         </ThemeProvider>
       </MotionConfig>

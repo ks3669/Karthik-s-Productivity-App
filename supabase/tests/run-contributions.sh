@@ -45,3 +45,23 @@ if wait "$b"; then wins=$((wins+1)); fi
 test "$wins" = 1
 grep -q directory_handle_key "$dir/signup-a" "$dir/signup-b"
 echo "Concurrent signup passed. Only one username registered."
+db -f supabase/tests/vault.sql
+
+# An old device tries to insert a new private record while setup is committing.
+vault_user=$(db -c "select id from auth.users where id not in
+  (select user_id from public.playground_kv where key='e2ee_keyring_v1') limit 1")
+db -c "begin; set role authenticated; set test.uid='$vault_user';
+  select public.enable_workspace_vault('$vault_user',
+    '{\"__e2ee_keyring\":1,\"kid\":\"race\",\"passphrase\":{},\"recovery\":{}}','{}','{}');
+  select pg_sleep(0.6); commit;" >"$dir/setup" 2>&1 &
+setup=$!
+for i in {1..50}; do
+  if test "$(db -c "select count(*) from pg_locks where locktype='advisory' and granted")" -gt 0; then break; fi
+  sleep 0.01
+done
+if db -c "begin; set role authenticated; set test.uid='$vault_user';
+  insert into public.playground_kv(user_id,key,value) values('$vault_user','karthik_playground_notes_v1','[]');
+  commit;" >"$dir/legacy" 2>&1; then exit 1; fi
+wait "$setup"
+grep -q 'Encrypted workspace required' "$dir/legacy"
+echo 'Concurrent setup blocked the legacy plaintext write.'

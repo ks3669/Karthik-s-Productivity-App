@@ -32,6 +32,7 @@ import {
 } from '../../core/theme/ThemeContext';
 import { BackButton } from '../../core/ui/BackButton';
 import { usePomodoroContext } from '../pomodoro/provider';
+import { E2eeSettingsSection } from './E2eeSettingsSection';
 
 const VOICE_LANGUAGE_OPTIONS = [
   { code: 'en-US', label: 'English (US)' },
@@ -237,6 +238,10 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                   </span>
                 </div>
               </div>
+            )}
+
+            {isAuthenticated && user?.provider === 'supabase' && (
+              <E2eeSettingsSection userId={user.id} />
             )}
 
             {isAuthenticated && providerName === 'supabase' && user?.email && (
