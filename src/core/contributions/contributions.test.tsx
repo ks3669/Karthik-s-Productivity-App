@@ -64,6 +64,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', fetcher.mockReset());
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   setActiveUserScopeId('alice');
   root = createRoot(host);
   HTMLDialogElement.prototype.showModal = vi.fn();
@@ -71,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   setActiveUserScopeId(null);
@@ -311,6 +313,23 @@ it('backs off to one request per 30s after a minute without changes', async () =
   await act(async () => root.render(<SharedNote uid="alice" share={share} />));
   await act(async () => vi.advanceTimersByTimeAsync(120000));
   expect(fetcher).toHaveBeenCalledTimes(13);
+});
+it('pauses shared note polling on window blur and resumes on focus', async () => {
+  vi.useFakeTimers();
+  fetcher.mockImplementation(async () => new Response(JSON.stringify(doc), { status: 200 }));
+  await act(async () => root.render(<SharedNote uid="alice" share={share} />));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    window.dispatchEvent(new Event('blur'));
+    await vi.advanceTimersByTimeAsync(30000);
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it('checks access again on return while reusing a recent peer photo', async () => {
   const value = {

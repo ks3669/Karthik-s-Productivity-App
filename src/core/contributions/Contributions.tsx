@@ -111,6 +111,9 @@ export function Contributions({
       }
     }
     let timer: ReturnType<typeof setInterval> | undefined;
+    let windowFocused =
+      typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    const isPaused = () => document.hidden || !windowFocused;
     const stopTimer = () => {
       if (timer) {
         clearInterval(timer);
@@ -118,24 +121,36 @@ export function Contributions({
       }
     };
     const startTimer = () => {
-      if (timer || document.hidden) return;
+      if (timer || isPaused()) return;
       timer = setInterval(refresh, 120000);
     };
     const onVisibility = () => {
-      if (document.hidden) {
+      if (isPaused()) {
         stopTimer();
       } else {
         void refresh();
         startTimer();
       }
     };
+    const onBlur = () => {
+      windowFocused = false;
+      stopTimer();
+    };
+    const onFocus = () => {
+      windowFocused = true;
+      onVisibility();
+    };
     void refresh();
     startTimer();
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     return () => {
       active = false;
       stopTimer();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
     };
   }, [uid, visible]);
   return (

@@ -248,6 +248,10 @@ export function ReminderAlertsProvider({
   useEffect(() => {
     void checkDueReminders();
     const intervalId = window.setInterval(() => {
+      // Skip idle IndexedDB wakeups when OS notifications are off and no banner is active.
+      if (!alertsEnabled || (getPermissionState() !== 'granted' && activeAlerts.length === 0)) {
+        return;
+      }
       void checkDueReminders();
     }, 10_000);
 
@@ -264,7 +268,7 @@ export function ReminderAlertsProvider({
       window.removeEventListener('playground:storage-scope-changed', onUpdated);
       window.removeEventListener('focus', onUpdated);
     };
-  }, [checkDueReminders]);
+  }, [checkDueReminders, alertsEnabled, activeAlerts.length]);
 
   const enableAlerts = useCallback(async () => {
     const currentPerm = getPermissionState();

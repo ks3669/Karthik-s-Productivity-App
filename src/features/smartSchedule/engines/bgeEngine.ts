@@ -2,6 +2,7 @@ import type { BgeHeadsArtifact, SchedulePredictor } from '../types';
 import { normalizeForBge, scoreEmbedding, validateBgeHeads } from './bgeHeads';
 
 const OPT_IN_STORAGE_KEY = 'karthik_pg_smart_categories_enabled_v1';
+const WORKER_IDLE_TTL_MS = 5 * 60 * 1000;
 
 export type ModelLoadState =
   | { status: 'disabled' }
@@ -18,11 +19,39 @@ interface PendingRequest {
 
 let enabledInMemory = false;
 let worker: Worker | null = null;
+let idleTimerId: ReturnType<typeof setTimeout> | null = null;
 let reqCounter = 0;
 const pending = new Map<number, PendingRequest>();
 let cachedHeads: BgeHeadsArtifact | null = null;
 let currentState: ModelLoadState = { status: 'disabled' };
 const listeners = new Set<StateListener>();
+
+function clearIdleTimer(): void {
+  if (idleTimerId !== null) {
+    clearTimeout(idleTimerId);
+    idleTimerId = null;
+  }
+}
+
+/**
+ * Releases the WASM worker RAM after inactivity while leaving the model cached on
+ * disk (CacheStorage). The next request transparently respawns it with zero re-download.
+ */
+export function terminateIdleBgeWorker(): boolean {
+  clearIdleTimer();
+  if (!worker || pending.size > 0) return false;
+  worker.terminate();
+  worker = null;
+  return true;
+}
+
+function scheduleIdleTerminate(): void {
+  clearIdleTimer();
+  if (!worker || pending.size > 0) return;
+  idleTimerId = setTimeout(() => {
+    terminateIdleBgeWorker();
+  }, WORKER_IDLE_TTL_MS);
+}
 
 function emitState(next: ModelLoadState): void {
   currentState = next;
@@ -90,8 +119,10 @@ function getWorker(): Worker {
         emitState({ status: 'error', message: errMsg });
         entry.reject(new Error(errMsg));
       }
+      if (pending.size === 0) scheduleIdleTerminate();
     });
     worker.addEventListener('error', () => {
+      clearIdleTimer();
       const errMsg = 'Smart category worker failed to start.';
       emitState({ status: 'error', message: errMsg });
       for (const [, entry] of pending) {
@@ -105,6 +136,7 @@ function getWorker(): Worker {
 }
 
 function callWorker(payload: { type: 'warmup' } | { type: 'embed'; text: string }): Promise<number[]> {
+  clearIdleTimer();
   return new Promise((resolve, reject) => {
     const id = ++reqCounter;
     pending.set(id, { resolve, reject });
@@ -112,6 +144,7 @@ function callWorker(payload: { type: 'warmup' } | { type: 'embed'; text: string 
       getWorker().postMessage({ id, ...payload });
     } catch (err) {
       pending.delete(id);
+      if (pending.size === 0) scheduleIdleTerminate();
       const message = err instanceof Error ? err.message : 'Unable to start smart category worker.';
       emitState({ status: 'error', message });
       reject(new Error(message));

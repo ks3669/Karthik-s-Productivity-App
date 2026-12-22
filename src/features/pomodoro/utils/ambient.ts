@@ -3,6 +3,7 @@ export type AmbientSoundMode = 'off' | 'rain' | 'brown';
 let audioCtx: AudioContext | null = null;
 let sourceNode: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
+let stopTimerId: number | null = null;
 let currentMode: AmbientSoundMode = 'off';
 
 function getAudioContext(): AudioContext | null {
@@ -49,6 +50,10 @@ function createNoiseBuffer(ctx: AudioContext, kind: 'rain' | 'brown'): AudioBuff
 
 export function stopAmbientSound(): void {
   currentMode = 'off';
+  if (stopTimerId !== null) {
+    window.clearTimeout(stopTimerId);
+    stopTimerId = null;
+  }
   if (gainNode && audioCtx) {
     try {
       const now = audioCtx.currentTime;
@@ -61,14 +66,21 @@ export function stopAmbientSound(): void {
   const srcToStop = sourceNode;
   sourceNode = null;
   if (srcToStop) {
-    window.setTimeout(() => {
+    stopTimerId = window.setTimeout(() => {
+      stopTimerId = null;
       try {
         srcToStop.stop();
         srcToStop.disconnect();
       } catch {
         // Ignore.
       }
+      // Suspend the audio thread when idle so the OS stops burning battery in silence.
+      if (currentMode === 'off' && audioCtx && audioCtx.state === 'running') {
+        void audioCtx.suspend().catch(() => {});
+      }
     }, 180);
+  } else if (audioCtx && audioCtx.state === 'running') {
+    void audioCtx.suspend().catch(() => {});
   }
 }
 
