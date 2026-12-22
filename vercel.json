@@ -11,6 +11,10 @@
     {
       "source": "/privacy",
       "destination": "/privacy.html"
+    },
+    {
+      "source": "/why-local-ai",
+      "destination": "/why-local-ai.html"
     }
   ],
   "headers": [

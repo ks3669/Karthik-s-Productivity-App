@@ -32,6 +32,7 @@ export default defineConfig({
           /^\/api\//,
           /^\/auth\/callback/,
           /^\/privacy(?:\.html)?$/,
+          /^\/why-local-ai(?:\.html)?$/,
           /^\/google1911293dd4534264\.html$/
         ],
         globIgnores: [

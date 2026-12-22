@@ -163,6 +163,9 @@ export function HomePage({
           <a href="/privacy.html" className="home-privacy-link">
             Privacy Policy
           </a>
+          <a href="/why-local-ai.html" className="home-privacy-link">
+            Why On-Device AI
+          </a>
         </div>
       </div>
     </m.section>
