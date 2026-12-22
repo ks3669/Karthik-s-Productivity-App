@@ -1,4 +1,4 @@
-import { FileText, History, Link2, Sparkles } from 'lucide-react';
+import { CornerDownRight, FileText, History, Link2, Sparkles } from 'lucide-react';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useDejaVuMatches } from './useDejaVuMatches';
 import './dejaVu.css';
@@ -9,6 +9,7 @@ interface DejaVuStripProps {
   linkedNoteId?: string | null;
   onOpenNote?: (noteId: string) => void;
   onLinkNote?: (note: { noteId: string; noteTitle: string }) => void;
+  onAddAsSubtask?: (parentId: string, parentTitle: string) => void;
 }
 
 /**
@@ -20,10 +21,12 @@ export function DejaVuStrip({
   reminders,
   linkedNoteId,
   onOpenNote,
-  onLinkNote
+  onLinkNote,
+  onAddAsSubtask
 }: DejaVuStripProps) {
   const matches = useDejaVuMatches(query, reminders, true);
   if (matches.length === 0) return null;
+  const canSuggestSubtask = Boolean(onAddAsSubtask && query.trim().length > 0);
 
   return (
     <div className="dejavu-strip" role="status" aria-live="polite" aria-label="Related items">
@@ -75,6 +78,16 @@ export function DejaVuStrip({
                   onClick={() => onOpenNote(match.itemId)}
                 >
                   Open
+                </button>
+              )}
+              {!isNote && !match.meta?.completed && canSuggestSubtask && (
+                <button
+                  type="button"
+                  className="dejavu-action-btn"
+                  onClick={() => onAddAsSubtask?.(match.itemId, match.title)}
+                >
+                  <CornerDownRight size={10} aria-hidden="true" />
+                  <span>Add as sub-task</span>
                 </button>
               )}
             </div>

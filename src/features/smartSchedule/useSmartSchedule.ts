@@ -6,7 +6,7 @@ import {
   predictLocalSchedule,
   subscribeBgeState
 } from './registry';
-import { extractExplicitSchedule, resolveSuggestedDate } from './scheduleMapper';
+import { extractExplicitSchedule } from './scheduleMapper';
 import type { ScheduleSuggestion } from './types';
 
 const PREDICT_DEBOUNCE_MS = 220;
@@ -79,19 +79,18 @@ export function useSmartSchedule(
         .then((pred) => {
           if (reqId !== reqSeqRef.current) return;
           const category = pred.category.confident ? pred.category.label : null;
-          const day = !explicit && pred.day.confident ? pred.day.label : null;
-          if (!category && !day && !explicit) {
+          // Never guess a default date or time when the reminder is generic.
+          if (!category && !explicit) {
             setStatus('unsure');
             return;
           }
-          const date = day ? resolveSuggestedDate(day) : null;
           setSuggestion({
             source: explicit ? 'detected' : 'local-ml',
-            schedule: explicit?.schedule ?? (date ? { date: date.iso, time: null, repeat: 'none' } : null),
-            displayLabel: explicit?.displayLabel ?? date?.label ?? null,
+            schedule: explicit?.schedule ?? null,
+            displayLabel: explicit?.displayLabel ?? null,
             category,
-            dayType: day,
-            confidence: category ? pred.category.confidence : day ? pred.day.confidence : null
+            dayType: null,
+            confidence: category ? pred.category.confidence : null
           });
           setStatus('ready');
         })
