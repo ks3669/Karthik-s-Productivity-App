@@ -257,6 +257,72 @@ describe('Stage B security: HttpOnly cookie BFF, CSRF Origin checks & cross-tab 
     expect(window.localStorage.getItem('karthik_playground_supabase_session_v1')).toBeNull();
   });
 
+  it('validates and updates username via authenticated set-username BFF action', async () => {
+    const unauth = createMockRes();
+    await authHandler(
+      {
+        method: 'POST',
+        headers: SAME_ORIGIN_HEADERS,
+        body: { action: 'set-username', username: 'new_handle' }
+      },
+      unauth
+    );
+    expect(unauth.statusCode).toBe(401);
+
+    const invalid = createMockRes();
+    await authHandler(
+      {
+        method: 'POST',
+        headers: { ...SAME_ORIGIN_HEADERS, authorization: 'Bearer tok_abc' },
+        body: { action: 'set-username', username: 'bad name!' }
+      },
+      invalid
+    );
+    expect(invalid.statusCode).toBe(400);
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ msg: 'Database error updating user' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'u-oauth',
+            email: 'u@example.com',
+            created_at: '2026-01-01T00:00:00Z',
+            user_metadata: { username: 'karthik_dev' }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const conflict = createMockRes();
+    await authHandler(
+      {
+        method: 'POST',
+        headers: { ...SAME_ORIGIN_HEADERS, authorization: 'Bearer tok_abc' },
+        body: { action: 'set-username', username: 'taken_name' }
+      },
+      conflict
+    );
+    expect(conflict.statusCode).toBe(409);
+
+    const okRes = createMockRes();
+    await authHandler(
+      {
+        method: 'POST',
+        headers: { ...SAME_ORIGIN_HEADERS, authorization: 'Bearer tok_abc' },
+        body: { action: 'set-username', username: 'karthik_dev' }
+      },
+      okRes
+    );
+    expect(okRes.statusCode).toBe(200);
+    expect((okRes.body as { user?: { user_metadata?: { username?: string } } }).user?.user_metadata?.username).toBe('karthik_dev');
+  });
+
   it('broadcasts cross-tab auth events via BroadcastChannel', async () => {
     const received: Array<{ type: string; userId?: string | null }> = [];
     const unsubscribe = subscribeAuthEvents((ev) => received.push(ev));

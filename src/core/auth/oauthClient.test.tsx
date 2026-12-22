@@ -226,6 +226,8 @@ describe('oauthClient', () => {
   it('hides OAuth buttons when flags are off and renders enabled buttons in supabase mode', async () => {
     const startOAuth = vi.fn().mockResolvedValue(undefined);
     mockUseAuth.mockReturnValue({
+      status: 'guest',
+      user: null,
       modalOpen: true,
       modalTab: 'signin',
       providerName: 'supabase',
@@ -235,7 +237,9 @@ describe('oauthClient', () => {
       openAuthModal: vi.fn(),
       signIn: vi.fn(),
       signUp: vi.fn(),
-      startOAuth
+      startOAuth,
+      completeUsernameSetup: vi.fn(),
+      signOut: vi.fn()
     });
 
     const container = document.createElement('div');
@@ -277,6 +281,68 @@ describe('oauthClient', () => {
     });
     expect(container.textContent).not.toContain('Continue with Google');
     expect(container.textContent).not.toContain('Continue with Microsoft');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('marks OAuth users without a valid username for first-login onboarding and saves username', async () => {
+    const newOAuthUser = applyInMemorySupabaseSession({
+      access_token: 'oauth_new_jwt',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: 'u-new', email: 'alex@gmail.com' }
+    });
+    expect(newOAuthUser?.needsUsername).toBe(true);
+
+    const existingLinkedUser = applyInMemorySupabaseSession({
+      access_token: 'oauth_existing_jwt',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: {
+        id: 'u-old',
+        email: 'alex@gmail.com',
+        user_metadata: { username: 'alex_original' }
+      }
+    });
+    expect(existingLinkedUser?.needsUsername).toBeUndefined();
+    expect(existingLinkedUser?.username).toBe('alex_original');
+
+    const completeUsernameSetup = vi.fn().mockResolvedValue(undefined);
+    mockUseAuth.mockReturnValue({
+      status: 'authenticated',
+      user: newOAuthUser,
+      modalOpen: false,
+      modalTab: 'signin',
+      providerName: 'supabase',
+      oauthError: null,
+      clearOAuthError: vi.fn(),
+      closeAuthModal: vi.fn(),
+      openAuthModal: vi.fn(),
+      signIn: vi.fn(),
+      signUp: vi.fn(),
+      startOAuth: vi.fn(),
+      completeUsernameSetup,
+      signOut: vi.fn()
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<AuthModal />);
+    });
+    expect(container.textContent).toContain('Choose your username');
+
+    const input = container.querySelector('input[type="text"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    const form = container.querySelector('form') as HTMLFormElement;
+    await act(async () => {
+      setter?.call(input, 'alex_unique');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(completeUsernameSetup).toHaveBeenCalledWith('alex_unique');
 
     await act(async () => {
       root.unmount();

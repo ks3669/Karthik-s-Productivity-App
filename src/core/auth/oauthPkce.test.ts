@@ -109,6 +109,56 @@ describe('OAuth PKCE helpers (local-notifier/oauthPkce.mjs)', () => {
         'azure'
       )
     ).toBe(true);
+    expect(
+      isVerifiedOAuthUser(
+        {
+          id: 'u1',
+          email: 'a@corp.com',
+          email_confirmed_at: '2026-01-01T00:00:00Z',
+          identities: [{ provider: 'azure', identity_data: { xms_edov: '1' } }]
+        },
+        'azure'
+      )
+    ).toBe(true);
+    expect(
+      isVerifiedOAuthUser(
+        {
+          id: 'u1',
+          email: 'a@corp.com',
+          email_confirmed_at: '2026-01-01T00:00:00Z',
+          identities: [{ provider: 'azure', identity_data: { xms_edov: '0' } }]
+        },
+        'azure'
+      )
+    ).toBe(false);
+    expect(
+      isVerifiedOAuthUser(
+        {
+          id: 'u1',
+          email: 'a@corp.com',
+          email_confirmed_at: '2026-01-01T00:00:00Z',
+          user_metadata: { xms_edov: 0 }
+        },
+        'azure'
+      )
+    ).toBe(false);
+    expect(
+      isVerifiedOAuthUser(
+        {
+          id: 'u1',
+          email: 'a@corp.com',
+          email_confirmed_at: '2026-01-01T00:00:00Z',
+          user_metadata: { email_verified: false }
+        },
+        'azure'
+      )
+    ).toBe(false);
+    expect(
+      isVerifiedOAuthUser(
+        { id: 'u1', email: 'a@outlook.com', email_confirmed_at: '2026-01-01T00:00:00Z' },
+        'azure'
+      )
+    ).toBe(true);
   });
 });
 
@@ -271,6 +321,7 @@ describe('api/auth-oauth handler', () => {
     expect(exRes.body.refresh_token).toBeUndefined();
     expect(exRes.body.provider_token).toBeUndefined();
     expect(exRes.body.provider_refresh_token).toBeUndefined();
+    expect((exRes.body.user as { user_metadata?: unknown })?.user_metadata).toBeUndefined();
 
     const setCookies = extractSetCookies(exRes.headers['set-cookie']);
     expect(setCookies.some((c) => c.startsWith(`${PKCE_COOKIE_NAME}=;`) && c.includes('Max-Age=0'))).toBe(true);

@@ -202,6 +202,59 @@ export default async function handler(req, res) {
       return;
     }
 
+    if (action === 'set-username') {
+      const authHeader = String(req.headers?.authorization || '');
+      const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!accessToken) {
+        res.status(401).json({ error: 'Authentication required.' });
+        return;
+      }
+
+      const username = typeof body?.username === 'string' ? body.username.trim() : '';
+      if (!/^[A-Za-z0-9_.-]{3,24}$/.test(username)) {
+        res.status(400).json({
+          error:
+            'Username must be 3–24 characters using only letters, numbers, underscores, hyphens, or dots.'
+        });
+        return;
+      }
+
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({ data: { username } })
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok || !data?.id) {
+        const msg = String(data?.error_description || data?.msg || data?.message || '');
+        if (/duplicate|unique|23505|database error updating user|database error saving user/i.test(msg)) {
+          res.status(409).json({
+            error: 'That username is already taken. Please choose another.'
+          });
+          return;
+        }
+        res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 503).json({
+          error: 'Could not save username right now. Please try again.'
+        });
+        return;
+      }
+
+      res.status(200).json({
+        ok: true,
+        user: {
+          id: data.id,
+          email: data.email,
+          created_at: data.created_at,
+          user_metadata: { username }
+        }
+      });
+      return;
+    }
+
     if (action === 'signout') {
       const scope = body?.scope === 'local' ? 'local' : 'global';
       const authHeader = String(req.headers?.authorization || '');

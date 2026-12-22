@@ -34,7 +34,8 @@ import {
   applyInMemorySupabaseSession,
   clearInMemorySupabaseSession,
   getCachedSupabaseSessionUser,
-  SUPABASE_SESSION_KEY
+  SUPABASE_SESSION_KEY,
+  updateSupabaseUsername
 } from './supabaseAuthAdapter';
 
 interface AuthContextValue {
@@ -52,6 +53,7 @@ interface AuthContextValue {
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
   startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => Promise<void>;
+  completeUsernameSetup: (username: string) => Promise<void>;
   signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
 }
@@ -82,7 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const lastAutoSyncRef = useRef<number>(0);
   const oauthCallbackRef = useRef<OAuthCallbackParams | null | undefined>(undefined);
-  const oauthCallbackDoneRef = useRef(false);
+  const oauthCallbackStartedRef = useRef(false);
+  const oauthCallbackFailedRef = useRef(false);
   if (oauthCallbackRef.current === undefined) {
     oauthCallbackRef.current =
       adapter.providerName === 'supabase' ? consumeOAuthCallbackParams() : null;
@@ -146,8 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (callback && adapter.providerName === 'supabase') {
       if (callback.kind === 'error') {
-        if (!oauthCallbackDoneRef.current) {
-          oauthCallbackDoneRef.current = true;
+        if (!oauthCallbackStartedRef.current) {
+          oauthCallbackStartedRef.current = true;
           oauthCallbackRef.current = null;
           consumeOAuthGuestMigrationIntent();
           setActiveUserScopeId(null);
@@ -164,8 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       runSingleOAuthExchange(callback.code, callback.state)
         .then(async (session) => {
-          if (!mounted || oauthCallbackDoneRef.current) return;
-          oauthCallbackDoneRef.current = true;
+          if (!mounted || oauthCallbackStartedRef.current) return;
+          oauthCallbackStartedRef.current = true;
           oauthCallbackRef.current = null;
 
           const oauthUser = applyInMemorySupabaseSession(session);
@@ -186,12 +189,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(oauthUser);
           setStatus('authenticated');
           setOauthError(null);
-          setModalOpen(false);
+          setModalOpen(Boolean(oauthUser.needsUsername));
           broadcastAuthEvent({ type: 'signed-in', userId: oauthUser.id });
         })
         .catch((err) => {
-          if (!mounted || oauthCallbackDoneRef.current) return;
-          oauthCallbackDoneRef.current = true;
+          if (!mounted || oauthCallbackFailedRef.current) return;
+          oauthCallbackFailedRef.current = true;
+          oauthCallbackStartedRef.current = true;
           oauthCallbackRef.current = null;
           consumeOAuthGuestMigrationIntent();
           clearInMemorySupabaseSession();
@@ -341,6 +345,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adapter]
   );
 
+  const completeUsernameSetup = useCallback(async (username: string) => {
+    const updated = await updateSupabaseUsername(username);
+    setUser(updated);
+    setOauthError(null);
+    setModalOpen(false);
+  }, []);
+
   const signingOut = useRef(false);
   const signOut = useCallback(async (scope: SignOutScope = 'global') => {
     if (signingOut.current) return;
@@ -387,6 +398,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUp,
         signIn,
         startOAuth,
+        completeUsernameSetup,
         signOut,
         syncNow
       }}
