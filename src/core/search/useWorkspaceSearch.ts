@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Share } from '../contributions/api';
 import { SHARED_NOTES_UPDATED_EVENT } from '../contributions/sharedSearchCache';
+import type { ModelLoadState } from '../ml/embeddings';
 import { isBgeOptedIn } from '../ml/optIn';
 import { createWorkspaceSearch } from './searchEngine';
-import { useSearchScope, useSemanticMatches } from './useSemanticMatches';
+import { smartSearchPhase, type WorkspaceSearchMode } from './smartSearchPhase';
+import { useSearchScope, useSemanticSearch } from './useSemanticMatches';
 import {
   loadWorkspaceSearchData,
   readInitialWorkspaceSearchDataSync,
   type WorkspaceSearchData
 } from './workspaceSearchData';
-
-export type WorkspaceSearchMode = 'hybrid' | 'disabled' | 'not-cached';
 
 const emptyData: WorkspaceSearchData = {
   notes: [],
@@ -22,24 +22,29 @@ const emptyHits = { notes: [], reminders: [] };
 
 export function useWorkspaceSearch(query: string, limit: number, open = true) {
   const context = useSearchScope();
-  const [snapshot, setSnapshot] = useState<{ context: typeof context; data: WorkspaceSearchData }>(() => ({
+  const [snapshot, setSnapshot] = useState<{
+    context: typeof context; data: WorkspaceSearchData; loaded: boolean;
+  }>(() => ({
     context,
+    loaded: false,
     data: open && !context.locked ? readInitialWorkspaceSearchDataSync() : emptyData
   }));
   const [semanticMode, setSemanticMode] = useState<WorkspaceSearchMode>(() =>
-    isBgeOptedIn() ? 'not-cached' : 'disabled'
+    isBgeOptedIn() ? 'checking' : 'disabled'
   );
+  const [model, setModel] = useState<ModelLoadState>({ status: 'disabled' });
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!open || context.locked) {
-      setSnapshot({ context, data: emptyData });
+      setSnapshot({ context, data: emptyData, loaded: false });
       return;
     }
     let ticket = 0;
     const load = () => {
       const id = ++ticket;
       void loadWorkspaceSearchData().then((data) => {
-        if (id === ticket) setSnapshot({ context, data });
+        if (id === ticket) setSnapshot({ context, data, loaded: true });
       });
     };
     load();
@@ -58,15 +63,25 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
   useEffect(() => {
     if (!open || context.locked) return;
     let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    const embeddings = import('../ml/embeddings');
+    embeddings
+      .then(({ subscribeBgeState }) => {
+        if (!cancelled) unsubscribe = subscribeBgeState(setModel);
+      })
+      .catch(() => { /* Keyword search needs no model. */ });
     const check = () => {
       if (!isBgeOptedIn()) {
-        if (!cancelled) setSemanticMode('disabled');
+        setSemanticMode('disabled');
         return;
       }
-      void import('../ml/embeddings')
+      void embeddings
         .then(({ searchRuntimeAvailable }) => searchRuntimeAvailable())
         .then((ok) => {
-          if (!cancelled) setSemanticMode(ok ? 'hybrid' : 'not-cached');
+          if (cancelled || !isBgeOptedIn()) return;
+          setSemanticMode(ok ? 'hybrid' : 'not-cached');
+          // A repaired model needs a fresh read even when the mode is unchanged.
+          setRevision((n) => n + 1);
         })
         .catch(() => {
           if (!cancelled) setSemanticMode('not-cached');
@@ -76,9 +91,19 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
     window.addEventListener('playground:local-ml', check);
     return () => {
       cancelled = true;
+      unsubscribe?.();
       window.removeEventListener('playground:local-ml', check);
     };
   }, [open, context.locked]);
+
+  // Runs only from an explicit click: this is the one path that may download.
+  const enableSmartSearch = useCallback(() => {
+    void import('../ml/embeddings')
+      .then(({ warmupBgeModel }) => warmupBgeModel())
+      .catch(() => setModel((now) =>
+        now.status === 'error' ? now : { status: 'error', message: 'Smart search could not start.' }
+      ));
+  }, []);
 
   const data = open && context === snapshot.context ? snapshot.data : emptyData;
   const active = !!query.trim() && data !== emptyData;
@@ -87,7 +112,13 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
     [active, data]
   );
   const keywords = useMemo(() => search?.(query, limit) ?? emptyHits, [search, query, limit]);
-  const matches = useSemanticMatches(query, data.reminders, data.notes, active);
+  // The instant snapshot can be partial. Reading it would discard saved work for
+  // every note still loading, so wait for the complete workspace.
+  const complete = data !== emptyData && snapshot.loaded;
+  const { matches, progress } = useSemanticSearch(
+    query, data.reminders, data.notes, complete && semanticMode === 'hybrid', revision
+  );
+  const phase = useMemo(() => smartSearchPhase(semanticMode, model, progress), [semanticMode, model, progress]);
 
   const merged = useMemo(() => {
     const raw = search && matches.length ? search.enrich(keywords, matches, limit) : keywords;
@@ -104,6 +135,8 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
   return {
     ...merged,
     sharedById: data.sharedById,
-    searchMode: semanticMode
+    searchMode: semanticMode,
+    phase,
+    enableSmartSearch
   };
 }

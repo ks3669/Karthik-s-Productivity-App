@@ -190,17 +190,19 @@ try {
     // downloads a model and the runtime cache starts empty.
     await open('reminder');
     await input.fill('Prepare for launch');
-    await page.evaluate(() => {
+    const mockModel = (fails = false) => page.evaluate(fails => {
       window.Worker = class extends EventTarget {
         postMessage({ id, type, text }) {
           const embedding = Array(384).fill(0);
           embedding[/launch plans|local release check|review release/.test(text) ? 0 : 1] = 1;
-          const data = { id, type: type === 'warmup' ? 'ready' : 'embedding', embedding };
+          const data = fails ? { id, type: 'error', message: 'offline' }
+            : { id, type: type === 'warmup' ? 'ready' : 'embedding', embedding };
           queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
         }
         terminate() {}
       };
-    });
+    }, fails);
+    await mockModel();
     await chip.getByRole('button', { name: /Enable smart categories/ }).click();
     await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
     await page.evaluate(() => { location.hash = 'home'; });
@@ -222,13 +224,39 @@ try {
     await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
     // With the model off, promise keyword search only and give phones the full width.
     await page.reload();
-    await badge.getByText('Keyword search', { exact: true }).waitFor();
+    await badge.getByText('Turn on smart search', { exact: true }).waitFor();
     assert.doesNotMatch(await search.getAttribute('placeholder'), /by meaning/);
     const desktop = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 850 });
     await badge.waitFor({ state: 'hidden' });
     await page.setViewportSize(desktop);
     await badge.waitFor({ state: 'visible' });
+    // Phones have no badge, so the results offer the same switch. A failure can be retried in place.
+    await page.setViewportSize({ width: 390, height: 850 });
+    await search.fill('launch plans');
+    const status = page.locator('.universal-search-results .smart-search-status');
+    await mockModel(true);
+    await status.getByRole('button', { name: 'Turn on smart search' }).click();
+    await status.getByRole('button', { name: 'Try again' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.setViewportSize(desktop);
+    await search.clear();
+    await page.keyboard.press('Control+k');
+    await page.locator('.cmd-input').fill('launch plans');
+    await page.locator('.cmd-card').getByRole('button', { name: 'Try again' }).waitFor();
+    await page.keyboard.press('Escape');
+    // The worker from the failed attempt lives on in this page, so begin a new one.
+    await page.reload();
+    await mockModel();
+    await badge.click();
+    await badge.getByText('Smart Search', { exact: true }).waitFor();
+    await search.fill('launch plans');
+    await related.getByText('Related by meaning', { exact: true }).waitFor();
+    // Reading is deliberately slower on small devices, including CI, but must finish.
+    await status.waitFor({ state: 'detached', timeout: 45_000 });
+    await search.clear();
+    await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
+    await page.reload();
     console.log('Hybrid search on Home and command palette passed');
 
     for (const width of [390, 768, 1440]) {

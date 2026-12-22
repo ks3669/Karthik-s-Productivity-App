@@ -3,6 +3,7 @@ import { BellRing, FileText, Search, Sparkles, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { HighlightedText } from '../../../core/search/HighlightedText';
+import { SMART_SEARCH_SIZE, SmartSearchStatus } from '../../../core/search/SmartSearchStatus';
 import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
 
@@ -17,6 +18,11 @@ export function UniversalSearchBar({
   const results = useWorkspaceSearch(query, 5);
   // Matching by meaning is opt-in, so only promise it once this device can do it.
   const smart = results.searchMode === 'hybrid';
+  const { phase } = results;
+  const canEnable = phase.kind === 'off' || phase.kind === 'unfinished' || phase.kind === 'error';
+  const badge = phase.kind === 'downloading'
+    ? `Downloading ${phase.percent}%`
+    : phase.kind === 'starting' ? 'Starting…' : smart ? 'Smart Search' : 'Keyword search';
   const totalCount = results.notes.length + results.reminders.length;
 
   return (
@@ -46,10 +52,20 @@ export function UniversalSearchBar({
           >
             <X size={14} aria-hidden="true" />
           </button>
+        ) : canEnable ? (
+          <button
+            type="button"
+            onClick={results.enableSmartSearch}
+            title={`Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
+            className="universal-search-hint universal-search-enable hidden sm:inline-flex"
+          >
+            <Sparkles size={11} aria-hidden="true" />
+            <span>{phase.kind === 'error' ? 'Retry smart search' : 'Turn on smart search'}</span>
+          </button>
         ) : (
           <span className="universal-search-hint hidden sm:inline-flex">
             {smart && <Sparkles size={11} aria-hidden="true" />}
-            <span>{smart ? 'Smart Search' : 'Keyword search'}</span>
+            <span>{badge}</span>
           </span>
         )}
       </div>
@@ -158,24 +174,8 @@ export function UniversalSearchBar({
               </div>
             </div>
           )}
-          {results.searchMode !== 'hybrid' && query.trim().length >= 3 && (
-            <div className="mt-2 pt-2 border-t border-current/10 flex items-center justify-between gap-2 flex-wrap text-[0.72rem] opacity-75">
-              <span>
-                {results.searchMode === 'disabled'
-                  ? 'Keyword search only · On-device smart search is off on this device.'
-                  : 'Keyword search only · On-device smart model is not cached on this device yet.'}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  onNavigate('reminder');
-                }}
-                className="underline font-semibold cursor-pointer opacity-90 hover:opacity-100"
-              >
-                {results.searchMode === 'disabled' ? 'Enable in Reminders' : 'Open Reminders'}
-              </button>
-            </div>
+          {query.trim().length >= 3 && (
+            <SmartSearchStatus phase={results.phase} onEnable={results.enableSmartSearch} />
           )}
         </div>
       )}

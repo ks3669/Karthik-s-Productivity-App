@@ -67,17 +67,19 @@ function idle() {
 }
 
 // Build once per active search session, independently of individual keystrokes.
+// Resolves true once everything within this device's limit was read, so callers
+// can tell a finished index from one that stopped early.
 export async function buildSemanticIndex(
   notes: Note[], reminders: ReminderItem[], workspace: boolean, signal: AbortSignal,
-  publish: (rows: DejaVuCandidate[]) => void
-) {
+  publish: (rows: DejaVuCandidate[], total: number) => void
+): Promise<boolean> {
   const scope = getActiveUserScopeId() || 'guest';
   const vault = getE2eeState();
   const active = () => !signal.aborted && !document.hidden && isBgeOptedIn() &&
     scope === (getActiveUserScopeId() || 'guest') && getE2eeState() === vault && !isVaultLockedForUser(scope);
-  if (!active() || (workspace && !await searchRuntimeAvailable())) return;
+  if (!active() || (workspace && !await searchRuntimeAvailable())) return false;
   const existing = await listDejaVuVectors(scope);
-  if (!active()) return;
+  if (!active()) return false;
   const cache = new Map(existing.map(row => [row.key, row]));
   const valid = new Set<string>();
   const rows: DejaVuCandidate[] = [];
@@ -88,7 +90,7 @@ export async function buildSemanticIndex(
     if (valid.size >= budget) break;
     if (valid.size % 24 === 0) {
       await idle();
-      if (!active()) return;
+      if (!active()) return false;
     }
     const key = buildDejaVuKey(scope, item.kind, item.itemId, item.part);
     valid.add(key);
@@ -99,29 +101,31 @@ export async function buildSemanticIndex(
       rows.push({ kind, itemId, title, snippet, meta, vector: old.vector });
     } else queue.push({ ...item, textHash });
   }
-  if (!active()) return;
-  if (rows.length) publish(rows.slice());
+  if (!active()) return false;
+  const total = rows.length + queue.length;
+  if (total) publish(rows.slice(), total);
   if (existing.some(row => !valid.has(row.key))) await pruneDejaVuVectors(scope, valid);
 
   const batchSize = compact ? 3 : 8;
   for (let i = 0; i < queue.length; i++) {
     await idle();
-    if (!active()) return;
+    if (!active()) return false;
     const { text, ...row } = queue[i];
     const vector = await embedLocalText(text);
-    if (!active()) return;
+    if (!active()) return false;
     if (vector) {
       const entry = { ...row, vector: Float32Array.from(vector) };
       rows.push(entry);
       const { kind, itemId, part, textHash, vector: values } = entry;
       await upsertDejaVuVector(scope, { kind, itemId, part, textHash, vector: values });
     }
-    if (!active()) return;
+    if (!active()) return false;
     if (i === 0 || (i + 1) % batchSize === 0 || i === queue.length - 1) {
-      publish(rows.slice());
+      publish(rows.slice(), total);
       if (i < queue.length - 1) await new Promise(resolve => setTimeout(resolve, compact ? 400 : 100));
     }
   }
+  return true;
 }
 
 export async function loadLocalNotes() {
