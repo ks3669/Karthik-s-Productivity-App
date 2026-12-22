@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import {
   REMINDER_CATEGORY_LABELS,
@@ -19,6 +20,7 @@ interface SmartScheduleChipProps {
   currentCategory?: ReminderCategory | null;
   onApply: (payload: SmartSuggestionApplyPayload) => void;
   onDismissSuggestion?: (category: ReminderCategory | null) => void;
+  onSuggestedCategoryChange?: (category: ReminderCategory | null) => void;
 }
 
 export function SmartScheduleChip({
@@ -26,7 +28,8 @@ export function SmartScheduleChip({
   currentSchedule,
   currentCategory,
   onApply,
-  onDismissSuggestion
+  onDismissSuggestion,
+  onSuggestedCategoryChange
 }: SmartScheduleChipProps) {
   const alreadyHasSched = hasActiveSchedule(currentSchedule);
   const {
@@ -38,10 +41,15 @@ export function SmartScheduleChip({
     dismiss
   } = useSmartSchedule(title, !alreadyHasSched || !currentCategory);
 
-  if (status === 'idle' || status === 'unsure') return null;
-
   const canApplySchedule = Boolean(suggestion?.source === 'detected' && suggestion.schedule && !alreadyHasSched);
   const canApplyCategory = Boolean(suggestion?.category && suggestion.category !== currentCategory);
+  const activeSuggestedCat = status === 'ready' && canApplyCategory ? (suggestion?.category ?? null) : null;
+
+  useEffect(() => {
+    onSuggestedCategoryChange?.(activeSuggestedCat);
+  }, [activeSuggestedCat, onSuggestedCategoryChange]);
+
+  if (status === 'idle' || status === 'unsure') return null;
 
   if (status === 'ready' && !canApplySchedule && !canApplyCategory && (!canEnable || currentCategory)) {
     return null;

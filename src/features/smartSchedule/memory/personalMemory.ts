@@ -3,11 +3,15 @@ import { getActiveDek, isVaultLockedForUser, subscribeE2eeState } from '../../..
 import { clearScopePersonalMemory } from '../../../core/storage/dejaVuCleanup';
 import { PERSONAL_MEMORY_DB } from '../../../core/storage/keys';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
-import type { ReminderCategory } from '../../../domain/reminders/types';
+import type {
+  CategoryFeedbackAction,
+  ReminderCategory,
+  ReminderItem
+} from '../../../domain/reminders/types';
 import { embedLocalText, getCachedLocalEmbedding, isBgeOptedIn } from '../engines/bgeEngine';
 import { cosineSimilarity, hashEmbeddingText } from './similarity';
 
-export type PersonalFeedbackAction = 'applied' | 'corrected' | 'removed' | 'dismissed';
+export type PersonalFeedbackAction = CategoryFeedbackAction;
 
 export interface StoredPersonalMemory {
   key: string;
@@ -29,16 +33,31 @@ const DB_VERSION = PERSONAL_MEMORY_DB.VERSION;
 const STORE_NAME = PERSONAL_MEMORY_DB.STORE;
 const SCOPE_INDEX = PERSONAL_MEMORY_DB.SCOPE_INDEX;
 
-const MAX_ENTRIES_PER_SCOPE = 250;
-const MIN_OVERRIDE_SCORE = 0.8;
-const MIN_SUPPRESS_SCORE = 0.85;
-const SCORE_TIE_BAND = 0.03;
+/**
+ * Local IndexedDB capacity (0 Supabase bytes, 0 extra cloud cost).
+ * 2,500 float32 384-dim vectors ≈ 3.8 MB on disk max; linear scan runs in ~1 ms.
+ */
+const MAX_ENTRIES_PER_SCOPE = 2500;
+const TOP_K = 5;
+const MIN_RETRIEVAL_SIM = 0.78;
+const OVERRIDE_SCORE_THRESHOLD = 0.75;
+const SUPPRESS_SCORE_THRESHOLD = -0.75;
+const RECENCY_HALF_LIFE_MS = 90 * 24 * 60 * 60 * 1000;
+const HYDRATE_BATCH_LIMIT = 6;
 
-const ACTION_PRIORITY: Record<PersonalFeedbackAction, number> = {
-  corrected: 4,
-  applied: 3,
-  removed: 2,
-  dismissed: 1
+/**
+ * Action weights:
+ * - `corrected` (+1.60) and `applied` (+1.00) strongly reinforce a category.
+ * - `removed` (-1.20) and `dismissed` (-1.00) immediately suppress that category.
+ * - `ignored` (-0.35) is intentionally soft: 1 ignore never blocks V2, while ~3
+ *   consistent ignores gently quiet repeated unwanted suggestions.
+ */
+export const FEEDBACK_ACTION_WEIGHTS: Record<PersonalFeedbackAction, number> = {
+  corrected: 1.6,
+  applied: 1.0,
+  removed: -1.2,
+  dismissed: -1.0,
+  ignored: -0.35
 };
 
 export { clearScopePersonalMemory };
@@ -76,49 +95,82 @@ function getDb(): Promise<IDBPDatabase> | null {
   return dbPromise;
 }
 
+function recencyFactor(updatedAt: number, nowMs: number): number {
+  const ageMs = Math.max(0, nowMs - (updatedAt || nowMs));
+  return Math.max(0.25, Math.pow(0.5, ageMs / RECENCY_HALF_LIFE_MS));
+}
+
 /**
- * Pure, zero-training personal recall on top of the frozen 384-dim BGE vector.
- * Runs in <0.2 ms for 250 memories with zero cloud requests and zero retraining stress.
+ * Pure Top-K weighted voting over personal local feedback vectors.
+ * Prevents one accidental click or typo from overriding consistent preferences,
+ * and treats `ignored` softly compared to `removed` / `dismissed` / `corrected`.
  */
 export function resolvePersonalCategoryMatch(
   queryVector: ArrayLike<number>,
-  memories: readonly Pick<StoredPersonalMemory, 'vector' | 'category' | 'action' | 'updatedAt'>[]
+  memories: readonly Pick<StoredPersonalMemory, 'vector' | 'category' | 'action' | 'updatedAt'>[],
+  options: {
+    candidateCategory?: ReminderCategory | null;
+    nowMs?: number;
+  } = {}
 ): PersonalMemoryResolution {
   if (!queryVector || queryVector.length === 0 || memories.length === 0) {
     return { kind: 'none' };
   }
 
-  let best: { entry: (typeof memories)[number]; score: number } | null = null;
+  const nowMs = options.nowMs ?? Date.now();
+  const scored: Array<{
+    entry: (typeof memories)[number];
+    sim: number;
+  }> = [];
+
   for (const entry of memories) {
-    const minScore =
-      entry.action === 'removed' || entry.action === 'dismissed'
-        ? MIN_SUPPRESS_SCORE
-        : MIN_OVERRIDE_SCORE;
-    const score = cosineSimilarity(queryVector, entry.vector);
-    if (score < minScore) continue;
-    if (!best) {
-      best = { entry, score };
-      continue;
-    }
-    const diff = score - best.score;
-    if (diff > SCORE_TIE_BAND) {
-      best = { entry, score };
-    } else if (Math.abs(diff) <= SCORE_TIE_BAND) {
-      const pNew = ACTION_PRIORITY[entry.action];
-      const pBest = ACTION_PRIORITY[best.entry.action];
-      if (pNew > pBest || (pNew === pBest && entry.updatedAt > best.entry.updatedAt)) {
-        best = { entry, score };
-      }
+    if (!entry.category) continue;
+    const sim = cosineSimilarity(queryVector, entry.vector);
+    if (sim < MIN_RETRIEVAL_SIM) continue;
+    scored.push({ entry, sim });
+  }
+
+  if (scored.length === 0) return { kind: 'none' };
+
+  scored.sort((a, b) => b.sim - a.sim || b.entry.updatedAt - a.entry.updatedAt);
+  const topK = scored.slice(0, TOP_K);
+
+  const votes = new Map<ReminderCategory, number>();
+  const bestPosSim = new Map<ReminderCategory, number>();
+
+  for (const { entry, sim } of topK) {
+    const cat = entry.category!;
+    const weight = FEEDBACK_ACTION_WEIGHTS[entry.action];
+    const decay = recencyFactor(entry.updatedAt, nowMs);
+    const contrib = sim * weight * decay;
+    votes.set(cat, (votes.get(cat) ?? 0) + contrib);
+    if (weight > 0 && sim > (bestPosSim.get(cat) ?? 0)) {
+      bestPosSim.set(cat, sim);
     }
   }
 
-  if (!best) return { kind: 'none' };
-  if (best.entry.action === 'removed' || best.entry.action === 'dismissed') {
-    return { kind: 'suppress', score: best.score };
+  let bestCat: ReminderCategory | null = null;
+  let bestScore = -Infinity;
+  for (const [cat, score] of votes) {
+    if (score > bestScore) {
+      bestScore = score;
+      bestCat = cat;
+    }
   }
-  if (best.entry.category) {
-    return { kind: 'override', category: best.entry.category, score: best.score };
+
+  if (bestCat && bestScore >= OVERRIDE_SCORE_THRESHOLD) {
+    return {
+      kind: 'override',
+      category: bestCat,
+      score: Math.min(1, bestPosSim.get(bestCat) ?? bestScore)
+    };
   }
+
+  const cand = options.candidateCategory;
+  if (cand && (votes.get(cand) ?? 0) <= SUPPRESS_SCORE_THRESHOLD) {
+    return { kind: 'suppress', score: Math.abs(votes.get(cand) ?? 0) };
+  }
+
   return { kind: 'none' };
 }
 
@@ -203,6 +255,7 @@ export async function recordPersonalCategoryFeedback(input: {
   title: string;
   category: ReminderCategory | null;
   action: PersonalFeedbackAction;
+  updatedAt?: number;
 }): Promise<void> {
   const cleanTitle = (input.title || '').trim();
   if (!cleanTitle || !isBgeOptedIn()) return;
@@ -217,11 +270,77 @@ export async function recordPersonalCategoryFeedback(input: {
       textHash: hashEmbeddingText(cleanTitle),
       vector,
       category: input.category,
-      action: input.action
+      action: input.action,
+      updatedAt: input.updatedAt
     });
   } catch {
     // Never interrupt user actions if local memory fails.
   }
+}
+
+/**
+ * Hybrid cross-device hydration: rebuilds missing local vectors from the tiny
+ * (~40-byte) `categoryFeedback` signals synced inside existing ReminderItem rows.
+ * Zero vectors ever touch Supabase; strictly RAM-only while an E2EE vault is unlocked.
+ */
+export async function syncPersonalMemoriesFromReminders(
+  reminders: readonly ReminderItem[],
+  scopeId?: string
+): Promise<number> {
+  if (!isBgeOptedIn()) return 0;
+  const activeScope = scopeId || getActiveUserScopeId() || 'guest';
+  if (!activeScope || isVaultLockedForUser(activeScope)) return 0;
+
+  const existing = await listPersonalMemories(activeScope);
+  const existingByKey = new Map(existing.map((e) => [e.key, e]));
+
+  const pending: Array<{
+    title: string;
+    textHash: string;
+    category: ReminderCategory;
+    action: PersonalFeedbackAction;
+    updatedAt: number;
+  }> = [];
+
+  for (const rem of reminders) {
+    const clean = (rem.title || '').trim();
+    if (!clean) continue;
+    const fb = rem.categoryFeedback;
+    if (!fb?.c || !fb?.s) continue;
+    const textHash = hashEmbeddingText(clean);
+    const key = makeKey(activeScope, textHash);
+    const prev = existingByKey.get(key);
+    if (prev && prev.updatedAt >= fb.t && prev.action === fb.s && prev.category === fb.c) {
+      continue;
+    }
+    pending.push({
+      title: clean,
+      textHash,
+      category: fb.c,
+      action: fb.s,
+      updatedAt: fb.t
+    });
+    if (pending.length >= HYDRATE_BATCH_LIMIT) break;
+  }
+
+  let hydrated = 0;
+  for (const item of pending) {
+    if ((getActiveUserScopeId() || 'guest') !== activeScope || isVaultLockedForUser(activeScope)) {
+      break;
+    }
+    const cached = getCachedLocalEmbedding(item.title);
+    const vector = cached ?? (await embedLocalText(item.title));
+    if (!vector || vector.length === 0) break;
+    await savePersonalMemoryEntry(activeScope, {
+      textHash: item.textHash,
+      vector,
+      category: item.category,
+      action: item.action,
+      updatedAt: item.updatedAt
+    });
+    hydrated++;
+  }
+  return hydrated;
 }
 
 export function buildPersonalMemoryKey(scopeId: string, textHash: string): string {
