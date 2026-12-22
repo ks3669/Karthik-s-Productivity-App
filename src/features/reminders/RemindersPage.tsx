@@ -36,7 +36,13 @@ import { SchedulePicker } from './components/SchedulePicker';
 import { TagDropdown } from './components/TagDropdown';
 import { WeekAgendaView } from './components/WeekAgendaView';
 import { useReminders } from './hooks/useReminders';
-import type { ReminderItem, ReminderSchedule, ReminderTag } from '../../domain/reminders/types';
+import {
+  REMINDER_CATEGORY_LABELS,
+  type ReminderCategory,
+  type ReminderItem,
+  type ReminderSchedule,
+  type ReminderTag
+} from '../../domain/reminders/types';
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
 type ReminderDisplayMode = 'list' | 'agenda';
@@ -75,6 +81,7 @@ export function RemindersPage({
 
   const [draftTitle, setDraftTitle] = useState('');
   const [draftTag, setDraftTag] = useState<ReminderTag>('General');
+  const [draftCategory, setDraftCategory] = useState<ReminderCategory | null>(null);
   const [draftSchedule, setDraftSchedule] = useState<ReminderSchedule | null>(null);
   const [composerSchedOpen, setComposerSchedOpen] = useState(false);
 
@@ -292,8 +299,9 @@ export function RemindersPage({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!draftTitle.trim()) return;
-                  addReminder(draftTitle, draftTag, draftSchedule);
+                  addReminder(draftTitle, draftTag, draftSchedule, draftCategory);
                   setDraftTitle('');
+                  setDraftCategory(null);
                   setDraftSchedule(null);
                   setComposerSchedOpen(false);
                 }}
@@ -346,11 +354,32 @@ export function RemindersPage({
               <SmartScheduleChip
                 title={draftTitle}
                 currentSchedule={draftSchedule}
+                currentCategory={draftCategory}
                 onApply={(next) => {
-                  setDraftSchedule(next);
-                  setComposerSchedOpen(false);
+                  if (next.schedule !== undefined) {
+                    setDraftSchedule(next.schedule);
+                    setComposerSchedOpen(false);
+                  }
+                  if (next.category !== undefined) {
+                    setDraftCategory(next.category);
+                  }
                 }}
               />
+              {draftCategory && (
+                <div className="mb-2 -mt-1 flex items-center gap-1.5 text-[0.75rem]">
+                  <span className="rem-tag" data-category={draftCategory}>
+                    {REMINDER_CATEGORY_LABELS[draftCategory]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDraftCategory(null)}
+                    aria-label="Clear selected category"
+                    className="opacity-60 hover:opacity-100 cursor-pointer"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
               {(voice.listening || voice.error) && (
                 <div

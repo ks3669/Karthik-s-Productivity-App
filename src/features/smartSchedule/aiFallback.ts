@@ -1,6 +1,7 @@
 import { getValidSupabaseAccessToken } from '../../core/auth/supabaseAuthAdapter';
 import { isCloudSyncConfigured } from '../../core/storage/cloudSyncAdapter';
 import { toIsoDate } from '../../domain/reminders/schedule';
+import { buildSuggestedSchedule } from './scheduleMapper';
 import type { AiFallbackResponse, ScheduleSuggestion } from './types';
 
 export type AiFallbackResult =
@@ -61,13 +62,15 @@ export async function requestAiScheduleFallback(
     }
 
     const s = data.suggestion;
+    const built = buildSuggestedSchedule(s.dayType, s.timeOfDay, now);
     return {
       status: 'ok',
       suggestion: {
         source: s.source || 'gemini',
-        timeOfDay: s.timeOfDay,
+        schedule: built.schedule,
+        displayLabel: built.displayLabel,
+        category: s.category ?? null,
         dayType: s.dayType,
-        location: s.location ?? null,
         confidence: null,
         reason: s.reason
       }
