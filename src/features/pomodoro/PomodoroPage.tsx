@@ -37,7 +37,7 @@ export function PomodoroPage({
   }, [pomo.lastCompletedSprint]);
 
   useEffect(() => {
-    document.title = `${pomo.formattedTime} — ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
+    document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
   }, [pomo.currentMode, pomo.formattedTime]);
 
   useEffect(() => {
@@ -214,7 +214,7 @@ export function PomodoroPage({
             {!sprintLogged ? (
               <>
                 <span className="text-[var(--text-muted)] truncate">
-                  Sprint done &mdash; save to Daily Focus Log?
+                  Sprint done. Save to Daily Focus Log?
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button

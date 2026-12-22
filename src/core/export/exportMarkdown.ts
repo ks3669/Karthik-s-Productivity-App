@@ -35,7 +35,7 @@ export function generateMarkdownString(bundle: ExportBundle): string {
       const meta = [rem.tag !== 'none' ? `[${rem.tag.toUpperCase()}]` : '', rem.scheduleSummary]
         .filter(Boolean)
         .join(' · ');
-      parts.push(`- ${box} **${rem.title}**${meta ? ` — _${meta}_` : ''}`);
+      parts.push(`- ${box} **${rem.title}**${meta ? ` (_${meta}_)` : ''}`);
       for (const sub of rem.subReminders) {
         parts.push(`  - [${sub.completed ? 'x' : ' '}] ${sub.title}`);
       }

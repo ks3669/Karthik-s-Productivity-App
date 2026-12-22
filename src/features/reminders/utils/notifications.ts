@@ -169,7 +169,7 @@ export function buildNotificationPayload(reminder: ReminderItem): {
   } else if (reminder.subReminders.length > 0) {
     lines.push(`All ${reminder.subReminders.length} sub-reminders completed`);
   } else if (lines.length === 0) {
-    lines.push('Reminder due now — click to open.');
+    lines.push('Reminder due now. Click to open.');
   }
 
   return {

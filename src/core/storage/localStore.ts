@@ -333,7 +333,7 @@ export async function pushUserWorkspaceToServer(
       updateSyncStatus({
         state: 'error',
         lastSyncedAt: syncStatus.lastSyncedAt,
-        lastError: 'Vault locked — unlock to resume encrypted sync.'
+        lastError: 'Vault locked. Unlock to resume encrypted sync.'
       });
       return false;
     }
@@ -372,7 +372,7 @@ export async function pushUserWorkspaceToServer(
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Session expired — please sign in again to sync.'
+          lastError: 'Session expired. Please sign in again to sync.'
         });
         return false;
       }
@@ -396,11 +396,11 @@ export async function pushUserWorkspaceToServer(
           });
         }
       } catch (err) {
-        console.warn('[Playground Sync] Encryption failed — push aborted:', err);
+        console.warn('[Playground Sync] Encryption failed, push aborted:', err);
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Encryption failed — changes kept locally only.'
+          lastError: 'Encryption failed. Changes kept locally only.'
         });
         return false;
       }
@@ -451,7 +451,7 @@ export async function pushUserWorkspaceToServer(
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Offline — changes queued locally.'
+          lastError: 'Offline. Changes queued locally.'
         });
         return false;
       }
@@ -661,7 +661,7 @@ export async function hydrateUserWorkspaceFromServer(
           updateSyncStatus({
             state: 'error',
             lastSyncedAt: syncStatus.lastSyncedAt,
-            lastError: 'Vault locked — enter your passphrase or recovery key.'
+            lastError: 'Vault locked. Enter your passphrase or recovery key.'
           });
           return false;
         }
@@ -670,7 +670,7 @@ export async function hydrateUserWorkspaceFromServer(
         updateSyncStatus({
           state: 'error',
           lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Vault locked — enter your passphrase or recovery key.'
+          lastError: 'Vault locked. Enter your passphrase or recovery key.'
         });
         return false;
       } else if (!cursor && activeDek) {

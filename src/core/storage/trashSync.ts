@@ -107,7 +107,7 @@ export async function executeConfirmedRestore<
         type: 'warning',
         itemId: id,
         title,
-        message: `Could not put "${title}" back — it was permanently deleted on another device.`
+        message: `Could not put "${title}" back because it was permanently deleted on another device.`
       }
     };
   }
@@ -148,7 +148,7 @@ export async function executeConfirmedRestore<
           type: 'warning',
           itemId: id,
           title: getItemTitle(targetTrash),
-          message: `Restored "${getItemTitle(targetTrash)}" locally — queued to sync when back online.`
+          message: `Restored "${getItemTitle(targetTrash)}" locally. Queued to sync when back online.`
         }
       };
     }
@@ -289,7 +289,7 @@ export async function executeConfirmedPermanentDelete<
         type: 'error',
         itemId: id,
         title,
-        message: `Could not permanently delete "${title}" — DB sync failed. Kept safely in Recycle Bin.`
+        message: `Could not permanently delete "${title}" because DB sync failed. Kept safely in Recycle Bin.`
       }
     };
   }

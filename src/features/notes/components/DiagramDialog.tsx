@@ -53,7 +53,7 @@ export function DiagramDialog({ title, html, onClose }: DiagramDialogProps) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setCopyError('Could not copy automatically — select the text above to copy.');
+      setCopyError('Could not copy automatically. Select the text above to copy.');
     }
   };
 

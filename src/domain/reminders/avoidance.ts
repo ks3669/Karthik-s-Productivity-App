@@ -20,7 +20,7 @@ export function getAvoidanceState(reminder: ReminderItem): AvoidanceState {
   return {
     avoided: true,
     postponeCount,
-    message: `Moved ${postponeCount}× — want to shrink it into one tiny step?`
+    message: `Moved ${postponeCount}×. Want to shrink it into one tiny step?`
   };
 }
 

@@ -56,7 +56,7 @@ describe('export parsing and Markdown generation', () => {
 
     const md = generateMarkdownString(bundle);
     expect(md).toContain("# Karthik's Playground");
-    expect(md).toContain('- [ ] **Review PR** — _[URGENT] · Today · 5:00 PM_');
+    expect(md).toContain('- [ ] **Review PR** (_[URGENT] · Today · 5:00 PM_)');
     expect(md).toContain('  - [x] Check tests');
     expect(md).toContain('### Roadmap');
     expect(md).toContain('  1.1. Verify TipTap');

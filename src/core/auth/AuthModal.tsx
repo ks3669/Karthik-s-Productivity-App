@@ -385,7 +385,7 @@ export function AuthModal() {
                   <span>
                     Import notes &amp; reminders you created before signing in
                     <span className="auth-checkbox-sub">
-                      Off by default — leave unchecked to load only your saved account.
+                      Off by default. Leave unchecked to load only your saved account.
                     </span>
                   </span>
                 </label>
@@ -492,7 +492,7 @@ export function AuthModal() {
                   <span>
                     Import notes &amp; reminders you created before signing in
                     <span className="auth-checkbox-sub">
-                      Off by default — leave unchecked to start with a clean account.
+                      Off by default. Leave unchecked to start with a clean account.
                     </span>
                   </span>
                 </label>

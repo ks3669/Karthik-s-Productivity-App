@@ -218,12 +218,12 @@ export async function collectExportBundle(
   const bundle: ExportBundle = {
     documentTitle:
       scope === 'all'
-        ? 'Productivity Hub — Complete Export'
+        ? 'Productivity Hub: Complete Export'
         : scope === 'reminders'
-          ? 'Reminders — Productivity Hub'
+          ? 'Reminders | Productivity Hub'
           : scope === 'note-single'
-            ? 'Note Export — Productivity Hub'
-            : 'All Notes — Productivity Hub',
+            ? 'Note Export | Productivity Hub'
+            : 'All Notes | Productivity Hub',
     exportedAtIso: now.toISOString(),
     exportedAtLabel,
     scope
@@ -259,7 +259,7 @@ export async function collectExportBundle(
     }));
 
     if (scope === 'note-single' && bundle.notes[0]) {
-      bundle.documentTitle = `${bundle.notes[0].title} — Notes`;
+      bundle.documentTitle = `${bundle.notes[0].title} | Notes`;
     }
   }
 

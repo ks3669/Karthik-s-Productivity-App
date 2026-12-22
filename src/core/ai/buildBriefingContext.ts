@@ -371,7 +371,7 @@ export function buildDeterministicBriefing(
   if (todayPoints.length === 0) {
     todayPoints.push({
       id: 'today_clear',
-      label: 'Clear slate — add a quick task or start a sprint',
+      label: 'Clear slate. Add a quick task or start a sprint',
       targetView: 'reminder'
     });
   }
@@ -383,7 +383,7 @@ export function buildDeterministicBriefing(
   if (tomorrowPoints.length === 0) {
     tomorrowPoints.push({
       id: 'tmr_clear',
-      label: 'Nothing scheduled yet — click to plan tomorrow',
+      label: 'Nothing scheduled yet. Click to plan tomorrow',
       targetView: 'reminder'
     });
   }

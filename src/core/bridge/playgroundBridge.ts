@@ -260,7 +260,7 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
   const timeStr = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const dateStr = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const label = taskLabel.trim() || 'Focus sprint';
-  const entryHtml = `<li><strong>${minutes}m Focus</strong> — ${escapeHtml(label)} <em>(${dateStr}, ${timeStr})</em></li>`;
+  const entryHtml = `<li><strong>${minutes}m Focus</strong>: ${escapeHtml(label)} <em>(${dateStr}, ${timeStr})</em></li>`;
 
   const existingIdx = list.findIndex(
     (n) => n.title.trim().toLowerCase() === 'daily focus log'

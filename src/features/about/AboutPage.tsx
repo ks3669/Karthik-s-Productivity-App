@@ -8,7 +8,7 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
   const { status, openAuthModal } = useAuth();
 
   useEffect(() => {
-    document.title = 'About the Creator — Productivity Hub';
+    document.title = 'About the Creator | Productivity Hub';
   }, []);
 
   return (
