@@ -41,6 +41,7 @@ interface MinimalReminder {
   title: string;
   tag: 'General' | 'Today' | 'Urgent';
   completed: boolean;
+  completedAt?: number | null;
   createdAt?: number;
   updatedAt?: number;
   schedule?: {
@@ -223,9 +224,16 @@ export async function toggleLinkedReminderById(reminderId: string): Promise<void
   const current = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
   if (!Array.isArray(current)) return;
   const now = Date.now();
-  const next = current.map((rem) =>
-    rem.id === reminderId ? { ...rem, completed: !rem.completed, updatedAt: now } : rem
-  );
+  const next = current.map((rem) => {
+    if (rem.id !== reminderId) return rem;
+    const nextCompleted = !rem.completed;
+    return {
+      ...rem,
+      completed: nextCompleted,
+      completedAt: nextCompleted ? now : null,
+      updatedAt: now
+    };
+  });
   await localStore.set(STORAGE_KEYS.REMINDERS, next);
   window.dispatchEvent(
     new CustomEvent('playground:reminders-updated', { detail: { external: true } })

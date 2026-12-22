@@ -145,7 +145,7 @@ export function RemindersPage({
     error?: string | null;
   } | null>(null);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
-  const sweepingRef = useRef(false);
+  const sweepingScopeRef = useRef<string | null>(null);
   const remindersRef = useRef(reminders);
   useEffect(() => {
     remindersRef.current = reminders;
@@ -161,9 +161,20 @@ export function RemindersPage({
 
   const scopeId = auth?.user?.id || 'guest';
 
+  // Clear any sweep banner when switching between guest and signed-in accounts.
+  useEffect(() => {
+    setSweepNotice(null);
+  }, [scopeId]);
+
   // One-time on-device V2 sweep for uncategorized reminders (never runs Gemini automatically).
   useEffect(() => {
-    if (!isLocalMlEnabled() || hasCompletedCategorySweep(scopeId) || sweepingRef.current) return;
+    if (
+      !isLocalMlEnabled() ||
+      hasCompletedCategorySweep(scopeId) ||
+      sweepingScopeRef.current === scopeId
+    ) {
+      return;
+    }
     const candidates = findUncategorizedForSweep(remindersRef.current);
     if (candidates.length === 0) {
       markCategorySweepCompleted(scopeId);
@@ -171,11 +182,11 @@ export function RemindersPage({
     }
 
     let cancelled = false;
-    sweepingRef.current = true;
+    sweepingScopeRef.current = scopeId;
     const timerId = window.setTimeout(() => {
       void runLocalCategorySweep(candidates, predictLocalSchedule, () => cancelled)
         .then((res) => {
-          if (res.aborted || cancelled) return;
+          if (res.aborted || cancelled || res.failedAll) return;
           markCategorySweepCompleted(scopeId);
           if (res.applied.length > 0) {
             applyCategoriesBatch(res.applied);
@@ -185,7 +196,9 @@ export function RemindersPage({
           }
         })
         .finally(() => {
-          sweepingRef.current = false;
+          if (sweepingScopeRef.current === scopeId) {
+            sweepingScopeRef.current = null;
+          }
         });
     }, 600);
 

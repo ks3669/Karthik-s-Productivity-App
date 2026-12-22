@@ -247,7 +247,8 @@ export function useReminders() {
             ...rem,
             completed: false,
             schedule: computeNextOccurrence(rem.schedule),
-            subReminders: rem.subReminders.map((s) => ({ ...s, completed: false }))
+            subReminders: rem.subReminders.map((s) => ({ ...s, completed: false })),
+            updatedAt: Date.now()
           };
         })
       );
@@ -291,6 +292,7 @@ export function useReminders() {
     (parentId: string, title: string) => {
       const clean = title.trim();
       if (!clean) return;
+      const nowMs = Date.now();
       persist((prev) =>
         prev.map((rem) =>
           rem.id === parentId
@@ -299,7 +301,8 @@ export function useReminders() {
                 subReminders: [
                   ...rem.subReminders,
                   { id: uid(), title: clean, completed: false }
-                ]
+                ],
+                updatedAt: nowMs
               }
             : rem
         )
@@ -310,6 +313,7 @@ export function useReminders() {
 
   const toggleSubReminder = useCallback(
     (parentId: string, subId: string) => {
+      const nowMs = Date.now();
       persist((prev) =>
         prev.map((rem) =>
           rem.id === parentId
@@ -317,7 +321,8 @@ export function useReminders() {
                 ...rem,
                 subReminders: rem.subReminders.map((sub) =>
                   sub.id === subId ? { ...sub, completed: !sub.completed } : sub
-                )
+                ),
+                updatedAt: nowMs
               }
             : rem
         )
@@ -328,12 +333,14 @@ export function useReminders() {
 
   const deleteSubReminder = useCallback(
     (parentId: string, subId: string) => {
+      const nowMs = Date.now();
       persist((prev) =>
         prev.map((rem) =>
           rem.id === parentId
             ? {
                 ...rem,
-                subReminders: rem.subReminders.filter((sub) => sub.id !== subId)
+                subReminders: rem.subReminders.filter((sub) => sub.id !== subId),
+                updatedAt: nowMs
               }
             : rem
         )
@@ -346,8 +353,9 @@ export function useReminders() {
     (id: string, nextTitle: string) => {
       const clean = nextTitle.trim();
       if (!clean) return;
+      const nowMs = Date.now();
       persist((prev) =>
-        prev.map((rem) => (rem.id === id ? { ...rem, title: clean } : rem))
+        prev.map((rem) => (rem.id === id ? { ...rem, title: clean, updatedAt: nowMs } : rem))
       );
     },
     [persist]
@@ -357,6 +365,7 @@ export function useReminders() {
     (parentId: string, subId: string, nextTitle: string) => {
       const clean = nextTitle.trim();
       if (!clean) return;
+      const nowMs = Date.now();
       persist((prev) =>
         prev.map((rem) =>
           rem.id === parentId
@@ -364,7 +373,8 @@ export function useReminders() {
                 ...rem,
                 subReminders: rem.subReminders.map((sub) =>
                   sub.id === subId ? { ...sub, title: clean } : sub
-                )
+                ),
+                updatedAt: nowMs
               }
             : rem
         )

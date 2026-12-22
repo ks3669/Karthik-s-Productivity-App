@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
+import { applyPostponeToReminder } from '../../../domain/reminders/overdue';
 import { localStore } from '../../../core/storage/localStore';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { buildNotificationPayload, getDueOccurrence } from '../utils/notifications';
@@ -310,21 +311,19 @@ export function ReminderAlertsProvider({
       markAlertViewed(occurrenceKey);
 
       if (mode === 'tomorrow') {
-        const tmr = new Date();
+        const now = new Date();
+        const tmr = new Date(now);
         tmr.setDate(tmr.getDate() + 1);
         const tomorrowIso = toIsoDate(tmr);
         const list = await localStore.get<ReminderItem[]>(REMINDER_STORAGE_KEY, []);
         const updated = list.map((r) => {
           if (r.id !== reminder.id) return r;
+          const postponed = applyPostponeToReminder(r, tomorrowIso, now);
           return {
-            ...r,
+            ...postponed,
             schedule: {
-              date: tomorrowIso,
-              time: r.schedule?.time ?? '09:00',
-              repeat: r.schedule?.repeat ?? 'none',
-              weeklyDays: r.schedule?.weeklyDays,
-              customEvery: r.schedule?.customEvery,
-              customUnit: r.schedule?.customUnit
+              ...postponed.schedule!,
+              time: r.schedule?.time ?? '09:00'
             }
           };
         });

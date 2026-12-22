@@ -15,3 +15,10 @@ export const STORAGE_KEYS = {
   ACCOUNT_SETTINGS: 'karthik_playground_settings_v1',
   EMAIL_REVIEW: 'karthik_playground_email_review_v1'
 } as const;
+
+export const DEJA_VU_DB = {
+  NAME: 'karthik_pg_dejavu_v1',
+  VERSION: 1,
+  STORE: 'vectors',
+  SCOPE_INDEX: 'by_scope'
+} as const;

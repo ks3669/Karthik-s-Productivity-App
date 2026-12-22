@@ -45,19 +45,22 @@ export async function runLocalCategorySweep(
 ): Promise<{
   applied: Array<{ id: string; category: ReminderCategory }>;
   unsureIds: string[];
+  errorCount: number;
+  failedAll: boolean;
   aborted: boolean;
 }> {
   const applied: Array<{ id: string; category: ReminderCategory }> = [];
   const unsureIds: string[] = [];
+  let errorCount = 0;
 
   for (const rem of candidates) {
     if (shouldAbort?.()) {
-      return { applied, unsureIds, aborted: true };
+      return { applied, unsureIds, errorCount, failedAll: false, aborted: true };
     }
     try {
       const pred = await predict(rem.title.trim());
       if (shouldAbort?.()) {
-        return { applied, unsureIds, aborted: true };
+        return { applied, unsureIds, errorCount, failedAll: false, aborted: true };
       }
       if (pred.category.confident && pred.category.label) {
         applied.push({ id: rem.id, category: pred.category.label });
@@ -65,11 +68,18 @@ export async function runLocalCategorySweep(
         unsureIds.push(rem.id);
       }
     } catch {
+      errorCount += 1;
       unsureIds.push(rem.id);
     }
   }
 
-  return { applied, unsureIds, aborted: false };
+  return {
+    applied,
+    unsureIds,
+    errorCount,
+    failedAll: candidates.length > 0 && errorCount === candidates.length,
+    aborted: false
+  };
 }
 
 /**

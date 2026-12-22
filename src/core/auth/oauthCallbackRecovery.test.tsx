@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const hydrateMock = vi.fn();
 const migrateMock = vi.fn();
 const setScopeMock = vi.fn();
+const clearDejaVuMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('../storage/dejaVuCleanup', () => ({
+  clearScopeDejaVuVectors: (...args: unknown[]) => clearDejaVuMock(...args)
+}));
 
 vi.mock('../storage/localStore', () => ({
   clearPullCursor: vi.fn(),
@@ -21,14 +26,16 @@ vi.mock('../storage/scope', () => ({
   setActiveUserScopeId: (...args: unknown[]) => setScopeMock(...args)
 }));
 
+const mockAdapter = {
+  providerName: 'supabase',
+  getSession: vi.fn().mockResolvedValue(null),
+  signUp: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn().mockResolvedValue(true)
+};
+
 vi.mock('./authService', () => ({
-  getActiveAuthAdapter: () => ({
-    providerName: 'supabase',
-    getSession: vi.fn().mockResolvedValue(null),
-    signUp: vi.fn(),
-    signIn: vi.fn(),
-    signOut: vi.fn().mockResolvedValue(true)
-  })
+  getActiveAuthAdapter: () => mockAdapter
 }));
 
 import { AuthProvider, useAuth } from './AuthContext';
@@ -55,6 +62,7 @@ describe('AuthProvider OAuth callback failure recovery', () => {
     hydrateMock.mockReset();
     migrateMock.mockReset();
     setScopeMock.mockReset();
+    clearDejaVuMock.mockClear();
     vi.restoreAllMocks();
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   });
@@ -107,6 +115,107 @@ describe('AuthProvider OAuth callback failure recovery', () => {
     expect(window.sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
     expect(setScopeMock).toHaveBeenLastCalledWith(null);
     expect(migrateMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('clears scoped Déjà Vu vectors on sign-out and session expiration', async () => {
+    window.history.replaceState({}, '', '/auth/callback?code=c_ok&oauth_state=s_ok');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        access_token: 'temp_oauth_jwt',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: 'u-priv',
+          email: 'priv@example.com',
+          user_metadata: { username: 'priv_user' }
+        }
+      })
+    );
+    hydrateMock.mockResolvedValueOnce(undefined);
+
+    function SignOutProbe() {
+      const { signOut, user } = useAuth();
+      return (
+        <button type="button" onClick={() => void signOut('local')}>
+          {user?.id ?? 'none'}
+        </button>
+      );
+    }
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <AuthProvider>
+          <SignOutProbe />
+        </AuthProvider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    expect(container.textContent).toBe('u-priv');
+
+    await act(async () => {
+      container.querySelector('button')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(clearDejaVuMock).toHaveBeenCalledWith('u-priv');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('clears scoped Déjà Vu vectors on session expiration', async () => {
+    window.history.replaceState({}, '', '/auth/callback?code=c_exp&oauth_state=s_exp');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        access_token: 'temp_oauth_jwt',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: 'u-exp',
+          email: 'exp@example.com',
+          user_metadata: { username: 'exp_user' }
+        }
+      })
+    );
+    hydrateMock.mockResolvedValueOnce(undefined);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(container.querySelector('[data-testid="error"]')?.textContent).toBe('');
+    expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('authenticated');
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+      await Promise.resolve();
+    });
+    expect(clearDejaVuMock).toHaveBeenCalledWith('u-exp');
+    expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('guest');
 
     await act(async () => {
       root.unmount();
