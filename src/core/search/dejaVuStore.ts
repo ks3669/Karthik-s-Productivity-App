@@ -1,8 +1,9 @@
-import { getActiveDek, isVaultLockedForUser, subscribeE2eeState } from '../../../core/crypto/e2eeSession';
+import { getActiveDek, isVaultLockedForUser, subscribeE2eeState } from '../crypto/e2eeSession';
 import { openDB, type IDBPDatabase } from 'idb';
-import { clearScopeDejaVuVectors } from '../../../core/storage/dejaVuCleanup';
-import { DEJA_VU_DB } from '../../../core/storage/keys';
-import type { DejaVuCandidate, DejaVuItemKind } from './similarity';
+import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
+import { DEJA_VU_DB } from '../storage/keys';
+import { getActiveUserScopeId } from '../storage/scope';
+import type { DejaVuItemKind } from './similarity';
 
 const DB_NAME = DEJA_VU_DB.NAME;
 const DB_VERSION = DEJA_VU_DB.VERSION;
@@ -16,15 +17,13 @@ export interface StoredDejaVuVector {
   scopeId: string;
   kind: DejaVuItemKind;
   itemId: string;
-  title: string;
-  snippet?: string;
+  part?: number;
   textHash: string;
   vector: Float32Array;
-  meta?: DejaVuCandidate['meta'];
   updatedAt: number;
 }
 
-// This optional index contains readable titles. Keep it transient while a vault is open.
+// Treat vectors as private. Titles and excerpts come only from live workspace data.
 const transient = new Map<string, StoredDejaVuVector>();
 subscribeE2eeState(({ userId, status }) => {
   for (const [id, row] of transient) {
@@ -34,8 +33,8 @@ subscribeE2eeState(({ userId, status }) => {
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
-function makeKey(scopeId: string, kind: DejaVuItemKind, itemId: string): string {
-  return `${scopeId}::${kind}::${itemId}`;
+export function buildDejaVuKey(scopeId: string, kind: DejaVuItemKind, itemId: string, part = 0): string {
+  return JSON.stringify([scopeId, kind, itemId, part]);
 }
 
 function getDb(): Promise<IDBPDatabase> | null {
@@ -67,7 +66,10 @@ export async function listDejaVuVectors(scopeId: string): Promise<StoredDejaVuVe
   if (!promise) return [];
   try {
     const db = await promise;
-    return (await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId)) as StoredDejaVuVector[];
+    const rows = await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId);
+    if (scopeId !== (getActiveUserScopeId() || 'guest') ||
+        getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return [];
+    return rows;
   } catch {
     return [];
   }
@@ -81,7 +83,7 @@ export async function upsertDejaVuVector(
 ): Promise<void> {
   if (isVaultLockedForUser(scopeId)) return;
   const record: StoredDejaVuVector = {
-    ...entry, key: makeKey(scopeId, entry.kind, entry.itemId), scopeId,
+    ...entry, key: buildDejaVuKey(scopeId, entry.kind, entry.itemId, entry.part), scopeId,
     vector: entry.vector instanceof Float32Array ? entry.vector : Float32Array.from(entry.vector),
     updatedAt: Date.now()
   };
@@ -93,7 +95,8 @@ export async function upsertDejaVuVector(
   if (!promise) return;
   try {
     const db = await promise;
-    if (getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
+    if (scopeId !== (getActiveUserScopeId() || 'guest') ||
+        getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
     await db.put(STORE_NAME, record);
   } catch {
     // Best-effort local index; ignore quota/private-browsing failures.
@@ -103,30 +106,24 @@ export async function upsertDejaVuVector(
 export async function pruneDejaVuVectors(scopeId: string, validKeys: Set<string>): Promise<void> {
   if (isVaultLockedForUser(scopeId)) return;
   if (getActiveDek(scopeId)) {
-    for (const id of transient.keys()) if (!validKeys.has(id)) transient.delete(id);
+    for (const [id, row] of transient) if (row.scopeId === scopeId && !validKeys.has(id)) transient.delete(id);
     return;
   }
   const promise = getDb();
   if (!promise) return;
   try {
     const db = await promise;
-    const existing = (await db.getAllFromIndex(
-      STORE_NAME,
-      SCOPE_INDEX,
-      scopeId
-    )) as StoredDejaVuVector[];
+    const existing = await db.getAllKeysFromIndex(STORE_NAME, SCOPE_INDEX, scopeId);
+    if (scopeId !== (getActiveUserScopeId() || 'guest') ||
+        getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
     const tx = db.transaction(STORE_NAME, 'readwrite');
-    for (const row of existing) {
-      if (!validKeys.has(row.key)) {
-        await tx.store.delete(row.key);
+    for (const key of existing) {
+      if (!validKeys.has(String(key))) {
+        await tx.store.delete(key);
       }
     }
     await tx.done;
   } catch {
     // Best-effort cleanup.
   }
-}
-
-export function buildDejaVuKey(scopeId: string, kind: DejaVuItemKind, itemId: string): string {
-  return makeKey(scopeId, kind, itemId);
 }

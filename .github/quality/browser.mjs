@@ -180,6 +180,39 @@ try {
     await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');
     console.log('Reminders to focus timer passed');
 
+    // Exercise both surfaces with the same locally enabled worker. CI never
+    // downloads a model and the runtime cache starts empty.
+    await open('reminder');
+    await input.fill('Prepare for launch');
+    await page.evaluate(() => {
+      window.Worker = class extends EventTarget {
+        postMessage({ id, type, text }) {
+          const embedding = Array(384).fill(0);
+          embedding[/launch plans|local release check|review release/.test(text) ? 0 : 1] = 1;
+          const data = { id, type: type === 'warmup' ? 'ready' : 'embedding', embedding };
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
+        }
+        terminate() {}
+      };
+    });
+    await chip.getByRole('button', { name: /Enable smart categories/ }).click();
+    await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
+    await page.evaluate(() => { location.hash = 'home'; });
+    const search = page.locator('.universal-search-input');
+    await search.fill('launch plans');
+    const related = page.locator('.universal-search-results');
+    await related.getByText('Local release check', { exact: true }).waitFor();
+    await related.getByText('Related by meaning', { exact: true }).waitFor();
+    await search.fill('unrelated');
+    assert.equal(await related.getByText('Local release check', { exact: true }).count(), 0);
+    await search.clear();
+    await page.keyboard.press('Control+k');
+    await page.locator('.cmd-input').fill('launch plans');
+    await page.getByText('Related note', { exact: true }).first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
+    console.log('Hybrid search on Home and command palette passed');
+
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await open('settings');

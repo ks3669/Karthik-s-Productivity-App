@@ -7,7 +7,7 @@ export {
   runLocalCategorySweep
 } from './categorySweep';
 export { DejaVuStrip } from './memory/DejaVuStrip';
-export { clearScopeDejaVuVectors, listDejaVuVectors } from './memory/dejaVuStore';
+export { clearScopeDejaVuVectors, listDejaVuVectors } from '../../core/search/dejaVuStore';
 export {
   FEEDBACK_ACTION_WEIGHTS,
   clearScopePersonalMemory,
@@ -19,7 +19,7 @@ export {
   cosineSimilarity,
   findDejaVuMatches,
   hashEmbeddingText
-} from './memory/similarity';
+} from '../../core/search/similarity';
 export {
   enableLocalMl,
   getActiveModelId,
