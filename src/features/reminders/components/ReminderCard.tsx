@@ -29,6 +29,7 @@ interface ReminderCardProps {
   onToggleSchedule: (id: string) => void;
   onCloseSchedule: () => void;
   onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
+  onClearCategory?: (id: string) => void;
   onAdvanceRecurring: (id: string) => void;
   onAddSub: (parentId: string, title: string) => void;
   onEditSubTitle?: (parentId: string, subId: string, nextTitle: string) => void;
@@ -55,6 +56,7 @@ export function ReminderCard({
   onToggleSchedule,
   onCloseSchedule,
   onUpdateSchedule,
+  onClearCategory,
   onAdvanceRecurring,
   onAddSub,
   onEditSubTitle,
@@ -204,8 +206,21 @@ export function ReminderCard({
               </span>
             )}
             {reminder.category && (
-              <span className="rem-tag" data-category={reminder.category}>
-                {REMINDER_CATEGORY_LABELS[reminder.category]}
+              <span className="rem-cat-pill-wrap">
+                <span className="rem-tag" data-category={reminder.category}>
+                  {REMINDER_CATEGORY_LABELS[reminder.category]}
+                </span>
+                {onClearCategory && (
+                  <button
+                    type="button"
+                    className="rem-cat-clear-btn"
+                    aria-label={`Remove ${REMINDER_CATEGORY_LABELS[reminder.category]} category from ${reminder.title}`}
+                    title="Remove category"
+                    onClick={() => onClearCategory(reminder.id)}
+                  >
+                    <X size={10} aria-hidden="true" />
+                  </button>
+                )}
               </span>
             )}
             {hasSched && (

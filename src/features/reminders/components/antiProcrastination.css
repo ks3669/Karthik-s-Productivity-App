@@ -106,3 +106,27 @@
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
+
+.rem-cat-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+}
+
+.rem-cat-clear-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.52;
+  padding: 0.08rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rem-cat-clear-btn:hover {
+  opacity: 1;
+}

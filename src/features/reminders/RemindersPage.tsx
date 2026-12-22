@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -23,7 +23,20 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
-import { DejaVuStrip, SmartScheduleChip } from '../smartSchedule/index';
+import {
+  DejaVuStrip,
+  MAX_GEMINI_SWEEP_ITEMS,
+  SmartScheduleChip,
+  findUncategorizedForSweep,
+  hasCompletedCategorySweep,
+  isLocalMlEnabled,
+  markCategorySweepCompleted,
+  predictLocalSchedule,
+  requestAiScheduleFallback,
+  runControlledGeminiSweep,
+  runLocalCategorySweep,
+  subscribeBgeState
+} from '../smartSchedule/index';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import {
   getOverdueReminders,
@@ -77,6 +90,8 @@ export function RemindersPage({
     editSubReminderTitle,
     reorderActiveReminders,
     updateReminderSchedule,
+    updateReminderCategory,
+    applyCategoriesBatch,
     rescheduleReminders,
     undoReschedule,
     advanceRecurringReminder,
@@ -123,6 +138,93 @@ export function RemindersPage({
     notice: TriageUndoNotice;
     snapshot: RescheduleSnapshotEntry[];
   } | null>(null);
+  const [sweepNotice, setSweepNotice] = useState<{
+    appliedCount: number;
+    unsureIds: string[];
+    busy?: boolean;
+    error?: string | null;
+  } | null>(null);
+  const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
+  const sweepingRef = useRef(false);
+  const remindersRef = useRef(reminders);
+  useEffect(() => {
+    remindersRef.current = reminders;
+  }, [reminders]);
+
+  useEffect(() => {
+    return subscribeBgeState((state) => {
+      if (state.status === 'ready') {
+        setLocalMlReadyTick((n) => n + 1);
+      }
+    });
+  }, []);
+
+  const scopeId = auth?.user?.id || 'guest';
+
+  // One-time on-device V2 sweep for uncategorized reminders (never runs Gemini automatically).
+  useEffect(() => {
+    if (!isLocalMlEnabled() || hasCompletedCategorySweep(scopeId) || sweepingRef.current) return;
+    const candidates = findUncategorizedForSweep(remindersRef.current);
+    if (candidates.length === 0) {
+      markCategorySweepCompleted(scopeId);
+      return;
+    }
+
+    let cancelled = false;
+    sweepingRef.current = true;
+    const timerId = window.setTimeout(() => {
+      void runLocalCategorySweep(candidates, predictLocalSchedule, () => cancelled)
+        .then((res) => {
+          if (res.aborted || cancelled) return;
+          markCategorySweepCompleted(scopeId);
+          if (res.applied.length > 0) {
+            applyCategoriesBatch(res.applied);
+          }
+          if (res.applied.length > 0 || res.unsureIds.length > 0) {
+            setSweepNotice({ appliedCount: res.applied.length, unsureIds: res.unsureIds });
+          }
+        })
+        .finally(() => {
+          sweepingRef.current = false;
+        });
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [scopeId, localMlReadyTick, applyCategoriesBatch]);
+
+  const handleGeminiSweep = async () => {
+    if (!sweepNotice || !isAuthenticated || sweepNotice.unsureIds.length === 0 || sweepNotice.busy) {
+      return;
+    }
+    const unsureSet = new Set(sweepNotice.unsureIds);
+    const targets = reminders.filter((r) => unsureSet.has(r.id) && !r.category);
+    if (targets.length === 0) {
+      setSweepNotice(null);
+      return;
+    }
+    setSweepNotice((cur) => (cur ? { ...cur, busy: true, error: null } : cur));
+    const res = await runControlledGeminiSweep(targets, requestAiScheduleFallback, {
+      maxItems: MAX_GEMINI_SWEEP_ITEMS
+    });
+    if (res.applied.length > 0) {
+      applyCategoriesBatch(res.applied);
+    }
+    const appliedIds = new Set(res.applied.map((u) => u.id));
+    const nextUnsure = sweepNotice.unsureIds.filter((id) => !appliedIds.has(id));
+    setSweepNotice({
+      appliedCount: sweepNotice.appliedCount + res.applied.length,
+      unsureIds: res.authRequired ? nextUnsure : [],
+      busy: false,
+      error: res.authRequired
+        ? 'Sign in to use AI fallback.'
+        : res.failedCount > 0
+          ? `Could not categorize ${res.failedCount} item${res.failedCount === 1 ? '' : 's'} right now.`
+          : null
+    });
+  };
 
   const voice = useSpeechToText({
     continuous: false,
@@ -668,6 +770,41 @@ export function RemindersPage({
                   </section>
                 )}
 
+              {sweepNotice && (
+                <div className="energy-match-banner" role="status" aria-live="polite">
+                  <span>
+                    {sweepNotice.appliedCount > 0
+                      ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'}`
+                      : 'Category sweep finished'}
+                    {sweepNotice.unsureIds.length > 0
+                      ? ` · ${sweepNotice.unsureIds.length} unsure`
+                      : ''}
+                    {sweepNotice.error ? ` · ${sweepNotice.error}` : ''}
+                  </span>
+                  <div className="avoidance-radar-actions">
+                    {isAuthenticated && sweepNotice.unsureIds.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={Boolean(sweepNotice.busy)}
+                        className="avoidance-radar-btn"
+                        onClick={() => void handleGeminiSweep()}
+                      >
+                        {sweepNotice.busy
+                          ? 'Asking AI...'
+                          : `Ask AI (up to ${Math.min(sweepNotice.unsureIds.length, MAX_GEMINI_SWEEP_ITEMS)})`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="avoidance-radar-btn is-ghost"
+                      onClick={() => setSweepNotice(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <OverdueTriageBar
                 overdueCount={overdueReminders.length}
                 onMoveAll={handleBulkMoveOverdue}
@@ -831,6 +968,7 @@ export function RemindersPage({
                             }
                             onCloseSchedule={() => setOpenCardScheduleId(null)}
                             onUpdateSchedule={updateReminderSchedule}
+                            onClearCategory={(id) => updateReminderCategory(id, null)}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
                             onEditSubTitle={editSubReminderTitle}
@@ -883,6 +1021,7 @@ export function RemindersPage({
                             }
                             onCloseSchedule={() => setOpenCardScheduleId(null)}
                             onUpdateSchedule={updateReminderSchedule}
+                            onClearCategory={(id) => updateReminderCategory(id, null)}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
                             onToggleSub={toggleSubReminder}
