@@ -170,6 +170,50 @@ export function useReminders() {
     [persist]
   );
 
+  const mergeDuplicateReminder = useCallback(
+    (
+      existingId: string,
+      updates: {
+        schedule: ReminderSchedule | null;
+        tag?: ReminderTag;
+        category?: ReminderCategory | null;
+        sourceNote?: { noteId: string; noteTitle: string } | null;
+        categoryFeedback?: ReminderCategoryFeedback | null;
+      }
+    ) => {
+      const cleanSchedule =
+        updates.schedule && hasActiveSchedule(updates.schedule) ? updates.schedule : null;
+      const nowMs = Date.now();
+      persist((prev) =>
+        prev.map((rem) => {
+          if (rem.id !== existingId) return rem;
+          const tagRank: Record<ReminderTag, number> = { General: 0, Today: 1, Urgent: 2 };
+          const nextTag =
+            updates.tag && tagRank[updates.tag] > tagRank[rem.tag] ? updates.tag : rem.tag;
+          return {
+            ...rem,
+            schedule: cleanSchedule,
+            tag: nextTag,
+            updatedAt: nowMs,
+            ...(!rem.category && updates.category ? { category: updates.category } : {}),
+            ...(!rem.categoryFeedback && updates.categoryFeedback
+              ? { categoryFeedback: updates.categoryFeedback }
+              : {}),
+            ...(!rem.sourceNoteId && updates.sourceNote?.noteId
+              ? {
+                  sourceNoteId: updates.sourceNote.noteId,
+                  sourceNoteTitle: (updates.sourceNote.noteTitle || 'Linked Note')
+                    .trim()
+                    .slice(0, 120)
+                }
+              : {})
+          };
+        })
+      );
+    },
+    [persist]
+  );
+
   const updateReminderSchedule = useCallback(
     (id: string, schedule: ReminderSchedule | null) => {
       const cleanSchedule = schedule && hasActiveSchedule(schedule) ? schedule : null;
@@ -470,6 +514,7 @@ export function useReminders() {
     trashNotice,
     dismissTrashNotice,
     addReminder,
+    mergeDuplicateReminder,
     editReminderTitle,
     editSubReminderTitle,
     reorderActiveReminders,

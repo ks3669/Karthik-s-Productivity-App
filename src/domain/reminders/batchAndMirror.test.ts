@@ -49,9 +49,9 @@ describe('Batch Mode (batchMode.ts)', () => {
 
   it('returns all qualifying clusters including Quick Calls, Pharmacy, and Bank & Bills', () => {
     const clusters = getBatchClusters([
-      makeRem({ id: '1', title: 'Call jayasri akka' }),
-      makeRem({ id: '2', title: 'Call hari about website' }),
-      makeRem({ id: '3', title: 'Call Kannappan about job' }),
+      makeRem({ id: '1', title: 'Call sister about dinner' }),
+      makeRem({ id: '2', title: 'Call colleague about website' }),
+      makeRem({ id: '3', title: 'Call recruiter about job' }),
       makeRem({ id: '4', title: 'Pick up prescription at CVS' }),
       makeRem({ id: '5', title: 'Buy bandages at Walgreens' }),
       makeRem({ id: '6', title: 'Pay electric utility bill' }),
@@ -120,9 +120,9 @@ describe('Batch Mode (batchMode.ts)', () => {
     ]);
     const clusters = getBatchClusters(
       [
-        makeRem({ id: '1', title: 'Call jayasri akka' }),
-        makeRem({ id: '2', title: 'Call hari about website' }),
-        makeRem({ id: '3', title: 'Call Kannappan about job' })
+        makeRem({ id: '1', title: 'Call sister about dinner' }),
+        makeRem({ id: '2', title: 'Call colleague about website' }),
+        makeRem({ id: '3', title: 'Call recruiter about job' })
       ],
       { semanticVectors: vectors }
     );
