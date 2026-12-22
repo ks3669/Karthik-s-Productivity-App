@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  Layers,
   List,
   Mail,
   Mic,
@@ -36,7 +37,9 @@ import {
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
+import { getBestBatchCluster } from '../../domain/reminders/batchMode';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
+import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import {
   getOverdueReminders,
   type OverdueTarget,
@@ -53,6 +56,8 @@ import { RecycleBinPanel } from './components/RecycleBinPanel';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
 import { SchedulePicker } from './components/SchedulePicker';
+import { TwoMinuteIgnition } from './components/TwoMinuteIgnition';
+import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import { TagDropdown } from './components/TagDropdown';
 import { WeekAgendaView } from './components/WeekAgendaView';
 import { useReminders } from './hooks/useReminders';
@@ -64,7 +69,7 @@ import {
   type ReminderTag
 } from '../../domain/reminders/types';
 
-type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy';
+type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch';
 type ReminderDisplayMode = 'list' | 'agenda';
 
 export function RemindersPage({
@@ -141,6 +146,9 @@ export function RemindersPage({
     appliedCount: number;
     unsureIds: string[];
   } | null>(null);
+  const [mirrorOpen, setMirrorOpen] = useState(false);
+  const [dismissedBatchId, setDismissedBatchId] = useState<string | null>(null);
+  const [ignitionReminderId, setIgnitionReminderId] = useState<string | null>(null);
   const [subtaskNotice, setSubtaskNotice] = useState<{
     childTitle: string;
     parentTitle: string;
@@ -300,11 +308,24 @@ export function RemindersPage({
     [reminders]
   );
 
+  const batchCluster = useMemo(
+    () => getBestBatchCluster(activeReminders),
+    [activeReminders]
+  );
+
+  const weeklyMirror = useMemo(
+    () => buildWeeklyMirror(reminders),
+    [reminders]
+  );
+
   useEffect(() => {
     if (activeFilter === 'energy' && (!energyMatches || energyMatches.matchedIds.size === 0)) {
       setActiveFilter('all');
     }
-  }, [activeFilter, energyMatches]);
+    if (activeFilter === 'batch' && !batchCluster) {
+      setActiveFilter('all');
+    }
+  }, [activeFilter, energyMatches, batchCluster]);
 
   const handleBulkMoveOverdue = (target: OverdueTarget) => {
     const ids = overdueReminders.map((r) => r.id);
@@ -324,13 +345,14 @@ export function RemindersPage({
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (activeFilter === 'energy' && !energyMatches?.matchedIds.has(rem.id)) return false;
+      if (activeFilter === 'batch' && !batchCluster?.matchedIds.has(rem.id)) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [activeFilter, activeReminders, energyMatches, matchedSearchIds]);
+  }, [activeFilter, activeReminders, energyMatches, batchCluster, matchedSearchIds]);
 
   const filteredCompleted = useMemo(() => {
-    if (activeFilter === 'energy') return [];
+    if (activeFilter === 'energy' || activeFilter === 'batch') return [];
     return completedReminders.filter((rem) => {
       if (activeFilter === 'today' && rem.tag !== 'Today') return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
@@ -346,6 +368,8 @@ export function RemindersPage({
   const draftHasSched = hasActiveSchedule(draftSchedule);
   const pendingDeleteReminder: ReminderItem | null =
     pendingDeleteId ? reminders.find((r) => r.id === pendingDeleteId) ?? null : null;
+  const ignitionReminder: ReminderItem | null =
+    ignitionReminderId ? activeReminders.find((r) => r.id === ignitionReminderId) ?? null : null;
 
   return (
     <m.section
@@ -913,6 +937,15 @@ export function RemindersPage({
                       <span>Match My Energy</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    aria-pressed={mirrorOpen}
+                    onClick={() => setMirrorOpen((v) => !v)}
+                    className={`rem-filter-pill inline-flex items-center gap-1${mirrorOpen ? ' active' : ''}`}
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>Mirror</span>
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
@@ -950,6 +983,55 @@ export function RemindersPage({
                   )}
                 </div>
               </div>
+
+              {mirrorOpen && (
+                <WeeklyMirrorPanel
+                  stats={weeklyMirror}
+                  onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
+                  onShrink={(rem, stepTitle) => {
+                    addSubReminder(rem.id, stepTitle);
+                  }}
+                  onLetGo={(id) => setPendingDeleteId(id)}
+                  onClose={() => setMirrorOpen(false)}
+                />
+              )}
+
+              {batchCluster && dismissedBatchId !== batchCluster.id && (
+                <div className="rem-pink-capsule" role="region" aria-label="Batch mode suggestion">
+                  <Layers size={13} className="rem-pink-capsule-icon" aria-hidden="true" />
+                  <span>
+                    Batch ready: <strong>{batchCluster.count} {batchCluster.label}</strong> together
+                  </span>
+                  {activeFilter === 'batch' ? (
+                    <button
+                      type="button"
+                      className="overdue-triage-btn"
+                      onClick={() => setActiveFilter('all')}
+                    >
+                      Show all
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="overdue-triage-btn"
+                      onClick={() => setActiveFilter('batch')}
+                    >
+                      Show batch
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="overdue-triage-dismiss"
+                    onClick={() => {
+                      if (activeFilter === 'batch') setActiveFilter('all');
+                      setDismissedBatchId(batchCluster.id);
+                    }}
+                    aria-label="Dismiss batch suggestion"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
               {activeFilter === 'energy' && energyMatches && (
                 <div className="energy-match-banner" role="status">
@@ -1048,6 +1130,7 @@ export function RemindersPage({
                             onToggleSub={toggleSubReminder}
                             onDeleteSub={deleteSubReminder}
                             onOpenNote={onOpenNote}
+                            onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
                             onFocusTask={(taskTitle) => {
                               setPendingFocusTask(taskTitle);
                               onLaunchPomodoro();
@@ -1141,6 +1224,17 @@ export function RemindersPage({
       )}
 
       <AnimatePresence>
+        {ignitionReminder && (
+          <TwoMinuteIgnition
+            reminder={ignitionReminder}
+            onComplete={(id) => toggleReminder(id)}
+            onKeepGoing={(taskTitle) => {
+              setPendingFocusTask(taskTitle);
+              onLaunchPomodoro();
+            }}
+            onClose={() => setIgnitionReminderId(null)}
+          />
+        )}
         {pendingDeleteReminder && (
           <DeleteConfirmModal
             reminder={pendingDeleteReminder}
