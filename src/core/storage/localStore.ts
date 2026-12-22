@@ -37,6 +37,7 @@ const DB_NAME = 'karthik-playground-db';
 const STORE_NAME = 'kv';
 const DB_VERSION = 1;
 const DIRTY_SYNC_KEYS_KEY = 'karthik_pg_dirty_keys_v1';
+const PENDING_IDB_KEYS_KEY = 'karthik_pg_pending_idb_v1';
 const PULL_CURSOR_KEY = 'karthik_pg_pull_cursor_v1';
 
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'error';
@@ -244,7 +245,70 @@ async function readRawKey(scopedKey: string): Promise<unknown> {
   return decryptPayload(active.dek, stored, { aad: buildKeyAad(scope.uid, scope.base) });
 }
 
+function readPendingIdbMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(PENDING_IDB_KEYS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePendingIdbMap(map: Record<string, number>): void {
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(PENDING_IDB_KEYS_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_IDB_KEYS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function markPendingIdbKey(scopedKey: string): number {
+  dirtyWriteCounter += 1;
+  const map = readPendingIdbMap();
+  map[scopedKey] = dirtyWriteCounter;
+  writePendingIdbMap(map);
+  return dirtyWriteCounter;
+}
+
+function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
+  const map = readPendingIdbMap();
+  if (map[scopedKey] === undefined) return;
+  if (expectedSeq !== undefined && map[scopedKey] !== expectedSeq) return;
+  delete map[scopedKey];
+  writePendingIdbMap(map);
+}
+
 async function readStored(scopedKey: string): Promise<unknown> {
+  const scope = privateScope(scopedKey);
+  const pending = readPendingIdbMap()[scopedKey] !== undefined;
+  const allowPendingLs =
+    pending && !(scope && (isVaultLockedForUser(scope.uid) || getActiveDek(scope.uid) || getCachedKeyring(scope.uid)));
+
+  // If the previous tab unloaded before an unencrypted IndexedDB write committed,
+  // prefer the synchronously mirrored localStorage value and finish flushing it to IDB.
+  if (allowPendingLs) {
+    try {
+      const seq = readPendingIdbMap()[scopedKey];
+      const raw = window.localStorage.getItem(scopedKey);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw) as unknown;
+        void getDb()
+          .then((db) => db.put(STORE_NAME, parsed, scopedKey))
+          .then(() => clearPendingIdbKey(scopedKey, seq))
+          .catch(() => {});
+        return parsed;
+      }
+    } catch {
+      // Fall through to IDB read.
+    }
+  }
+
   try {
     const db = await getDb();
     const existing = await db.get(STORE_NAME, scopedKey);
@@ -762,7 +826,10 @@ async function sealDevice(uid: string, snapshot = new Map<string, unknown>()) {
     if (isE2eeEnvelope(stored) && typeof indexedDB !== 'undefined') {
       // Remove a legacy plaintext mirror only after confirming IndexedDB holds its replacement.
       const db = await getDb();
-      if (isE2eeEnvelope(await db.get(STORE_NAME, scoped))) localStorage.removeItem(scoped);
+      if (isE2eeEnvelope(await db.get(STORE_NAME, scoped))) {
+        localStorage.removeItem(scoped);
+        clearPendingIdbKey(scoped);
+      }
     }
     if (dirty && snapshot.has(base) && stored != null) {
       const local = await readRawKey(scoped);
@@ -1000,12 +1067,51 @@ export const localStore: StorageAdapter = {
     const uid = getActiveUserScopeId();
     const active = uid && PRIVATE_KEYS.has(key) ? getActiveDek(uid) : null;
     if (uid && PRIVATE_KEYS.has(key) && isVaultLockedForUser(uid)) return;
+
+    // For unencrypted records, mirror synchronously to localStorage and mark dirty immediately
+    // so an instant page refresh (0ms after clicking Undo / Keep original) never loses the edit.
+    const canSyncMirror =
+      typeof window !== 'undefined' &&
+      !active &&
+      !(uid && PRIVATE_KEYS.has(key) && Boolean(getCachedKeyring(uid))) &&
+      !isIdbOnlyScopedKey(scoped);
+    let pendingSeq: number | undefined;
+    if (canSyncMirror) {
+      try {
+        window.localStorage.setItem(scoped, JSON.stringify(value));
+        pendingSeq = markPendingIdbKey(scoped);
+      } catch {
+        // Ignore quota errors; IDB write below still runs.
+      }
+      if (uid && scoped !== key && isCloudSyncableKey(key)) {
+        markKeyDirty(uid, key);
+      }
+    }
+
     return serializeWrite(async () => {
       if (!active) {
         const existing = await readRawKey(scoped);
-        if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(value)) return;
+        if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(value)) {
+          if (pendingSeq !== undefined) {
+            try {
+              const db = await getDb();
+              const idbVal = await db.get(STORE_NAME, scoped);
+              if (idbVal !== undefined && JSON.stringify(idbVal) === JSON.stringify(value)) {
+                clearPendingIdbKey(scoped, pendingSeq);
+                return;
+              }
+            } catch {
+              // Proceed to writeRawKey below.
+            }
+          } else {
+            return;
+          }
+        }
       }
       await writeRawKey(scoped, value, active);
+      if (pendingSeq !== undefined) {
+        clearPendingIdbKey(scoped, pendingSeq);
+      }
       if (uid && scoped !== key && isCloudSyncableKey(key)) {
         if (uid === getActiveUserScopeId()) scheduleSignedInSync(key);
         else markKeyDirty(uid, key);
@@ -1017,6 +1123,7 @@ export const localStore: StorageAdapter = {
     const scoped = getScopedStorageKey(key);
     const scope = privateScope(scoped);
     if (scope && isVaultLockedForUser(scope.uid)) return;
+    clearPendingIdbKey(scoped);
     await localWrites;
     try {
       const db = await getDb();
