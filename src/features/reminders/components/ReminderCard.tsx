@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer, X, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { getAvoidanceState, suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
@@ -36,6 +36,7 @@ interface ReminderCardProps {
   onToggleSub: (parentId: string, subId: string) => void;
   onDeleteSub: (parentId: string, subId: string) => void;
   onFocusTask?: (taskTitle: string) => void;
+  onStartIgnition?: (reminder: ReminderItem) => void;
   onOpenNote?: (noteId: string) => void;
 }
 
@@ -63,6 +64,7 @@ export function ReminderCard({
   onToggleSub,
   onDeleteSub,
   onFocusTask,
+  onStartIgnition,
   onOpenNote
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
@@ -291,6 +293,17 @@ export function ReminderCard({
           )}
           {!reminder.completed && (
             <>
+              {onStartIgnition && (
+                <button
+                  type="button"
+                  className="rem-mini-btn inline-flex items-center gap-1"
+                  title="2-Minute Ignition (start tiny)"
+                  aria-label={`Start 2-minute ignition for: ${reminder.title}`}
+                  onClick={() => onStartIgnition(reminder)}
+                >
+                  <Zap size={12} aria-hidden="true" />
+                </button>
+              )}
               {onFocusTask && (
                 <button
                   type="button"
