@@ -1,4 +1,4 @@
-import { Bell, ChevronsUpDown, Mic, Sparkles, Square } from 'lucide-react';
+import { Bell, ChevronsUpDown, GitBranch, Mic, Sparkles, Square } from 'lucide-react';
 
 export type DocCommand =
   | 'h1'
@@ -14,7 +14,8 @@ export type DocCommand =
   | 'collapseOutline'
   | 'remind'
   | 'dictate'
-  | 'tidy';
+  | 'tidy'
+  | 'diagram';
 
 export type ActiveFormatMap = Partial<
   Record<'h1' | 'h2' | 'bold' | 'italic' | 'underline' | 'ul' | 'ol' | 'checklist', boolean>
@@ -195,6 +196,18 @@ export function DocToolbar({
         >
           <Sparkles size={12} aria-hidden="true" />
           <span>{isTidying ? 'Tidying...' : 'Tidy'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="doc-tool-btn inline-flex items-center gap-1"
+          disabled={!canTidy}
+          title="Generate an editable draw.io or Mermaid diagram from this note"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onCommand('diagram')}
+        >
+          <GitBranch size={12} aria-hidden="true" />
+          <span>Diagram</span>
         </button>
       </div>
 
