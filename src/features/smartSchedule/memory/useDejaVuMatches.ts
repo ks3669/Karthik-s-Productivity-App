@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { localStore } from '../../../core/storage/localStore';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
-import { getActiveUserScopeId, getLocalStorageJson } from '../../../core/storage/scope';
+import { getActiveUserScopeId } from '../../../core/storage/scope';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { embedLocalText, isBgeOptedIn, subscribeBgeState, type ModelLoadState } from '../engines/bgeEngine';
 import {
@@ -44,8 +45,7 @@ function stripHtmlSnippet(html = '', maxChars = 180): string {
     .slice(0, maxChars);
 }
 
-function buildCandidates(reminders: ReminderItem[]): IndexCandidate[] {
-  const notes = getLocalStorageJson<MinimalNote[]>(STORAGE_KEYS.NOTES, []);
+function buildCandidates(reminders: ReminderItem[], notes: MinimalNote[]): IndexCandidate[] {
   const items: IndexCandidate[] = [];
 
   if (Array.isArray(notes)) {
@@ -117,7 +117,9 @@ export function useDejaVuMatches(
       indexingRef.current = true;
       void (async () => {
         try {
-          const candidates = buildCandidates(reminders);
+          const notes = await localStore.get<MinimalNote[]>(STORAGE_KEYS.NOTES, []);
+          if (cancelled || scopeId !== (getActiveUserScopeId() || 'guest')) return;
+          const candidates = buildCandidates(reminders, notes);
           const validKeys = new Set(candidates.map((c) => buildDejaVuKey(scopeId, c.kind, c.itemId)));
           const existing = await listDejaVuVectors(scopeId);
           const existingHashByKey = new Map(existing.map((e) => [e.key, e.textHash]));

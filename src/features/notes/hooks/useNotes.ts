@@ -118,9 +118,11 @@ export function useNotes() {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flushNotesPersist();
     };
+    window.addEventListener('playground:before-vault-lock', flushNotesPersist);
     window.addEventListener('pagehide', flushNotesPersist);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.removeEventListener('playground:before-vault-lock', flushNotesPersist);
       window.removeEventListener('pagehide', flushNotesPersist);
       document.removeEventListener('visibilitychange', onVisibility);
       flushNotesPersist();

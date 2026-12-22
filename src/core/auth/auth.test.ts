@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { markUserUnencrypted } from '../crypto/e2eeSession';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
 import { localBridgeFetch } from '../bridge/localBridge';
 import { getCloudSyncConfig, normalizeSupabaseUrl } from '../storage/cloudSyncAdapter';
-import { STORAGE_KEYS } from '../storage/keys';
+import { E2EE_KEYRING_KEY, STORAGE_KEYS } from '../storage/keys';
 import {
   clearPullCursor,
   getPullCursor,
@@ -327,6 +328,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
       return new Response('Not found', { status: 404 });
     });
 
+    markUserUnencrypted(userId);
     const pushed = await pushUserWorkspaceToServer(userId);
     expect(pushed).toBe(true);
     expect(
@@ -487,7 +489,9 @@ describe('Auth cryptography, validation, and user isolation', () => {
     for (const url of requestedUrls) {
       const params = new URL(url).searchParams;
       expect(params.get('user_id')).toBe('eq.' + userId);
-      expect(params.get('key')).toBe('in.(' + listCloudSyncBaseKeys().join(',') + ')');
+      expect(params.get('key')).toBe(
+        'in.(' + [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY].join(',') + ')'
+      );
       expect(params.get('key')).toContain(STORAGE_KEYS.NOTES);
       expect(params.get('key')).not.toContain(STORAGE_KEYS.BRIEFING_CACHE);
     }
@@ -686,6 +690,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response(null, { status: 201 }));
 
+    markUserUnencrypted(userId);
     await localStore.set(STORAGE_KEYS.NOTES, [
       { id: 'n1', title: 'Draft', html: '<p>Hello</p>', updatedAt: 100 }
     ]);
@@ -722,6 +727,8 @@ describe('Auth cryptography, validation, and user isolation', () => {
       })
     );
 
+    setActiveUserScopeId(userId);
+    markUserUnencrypted(userId);
     // Seed Guest items and existing signed-in user items
     window.localStorage.setItem(
       STORAGE_KEYS.REMINDERS,

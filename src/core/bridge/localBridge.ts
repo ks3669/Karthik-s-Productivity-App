@@ -1,3 +1,6 @@
+import { getCachedKeyring, isVaultLockedForUser } from '../crypto/e2eeSession';
+import { getActiveUserScopeId } from '../storage/scope';
+
 /**
  * Returns true only when running against the local Mac companion server
  * (`localhost` / `127.0.0.1`), preventing unnecessary 404 requests to Vercel.
@@ -17,6 +20,8 @@ export async function localBridgeFetch(
   init?: RequestInit
 ): Promise<Response | null> {
   if (!isLocalCompanionAvailable()) return null;
+  const uid = getActiveUserScopeId();
+  if (uid && (getCachedKeyring(uid) || isVaultLockedForUser(uid)) && /^\/api\/(notes|reminders)\b/.test(path)) return null;
   try {
     return await fetch(path, init);
   } catch {
