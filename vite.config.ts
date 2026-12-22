@@ -28,7 +28,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        globIgnores: ['guides/**', 'karthik-creator.*', 'assets/pdf-*.js'],
+        globIgnores: [
+          'guides/**',
+          'karthik-creator.*',
+          'assets/pdf-*.js',
+          'assets/bgeWebWorker-*.js',
+          'assets/bge-small-heads-*.js'
+        ],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

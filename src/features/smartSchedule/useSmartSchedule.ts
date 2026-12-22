@@ -1,30 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestAiScheduleFallback } from './aiFallback';
-import { predictLocalSchedule } from './registry';
-import type { LocalSchedulePrediction, ScheduleSuggestion } from './types';
+import type { ModelLoadState } from './engines/bgeEngine';
+import {
+  enableLocalMl,
+  isLocalMlEnabled,
+  predictLocalSchedule,
+  subscribeBgeState
+} from './registry';
+import { extractExplicitSchedule, resolveSuggestedDate } from './scheduleMapper';
+import type { ScheduleSuggestion } from './types';
 
-const PREDICT_DEBOUNCE_MS = 180;
+const PREDICT_DEBOUNCE_MS = 220;
 const MIN_TITLE_LENGTH = 3;
 
 export interface SmartScheduleState {
-  status: 'idle' | 'local-confident' | 'local-unsure' | 'ai-loading' | 'ai-ready' | 'ai-error';
-  prediction: LocalSchedulePrediction | null;
+  status:
+    | 'idle'
+    | 'ready'
+    | 'needs-opt-in'
+    | 'downloading'
+    | 'unsure'
+    | 'ai-loading'
+    | 'ai-error';
   suggestion: ScheduleSuggestion | null;
+  downloadProgress: number;
   aiMessage: string | null;
+  enableModel: () => void;
   askAi: () => void;
   dismiss: () => void;
 }
 
-export function useSmartSchedule(title: string, enabled: boolean): SmartScheduleState {
+export function useSmartSchedule(
+  title: string,
+  enabled: boolean
+): SmartScheduleState {
   const [status, setStatus] = useState<SmartScheduleState['status']>('idle');
-  const [prediction, setPrediction] = useState<LocalSchedulePrediction | null>(null);
   const [suggestion, setSuggestion] = useState<ScheduleSuggestion | null>(null);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [dismissedFor, setDismissedFor] = useState<string>('');
+  const [modelState, setModelState] = useState<ModelLoadState>({ status: 'disabled' });
+  const [optInTick, setOptInTick] = useState(0);
 
   const reqSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const trimmed = title.trim();
+
+  useEffect(() => {
+    return subscribeBgeState(setModelState);
+  }, []);
 
   useEffect(() => {
     const reqId = ++reqSeqRef.current;
@@ -36,47 +59,114 @@ export function useSmartSchedule(title: string, enabled: boolean): SmartSchedule
 
     if (!enabled || trimmed.length < MIN_TITLE_LENGTH || dismissedFor === trimmed) {
       setStatus('idle');
-      setPrediction(null);
       setSuggestion(null);
       return;
+    }
+
+    // Tier 1: Deterministic explicit date/time parser runs immediately ($0, 100% accurate).
+    const explicit = extractExplicitSchedule(trimmed);
+
+    const mlActive = isLocalMlEnabled();
+    if (!mlActive) {
+      if (explicit) {
+        setSuggestion({
+          source: 'detected',
+          schedule: explicit.schedule,
+          displayLabel: explicit.displayLabel,
+          category: null,
+          dayType: null,
+          confidence: 1
+        });
+        setStatus('ready');
+      } else {
+        setSuggestion(null);
+        setStatus('needs-opt-in');
+      }
+      return;
+    }
+
+    // Show explicit date/time right away while BGE-small predicts category (+ day hint if needed).
+    if (explicit) {
+      setSuggestion({
+        source: 'detected',
+        schedule: explicit.schedule,
+        displayLabel: explicit.displayLabel,
+        category: null,
+        dayType: null,
+        confidence: 1
+      });
+      setStatus('ready');
     }
 
     const timerId = window.setTimeout(() => {
       void predictLocalSchedule(trimmed)
         .then((pred) => {
           if (reqId !== reqSeqRef.current) return;
-          setPrediction(pred);
-          if (pred.isConfident) {
-            setStatus('local-confident');
+          const cat = pred.category.confident ? pred.category.label : null;
+          const day = !explicit && pred.day.confident ? pred.day.label : null;
+
+          if (explicit) {
+            setSuggestion({
+              source: 'detected',
+              schedule: explicit.schedule,
+              displayLabel: explicit.displayLabel,
+              category: cat,
+              dayType: null,
+              confidence: cat ? pred.category.confidence : 1
+            });
+            setStatus('ready');
+            return;
+          }
+
+          if (cat || day) {
+            const resolvedDay = day ? resolveSuggestedDate(day) : null;
             setSuggestion({
               source: 'local-ml',
-              timeOfDay: pred.tod3.label,
-              dayType: pred.day.label,
-              location: pred.loc.confident ? pred.loc.label : null,
-              confidence: pred.tod3.confident ? pred.tod3.confidence : pred.day.confidence
+              schedule: resolvedDay
+                ? { date: resolvedDay.iso, time: null, repeat: 'none' }
+                : null,
+              displayLabel: resolvedDay ? resolvedDay.label : null,
+              category: cat,
+              dayType: day,
+              confidence: cat ? pred.category.confidence : pred.day.confidence
             });
-          } else {
-            setStatus('local-unsure');
-            setSuggestion(null);
+            setStatus('ready');
+            return;
           }
+
+          setSuggestion(null);
+          setStatus('unsure');
         })
         .catch(() => {
           if (reqId !== reqSeqRef.current) return;
-          setStatus('local-unsure');
-          setPrediction(null);
-          setSuggestion(null);
+          if (!explicit) {
+            setSuggestion(null);
+            setStatus('unsure');
+          }
         });
     }, PREDICT_DEBOUNCE_MS);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [trimmed, enabled, dismissedFor]);
+  }, [trimmed, enabled, dismissedFor, optInTick]);
 
   useEffect(() => {
     return () => {
       if (abortRef.current) abortRef.current.abort();
     };
+  }, []);
+
+  const enableModel = useCallback(() => {
+    setStatus('downloading');
+    void enableLocalMl()
+      .then(() => {
+        setOptInTick((n) => n + 1);
+      })
+      .catch((err: unknown) => {
+        setAiMessage(err instanceof Error ? err.message : 'Could not download smart model.');
+        setStatus('ai-error');
+      });
   }, []);
 
   const askAi = useCallback(() => {
@@ -86,6 +176,7 @@ export function useSmartSchedule(title: string, enabled: boolean): SmartSchedule
     abortRef.current = controller;
     const reqId = ++reqSeqRef.current;
 
+    const explicit = extractExplicitSchedule(trimmed);
     setStatus('ai-loading');
     setAiMessage(null);
 
@@ -93,8 +184,17 @@ export function useSmartSchedule(title: string, enabled: boolean): SmartSchedule
       .then((res) => {
         if (reqId !== reqSeqRef.current) return;
         if (res.status === 'ok') {
-          setSuggestion(res.suggestion);
-          setStatus('ai-ready');
+          setSuggestion(
+            explicit
+              ? {
+                  ...res.suggestion,
+                  source: 'detected',
+                  schedule: explicit.schedule,
+                  displayLabel: explicit.displayLabel
+                }
+              : res.suggestion
+          );
+          setStatus('ready');
           return;
         }
         if (res.status === 'auth-required') {
@@ -120,5 +220,19 @@ export function useSmartSchedule(title: string, enabled: boolean): SmartSchedule
     setAiMessage(null);
   }, [trimmed]);
 
-  return { status, prediction, suggestion, aiMessage, askAi, dismiss };
+  const downloadProgress = modelState.status === 'downloading' ? modelState.progress : 0;
+  const effectiveStatus =
+    status === 'downloading' || (modelState.status === 'downloading' && status === 'needs-opt-in')
+      ? 'downloading'
+      : status;
+
+  return {
+    status: effectiveStatus,
+    suggestion,
+    downloadProgress,
+    aiMessage,
+    enableModel,
+    askAi,
+    dismiss
+  };
 }

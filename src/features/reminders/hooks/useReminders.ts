@@ -8,6 +8,7 @@ import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import { DEFAULT_REMINDERS } from '../../../domain/reminders/defaultReminders';
 import type {
+  ReminderCategory,
   ReminderItem,
   ReminderSchedule,
   ReminderTag,
@@ -124,7 +125,12 @@ export function useReminders() {
   );
 
   const addReminder = useCallback(
-    (title: string, tag: ReminderTag, schedule?: ReminderSchedule | null) => {
+    (
+      title: string,
+      tag: ReminderTag,
+      schedule?: ReminderSchedule | null,
+      category?: ReminderCategory | null
+    ) => {
       const clean = title.trim();
       if (!clean) return;
       const cleanSchedule = schedule && hasActiveSchedule(schedule) ? schedule : null;
@@ -133,6 +139,7 @@ export function useReminders() {
           id: uid(),
           title: clean,
           tag,
+          ...(category ? { category } : {}),
           completed: false,
           createdAt: Date.now(),
           schedule: cleanSchedule,

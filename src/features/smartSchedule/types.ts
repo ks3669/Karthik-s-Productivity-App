@@ -1,33 +1,32 @@
-export type TimeOfDaySlot = 'morning' | 'afternoon' | 'evening';
-export type DayTypeSlot = 'weekday' | 'weekend';
-export type LocationSlot = 'home' | 'work' | 'public';
+import type { ReminderCategory, ReminderSchedule } from '../../domain/reminders/types';
 
-export interface ModelHead<C extends string = string> {
+export type DayTypeSlot = 'weekday' | 'weekend';
+export type TimeOfDaySlot = 'morning' | 'afternoon' | 'evening';
+
+export interface DenseHeadArtifact<C extends string = string> {
   classes: C[];
-  bias: number[];
-  /** Sparse rows: [featureId, weightClass0, weightClass1, ...] */
+  /** Shape: [numClasses][dim] */
   weights: number[][];
+  bias: number[];
+  threshold: number;
 }
 
-export interface SmartScheduleModel {
+export interface BgeHeadsArtifact {
   version: number;
-  source: string;
-  method: string;
-  normalization: string;
-  /** [term, idf, featureId] */
-  wordFeatures: [string, number, number][];
-  /** [ngram, idf, featureId] */
-  charFeatures: [string, number, number][];
+  encoder: string;
+  encoderFile: string;
+  dim: number;
+  pooling: 'cls' | 'mean';
+  normalize: boolean;
   heads: {
-    tod3: ModelHead<TimeOfDaySlot>;
-    day: ModelHead<DayTypeSlot>;
-    loc: ModelHead<LocationSlot>;
+    category: DenseHeadArtifact<ReminderCategory>;
+    day: DenseHeadArtifact<DayTypeSlot>;
   };
-  recommendedThresholds: {
-    tod3_suggest?: number;
-    day_suggest?: number;
-    loc_suggest?: number;
-  };
+  paritySamples?: Array<{
+    text: string;
+    expectedCategory: ReminderCategory;
+    expectedDay: DayTypeSlot;
+  }>;
 }
 
 export interface HeadPrediction<C extends string> {
@@ -38,33 +37,37 @@ export interface HeadPrediction<C extends string> {
 }
 
 export interface LocalSchedulePrediction {
-  /** Identifies which model produced this prediction (e.g. "ms-latte-v1"). */
   modelId?: string;
-  tod3: HeadPrediction<TimeOfDaySlot>;
+  category: HeadPrediction<ReminderCategory>;
   day: HeadPrediction<DayTypeSlot>;
-  loc: HeadPrediction<LocationSlot>;
-  /** True when at least one scheduling head (time-of-day or day-type) passes threshold. */
+  /** True when at least one head (category or day) exceeds its confidence threshold. */
   isConfident: boolean;
 }
 
 /**
- * Plug-and-play contract for ANY local reminder scheduling model.
- *
- * Swap in a new model family (e.g. TF-IDF v2, MLP, decision tree, embeddings)
- * by implementing this interface in `engines/` and switching one line in `registry.ts`.
- * UI, hooks, RemindersPage, and the Gemini fallback never need to change.
+ * Plug-and-play contract for ANY local reminder intelligence model.
+ * Swap models by implementing this interface in `engines/` and changing `registry.ts`.
  */
 export interface SchedulePredictor {
   readonly id: string;
   readonly engine: string;
-  predict(title: string): LocalSchedulePrediction;
+  predict(title: string): Promise<LocalSchedulePrediction>;
+}
+
+export interface ExplicitScheduleMatch {
+  date: string | null;
+  time: string | null;
+  tag: 'General' | 'Today' | 'Urgent';
+  schedule: ReminderSchedule;
+  displayLabel: string;
 }
 
 export interface ScheduleSuggestion {
-  source: 'local-ml' | 'gemini' | 'openai' | 'ollama';
-  timeOfDay: TimeOfDaySlot;
-  dayType: DayTypeSlot;
-  location: LocationSlot | null;
+  source: 'detected' | 'local-ml' | 'gemini' | 'openai' | 'ollama';
+  schedule: ReminderSchedule | null;
+  displayLabel: string | null;
+  category: ReminderCategory | null;
+  dayType: DayTypeSlot | null;
   confidence: number | null;
   reason?: string;
 }
@@ -77,7 +80,7 @@ export interface AiFallbackResponse {
   suggestion?: {
     timeOfDay: TimeOfDaySlot;
     dayType: DayTypeSlot;
-    location?: LocationSlot;
+    category?: ReminderCategory;
     reason?: string;
     source?: 'gemini' | 'openai' | 'ollama';
   };
