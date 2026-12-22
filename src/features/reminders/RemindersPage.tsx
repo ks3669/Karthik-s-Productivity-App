@@ -53,13 +53,14 @@ import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
-import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import { DeleteConfirmModal } from '../../core/ui/DeleteConfirmModal';
 import {
   DuplicateConflictModal,
   type PendingDuplicateConflict
 } from './components/DuplicateConflictModal';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
-import { RecycleBinPanel } from './components/RecycleBinPanel';
+import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
 import { SchedulePicker } from './components/SchedulePicker';
@@ -450,6 +451,8 @@ export function RemindersPage({
       <AnimatePresence mode="wait">
         {binOpen ? (
           <RecycleBinPanel
+            service="reminder"
+            renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
             key="bin"
             items={trashedReminders}
             pendingIds={pendingTrashIds}
@@ -457,7 +460,7 @@ export function RemindersPage({
             onDismissNotice={dismissTrashNotice}
             onRestore={(id) => void restoreFromTrash(id)}
             onDeletePermanently={(id, forcePurge) => void deletePermanently(id, forcePurge)}
-            onBackToReminders={() => {
+            onBack={() => {
               dismissTrashNotice();
               setBinOpen(false);
             }}
@@ -1582,7 +1585,7 @@ export function RemindersPage({
         )}
         {pendingDeleteReminder && (
           <DeleteConfirmModal
-            reminder={pendingDeleteReminder}
+            kind="reminder"
             onCancel={() => setPendingDeleteId(null)}
             onConfirm={() => {
               if (openCardScheduleId === pendingDeleteReminder.id) {
@@ -1594,7 +1597,9 @@ export function RemindersPage({
               moveReminderToTrash(pendingDeleteReminder.id);
               setPendingDeleteId(null);
             }}
-          />
+          >
+            <ReminderTrashPreview item={pendingDeleteReminder} />
+          </DeleteConfirmModal>
         )}
       </AnimatePresence>
     </m.section>
