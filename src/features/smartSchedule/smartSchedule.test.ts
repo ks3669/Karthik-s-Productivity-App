@@ -11,7 +11,7 @@ import {
   scoreEmbedding,
   validateBgeHeads
 } from './engines/bgeHeads';
-import { isBgeOptedIn, setBgeOptIn, warmupBgeModel } from './engines/bgeEngine';
+import { isBgeOptedIn, setBgeOptIn, terminateIdleBgeWorker, warmupBgeModel } from './engines/bgeEngine';
 import {
   getActiveModelId,
   loadActivePredictor,
@@ -178,6 +178,43 @@ describe('plug-and-play model registry', () => {
     // jsdom has no Worker constructor, so warmup fails cleanly.
     await expect(warmupBgeModel()).rejects.toThrow();
     expect(isBgeOptedIn()).toBe(false);
+  });
+
+  it('terminates idle BGE worker after 5 minutes to free WASM RAM', async () => {
+    vi.useFakeTimers();
+    const terminate = vi.fn();
+    class FakeWorker {
+      private listeners = new Map<string, Array<(ev: { data: unknown }) => void>>();
+      addEventListener(type: string, cb: (ev: { data: unknown }) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(cb);
+        this.listeners.set(type, list);
+      }
+      postMessage(msg: { id: number; type: string }) {
+        const cbs = this.listeners.get('message') ?? [];
+        for (const cb of cbs) cb({ data: { id: msg.id, type: 'ready' } });
+      }
+      terminate() {
+        terminate();
+      }
+    }
+    vi.stubGlobal('Worker', FakeWorker);
+    try {
+      await warmupBgeModel();
+      expect(terminate).not.toHaveBeenCalled();
+
+      // Still alive before idle TTL
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      expect(terminate).not.toHaveBeenCalled();
+
+      // Terminated after 5 minutes of inactivity
+      vi.advanceTimersByTime(60 * 1000 + 10);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      terminateIdleBgeWorker();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it('swaps in any async SchedulePredictor seamlessly without touching callers', async () => {

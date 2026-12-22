@@ -3931,7 +3931,6 @@ body[data-notes-theme="dark"] .note-editor-title-wrap {
   color: #f3f7fb;
   border: 1px solid rgba(185, 220, 232, 0.22);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
-  backdrop-filter: blur(8px);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.35;
@@ -5795,7 +5794,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(4px);
   box-shadow: 0 6px 18px rgba(2, 18, 28, 0.22);
   transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
@@ -7613,9 +7612,8 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 6px 6px max(8px, env(safe-area-inset-bottom));
-    background: rgba(4, 33, 49, 0.94);
+    background: rgba(4, 33, 49, 0.96);
     border-top: 1px solid rgba(185, 220, 232, 0.2);
-    backdrop-filter: blur(12px);
   }
 
   .ws-mobile-tab {
