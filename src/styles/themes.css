@@ -4566,18 +4566,29 @@ button.auth-user-chip:hover {
 
 .auth-checkbox-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   font-size: 0.79rem;
   font-weight: 600;
-  color: #2c5263;
+  line-height: 1.4;
+  color: #1f4454;
   cursor: pointer;
+}
+
+.auth-checkbox-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: #466a7c;
 }
 
 .auth-checkbox-row input[type="checkbox"] {
   accent-color: var(--ocean-mid);
   width: 15px;
   height: 15px;
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .auth-submit-btn {
@@ -5467,6 +5478,37 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-btn:hov
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-divider {
   color: var(--pal-text-muted) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-modal-sub,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-checkbox-sub,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-security-footer,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-rule-item:not(.met) {
+  color: var(--pal-text-muted) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-field-label,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-checkbox-row,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-modal-title {
+  color: var(--pal-text) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-security-footer a {
+  color: var(--pal-accent) !important;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-checkbox-row input[type="checkbox"] {
+  accent-color: var(--pal-accent) !important;
+}
+
+.auth-security-footer a {
+  color: #0f6f96;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-divider::before,
