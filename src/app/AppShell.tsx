@@ -21,6 +21,11 @@ import { AuthBadge } from '../core/auth/AuthBadge';
 import { useAuth } from '../core/auth/AuthContext';
 import { ExportMenu } from '../core/export/ExportMenu';
 import { useAppTheme, type AppView } from '../core/theme/ThemeContext';
+import {
+  WORKSPACE_SERVICE_LABELS,
+  WORKSPACE_SERVICE_MOBILE_LABELS,
+  WORKSPACE_SERVICE_ORDER
+} from '../core/theme/workspaceServices';
 import { prefetchService } from './prefetch';
 
 interface AppShellProps {
@@ -35,9 +40,7 @@ interface AppShellProps {
 
 const VIEW_LABELS: Record<AppView, string> = {
   home: 'Home',
-  pomodoro: 'Focus Timer',
-  reminder: 'Reminders',
-  notes: 'Notes',
+  ...WORKSPACE_SERVICE_LABELS,
   settings: 'Settings & Themes',
   about: 'About the Creator'
 };
@@ -49,11 +52,20 @@ interface NavEntry {
   icon: typeof LayoutDashboard;
 }
 
+const SERVICE_ICONS = {
+  reminder: BellRing,
+  notes: NotebookPen,
+  pomodoro: Timer
+} as const;
+
 const WORKSPACE_NAV: NavEntry[] = [
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: LayoutDashboard },
-  { id: 'pomodoro', label: 'Focus Timer', mobileLabel: 'Focus', icon: Timer },
-  { id: 'reminder', label: 'Reminders', mobileLabel: 'Tasks', icon: BellRing },
-  { id: 'notes', label: 'Notes', mobileLabel: 'Notes', icon: NotebookPen },
+  ...WORKSPACE_SERVICE_ORDER.map((id) => ({
+    id,
+    label: WORKSPACE_SERVICE_LABELS[id],
+    mobileLabel: WORKSPACE_SERVICE_MOBILE_LABELS[id],
+    icon: SERVICE_ICONS[id]
+  }))
 ];
 
 export function AppShell({

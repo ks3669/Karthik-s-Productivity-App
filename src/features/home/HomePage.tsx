@@ -5,6 +5,7 @@ import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
+import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
@@ -18,26 +19,27 @@ interface ServiceCardItem {
   cta: string;
 }
 
-const SERVICES: ServiceCardItem[] = [
-  {
-    id: 'pomodoro',
-    name: 'Focus Timer',
-    description: 'Work in timed blocks with breaks, calm sounds, and daily goal tracking.',
-    cta: 'Start'
-  },
-  {
-    id: 'reminder',
-    name: 'Reminders',
+const SERVICE_META: Record<HomeCardId, { description: string; cta: string }> = {
+  reminder: {
     description: 'Plan tasks, sub-tasks, and repeating alerts by typing or talking.',
     cta: 'Open'
   },
-  {
-    id: 'notes',
-    name: 'Notes',
+  notes: {
     description: 'Write, talk, or drop files to build checklists with instant search.',
     cta: 'Open'
   },
-];
+  pomodoro: {
+    description: 'Work in timed blocks with breaks, calm sounds, and daily goal tracking.',
+    cta: 'Start'
+  }
+};
+
+const SERVICES: ServiceCardItem[] = WORKSPACE_SERVICE_ORDER.map((id) => ({
+  id,
+  name: WORKSPACE_SERVICE_LABELS[id],
+  description: SERVICE_META[id].description,
+  cta: SERVICE_META[id].cta
+}));
 
 function ServiceIcon({ id }: { id: HomeCardId }) {
   if (id === 'pomodoro') return <Timer size={22} aria-hidden="true" />;

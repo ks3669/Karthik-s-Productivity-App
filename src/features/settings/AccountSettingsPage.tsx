@@ -30,6 +30,7 @@ import {
   type ServiceKey,
   type SnowIntensity
 } from '../../core/theme/ThemeContext';
+import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { BackButton } from '../../core/ui/BackButton';
 import { usePomodoroContext } from '../pomodoro/provider';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
@@ -43,11 +44,10 @@ const VOICE_LANGUAGE_OPTIONS = [
   { code: 'de-DE', label: 'German (DE)' }
 ];
 
-const SERVICE_LIST: Array<{ id: ServiceKey; label: string }> = [
-  { id: 'pomodoro', label: 'Focus Timer' },
-  { id: 'reminder', label: 'Reminders' },
-  { id: 'notes', label: 'Notes' }
-];
+const SERVICE_LIST: Array<{ id: ServiceKey; label: string }> = WORKSPACE_SERVICE_ORDER.map((id) => ({
+  id,
+  label: WORKSPACE_SERVICE_LABELS[id]
+}));
 
 export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) {
   const { status, user, guestId, providerName, syncStatus, syncNow, openAuthModal, signOut } =
@@ -542,14 +542,14 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
             </div>
           </div>
 
-          {/* Pomodoro Defaults */}
+          {/* Focus Timer Defaults */}
           <div className="settings-card">
             <div className="flex items-center gap-2 mb-1">
               <Timer size={17} aria-hidden="true" />
               <h2 className="settings-card-title">Focus &amp; Timer Defaults</h2>
             </div>
             <p className="settings-card-sub">
-              Syncs with your Pomodoro timer intervals and sound chime preferences.
+              Syncs with your Focus Timer intervals and sound chime preferences.
             </p>
 
             <div className="settings-row">

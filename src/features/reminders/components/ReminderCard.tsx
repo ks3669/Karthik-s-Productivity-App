@@ -308,7 +308,7 @@ export function ReminderCard({
                 <button
                   type="button"
                   className="rem-mini-btn inline-flex items-center gap-1"
-                  title="Focus in Pomodoro"
+                  title="Open in Focus Timer"
                   aria-label={`Focus on reminder: ${reminder.title}`}
                   onClick={() => onFocusTask(reminder.title)}
                 >
