@@ -20,6 +20,7 @@ function renderCard(
   handlers: {
     onAddSub?: (parentId: string, title: string) => void;
     onDeletePrimary?: (id: string) => void;
+    onClearCategory?: (id: string) => void;
     onFocusTask?: (title: string) => void;
   } = {}
 ) {
@@ -39,6 +40,7 @@ function renderCard(
         onToggleSchedule={vi.fn()}
         onCloseSchedule={vi.fn()}
         onUpdateSchedule={vi.fn()}
+        onClearCategory={handlers.onClearCategory}
         onAdvanceRecurring={vi.fn()}
         onAddSub={handlers.onAddSub ?? vi.fn()}
         onToggleSub={vi.fn()}
@@ -126,5 +128,26 @@ describe('Avoidance Radar in ReminderCard', () => {
       root.unmount();
       r3.root.unmount();
     });
+  });
+
+  it('allows removing an auto-applied category in one click', () => {
+    const onClearCategory = vi.fn();
+    const { container, root } = renderCard(
+      {
+        id: 'r-cat',
+        title: 'Pay rent',
+        tag: 'General',
+        category: 'finance',
+        completed: false,
+        subReminders: []
+      },
+      { onClearCategory }
+    );
+
+    const clearBtn = container.querySelector('.rem-cat-clear-btn') as HTMLButtonElement;
+    expect(clearBtn).not.toBeNull();
+    act(() => clearBtn.click());
+    expect(onClearCategory).toHaveBeenCalledWith('r-cat');
+    act(() => root.unmount());
   });
 });

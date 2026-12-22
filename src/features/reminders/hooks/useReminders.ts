@@ -389,6 +389,37 @@ export function useReminders() {
     [persist]
   );
 
+  const updateReminderCategory = useCallback(
+    (id: string, category: ReminderCategory | null) => {
+      const nowMs = Date.now();
+      persist((prev) =>
+        prev.map((rem) =>
+          rem.id === id ? { ...rem, category: category ?? null, updatedAt: nowMs } : rem
+        )
+      );
+    },
+    [persist]
+  );
+
+  const applyCategoriesBatch = useCallback(
+    (updates: Array<{ id: string; category: ReminderCategory }>) => {
+      if (updates.length === 0) return;
+      const byId = new Map(updates.map((u) => [u.id, u.category]));
+      const nowMs = Date.now();
+      persist((prev) => {
+        let changed = false;
+        const next = prev.map((rem) => {
+          const nextCat = byId.get(rem.id);
+          if (!nextCat || rem.category) return rem;
+          changed = true;
+          return { ...rem, category: nextCat, updatedAt: nowMs };
+        });
+        return changed ? next : prev;
+      });
+    },
+    [persist]
+  );
+
   const activeReminders = useMemo(
     () => reminders.filter((r) => !r.completed),
     [reminders]
@@ -417,6 +448,8 @@ export function useReminders() {
     editSubReminderTitle,
     reorderActiveReminders,
     updateReminderSchedule,
+    updateReminderCategory,
+    applyCategoriesBatch,
     rescheduleReminders,
     undoReschedule,
     advanceRecurringReminder,
