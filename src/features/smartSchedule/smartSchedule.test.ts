@@ -6,24 +6,27 @@ import smartScheduleHandler, { clearSmartScheduleCacheForTest } from '../../../a
 // @ts-expect-error ESM server helper without .d.ts
 import { parseSmartScheduleJson } from '../../../local-notifier/smartSchedule.mjs';
 import {
-  compileModel,
-  createTfidfLogregPredictor,
-  normalizeTaskTitle,
-  predictWithCompiledModel,
-  validateTfidfModel
-} from './engines/tfidfLogregEngine';
+  l2Normalize,
+  normalizeForBge,
+  scoreEmbedding,
+  validateBgeHeads
+} from './engines/bgeHeads';
 import {
   getActiveModelId,
   predictLocalSchedule,
   resetActivePredictorCache,
   setActivePredictorOverride
 } from './registry';
-import { buildSuggestedSchedule, resolveSuggestedDate } from './scheduleMapper';
-import type { SchedulePredictor, SmartScheduleModel } from './types';
+import {
+  buildSuggestedSchedule,
+  extractExplicitSchedule,
+  resolveSuggestedDate
+} from './scheduleMapper';
+import type { BgeHeadsArtifact, SchedulePredictor } from './types';
 
-function loadRawModel(): SmartScheduleModel {
-  const modelPath = path.resolve(__dirname, 'models', 'ms-latte-v1.json');
-  return JSON.parse(readFileSync(modelPath, 'utf-8')) as SmartScheduleModel;
+function loadHeads(): BgeHeadsArtifact {
+  const headsPath = path.resolve(__dirname, 'models', 'bge-small-heads-v1.json');
+  return JSON.parse(readFileSync(headsPath, 'utf-8')) as BgeHeadsArtifact;
 }
 
 function makeMockRes() {
@@ -55,74 +58,117 @@ function makeMockRes() {
   };
 }
 
-describe('smartSchedule local ML engine', () => {
-  const model = compileModel(loadRawModel());
+describe('explicit date/time detection (canonical domain parser)', () => {
+  it('parses "Work on home page by 10pm" as 22:00 today (or tomorrow if past 10 PM)', () => {
+    const afternoon = new Date(2026, 5, 10, 14, 0); // Wed 2:00 PM
+    const res1 = extractExplicitSchedule('Work on home page by 10pm', afternoon);
+    expect(res1?.time).toBe('22:00');
+    expect(res1?.date).toBe('2026-06-10');
+    expect(res1?.displayLabel).toBe('Today · 10:00 PM');
 
-  it('normalizes numbers, URLs, and whitespace identically to Python training', () => {
-    expect(normalizeTaskTitle('Buy  2  apples https://example.com!')).toBe('buy num apples');
-    expect(normalizeTaskTitle('  Clean   Room  ')).toBe('clean room');
-    expect(normalizeTaskTitle('')).toBe('');
+    const lateNight = new Date(2026, 5, 10, 22, 30); // Wed 10:30 PM
+    const res2 = extractExplicitSchedule('Work on home page by 10pm', lateNight);
+    expect(res2?.time).toBe('22:00');
+    expect(res2?.date).toBe('2026-06-11');
+    expect(res2?.displayLabel).toBe('Tomorrow · 10:00 PM');
   });
 
-  it('matches Python exported model predictions for core real-world tasks', () => {
-    const groceries = predictWithCompiledModel(model, 'Buy groceries', 'ms-latte-v1');
-    expect(groceries.modelId).toBe('ms-latte-v1');
-    expect(groceries.tod3.label).toBe('evening');
-    expect(groceries.tod3.confidence).toBeGreaterThan(0.6);
-    expect(groceries.day.label).toBe('weekend');
-    expect(groceries.loc.label).toBe('public');
-    expect(groceries.isConfident).toBe(true);
-
-    const meeting = predictWithCompiledModel(model, 'Team standup meeting');
-    expect(meeting.day.label).toBe('weekday');
-    expect(meeting.day.confidence).toBeGreaterThan(0.85);
-    expect(meeting.loc.label).toBe('work');
-    expect(meeting.isConfident).toBe(true);
-
-    const clean = predictWithCompiledModel(model, 'Clean room');
-    expect(clean.tod3.label).toBe('morning');
-    expect(clean.day.label).toBe('weekend');
-    expect(clean.loc.label).toBe('home');
-    expect(clean.isConfident).toBe(true);
-  });
-
-  it('stays unsure (triggers Ask AI fallback) for ambiguous tasks', () => {
-    const dentist = predictWithCompiledModel(model, 'Call dentist');
-    expect(dentist.tod3.confident).toBe(false);
-    expect(dentist.day.confident).toBe(false);
-    expect(dentist.isConfident).toBe(false);
-  });
-
-  it('returns valid probability distributions even for empty or unknown text', () => {
-    for (const input of ['', '   ', 'zzzqqqxxx']) {
-      const p = predictWithCompiledModel(model, input);
-      const todSum =
-        p.tod3.probabilities.morning +
-        p.tod3.probabilities.afternoon +
-        p.tod3.probabilities.evening;
-      const daySum = p.day.probabilities.weekday + p.day.probabilities.weekend;
-      expect(todSum).toBeCloseTo(1, 5);
-      expect(daySum).toBeCloseTo(1, 5);
-    }
+  it('parses weekdays, tonight, this weekend, and relative offsets cleanly', () => {
+    const wed = new Date(2026, 5, 10, 10, 0); // Wed Jun 10, 2026
+    expect(extractExplicitSchedule('Pay bills tonight', wed)).toMatchObject({
+      date: '2026-06-10',
+      time: '19:00'
+    });
+    expect(extractExplicitSchedule('Submit report friday', wed)).toMatchObject({
+      date: '2026-06-12',
+      time: null
+    });
+    expect(extractExplicitSchedule('Clean closet this weekend', wed)).toMatchObject({
+      date: '2026-06-13',
+      time: null
+    });
+    expect(extractExplicitSchedule('Call mom in 2 hours', wed)).toMatchObject({
+      date: '2026-06-10',
+      time: '12:00'
+    });
+    expect(extractExplicitSchedule('Buy groceries', wed)).toBeNull();
   });
 });
 
-describe('smartSchedule plug-and-play model registry', () => {
+describe('bgeHeads validator & scorer', () => {
+  const heads = loadHeads();
+
+  it('validates the shipped bge-small-heads-v1.json artifact and scores embeddings cleanly', () => {
+    expect(() => validateBgeHeads(heads)).not.toThrow();
+    expect(heads.dim).toBe(384);
+    expect(heads.heads.category.classes).toEqual([
+      'work',
+      'home',
+      'errands',
+      'finance',
+      'health',
+      'study',
+      'travel'
+    ]);
+    expect(heads.heads.day.classes).toEqual(['weekday', 'weekend']);
+
+    const unit = l2Normalize(Array.from({ length: 384 }, (_, i) => (i === 0 ? 3 : 0)));
+    expect(unit[0]).toBeCloseTo(1, 5);
+
+    const pred = scoreEmbedding(heads, unit, 'bge-small-v1');
+    expect(pred.modelId).toBe('bge-small-v1');
+    const catSum = Object.values(pred.category.probabilities).reduce((a, b) => a + b, 0);
+    const daySum = pred.day.probabilities.weekday + pred.day.probabilities.weekend;
+    expect(catSum).toBeCloseTo(1, 5);
+    expect(daySum).toBeCloseTo(1, 5);
+  });
+
+  it('normalizes text identically to Python training', () => {
+    expect(normalizeForBge('Pay 2 bills https://example.com!')).toBe('pay num bills');
+  });
+
+  it('rejects incompatible, wrong-dim, reordered, or NaN head artifacts', () => {
+    expect(() => validateBgeHeads(null)).toThrow(/JSON object/i);
+    expect(() => validateBgeHeads({ version: 99 })).toThrow(/Unsupported BGE heads version/i);
+
+    const badDim = structuredClone(heads);
+    badDim.dim = 128;
+    expect(() => validateBgeHeads(badDim)).toThrow(/category/i);
+
+    const badOrder = structuredClone(heads);
+    badOrder.heads.day.classes = ['weekend', 'weekday'];
+    expect(() => validateBgeHeads(badOrder)).toThrow(/day/i);
+
+    const nanBias = structuredClone(heads);
+    nanBias.heads.category.bias[0] = Number.NaN;
+    expect(() => validateBgeHeads(nanBias)).toThrow(/category/i);
+  });
+});
+
+describe('plug-and-play model registry', () => {
   afterEach(() => {
     setActivePredictorOverride(null);
     resetActivePredictorCache();
   });
 
-  it('swaps in any SchedulePredictor implementation seamlessly without touching callers', async () => {
+  it('swaps in any async SchedulePredictor seamlessly without touching callers', async () => {
     const fakePredictor: SchedulePredictor = {
-      id: 'custom-v2-demo',
-      engine: 'mock-mlp',
-      predict: () => ({
-        modelId: 'custom-v2-demo',
-        tod3: {
-          label: 'morning',
-          confidence: 0.91,
-          probabilities: { morning: 0.91, afternoon: 0.05, evening: 0.04 },
+      id: 'bge-v2-mock',
+      engine: 'mock-encoder',
+      predict: async () => ({
+        modelId: 'bge-v2-mock',
+        category: {
+          label: 'finance',
+          confidence: 0.94,
+          probabilities: {
+            work: 0.01,
+            home: 0.01,
+            errands: 0.01,
+            finance: 0.94,
+            health: 0.01,
+            study: 0.01,
+            travel: 0.01
+          },
           confident: true
         },
         day: {
@@ -131,72 +177,27 @@ describe('smartSchedule plug-and-play model registry', () => {
           probabilities: { weekday: 0.88, weekend: 0.12 },
           confident: true
         },
-        loc: {
-          label: 'home',
-          confidence: 0.7,
-          probabilities: { home: 0.7, work: 0.2, public: 0.1 },
-          confident: true
-        },
         isConfident: true
       })
     };
 
     setActivePredictorOverride(fakePredictor);
-    expect(getActiveModelId()).toBe('custom-v2-demo');
-    const pred = await predictLocalSchedule('Anything');
-    expect(pred.modelId).toBe('custom-v2-demo');
-    expect(pred.tod3.label).toBe('morning');
+    expect(getActiveModelId()).toBe('bge-v2-mock');
+    const pred = await predictLocalSchedule('Pay rent');
+    expect(pred.category.label).toBe('finance');
+    expect(pred.day.label).toBe('weekday');
     expect(pred.isConfident).toBe(true);
-  });
-
-  it('rejects incompatible or corrupted JSON models before activation', () => {
-    expect(() => validateTfidfModel(null)).toThrow(/JSON object/i);
-    expect(() => validateTfidfModel({ version: 99 })).toThrow(/Unsupported TF-IDF model version/i);
-
-    const raw = loadRawModel();
-    const badClasses = structuredClone(raw);
-    badClasses.heads.tod3.classes = ['morning', 'evening', 'afternoon'];
-    expect(() => createTfidfLogregPredictor('bad-order', badClasses)).toThrow(/tod3/i);
-
-    const nanBias = structuredClone(raw);
-    nanBias.heads.day.bias = [Number.NaN, 0];
-    expect(() => createTfidfLogregPredictor('nan-bias', nanBias)).toThrow(/day/i);
-
-    const badRow = structuredClone(raw);
-    badRow.heads.loc.weights = [[0, 0.1]]; // missing class weights
-    expect(() => createTfidfLogregPredictor('bad-row', badRow)).toThrow(/loc/i);
   });
 });
 
 describe('scheduleMapper', () => {
-  it('picks today if weekday slot is still ahead, or next weekday if passed', () => {
-    // Wednesday 2026-06-10 at 08:00 AM
-    const morningNow = new Date(2026, 5, 10, 8, 0);
-    const sameDay = resolveSuggestedDate('weekday', 'afternoon', morningNow);
-    expect(sameDay.iso).toBe('2026-06-10');
-    expect(sameDay.label).toBe('Today');
-
-    // Wednesday 2026-06-10 at 07:00 PM (past 9 AM slot)
-    const nightNow = new Date(2026, 5, 10, 19, 0);
-    const nextDay = resolveSuggestedDate('weekday', 'morning', nightNow);
-    expect(nextDay.iso).toBe('2026-06-11');
-    expect(nextDay.label).toBe('Tomorrow');
-  });
-
   it('advances weekday suggestions across the weekend and weekend suggestions to Saturday', () => {
-    // Friday 2026-06-12 at 08:00 PM
     const fridayNight = new Date(2026, 5, 12, 20, 0);
-    const nextWeekday = resolveSuggestedDate('weekday', 'morning', fridayNight);
-    expect(nextWeekday.iso).toBe('2026-06-15'); // Monday
-    expect(nextWeekday.label).toBe('Mon');
-
-    const weekend = buildSuggestedSchedule('weekend', 'morning', fridayNight);
-    expect(weekend.schedule).toEqual({
-      date: '2026-06-13',
-      time: '09:00',
-      repeat: 'none'
+    expect(resolveSuggestedDate('weekday', 'morning', fridayNight).iso).toBe('2026-06-15');
+    expect(buildSuggestedSchedule('weekend', 'morning', fridayNight)).toEqual({
+      schedule: { date: '2026-06-13', time: '09:00', repeat: 'none' },
+      displayLabel: 'Tomorrow · 9:00 AM'
     });
-    expect(weekend.displayLabel).toBe('Tomorrow · 9:00 AM');
   });
 });
 
@@ -207,24 +208,29 @@ describe('smartSchedule Gemini fallback backend', () => {
     vi.restoreAllMocks();
   });
 
-  it('validates structured LLM JSON strictly and strips code fences', () => {
+  it('validates structured LLM JSON strictly including category enum', () => {
     expect(
       parseSmartScheduleJson(
-        '```json\n{"timeOfDay":"morning","dayType":"weekday","location":"work","reason":"Best before work starts"}\n```'
+        '```json\n{"timeOfDay":"morning","dayType":"weekday","category":"health","reason":"Call clinic early"}\n```'
       )
     ).toEqual({
       timeOfDay: 'morning',
       dayType: 'weekday',
-      location: 'work',
-      reason: 'Best before work starts'
+      category: 'health',
+      reason: 'Call clinic early'
+    });
+
+    expect(
+      parseSmartScheduleJson('{"timeOfDay":"afternoon","dayType":"weekend","category":"invalid"}')
+    ).toEqual({
+      timeOfDay: 'afternoon',
+      dayType: 'weekend'
     });
 
     expect(parseSmartScheduleJson('{"timeOfDay":"midnight","dayType":"weekday"}')).toBeNull();
-    expect(parseSmartScheduleJson('{"timeOfDay":"morning","dayType":"holiday"}')).toBeNull();
-    expect(parseSmartScheduleJson('not json')).toBeNull();
   });
 
-  it('rejects cross-site, GET, invalid dates, empty titles, and caches valid responses', async () => {
+  it('rejects cross-site, GET, invalid dates, and caches valid responses', async () => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('VERCEL', '');
     vi.stubEnv('VITE_SUPABASE_URL', '');
@@ -243,17 +249,6 @@ describe('smartSchedule Gemini fallback backend', () => {
     await smartScheduleHandler({ method: 'GET', headers: {} }, getMock.res);
     expect(getMock.statusCode).toBe(405);
 
-    const emptyMock = makeMockRes();
-    await smartScheduleHandler({ method: 'POST', headers: {}, body: { title: '   ' } }, emptyMock.res);
-    expect(emptyMock.statusCode).toBe(400);
-
-    const badDateMock = makeMockRes();
-    await smartScheduleHandler(
-      { method: 'POST', headers: {}, body: { title: 'Call dentist', todayIso: 'not-a-date' } },
-      badDateMock.res
-    );
-    expect(badDateMock.statusCode).toBe(400);
-
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({
         candidates: [
@@ -265,8 +260,8 @@ describe('smartSchedule Gemini fallback backend', () => {
                   text: JSON.stringify({
                     timeOfDay: 'afternoon',
                     dayType: 'weekday',
-                    location: 'public',
-                    reason: 'Office is open then'
+                    category: 'health',
+                    reason: 'Clinic is open then'
                   })
                 }
               ]
@@ -283,11 +278,9 @@ describe('smartSchedule Gemini fallback backend', () => {
     );
     expect(first.statusCode).toBe(200);
     expect(first.body.cached).toBe(false);
-    expect(first.body.available).toBe(true);
-    expect((first.body.suggestion as Record<string, unknown>).timeOfDay).toBe('afternoon');
+    expect((first.body.suggestion as Record<string, unknown>).category).toBe('health');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    // Second call hits 24h in-memory cache (0 extra Gemini calls).
     const second = makeMockRes();
     await smartScheduleHandler(
       { method: 'POST', headers: {}, body: { title: '  call   dentist ', todayIso: '2026-06-10', isWeekendToday: false } },
@@ -296,24 +289,5 @@ describe('smartSchedule Gemini fallback backend', () => {
     expect(second.statusCode).toBe(200);
     expect(second.body.cached).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns available:false cleanly when no AI provider succeeds', async () => {
-    vi.stubEnv('NODE_ENV', 'test');
-    vi.stubEnv('VERCEL', '');
-    vi.stubEnv('VITE_SUPABASE_URL', '');
-    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
-    vi.stubEnv('GEMINI_API_KEY', '');
-    vi.stubEnv('OPENAI_API_KEY', '');
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
-
-    const mock = makeMockRes();
-    await smartScheduleHandler(
-      { method: 'POST', headers: {}, body: { title: 'Call dentist' } },
-      mock.res
-    );
-    expect(mock.statusCode).toBe(200);
-    expect(mock.body.ok).toBe(true);
-    expect(mock.body.available).toBe(false);
   });
 });

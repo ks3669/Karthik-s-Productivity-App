@@ -1,0 +1,145 @@
+import type { BgeHeadsArtifact, SchedulePredictor } from '../types';
+import { normalizeForBge, scoreEmbedding, validateBgeHeads } from './bgeHeads';
+
+const OPT_IN_STORAGE_KEY = 'karthik_pg_smart_categories_enabled_v1';
+
+export type ModelLoadState =
+  | { status: 'disabled' }
+  | { status: 'downloading'; progress: number }
+  | { status: 'ready' }
+  | { status: 'error'; message: string };
+
+type StateListener = (state: ModelLoadState) => void;
+
+interface PendingRequest {
+  resolve: (value: number[]) => void;
+  reject: (reason: Error) => void;
+}
+
+let worker: Worker | null = null;
+let reqCounter = 0;
+const pending = new Map<number, PendingRequest>();
+let cachedHeads: BgeHeadsArtifact | null = null;
+let currentState: ModelLoadState = { status: 'disabled' };
+const listeners = new Set<StateListener>();
+
+function emitState(next: ModelLoadState): void {
+  currentState = next;
+  for (const fn of listeners) fn(next);
+}
+
+export function subscribeBgeState(listener: StateListener): () => void {
+  listeners.add(listener);
+  listener(currentState);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function isBgeOptedIn(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(OPT_IN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setBgeOptIn(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      if (enabled) window.localStorage.setItem(OPT_IN_STORAGE_KEY, '1');
+      else window.localStorage.removeItem(OPT_IN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors (private mode).
+  }
+}
+
+function getWorker(): Worker {
+  if (!worker) {
+    worker = new Worker(new URL('./bgeWebWorker.ts', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', (event: MessageEvent) => {
+      const msg = event.data as {
+        id?: number;
+        type?: string;
+        pct?: number;
+        embedding?: number[];
+        message?: string;
+      };
+      if (msg.type === 'progress' && typeof msg.pct === 'number') {
+        if (currentState.status !== 'ready') {
+          emitState({ status: 'downloading', progress: msg.pct });
+        }
+        return;
+      }
+      if (typeof msg.id !== 'number') return;
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      pending.delete(msg.id);
+
+      if (msg.type === 'ready') {
+        emitState({ status: 'ready' });
+        entry.resolve([]);
+      } else if (msg.type === 'embedding' && Array.isArray(msg.embedding)) {
+        emitState({ status: 'ready' });
+        entry.resolve(msg.embedding);
+      } else if (msg.type === 'error') {
+        const errMsg = msg.message || 'Smart category model failed to load.';
+        emitState({ status: 'error', message: errMsg });
+        entry.reject(new Error(errMsg));
+      }
+    });
+    worker.addEventListener('error', () => {
+      const errMsg = 'Smart category worker failed to start.';
+      emitState({ status: 'error', message: errMsg });
+      for (const [, entry] of pending) {
+        entry.reject(new Error(errMsg));
+      }
+      pending.clear();
+      worker = null;
+    });
+  }
+  return worker;
+}
+
+function callWorker(payload: { type: 'warmup' } | { type: 'embed'; text: string }): Promise<number[]> {
+  return new Promise((resolve, reject) => {
+    const id = ++reqCounter;
+    pending.set(id, { resolve, reject });
+    try {
+      getWorker().postMessage({ id, ...payload });
+    } catch (err) {
+      pending.delete(id);
+      const message = err instanceof Error ? err.message : 'Unable to start smart category worker.';
+      emitState({ status: 'error', message });
+      reject(new Error(message));
+    }
+  });
+}
+
+export async function warmupBgeModel(): Promise<void> {
+  setBgeOptIn(true);
+  emitState({ status: 'downloading', progress: 0 });
+  await callWorker({ type: 'warmup' });
+}
+
+export function createBgePredictor(id: string, rawHeads: unknown): SchedulePredictor {
+  validateBgeHeads(rawHeads);
+  cachedHeads = rawHeads;
+  return {
+    id,
+    engine: 'bge-small-int8-onnx-worker',
+    async predict(title: string) {
+      const heads = cachedHeads;
+      if (!heads) {
+        throw new Error('BGE heads not initialized.');
+      }
+      const norm = normalizeForBge(title);
+      if (!norm) {
+        return scoreEmbedding(heads, new Float32Array(heads.dim), id);
+      }
+      const embedding = await callWorker({ type: 'embed', text: norm });
+      return scoreEmbedding(heads, embedding, id);
+    }
+  };
+}

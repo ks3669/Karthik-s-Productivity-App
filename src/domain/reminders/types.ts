@@ -1,5 +1,24 @@
 export type ReminderTag = 'General' | 'Today' | 'Urgent';
 
+export type ReminderCategory =
+  | 'work'
+  | 'home'
+  | 'errands'
+  | 'finance'
+  | 'health'
+  | 'study'
+  | 'travel';
+
+export const REMINDER_CATEGORY_LABELS: Record<ReminderCategory, string> = {
+  work: 'Work',
+  home: 'Home',
+  errands: 'Errands',
+  finance: 'Finance',
+  health: 'Health',
+  study: 'Study',
+  travel: 'Travel'
+};
+
 export type RepeatFrequency =
   | 'none'
   | 'daily'
@@ -34,6 +53,7 @@ export interface ReminderItem {
   id: string;
   title: string;
   tag: ReminderTag;
+  category?: ReminderCategory | null;
   completed: boolean;
   createdAt?: number;
   updatedAt?: number;

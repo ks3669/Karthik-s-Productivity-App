@@ -1,25 +1,30 @@
 export { SmartScheduleChip } from './SmartScheduleChip';
 export {
+  enableLocalMl,
   getActiveModelId,
+  isLocalMlEnabled,
   loadActivePredictor,
   predictLocalSchedule,
   resetActivePredictorCache,
-  setActivePredictorOverride
+  setActivePredictorOverride,
+  subscribeBgeState
 } from './registry';
 export {
-  compileModel,
-  createTfidfLogregPredictor,
-  normalizeTaskTitle,
-  predictWithCompiledModel,
-  validateTfidfModel
-} from './engines/tfidfLogregEngine';
-export { buildSuggestedSchedule, resolveSuggestedDate } from './scheduleMapper';
+  l2Normalize,
+  normalizeForBge,
+  scoreEmbedding,
+  validateBgeHeads
+} from './engines/bgeHeads';
+export {
+  buildSuggestedSchedule,
+  extractExplicitSchedule,
+  resolveSuggestedDate
+} from './scheduleMapper';
 export type {
+  BgeHeadsArtifact,
   DayTypeSlot,
   LocalSchedulePrediction,
-  LocationSlot,
   SchedulePredictor,
   ScheduleSuggestion,
-  SmartScheduleModel,
   TimeOfDaySlot
 } from './types';
