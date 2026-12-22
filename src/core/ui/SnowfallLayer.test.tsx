@@ -60,6 +60,7 @@ describe('SnowfallLayer visibility lifecycle', () => {
 
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -117,6 +118,67 @@ describe('SnowfallLayer visibility lifecycle', () => {
 
     act(() => {
       setDocHidden(false);
+    });
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('freezes animation on window blur (e.g., Split View) and resumes on focus', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(<SnowfallLayer activeView="home" />);
+    });
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.size).toBe(1);
+
+    // User clicks into another pane/app while tab stays visible (document.hidden === false)
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.size).toBe(0);
+
+    // Returning from hidden while still unfocused draws a static frame without starting rAF
+    act(() => {
+      setDocHidden(true);
+      setDocHidden(false);
+    });
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.size).toBe(0);
+
+    // Clicking back into this pane resumes animation immediately
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(rafSpy).toHaveBeenCalledTimes(2);
+    expect(rafCallbacks.size).toBe(1);
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('renders a static frame without rAF when mounted unfocused', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(<SnowfallLayer activeView="home" />);
+    });
+    expect(clearRectSpy).toHaveBeenCalledTimes(1);
+    expect(rafSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
     });
     expect(rafSpy).toHaveBeenCalledTimes(1);
 
