@@ -30,6 +30,7 @@ import {
   isLocalMlEnabled,
   markCategorySweepCompleted,
   predictLocalSchedule,
+  recordPersonalCategoryFeedback,
   runLocalCategorySweep,
   subscribeBgeState
 } from '../smartSchedule/index';
@@ -495,6 +496,22 @@ export function RemindersPage({
                   }
                   if (next.category !== undefined) {
                     setDraftCategory(next.category);
+                    if (next.category) {
+                      void recordPersonalCategoryFeedback({
+                        title: draftTitle,
+                        category: next.category,
+                        action: 'applied'
+                      });
+                    }
+                  }
+                }}
+                onDismissSuggestion={(category) => {
+                  if (category) {
+                    void recordPersonalCategoryFeedback({
+                      title: draftTitle,
+                      category,
+                      action: 'dismissed'
+                    });
                   }
                 }}
               />
@@ -954,7 +971,17 @@ export function RemindersPage({
                             }
                             onCloseSchedule={() => setOpenCardScheduleId(null)}
                             onUpdateSchedule={updateReminderSchedule}
-                            onClearCategory={(id) => updateReminderCategory(id, null)}
+                            onClearCategory={(id) => {
+                              const target = reminders.find((r) => r.id === id);
+                              if (target?.category) {
+                                void recordPersonalCategoryFeedback({
+                                  title: target.title,
+                                  category: target.category,
+                                  action: 'removed'
+                                });
+                              }
+                              updateReminderCategory(id, null);
+                            }}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
                             onEditSubTitle={editSubReminderTitle}
@@ -1007,7 +1034,17 @@ export function RemindersPage({
                             }
                             onCloseSchedule={() => setOpenCardScheduleId(null)}
                             onUpdateSchedule={updateReminderSchedule}
-                            onClearCategory={(id) => updateReminderCategory(id, null)}
+                            onClearCategory={(id) => {
+                              const target = reminders.find((r) => r.id === id);
+                              if (target?.category) {
+                                void recordPersonalCategoryFeedback({
+                                  title: target.title,
+                                  category: target.category,
+                                  action: 'removed'
+                                });
+                              }
+                              updateReminderCategory(id, null);
+                            }}
                             onAdvanceRecurring={advanceRecurringReminder}
                             onAddSub={addSubReminder}
                             onToggleSub={toggleSubReminder}

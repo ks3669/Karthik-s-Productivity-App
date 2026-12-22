@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ModelLoadState } from './engines/bgeEngine';
+import { getActiveUserScopeId } from '../../core/storage/scope';
+import type { ReminderCategory } from '../../domain/reminders/types';
+import { getCachedLocalEmbedding, type ModelLoadState } from './engines/bgeEngine';
+import { listPersonalMemories, resolvePersonalCategoryMatch } from './memory/personalMemory';
 import {
   enableLocalMl,
   isLocalMlEnabled,
@@ -76,9 +79,29 @@ export function useSmartSchedule(
     const timerId = window.setTimeout(() => {
       if (reqId !== reqSeqRef.current) return;
       void predictLocalSchedule(trimmed)
-        .then((pred) => {
+        .then(async (pred) => {
           if (reqId !== reqSeqRef.current) return;
-          const category = pred.category.confident ? pred.category.label : null;
+          let category: ReminderCategory | null = pred.category.confident ? pred.category.label : null;
+          let confidence: number | null = category ? pred.category.confidence : null;
+          let personalized = false;
+
+          // Check on-device personal feedback memory first (zero extra worker calls).
+          const cachedVec = getCachedLocalEmbedding(trimmed);
+          if (cachedVec) {
+            const scopeId = getActiveUserScopeId() || 'guest';
+            const memories = await listPersonalMemories(scopeId);
+            if (reqId !== reqSeqRef.current) return;
+            const resolution = resolvePersonalCategoryMatch(cachedVec, memories);
+            if (resolution.kind === 'override') {
+              category = resolution.category;
+              confidence = resolution.score;
+              personalized = true;
+            } else if (resolution.kind === 'suppress') {
+              category = null;
+              confidence = null;
+            }
+          }
+
           // Never guess a default date or time when the reminder is generic.
           if (!category && !explicit) {
             setStatus('unsure');
@@ -90,7 +113,8 @@ export function useSmartSchedule(
             displayLabel: explicit?.displayLabel ?? null,
             category,
             dayType: null,
-            confidence: category ? pred.category.confidence : null
+            confidence,
+            ...(personalized ? { personalized: true } : {})
           });
           setStatus('ready');
         })

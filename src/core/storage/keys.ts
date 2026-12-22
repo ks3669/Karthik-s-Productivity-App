@@ -23,6 +23,13 @@ export const DEJA_VU_DB = {
   SCOPE_INDEX: 'by_scope'
 } as const;
 
+export const PERSONAL_MEMORY_DB = {
+  NAME: 'karthik_pg_personal_memory_v1',
+  VERSION: 1,
+  STORE: 'feedback',
+  SCOPE_INDEX: 'by_scope'
+} as const;
+
 export const E2EE_KEYRING_KEY = 'e2ee_keyring_v1';
 
 export const PRIVATE_KEYS = new Set<string>([

@@ -1,9 +1,14 @@
-/* Isolated styles for SmartScheduleChip — adapts to all light/dark themes via currentColor & existing tokens */
+/* Isolated styles for SmartScheduleChip — GitHub open-branch pink rectangular capsule */
 .smart-sched-row {
+  --gh-ai-pink: #bf3989;
   display: flex;
   justify-content: flex-start;
   margin-top: -0.45rem;
   margin-bottom: 0.9rem;
+}
+
+body[data-reminder-theme="dark"] .smart-sched-row {
+  --gh-ai-pink: #f778ba;
 }
 
 .smart-sched-pill {
@@ -12,22 +17,30 @@
   flex-wrap: wrap;
   gap: 0.45rem;
   max-width: 100%;
-  padding: 0.36rem 0.65rem;
-  border-radius: 999px;
+  padding: 0.42rem 0.72rem;
+  border-radius: 10px;
   font-size: 0.78rem;
   line-height: 1.25;
   color: inherit;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gh-ai-pink) 62%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--gh-ai-pink) 18%, transparent) 0%,
+    color-mix(in srgb, var(--gh-ai-pink) 4%, transparent) 24%,
+    transparent 50%,
+    color-mix(in srgb, var(--gh-ai-pink) 4%, transparent) 76%,
+    color-mix(in srgb, var(--gh-ai-pink) 18%, transparent) 100%
+  );
 }
 
 .smart-sched-icon {
   flex-shrink: 0;
-  opacity: 0.8;
+  color: var(--gh-ai-pink);
+  opacity: 0.95;
 }
 
 .smart-sched-text {
-  opacity: 0.92;
+  opacity: 0.96;
 }
 
 .smart-sched-badge {
@@ -35,15 +48,16 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  padding: 0.12rem 0.42rem;
+  padding: 0.12rem 0.45rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  opacity: 0.78;
+  color: var(--gh-ai-pink);
+  border: 1px solid color-mix(in srgb, var(--gh-ai-pink) 48%, transparent);
+  background: color-mix(in srgb, var(--gh-ai-pink) 10%, transparent);
 }
 
 .smart-sched-reason {
   font-size: 0.73rem;
-  opacity: 0.68;
+  opacity: 0.74;
   max-width: 18rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -53,26 +67,27 @@
 .smart-sched-apply-btn,
 .smart-sched-ai-btn {
   appearance: none;
-  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-  background: color-mix(in srgb, currentColor 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gh-ai-pink) 58%, transparent);
+  background: color-mix(in srgb, var(--gh-ai-pink) 14%, transparent);
   color: inherit;
-  border-radius: 999px;
-  padding: 0.16rem 0.58rem;
+  border-radius: 8px;
+  padding: 0.18rem 0.6rem;
   font-size: 0.73rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 120ms ease, transform 120ms ease;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 
 .smart-sched-apply-btn:hover,
 .smart-sched-ai-btn:hover {
-  background: color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, var(--gh-ai-pink) 24%, transparent);
+  border-color: var(--gh-ai-pink);
 }
 
 .smart-sched-apply-btn:focus-visible,
 .smart-sched-ai-btn:focus-visible,
 .smart-sched-dismiss-btn:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--gh-ai-pink);
   outline-offset: 2px;
 }
 
