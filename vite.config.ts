@@ -52,6 +52,14 @@ export default defineConfig({
         // Only public assets. Never cache uploaded content, session data or API calls.
         runtimeCaching: [
           {
+            // Reuse the opt-in runtime offline. No models or private data in precache.
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && !url.search &&
+              /^\/assets\/(bgeWebWorker-[\w-]+\.js|ort-wasm-simd-threaded\.jsep-[\w-]+\.wasm)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'local-inference-v1', expiration: { maxEntries: 2 } }
+          },
+          {
             // The PDF worker already loads on demand. Keep both files for offline reuse.
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && !url.search && /^\/assets\/(pdf-[\w-]+\.js|pdf\.worker\.min-[\w-]+\.mjs)$/.test(url.pathname),

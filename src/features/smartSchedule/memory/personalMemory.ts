@@ -9,7 +9,7 @@ import type {
   ReminderItem
 } from '../../../domain/reminders/types';
 import { embedLocalText, getCachedLocalEmbedding, isBgeOptedIn } from '../engines/bgeEngine';
-import { cosineSimilarity, hashEmbeddingText } from './similarity';
+import { cosineSimilarity, hashEmbeddingText } from '../../../core/search/similarity';
 
 export type PersonalFeedbackAction = CategoryFeedbackAction;
 

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DejaVuStrip } from './DejaVuStrip';
 import { useDejaVuMatches } from './useDejaVuMatches';
-import type { DejaVuMatch } from './similarity';
+import type { DejaVuMatch } from '../../../core/search/similarity';
 
 vi.mock('./useDejaVuMatches', () => ({
   useDejaVuMatches: vi.fn()

@@ -1,3 +1,4 @@
+import type { DejaVuMatch } from './similarity';
 import MiniSearch from 'minisearch';
 import type { NoteItem } from '../../domain/notes/types';
 import type { ReminderItem } from '../../domain/reminders/types';
@@ -411,6 +412,7 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
 }
 
 export interface UniversalNoteHit {
+  related?: boolean;
   id: string;
   title: string;
   excerpt: string;
@@ -420,6 +422,7 @@ export interface UniversalNoteHit {
 }
 
 export interface UniversalReminderHit {
+  related?: boolean;
   id: string;
   title: string;
   tag: ReminderItem['tag'];
@@ -464,7 +467,7 @@ export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem
   const noteIndex = createNotesSearchIndex(notes);
   const reminderIndex = createRemindersSearchIndex(reminders);
 
-  return (query: string, limitPerGroup = 6): {
+  const search = (query: string, limitPerGroup = 6): {
     notes: UniversalNoteHit[];
     reminders: UniversalReminderHit[];
   } => {
@@ -510,4 +513,34 @@ export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem
 
     return { notes: noteHits, reminders: reminderHits };
   };
+
+  // Append only. A late semantic match must never displace an exact result.
+  function enrich(hits: ReturnType<typeof search>, matches: DejaVuMatch[], limit: number) {
+    // When fuzzy hits fill a group, allow one related result underneath
+    // rather than moving the existing click targets during typing.
+    const noteLimit = Math.max(limit, hits.notes.length + 1);
+    const reminderLimit = Math.max(limit, hits.reminders.length + 1);
+    const notes = hits.notes.slice();
+    const reminders = hits.reminders.slice();
+    for (const { kind, itemId, score, snippet } of matches) {
+      if (kind === 'note') {
+        const note = noteById.get(itemId);
+        if (!note || notes.length >= noteLimit || notes.some(hit => hit.id === itemId)) continue;
+        notes.push({
+          id: note.id, title: note.title.trim() || 'Untitled Note', updatedAt: note.updatedAt,
+          related: true, matchedTerms: [], score, excerpt: snippet ? 'Related · ' + snippet : 'Related by meaning'
+        });
+      } else {
+        const rem = reminderById.get(itemId);
+        if (!rem || reminders.length >= reminderLimit || reminders.some(hit => hit.id === itemId)) continue;
+        reminders.push({
+          id: rem.id, title: rem.title, completed: rem.completed, tag: rem.tag,
+          related: true, matchedTerms: [], score, scheduleLabel: formatScheduleSummary(rem.schedule),
+          subMatch: 'Related by meaning'
+        });
+      }
+    }
+    return { notes, reminders };
+  }
+  return Object.assign(search, { enrich });
 }

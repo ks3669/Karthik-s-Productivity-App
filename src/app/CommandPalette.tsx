@@ -13,15 +13,12 @@ import {
   UserRound
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import type { NoteItem } from '../domain/notes/types';
-import type { ReminderItem } from '../domain/reminders/types';
 import {
   createReminderFromText,
   setPendingFocusTask,
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
-import { createWorkspaceSearch } from '../core/search/searchEngine';
-import { loadWorkspaceSearchData } from '../core/search/workspaceSearchData';
+import { useWorkspaceSearch } from '../core/search/useWorkspaceSearch';
 import {
   THEME_PALETTE_OPTIONS,
   useOptionalAppTheme,
@@ -40,6 +37,7 @@ interface CommandPaletteProps {
 interface PaletteAction {
   id: string;
   label: string;
+  related?: boolean;
   hint: string;
   icon:
     | 'home'
@@ -68,8 +66,6 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
-  const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const themeCtx = useOptionalAppTheme();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -79,10 +75,6 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   useEffect(() => {
     if (open) {
       setQuery('');
-      void loadWorkspaceSearchData().then(({ notes: loadedNotes, reminders: loadedRems }) => {
-        setNotes(loadedNotes);
-        setReminders(loadedRems);
-      });
       const id = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(id);
     }
@@ -102,10 +94,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
 
   const trimmed = open ? query.trim() : '';
   const activeSearch = trimmed.length >= 2;
-  const search = useMemo(
-    () => activeSearch ? createWorkspaceSearch(notes, reminders) : null,
-    [activeSearch, notes, reminders]
-  );
+  const hits = useWorkspaceSearch(activeSearch ? trimmed : '', 4, open);
 
   const actions = useMemo<PaletteAction[]>(() => {
     const hints: Record<ServiceKey, string> = {
@@ -197,12 +186,12 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       ? base.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
       : base;
 
-    if (search) {
-      const hits = search(trimmed, 4);
+    if (activeSearch) {
       const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
         id: `hit-rem-${rem.id}`,
         label: rem.title,
-        hint: rem.scheduleLabel ? `Reminder · ${rem.scheduleLabel}` : 'Reminder',
+        related: rem.related,
+        hint: rem.related ? 'Related reminder' : rem.scheduleLabel ? `Reminder · ${rem.scheduleLabel}` : 'Reminder',
         icon: 'reminder',
         run: () => {
           setPendingHighlightTarget('reminder', rem.id);
@@ -213,7 +202,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       const noteMatches: PaletteAction[] = hits.notes.map((n) => ({
         id: `hit-note-${n.id}`,
         label: n.title,
-        hint: 'Note',
+        related: n.related,
+        hint: n.related ? 'Related note' : 'Note',
         icon: 'notes',
         run: () => {
           setPendingHighlightTarget('notes', n.id);
@@ -222,7 +212,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         }
       }));
 
-      filtered.unshift(...reminderMatches, ...noteMatches);
+      const results = [...reminderMatches, ...noteMatches];
+      filtered.unshift(...results.filter(hit => !hit.related));
+      filtered.push(...results.filter(hit => hit.related));
 
       filtered.push(
         {
@@ -251,7 +243,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     }
 
     return filtered;
-  }, [onClose, onNavigate, search, themeCtx, trimmed]);
+  }, [onClose, onNavigate, activeSearch, hits, themeCtx, trimmed]);
 
   return (
     <AnimatePresence>

@@ -131,16 +131,7 @@ function scoreDenseHead<C extends string>(
 }
 
 /** Matches Python's norm_text() used when training the BGE-small heads. */
-export function normalizeForBge(text: string): string {
-  return (text || '')
-    .toLowerCase()
-    .trim()
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\b\d+\b/g, ' num ')
-    .replace(/[^a-z0-9'\-\s&/]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { normalizeForBge } from '../../../core/ml/embeddings';
 
 export function scoreEmbedding(
   heads: BgeHeadsArtifact,

@@ -92,5 +92,11 @@ export function findDejaVuMatches(
   }
 
   matches.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-  return matches.slice(0, limit);
+  const unique = new Map<string, DejaVuMatch>();
+  for (const match of matches) {
+    const key = match.kind + ':' + match.itemId;
+    if (!unique.has(key)) unique.set(key, match);
+    if (unique.size >= limit) break;
+  }
+  return [...unique.values()].slice(0, limit);
 }
