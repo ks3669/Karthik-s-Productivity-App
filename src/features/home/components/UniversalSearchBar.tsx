@@ -1,15 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { BellRing, FileText, Search, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { HighlightedText } from '../../../core/search/HighlightedText';
-import { createWorkspaceSearch } from '../../../core/search/searchEngine';
-import {
-  loadWorkspaceSearchData,
-  readInitialWorkspaceSearchDataSync
-} from '../../../core/search/workspaceSearchData';
+import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
-import type { NoteItem } from '../../../domain/notes/types';
-import type { ReminderItem } from '../../../domain/reminders/types';
 
 export function UniversalSearchBar({
   onNavigate
@@ -17,42 +11,8 @@ export function UniversalSearchBar({
   onNavigate: (view: AppView) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [notes, setNotes] = useState<NoteItem[]>(() => readInitialWorkspaceSearchDataSync().notes);
-  const [reminders, setReminders] = useState<ReminderItem[]>(
-    () => readInitialWorkspaceSearchDataSync().reminders
-  );
-
-  useEffect(() => {
-    let mounted = true;
-    const loadAll = () => {
-      void loadWorkspaceSearchData().then(({ notes: nextNotes, reminders: nextReminders }) => {
-        if (!mounted) return;
-        setNotes(nextNotes);
-        setReminders(nextReminders);
-      });
-    };
-
-    loadAll();
-    window.addEventListener('playground:notes-updated', loadAll);
-    window.addEventListener('playground:reminders-updated', loadAll);
-    window.addEventListener('playground:storage-scope-changed', loadAll);
-    return () => {
-      mounted = false;
-      window.removeEventListener('playground:notes-updated', loadAll);
-      window.removeEventListener('playground:reminders-updated', loadAll);
-      window.removeEventListener('playground:storage-scope-changed', loadAll);
-    };
-  }, []);
-
   const hasQuery = query.trim().length > 0;
-  const search = useMemo(
-    () => hasQuery ? createWorkspaceSearch(notes, reminders) : null,
-    [hasQuery, notes, reminders]
-  );
-  const results = useMemo(
-    () => search?.(query, 5) ?? { notes: [], reminders: [] },
-    [query, search]
-  );
+  const results = useWorkspaceSearch(query, 5);
   const totalCount = results.notes.length + results.reminders.length;
 
   return (

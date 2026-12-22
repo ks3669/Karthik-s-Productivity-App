@@ -4,7 +4,7 @@ import {
   FEEDBACK_ACTION_WEIGHTS,
   resolvePersonalCategoryMatch
 } from './personalMemory';
-import { hashEmbeddingText } from './similarity';
+import { hashEmbeddingText } from '../../../core/search/similarity';
 
 const NOW = 1_800_000_000_000;
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildDejaVuKey } from './dejaVuStore';
+import { buildDejaVuKey } from '../../../core/search/dejaVuStore';
 import {
   cosineSimilarity,
   findDejaVuMatches,
   hashEmbeddingText,
   type DejaVuCandidate
-} from './similarity';
+} from '../../../core/search/similarity';
 
 describe('Déjà Vu semantic memory helpers', () => {
   it('computes safe cosine similarity for identical, orthogonal, mismatched, and zero vectors', () => {
