@@ -38,9 +38,7 @@ export function SmartScheduleChip({
 
   if (status === 'idle' || status === 'unsure') return null;
 
-  const canApplySchedule = Boolean(suggestion?.schedule && !alreadyHasSched);
-  // A weekday/weekend prediction is optional, never part of applying a category.
-  const optionalDay = canApplySchedule && suggestion?.source === 'local-ml' && suggestion.dayType;
+  const canApplySchedule = Boolean(suggestion?.source === 'detected' && suggestion.schedule && !alreadyHasSched);
   const canApplyCategory = Boolean(suggestion?.category && suggestion.category !== currentCategory);
 
   if (status === 'ready' && !canApplySchedule && !canApplyCategory && (!canEnable || currentCategory)) {
@@ -48,7 +46,7 @@ export function SmartScheduleChip({
   }
 
   const parts: string[] = [];
-  if (canApplySchedule && !optionalDay && suggestion?.displayLabel) parts.push(suggestion.displayLabel);
+  if (canApplySchedule && suggestion?.displayLabel) parts.push(suggestion.displayLabel);
   if (canApplyCategory && suggestion?.category) {
     parts.push(REMINDER_CATEGORY_LABELS[suggestion.category]);
   }
@@ -70,7 +68,7 @@ export function SmartScheduleChip({
             {parts.length > 0 && (
               <span className="smart-sched-text">Suggested: <strong>{parts.join(' · ')}</strong></span>
             )}
-            {(parts.length > 0 || optionalDay) && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
+            {parts.length > 0 && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
             {suggestion.reason && (
               <span className="smart-sched-reason" title={suggestion.reason}>
                 {suggestion.reason}
@@ -82,18 +80,12 @@ export function SmartScheduleChip({
                 className="smart-sched-apply-btn"
                 onClick={() =>
                   onApply({
-                    ...(canApplySchedule && !optionalDay ? { schedule: suggestion.schedule } : {}),
+                    ...(canApplySchedule ? { schedule: suggestion.schedule } : {}),
                     ...(canApplyCategory ? { category: suggestion.category } : {})
                   })
                 }
               >
                 Apply
-              </button>
-            )}
-            {optionalDay && (
-              <button type="button" className="smart-sched-ai-btn"
-                onClick={() => onApply({ schedule: suggestion.schedule })}>
-                Schedule for {suggestion.displayLabel}
               </button>
             )}
           </>

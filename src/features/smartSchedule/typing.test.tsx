@@ -38,17 +38,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('debounces typing and never bundles an inferred day with a category', async () => {
+it('debounces typing and never suggests a default date/time on generic reminders', async () => {
   vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
   type('Buy');
   type('Buy groceries');
   await settle();
   expect(predictLocalSchedule).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toContain('Schedule for');
+  expect(host.textContent).not.toContain('Schedule for');
+  expect(host.textContent).toContain('Errands');
   act(() => host.querySelector<HTMLButtonElement>('.smart-sched-apply-btn')!.click());
   expect(apply).toHaveBeenCalledWith({ category: 'errands' });
   type('Clean kitchen');
   expect(host.textContent).not.toContain('Errands');
+});
+
+it('stays silent when a generic reminder only has a confident ML day prediction', async () => {
+  vi.mocked(predictLocalSchedule).mockResolvedValue({
+    category: { label: 'errands', confident: false, confidence: 0.45 },
+    day: { label: 'weekend', confident: true, confidence: 0.85 }
+  } as LocalSchedulePrediction);
+  type('Sort things out later');
+  await settle();
+  expect(host.textContent).toBe('');
 });
 
 it('ignores old results after the user edits a title', async () => {
