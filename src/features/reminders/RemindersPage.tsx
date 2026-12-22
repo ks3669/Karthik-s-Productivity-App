@@ -945,7 +945,7 @@ export function RemindersPage({
                     className="completed-toggle w-full bg-transparent border-none text-[#b9dce8] text-[0.8rem] font-bold tracking-[0.05em] uppercase flex items-center justify-between cursor-pointer pt-1 pb-2.5 px-0.5"
                   >
                     <span>
-                      Completed ({filteredCompleted.length}) &mdash; click checkbox to restore
+                      Completed ({filteredCompleted.length}) · click checkbox to restore
                     </span>
                     <span>{showCompleted ? 'Hide' : 'Show'}</span>
                   </button>

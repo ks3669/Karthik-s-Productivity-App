@@ -117,7 +117,7 @@ function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string) {
   const title = isFocus ? '🍅 Focus sprint complete!' : '⏱ Break complete!';
   const body = isFocus
     ? taskLabel.trim()
-      ? `Finished: ${taskLabel.trim()} — time for a break.`
+      ? `Finished: ${taskLabel.trim()}. Time for a break.`
       : 'Great focus session! Time for a short break.'
     : 'Ready for your next focus sprint.';
 

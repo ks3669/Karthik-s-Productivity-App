@@ -68,19 +68,19 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('Could not copy automatically — select the key above to copy.');
+      setError('Could not copy automatically. Select the key above to copy.');
     }
   };
 
   const handleDownloadRecovery = () => {
     if (!staged) return;
     const content = [
-      'Productivity Hub — End-to-End Encryption Recovery Key',
+      'Productivity Hub: End-to-End Encryption Recovery Key',
       '======================================================',
       '',
       'Keep this file offline in a safe place (password manager or printed copy).',
       'If you forget your Vault Passphrase AND lose this key, your encrypted notes',
-      'and reminders cannot be recovered by anyone — including administrators.',
+      'and reminders cannot be recovered by anyone, including administrators.',
       '',
       `Recovery Key: ${staged.recoveryKey}`,
       `Key ID: ${staged.keyring.kid}`,
@@ -239,7 +239,7 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
         <div className="flex flex-col gap-2.5">
           <p className="text-[0.76rem] m-0">
             <strong>Step 2 of 2: Save your Recovery Key offline.</strong> If you lose both your
-            Vault Passphrase and this key, nobody — including admins — can decrypt your data.
+            Vault Passphrase and this key, nobody (including admins) can decrypt your data.
           </p>
           <div className="e2ee-recovery-box" aria-label="Generated recovery key">
             {staged.recoveryKey}
