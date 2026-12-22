@@ -62,6 +62,7 @@ interface AuthContextValue {
 
 const AUTO_RESYNC_THROTTLE_MS = 2500;
 const FOREGROUND_POLL_MS = 60000;
+const ACCOUNT_CHANGED = 'Your account changed in another tab. Please sign in again.';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -88,6 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const oauthCallbackRef = useRef<OAuthCallbackParams | null | undefined>(undefined);
   const oauthCallbackStartedRef = useRef(false);
   const oauthCallbackFailedRef = useRef(false);
+  // Every account change takes the next ticket. Slow work checks that its ticket is
+  // still the latest, so it cannot undo a newer sign-in or sign-out from another tab.
+  const sessionTicketRef = useRef(0);
+  const claimSession = useCallback(() => {
+    const ticket = ++sessionTicketRef.current;
+    return () => ticket === sessionTicketRef.current;
+  }, []);
   if (oauthCallbackRef.current === undefined) {
     oauthCallbackRef.current =
       adapter.providerName === 'supabase' ? consumeOAuthCallbackParams() : null;
@@ -100,8 +108,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     userIdRef.current = user?.id ?? null;
   }, [user?.id]);
 
+  /** Loads a newly signed-in account. Returns false if a newer account change replaced it. */
+  const openWorkspace = useCallback(
+    async (nextUser: AuthUser, migrateGuestData: boolean): Promise<boolean> => {
+      const isCurrent = claimSession();
+      userIdRef.current = nextUser.id;
+      setActiveUserScopeId(nextUser.id);
+      try {
+        await hydrateUserWorkspaceFromServer(nextUser.id, { forceDispatch: true, fullRefresh: true });
+        if (!isCurrent()) return false;
+        if (migrateGuestData) {
+          await migrateGuestWorkspaceToUser(nextUser.id, { mergeExisting: true }).catch(() => {
+            throw new Error(
+              'Could not copy your guest work into this account. It is still on this device. Please try again.'
+            );
+          });
+        }
+      } catch (err) {
+        if (!isCurrent()) return false;
+        claimSession();
+        userIdRef.current = null;
+        clearInMemorySupabaseSession();
+        setActiveUserScopeId(null);
+        setUser(null);
+        setStatus('guest');
+        throw err;
+      }
+      if (!isCurrent()) return false;
+      lastAutoSyncRef.current = Date.now();
+      setUser(nextUser);
+      setStatus('authenticated');
+      setOauthError(null);
+      setModalOpen(Boolean(nextUser.needsUsername));
+      broadcastAuthEvent({ type: 'signed-in', userId: nextUser.id });
+      return true;
+    },
+    [claimSession]
+  );
+
   useEffect(() => {
     const onExpired = () => {
+      claimSession();
       const expiredUserId = userIdRef.current;
       userIdRef.current = null;
       clearPullCursor(expiredUserId ?? undefined);
@@ -127,16 +174,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (ev.type === 'signed-in' && ev.userId && ev.userId !== userIdRef.current) {
+        const isCurrent = claimSession();
         clearPullCursor(userIdRef.current ?? undefined);
+        userIdRef.current = null;
         clearInMemorySupabaseSession();
         void clearE2eeSession();
         setActiveUserScopeId(null);
         setUser(null);
         setStatus('loading');
         void adapter.getSession().then(async (nextUser) => {
+          if (!isCurrent()) return;
           if (nextUser) {
             setActiveUserScopeId(nextUser.id);
             await syncUserWorkspaceNow(nextUser.id, { forceDispatch: true, fullRefresh: true });
+            if (!isCurrent()) return;
             lastAutoSyncRef.current = Date.now();
           }
           setUser(nextUser);
@@ -146,11 +197,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     window.addEventListener('storage', onStorage);
     return () => {
+      claimSession();
       unsubscribeChannel();
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('playground:auth-session-expired', onExpired);
     };
-  }, [adapter]);
+  }, [adapter, claimSession]);
 
   useEffect(() => {
     let mounted = true;
@@ -174,6 +226,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      const startTicket = sessionTicketRef.current;
+      let opening = false;
       runSingleOAuthExchange(callback.code, callback.state)
         .then(async (session) => {
           if (!mounted || oauthCallbackStartedRef.current) return;
@@ -184,23 +238,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (!oauthUser) {
             throw new Error('Unable to read signed-in profile.');
           }
-          const shouldMigrateGuest = consumeOAuthGuestMigrationIntent();
-          setActiveUserScopeId(oauthUser.id);
-          await hydrateUserWorkspaceFromServer(oauthUser.id, {
-            forceDispatch: true,
-            fullRefresh: true
-          });
-          if (shouldMigrateGuest) {
-            await migrateGuestWorkspaceToUser(oauthUser.id, { mergeExisting: true });
-          }
-          lastAutoSyncRef.current = Date.now();
-          if (!mounted) return;
-          userIdRef.current = oauthUser.id;
-          setUser(oauthUser);
-          setStatus('authenticated');
-          setOauthError(null);
-          setModalOpen(Boolean(oauthUser.needsUsername));
-          broadcastAuthEvent({ type: 'signed-in', userId: oauthUser.id });
+          opening = true;
+          await openWorkspace(oauthUser, consumeOAuthGuestMigrationIntent());
         })
         .catch((err) => {
           if (!mounted || oauthCallbackFailedRef.current) return;
@@ -208,10 +247,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           oauthCallbackStartedRef.current = true;
           oauthCallbackRef.current = null;
           consumeOAuthGuestMigrationIntent();
-          clearInMemorySupabaseSession();
-          setActiveUserScopeId(null);
-          setUser(null);
-          setStatus('guest');
+          if (!opening) {
+            // The exchange itself failed. Keep any account another tab opened meanwhile.
+            if (startTicket !== sessionTicketRef.current) return;
+            clearInMemorySupabaseSession();
+            setActiveUserScopeId(null);
+            setUser(null);
+            setStatus('guest');
+          }
           setOauthError(
             err instanceof Error
               ? err.message
@@ -225,10 +268,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    const isCurrent = claimSession();
     adapter
       .getSession()
       .then(async (sessUser) => {
-        if (!mounted) return;
+        if (!mounted || !isCurrent()) return;
         if (sessUser) {
           setActiveUserScopeId(sessUser.id);
           await syncUserWorkspaceNow(sessUser.id, { forceDispatch: true, fullRefresh: true });
@@ -236,12 +280,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setActiveUserScopeId(null);
         }
-        if (!mounted) return;
+        if (!mounted || !isCurrent()) return;
         setUser(sessUser);
         setStatus(sessUser ? 'authenticated' : 'guest');
       })
       .catch(() => {
-        if (!mounted) return;
+        if (!mounted || !isCurrent()) return;
         setActiveUserScopeId(null);
         setUser(null);
         setStatus('guest');
@@ -249,7 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, [adapter]);
+  }, [adapter, claimSession, openWorkspace]);
 
   useEffect(() => {
     if (status !== 'authenticated' || !user?.id) return;
@@ -333,42 +377,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
-      setActiveUserScopeId(created.id);
-      await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true, fullRefresh: true });
-      if (input.migrateGuestData) await migrateGuestWorkspaceToUser(created.id, { mergeExisting: true });
-      lastAutoSyncRef.current = Date.now();
-      userIdRef.current = created.id;
-      setUser(created);
-      setStatus('authenticated');
-      setModalOpen(false);
-      broadcastAuthEvent({ type: 'signed-in', userId: created.id });
+      if (!(await openWorkspace(created, Boolean(input.migrateGuestData)))) {
+        throw new Error(ACCOUNT_CHANGED);
+      }
     },
-    [adapter]
+    [adapter, openWorkspace]
   );
 
   const signIn = useCallback(
     async (input: SignInInput) => {
       const loggedIn = await adapter.signIn(input);
-      setActiveUserScopeId(loggedIn.id);
-      await hydrateUserWorkspaceFromServer(loggedIn.id, {
-        forceDispatch: true,
-        fullRefresh: true
-      });
-      if (input.migrateGuestData) {
-        await migrateGuestWorkspaceToUser(loggedIn.id, { mergeExisting: true });
+      if (!(await openWorkspace(loggedIn, Boolean(input.migrateGuestData)))) {
+        throw new Error(ACCOUNT_CHANGED);
       }
-      lastAutoSyncRef.current = Date.now();
-      userIdRef.current = loggedIn.id;
-      setUser(loggedIn);
-      setStatus('authenticated');
-      setModalOpen(false);
-      broadcastAuthEvent({ type: 'signed-in', userId: loggedIn.id });
     },
-    [adapter]
+    [adapter, openWorkspace]
   );
 
   const completeUsernameSetup = useCallback(async (username: string) => {
+    const startTicket = sessionTicketRef.current;
     const updated = await updateSupabaseUsername(username);
+    if (startTicket !== sessionTicketRef.current) throw new Error(ACCOUNT_CHANGED);
     setUser(updated);
     setOauthError(null);
     setModalOpen(false);
@@ -378,6 +407,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async (scope: SignOutScope = 'global') => {
     if (signingOut.current) return;
     signingOut.current = true;
+    claimSession();
     try {
       await flushPendingUserSync({ keepalive: true });
       const confirmed = await adapter.signOut(scope);
@@ -397,7 +427,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       signingOut.current = false;
     }
-  }, [adapter, user?.id]);
+  }, [adapter, claimSession, user?.id]);
 
   const syncNow = useCallback(async () => {
     if (!user?.id) return;

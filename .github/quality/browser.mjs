@@ -28,6 +28,7 @@ try {
   let revision = 1;
   const vaultRows = new Map();
   let cookieSessionActive = false;
+  let heldPull = null;
   // Keep all traffic in this browser or on the local static server.
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -54,6 +55,10 @@ try {
       }
       return route.fulfill({ status: 400, json: { error: 'Unsupported auth action' } });
     }
+    if (url.origin === origin && url.pathname === '/api/auth-oauth') {
+      return route.fulfill({ json: { ok: true, access_token: 'test', expires_at: Date.now() / 1000 + 3600,
+        user: { id: 'demo', email: 'demo@example.invalid', user_metadata: { username: 'Demo' } } } });
+    }
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.origin === 'https://mock.supabase.co') {
       if (url.pathname.endsWith('/rpc/enable_workspace_vault')) {
@@ -63,6 +68,7 @@ try {
         return route.fulfill({ status: 204 });
       }
       if (url.pathname.endsWith('/playground_kv') && route.request().method() === 'GET') {
+        if (heldPull) await heldPull();
         return route.fulfill({ json: [...vaultRows].map(([key, value]) =>
           ({ key, value, updated_at: '2026-01-01T12:00:00+00:00' })) });
       }
@@ -324,6 +330,29 @@ try {
       await tab.getByText('Guest Session', { exact: true }).waitFor();
     }
     assert.deepEqual(signouts, ['local']);
+    // Sign out in one tab while Google sign-in is still loading the workspace in another.
+    const callback = origin + '/auth/callback?code=example&oauth_state=state#settings';
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    const pulling = new Promise(resolve => {
+      heldPull = () => { resolve(); return released; };
+    });
+    await page.goto(callback);
+    await pulling;
+    await other.evaluate(() => new BroadcastChannel('playground-auth-session').postMessage({ type: 'signed-out' }));
+    await page.evaluate(() => { location.hash = 'settings'; });
+    await page.getByText('Guest Session', { exact: true }).waitFor();
+    const settled = page.waitForResponse(response => response.url().includes('/playground_kv'));
+    heldPull = null;
+    release();
+    await settled;
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByRole('button', here).count(), 0);
+    assert.equal(await page.getByText('Guest Session', { exact: true }).count(), 1);
+    // Without interruption the same sign-in reaches this account's locked vault.
+    await page.goto(callback);
+    await page.getByText('Unlock Encrypted Vault').waitFor();
+    console.log('Google sign-in and sign-out from another tab passed');
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');
