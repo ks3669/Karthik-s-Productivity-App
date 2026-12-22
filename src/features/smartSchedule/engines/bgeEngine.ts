@@ -131,6 +131,17 @@ export async function warmupBgeModel(): Promise<void> {
   }
 }
 
+/**
+ * Computes an L2-normalized 384-dim embedding using the already-loaded BGE-small
+ * WebWorker (reused for private local semantic search / Déjà Vu memory).
+ */
+export async function embedLocalText(text: string): Promise<number[] | null> {
+  if (!isBgeOptedIn()) return null;
+  const norm = normalizeForBge(text);
+  if (!norm) return null;
+  return callWorker({ type: 'embed', text: norm });
+}
+
 export function createBgePredictor(id: string, rawHeads: unknown): SchedulePredictor {
   validateBgeHeads(rawHeads);
   cachedHeads = rawHeads;

@@ -1,0 +1,96 @@
+export type DejaVuItemKind = 'note' | 'reminder';
+
+export interface DejaVuCandidate {
+  kind: DejaVuItemKind;
+  itemId: string;
+  title: string;
+  snippet?: string;
+  vector: ArrayLike<number>;
+  meta?: {
+    completed?: boolean;
+    postponeCount?: number;
+    completedAt?: number | null;
+  };
+}
+
+export interface DejaVuMatch {
+  kind: DejaVuItemKind;
+  itemId: string;
+  title: string;
+  snippet?: string;
+  score: number;
+  meta?: DejaVuCandidate['meta'];
+}
+
+/**
+ * Cosine similarity between two embedding vectors.
+ * Returns 0 on mismatched lengths, empty vectors, or zero-norm vectors.
+ */
+export function cosineSimilarity(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0 || a.length !== b.length) return 0;
+
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < len; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    dot += x * y;
+    normA += x * x;
+    normB += y * y;
+  }
+  if (normA <= 0 || normB <= 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+/**
+ * Fast deterministic string hash (FNV-1a 32-bit) to skip re-embedding unchanged items.
+ */
+export function hashEmbeddingText(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+/**
+ * Ranks local semantic matches above `minScore`, skipping exact same title/IDs.
+ */
+export function findDejaVuMatches(
+  queryVector: ArrayLike<number>,
+  candidates: DejaVuCandidate[],
+  options: {
+    minScore?: number;
+    limit?: number;
+    excludeIds?: Set<string>;
+    queryTitle?: string;
+  } = {}
+): DejaVuMatch[] {
+  const minScore = options.minScore ?? 0.68;
+  const limit = options.limit ?? 2;
+  const excludeIds = options.excludeIds;
+  const queryTitleLower = (options.queryTitle || '').trim().toLowerCase();
+
+  const matches: DejaVuMatch[] = [];
+  for (const item of candidates) {
+    if (excludeIds?.has(item.itemId)) continue;
+    if (queryTitleLower && item.title.trim().toLowerCase() === queryTitleLower) continue;
+    const score = cosineSimilarity(queryVector, item.vector);
+    if (score >= minScore) {
+      matches.push({
+        kind: item.kind,
+        itemId: item.itemId,
+        title: item.title,
+        snippet: item.snippet,
+        score,
+        meta: item.meta
+      });
+    }
+  }
+
+  matches.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+  return matches.slice(0, limit);
+}

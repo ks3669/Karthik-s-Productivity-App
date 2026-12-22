@@ -136,7 +136,8 @@ export function useReminders() {
       title: string,
       tag: ReminderTag,
       schedule?: ReminderSchedule | null,
-      category?: ReminderCategory | null
+      category?: ReminderCategory | null,
+      sourceNote?: { noteId: string; noteTitle: string } | null
     ) => {
       const clean = title.trim();
       if (!clean) return;
@@ -147,6 +148,12 @@ export function useReminders() {
           title: clean,
           tag,
           ...(category ? { category } : {}),
+          ...(sourceNote?.noteId
+            ? {
+                sourceNoteId: sourceNote.noteId,
+                sourceNoteTitle: (sourceNote.noteTitle || 'Linked Note').trim().slice(0, 120)
+              }
+            : {}),
           completed: false,
           createdAt: Date.now(),
           schedule: cleanSchedule,

@@ -10,6 +10,7 @@ import {
   Mic,
   Pencil,
   RefreshCw,
+  Sparkles,
   Square,
   Trash2,
   X
@@ -22,7 +23,8 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
-import { SmartScheduleChip } from '../smartSchedule/index';
+import { DejaVuStrip, SmartScheduleChip } from '../smartSchedule/index';
+import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import {
   getOverdueReminders,
   type OverdueTarget,
@@ -50,7 +52,7 @@ import {
   type ReminderTag
 } from '../../domain/reminders/types';
 
-type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled';
+type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy';
 type ReminderDisplayMode = 'list' | 'agenda';
 
 export function RemindersPage({
@@ -90,6 +92,7 @@ export function RemindersPage({
   const [draftTitle, setDraftTitle] = useState('');
   const [draftTag, setDraftTag] = useState<ReminderTag>('General');
   const [draftCategory, setDraftCategory] = useState<ReminderCategory | null>(null);
+  const [draftSourceNote, setDraftSourceNote] = useState<{ noteId: string; noteTitle: string } | null>(null);
   const [draftSchedule, setDraftSchedule] = useState<ReminderSchedule | null>(null);
   const [composerSchedOpen, setComposerSchedOpen] = useState(false);
 
@@ -186,6 +189,17 @@ export function RemindersPage({
     [activeReminders]
   );
 
+  const energyMatches = useMemo(
+    () => getEnergyMatches(reminders),
+    [reminders]
+  );
+
+  useEffect(() => {
+    if (activeFilter === 'energy' && (!energyMatches || energyMatches.matchedIds.size === 0)) {
+      setActiveFilter('all');
+    }
+  }, [activeFilter, energyMatches]);
+
   const handleBulkMoveOverdue = (target: OverdueTarget) => {
     const ids = overdueReminders.map((r) => r.id);
     const snapshot = rescheduleReminders(ids, target);
@@ -203,12 +217,14 @@ export function RemindersPage({
       if (activeFilter === 'today' && rem.tag !== 'Today') return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
+      if (activeFilter === 'energy' && !energyMatches?.matchedIds.has(rem.id)) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [activeFilter, activeReminders, matchedSearchIds]);
+  }, [activeFilter, activeReminders, energyMatches, matchedSearchIds]);
 
   const filteredCompleted = useMemo(() => {
+    if (activeFilter === 'energy') return [];
     return completedReminders.filter((rem) => {
       if (activeFilter === 'today' && rem.tag !== 'Today') return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
@@ -328,9 +344,10 @@ export function RemindersPage({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!draftTitle.trim()) return;
-                  addReminder(draftTitle, draftTag, draftSchedule, draftCategory);
+                  addReminder(draftTitle, draftTag, draftSchedule, draftCategory, draftSourceNote);
                   setDraftTitle('');
                   setDraftCategory(null);
+                  setDraftSourceNote(null);
                   setDraftSchedule(null);
                   setComposerSchedOpen(false);
                 }}
@@ -394,19 +411,45 @@ export function RemindersPage({
                   }
                 }}
               />
-              {draftCategory && (
-                <div className="mb-2 -mt-1 flex items-center gap-1.5 text-[0.75rem]">
-                  <span className="rem-tag" data-category={draftCategory}>
-                    {REMINDER_CATEGORY_LABELS[draftCategory]}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDraftCategory(null)}
-                    aria-label="Clear selected category"
-                    className="opacity-60 hover:opacity-100 cursor-pointer"
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
+              <DejaVuStrip
+                query={draftTitle}
+                reminders={reminders}
+                linkedNoteId={draftSourceNote?.noteId ?? null}
+                onOpenNote={onOpenNote}
+                onLinkNote={(note) => setDraftSourceNote(note)}
+              />
+              {(draftCategory || draftSourceNote) && (
+                <div className="mb-2 -mt-1 flex items-center gap-2 flex-wrap text-[0.75rem]">
+                  {draftCategory && (
+                    <span className="inline-flex items-center gap-1">
+                      <span className="rem-tag" data-category={draftCategory}>
+                        {REMINDER_CATEGORY_LABELS[draftCategory]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDraftCategory(null)}
+                        aria-label="Clear selected category"
+                        className="opacity-60 hover:opacity-100 cursor-pointer"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {draftSourceNote && (
+                    <span className="inline-flex items-center gap-1">
+                      <span className="rem-note-link-pill">
+                        Linked: {draftSourceNote.noteTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDraftSourceNote(null)}
+                        aria-label="Clear linked note"
+                        className="opacity-60 hover:opacity-100 cursor-pointer"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -660,6 +703,19 @@ export function RemindersPage({
                       {tab.label}
                     </button>
                   ))}
+                  {energyMatches && energyMatches.matchedIds.size > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === 'energy'}
+                      title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
+                      onClick={() => setActiveFilter('energy')}
+                      className={`rem-filter-pill inline-flex items-center gap-1${activeFilter === 'energy' ? ' active' : ''}`}
+                    >
+                      <Sparkles size={11} aria-hidden="true" />
+                      <span>Match My Energy</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
@@ -697,6 +753,23 @@ export function RemindersPage({
                   )}
                 </div>
               </div>
+
+              {activeFilter === 'energy' && energyMatches && (
+                <div className="energy-match-banner" role="status">
+                  <span>
+                    Your <strong>{energyMatches.windowLabel}</strong> sweet spot:{' '}
+                    <strong>{energyMatches.topLabels.join(' & ')}</strong> (based on{' '}
+                    {energyMatches.sampleCount} completed tasks)
+                  </span>
+                  <button
+                    type="button"
+                    className="avoidance-radar-btn is-ghost"
+                    onClick={() => setActiveFilter('all')}
+                  >
+                    Show all
+                  </button>
+                </div>
+              )}
 
               {displayMode === 'agenda' ? (
                 <WeekAgendaView

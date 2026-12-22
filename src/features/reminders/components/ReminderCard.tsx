@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { getAvoidanceState } from '../../../domain/reminders/avoidance';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import {
   formatShortCompletedDate,
@@ -9,6 +10,7 @@ import {
 import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
+import './antiProcrastination.css';
 
 interface ReminderCardProps {
   reminder: ReminderItem;
@@ -64,6 +66,9 @@ export function ReminderCard({
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(reminder.title);
   const [dragOver, setDragOver] = useState(false);
+  const [avoidanceOpen, setAvoidanceOpen] = useState(false);
+  const [tinyStepDraft, setTinyStepDraft] = useState('');
+  const [dismissedAvoidCount, setDismissedAvoidCount] = useState<number | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -92,6 +97,8 @@ export function ReminderCard({
   const isRecurring = Boolean(reminder.schedule && reminder.schedule.repeat !== 'none');
   const isOverdue = isReminderOverdue(reminder);
   const postponeCount = reminder.postponeCount ?? 0;
+  const avoidance = getAvoidanceState(reminder);
+  const showAvoidanceRadar = avoidance.avoided && dismissedAvoidCount !== avoidance.postponeCount;
   const completedLabel =
     reminder.completed && reminder.completedAt
       ? formatShortCompletedDate(reminder.completedAt)
@@ -322,6 +329,92 @@ export function ReminderCard({
           </div>
         )}
       </AnimatePresence>
+
+      {showAvoidanceRadar && (
+        <div className="avoidance-radar-strip" role="region" aria-label="Avoidance Radar">
+          <div className="avoidance-radar-row">
+            <span className="avoidance-radar-msg">
+              <AlertTriangle size={13} className="avoidance-radar-icon" aria-hidden="true" />
+              <span>{avoidance.message}</span>
+            </span>
+            <div className="avoidance-radar-actions">
+              <button
+                type="button"
+                className="avoidance-radar-btn"
+                onClick={() => setAvoidanceOpen((v) => !v)}
+              >
+                Tiny 2-min step
+              </button>
+              <button
+                type="button"
+                className="avoidance-radar-btn is-ghost"
+                onClick={() => onDeletePrimary(reminder.id)}
+              >
+                Let Go
+              </button>
+              <button
+                type="button"
+                className="avoidance-radar-dismiss"
+                aria-label="Dismiss avoidance prompt"
+                onClick={() => {
+                  setAvoidanceOpen(false);
+                  setDismissedAvoidCount(avoidance.postponeCount);
+                }}
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {avoidanceOpen && (
+            <form
+              className="avoidance-step-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const step = tinyStepDraft.trim();
+                if (!step) return;
+                onAddSub(reminder.id, step);
+                setTinyStepDraft('');
+                setAvoidanceOpen(false);
+                setDismissedAvoidCount(avoidance.postponeCount);
+              }}
+            >
+              <input
+                type="text"
+                maxLength={120}
+                value={tinyStepDraft}
+                onChange={(e) => setTinyStepDraft(e.target.value)}
+                placeholder="Smallest 2-min first step (e.g. open the folder)"
+                aria-label="Tiny 2-minute first step"
+                className="avoidance-step-input"
+              />
+              <button type="submit" className="avoidance-radar-btn">
+                Add step
+              </button>
+              {onFocusTask && (
+                <button
+                  type="button"
+                  className="avoidance-radar-btn"
+                  onClick={() => {
+                    const step = tinyStepDraft.trim();
+                    if (step) {
+                      onAddSub(reminder.id, step);
+                      onFocusTask(`${reminder.title}: ${step}`);
+                    } else {
+                      onFocusTask(reminder.title);
+                    }
+                    setTinyStepDraft('');
+                    setAvoidanceOpen(false);
+                    setDismissedAvoidCount(avoidance.postponeCount);
+                  }}
+                >
+                  Start focus
+                </button>
+              )}
+            </form>
+          )}
+        </div>
+      )}
 
       <SubReminderTree
         parentId={reminder.id}

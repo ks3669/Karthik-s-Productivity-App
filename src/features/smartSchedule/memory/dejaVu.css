@@ -1,0 +1,93 @@
+.dejavu-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  margin: -0.2rem 0 0.65rem;
+  padding: 0.42rem 0.7rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: inherit;
+  border: 1px dashed color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.dejavu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.dejavu-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.dejavu-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  max-width: 100%;
+}
+
+.dejavu-icon {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.dejavu-hint {
+  opacity: 0.72;
+  font-weight: 600;
+}
+
+.dejavu-title {
+  font-weight: 700;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dejavu-action-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.08rem 0.44rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dejavu-action-btn.is-subtle {
+  background: transparent;
+}
+
+.dejavu-action-btn:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.dejavu-linked-badge {
+  font-size: 0.67rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
