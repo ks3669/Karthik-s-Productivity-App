@@ -384,7 +384,7 @@ export function AuthModal() {
                   />
                   <span>
                     Import notes &amp; reminders you created before signing in
-                    <span className="block text-[0.72rem] opacity-75 font-normal">
+                    <span className="auth-checkbox-sub">
                       Off by default — leave unchecked to load only your saved account.
                     </span>
                   </span>
@@ -491,7 +491,7 @@ export function AuthModal() {
                   />
                   <span>
                     Import notes &amp; reminders you created before signing in
-                    <span className="block text-[0.72rem] opacity-75 font-normal">
+                    <span className="auth-checkbox-sub">
                       Off by default — leave unchecked to start with a clean account.
                     </span>
                   </span>
@@ -520,8 +520,11 @@ export function AuthModal() {
               <Shield size={12} className="shrink-0" aria-hidden="true" />
               <span>
                 {providerName === 'supabase'
-                  ? 'Sessions use HttpOnly refresh cookies over HTTPS with Postgres Row-Level Security (not end-to-end encryption).'
-                  : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers.'}
+                  ? 'Sessions use HttpOnly refresh cookies over HTTPS with Postgres Row-Level Security (not end-to-end encryption). '
+                  : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers. '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer">
+                  Privacy Policy
+                </a>
               </span>
             </div>
             </>

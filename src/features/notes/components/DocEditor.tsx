@@ -1,4 +1,5 @@
 import { prepareTidy, type TidyDraft } from '../utils/tidyDraft';
+import { DiagramDialog } from './DiagramDialog';
 import { TidyPreview } from './TidyPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -86,6 +87,7 @@ export function DocEditor({
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
   const [isTidying, setIsTidying] = useState(false);
   const [draft, setDraft] = useState<TidyDraft | null>(null);
+  const [diagramOpen, setDiagramOpen] = useState(false);
   const request = useRef(0);
   const [tidyNotice, setTidyNotice] = useState<{
     message: string;
@@ -302,6 +304,10 @@ export function DocEditor({
         void handleTidyNote();
         return;
       }
+      if (cmd === 'diagram') {
+        setDiagramOpen(true);
+        return;
+      }
       if (!editor) return;
 
       if (cmd === 'remind') {
@@ -420,6 +426,13 @@ export function DocEditor({
       />
 
       {draft && <TidyPreview draft={draft} apply={applyTidy} discard={() => setDraft(null)} />}
+      {diagramOpen && (
+        <DiagramDialog
+          title={note.title}
+          html={editor && !editor.isEmpty ? editor.getHTML() : note.html}
+          onClose={() => setDiagramOpen(false)}
+        />
+      )}
 
       {(voice.listening || voice.error || tidyNotice) && (
         <div
