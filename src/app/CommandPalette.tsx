@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   FileText,
@@ -18,6 +18,7 @@ import {
   setPendingFocusTask,
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
+import { SharedWorkspace } from '../core/contributions/workspace';
 import { useWorkspaceSearch } from '../core/search/useWorkspaceSearch';
 import {
   THEME_PALETTE_OPTIONS,
@@ -67,6 +68,7 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const themeCtx = useOptionalAppTheme();
+  const sharedWorkspace = useContext(SharedWorkspace);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -199,18 +201,30 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
           onClose();
         }
       }));
-      const noteMatches: PaletteAction[] = hits.notes.map((n) => ({
-        id: `hit-note-${n.id}`,
-        label: n.title,
-        related: n.related,
-        hint: n.related ? 'Related note' : 'Note',
-        icon: 'notes',
-        run: () => {
-          setPendingHighlightTarget('notes', n.id);
-          onNavigate('notes');
-          onClose();
-        }
-      }));
+      const noteMatches: PaletteAction[] = hits.notes.map((n) => {
+        const share = hits.sharedById.get(n.id);
+        return {
+          id: `hit-note-${n.id}`,
+          label: n.title,
+          related: n.related,
+          hint: n.shared
+            ? `${n.related ? 'Related shared' : 'Shared'}${n.sharedPeer ? ` · @${n.sharedPeer}` : ''}`
+            : n.related
+              ? 'Related note'
+              : 'Note',
+          icon: 'notes',
+          run: () => {
+            if (share && sharedWorkspace) {
+              sharedWorkspace.openNote(share);
+              onClose();
+              return;
+            }
+            setPendingHighlightTarget('notes', n.id);
+            onNavigate('notes');
+            onClose();
+          }
+        };
+      });
 
       const results = [...reminderMatches, ...noteMatches];
       filtered.unshift(...results.filter(hit => !hit.related));

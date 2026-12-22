@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { BellRing, FileText, Search, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
@@ -11,6 +12,7 @@ export function UniversalSearchBar({
   onNavigate: (view: AppView) => void;
 }) {
   const [query, setQuery] = useState('');
+  const sharedWorkspace = useContext(SharedWorkspace);
   const hasQuery = query.trim().length > 0;
   const results = useWorkspaceSearch(query, 5);
   const totalCount = results.notes.length + results.reminders.length;
@@ -117,15 +119,27 @@ export function UniversalSearchBar({
                         <button
                           type="button"
                           onClick={() => {
-                            setPendingHighlightTarget('notes', note.id);
+                            const share = results.sharedById.get(note.id);
                             setQuery('');
+                            if (share && sharedWorkspace) {
+                              sharedWorkspace.openNote(share);
+                              return;
+                            }
+                            setPendingHighlightTarget('notes', note.id);
                             onNavigate('notes');
                           }}
                           className="universal-result-btn"
                         >
-                          <span className="universal-result-title">
-                            <HighlightedText text={note.title} terms={note.matchedTerms} />
-                          </span>
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <span className="universal-result-title">
+                              <HighlightedText text={note.title} terms={note.matchedTerms} />
+                            </span>
+                            {note.shared && (
+                              <span className="home-review-pill">
+                                Shared{note.sharedPeer ? ` · @${note.sharedPeer}` : ''}
+                              </span>
+                            )}
+                          </div>
                           {note.excerpt && (
                             <span className="universal-result-sub">
                               <HighlightedText text={note.excerpt} terms={note.matchedTerms} />
@@ -137,6 +151,25 @@ export function UniversalSearchBar({
                   </ul>
                 )}
               </div>
+            </div>
+          )}
+          {results.searchMode !== 'hybrid' && query.trim().length >= 3 && (
+            <div className="mt-2 pt-2 border-t border-current/10 flex items-center justify-between gap-2 flex-wrap text-[0.72rem] opacity-75">
+              <span>
+                {results.searchMode === 'disabled'
+                  ? 'Keyword search only · On-device smart search is off on this device.'
+                  : 'Keyword search only · On-device smart model is not cached on this device yet.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  onNavigate('reminder');
+                }}
+                className="underline font-semibold cursor-pointer opacity-90 hover:opacity-100"
+              >
+                {results.searchMode === 'disabled' ? 'Enable in Reminders' : 'Open Reminders'}
+              </button>
             </div>
           )}
         </div>

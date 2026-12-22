@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { Avatar, useAvatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { rpc, type Share } from './api';
+import { reconcileSharedNoteCache } from './sharedSearchCache';
 import { SharedWorkspace } from './workspace';
 
 interface Library {
@@ -44,6 +45,7 @@ export function useSharedLibrary(enabled: boolean) {
           }
         }
         setResult({ uid, library: { ...data, avatars } });
+        void reconcileSharedNoteCache(uid, data.items);
       })
       .catch(() => {
         if (active) setResult({ uid });

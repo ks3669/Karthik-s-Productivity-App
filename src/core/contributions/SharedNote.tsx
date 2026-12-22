@@ -6,6 +6,7 @@ import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { explain, mergeSnapshot, rpc, type Share, type Snapshot } from './api';
 import { documentText, mergeDraft, planDocument } from './document';
 import { DocumentEditor } from './DocumentEditor';
+import { removeSharedNoteCache, upsertSharedNoteBodyCache } from './sharedSearchCache';
 
 interface Props {
   uid: string;
@@ -74,10 +75,19 @@ export function SharedNote({ uid, share, back }: Props) {
         before.conflict || !base ? null : mergeDraft(old, local, remote);
       const pending = merged === null ? local : merged === remote ? undefined : merged;
       update({ doc: next, draft: pending, conflict: merged === null && local !== undefined });
+      if (next.state === 'accepted') {
+        void upsertSharedNoteBodyCache(uid, { ...share, state: next.state, access: next.access }, remote);
+      } else {
+        void removeSharedNoteCache(uid, share.id);
+      }
       if (finish && pending === undefined) setEditing(false);
     } catch (error) {
       if (ticket !== sequence.current) return;
-      warn(explain(error));
+      const msg = explain(error);
+      if (/no longer available/i.test(msg)) {
+        void removeSharedNoteCache(uid, share.id);
+      }
+      warn(msg);
       // Revalidate access with a fresh snapshot before allowing any further save.
       composing.current = false;
       update({ draft: current.current.draft });
