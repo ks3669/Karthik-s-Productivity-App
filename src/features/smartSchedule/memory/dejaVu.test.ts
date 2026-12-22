@@ -4,6 +4,7 @@ import {
   cosineSimilarity,
   findDejaVuMatches,
   hashEmbeddingText,
+  SEARCH_MIN_SCORES,
   type DejaVuCandidate
 } from '../../../core/search/similarity';
 
@@ -42,6 +43,25 @@ describe('Déjà Vu semantic memory helpers', () => {
 
     expect(matches.map((m) => m.itemId)).toEqual(['n1', 'r1']);
     expect(matches[0].score).toBeGreaterThan(matches[1].score);
+  });
+
+  it('applies separate search limits to notes and reminders, including exactly at the limit', () => {
+    const at = (score: number) => [score, Math.sqrt(1 - score * score)];
+    const candidates: DejaVuCandidate[] = [
+      { kind: 'note', itemId: 'note-in', title: 'A', vector: at(0.645) },
+      { kind: 'note', itemId: 'note-out', title: 'B', vector: at(0.635) },
+      { kind: 'reminder', itemId: 'reminder-in', title: 'C', vector: at(0.675) },
+      { kind: 'reminder', itemId: 'reminder-out', title: 'D', vector: at(0.665) }
+    ];
+    const ids = (options: Parameters<typeof findDejaVuMatches>[2]) =>
+      findDejaVuMatches([1, 0], candidates, { limit: 9, ...options }).map((m) => m.itemId);
+    expect(ids({ minScore: SEARCH_MIN_SCORES })).toEqual(['reminder-in', 'note-in']);
+    expect(ids({ minScore: { note: 1, reminder: 1 } })).toEqual([]);
+    expect(findDejaVuMatches([1, 0], [{ ...candidates[0], vector: [1, 0] }], {
+      minScore: { note: 1, reminder: 1 }
+    })).toHaveLength(1);
+    // Suggestions while writing a reminder keep the stricter default.
+    expect(ids({})).toEqual([]);
   });
 
   it('isolates IndexedDB keys strictly per account scope', () => {
