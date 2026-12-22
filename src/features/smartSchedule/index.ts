@@ -1,4 +1,11 @@
 export { SmartScheduleChip } from './SmartScheduleChip';
+export { DejaVuStrip } from './memory/DejaVuStrip';
+export { clearScopeDejaVuVectors } from './memory/dejaVuStore';
+export {
+  cosineSimilarity,
+  findDejaVuMatches,
+  hashEmbeddingText
+} from './memory/similarity';
 export {
   enableLocalMl,
   getActiveModelId,

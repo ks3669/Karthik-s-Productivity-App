@@ -1,0 +1,108 @@
+/* Avoidance Radar strip & Energy Match pill — theme-adaptive across all 5 palettes */
+.avoidance-radar-strip {
+  margin-top: 0.55rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  border: 1px solid color-mix(in srgb, #d97706 38%, transparent);
+  background: color-mix(in srgb, #d97706 8%, transparent);
+}
+
+.avoidance-radar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+}
+
+.avoidance-radar-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.avoidance-radar-icon {
+  color: #d97706;
+  flex-shrink: 0;
+}
+
+.avoidance-radar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.avoidance-radar-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.16rem 0.56rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avoidance-radar-btn:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.avoidance-radar-btn.is-ghost {
+  background: transparent;
+}
+
+.avoidance-radar-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  padding: 0.12rem;
+  border-radius: 999px;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.avoidance-radar-dismiss:hover {
+  opacity: 1;
+}
+
+.avoidance-step-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-top: 0.45rem;
+}
+
+.avoidance-step-input {
+  flex: 1;
+  min-width: 180px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.77rem;
+  outline: none;
+}
+
+.energy-match-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+  padding: 0.42rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
