@@ -70,4 +70,5 @@ export interface ScheduleSuggestion {
   dayType: DayTypeSlot | null;
   confidence: number | null;
   reason?: string;
+  personalized?: boolean;
 }

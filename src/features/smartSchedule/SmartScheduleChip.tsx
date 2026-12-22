@@ -18,13 +18,15 @@ interface SmartScheduleChipProps {
   currentSchedule: ReminderSchedule | null;
   currentCategory?: ReminderCategory | null;
   onApply: (payload: SmartSuggestionApplyPayload) => void;
+  onDismissSuggestion?: (category: ReminderCategory | null) => void;
 }
 
 export function SmartScheduleChip({
   title,
   currentSchedule,
   currentCategory,
-  onApply
+  onApply,
+  onDismissSuggestion
 }: SmartScheduleChipProps) {
   const alreadyHasSched = hasActiveSchedule(currentSchedule);
   const {
@@ -51,8 +53,9 @@ export function SmartScheduleChip({
     parts.push(REMINDER_CATEGORY_LABELS[suggestion.category]);
   }
 
-  const sourceBadge =
-    suggestion?.source === 'detected'
+  const sourceBadge = suggestion?.personalized
+    ? 'Learned locally'
+    : suggestion?.source === 'detected'
       ? 'Detected'
       : suggestion?.source === 'local-ml'
         ? 'Local AI'
@@ -121,7 +124,12 @@ export function SmartScheduleChip({
         <button
           type="button"
           className="smart-sched-dismiss-btn"
-          onClick={dismiss}
+          onClick={() => {
+            if (canApplyCategory && suggestion?.category) {
+              onDismissSuggestion?.(suggestion.category);
+            }
+            dismiss();
+          }}
           aria-label="Dismiss suggestion"
           title="Dismiss"
         >

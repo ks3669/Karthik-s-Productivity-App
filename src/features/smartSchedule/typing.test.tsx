@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SmartScheduleChip } from './SmartScheduleChip';
 import { enableLocalMl, predictLocalSchedule } from './registry';
+import { getCachedLocalEmbedding } from './engines/bgeEngine';
+import { listPersonalMemories } from './memory/personalMemory';
 import type { LocalSchedulePrediction } from './types';
 
 vi.mock('./registry', () => ({
@@ -12,6 +14,18 @@ vi.mock('./registry', () => ({
   subscribeBgeState: () => () => {},
   predictLocalSchedule: vi.fn()
 }));
+
+vi.mock('./engines/bgeEngine', () => ({
+  getCachedLocalEmbedding: vi.fn(() => null)
+}));
+
+vi.mock('./memory/personalMemory', async () => {
+  const actual = await vi.importActual<typeof import('./memory/personalMemory')>('./memory/personalMemory');
+  return {
+    ...actual,
+    listPersonalMemories: vi.fn(async () => [])
+  };
+});
 
 const prediction = {
   category: { label: 'errands', confident: true, confidence: 0.9 },
@@ -28,6 +42,8 @@ const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(250); }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
+  vi.mocked(getCachedLocalEmbedding).mockReturnValue(null);
+  vi.mocked(listPersonalMemories).mockResolvedValue([]);
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -82,4 +98,44 @@ it('offers manual recovery after a failed prediction and retries the current tit
   await act(async () => host.querySelector<HTMLButtonElement>('.smart-sched-apply-btn')!.click());
   await settle();
   expect(host.textContent).toContain('Errands');
+});
+
+it('overrides V2 category with Learned locally badge from personal memory', async () => {
+  vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
+  vi.mocked(getCachedLocalEmbedding).mockReturnValue(Float32Array.from([1, 0, 0]));
+  vi.mocked(listPersonalMemories).mockResolvedValue([
+    {
+      key: 'guest::h1',
+      scopeId: 'guest',
+      textHash: 'h1',
+      vector: Float32Array.from([0.96, 0.28, 0]),
+      category: 'health',
+      action: 'corrected',
+      updatedAt: 1000
+    }
+  ]);
+  type('Pick up eczema cream');
+  await settle();
+  expect(host.textContent).toContain('Health');
+  expect(host.textContent).toContain('Learned locally');
+  expect(host.textContent).not.toContain('Errands');
+});
+
+it('suppresses rejected category suggestions from personal memory', async () => {
+  vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
+  vi.mocked(getCachedLocalEmbedding).mockReturnValue(Float32Array.from([1, 0, 0]));
+  vi.mocked(listPersonalMemories).mockResolvedValue([
+    {
+      key: 'guest::h2',
+      scopeId: 'guest',
+      textHash: 'h2',
+      vector: Float32Array.from([0.96, 0.28, 0]),
+      category: 'errands',
+      action: 'removed',
+      updatedAt: 1000
+    }
+  ]);
+  type('Pick up parcel');
+  await settle();
+  expect(host.textContent).toBe('');
 });

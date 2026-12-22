@@ -1,3 +1,4 @@
+import { subscribeE2eeState } from '../../../core/crypto/e2eeSession';
 import type { BgeHeadsArtifact, SchedulePredictor } from '../types';
 import { normalizeForBge, scoreEmbedding, validateBgeHeads } from './bgeHeads';
 
@@ -25,6 +26,22 @@ const pending = new Map<number, PendingRequest>();
 let cachedHeads: BgeHeadsArtifact | null = null;
 let currentState: ModelLoadState = { status: 'disabled' };
 const listeners = new Set<StateListener>();
+// Tiny 1-entry RAM cache so personal category memory reuses the last embedding with 0 extra CPU.
+let lastEmbedding: { norm: string; vector: Float32Array } | null = null;
+
+subscribeE2eeState(() => {
+  lastEmbedding = null;
+});
+
+export function clearCachedLocalEmbedding(): void {
+  lastEmbedding = null;
+}
+
+export function getCachedLocalEmbedding(text: string): Float32Array | null {
+  const norm = normalizeForBge(text);
+  if (!norm || !lastEmbedding || lastEmbedding.norm !== norm) return null;
+  return lastEmbedding.vector;
+}
 
 function clearIdleTimer(): void {
   if (idleTimerId !== null) {
@@ -79,7 +96,10 @@ export function setBgeOptIn(enabled: boolean): void {
   try {
     if (typeof window !== 'undefined') {
       if (enabled) window.localStorage.setItem(OPT_IN_STORAGE_KEY, '1');
-      else window.localStorage.removeItem(OPT_IN_STORAGE_KEY);
+      else {
+        window.localStorage.removeItem(OPT_IN_STORAGE_KEY);
+        clearCachedLocalEmbedding();
+      }
     }
   } catch {
     // Ignore storage errors (private mode).
@@ -172,7 +192,12 @@ export async function embedLocalText(text: string): Promise<number[] | null> {
   if (!isBgeOptedIn()) return null;
   const norm = normalizeForBge(text);
   if (!norm) return null;
-  return callWorker({ type: 'embed', text: norm });
+  if (lastEmbedding && lastEmbedding.norm === norm) {
+    return Array.from(lastEmbedding.vector);
+  }
+  const vec = await callWorker({ type: 'embed', text: norm });
+  lastEmbedding = { norm, vector: Float32Array.from(vec) };
+  return vec;
 }
 
 export function createBgePredictor(id: string, rawHeads: unknown): SchedulePredictor {
@@ -190,7 +215,11 @@ export function createBgePredictor(id: string, rawHeads: unknown): SchedulePredi
       if (!norm) {
         return scoreEmbedding(heads, new Float32Array(heads.dim), id);
       }
-      const embedding = await callWorker({ type: 'embed', text: norm });
+      const embedding =
+        lastEmbedding && lastEmbedding.norm === norm
+          ? lastEmbedding.vector
+          : Float32Array.from(await callWorker({ type: 'embed', text: norm }));
+      lastEmbedding = { norm, vector: embedding };
       return scoreEmbedding(heads, embedding, id);
     }
   };
