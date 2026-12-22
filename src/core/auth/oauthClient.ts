@@ -175,6 +175,8 @@ export async function exchangeOAuthCode(code: string, state: string): Promise<OA
       code,
       state
     })
+  }).catch(() => {
+    throw new Error('Could not reach the sign-in service. Please try again.');
   });
 
   const data = (await response.json().catch(() => ({}))) as OAuthClientSession & {
