@@ -58,7 +58,7 @@ export function TwoMinuteIgnition({
 
   return (
     <div
-      className="ignition-backdrop"
+      className="rem-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={`2-Minute Ignition for ${reminder.title}`}
@@ -66,7 +66,7 @@ export function TwoMinuteIgnition({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ignition-card">
+      <div className="rem-modal-card ignition-card">
         <div className="ignition-kicker">
           <Zap size={12} aria-hidden="true" />
           <span>2-Minute Ignition</span>

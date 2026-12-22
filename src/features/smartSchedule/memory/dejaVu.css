@@ -27,7 +27,7 @@
   );
 }
 
-body[data-reminder-theme="dark"] .dejavu-strip {
+body[data-rem-theme="dark"] .dejavu-strip {
   --gh-ai-pink: #f778ba;
 }
 
