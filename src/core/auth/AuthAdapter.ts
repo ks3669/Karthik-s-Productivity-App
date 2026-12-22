@@ -4,6 +4,7 @@ export interface AuthUser {
   email: string;
   createdAt: number;
   provider: 'local-encrypted' | 'supabase';
+  needsUsername?: boolean;
 }
 
 export interface SignUpInput {

@@ -3,7 +3,7 @@ import { Check, Eye, EyeOff, Lock, Shield, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFocusTrap } from '../ui/useFocusTrap';
 import { useAuth } from './AuthContext';
-import { evaluatePasswordStrength } from './crypto';
+import { evaluatePasswordStrength, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 
 function GoogleMark() {
@@ -42,6 +42,8 @@ function MicrosoftMark() {
 
 export function AuthModal() {
   const {
+    status,
+    user,
     modalOpen,
     modalTab,
     providerName,
@@ -51,14 +53,21 @@ export function AuthModal() {
     openAuthModal,
     signIn,
     signUp,
-    startOAuth
+    startOAuth,
+    completeUsernameSetup,
+    signOut
   } = useAuth();
+
+  const needsUsernameSetup =
+    status === 'authenticated' && Boolean(user?.needsUsername);
+  const isDialogOpen = modalOpen || needsUsernameSetup;
 
   const cardRef = useRef<HTMLDivElement | null>(null);
   const backdropPressedRef = useRef(false);
-  useFocusTrap(cardRef, modalOpen);
+  useFocusTrap(cardRef, isDialogOpen);
 
   const [username, setUsername] = useState('');
+  const [onboardingUsername, setOnboardingUsername] = useState('');
   const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -71,17 +80,39 @@ export function AuthModal() {
     providerName === 'supabase' ? getEnabledOAuthProviders() : [];
 
   useEffect(() => {
-    if (!modalOpen) return;
+    if (!isDialogOpen) return;
     setErrorMsg(null);
     setPassword('');
     setMigrateGuestData(false);
     setOauthBusy(null);
+    if (needsUsernameSetup) {
+      setOnboardingUsername('');
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeAuthModal();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalOpen, modalTab, closeAuthModal]);
+  }, [isDialogOpen, needsUsernameSetup, modalTab, closeAuthModal]);
+
+  const handleOnboardingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const check = validateUsername(onboardingUsername);
+    if (!check.valid) {
+      setErrorMsg(check.error || 'Please enter a valid username.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await completeUsernameSetup(check.value);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save username.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const strength = evaluatePasswordStrength(password);
 
@@ -135,7 +166,7 @@ export function AuthModal() {
 
   return (
     <AnimatePresence>
-      {modalOpen && (
+      {isDialogOpen && (
         <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -151,7 +182,7 @@ export function AuthModal() {
           onClick={(e) => {
             const startedOnBackdrop = backdropPressedRef.current;
             backdropPressedRef.current = false;
-            if (startedOnBackdrop && e.target === e.currentTarget) {
+            if (!needsUsernameSetup && startedOnBackdrop && e.target === e.currentTarget) {
               closeAuthModal();
             }
           }}
@@ -165,6 +196,58 @@ export function AuthModal() {
             className="auth-modal-card"
             onClick={(e) => e.stopPropagation()}
           >
+            {needsUsernameSetup ? (
+              <>
+                <div className="mb-4">
+                  <h2 id="authModalHeading" className="auth-modal-title">
+                    Choose your username
+                  </h2>
+                  <p className="auth-modal-sub">
+                    Pick a unique handle for your account and shared notes.
+                  </p>
+                </div>
+
+                {displayedError && (
+                  <div className="auth-error-banner" role="alert">
+                    {displayedError}
+                  </div>
+                )}
+
+                <form onSubmit={handleOnboardingSubmit} className="auth-form">
+                  <label className="auth-field-label">
+                    <span>Username</span>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      autoComplete="username"
+                      value={onboardingUsername}
+                      onChange={(e) => setOnboardingUsername(e.target.value)}
+                      placeholder="alex_dev"
+                      className="auth-input"
+                    />
+                    <span className="text-[0.72rem] opacity-75 font-normal">
+                      3–24 characters: letters, numbers, underscores, hyphens, or dots.
+                    </span>
+                  </label>
+
+                  <button type="submit" disabled={busy} className="auth-submit-btn">
+                    <Shield size={14} aria-hidden="true" />
+                    <span>{busy ? 'Saving...' : 'Save Username'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void signOut('local')}
+                    className="auth-oauth-btn"
+                  >
+                    Sign Out
+                  </button>
+                </form>
+              </>
+            ) : (
+            <>
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <h2 id="authModalHeading" className="auth-modal-title">
@@ -441,6 +524,8 @@ export function AuthModal() {
                   : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers.'}
               </span>
             </div>
+            </>
+            )}
           </m.div>
         </m.div>
       )}
