@@ -222,7 +222,8 @@ export function useSmartSchedule(
 
   const downloadProgress = modelState.status === 'downloading' ? modelState.progress : 0;
   const effectiveStatus =
-    status === 'downloading' || (modelState.status === 'downloading' && status === 'needs-opt-in')
+    status === 'downloading' ||
+    (modelState.status === 'downloading' && (status === 'needs-opt-in' || status === 'unsure' || (status === 'idle' && enabled && trimmed.length >= MIN_TITLE_LENGTH && dismissedFor !== trimmed)))
       ? 'downloading'
       : status;
 
