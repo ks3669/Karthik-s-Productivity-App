@@ -15,10 +15,10 @@ import type { LocalSchedulePrediction, SchedulePredictor } from './types';
  * Nothing outside `src/features/smartSchedule/` needs to change.
  */
 const ACTIVE_MODEL = {
-  id: 'bge-small-v1',
+  id: 'bge-small-v2',
   load: async (): Promise<SchedulePredictor> => {
-    const mod = await import('./models/bge-small-heads-v1.json');
-    return createBgePredictor('bge-small-v1', mod.default ?? mod);
+    const mod = await import('./models/bge-small-heads-v2.json');
+    return createBgePredictor(ACTIVE_MODEL.id, mod.default ?? mod);
   }
 };
 
