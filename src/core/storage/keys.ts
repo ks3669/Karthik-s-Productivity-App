@@ -13,7 +13,8 @@ export const STORAGE_KEYS = {
   BRIEFING_CACHE: 'karthik_playground_briefing_cache_v3',
   AVATAR: 'karthik_playground_avatar_v1',
   ACCOUNT_SETTINGS: 'karthik_playground_settings_v1',
-  EMAIL_REVIEW: 'karthik_playground_email_review_v1'
+  EMAIL_REVIEW: 'karthik_playground_email_review_v1',
+  SHARED_SEARCH_CACHE: 'karthik_playground_shared_search_v1'
 } as const;
 
 export const DEJA_VU_DB = {
@@ -35,5 +36,6 @@ export const E2EE_KEYRING_KEY = 'e2ee_keyring_v1';
 export const PRIVATE_KEYS = new Set<string>([
   STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH,
   STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH,
-  STORAGE_KEYS.EMAIL_REVIEW, STORAGE_KEYS.POMODORO_STATE, STORAGE_KEYS.POMODORO_HISTORY
+  STORAGE_KEYS.EMAIL_REVIEW, STORAGE_KEYS.POMODORO_STATE, STORAGE_KEYS.POMODORO_HISTORY,
+  STORAGE_KEYS.SHARED_SEARCH_CACHE
 ]);
