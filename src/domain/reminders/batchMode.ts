@@ -13,16 +13,21 @@ const CONTEXT_GROUPS: Array<{ id: string; label: string; pattern: RegExp }> = [
   { id: 'ctx:grocery', label: 'Grocery Run', pattern: /\b(grocery|groceries|costco|target|walmart|trader joe|whole foods|aldi|kroger)\b/i },
   { id: 'ctx:mail', label: 'Post & Returns', pattern: /\b(post office|ups|fedex|usps|mail |return |drop off|package)\b/i },
   { id: 'ctx:calls', label: 'Quick Calls', pattern: /\b(call |phone |ring )\b/i },
-  { id: 'ctx:bank', label: 'Bank & Bills', pattern: /\b(bank|bill|tax|taxes|invoice|mortgage|rent|1099|w-?2)\b/i }
+  { id: 'ctx:bank', label: 'Bank & Bills', pattern: /\b(bank|bill|tax|taxes|invoice|mortgage|rent|1099|w-?2|credit card|apr)\b/i }
 ];
 
+function signatureOf(ids: Set<string>): string {
+  return Array.from(ids).sort().join('|');
+}
+
 /**
- * Finds the highest-value group of active reminders the user can knock out together.
- * 100% deterministic and offline (reuses existing titles & local categories; $0 cost).
+ * Returns ALL qualifying active reminder batches (>= 2 items), deduped when a
+ * place cluster and category cluster contain the exact same reminders.
+ * Sorted by size (desc), preferring specific place/action clusters on ties.
  */
-export function getBestBatchCluster(reminders: readonly ReminderItem[]): BatchCluster | null {
+export function getBatchClusters(reminders: readonly ReminderItem[]): BatchCluster[] {
   const active = reminders.filter((r) => !r.completed);
-  if (active.length < 2) return null;
+  if (active.length < 2) return [];
 
   const candidates: BatchCluster[] = [];
 
@@ -64,14 +69,25 @@ export function getBestBatchCluster(reminders: readonly ReminderItem[]): BatchCl
     }
   }
 
-  if (candidates.length === 0) return null;
-
-  // Prefer specific place/action clusters slightly over broad categories when tied or close.
   candidates.sort((a, b) => {
     if (b.count !== a.count) return b.count - a.count;
     if (a.kind !== b.kind) return a.kind === 'place' ? -1 : 1;
     return a.label.localeCompare(b.label);
   });
 
-  return candidates[0];
+  // Dedupe exact same sets (prefer place label which was sorted first).
+  const seen = new Set<string>();
+  const unique: BatchCluster[] = [];
+  for (const c of candidates) {
+    const sig = signatureOf(c.matchedIds);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    unique.push(c);
+  }
+
+  return unique;
+}
+
+export function getBestBatchCluster(reminders: readonly ReminderItem[]): BatchCluster | null {
+  return getBatchClusters(reminders)[0] ?? null;
 }
