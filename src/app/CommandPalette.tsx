@@ -25,8 +25,10 @@ import { loadWorkspaceSearchData } from '../core/search/workspaceSearchData';
 import {
   THEME_PALETTE_OPTIONS,
   useOptionalAppTheme,
-  type AppView
+  type AppView,
+  type ServiceKey
 } from '../core/theme/ThemeContext';
+import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
 
 interface CommandPaletteProps {
@@ -106,37 +108,22 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   );
 
   const actions = useMemo<PaletteAction[]>(() => {
+    const hints: Record<ServiceKey, string> = {
+      reminder: 'Tasks & alerts',
+      notes: 'Doc editor',
+      pomodoro: 'Timed work & breaks'
+    };
     const base: PaletteAction[] = [
-      {
-        id: 'go-pomodoro',
-        label: 'Open Focus Timer',
-        hint: 'Timed work & breaks',
-        icon: 'pomodoro',
+      ...WORKSPACE_SERVICE_ORDER.map((id) => ({
+        id: `go-${id}`,
+        label: `Open ${WORKSPACE_SERVICE_LABELS[id]}`,
+        hint: hints[id],
+        icon: id,
         run: () => {
-          onNavigate('pomodoro');
+          onNavigate(id);
           onClose();
         }
-      },
-      {
-        id: 'go-reminder',
-        label: 'Open Reminders',
-        hint: 'Tasks & alerts',
-        icon: 'reminder',
-        run: () => {
-          onNavigate('reminder');
-          onClose();
-        }
-      },
-      {
-        id: 'go-notes',
-        label: 'Open Notes',
-        hint: 'Doc editor',
-        icon: 'notes',
-        run: () => {
-          onNavigate('notes');
-          onClose();
-        }
-      },
+      })),
       {
         id: 'go-settings',
         label: 'Open Account Settings',
@@ -251,7 +238,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         },
         {
           id: 'quick-focus',
-          label: `Start Pomodoro for: "${trimmed}"`,
+          label: `Start ${WORKSPACE_SERVICE_LABELS.pomodoro} for: "${trimmed}"`,
           hint: 'Launch timer',
           icon: 'pomodoro',
           run: () => {
