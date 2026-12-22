@@ -1,4 +1,5 @@
 import { toIsoDate } from './schedule';
+import type { ReminderSchedule, RepeatFrequency } from './types';
 
 /** Remove page markers and conversational filler from one line of captured text. */
 export function cleanConversationalNoiseLine(line: string): string {
@@ -225,6 +226,42 @@ export function detectDateAndTag(line: string, refDate: Date): {
   return { date, time, tag };
 }
 
+export interface DetectedRepeat {
+  repeat: RepeatFrequency;
+  weeklyDays?: number[];
+}
+
+export interface ParsedReminderDraft {
+  /** Cleaned reminder title with explicit date/time/repeat phrases stripped (never empty). */
+  title: string;
+  /** Original trimmed user input (used for 1-click "Keep original" undo). */
+  rawTitle: string;
+  /** True when stripping actually changed the title text. */
+  didStrip: boolean;
+  /** Parsed schedule (date, time, and/or repeat), or null when nothing explicit was found. */
+  schedule: ReminderSchedule | null;
+  tag: 'General' | 'Today' | 'Urgent';
+}
+
+export function detectRepeat(line: string): DetectedRepeat {
+  const lower = line.toLowerCase();
+  const everyWd = lower.match(
+    /\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|sat|sun)\b/i
+  );
+  if (everyWd) {
+    const dow = WEEKDAY_INDEX[everyWd[1].toLowerCase()];
+    if (dow !== undefined) {
+      return { repeat: 'weekly', weeklyDays: [dow] };
+    }
+  }
+  if (/\b(?:every\s+weekday|weekdays)\b/i.test(lower)) return { repeat: 'weekdays' };
+  if (/\b(?:every\s+day|daily)\b/i.test(lower)) return { repeat: 'daily' };
+  if (/\b(?:every\s+week|weekly)\b/i.test(lower)) return { repeat: 'weekly' };
+  if (/\b(?:every\s+month|monthly)\b/i.test(lower)) return { repeat: 'monthly' };
+  if (/\b(?:every\s+year|yearly|annually)\b/i.test(lower)) return { repeat: 'yearly' };
+  return { repeat: 'none' };
+}
+
 export function cleanReminderTitle(rawLine: string): string {
   let cleaned = rawLine
     .replace(/^[-*+•#\d.)\s\[\]xX☐☑]+/, '')
@@ -239,21 +276,107 @@ export function cleanReminderTitle(rawLine: string): string {
       /\s+(?:or\s+(?:else|late\s+fee|penalty|fine)\b.*|before\s+(?:autopay|it\s+expires|i\s+forget)\b.*|so\s+i\s+don'?t\s+forget\b.*|otherwise\b.*)$/i,
       ''
     )
-    // Strip inline date/time expressions since date/time are stored in dedicated reminder fields
+    // Strip repeat phrases ("every Monday", "every day", "daily", "monthly", etc.)
     .replace(
-      /\b(?:due\s+by|by|due|on|before)?\s*(?:(?:today|tomorrow|tmrw|tmw)\b|20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/(?:20\d{2}|\d{2}))?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,?\s*20\d{2})?)(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm))?\b/gi,
+      /\b(?:every\s+(?:day|weekday|week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|sat|sun)|daily|weekdays|weekly|monthly|yearly|annually)\b/gi,
       ' '
     )
-    // Strip any leftover standalone time phrase (e.g. "at 4pm")
+    // Strip relative durations ("in 20 mins", "in 2 hours", "in 3 days")
+    .replace(/\bin\s+\d{1,3}\s*(?:min(?:ute)?s?|hr?s?|hours?|days?)\b/gi, ' ')
+    // Strip inline calendar date expressions + optional trailing time
+    .replace(
+      /\b(?:due\s+by|by|due|on|before)?\s*(?:(?:today|tonight|tomorrow|tmrw|tmw|this\s+weekend|next\s+week)\b|20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/(?:20\d{2}|\d{2}))?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,?\s*20\d{2})?)(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm))?\b/gi,
+      ' '
+    )
+    // Strip weekday mentions ("next Friday", "this Tuesday", "on Monday")
+    .replace(
+      /\b(?:(?:this|next|on|by)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thurs?|fri|sat|sun)\b/gi,
+      ' '
+    )
+    // Strip part-of-day words ("this morning", "tomorrow evening", "noon", "midnight")
+    .replace(
+      /\b(?:(?:this|tomorrow|today)\s+)?(?:morning|afternoon|evening|noon|midday|midnight)\b/gi,
+      ' '
+    )
+    // Strip any leftover standalone time phrase (e.g. "at 4pm", "8pm")
     .replace(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
-    // Strip remaining hype/exclamations
+    // Strip remaining hype/exclamations and tidy leftover trailing prepositions
     .replace(/[!?]+/g, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/[,;:\s-]+$/, '')
+    .replace(/\s+\b(?:at|on|by|due|every|for)\s*$/i, '')
     .trim();
 
   if (cleaned) {
     cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
   }
   return cleaned.slice(0, 120);
+}
+
+/**
+ * Single canonical parser for typed and spoken reminders.
+ * Returns both the cleaned title and the resolved schedule (with repeat + safe
+ * next-day rollover when only a past clock time is typed).
+ */
+export function parseReminderDraft(raw: string, refDate = new Date()): ParsedReminderDraft {
+  const rawTitle = raw.replace(/\s+/g, ' ').trim();
+  if (!rawTitle) {
+    return { title: '', rawTitle: '', didStrip: false, schedule: null, tag: 'General' };
+  }
+
+  const parsed = detectDateAndTag(rawTitle, refDate);
+  const repeatInfo = detectRepeat(rawTitle);
+  const hasAnySchedule = Boolean(parsed.date || parsed.time || repeatInfo.repeat !== 'none');
+
+  if (!hasAnySchedule) {
+    return {
+      title: rawTitle.slice(0, 140),
+      rawTitle,
+      didStrip: false,
+      schedule: null,
+      tag: parsed.tag
+    };
+  }
+
+  let resolvedDate = parsed.date;
+  if (!resolvedDate && repeatInfo.weeklyDays?.length) {
+    const targetDow = repeatInfo.weeklyDays[0];
+    let diff = (targetDow - refDate.getDay() + 7) % 7;
+    if (diff === 0 && parsed.time) {
+      const [hStr, mStr] = parsed.time.split(':');
+      const slotMinutes = (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
+      const nowMinutes = refDate.getHours() * 60 + refDate.getMinutes();
+      if (slotMinutes <= nowMinutes) diff = 7;
+    }
+    const nextDt = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diff);
+    resolvedDate = toIsoDate(nextDt);
+  } else if (!resolvedDate && parsed.time) {
+    const [hStr, mStr] = parsed.time.split(':');
+    const slotMinutes = (parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0);
+    const nowMinutes = refDate.getHours() * 60 + refDate.getMinutes();
+    const target = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+    if (slotMinutes <= nowMinutes) {
+      target.setDate(target.getDate() + 1);
+    }
+    resolvedDate = toIsoDate(target);
+  }
+
+  const schedule: ReminderSchedule = {
+    date: resolvedDate,
+    time: parsed.time,
+    repeat: repeatInfo.repeat,
+    ...(repeatInfo.weeklyDays ? { weeklyDays: repeatInfo.weeklyDays } : {})
+  };
+
+  const cleaned = cleanReminderTitle(rawTitle);
+  const title = cleaned || rawTitle.slice(0, 140);
+  const didStrip = title.toLowerCase() !== rawTitle.toLowerCase();
+
+  return {
+    title,
+    rawTitle,
+    didStrip,
+    schedule,
+    tag: parsed.tag
+  };
 }

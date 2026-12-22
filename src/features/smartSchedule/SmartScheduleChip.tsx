@@ -83,7 +83,18 @@ export function SmartScheduleChip({
         {status === 'ready' && suggestion && (
           <>
             {parts.length > 0 && (
-              <span className="smart-sched-text">Suggested: <strong>{parts.join(' · ')}</strong></span>
+              <span className="smart-sched-text">
+                {canApplySchedule && suggestion?.cleanedTitle ? (
+                  <>
+                    Will save as: <strong>&ldquo;{suggestion.cleanedTitle}&rdquo;</strong> ·{' '}
+                    <strong>{parts.join(' · ')}</strong>
+                  </>
+                ) : (
+                  <>
+                    Suggested: <strong>{parts.join(' · ')}</strong>
+                  </>
+                )}
+              </span>
             )}
             {parts.length > 0 && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
             {dynamicHint && (
