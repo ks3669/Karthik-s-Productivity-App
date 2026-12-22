@@ -4,13 +4,6 @@ import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
 
-const SOURCE_LABELS = {
-  local: 'AI Summary',
-  ollama: 'AI · Ollama',
-  gemini: 'AI · Gemini',
-  openai: 'AI · OpenAI'
-} as const;
-
 export function BriefingCard({
   prefetchService,
   onOpenService
@@ -33,7 +26,7 @@ export function BriefingCard({
         <div className="flex items-center gap-2">
           <Sparkles size={13} className="briefing-sparkles" aria-hidden="true" />
           <span className="briefing-heading">Today &amp; Tomorrow</span>
-          <span className="briefing-source-pill">{SOURCE_LABELS[briefing.source]}</span>
+          <span className="briefing-source-pill">On device</span>
         </div>
 
         <button

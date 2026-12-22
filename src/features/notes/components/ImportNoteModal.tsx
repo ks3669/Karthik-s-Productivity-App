@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Check, FileUp, Sparkles, Upload, X } from 'lucide-react';
+import { FileUp, Upload, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBridge';
-import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { useFocusTrap } from '../../../core/ui/useFocusTrap';
-import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import {
   extractTextFromImportedFile,
   inferTitleFromContent,
   markdownToTipTapHtml,
-  prettifyNoteWithCache,
-  type ExtractedReminderCandidate,
-  type ImportedNoteResult
 } from '../utils/noteImporter';
 
 interface ImportNoteModalProps {
@@ -32,10 +26,8 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
   const [titleInput, setTitleInput] = useState('');
   const [rawText, setRawText] = useState('');
   const [fileLabel, setFileLabel] = useState<string | null>(null);
-  const [busyMode, setBusyMode] = useState<'file' | 'prettify' | 'saving' | null>(null);
+  const [busyMode, setBusyMode] = useState<'file' | 'saving' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [preview, setPreview] = useState<ImportedNoteResult | null>(null);
-  const [candidates, setCandidates] = useState<ExtractedReminderCandidate[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,8 +49,6 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
     setFileLabel(null);
     setBusyMode(null);
     setErrorMsg(null);
-    setPreview(null);
-    setCandidates([]);
   };
 
   const handleClose = () => {
@@ -69,7 +59,6 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
   const handleFilePicked = async (file: File | undefined) => {
     if (!file || busyMode) return;
     setErrorMsg(null);
-    setPreview(null);
     setBusyMode('file');
     try {
       const controller = new AbortController();
@@ -103,58 +92,6 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
     } finally {
       setBusyMode(null);
     }
-  };
-
-  const handlePrettifyImport = async () => {
-    const clean = rawText.trim();
-    if (!clean) {
-      setErrorMsg('Drop a file or paste some text first.');
-      return;
-    }
-    setErrorMsg(null);
-    setBusyMode('prettify');
-    try {
-      const finalResult = await prettifyNoteWithCache(titleInput, clean);
-      setPreview(finalResult);
-      setCandidates(finalResult.reminders);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Formatting failed. Your input is unchanged.');
-    } finally {
-      setBusyMode(null);
-    }
-  };
-
-  const handleConfirmPrettifiedSave = async () => {
-    if (!preview) return;
-    setBusyMode('saving');
-    try {
-      const approved = candidates.filter((c) => c.selected);
-      let addedCount = 0;
-      if (approved.length > 0) {
-        addedCount = await createScheduledRemindersBatch(
-          approved.map((r) => ({
-            title: r.title,
-            date: r.date,
-            time: r.time,
-            tag: r.tag
-          }))
-        );
-      }
-      onImported({
-        noteTitle: titleInput.trim() || preview.title,
-        noteHtml: preview.html,
-        remindersAdded: addedCount
-      });
-      handleClose();
-    } finally {
-      setBusyMode(null);
-    }
-  };
-
-  const toggleCandidate = (id: string) => {
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c))
-    );
   };
 
   if (typeof document === 'undefined') return null;
@@ -192,10 +129,10 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
               <div>
                 <h2 id="importNoteHeading" className="rem-modal-title inline-flex items-center gap-2">
                   <FileUp size={18} className="text-[#0b5270]" aria-hidden="true" />
-                  <span>Smart Import</span>
+                  <span>Import note</span>
                 </h2>
                 <p className="text-[0.8rem] opacity-75 m-0">
-                  Drop .pdf, .docx, .md, .txt or paste messy notes. Choose Normal ($0) or Prettify.
+                  Choose a document or paste text. Review the content before saving.
                 </p>
               </div>
               <button
@@ -208,197 +145,83 @@ export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalPr
               </button>
             </div>
 
-            {!preview ? (
-              <div className="flex flex-col gap-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.docx,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleFilePicked(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
+            <div className="flex flex-col gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                className="hidden"
+                onChange={(e) => {
+                  void handleFilePicked(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
 
-                <div
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void handleFilePicked(e.dataTransfer.files?.[0]);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    void handleFilePicked(e.dataTransfer.files?.[0]);
-                  }}
-                  onClick={() => fileInputRef.current?.click()}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  className="import-dropzone"
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className="import-dropzone"
+              >
+                <Upload size={20} className="mx-auto mb-1.5 opacity-80" aria-hidden="true" />
+                <p className="text-[0.86rem] font-semibold m-0">
+                  {busyMode === 'file'
+                    ? 'Reading document in browser...'
+                    : fileLabel
+                      ? `Loaded: ${fileLabel}`
+                      : 'Click or drop .pdf, .docx, .md, or .txt'}
+                </p>
+                <p className="text-[0.74rem] opacity-70 mt-1 mb-0">
+                  Files are read on this device. Saved notes sync when signed in.
+                </p>
+              </div>
+
+              <input
+                type="text"
+                disabled={busyMode !== null}
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                placeholder="Optional Note Title"
+                aria-label="Note title"
+                className="auth-input"
+              />
+
+              <textarea
+                disabled={busyMode !== null}
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                placeholder="...or paste raw lecture notes, syllabus deadlines, or meeting bullets here"
+                rows={6}
+                aria-label="Raw note text"
+                className="auth-input min-h-[130px] resize-y"
+              />
+
+              {errorMsg && (
+                <p className="m-0 text-[0.8rem] font-semibold text-red-600">{errorMsg}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 flex-wrap pt-1">
+                <button
+                  type="button"
+                  disabled={busyMode !== null || !rawText.trim()}
+                  onClick={() => void handleNormalImport()}
+                  className="auth-submit-btn m-0 disabled:opacity-50"
                 >
-                  <Upload size={20} className="mx-auto mb-1.5 opacity-80" aria-hidden="true" />
-                  <p className="text-[0.86rem] font-semibold m-0">
-                    {busyMode === 'file'
-                      ? 'Reading document in browser...'
-                      : fileLabel
-                        ? `Loaded: ${fileLabel}`
-                        : 'Click or drop .pdf, .docx, .md, or .txt'}
-                  </p>
-                  <p className="text-[0.74rem] opacity-70 mt-1 mb-0">
-                    Parsed locally on your device before anything touches AI.
-                  </p>
-                </div>
-
-                <input
-                  type="text"
-                  disabled={busyMode !== null}
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder="Optional Note Title"
-                  aria-label="Note title"
-                  className="auth-input"
-                />
-
-                <textarea
-                  disabled={busyMode !== null}
-                  value={rawText}
-                  onChange={(e) => setRawText(e.target.value)}
-                  placeholder="...or paste raw lecture notes, syllabus deadlines, or meeting bullets here"
-                  rows={6}
-                  aria-label="Raw note text"
-                  className="auth-input min-h-[130px] resize-y"
-                />
-
-                {errorMsg && (
-                  <p className="m-0 text-[0.8rem] font-semibold text-red-600">{errorMsg}</p>
-                )}
-
-                <div className="flex items-center justify-end gap-2.5 flex-wrap pt-1">
-                  <button
-                    type="button"
-                    disabled={busyMode !== null || !rawText.trim()}
-                    onClick={() => void handleNormalImport()}
-                    className="rem-cancel-btn disabled:opacity-50"
-                  >
-                    {busyMode === 'saving' ? 'Importing...' : 'Normal Import ($0 · Instant)'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyMode !== null || !rawText.trim()}
-                    onClick={() => void handlePrettifyImport()}
-                    className="auth-submit-btn m-0 disabled:opacity-50"
-                  >
-                    <Sparkles size={14} aria-hidden="true" />
-                    <span>
-                      {busyMode === 'prettify' ? 'Structuring...' : 'Prettify + Find Reminders'}
-                    </span>
-                  </button>
-                </div>
+                  {busyMode === 'saving' ? 'Importing...' : 'Import note'}
+                </button>
               </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[0.88rem] font-bold truncate">
-                    {titleInput.trim() || preview.title}
-                  </span>
-                  <span className="import-source-pill">
-                    {preview.source === 'gemini'
-                      ? 'AI · Gemini'
-                      : preview.source === 'local'
-                        ? 'Local Structurer ($0)'
-                        : `AI · ${preview.source}`}
-                    {preview.cached ? ' · Cached' : ''}
-                  </span>
-                </div>
-
-                <div className="rem-preview-box max-h-[160px] overflow-y-auto text-[0.82rem] leading-relaxed">
-                  <div
-                    className="note-reader-content"
-                    dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(preview.html) }}
-                  />
-                </div>
-
-                <div className="rem-preview-box">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[0.8rem] font-bold inline-flex items-center gap-1.5">
-                      <Bell size={13} aria-hidden="true" />
-                      <span>
-                        {candidates.length > 0
-                          ? `Found ${candidates.length} action ${candidates.length === 1 ? 'item' : 'items'} — approve to add to Reminders`
-                          : 'No explicit deadlines detected in this document'}
-                      </span>
-                    </span>
-                  </div>
-
-                  {candidates.length > 0 && (
-                    <div className="flex flex-col gap-1.5 max-h-[160px] overflow-y-auto">
-                      {candidates.map((item) => {
-                        const schedText = formatScheduleSummary({
-                          date: item.date,
-                          time: item.time,
-                          repeat: 'none'
-                        });
-                        return (
-                          <label
-                            key={item.id}
-                            className="import-candidate-row"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={item.selected}
-                              onChange={() => toggleCandidate(item.id)}
-                              className="rem-check mt-0.5"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[0.84rem] font-semibold leading-snug">
-                                {item.title}
-                              </div>
-                              <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                                {item.tag !== 'General' && (
-                                  <span className="rem-tag" data-tag={item.tag}>
-                                    {item.tag}
-                                  </span>
-                                )}
-                                {schedText && (
-                                  <span className="text-[0.72rem] font-semibold opacity-75">
-                                    {schedText}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setPreview(null)}
-                    className="rem-cancel-btn"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyMode === 'saving'}
-                    onClick={() => void handleConfirmPrettifiedSave()}
-                    className="auth-submit-btn m-0"
-                  >
-                    <Check size={14} aria-hidden="true" />
-                    <span>
-                      {candidates.some((c) => c.selected)
-                        ? `Save Note & Add ${candidates.filter((c) => c.selected).length} Reminders`
-                        : 'Save Prettified Note'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )}
+            </div>
           </m.div>
         </m.div>
       )}

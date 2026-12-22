@@ -25,7 +25,6 @@ function PaletteHarness() {
       <span data-testid="palette">{settings.palette}</span>
       <span data-testid="effective-palette">{effectivePalette}</span>
       <span data-testid="home-mode">{settings.homeMode}</span>
-      <span data-testid="auto-ai">{String(settings.aiAutoBriefing)}</span>
       <span data-testid="voice-lang">{settings.voiceLang}</span>
       <span data-testid="snow-intensity">{settings.snowIntensity}</span>
       <button type="button" onClick={() => setPalette('matcha')}>
@@ -41,7 +40,6 @@ function PaletteHarness() {
         type="button"
         onClick={() =>
           updateAccountSettings({
-            aiAutoBriefing: false,
             voiceLang: 'en-IN',
             snowIntensity: 'blizzard'
           })
@@ -116,7 +114,6 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
       host.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
     expect(getVal('palette')).toBe('matcha');
     expect(getVal('home-mode')).toBe('dark');
-    expect(getVal('auto-ai')).toBe('false');
     expect(getVal('voice-lang')).toBe('en-IN');
     expect(getVal('snow-intensity')).toBe('blizzard');
 

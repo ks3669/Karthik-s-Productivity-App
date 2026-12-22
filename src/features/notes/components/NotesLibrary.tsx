@@ -82,7 +82,7 @@ export function NotesLibrary({
             type="button"
             onClick={onOpenImport}
             className="new-note-btn notes-library-import-btn"
-            title="Import .pdf, .docx, .md, .txt or prettify messy notes"
+            title="Import .pdf, .docx, .md, .txt"
           >
             <FileUp size={16} aria-hidden="true" />
             <span>Import</span>

@@ -84,36 +84,6 @@
   color: var(--pal-text, #06344b);
   cursor: pointer;
 }
-.diagram-action-link.is-primary {
-  background: var(--pal-accent, #0f6f96);
-  color: var(--pal-accent-contrast, #ffffff);
-  border-color: var(--pal-accent, #0f6f96);
-}
-.diagram-ai-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px dashed var(--pal-border, rgba(15, 111, 150, 0.3));
-  background: var(--pal-card-alt, rgba(15, 111, 150, 0.05));
-  font-size: 0.8rem;
-  color: var(--pal-text-muted, #3b5f70);
-}
-.diagram-inline-link {
-  appearance: none;
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-weight: 700;
-  color: var(--pal-accent, #0f6f96);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
 .diagram-error {
   padding: 8px 11px;
   border-radius: 10px;
@@ -138,4 +108,41 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.diagram-preview {
+  overflow: auto;
+  min-height: 5rem;
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+}
+.diagram-preview summary { cursor: pointer; font-size: 0.85rem; }
+.diagram-tree, .diagram-tree ul { list-style: none; padding: 0; margin: 0; }
+.diagram-tree { margin-bottom: 1rem; }
+.diagram-tree li > span {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--pal-border, currentColor);
+  font-size: 0.86rem;
+}
+.diagram-tree > li > span { font-weight: 700; background: var(--pal-card-alt); }
+.diagram-tree ul { margin-left: 12px; border-left: 1px solid var(--pal-border, currentColor); }
+.diagram-tree ul li { position: relative; padding: 6px 0 0 15px; }
+.diagram-tree ul li::before {
+  content: '';
+  position: absolute;
+  top: 1.4rem;
+  left: 0;
+  width: 15px;
+  border-top: 1px solid var(--pal-border, currentColor);
+}
+.diagram-tree li:only-child > ul > li:only-child { padding-left: 0; }
+.diagram-tree li:only-child > ul:has(> li:only-child) { margin-left: 0; border: 0; }
+.diagram-tree li:only-child > ul > li:only-child::before {
+  display: block;
+  position: static;
+  border: 0;
+  content: '↓';
+  margin: 0 0 4px 10px;
 }

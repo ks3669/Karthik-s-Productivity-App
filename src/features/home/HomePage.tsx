@@ -1,5 +1,5 @@
 import { NotificationButton } from '../../core/contributions/Contributions';
-import { ArrowRight, BellRing, Mail, NotebookPen, Timer } from 'lucide-react';
+import { ArrowRight, BellRing, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
 import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
@@ -9,7 +9,7 @@ import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
 
-type HomeCardId = ServiceKey | 'gmail';
+type HomeCardId = ServiceKey;
 
 interface ServiceCardItem {
   id: HomeCardId;
@@ -37,19 +37,12 @@ const SERVICES: ServiceCardItem[] = [
     description: 'Write, talk, or drop files to build checklists with instant search.',
     cta: 'Open'
   },
-  {
-    id: 'gmail',
-    name: 'Gmail Import',
-    description: "Drop a Gmail file to turn last week's important emails into reminders.",
-    cta: 'Upload'
-  }
 ];
 
 function ServiceIcon({ id }: { id: HomeCardId }) {
   if (id === 'pomodoro') return <Timer size={22} aria-hidden="true" />;
   if (id === 'reminder') return <BellRing size={22} aria-hidden="true" />;
   if (id === 'notes') return <NotebookPen size={22} aria-hidden="true" />;
-  return <Mail size={22} aria-hidden="true" />;
 }
 
 export function HomePage({
@@ -75,7 +68,7 @@ export function HomePage({
   });
   const showGmailReviewBadge =
     status === 'authenticated' &&
-    (reviewState.status === 'scanning' || reviewState.items.length > 0);
+    reviewState.items.length > 0;
 
   return (
     <m.section
@@ -99,7 +92,7 @@ export function HomePage({
             <div className="home-date-eyebrow">{todayLabel}</div>
             <h1 className="home-hero-title">{greeting}</h1>
             <p className="home-hero-sub">
-              Focus sessions, scheduled tasks, structured notes, and email triage in one workspace.
+              Focus sessions, scheduled tasks and structured notes in one workspace.
             </p>
           </div>
         </header>
@@ -107,17 +100,17 @@ export function HomePage({
         <UniversalSearchBar onNavigate={onSelect} />
         <NotificationButton placement="home" />
 
-        <div className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <div className="relative grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {SERVICES.map((service) => (
             <button
               key={service.id}
               type="button"
               data-target={service.id}
               onMouseEnter={() => {
-                if (service.id !== 'gmail') prefetchService(service.id);
+                prefetchService(service.id);
               }}
               onFocus={() => {
-                if (service.id !== 'gmail') prefetchService(service.id);
+                prefetchService(service.id);
               }}
               onClick={() => onSelect(service.id)}
               className="service-btn"
@@ -128,9 +121,7 @@ export function HomePage({
                 </span>
                 {service.id === 'reminder' && showGmailReviewBadge && (
                   <span className="home-review-pill">
-                    {reviewState.status === 'scanning'
-                      ? 'Scanning Gmail...'
-                      : `${reviewState.items.length} from Gmail`}
+                    {reviewState.items.length} to review
                   </span>
                 )}
               </div>

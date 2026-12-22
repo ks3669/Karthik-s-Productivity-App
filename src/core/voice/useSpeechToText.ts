@@ -21,6 +21,7 @@ interface BrowserSpeechErrorEvent extends Event {
 }
 
 interface BrowserSpeechRecognition extends EventTarget {
+  processLocally: boolean;
   continuous: boolean;
   interimResults: boolean;
   lang: string;
@@ -41,7 +42,8 @@ function getSpeechRecognitionCtor(): SpeechCtor | null {
     SpeechRecognition?: SpeechCtor;
     webkitSpeechRecognition?: SpeechCtor;
   };
-  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+  const ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+  return ctor && 'processLocally' in ctor.prototype ? ctor : null;
 }
 
 export interface UseSpeechToTextOptions {
@@ -60,6 +62,8 @@ function mapSpeechErrorMessage(code: string | undefined): string {
       return 'No working microphone found on this device.';
     case 'no-speech':
       return 'No speech detected — tap the mic and speak clearly.';
+    case 'language-not-supported':
+      return 'Install this language for on-device dictation or choose another language in Settings.';
     case 'network':
       return 'Browser speech service hit a network error. Check your connection.';
     default:
@@ -127,7 +131,7 @@ export function useSpeechToText({
   const start = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      setError('Voice dictation is not supported in this browser. Try Chrome, Edge, or Safari.');
+      setError('On-device dictation is unavailable here. You can still type or paste text.');
       return;
     }
 
@@ -195,6 +199,12 @@ export function useSpeechToText({
 
     recognitionRef.current = rec;
     try {
+      rec.processLocally = true;
+      if (!rec.processLocally) {
+        recognitionRef.current = null;
+        setError('On-device dictation is unavailable in this browser.');
+        return;
+      }
       rec.start();
     } catch {
       recognitionRef.current = null;

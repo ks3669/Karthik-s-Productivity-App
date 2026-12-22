@@ -1,20 +1,14 @@
-import { prepareTidy, type TidyDraft } from '../utils/tidyDraft';
 import { DiagramDialog } from './DiagramDialog';
-import { TidyPreview } from './TidyPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { createScheduledRemindersBatch } from '../../../core/bridge/playgroundBridge';
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
 import type { NoteItem } from '../../../domain/notes/types';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
-import {
-  markdownToTipTapHtml,
-  type ExtractedReminderCandidate
-} from '../utils/noteImporter';
+import { markdownToTipTapHtml } from '../utils/noteImporter';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
 import { type ActiveFormatMap, type DocCommand, DocToolbar } from './DocToolbar';
 import { LinkedRemindersStrip } from './LinkedRemindersStrip';
@@ -85,16 +79,7 @@ export function DocEditor({
   const [relatedNotes, setRelatedNotes] = useState<RelatedNoteHit[]>([]);
   const [activeFormats, setActiveFormats] = useState<ActiveFormatMap>({});
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
-  const [isTidying, setIsTidying] = useState(false);
-  const [draft, setDraft] = useState<TidyDraft | null>(null);
   const [diagramOpen, setDiagramOpen] = useState(false);
-  const request = useRef(0);
-  const [tidyNotice, setTidyNotice] = useState<{
-    message: string;
-    reminders: ExtractedReminderCandidate[];
-    addedCount?: number;
-    undo?: () => boolean;
-  } | null>(null);
 
   const voice = useSpeechToText({
     continuous: true,
@@ -241,55 +226,6 @@ export function DocEditor({
     voice.stop();
   }, [note.id, voice.stop]);
 
-  useEffect(() => {
-    const reset = () => {
-      request.current++;
-      setIsTidying(false);
-      setDraft(null);
-      setTidyNotice(null);
-    };
-    reset();
-    window.addEventListener('playground:storage-scope-changed', reset);
-    return () => {
-      request.current++;
-      window.removeEventListener('playground:storage-scope-changed', reset);
-    };
-  }, [note.id, note.title, editor]);
-
-  const stale = () => setTidyNotice({
-    message: 'Your note changed. Nothing was replaced. Run Tidy again to review the latest text.',
-    reminders: []
-  });
-
-  const handleTidyNote = useCallback(async () => {
-    if (!editor || isTidying) return;
-    const ticket = ++request.current;
-    voice.stop();
-    setIsTidying(true);
-    setTidyNotice(null);
-    try {
-      const suggestion = await prepareTidy(editor, note.title);
-      if (ticket !== request.current) return;
-      if (!suggestion.current()) return stale();
-      setDraft(suggestion);
-    } catch (error) {
-      if (ticket === request.current) setTidyNotice({
-        message: error instanceof Error ? error.message : 'Formatting failed. Your note is unchanged.',
-        reminders: []
-      });
-    } finally {
-      if (ticket === request.current) setIsTidying(false);
-    }
-  }, [editor, isTidying, note.title, voice]);
-
-  const applyTidy = () => {
-    if (!draft) return;
-    setDraft(null);
-    const undo = draft.apply();
-    if (!undo) return stale();
-    setTidyNotice({ message: 'Formatting applied.', reminders: draft.result.reminders, undo });
-  };
-
   const handleCommand = useCallback(
     (cmd: DocCommand) => {
       if (cmd === 'collapseOutline') {
@@ -298,10 +234,6 @@ export function DocEditor({
       }
       if (cmd === 'dictate') {
         voice.toggle();
-        return;
-      }
-      if (cmd === 'tidy') {
-        void handleTidyNote();
         return;
       }
       if (cmd === 'diagram') {
@@ -357,7 +289,7 @@ export function DocEditor({
           break;
       }
     },
-    [editor, handleTidyNote, onCreateReminder, voice]
+    [editor, onCreateReminder, voice]
   );
 
   const handleFlushAndDone = () => {
@@ -420,12 +352,10 @@ export function DocEditor({
         outlineCollapsed={outlineCollapsed}
         isDictating={voice.listening}
         voiceSupported={voice.supported}
-        isTidying={isTidying}
-        canTidy={wordCount > 0}
+        canDiagram={wordCount > 0}
         onCommand={handleCommand}
       />
 
-      {draft && <TidyPreview draft={draft} apply={applyTidy} discard={() => setDraft(null)} />}
       {diagramOpen && (
         <DiagramDialog
           title={note.title}
@@ -434,7 +364,7 @@ export function DocEditor({
         />
       )}
 
-      {(voice.listening || voice.error || tidyNotice) && (
+      {(voice.listening || voice.error) && (
         <div
           className={`voice-status-banner is-notes${voice.error ? ' is-error' : ''}`}
           role="status"
@@ -447,48 +377,15 @@ export function DocEditor({
                 ? voice.interimText
                   ? `Hearing: "${voice.interimText}"`
                   : 'Listening... speak naturally (say "new line" or "bullet point" for structure)'
-                : tidyNotice?.addedCount
-                  ? `Added ${tidyNotice.addedCount} ${tidyNotice.addedCount === 1 ? 'reminder' : 'reminders'} to Reminders.`
-                  : tidyNotice?.message}
+                : ''}
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
-            {tidyNotice?.undo && (
-              <button type="button" className="voice-status-dismiss" onClick={() => {
-                if (tidyNotice.undo?.()) setTidyNotice(null);
-                else setTidyNotice({ message: 'Later edits were kept. Use editor undo to step back.', reminders: [] });
-              }}>Undo formatting</button>
-            )}
-            {tidyNotice && tidyNotice.reminders.length > 0 && !tidyNotice.addedCount && (
-              <button
-                type="button"
-                className="voice-status-action"
-                    onClick={async () => {
-                  const count = await createScheduledRemindersBatch(
-                    tidyNotice.reminders.map((r) => ({
-                      title: r.title,
-                      date: r.date,
-                      time: r.time,
-                      tag: r.tag,
-                      sourceNoteId: note.id,
-                      sourceNoteTitle: note.title || 'Untitled Note'
-                    }))
-                  );
-                  setTidyNotice({ ...tidyNotice, reminders: [], addedCount: count });
-                }}
-              >
-                Add {tidyNotice.reminders.length}{' '}
-                {tidyNotice.reminders.length === 1 ? 'reminder' : 'reminders'}
-              </button>
-            )}
-            {(voice.error || tidyNotice) && (
+            {voice.error && (
               <button
                 type="button"
                 className="voice-status-dismiss"
-                onClick={() => {
-                  voice.clearError();
-                  setTidyNotice(null);
-                }}
+                onClick={voice.clearError}
               >
                 Dismiss
               </button>

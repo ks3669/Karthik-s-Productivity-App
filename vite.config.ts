@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Productivity Hub',
         short_name: 'Productivity',
-        description: 'Focus timer, smart reminders, notes, and Gmail task extraction.',
+        description: 'Focus timer, smart reminders and structured notes.',
         theme_color: '#073a53',
         background_color: '#052b3f',
         display: 'standalone',
@@ -36,7 +36,6 @@ export default defineConfig({
         ],
         globIgnores: [
           'google1911293dd4534264.html',
-          'guides/**',
           'karthik-creator.*',
           'assets/pdf-*.js',
           'assets/bgeWebWorker-*.js',
@@ -71,7 +70,7 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /^\/(?:guides\/gmail-step-[123]|karthik-creator)\.webp$/.test(url.pathname) && !url.search,
+              sameOrigin && /^\/karthik-creator\.webp$/.test(url.pathname) && !url.search,
             handler: 'CacheFirst',
             options: { cacheName: 'public-illustrations-v1' }
           }

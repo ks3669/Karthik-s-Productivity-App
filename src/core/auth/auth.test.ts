@@ -3,8 +3,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-// @ts-expect-error ESM serverless endpoint without .d.ts
-import briefingHandler from '../../../api/briefing.js';
 // @ts-expect-error ESM server helper without .d.ts
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
 import { localBridgeFetch } from '../bridge/localBridge';
@@ -512,32 +510,6 @@ describe('Auth cryptography, validation, and user isolation', () => {
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
     }
-  });
-
-  it('rejects unauthenticated requests to /api/briefing when Supabase is configured', async () => {
-    vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
-    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon_key_123');
-
-    let statusCode = 0;
-    let bodyOut: Record<string, unknown> = {};
-    const mockRes = {
-      setHeader: vi.fn(),
-      status(code: number) {
-        statusCode = code;
-        return this;
-      },
-      json(data: Record<string, unknown>) {
-        bodyOut = data;
-      }
-    };
-
-    await briefingHandler(
-      { method: 'POST', headers: {}, body: { payload: {}, fingerprint: 'fp' } },
-      mockRes
-    );
-
-    expect(statusCode).toBe(401);
-    expect(bodyOut.error).toMatch(/Authentication required/i);
   });
 
   it('merges concurrent offline reminder/note edits by id+timestamp without resurrecting trashed items', async () => {
