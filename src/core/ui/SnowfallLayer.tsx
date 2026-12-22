@@ -176,10 +176,11 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
   useEffect(() => {
     if (!settings.snowEffect) return;
     if (typeof window === 'undefined') return;
-    const reducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return;
+    const reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    if (reducedMotionQuery?.matches) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -215,22 +216,13 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
     let lastTimestamp = performance.now();
     let elapsed = 0;
     let rafId = 0;
+    let stopped = false;
 
-    const tick = (now: number) => {
-      if (document.visibilityState === 'hidden') {
-        lastTimestamp = now;
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const dt = Math.min(0.05, Math.max(0.008, (now - lastTimestamp) / 1000));
-      lastTimestamp = now;
-      elapsed += dt;
-
+    const drawFrame = (dt: number) => {
       const theme = styleRef.current;
       ctx.clearRect(0, 0, width, height);
 
-      // Update and draw background snowflakes
+      // Update and draw background snowflakes (avoid per-flake save/restore overhead)
       for (let i = 0; i < flakes.length; i += 1) {
         const f = flakes[i];
         const sway = Math.sin(elapsed * 1.15 + f.phase) * 14;
@@ -245,7 +237,6 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
           continue;
         }
 
-        ctx.save();
         ctx.globalAlpha = f.alpha;
         ctx.fillStyle = f.accent ? theme.flakeSecondary : theme.flakePrimary;
         ctx.beginPath();
@@ -256,17 +247,63 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
+    };
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (stopped || document.hidden || document.visibilityState === 'hidden') return;
+
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastTimestamp) / 1000));
+      lastTimestamp = now;
+      elapsed += dt;
+      drawFrame(dt);
       rafId = window.requestAnimationFrame(tick);
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    const startLoop = () => {
+      if (stopped || rafId || document.hidden || document.visibilityState === 'hidden') return;
+      lastTimestamp = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden || document.visibilityState === 'hidden') {
+        stopLoop();
+      } else {
+        // Draw one immediate frame so snow is already alive the instant the user returns.
+        drawFrame(0.016);
+        startLoop();
+      }
+    };
+
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      if (ev.matches) {
+        stopLoop();
+        ctx.clearRect(0, 0, width, height);
+      } else {
+        startLoop();
+      }
+    };
+
+    startLoop();
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('resize', resize);
+    reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopped = true;
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', resize);
+      reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
     };
   }, [settings.snowEffect, settings.snowIntensity]);
 
