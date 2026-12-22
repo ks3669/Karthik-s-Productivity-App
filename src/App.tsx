@@ -28,9 +28,6 @@ const NotesPage = lazy(() =>
 const AccountSettingsPage = lazy(() =>
   import('./features/settings/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage }))
 );
-const GmailImportPage = lazy(() =>
-  import('./features/gmail/GmailImportPage').then((m) => ({ default: m.GmailImportPage }))
-);
 const AboutPage = lazy(() =>
   import('./features/about/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
@@ -41,7 +38,6 @@ const VALID_VIEWS = new Set<AppView>([
   'reminder',
   'notes',
   'settings',
-  'gmail',
   'about'
 ]);
 
@@ -183,13 +179,6 @@ export function App() {
                         <AccountSettingsPage
                           key="settings"
                           onBackHome={() => navigateTo('home')}
-                        />
-                      )}
-                      {view === 'gmail' && (
-                        <GmailImportPage
-                          key="gmail"
-                          onBackHome={() => navigateTo('home')}
-                          onOpenReminders={() => navigateTo('reminder')}
                         />
                       )}
                       {view === 'about' && (

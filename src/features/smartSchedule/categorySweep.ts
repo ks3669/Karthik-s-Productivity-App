@@ -1,8 +1,6 @@
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
-import type { AiFallbackResult } from './aiFallback';
 import type { LocalSchedulePrediction } from './types';
 
-export const MAX_GEMINI_SWEEP_ITEMS = 5;
 const MIN_SWEEP_TITLE_LEN = 3;
 const SWEEP_KEY_PREFIX = 'karthik_pg_cat_sweep_v2::';
 
@@ -80,50 +78,4 @@ export async function runLocalCategorySweep(
     failedAll: candidates.length > 0 && errorCount === candidates.length,
     aborted: false
   };
-}
-
-/**
- * Strictly capped, opt-in Gemini fallback for reminders the local V2 model was
- * unsure about. Reuses the cached, rate-limited `/api/smart-schedule` endpoint.
- */
-export async function runControlledGeminiSweep(
-  unsureReminders: ReminderItem[],
-  askAi: (title: string, signal?: AbortSignal) => Promise<AiFallbackResult>,
-  options: { maxItems?: number; signal?: AbortSignal } = {}
-): Promise<{
-  applied: Array<{ id: string; category: ReminderCategory }>;
-  failedCount: number;
-  remainingCount: number;
-  authRequired: boolean;
-}> {
-  const cap = Math.max(1, Math.min(options.maxItems ?? MAX_GEMINI_SWEEP_ITEMS, MAX_GEMINI_SWEEP_ITEMS));
-  const batch = unsureReminders.slice(0, cap);
-  const remainingCount = Math.max(0, unsureReminders.length - batch.length);
-
-  const applied: Array<{ id: string; category: ReminderCategory }> = [];
-  let failedCount = 0;
-
-  for (const rem of batch) {
-    if (options.signal?.aborted) break;
-    try {
-      const res = await askAi(rem.title.trim(), options.signal);
-      if (res.status === 'auth-required') {
-        return {
-          applied,
-          failedCount,
-          remainingCount: Math.max(0, unsureReminders.length - applied.length - failedCount),
-          authRequired: true
-        };
-      }
-      if (res.status === 'ok' && res.suggestion.category) {
-        applied.push({ id: rem.id, category: res.suggestion.category });
-      } else {
-        failedCount += 1;
-      }
-    } catch {
-      failedCount += 1;
-    }
-  }
-
-  return { applied, failedCount, remainingCount, authRequired: false };
 }

@@ -9,7 +9,6 @@ import {
   Mail,
   Mic,
   Pencil,
-  RefreshCw,
   Sparkles,
   Square,
   Trash2,
@@ -25,15 +24,12 @@ import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
 import {
   DejaVuStrip,
-  MAX_GEMINI_SWEEP_ITEMS,
   SmartScheduleChip,
   findUncategorizedForSweep,
   hasCompletedCategorySweep,
   isLocalMlEnabled,
   markCategorySweepCompleted,
   predictLocalSchedule,
-  requestAiScheduleFallback,
-  runControlledGeminiSweep,
   runLocalCategorySweep,
   subscribeBgeState
 } from '../smartSchedule/index';
@@ -141,8 +137,6 @@ export function RemindersPage({
   const [sweepNotice, setSweepNotice] = useState<{
     appliedCount: number;
     unsureIds: string[];
-    busy?: boolean;
-    error?: string | null;
   } | null>(null);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
   const sweepingScopeRef = useRef<string | null>(null);
@@ -166,7 +160,7 @@ export function RemindersPage({
     setSweepNotice(null);
   }, [scopeId]);
 
-  // One-time on-device V2 sweep for uncategorized reminders (never runs Gemini automatically).
+  // One-time on-device V2 sweep for uncategorized reminders.
   useEffect(() => {
     if (
       !isLocalMlEnabled() ||
@@ -207,37 +201,6 @@ export function RemindersPage({
       window.clearTimeout(timerId);
     };
   }, [scopeId, localMlReadyTick, applyCategoriesBatch]);
-
-  const handleGeminiSweep = async () => {
-    if (!sweepNotice || !isAuthenticated || sweepNotice.unsureIds.length === 0 || sweepNotice.busy) {
-      return;
-    }
-    const unsureSet = new Set(sweepNotice.unsureIds);
-    const targets = reminders.filter((r) => unsureSet.has(r.id) && !r.category);
-    if (targets.length === 0) {
-      setSweepNotice(null);
-      return;
-    }
-    setSweepNotice((cur) => (cur ? { ...cur, busy: true, error: null } : cur));
-    const res = await runControlledGeminiSweep(targets, requestAiScheduleFallback, {
-      maxItems: MAX_GEMINI_SWEEP_ITEMS
-    });
-    if (res.applied.length > 0) {
-      applyCategoriesBatch(res.applied);
-    }
-    const appliedIds = new Set(res.applied.map((u) => u.id));
-    const nextUnsure = sweepNotice.unsureIds.filter((id) => !appliedIds.has(id));
-    setSweepNotice({
-      appliedCount: sweepNotice.appliedCount + res.applied.length,
-      unsureIds: res.authRequired ? nextUnsure : [],
-      busy: false,
-      error: res.authRequired
-        ? 'Sign in to use AI fallback.'
-        : res.failedCount > 0
-          ? `Could not categorize ${res.failedCount} item${res.failedCount === 1 ? '' : 's'} right now.`
-          : null
-    });
-  };
 
   const voice = useSpeechToText({
     continuous: false,
@@ -484,10 +447,10 @@ export function RemindersPage({
                   aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
                   title={
                     !voice.supported
-                      ? 'Voice dictation requires Chrome, Edge, or Safari'
+                      ? 'On-device dictation unavailable in this browser'
                       : voice.listening
                         ? 'Stop listening'
-                        : 'Speak reminder (0 AI credits — auto-fills title, date & time)'
+                        : 'Dictate a reminder on this device'
                   }
                   className={`voice-mic-icon-btn${voice.listening ? ' is-listening' : ''}${!voice.supported ? ' is-unsupported' : ''}`}
                 >
@@ -608,7 +571,7 @@ export function RemindersPage({
 
               {/* Dedicated Gmail Review Queue (Signed-in only) */}
               {isAuthenticated &&
-                (reviewState.status === 'scanning' || reviewState.items.length > 0) && (
+                reviewState.items.length > 0 && (
                   <section
                     className="rem-email-review-section"
                     aria-label="Extracted from Gmail for Review"
@@ -617,41 +580,28 @@ export function RemindersPage({
                       <div className="inline-flex items-center gap-2">
                         <Mail size={15} aria-hidden="true" />
                         <h2 className="text-[0.86rem] font-extrabold tracking-tight m-0">
-                          {reviewState.status === 'scanning'
-                            ? 'Reviewing Gmail Export...'
-                            : `Extracted from Gmail · ${reviewState.items.length} to Review`}
+                          Earlier imports · {reviewState.items.length} to review
                         </h2>
                       </div>
 
-                      {reviewState.status !== 'scanning' && reviewState.items.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void approveAllCandidates()}
-                            className="voice-status-action"
-                          >
-                            Approve All
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void clearReviewQueue()}
-                            className="voice-status-dismiss"
-                          >
-                            Dismiss All
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void approveAllCandidates()}
+                          className="voice-status-action"
+                        >
+                          Approve All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void clearReviewQueue()}
+                          className="voice-status-dismiss"
+                        >
+                          Dismiss All
+                        </button>
+                      </div>
                     </div>
 
-                    {reviewState.status === 'scanning' ? (
-                      <div className="flex items-center gap-2.5 text-[0.8rem] font-semibold">
-                        <RefreshCw size={15} className="animate-spin shrink-0" aria-hidden="true" />
-                        <span>
-                          Your mails are getting reviewed and will be turned into scheduled
-                          actionable reminders...
-                        </span>
-                      </div>
-                    ) : (
                       <div className="flex flex-col gap-2">
                         {reviewState.items.map((item) => {
                           const isEditing = editingCandidateId === item.id;
@@ -779,7 +729,6 @@ export function RemindersPage({
                           );
                         })}
                       </div>
-                    )}
                   </section>
                 )}
 
@@ -792,21 +741,8 @@ export function RemindersPage({
                     {sweepNotice.unsureIds.length > 0
                       ? ` · ${sweepNotice.unsureIds.length} unsure`
                       : ''}
-                    {sweepNotice.error ? ` · ${sweepNotice.error}` : ''}
                   </span>
                   <div className="avoidance-radar-actions">
-                    {isAuthenticated && sweepNotice.unsureIds.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={Boolean(sweepNotice.busy)}
-                        className="avoidance-radar-btn"
-                        onClick={() => void handleGeminiSweep()}
-                      >
-                        {sweepNotice.busy
-                          ? 'Asking AI...'
-                          : `Ask AI (up to ${Math.min(sweepNotice.unsureIds.length, MAX_GEMINI_SWEEP_ITEMS)})`}
-                      </button>
-                    )}
                     <button
                       type="button"
                       className="avoidance-radar-btn is-ghost"

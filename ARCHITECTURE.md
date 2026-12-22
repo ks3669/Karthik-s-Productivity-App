@@ -7,7 +7,7 @@ consumer needs the same behavior. Share the smallest useful piece.
 | --- | --- | --- |
 | src/main.tsx, src/App.tsx, src/app | Startup, navigation, shell, palette, page loading | All browser layers |
 | src/features/<name> | Pages, feature UI, workflows and hooks | Its own files, core, domain and approved shared hooks |
-| src/core | Browser services including storage, search, auth, AI clients, voice and reusable UI | Core and domain |
+| src/core | Browser services including storage, search, auth, local summaries, voice and reusable UI | Core and domain |
 | src/domain | Shared models, defaults and pure rules | Domain only |
 
 Keep domain logic independent of React, browser APIs, storage and networking. Pass time
@@ -34,3 +34,12 @@ computed import paths. Integration tests can deliberately cross boundaries.
 For navigation changes, open the production preview as a guest, focus the Notes and
 Reminders cards on Home, then open each and verify its content after the transition.
 Compare the initial script and lazy chunks with the previous build.
+
+## Workspace privacy (non-negotiable)
+
+Keep workspace processing on-device. Never send notes, imports, shared content,
+reminders, transcripts or derived data to a remote AI service, including through
+fallbacks, background jobs or external editor links. Keep dictation on-device
+or unavailable. Preserve normal account sync, explicit sharing and local export.
+A consent dialog does not override this rule. Review new network destinations
+and run the local privacy and browser regression tests before merging.

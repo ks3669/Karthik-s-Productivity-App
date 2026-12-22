@@ -93,8 +93,7 @@
       <p class="updated">Last updated: December 22, 2026 &middot; Productivity Hub</p>
 
       <p>
-        Productivity Hub is a personal workspace for focus sessions, reminders, structured notes,
-        and optional Gmail archive review. This policy explains what information we collect, how it
+        Productivity Hub is a personal workspace for focus sessions, reminders, and structured notes. This policy explains what information we collect, how it
         is stored, and the choices you control.
       </p>
 
@@ -128,29 +127,25 @@
         <li>Authentication sessions use short-lived in-memory access tokens and <code>HttpOnly</code>, <code>SameSite=Lax</code> refresh cookies over HTTPS.</li>
       </ul>
 
-      <h2>3. Optional AI &amp; Gmail Import Features</h2>
+      <h2>3. On-device tools and your choices</h2>
+      <div class="callout">
+        <strong>We do not send workspace content to external AI services.</strong>
+        Daily summaries, note imports, diagrams, and reminder suggestions run in your browser.
+        Saving an item while signed in still syncs it to your account.
+      </div>
       <ul>
-        <li>
-          <strong>On-Device Smart Categories (Opt-In):</strong> If you explicitly enable smart
-          categories, a compact model downloads from Hugging Face and runs locally in your browser.
-          Your reminder text stays on your device during local prediction.
-        </li>
-        <li>
-          <strong>Manual AI Suggestions &amp; Gmail Archive Upload:</strong> Only when you
-          explicitly click an AI feature (such as &ldquo;Ask AI&rdquo;, briefing summary, note
-          tidying, or uploading a Gmail Takeout file while signed in), the relevant text or
-          filtered email snippets are sent to our serverless API and configured AI provider (such as
-          Google Gemini) to generate suggestions. Do not upload confidential emails or documents if
-          you do not want their text processed by an external AI provider.
-        </li>
-        <li>
-          <strong>Note Diagrams &amp; External Editors:</strong> Local outline diagrams are built
-          entirely in your browser. Clicking &ldquo;Open in draw.io&rdquo; or &ldquo;Open in
-          Mermaid Live&rdquo; encodes the diagram in the browser URL hash (<code>#</code>) so you
-          can edit it in that external service under its own privacy terms. Only when a signed-in
-          user clicks &ldquo;Smart Diagram (AI)&rdquo; is the note text sent to our serverless API
-          and configured AI provider (such as Google Gemini).
-        </li>
+        <li>Smart categories and related-item suggestions can download a model from Hugging Face.
+          The download service receives ordinary connection information such as your IP address.
+          The model processes your text on your device. The browser may store the model,
+          item titles, short excerpts and numerical representations locally for reuse.</li>
+        <li>Dictation uses the microphone only when you start it and requires browser support
+          for on-device recognition. A language pack may be necessary.</li>
+        <li>Copying or exporting a diagram puts its contents on your clipboard or in a file.
+          You control where you share it. Other apps you choose have their own privacy terms.</li>
+        <li>Earlier versions could send workspace details to an AI provider, including automatic
+          briefings and selected email excerpts during Gmail imports. This update stops those
+          requests. It does not erase earlier submissions, cached results or saved items.
+          You can review or dismiss pending imports in Reminders.</li>
       </ul>
 
       <h2>4. How Your Data Is Protected</h2>
@@ -158,7 +153,7 @@
         Productivity Hub uses HTTPS in transit and Supabase Postgres Row-Level Security (RLS) so
         each signed-in account can only read and modify its own records (plus notes explicitly
         shared with it). <strong>Cloud-synced notes and reminders are stored as standard database
-        records, not end-to-end encrypted data.</strong>
+        records, not end-to-end encrypted data.</strong> Authorized administrators may be able to access cloud records.
       </div>
 
       <h2>5. Data Sharing &amp; Retention</h2>
@@ -173,8 +168,8 @@
           individual notes or reminders inside the app.
         </li>
         <li>
-          For privacy questions or account deletion requests, please open an issue on the project
-          repository:
+          For privacy or deletion requests, use the project issue tracker to request private contact.
+          Issues are public. Do not include account details, email addresses or workspace content.
           <a href="https://github.com/ks3669/Karthik-s-Productivity-App/issues" rel="noopener noreferrer">
             github.com/ks3669/Karthik-s-Productivity-App/issues
           </a>.

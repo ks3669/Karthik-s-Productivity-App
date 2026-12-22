@@ -1,12 +1,9 @@
 export { SmartScheduleChip } from './SmartScheduleChip';
-export { requestAiScheduleFallback } from './aiFallback';
 export {
-  MAX_GEMINI_SWEEP_ITEMS,
   findUncategorizedForSweep,
   getSweepStorageKey,
   hasCompletedCategorySweep,
   markCategorySweepCompleted,
-  runControlledGeminiSweep,
   runLocalCategorySweep
 } from './categorySweep';
 export { DejaVuStrip } from './memory/DejaVuStrip';

@@ -63,25 +63,11 @@ export interface ExplicitScheduleMatch {
 }
 
 export interface ScheduleSuggestion {
-  source: 'detected' | 'local-ml' | 'gemini' | 'openai' | 'ollama';
+  source: 'detected' | 'local-ml';
   schedule: ReminderSchedule | null;
   displayLabel: string | null;
   category: ReminderCategory | null;
   dayType: DayTypeSlot | null;
   confidence: number | null;
   reason?: string;
-}
-
-export interface AiFallbackResponse {
-  ok?: boolean;
-  available?: boolean;
-  cached?: boolean;
-  error?: string;
-  suggestion?: {
-    timeOfDay: TimeOfDaySlot;
-    dayType: DayTypeSlot;
-    category?: ReminderCategory;
-    reason?: string;
-    source?: 'gemini' | 'openai' | 'ollama';
-  };
 }

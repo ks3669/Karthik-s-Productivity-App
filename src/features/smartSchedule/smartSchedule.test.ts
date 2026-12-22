@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-// @ts-expect-error ESM server handler without .d.ts
-import smartScheduleHandler, { clearSmartScheduleCacheForTest } from '../../../api/smart-schedule.js';
-// @ts-expect-error ESM server helper without .d.ts
-import { parseSmartScheduleJson } from '../../../local-notifier/smartSchedule.mjs';
 import {
   l2Normalize,
   normalizeForBge,
@@ -29,35 +25,6 @@ import type { BgeHeadsArtifact, SchedulePredictor } from './types';
 function loadHeads(): BgeHeadsArtifact {
   const headsPath = path.resolve(__dirname, 'models', 'bge-small-heads-v2.json');
   return JSON.parse(readFileSync(headsPath, 'utf-8')) as BgeHeadsArtifact;
-}
-
-function makeMockRes() {
-  const headers: Record<string, string> = {};
-  let statusCode = 200;
-  let body: unknown = null;
-  const res = {
-    setHeader: (k: string, v: string) => {
-      headers[k.toLowerCase()] = v;
-    },
-    status: (code: number) => {
-      statusCode = code;
-      return res;
-    },
-    json: (payload: unknown) => {
-      body = payload;
-      return res;
-    }
-  };
-  return {
-    res,
-    get statusCode() {
-      return statusCode;
-    },
-    get body() {
-      return body as Record<string, unknown>;
-    },
-    headers
-  };
 }
 
 describe('explicit date/time detection (canonical domain parser)', () => {
@@ -264,96 +231,5 @@ describe('scheduleMapper', () => {
       schedule: { date: '2026-06-13', time: '09:00', repeat: 'none' },
       displayLabel: 'Tomorrow · 9:00 AM'
     });
-  });
-});
-
-describe('smartSchedule Gemini fallback backend', () => {
-  afterEach(() => {
-    clearSmartScheduleCacheForTest();
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
-
-  it('validates structured LLM JSON strictly including category enum', () => {
-    expect(
-      parseSmartScheduleJson(
-        '```json\n{"timeOfDay":"morning","dayType":"weekday","category":"health","reason":"Call clinic early"}\n```'
-      )
-    ).toEqual({
-      timeOfDay: 'morning',
-      dayType: 'weekday',
-      category: 'health',
-      reason: 'Call clinic early'
-    });
-
-    expect(
-      parseSmartScheduleJson('{"timeOfDay":"afternoon","dayType":"weekend","category":"invalid"}')
-    ).toEqual({
-      timeOfDay: 'afternoon',
-      dayType: 'weekend'
-    });
-
-    expect(parseSmartScheduleJson('{"timeOfDay":"midnight","dayType":"weekday"}')).toBeNull();
-  });
-
-  it('rejects cross-site, GET, invalid dates, and caches valid responses', async () => {
-    vi.stubEnv('NODE_ENV', 'test');
-    vi.stubEnv('VERCEL', '');
-    vi.stubEnv('VITE_SUPABASE_URL', '');
-    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
-    vi.stubEnv('GEMINI_API_KEY', 'test-key');
-    vi.stubEnv('OPENAI_API_KEY', '');
-
-    const csrfMock = makeMockRes();
-    await smartScheduleHandler(
-      { method: 'POST', headers: { 'sec-fetch-site': 'cross-site' }, body: { title: 'Call dentist' } },
-      csrfMock.res
-    );
-    expect(csrfMock.statusCode).toBe(403);
-
-    const getMock = makeMockRes();
-    await smartScheduleHandler({ method: 'GET', headers: {} }, getMock.res);
-    expect(getMock.statusCode).toBe(405);
-
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      Response.json({
-        candidates: [
-          {
-            finishReason: 'STOP',
-            content: {
-              parts: [
-                {
-                  text: JSON.stringify({
-                    timeOfDay: 'afternoon',
-                    dayType: 'weekday',
-                    category: 'health',
-                    reason: 'Clinic is open then'
-                  })
-                }
-              ]
-            }
-          }
-        ]
-      })
-    );
-
-    const first = makeMockRes();
-    await smartScheduleHandler(
-      { method: 'POST', headers: {}, body: { title: 'Call dentist', todayIso: '2026-06-10', isWeekendToday: false } },
-      first.res
-    );
-    expect(first.statusCode).toBe(200);
-    expect(first.body.cached).toBe(false);
-    expect((first.body.suggestion as Record<string, unknown>).category).toBe('health');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-    const second = makeMockRes();
-    await smartScheduleHandler(
-      { method: 'POST', headers: {}, body: { title: '  call   dentist ', todayIso: '2026-06-10', isWeekendToday: false } },
-      second.res
-    );
-    expect(second.statusCode).toBe(200);
-    expect(second.body.cached).toBe(true);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

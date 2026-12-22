@@ -86,7 +86,6 @@ body::after {
 body[data-view="home"][data-home-theme="light"],
 body[data-view="about"][data-home-theme="light"],
 body[data-view="settings"][data-home-theme="light"],
-body[data-view="gmail"][data-home-theme="light"],
 body[data-view="reminder"][data-rem-theme="light"],
 body[data-view="notes"][data-notes-theme="light"] {
   background-color: #073a53;
@@ -96,7 +95,6 @@ body[data-view="notes"][data-notes-theme="light"] {
 body[data-view="home"][data-home-theme="light"]::before,
 body[data-view="about"][data-home-theme="light"]::before,
 body[data-view="settings"][data-home-theme="light"]::before,
-body[data-view="gmail"][data-home-theme="light"]::before,
 body[data-view="reminder"][data-rem-theme="light"]::before,
 body[data-view="notes"][data-notes-theme="light"]::before {
   opacity: 1;
@@ -104,16 +102,14 @@ body[data-view="notes"][data-notes-theme="light"]::before {
 
 body[data-theme-palette="classic"][data-home-theme="dark"][data-view="home"],
 body[data-theme-palette="classic"][data-home-theme="dark"][data-view="about"],
-body[data-theme-palette="classic"][data-home-theme="dark"][data-view="settings"],
-body[data-theme-palette="classic"][data-home-theme="dark"][data-view="gmail"] {
+body[data-theme-palette="classic"][data-home-theme="dark"][data-view="settings"] {
   background-color: #0b0d12;
   color: #edf1f7;
 }
 
 body[data-theme-palette="classic"][data-home-theme="dark"][data-view="home"]::before,
 body[data-theme-palette="classic"][data-home-theme="dark"][data-view="about"]::before,
-body[data-theme-palette="classic"][data-home-theme="dark"][data-view="settings"]::before,
-body[data-theme-palette="classic"][data-home-theme="dark"][data-view="gmail"]::before {
+body[data-theme-palette="classic"][data-home-theme="dark"][data-view="settings"]::before {
   opacity: 0;
 }
 
@@ -5674,40 +5670,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-mini-btn:hover
   color: var(--pal-text) !important;
 }
 
-/* Gmail Upload Visual Guide + Review Queue */
-.gmail-guide-frame {
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid #d4e4ec;
-  background: #edf5f9;
-}
-
-.gmail-guide-img {
-  display: block;
-  height: auto;
-  width: 100%;
-  max-height: 280px;
-  object-fit: contain;
-}
-
-.gmail-status-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: #eaf6f1;
-  border: 1px solid #bfe0d1;
-  color: #134431;
-}
-
-.gmail-status-box.is-scanning {
-  background: #e9f3f9;
-  border-color: #b7d7ea;
-  color: #093852;
-}
-
 .rem-email-review-section {
   background: rgba(233, 245, 251, 0.96);
   color: #06344b;
@@ -5742,32 +5704,13 @@ body[data-rem-theme="dark"] .rem-email-review-card {
   border-color: rgba(185, 220, 232, 0.22);
 }
 
-body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-guide-frame {
-  background: #101b24;
-  border-color: #293b4d;
-}
-
-body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-status-box {
-  background: #142a22;
-  border-color: #274f40;
-  color: #cdeee0;
-}
-
-body[data-theme-palette="classic"][data-home-theme="dark"] .gmail-status-box.is-scanning {
-  background: #122434;
-  border-color: #264966;
-  color: #cfe6f7;
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-section,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-status-box {
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-section {
   background: var(--pal-card-alt) !important;
   color: var(--pal-text) !important;
   border-color: var(--pal-border) !important;
 }
 
-body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-card,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-guide-frame {
+body[data-theme-palette]:not([data-theme-palette="classic"]) .rem-email-review-card {
   background: var(--pal-card) !important;
   color: var(--pal-text) !important;
   border-color: var(--pal-border) !important;
@@ -6859,80 +6802,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   line-height: 1.35;
 }
 
-/* Apple-Style Vertical Scroll Story on Gmail Import */
-.gmail-scroll-story {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding-top: 8px;
-}
-
-.gmail-story-step {
-  display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: 24px;
-  padding: 18px 0;
-  border-top: 1px solid rgba(130, 160, 175, 0.22);
-}
-
-.gmail-story-step.is-reversed .gmail-story-copy {
-  order: 2;
-}
-
-.gmail-story-step.is-reversed .gmail-story-media {
-  order: 1;
-}
-
-.gmail-story-numeral {
-  font-size: 2.4rem;
-  font-weight: 850;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  opacity: 0.16;
-  margin-bottom: 6px;
-}
-
-.gmail-story-eyebrow {
-  font-size: 0.72rem;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #147496;
-  margin-bottom: 5px;
-}
-
-.gmail-story-title {
-  margin: 0 0 8px;
-  font-size: 1.18rem;
-  font-weight: 780;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.gmail-story-body {
-  margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.55;
-  opacity: 0.82;
-}
-
-.gmail-story-media .gmail-guide-img {
-  max-height: 300px;
-}
-
-@media (max-width: 767px) {
-  .gmail-story-step {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .gmail-story-step.is-reversed .gmail-story-copy,
-  .gmail-story-step.is-reversed .gmail-story-media {
-    order: initial;
-  }
-}
-
 .ws-stage {
   flex: 1;
   isolation: isolate;
@@ -7190,16 +7059,6 @@ body[data-theme-palette] .ws-stage-body .service-shell::before,
   display: grid;
 }
 
-#gmail-upload-zone label:has(.settings-select) {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
-#gmail-upload-zone .settings-select {
-  min-width: 0;
-  max-width: 100%;
-}
-
 .ws-shell .briefing-card,
 .ws-shell .reminder-card,
 .ws-shell .reminder-composer,
@@ -7336,10 +7195,6 @@ body[data-theme-palette="classic"][data-active-mode="dark"] .universal-result-bt
 body[data-theme-palette="classic"][data-active-mode="dark"] .universal-result-btn:hover {
   background: #283042;
   border-color: #5b82b8;
-}
-
-body[data-theme-palette="classic"][data-active-mode="dark"] .gmail-story-eyebrow {
-  color: #6cc4e8;
 }
 
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-history-btn {
@@ -7567,10 +7422,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .universal-search-h
   background: var(--pal-pill-bg) !important;
   color: var(--pal-pill-text) !important;
   border-color: var(--pal-border) !important;
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .gmail-story-eyebrow {
-  color: var(--pal-accent) !important;
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn:hover,
