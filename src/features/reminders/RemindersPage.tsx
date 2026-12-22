@@ -22,6 +22,7 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { useSpeechToText } from '../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { useEmailReview } from '../gmail/useEmailReview';
+import { SmartScheduleChip } from '../smartSchedule/index';
 import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
@@ -341,6 +342,15 @@ export function RemindersPage({
                   + Add
                 </button>
               </form>
+
+              <SmartScheduleChip
+                title={draftTitle}
+                currentSchedule={draftSchedule}
+                onApply={(next) => {
+                  setDraftSchedule(next);
+                  setComposerSchedOpen(false);
+                }}
+              />
 
               {(voice.listening || voice.error) && (
                 <div

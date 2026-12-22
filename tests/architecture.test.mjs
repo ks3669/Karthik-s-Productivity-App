@@ -21,7 +21,11 @@ function imports(file, source) {
 }
 
 // Only expose the hooks needed outside their owning feature.
-const sharedFeatures = new Set(['features/gmail/useEmailReview', 'features/pomodoro/provider']);
+const sharedFeatures = new Set([
+  'features/gmail/useEmailReview',
+  'features/pomodoro/provider',
+  'features/smartSchedule/index'
+]);
 
 function allowed(file, specifier) {
   const [layer, owner] = file.split('/');
