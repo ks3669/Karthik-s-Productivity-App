@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { BellRing, FileText, Search, X } from 'lucide-react';
+import { BellRing, FileText, Search, Sparkles, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { HighlightedText } from '../../../core/search/HighlightedText';
@@ -15,10 +15,12 @@ export function UniversalSearchBar({
   const sharedWorkspace = useContext(SharedWorkspace);
   const hasQuery = query.trim().length > 0;
   const results = useWorkspaceSearch(query, 5);
+  // Matching by meaning is opt-in, so only promise it once this device can do it.
+  const smart = results.searchMode === 'hybrid';
   const totalCount = results.notes.length + results.reminders.length;
 
   return (
-    <div className="universal-search-wrap" role="search" aria-label="Universal Home search">
+    <div className="universal-search-wrap" role="search" aria-label="Home search">
       <div className="universal-search-input-row">
         <Search size={16} className="universal-search-icon" aria-hidden="true" />
         <input
@@ -31,21 +33,24 @@ export function UniversalSearchBar({
               setQuery('');
             }
           }}
-          placeholder="Search both notes & reminders..."
-          aria-label="Universal search across notes and reminders"
+          placeholder={smart ? 'Search by meaning, e.g. "teeth checkup"' : 'Search notes & reminders...'}
+          aria-label={smart ? 'Smart Search across notes and reminders' : 'Search notes and reminders'}
           className="universal-search-input"
         />
         {hasQuery ? (
           <button
             type="button"
             onClick={() => setQuery('')}
-            aria-label="Clear universal search"
+            aria-label="Clear search"
             className="universal-search-clear"
           >
             <X size={14} aria-hidden="true" />
           </button>
         ) : (
-          <span className="universal-search-hint hidden sm:inline">Notes &amp; Reminders</span>
+          <span className="universal-search-hint hidden sm:inline-flex">
+            {smart && <Sparkles size={11} aria-hidden="true" />}
+            <span>{smart ? 'Smart Search' : 'Keyword search'}</span>
+          </span>
         )}
       </div>
 
