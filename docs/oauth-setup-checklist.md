@@ -38,4 +38,6 @@ This covers **identity-only login** (`openid email profile`). It does **not** re
 - `api/auth-oauth.js` — isolated `POST /api/auth-oauth` (`start` / `exchange`), single-use `HttpOnly` PKCE cookie, reuses `pg_sb_rt` `HttpOnly` refresh cookie.
 - `src/core/auth/oauthClient.ts` — feature-flagged UI helpers, immediate URL cleanup, StrictMode single-shot exchange.
 - `public/privacy.html` — static plain-HTML privacy policy linked from the public homepage (`/`).
-- Cost: **$0 extra** on Supabase (0 DB reads/writes), **$0** Gemini, 2 tiny Vercel invocations per sign-in click.
+- Cost: **0 extra DB reads/writes** on Supabase (standard Auth activity on actual sign-in + 1 profile update for a new OAuth user's username), **0** Gemini calls, 2 tiny Vercel invocations per completed OAuth sign-in.
+- Pre-launch blocker: Verify production Supabase has **Confirm email** enabled (`mailer_autoconfirm = false`) and decide how existing unverified email/password accounts should be verified before enabling public Google/Microsoft sign-in.
+- Rollout order: Resolve policy & run controlled Google test first → verify linking & existing notes → enable Google publicly → configure & test Microsoft (`xms_edov` + `email` claims) → enable Microsoft publicly.

@@ -257,12 +257,16 @@ export async function getValidSupabaseAccessToken(minTtlSeconds = 60): Promise<s
 
 function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
   if (!raw?.id || !raw.email) return null;
+  const rawUsername =
+    typeof raw.user_metadata?.username === 'string' ? raw.user_metadata.username.trim() : '';
+  const hasValidUsername = Boolean(rawUsername && validateUsername(rawUsername).valid);
   return {
     id: raw.id,
     email: raw.email,
-    username: raw.user_metadata?.username || raw.email.split('@')[0],
+    username: hasValidUsername ? rawUsername : raw.email.split('@')[0],
     createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
-    provider: 'supabase'
+    provider: 'supabase',
+    ...(hasValidUsername ? {} : { needsUsername: true })
   };
 }
 
@@ -448,6 +452,47 @@ export const supabaseAuthAdapter: AuthAdapter = {
     }
   }
 };
+
+/**
+ * Saves a chosen unique username for a newly created OAuth account via `/api/auth`.
+ * Preserves the current in-memory access token (no extra refresh round-trip).
+ */
+export async function updateSupabaseUsername(username: string): Promise<AuthUser> {
+  const check = validateUsername(username);
+  if (!check.valid) {
+    throw new Error(check.error || 'Invalid username.');
+  }
+  const token = await getValidSupabaseAccessToken();
+  if (!token) {
+    throw new Error('Your session expired. Please sign in again.');
+  }
+  const res = await callAuthBff({ action: 'set-username', username: check.value }, token);
+  const data = (await res.json().catch(() => ({}))) as {
+    user?: SupabaseTokenPayload['user'];
+    error?: string;
+  };
+  if (!res.ok || !data.user) {
+    throw new Error(data.error || 'Could not save username right now.');
+  }
+  if (memorySession) {
+    memorySession = {
+      ...memorySession,
+      user: {
+        ...memorySession.user,
+        ...data.user,
+        user_metadata: { username: check.value }
+      }
+    };
+  }
+  const mapped = mapSupabaseUser({
+    ...data.user,
+    user_metadata: { username: check.value }
+  });
+  if (!mapped) {
+    throw new Error('Could not read updated profile.');
+  }
+  return mapped;
+}
 
 /**
  * Triggers a Supabase password reset email for the currently signed-in account.

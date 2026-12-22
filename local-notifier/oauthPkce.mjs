@@ -205,14 +205,10 @@ export function toSafeOAuthClientSession(payload) {
           id: payload.user.id,
           email: payload.user.email,
           created_at: payload.user.created_at,
-          user_metadata: payload.user.user_metadata
-            ? {
-                username:
-                  payload.user.user_metadata.username ||
-                  payload.user.user_metadata.full_name ||
-                  payload.user.user_metadata.name
-              }
-            : undefined
+          user_metadata:
+            typeof payload.user.user_metadata?.username === 'string'
+              ? { username: payload.user.user_metadata.username }
+              : undefined
         }
       : undefined
   };
