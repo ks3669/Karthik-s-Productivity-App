@@ -398,6 +398,20 @@ export function useReminders() {
     [persist]
   );
 
+  const restoreOriginalReminder = useCallback(
+    (id: string, rawTitle: string) => {
+      const clean = rawTitle.trim();
+      if (!clean) return;
+      const nowMs = Date.now();
+      persist((prev) =>
+        prev.map((rem) =>
+          rem.id === id ? { ...rem, title: clean, schedule: null, updatedAt: nowMs } : rem
+        )
+      );
+    },
+    [persist]
+  );
+
   const editReminderTitle = useCallback(
     (id: string, nextTitle: string) => {
       const clean = nextTitle.trim();
@@ -515,6 +529,7 @@ export function useReminders() {
     dismissTrashNotice,
     addReminder,
     mergeDuplicateReminder,
+    restoreOriginalReminder,
     editReminderTitle,
     editSubReminderTitle,
     reorderActiveReminders,

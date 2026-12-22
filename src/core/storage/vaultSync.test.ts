@@ -76,6 +76,20 @@ it('includes cloud-only reminders and uses the latest remote note', async () => 
   expect(await localStore.get(K.NOTES, [])).toEqual(later);
 });
 
+it('synchronously mirrors unencrypted writes to localStorage so instant refresh never loses edits', async () => {
+  await clearE2eeSession();
+  setActiveUserScopeId(null);
+  const key = K.REMINDERS;
+  const scoped = getScopedStorageKey(key);
+  const pending = [{ id: 'keep-1', title: 'Call Jordan tomorrow 8pm', schedule: null }];
+  const writePromise = localStore.set(key, pending);
+  // Immediately after calling set (before awaiting IDB), localStorage must hold the new value.
+  expect(JSON.parse(localStorage.getItem(scoped) || 'null')).toEqual(pending);
+  expect(localStorage.getItem('karthik_pg_pending_idb_v1')).not.toBeNull();
+  await writePromise;
+  expect(await localStore.get(key, [])).toEqual(pending);
+});
+
 it('retains edits made after the setup request was sent', async () => {
   duringCommit = () => localStore.set(K.NOTES, later);
   await enableAccountE2ee(uid, vault);

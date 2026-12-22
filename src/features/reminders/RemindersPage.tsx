@@ -98,6 +98,7 @@ export function RemindersPage({
     dismissTrashNotice,
     addReminder,
     mergeDuplicateReminder,
+    restoreOriginalReminder,
     editReminderTitle,
     editSubReminderTitle,
     reorderActiveReminders,
@@ -802,8 +803,7 @@ export function RemindersPage({
                     <button
                       type="button"
                       onClick={() => {
-                        editReminderTitle(autoParseNotice.id, autoParseNotice.rawTitle);
-                        updateReminderSchedule(autoParseNotice.id, null);
+                        restoreOriginalReminder(autoParseNotice.id, autoParseNotice.rawTitle);
                         setAutoParseNotice(null);
                       }}
                       className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"

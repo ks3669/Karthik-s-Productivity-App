@@ -140,4 +140,49 @@ describe('evaluateDuplicateReminder', () => {
       )
     ).toBe(true);
   });
+
+  it('merges into the matching duplicate instead of conflicting after Keep both (8pm -> 9pm Keep both -> 8pm)', () => {
+    const ninePm: ReminderSchedule = { date: '2026-12-23', time: '21:00', repeat: 'none' };
+    const eightPm: ReminderSchedule = { date: '2026-12-23', time: '20:00', repeat: 'none' };
+    // Newest card ("Keep both" prepends) is 9pm; older card is 8pm.
+    const reminders = [
+      makeRem('2', 'Call Jordan', ninePm),
+      makeRem('1', 'Call Jordan', eightPm)
+    ];
+
+    const res = evaluateDuplicateReminder(
+      reminders,
+      { title: 'Call Jordan', schedule: eightPm },
+      ref
+    );
+
+    expect(res).toMatchObject({
+      kind: 'auto-replace',
+      reason: 'same-schedule',
+      existing: { id: '1' },
+      nextSchedule: eightPm
+    });
+  });
+
+  it('prefers safe auto-upgrade across multiple duplicates before reporting a conflict', () => {
+    const ninePm: ReminderSchedule = { date: '2026-12-23', time: '21:00', repeat: 'none' };
+    const eightPm: ReminderSchedule = { date: '2026-12-23', time: '20:00', repeat: 'none' };
+    const reminders = [
+      makeRem('2', 'Call Jordan', ninePm),
+      makeRem('1', 'Call Jordan', null)
+    ];
+
+    const res = evaluateDuplicateReminder(
+      reminders,
+      { title: 'Call Jordan', schedule: eightPm },
+      ref
+    );
+
+    expect(res).toMatchObject({
+      kind: 'auto-replace',
+      reason: 'more-info',
+      existing: { id: '1' },
+      nextSchedule: eightPm
+    });
+  });
 });

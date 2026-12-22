@@ -87,25 +87,13 @@ function scheduleInfoScore(s: ReminderSchedule): number {
   return score;
 }
 
-/**
- * Evaluates whether an incoming reminder duplicates an active (non-completed) reminder.
- * Completed ("striked off") reminders are always left alone.
- */
-export function evaluateDuplicateReminder(
-  reminders: readonly ReminderItem[],
-  incoming: { title: string; schedule?: ReminderSchedule | null },
-  refDate = new Date()
-): DuplicateDecision {
-  const key = normalizeReminderKey(incoming.title);
-  if (!key) return { kind: 'none' };
-
-  const existing = reminders.find(
-    (rem) => !rem.completed && normalizeReminderKey(rem.title) === key
-  );
-  if (!existing) return { kind: 'none' };
-
+function evaluatePair(
+  existing: ReminderItem,
+  incomingSchedule: ReminderSchedule | null,
+  todayIso: string
+): Exclude<DuplicateDecision, { kind: 'none' }> {
   const exSched = normalizeSchedule(existing.schedule);
-  const inSched = normalizeSchedule(incoming.schedule);
+  const inSched = incomingSchedule;
 
   // 1) Identical schedules (including both unscheduled) -> merge into one cleanly.
   if (schedulesEqual(exSched, inSched)) {
@@ -135,14 +123,11 @@ export function evaluateDuplicateReminder(
     };
   }
 
-  // Both have active schedules from here on.
-  const todayIso = toIsoDate(refDate);
   const ex = exSched!;
   const inc = inSched!;
 
   // 3) Repeat rule mismatch (e.g. Monthly vs Weekly) -> ask the user.
   if (ex.repeat !== inc.repeat) {
-    // Unless existing is strictly un-dated older info with less detail than incoming.
     if (!ex.date && inc.date && inc.repeat !== 'none' && ex.repeat === 'none') {
       return { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'more-info' };
     }
@@ -164,7 +149,6 @@ export function evaluateDuplicateReminder(
         ? { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'newer-date' }
         : { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
     }
-    // Both dates are today or in the future -> ask user (Left / Right / Keep both).
     return { kind: 'conflict', existing, reason: 'conflicting-future-dates' };
   }
 
@@ -178,20 +162,60 @@ export function evaluateDuplicateReminder(
 
   // 6) Same date (or both undated repeat): compare times.
   if (ex.time !== inc.time) {
-    // Missing time vs explicit time -> richer info wins without asking.
     if (!ex.time && inc.time) {
       return { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'more-info' };
     }
     if (ex.time && !inc.time) {
       return { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
     }
-    // Conflicting explicit times -> ask user (Left / Right / Keep both).
     return { kind: 'conflict', existing, reason: 'conflicting-time' };
   }
 
-  // Fallback by richness score (e.g. weeklyDays differences).
   if (scheduleInfoScore(inc) >= scheduleInfoScore(ex)) {
     return { kind: 'conflict', existing, reason: 'conflicting-repeat' };
   }
   return { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
+}
+
+/**
+ * Evaluates an incoming reminder against ALL active (non-completed) reminders
+ * with the same normalized title. Completed ("striked off") reminders are untouched.
+ *
+ * Priority across multiple duplicates (e.g. after "Keep both"):
+ *   1) Exact schedule match on ANY existing reminder -> merge into that exact card.
+ *   2) Safe automatic upgrade/merge (more-info, newer-date, keep-existing-richer).
+ *   3) Genuine conflict only if NO existing card can match or safely absorb it.
+ */
+export function evaluateDuplicateReminder(
+  reminders: readonly ReminderItem[],
+  incoming: { title: string; schedule?: ReminderSchedule | null },
+  refDate = new Date()
+): DuplicateDecision {
+  const key = normalizeReminderKey(incoming.title);
+  if (!key) return { kind: 'none' };
+
+  const matches = reminders.filter(
+    (rem) => !rem.completed && normalizeReminderKey(rem.title) === key
+  );
+  if (matches.length === 0) return { kind: 'none' };
+
+  const inSched = normalizeSchedule(incoming.schedule);
+  const todayIso = toIsoDate(refDate);
+  const decisions = matches.map((existing) => evaluatePair(existing, inSched, todayIso));
+
+  // Pass 1: exact same schedule anywhere in the list always wins (never duplicate!).
+  const exact = decisions.find(
+    (d) => d.kind === 'auto-replace' && d.reason === 'same-schedule'
+  );
+  if (exact) return exact;
+
+  // Pass 2: safe automatic resolution (prefer richer/newer upgrades before falling back).
+  const autoOrder: DuplicateResolutionReason[] = ['more-info', 'newer-date', 'keep-existing-richer'];
+  for (const reason of autoOrder) {
+    const found = decisions.find((d) => d.kind === 'auto-replace' && d.reason === reason);
+    if (found) return found;
+  }
+
+  // Pass 3: every matching card genuinely conflicts -> ask the user once.
+  return decisions[0];
 }
