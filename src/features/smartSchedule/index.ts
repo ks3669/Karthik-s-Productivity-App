@@ -7,7 +7,7 @@ export {
   runLocalCategorySweep
 } from './categorySweep';
 export { DejaVuStrip } from './memory/DejaVuStrip';
-export { clearScopeDejaVuVectors } from './memory/dejaVuStore';
+export { clearScopeDejaVuVectors, listDejaVuVectors } from './memory/dejaVuStore';
 export {
   FEEDBACK_ACTION_WEIGHTS,
   clearScopePersonalMemory,
