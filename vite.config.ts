@@ -28,8 +28,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/auth\/callback/, /^\/privacy(?:\.html)?$/],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/auth\/callback/,
+          /^\/privacy(?:\.html)?$/,
+          /^\/google1911293dd4534264\.html$/
+        ],
         globIgnores: [
+          'google1911293dd4534264.html',
           'guides/**',
           'karthik-creator.*',
           'assets/pdf-*.js',
