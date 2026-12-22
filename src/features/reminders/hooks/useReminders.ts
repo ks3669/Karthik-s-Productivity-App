@@ -9,6 +9,7 @@ import { uid } from '../../../core/utils/uid';
 import { DEFAULT_REMINDERS } from '../../../domain/reminders/defaultReminders';
 import type {
   ReminderCategory,
+  ReminderCategoryFeedback,
   ReminderItem,
   ReminderSchedule,
   ReminderTag,
@@ -137,7 +138,8 @@ export function useReminders() {
       tag: ReminderTag,
       schedule?: ReminderSchedule | null,
       category?: ReminderCategory | null,
-      sourceNote?: { noteId: string; noteTitle: string } | null
+      sourceNote?: { noteId: string; noteTitle: string } | null,
+      categoryFeedback?: ReminderCategoryFeedback | null
     ) => {
       const clean = title.trim();
       if (!clean) return;
@@ -148,6 +150,7 @@ export function useReminders() {
           title: clean,
           tag,
           ...(category ? { category } : {}),
+          ...(categoryFeedback ? { categoryFeedback } : {}),
           ...(sourceNote?.noteId
             ? {
                 sourceNoteId: sourceNote.noteId,
@@ -400,11 +403,22 @@ export function useReminders() {
   );
 
   const updateReminderCategory = useCallback(
-    (id: string, category: ReminderCategory | null) => {
+    (
+      id: string,
+      category: ReminderCategory | null,
+      categoryFeedback?: ReminderCategoryFeedback | null
+    ) => {
       const nowMs = Date.now();
       persist((prev) =>
         prev.map((rem) =>
-          rem.id === id ? { ...rem, category: category ?? null, updatedAt: nowMs } : rem
+          rem.id === id
+            ? {
+                ...rem,
+                category: category ?? null,
+                ...(categoryFeedback !== undefined ? { categoryFeedback } : {}),
+                updatedAt: nowMs
+              }
+            : rem
         )
       );
     },

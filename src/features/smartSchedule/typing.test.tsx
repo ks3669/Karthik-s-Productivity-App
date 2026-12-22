@@ -111,7 +111,7 @@ it('overrides V2 category with Learned locally badge from personal memory', asyn
       vector: Float32Array.from([0.96, 0.28, 0]),
       category: 'health',
       action: 'corrected',
-      updatedAt: 1000
+      updatedAt: Date.now()
     }
   ]);
   type('Pick up eczema cream');
@@ -132,7 +132,7 @@ it('suppresses rejected category suggestions from personal memory', async () => 
       vector: Float32Array.from([0.96, 0.28, 0]),
       category: 'errands',
       action: 'removed',
-      updatedAt: 1000
+      updatedAt: Date.now()
     }
   ]);
   type('Pick up parcel');

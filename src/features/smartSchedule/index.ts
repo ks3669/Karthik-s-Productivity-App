@@ -9,9 +9,11 @@ export {
 export { DejaVuStrip } from './memory/DejaVuStrip';
 export { clearScopeDejaVuVectors } from './memory/dejaVuStore';
 export {
+  FEEDBACK_ACTION_WEIGHTS,
   clearScopePersonalMemory,
   recordPersonalCategoryFeedback,
-  resolvePersonalCategoryMatch
+  resolvePersonalCategoryMatch,
+  syncPersonalMemoriesFromReminders
 } from './memory/personalMemory';
 export {
   cosineSimilarity,
