@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
+import {
+  formatShortCompletedDate,
+  isReminderOverdue
+} from '../../../domain/reminders/overdue';
 import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
@@ -86,6 +90,12 @@ export function ReminderCard({
   const scheduleSummary = formatScheduleSummary(reminder.schedule);
   const hasSched = hasActiveSchedule(reminder.schedule);
   const isRecurring = Boolean(reminder.schedule && reminder.schedule.repeat !== 'none');
+  const isOverdue = isReminderOverdue(reminder);
+  const postponeCount = reminder.postponeCount ?? 0;
+  const completedLabel =
+    reminder.completed && reminder.completedAt
+      ? formatShortCompletedDate(reminder.completedAt)
+      : '';
 
   return (
     <m.div
@@ -196,15 +206,26 @@ export function ReminderCard({
                 type="button"
                 onClick={() => onToggleSchedule(reminder.id)}
                 title="Edit reminder schedule"
-                className="rem-schedule-pill"
+                className={`rem-schedule-pill${isOverdue ? ' is-overdue' : ''}`}
               >
                 {isRecurring ? (
                   <Repeat size={11} aria-hidden="true" />
                 ) : (
                   <CalendarClock size={11} aria-hidden="true" />
                 )}
-                <span>{scheduleSummary}</span>
+                <span>{isOverdue ? `Overdue · ${scheduleSummary}` : scheduleSummary}</span>
               </button>
+            )}
+            {!reminder.completed && postponeCount >= 2 && (
+              <span
+                className="rem-snooze-pill"
+                title={`Rescheduled ${postponeCount} times`}
+              >
+                Snoozed {postponeCount}×
+              </span>
+            )}
+            {completedLabel && (
+              <span className="rem-completed-meta">{completedLabel}</span>
             )}
             {reminder.sourceNoteId && onOpenNote && (
               <button

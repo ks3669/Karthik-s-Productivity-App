@@ -55,6 +55,12 @@ export interface ReminderItem {
   tag: ReminderTag;
   category?: ReminderCategory | null;
   completed: boolean;
+  /** Unix timestamp (ms) when reminder was last marked completed. */
+  completedAt?: number | null;
+  /** Count of times this reminder was postponed/rescheduled to a later date. */
+  postponeCount?: number;
+  /** Unix timestamp (ms) of the most recent postpone/reschedule action. */
+  lastPostponedAt?: number;
   createdAt?: number;
   updatedAt?: number;
   schedule?: ReminderSchedule | null;

@@ -1,0 +1,116 @@
+/* Calm, theme-adaptive overdue triage bar — works across all 5 light/dark palettes */
+.overdue-triage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+  margin-bottom: 0.85rem;
+  padding: 0.58rem 0.85rem;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, #e05252 38%, transparent);
+  background: color-mix(in srgb, #e05252 8%, transparent);
+}
+
+.overdue-triage-bar.is-done {
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.overdue-triage-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.overdue-triage-icon {
+  flex-shrink: 0;
+  color: #e05252;
+}
+
+.overdue-triage-bar.is-done .overdue-triage-icon {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.overdue-triage-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.overdue-triage-label {
+  font-size: 0.75rem;
+  opacity: 0.72;
+  margin-right: 0.15rem;
+}
+
+.overdue-triage-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.24rem 0.68rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.overdue-triage-btn:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.overdue-triage-btn:focus-visible,
+.overdue-triage-dismiss:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.overdue-triage-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  padding: 0.16rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.overdue-triage-dismiss:hover {
+  opacity: 1;
+}
+
+.rem-schedule-pill.is-overdue {
+  border-color: color-mix(in srgb, #e05252 48%, transparent);
+  color: #d64545;
+}
+
+.rem-snooze-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  opacity: 0.78;
+}
+
+.rem-completed-meta {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.62;
+}
