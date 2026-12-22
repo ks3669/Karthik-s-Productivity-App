@@ -153,20 +153,26 @@ export function HomePage({
           Tip: Press <kbd className="home-tip-kbd">&#8984;K</kbd> / <kbd className="home-tip-kbd">Ctrl+K</kbd> anywhere to quick-switch or capture
         </button>
 
-        <button
-          type="button"
-          onClick={() => onSelect('about')}
-          className="home-about-btn"
-        >
-          <img
-            src="/karthik-creator.webp"
-            alt=""
-            aria-hidden="true"
-            className="home-about-avatar"
-          />
-          <span>About the Creator</span>
-          <ArrowRight size={13} aria-hidden="true" />
-        </button>
+        <div className="home-footer-links">
+          <button
+            type="button"
+            onClick={() => onSelect('about')}
+            className="home-about-btn"
+          >
+            <img
+              src="/karthik-creator.webp"
+              alt=""
+              aria-hidden="true"
+              className="home-about-avatar"
+            />
+            <span>About the Creator</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </button>
+
+          <a href="/privacy.html" className="home-privacy-link">
+            Privacy Policy
+          </a>
+        </div>
       </div>
     </m.section>
   );
