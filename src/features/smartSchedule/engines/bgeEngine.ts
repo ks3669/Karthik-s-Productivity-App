@@ -118,9 +118,15 @@ function callWorker(payload: { type: 'warmup' } | { type: 'embed'; text: string 
 }
 
 export async function warmupBgeModel(): Promise<void> {
-  setBgeOptIn(true);
   emitState({ status: 'downloading', progress: 0 });
-  await callWorker({ type: 'warmup' });
+  try {
+    await callWorker({ type: 'warmup' });
+    // Persist opt-in ONLY after the model successfully downloads and initializes.
+    setBgeOptIn(true);
+  } catch (err) {
+    setBgeOptIn(false);
+    throw err;
+  }
 }
 
 export function createBgePredictor(id: string, rawHeads: unknown): SchedulePredictor {

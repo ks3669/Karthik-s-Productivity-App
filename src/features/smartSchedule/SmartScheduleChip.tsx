@@ -110,7 +110,9 @@ export function SmartScheduleChip({
 
         {status === 'downloading' && (
           <span className="smart-sched-text">
-            Downloading on-device model… {downloadProgress}%
+            {downloadProgress >= 99
+              ? 'Preparing on-device model…'
+              : `Downloading on-device model… ${downloadProgress}%`}
           </span>
         )}
 
