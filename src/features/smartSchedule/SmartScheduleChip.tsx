@@ -18,6 +18,7 @@ interface SmartScheduleChipProps {
   title: string;
   currentSchedule: ReminderSchedule | null;
   currentCategory?: ReminderCategory | null;
+  getCategoryHint?: (category: ReminderCategory) => string | null;
   onApply: (payload: SmartSuggestionApplyPayload) => void;
   onDismissSuggestion?: (category: ReminderCategory | null) => void;
   onSuggestedCategoryChange?: (category: ReminderCategory | null) => void;
@@ -27,6 +28,7 @@ export function SmartScheduleChip({
   title,
   currentSchedule,
   currentCategory,
+  getCategoryHint,
   onApply,
   onDismissSuggestion,
   onSuggestedCategoryChange
@@ -69,6 +71,10 @@ export function SmartScheduleChip({
         ? 'Local AI'
         : null;
 
+  const dynamicHint =
+    suggestion?.reason ??
+    (activeSuggestedCat && getCategoryHint ? getCategoryHint(activeSuggestedCat) : null);
+
   return (
     <div className="smart-sched-row" role="status" aria-live="polite">
       <div className="smart-sched-pill">
@@ -80,9 +86,9 @@ export function SmartScheduleChip({
               <span className="smart-sched-text">Suggested: <strong>{parts.join(' · ')}</strong></span>
             )}
             {parts.length > 0 && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
-            {suggestion.reason && (
-              <span className="smart-sched-reason" title={suggestion.reason}>
-                {suggestion.reason}
+            {dynamicHint && (
+              <span className="smart-sched-reason" title={dynamicHint}>
+                {dynamicHint}
               </span>
             )}
             {parts.length > 0 && (

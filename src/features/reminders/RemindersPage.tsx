@@ -35,6 +35,7 @@ import {
   subscribeBgeState,
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
+import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import {
   getOverdueReminders,
@@ -529,6 +530,7 @@ export function RemindersPage({
                 title={draftTitle}
                 currentSchedule={draftSchedule}
                 currentCategory={draftCategory}
+                getCategoryHint={(cat) => getCategoryAvoidanceHint(reminders, cat)?.message ?? null}
                 onApply={(next) => {
                   if (next.schedule !== undefined) {
                     setDraftSchedule(next.schedule);

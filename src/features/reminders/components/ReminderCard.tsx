@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { getAvoidanceState } from '../../../domain/reminders/avoidance';
+import { getAvoidanceState, suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import {
   formatShortCompletedDate,
@@ -100,6 +100,7 @@ export function ReminderCard({
   const isOverdue = isReminderOverdue(reminder);
   const postponeCount = reminder.postponeCount ?? 0;
   const avoidance = getAvoidanceState(reminder);
+  const starterStep = suggestStarterStep(reminder);
   const showAvoidanceRadar = avoidance.avoided && dismissedAvoidCount !== avoidance.postponeCount;
   const completedLabel =
     reminder.completed && reminder.completedAt
@@ -405,6 +406,18 @@ export function ReminderCard({
               />
               <button type="submit" className="avoidance-radar-btn">
                 Add step
+              </button>
+              <button
+                type="button"
+                className="avoidance-radar-btn is-ghost"
+                onClick={() => {
+                  onAddSub(reminder.id, starterStep);
+                  setTinyStepDraft('');
+                  setAvoidanceOpen(false);
+                  setDismissedAvoidCount(avoidance.postponeCount);
+                }}
+              >
+                Use: {starterStep}
               </button>
               {onFocusTask && (
                 <button
