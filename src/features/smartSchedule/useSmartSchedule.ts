@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { requestAiScheduleFallback } from './aiFallback';
 import type { ModelLoadState } from './engines/bgeEngine';
 import {
   enableLocalMl,
@@ -20,15 +19,11 @@ export interface SmartScheduleState {
     | 'needs-opt-in'
     | 'downloading'
     | 'unsure'
-    | 'model-error'
-    | 'ai-loading'
-    | 'ai-error';
+    | 'model-error';
   suggestion: ScheduleSuggestion | null;
   downloadProgress: number;
-  aiMessage: string | null;
   canEnable: boolean;
   enableModel: () => void;
-  askAi: () => void;
   dismiss: () => void;
 }
 
@@ -38,13 +33,11 @@ export function useSmartSchedule(
 ): SmartScheduleState {
   const [status, setStatus] = useState<SmartScheduleState['status']>('idle');
   const [suggestion, setSuggestion] = useState<ScheduleSuggestion | null>(null);
-  const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [dismissedFor, setDismissedFor] = useState<string>('');
   const [modelState, setModelState] = useState<ModelLoadState>({ status: 'disabled' });
   const [optInTick, setOptInTick] = useState(0);
 
   const reqSeqRef = useRef(0);
-  const abortRef = useRef<AbortController | null>(null);
   const trimmed = title.trim();
   const loadFailed = modelState.status === 'error';
 
@@ -54,12 +47,6 @@ export function useSmartSchedule(
 
   useEffect(() => {
     const reqId = ++reqSeqRef.current;
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-    setAiMessage(null);
-
     if (!enabled || trimmed.length < MIN_TITLE_LENGTH || dismissedFor === trimmed) {
       setStatus('idle');
       setSuggestion(null);
@@ -118,12 +105,6 @@ export function useSmartSchedule(
     };
   }, [trimmed, enabled, dismissedFor, optInTick, loadFailed]);
 
-  useEffect(() => {
-    return () => {
-      if (abortRef.current) abortRef.current.abort();
-    };
-  }, []);
-
   const enableModel = useCallback(() => {
     const reqId = ++reqSeqRef.current;
     setStatus('downloading');
@@ -137,55 +118,10 @@ export function useSmartSchedule(
       });
   }, []);
 
-  const askAi = useCallback(() => {
-    if (!enabled || trimmed.length < MIN_TITLE_LENGTH) return;
-    if (abortRef.current) abortRef.current.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const reqId = ++reqSeqRef.current;
-
-    const explicit = extractExplicitSchedule(trimmed);
-    setStatus('ai-loading');
-    setAiMessage(null);
-
-    void requestAiScheduleFallback(trimmed, controller.signal)
-      .then((res) => {
-        if (reqId !== reqSeqRef.current) return;
-        if (res.status === 'ok') {
-          setSuggestion(
-            explicit
-              ? {
-                  ...res.suggestion,
-                  source: 'detected',
-                  schedule: explicit.schedule,
-                  displayLabel: explicit.displayLabel
-                }
-              : res.suggestion
-          );
-          setStatus('ready');
-          return;
-        }
-        if (res.status === 'auth-required') {
-          setAiMessage('Sign in to ask AI, or pick a time.');
-          setStatus('ai-error');
-          return;
-        }
-        setAiMessage(res.message);
-        setStatus('ai-error');
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (reqId !== reqSeqRef.current) return;
-        setAiMessage('Could not reach AI right now.');
-        setStatus('ai-error');
-      });
-  }, [enabled, trimmed]);
-
   const dismiss = useCallback(() => {
     setDismissedFor(trimmed);
     setStatus('idle');
     setSuggestion(null);
-    setAiMessage(null);
   }, [trimmed]);
 
   const downloadProgress = modelState.status === 'downloading' ? modelState.progress : 0;
@@ -198,10 +134,8 @@ export function useSmartSchedule(
     status: effectiveStatus,
     suggestion,
     downloadProgress,
-    aiMessage,
     canEnable,
     enableModel,
-    askAi,
     dismiss
   };
 }

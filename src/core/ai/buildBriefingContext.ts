@@ -84,8 +84,7 @@ export interface DailyBriefing {
   todayPoints: BriefingPoint[];
   tomorrowPoints: BriefingPoint[];
   nudge: string;
-  source: 'local' | 'ollama' | 'gemini' | 'openai';
-  fingerprint: string;
+  source: 'local';
   generatedAt: number;
 }
 
@@ -217,7 +216,6 @@ function formatDayLabel(d: Date): string {
 export async function buildBriefingInput(): Promise<{
   payload: BriefingContextPayload;
   dateKey: string;
-  fingerprint: string;
   localFallback: DailyBriefing;
 }> {
   const [reminders, notes, pomo] = await Promise.all([
@@ -301,23 +299,9 @@ export async function buildBriefingInput(): Promise<{
   };
 
   const dateKey = toIsoDate(today);
-  // Fingerprint ignores prose edits and Pomodoro sprint count ticks so completing a
-  // sprint updates local focus stats immediately without re-calling Gemini.
-  const fingerprint = JSON.stringify({
-    dateKey,
-    activeFocusTask: payload.pomodoro.activeTask,
-    dueToday: payload.dueToday,
-    dueTomorrow: payload.dueTomorrow,
-    unscheduledActiveCount: payload.unscheduledActiveCount,
-    notesMeta: payload.notes.map((n) => ({
-      id: n.id,
-      title: n.title,
-      openChecks: n.openChecks
-    }))
-  });
-  const localFallback = buildDeterministicBriefing(payload, fingerprint, dateKey);
+  const localFallback = buildDeterministicBriefing(payload, dateKey);
 
-  return { payload, dateKey, fingerprint, localFallback };
+  return { payload, dateKey, localFallback };
 }
 
 function buildReminderPoint(r: CompactDueReminder, prefix: string): BriefingPoint {
@@ -335,7 +319,6 @@ function buildReminderPoint(r: CompactDueReminder, prefix: string): BriefingPoin
 
 export function buildDeterministicBriefing(
   payload: BriefingContextPayload,
-  fingerprint: string,
   dateKey = toIsoDate(new Date())
 ): DailyBriefing {
   const todayPoints: BriefingPoint[] = [];
@@ -419,7 +402,6 @@ export function buildDeterministicBriefing(
     tomorrowPoints,
     nudge,
     source: 'local',
-    fingerprint,
     generatedAt: Date.now()
   };
 }

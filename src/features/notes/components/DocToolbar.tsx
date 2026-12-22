@@ -1,4 +1,4 @@
-import { Bell, ChevronsUpDown, GitBranch, Mic, Sparkles, Square } from 'lucide-react';
+import { Bell, ChevronsUpDown, GitBranch, Mic, Square } from 'lucide-react';
 
 export type DocCommand =
   | 'h1'
@@ -14,7 +14,6 @@ export type DocCommand =
   | 'collapseOutline'
   | 'remind'
   | 'dictate'
-  | 'tidy'
   | 'diagram';
 
 export type ActiveFormatMap = Partial<
@@ -27,8 +26,7 @@ interface DocToolbarProps {
   outlineCollapsed?: boolean;
   isDictating?: boolean;
   voiceSupported?: boolean;
-  isTidying?: boolean;
-  canTidy?: boolean;
+  canDiagram?: boolean;
   onCommand: (cmd: DocCommand) => void;
 }
 
@@ -38,8 +36,7 @@ export function DocToolbar({
   outlineCollapsed = false,
   isDictating = false,
   voiceSupported = true,
-  isTidying = false,
-  canTidy = false,
+  canDiagram = false,
   onCommand
 }: DocToolbarProps) {
   const handleMouseDown = (cmd: DocCommand) => (e: React.MouseEvent) => {
@@ -175,10 +172,10 @@ export function DocToolbar({
           aria-pressed={isDictating}
           title={
             !voiceSupported
-              ? 'Voice dictation requires Chrome, Edge, or Safari'
+              ? 'On-device dictation unavailable in this browser'
               : isDictating
                 ? 'Stop voice dictation'
-                : 'Dictate note by voice (0 AI credits)'
+                : 'Dictate a note on this device'
           }
           onMouseDown={handleMouseDown('dictate')}
         >
@@ -188,21 +185,9 @@ export function DocToolbar({
 
         <button
           type="button"
-          className={`doc-tool-btn inline-flex items-center gap-1${isTidying ? ' is-active' : ''}`}
-          disabled={!canTidy || isTidying}
-          title="Preview formatting for this note or up to 6,000 selected characters"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onCommand('tidy')}
-        >
-          <Sparkles size={12} aria-hidden="true" />
-          <span>{isTidying ? 'Tidying...' : 'Tidy'}</span>
-        </button>
-
-        <button
-          type="button"
           className="doc-tool-btn inline-flex items-center gap-1"
-          disabled={!canTidy}
-          title="Generate an editable draw.io or Mermaid diagram from this note"
+          disabled={!canDiagram}
+          title="Build a diagram on this device"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onCommand('diagram')}
         >

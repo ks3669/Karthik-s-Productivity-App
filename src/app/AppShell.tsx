@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Folder,
   LayoutDashboard,
-  Mail,
   Moon,
   NotebookPen,
   Settings,
@@ -39,7 +38,6 @@ const VIEW_LABELS: Record<AppView, string> = {
   pomodoro: 'Focus Timer',
   reminder: 'Reminders',
   notes: 'Notes',
-  gmail: 'Gmail Import',
   settings: 'Settings & Themes',
   about: 'About the Creator'
 };
@@ -56,7 +54,6 @@ const WORKSPACE_NAV: NavEntry[] = [
   { id: 'pomodoro', label: 'Focus Timer', mobileLabel: 'Focus', icon: Timer },
   { id: 'reminder', label: 'Reminders', mobileLabel: 'Tasks', icon: BellRing },
   { id: 'notes', label: 'Notes', mobileLabel: 'Notes', icon: NotebookPen },
-  { id: 'gmail', label: 'Gmail Import', mobileLabel: 'Gmail', icon: Mail }
 ];
 
 export function AppShell({

@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getScopedStorageKey } from '../storage/scope';
 
-export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'gmail' | 'about';
+export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'about';
 export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
 export type ThemePalette = 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
@@ -15,7 +15,6 @@ export type SnowIntensity = 'gentle' | 'balanced' | 'blizzard';
 export interface AccountSettings {
   palette: ThemePalette;
   homeMode: ThemeMode;
-  aiAutoBriefing: boolean;
   voiceLang: string;
   snowEffect: boolean;
   snowIntensity: SnowIntensity;
@@ -92,7 +91,6 @@ const DEFAULT_THEMES: ThemeMap = {
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   palette: 'monochrome',
   homeMode: 'light',
-  aiAutoBriefing: true,
   voiceLang: 'en-US',
   snowEffect: true,
   snowIntensity: 'balanced',
@@ -113,7 +111,6 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
   return {
     palette: normalizePalette(raw?.palette),
     homeMode: raw?.homeMode === 'dark' ? 'dark' : 'light',
-    aiAutoBriefing: raw?.aiAutoBriefing !== false,
     voiceLang:
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
     snowEffect: raw?.snowEffect !== false,

@@ -3,7 +3,7 @@
     var b = document.body;
     var h = (window.location.hash || '').replace(/^#/, '');
     var v =
-      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings' || h === 'gmail'
+      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings'
         ? h
         : 'home';
     b.setAttribute('data-view', v);

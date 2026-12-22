@@ -7,9 +7,6 @@ import {
   getDueOccurrence,
   sendMacNotification
 } from './scheduler.mjs';
-import { generateAiBriefing } from './briefing.mjs';
-import { generateGmailActionReminders } from './gmailExtractor.mjs';
-import { generatePrettifiedNote } from './prettify.mjs';
 import { createLocalAuthVault } from './authVault.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -22,7 +19,6 @@ const REMINDERS_FILE = path.join(DATA_DIR, 'reminders.json');
 const NOTES_FILE = path.join(DATA_DIR, 'notes.json');
 const NOTIFIED_FILE = path.join(DATA_DIR, 'notified.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-const BRIEFING_CACHE_FILE = path.join(DATA_DIR, 'briefing-cache.json');
 
 const PORT = Number(process.env.PORT || 8765);
 const CHECK_INTERVAL_MS = 15_000;
@@ -338,63 +334,6 @@ const server = http.createServer(async (req, res) => {
         body: bodyText
       });
       return sendJson(res, 200, { ok: true, ...result });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/briefing') {
-      const body = await parseBody(req);
-      if (!body || !body.payload || typeof body.fingerprint !== 'string') {
-        return sendJson(res, 400, { error: 'payload and fingerprint required' });
-      }
-      const cached = readJson(BRIEFING_CACHE_FILE, null);
-      if (!body.force && cached && cached.fingerprint === body.fingerprint && cached.briefing) {
-        return sendJson(res, 200, { ok: true, available: true, cached: true, briefing: cached.briefing });
-      }
-      const generated = await generateAiBriefing(body.payload);
-      if (!generated) {
-        return sendJson(res, 200, { ok: true, available: false });
-      }
-      writeJson(BRIEFING_CACHE_FILE, {
-        fingerprint: body.fingerprint,
-        briefing: generated,
-        cachedAt: Date.now()
-      });
-      return sendJson(res, 200, { ok: true, available: true, cached: false, briefing: generated });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/prettify') {
-      const body = await parseBody(req);
-      const text = typeof body?.text === 'string' ? body.text.trim() : '';
-      const title = typeof body?.title === 'string' ? body.title.trim() : '';
-      const todayIso = typeof body?.todayIso === 'string' ? body.todayIso.trim() : '';
-      if (!text) {
-        return sendJson(res, 400, { error: 'text required' });
-      }
-      if (text.length > 6000) {
-        return sendJson(res, 413, { error: 'Select up to 6,000 characters to format at a time.' });
-      }
-      const generated = await generatePrettifiedNote({
-        todayIso,
-        title,
-        text
-      });
-      if (!generated) {
-        return sendJson(res, 200, { ok: true, available: false });
-      }
-      return sendJson(res, 200, { ok: true, available: true, cached: false, result: generated });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/gmail-extract') {
-      const body = await parseBody(req);
-      const todayIso = typeof body?.todayIso === 'string' ? body.todayIso.trim() : '';
-      const emails = Array.isArray(body?.emails) ? body.emails.slice(0, 20) : [];
-      if (emails.length === 0) {
-        return sendJson(res, 400, { error: 'emails array required' });
-      }
-      const generated = await generateGmailActionReminders({ todayIso, emails });
-      if (!generated) {
-        return sendJson(res, 200, { ok: true, available: false });
-      }
-      return sendJson(res, 200, { ok: true, available: true, cached: false, result: generated });
     }
 
     if (req.method === 'PUT' && urlPath === '/api/alerts/settings') {

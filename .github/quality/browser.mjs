@@ -14,6 +14,14 @@ try {
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   const signouts = [];
+  const forbiddenRequests = [];
+  context.on('request', request => {
+    const url = new URL(request.url());
+    if (/^\/api\/(briefing|smart-schedule|diagram|gmail-extract|prettify)\b/.test(url.pathname) ||
+        /generativelanguage|openai\.com|mermaid\.live|diagrams\.net/.test(url.hostname)) {
+      forbiddenRequests.push(url.hostname + url.pathname);
+    }
+  });
   let cookieSessionActive = false;
   // Keep all traffic in this browser or on the local static server.
   await context.route('**/*', async route => {
@@ -79,6 +87,14 @@ try {
     await page.getByRole('button', { name: 'New Blank Note' }).click();
     await page.getByLabel('Note title').fill('Local release check');
     await page.locator('.ProseMirror[contenteditable=true]').fill('Keep this paragraph after reload');
+    assert.equal(await page.getByRole('button', { name: 'Tidy', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Diagram', exact: true }).click();
+    await page.getByLabel('Note outline').getByText('Keep this paragraph after reload').waitFor();
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await page.locator('.diagram-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    await page.getByRole('button', { name: 'Close diagram dialog' }).click();
     await page.getByRole('button', { name: 'Save & Done' }).click();
     await page.getByText('Local release check', { exact: true }).first().waitFor();
     await page.reload();
@@ -123,13 +139,12 @@ try {
     await page.reload();
     await page.getByRole('button', { name: 'Sign out here' }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('karthik_playground_supabase_session_v1')), null);
+    // Previously bookmarked import links must resolve to the home page.
     await open('gmail');
-    const archive = zipSync({ 'Takeout/Mail/demo.eml': strToU8('Subject: Example\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\n\r\nTest') });
-    await page.locator('#gmail-upload-zone input[type=file]').setInputFiles({
-      name: 'demo.zip', mimeType: 'application/zip', buffer: Buffer.from(archive)
-    });
-    await page.getByText(/Scanned 1 total/).waitFor();
-    console.log('Local Gmail ZIP scan passed');
+    await page.getByRole('button', { name: 'Refresh daily briefing' }).click();
+    await page.getByText('On device', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
+    console.log('Signed-in local summary passed');
     await open('settings');
     const other = await context.newPage();
     await other.goto(origin + '/#settings');
@@ -140,6 +155,7 @@ try {
       await tab.getByText('Guest Session', { exact: true }).waitFor();
     }
     assert.deepEqual(signouts, ['local']);
+    assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');
   } catch (error) {

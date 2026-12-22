@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Bell,
-  Bot,
+  ShieldCheck,
   Check,
   Cloud,
   Download,
@@ -481,35 +481,17 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
             </div>
           </div>
 
-          {/* AI & Voice Controls */}
+          {/* Privacy and voice */}
           <div className="settings-card">
             <div className="flex items-center gap-2 mb-1">
-              <Bot size={17} aria-hidden="true" />
-              <h2 className="settings-card-title">AI &amp; Voice Controls</h2>
+              <ShieldCheck size={17} aria-hidden="true" />
+              <h2 className="settings-card-title">Privacy &amp; dictation</h2>
             </div>
             <p className="settings-card-sub">
-              Control Gemini usage on your account and choose your speech dictation language.
+              Summaries, smart categories and diagrams run on this device. We do not send
+              workspace content to external AI services. Signed-in workspaces still sync.
+              {' '}<a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy Policy</a>
             </p>
-
-            <div className="settings-row">
-              <div>
-                <div className="text-[0.85rem] font-bold">Auto-refresh AI Daily Briefing</div>
-                <div className="text-[0.76rem] opacity-75">
-                  Turn off to save Gemini credits and refresh AI only when you click Refresh.
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.aiAutoBriefing}
-                onClick={() =>
-                  updateAccountSettings({ aiAutoBriefing: !settings.aiAutoBriefing })
-                }
-                className="doc-tool-btn"
-              >
-                {settings.aiAutoBriefing ? 'Auto (On)' : 'Manual Only ($0)'}
-              </button>
-            </div>
 
             <div className="settings-row">
               <div className="flex items-center gap-2">
@@ -517,7 +499,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
                 <div>
                   <div className="text-[0.85rem] font-bold">Voice Dictation Language</div>
                   <div className="text-[0.76rem] opacity-75">
-                    Used by the browser Web Speech mic in Reminders &amp; Notes ($0 AI cost).
+                    Requires on-device speech recognition and a local language pack.
                   </div>
                 </div>
               </div>

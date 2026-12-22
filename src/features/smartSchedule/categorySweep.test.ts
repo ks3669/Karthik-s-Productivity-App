@@ -2,11 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
-  MAX_GEMINI_SWEEP_ITEMS,
   findUncategorizedForSweep,
   hasCompletedCategorySweep,
   markCategorySweepCompleted,
-  runControlledGeminiSweep,
   runLocalCategorySweep
 } from './categorySweep';
 import type { LocalSchedulePrediction } from './types';
@@ -94,32 +92,5 @@ describe('categorySweep', () => {
     expect(res.errorCount).toBe(2);
     expect(res.failedAll).toBe(true);
     expect(res.applied).toEqual([]);
-  });
-
-  it('strictly caps Gemini fallback at MAX_GEMINI_SWEEP_ITEMS and stops on auth-required', async () => {
-    const many = Array.from({ length: 8 }, (_, i) => makeRem(`u-${i}`, `Ambiguous ${i}`));
-    const askAi = vi.fn(async () => ({
-      status: 'ok' as const,
-      suggestion: {
-        source: 'gemini' as const,
-        schedule: null,
-        displayLabel: null,
-        category: 'errands' as const,
-        dayType: null,
-        confidence: null
-      }
-    }));
-
-    const capped = await runControlledGeminiSweep(many, askAi, { maxItems: 20 });
-    expect(askAi).toHaveBeenCalledTimes(MAX_GEMINI_SWEEP_ITEMS);
-    expect(capped.applied).toHaveLength(MAX_GEMINI_SWEEP_ITEMS);
-    expect(capped.remainingCount).toBe(3);
-    expect(capped.authRequired).toBe(false);
-
-    const authFail = vi.fn(async () => ({ status: 'auth-required' as const }));
-    const blocked = await runControlledGeminiSweep(many.slice(0, 3), authFail);
-    expect(authFail).toHaveBeenCalledTimes(1);
-    expect(blocked.authRequired).toBe(true);
-    expect(blocked.applied).toHaveLength(0);
   });
 });

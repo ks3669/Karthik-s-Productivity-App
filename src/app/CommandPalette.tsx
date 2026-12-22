@@ -3,7 +3,6 @@ import {
   Bell,
   FileText,
   Home,
-  Mail,
   Moon,
   Palette,
   Plus,
@@ -45,7 +44,6 @@ interface PaletteAction {
     | 'pomodoro'
     | 'reminder'
     | 'notes'
-    | 'gmail'
     | 'settings'
     | 'about'
     | 'theme'
@@ -58,7 +56,6 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
   if (kind === 'pomodoro') return <Timer size={15} />;
   if (kind === 'reminder') return <Bell size={15} />;
   if (kind === 'notes') return <FileText size={15} />;
-  if (kind === 'gmail') return <Mail size={15} />;
   if (kind === 'settings') return <Settings size={15} />;
   if (kind === 'about') return <UserRound size={15} />;
   if (kind === 'theme') return <Palette size={15} />;
@@ -141,19 +138,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         }
       },
       {
-        id: 'go-gmail',
-        label: 'Open Gmail Import',
-        hint: 'Email to reminders',
-        icon: 'gmail',
-        run: () => {
-          onNavigate('gmail');
-          onClose();
-        }
-      },
-      {
         id: 'go-settings',
         label: 'Open Account Settings',
-        hint: 'Themes, AI & sync',
+        hint: 'Themes, privacy & sync',
         icon: 'settings',
         run: () => {
           onNavigate('settings');

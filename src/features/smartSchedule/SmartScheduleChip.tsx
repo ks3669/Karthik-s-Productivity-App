@@ -31,14 +31,12 @@ export function SmartScheduleChip({
     status,
     suggestion,
     downloadProgress,
-    aiMessage,
     canEnable,
     enableModel,
-    askAi,
     dismiss
   } = useSmartSchedule(title, !alreadyHasSched || !currentCategory);
 
-  if (status === 'idle') return null;
+  if (status === 'idle' || status === 'unsure') return null;
 
   const canApplySchedule = Boolean(suggestion?.schedule && !alreadyHasSched);
   // A weekday/weekend prediction is optional, never part of applying a category.
@@ -60,13 +58,7 @@ export function SmartScheduleChip({
       ? 'Detected'
       : suggestion?.source === 'local-ml'
         ? 'Local AI'
-        : suggestion?.source === 'gemini'
-          ? 'Gemini'
-          : suggestion?.source === 'openai'
-            ? 'AI'
-            : suggestion?.source === 'ollama'
-              ? 'Local AI'
-              : null;
+        : null;
 
   return (
     <div className="smart-sched-row" role="status" aria-live="polite">
@@ -110,9 +102,6 @@ export function SmartScheduleChip({
         {status === 'needs-opt-in' && (
           <>
             <span className="smart-sched-text">Smart categories run privately on your device</span>
-            <button type="button" className="smart-sched-ai-btn" onClick={askAi}>
-              Ask AI
-            </button>
           </>
         )}
 
@@ -135,23 +124,6 @@ export function SmartScheduleChip({
             <span className="smart-sched-text">Smart categories couldn’t load.</span>
             <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>Retry</button>
           </>
-        )}
-
-        {status === 'unsure' && (
-          <>
-            <span className="smart-sched-text">Not sure how to organize this</span>
-            <button type="button" className="smart-sched-ai-btn" onClick={askAi}>
-              Ask AI
-            </button>
-          </>
-        )}
-
-        {status === 'ai-loading' && (
-          <span className="smart-sched-text">Asking AI for a suggestion…</span>
-        )}
-
-        {status === 'ai-error' && (
-          <span className="smart-sched-text">{aiMessage || 'Could not suggest right now.'}</span>
         )}
 
         <button

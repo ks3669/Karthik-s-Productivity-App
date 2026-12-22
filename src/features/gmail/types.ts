@@ -1,14 +1,5 @@
 export type GmailReviewStatus = 'idle' | 'scanning' | 'ready' | 'error';
 
-export interface CompactFilteredEmail {
-  id: string;
-  subject: string;
-  from: string;
-  sentIso: string; // YYYY-MM-DD
-  snippet: string;
-  score: number;
-}
-
 export interface EmailReminderCandidate {
   id: string;
   title: string;
@@ -26,9 +17,6 @@ export interface EmailReviewState {
   scannedTotal: number;
   recentCount: number;
   filteredCount: number;
-  source?: 'gemini' | 'openai' | 'ollama' | 'local';
-  cached?: boolean;
-  error?: string;
   items: EmailReminderCandidate[];
 }
 
