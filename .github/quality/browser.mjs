@@ -199,6 +199,9 @@ try {
     await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
     await page.evaluate(() => { location.hash = 'home'; });
     const search = page.locator('.universal-search-input');
+    const badge = page.locator('.universal-search-hint');
+    await badge.getByText('Smart Search', { exact: true }).waitFor();
+    assert.match(await search.getAttribute('placeholder'), /by meaning/);
     await search.fill('launch plans');
     const related = page.locator('.universal-search-results');
     await related.getByText('Local release check', { exact: true }).waitFor();
@@ -211,6 +214,15 @@ try {
     await page.getByText('Related note', { exact: true }).first().waitFor();
     await page.keyboard.press('Escape');
     await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
+    // With the model off, promise keyword search only and give phones the full width.
+    await page.reload();
+    await badge.getByText('Keyword search', { exact: true }).waitFor();
+    assert.doesNotMatch(await search.getAttribute('placeholder'), /by meaning/);
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 850 });
+    await badge.waitFor({ state: 'hidden' });
+    await page.setViewportSize(desktop);
+    await badge.waitFor({ state: 'visible' });
     console.log('Hybrid search on Home and command palette passed');
 
     for (const width of [390, 768, 1440]) {

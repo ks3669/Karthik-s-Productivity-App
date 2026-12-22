@@ -3,10 +3,17 @@ import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { setBgeOptIn } from '../../../core/ml/optIn';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import { UniversalSearchBar } from './UniversalSearchBar';
+
+const runtime = vi.hoisted(() => ({ available: vi.fn<() => Promise<boolean>>() }));
+vi.mock('../../../core/ml/embeddings', async (original) => ({
+  ...(await original<typeof import('../../../core/ml/embeddings')>()),
+  searchRuntimeAvailable: runtime.available
+}));
 
 function setInputValue(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -20,9 +27,11 @@ describe('UniversalSearchBar', () => {
     window.localStorage.clear();
     setActiveUserScopeId(null);
     document.body.innerHTML = '';
+    runtime.available.mockReset().mockResolvedValue(false);
   });
 
   afterEach(() => {
+    setBgeOptIn(false);
     window.localStorage.clear();
     setActiveUserScopeId(null);
     document.body.innerHTML = '';
@@ -111,5 +120,36 @@ describe('UniversalSearchBar', () => {
     act(() => {
       root.unmount();
     });
+  });
+
+  it.each([
+    { name: 'off', optedIn: false, runtime: async () => true, smart: false },
+    { name: 'enabled but not downloaded', optedIn: true, runtime: async () => false, smart: false },
+    { name: 'enabled but unreadable', optedIn: true, runtime: async () => { throw new Error('blocked'); }, smart: false },
+    { name: 'ready', optedIn: true, runtime: async () => true, smart: true }
+  ])('only advertises Smart Search when the on-device model is usable: $name', async (example) => {
+    setBgeOptIn(example.optedIn);
+    runtime.available.mockImplementation(example.runtime);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<UniversalSearchBar onNavigate={vi.fn()} />);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
+    const badge = host.querySelector('.universal-search-hint')!;
+    expect(badge.textContent).toBe(example.smart ? 'Smart Search' : 'Keyword search');
+    expect(badge.querySelector('svg') !== null).toBe(example.smart);
+    expect(input.placeholder.includes('by meaning')).toBe(example.smart);
+    expect(input.getAttribute('aria-label')).toContain(example.smart ? 'Smart Search' : 'Search notes');
+
+    // Turning the feature off updates the open page.
+    await act(async () => setBgeOptIn(false));
+    expect(badge.textContent).toBe('Keyword search');
+    act(() => root.unmount());
   });
 });
