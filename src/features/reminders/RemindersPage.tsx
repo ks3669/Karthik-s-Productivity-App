@@ -138,6 +138,15 @@ export function RemindersPage({
     appliedCount: number;
     unsureIds: string[];
   } | null>(null);
+  const [subtaskNotice, setSubtaskNotice] = useState<{
+    childTitle: string;
+    parentTitle: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!subtaskNotice) return;
+    const timerId = window.setTimeout(() => setSubtaskNotice(null), 5000);
+    return () => window.clearTimeout(timerId);
+  }, [subtaskNotice]);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
   const sweepingScopeRef = useRef<string | null>(null);
   const remindersRef = useRef(reminders);
@@ -495,7 +504,35 @@ export function RemindersPage({
                 linkedNoteId={draftSourceNote?.noteId ?? null}
                 onOpenNote={onOpenNote}
                 onLinkNote={(note) => setDraftSourceNote(note)}
+                onAddAsSubtask={(parentId, parentTitle) => {
+                  const cleanTitle = draftTitle.trim();
+                  if (!cleanTitle) return;
+                  if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
+                  addSubReminder(parentId, cleanTitle);
+                  setDraftTitle('');
+                  setDraftCategory(null);
+                  setDraftSourceNote(null);
+                  setDraftSchedule(null);
+                  setComposerSchedOpen(false);
+                  setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
+                }}
               />
+              {subtaskNotice && (
+                <div className="mb-2 -mt-1 flex items-center justify-between gap-2 text-[0.75rem] opacity-85" role="status" aria-live="polite">
+                  <span>
+                    Added <strong>{subtaskNotice.childTitle}</strong> as a sub-task under{' '}
+                    <strong>{subtaskNotice.parentTitle}</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSubtaskNotice(null)}
+                    aria-label="Dismiss sub-task confirmation"
+                    className="opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
               {(draftCategory || draftSourceNote) && (
                 <div className="mb-2 -mt-1 flex items-center gap-2 flex-wrap text-[0.75rem]">
                   {draftCategory && (
