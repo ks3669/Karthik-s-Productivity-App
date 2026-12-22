@@ -160,9 +160,16 @@
         readable. Locking closes the workspace in open tabs and drops the unlock key. It does
         not erase prior backups, downloads, browser history or copies on older devices.
         Each tab and refresh requires unlocking again. Keep the recovery key separately.
-        Accounts that have not enabled E2EE — and collaborative Shared Notes (Phase 4B) — are stored
-        as standard database records and are not end-to-end encrypted. Authorized administrators may
-        be able to access unencrypted cloud records and sync metadata (timestamps, keys, sizes).
+        Without the vault, private cloud records are not end-to-end encrypted. Authorized
+        database administrators may be able to read records outside the vault and sync metadata
+        such as timestamps, keys and sizes.
+      </div>
+      <div class="callout">
+        <strong>Shared notes are not end-to-end encrypted, even when your vault is on.</strong>
+        Sending an invitation stores a separate copy of the note in Supabase, where authorized
+        database administrators may be able to read it. The invitee can see the title before
+        accepting. After accepting, viewers can read the shared note and editors can also
+        make changes. Your other notes stay private from that collaborator.
       </div>
 
       <h2>5. Data Sharing &amp; Retention</h2>
