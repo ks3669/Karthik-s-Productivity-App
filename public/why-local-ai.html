@@ -212,10 +212,9 @@
       </p>
 
       <div class="callout">
-        <strong>Our principle is simple:</strong> Your private notes, reminders, drafts, and personal
-        plans belong on your device &mdash; not in someone else&rsquo;s abuse-monitoring queue, even
-        temporarily and even when the provider acts in good faith. That is why Productivity Hub runs
-        its smart features locally inside your browser.
+        <strong>AI processing happens in your browser.</strong> Productivity Hub uses your device
+        to suggest categories and find related items. When you sign in, your notes and reminders
+        also sync to Supabase so you can use them on other devices.
       </div>
 
       <h2>1. Why Major AI Providers Have Human-Review Policies</h2>
@@ -393,10 +392,10 @@
         <div class="compare-box">
           <h3 class="is-good">Where Our On-Device Model Is Better</h3>
           <ul>
-            <li><strong>Privacy by architecture:</strong> Your note and reminder text never leaves your browser for inference or human review.</li>
-            <li><strong>Zero training risk:</strong> Your personal writing is never sent to external model-training or abuse-logging queues.</li>
+            <li><strong>Local predictions.</strong> Your browser processes note and reminder text without sending it to an external AI service for review.</li>
+            <li><strong>Model training.</strong> We do not send your workspace content to external AI providers for training.</li>
             <li><strong>Fast &amp; predictable:</strong> Categorization runs in milliseconds after loading, even offline.</li>
-            <li><strong>Free forever:</strong> No token bills, rate-limit lockouts, or sudden API paywalls.</li>
+            <li><strong>No per-request AI fees.</strong> On-device predictions currently use no paid cloud AI requests.</li>
           </ul>
         </div>
       </div>
@@ -436,7 +435,12 @@
             </tr>
             <tr>
               <td><strong>Signed-in cloud sync</strong></td>
-              <td>Synced over HTTPS to Supabase Postgres with Row-Level Security (RLS). <strong>Until opt-in End-to-End Encryption (E2EE) is enabled/deployed for your account, standard database records are not E2EE</strong> and authorized database administrators may be able to access stored records.</td>
+              <td>Productivity Hub syncs your data to Supabase over HTTPS. Row-Level Security limits access by account. Once you enable end-to-end encryption in Account Settings, your vault protects private notes and reminders. Authorized database administrators may be able to read records outside the vault.</td>
+              <td>No external AI reviewers</td>
+            </tr>
+            <tr>
+              <td><strong>Shared notes</strong></td>
+              <td><strong>Shared notes are not end-to-end encrypted, even if your private vault is on.</strong> Sending an invitation saves a separate copy in Supabase. The invitee sees the title before accepting. After accepting, a viewer can read the note and an editor can also change it. Sharing one note gives no access to your other notes.</td>
               <td>No external AI reviewers</td>
             </tr>
             <tr>
