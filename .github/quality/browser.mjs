@@ -252,7 +252,8 @@ try {
     await badge.getByText('Smart Search', { exact: true }).waitFor();
     await search.fill('launch plans');
     await related.getByText('Related by meaning', { exact: true }).waitFor();
-    await status.waitFor({ state: 'detached' });
+    // Reading is deliberately slower on small devices, including CI, but must finish.
+    await status.waitFor({ state: 'detached', timeout: 45_000 });
     await search.clear();
     await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
     await page.reload();
