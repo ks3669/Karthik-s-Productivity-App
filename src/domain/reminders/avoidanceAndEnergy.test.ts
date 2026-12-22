@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AVOIDANCE_POSTPONE_THRESHOLD,
   getAvoidanceState,
-  isAvoidedReminder
+  getCategoryAvoidanceHint,
+  isAvoidedReminder,
+  suggestStarterStep
 } from './avoidance';
 import {
   MIN_ENERGY_SAMPLES,
@@ -34,6 +36,27 @@ describe('Avoidance Radar (avoidance.ts)', () => {
     expect(state.avoided).toBe(true);
     expect(state.postponeCount).toBe(4);
     expect(state.message).toContain('Moved 4×');
+  });
+
+  it('suggests tailored 2-minute starter steps by category with safe fallback', () => {
+    expect(suggestStarterStep({ category: 'finance' })).toContain('bill');
+    expect(suggestStarterStep({ category: 'study' })).toContain('2 pages');
+    expect(suggestStarterStep({ category: null })).toContain('2 minutes');
+  });
+
+  it('spots repeatedly postponed categories while ignoring completed reminders', () => {
+    const list = [
+      makeReminder({ id: 'f1', title: 'Pay taxes', category: 'finance', postponeCount: 2 }),
+      makeReminder({ id: 'f2', title: 'Check insurance', category: 'finance', postponeCount: 2 }),
+      makeReminder({ id: 'h1', title: 'Call doctor', category: 'health', postponeCount: 5, completed: true }),
+      makeReminder({ id: 'h2', title: 'Take vitamins', category: 'health', postponeCount: 1 })
+    ];
+    const fin = getCategoryAvoidanceHint(list, 'finance');
+    expect(fin).not.toBeNull();
+    expect(fin?.totalMoves).toBe(4);
+    expect(fin?.message).toContain('Finance');
+    expect(getCategoryAvoidanceHint(list, 'health')).toBeNull();
+    expect(getCategoryAvoidanceHint(list, null)).toBeNull();
   });
 });
 
