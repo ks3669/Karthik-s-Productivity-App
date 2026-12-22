@@ -39,6 +39,7 @@ import {
 } from '../smartSchedule/index';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { getBatchClusters } from '../../domain/reminders/batchMode';
+import { evaluateDuplicateReminder } from '../../domain/reminders/dedupe';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import {
@@ -53,6 +54,10 @@ import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import {
+  DuplicateConflictModal,
+  type PendingDuplicateConflict
+} from './components/DuplicateConflictModal';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { RecycleBinPanel } from './components/RecycleBinPanel';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
@@ -92,6 +97,7 @@ export function RemindersPage({
     trashNotice,
     dismissTrashNotice,
     addReminder,
+    mergeDuplicateReminder,
     editReminderTitle,
     editSubReminderTitle,
     reorderActiveReminders,
@@ -162,6 +168,14 @@ export function RemindersPage({
     savedTitle: string;
     schedSummary: string;
   } | null>(null);
+  const [dupNotice, setDupNotice] = useState<string | null>(null);
+  const [pendingDuplicate, setPendingDuplicate] = useState<
+    (PendingDuplicateConflict & {
+      category: ReminderCategory | null;
+      sourceNote: { noteId: string; noteTitle: string } | null;
+      feedback: ReminderItem['categoryFeedback'];
+    }) | null
+  >(null);
   useEffect(() => {
     if (!subtaskNotice) return;
     const timerId = window.setTimeout(() => setSubtaskNotice(null), 5000);
@@ -172,6 +186,11 @@ export function RemindersPage({
     const timerId = window.setTimeout(() => setAutoParseNotice(null), 8000);
     return () => window.clearTimeout(timerId);
   }, [autoParseNotice]);
+  useEffect(() => {
+    if (!dupNotice) return;
+    const timerId = window.setTimeout(() => setDupNotice(null), 6000);
+    return () => window.clearTimeout(timerId);
+  }, [dupNotice]);
   const [localMlReadyTick, setLocalMlReadyTick] = useState(0);
   const [semanticVectors, setSemanticVectors] = useState<Map<string, Float32Array>>(() => new Map());
   const sweepingScopeRef = useRef<string | null>(null);
@@ -553,13 +572,76 @@ export function RemindersPage({
                       updatedAt: feedback.t
                     });
                   }
+                  const createdFeedback = feedback;
+                  const resetComposer = () => {
+                    draftFeedbackRef.current = null;
+                    lastSuggestedCatRef.current = null;
+                    setDraftTitle('');
+                    setDraftCategory(null);
+                    setDraftSourceNote(null);
+                    setDraftSchedule(null);
+                    setComposerSchedOpen(false);
+                  };
+
+                  const decision = evaluateDuplicateReminder(reminders, {
+                    title: finalTitle,
+                    schedule: finalSchedule
+                  });
+
+                  if (decision.kind === 'conflict') {
+                    setPendingDuplicate({
+                      existing: decision.existing,
+                      reason: decision.reason,
+                      incoming: {
+                        title: finalTitle,
+                        rawTitle: parsed?.rawTitle ?? cleanTitle,
+                        tag: finalTag,
+                        schedule: finalSchedule
+                      },
+                      category: draftCategory,
+                      sourceNote: draftSourceNote,
+                      feedback: createdFeedback
+                    });
+                    return;
+                  }
+
+                  if (decision.kind === 'auto-replace') {
+                    mergeDuplicateReminder(decision.existing.id, {
+                      schedule: decision.nextSchedule,
+                      tag: finalTag,
+                      category: draftCategory,
+                      sourceNote: draftSourceNote,
+                      categoryFeedback: createdFeedback
+                    });
+                    setAutoParseNotice(null);
+                    const schedText = formatScheduleSummary(decision.nextSchedule);
+                    if (decision.reason === 'same-schedule') {
+                      setDupNotice(`Already in your list — merged “${decision.existing.title}”.`);
+                    } else if (decision.reason === 'newer-date') {
+                      setDupNotice(
+                        `Updated “${decision.existing.title}” from an older date to ${schedText}.`
+                      );
+                    } else if (decision.reason === 'more-info') {
+                      setDupNotice(
+                        `Updated existing “${decision.existing.title}” to ${schedText}.`
+                      );
+                    } else {
+                      setDupNotice(
+                        `Kept existing “${decision.existing.title}”${schedText ? ` (${schedText})` : ''}.`
+                      );
+                    }
+                    resetComposer();
+                    return;
+                  }
+
+                  setDupNotice(null);
                   const createdId = addReminder(
                     finalTitle,
                     finalTag,
                     finalSchedule,
                     draftCategory,
                     draftSourceNote,
-                    feedback
+                    createdFeedback
                   );
                   if (createdId && parsed?.schedule && parsed.didStrip) {
                     setAutoParseNotice({
@@ -571,13 +653,7 @@ export function RemindersPage({
                   } else {
                     setAutoParseNotice(null);
                   }
-                  draftFeedbackRef.current = null;
-                  lastSuggestedCatRef.current = null;
-                  setDraftTitle('');
-                  setDraftCategory(null);
-                  setDraftSourceNote(null);
-                  setDraftSchedule(null);
-                  setComposerSchedOpen(false);
+                  resetComposer();
                 }}
               >
                 <input
@@ -588,7 +664,7 @@ export function RemindersPage({
                   placeholder={
                     voice.listening
                       ? 'Listening...'
-                      : 'Try: "Call Jayasri akka tomorrow 8pm" or "Pay rent every month"'
+                      : 'Try: "Call dentist tomorrow 3pm" or "Pay rent every month"'
                   }
                   aria-label="New primary reminder"
                   className="reminder-input"
@@ -691,6 +767,23 @@ export function RemindersPage({
                   setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
                 }}
               />
+              {dupNotice && (
+                <div
+                  className="mb-2 -mt-1 flex items-center justify-between gap-2 text-[0.76rem] opacity-90"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>{dupNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDupNotice(null)}
+                    aria-label="Dismiss duplicate notice"
+                    className="opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
               {autoParseNotice && (
                 <div
                   className="mb-2 -mt-1 flex items-center justify-between gap-2 flex-wrap text-[0.76rem] opacity-90"
@@ -1428,6 +1521,63 @@ export function RemindersPage({
               onLaunchPomodoro();
             }}
             onClose={() => setIgnitionReminderId(null)}
+          />
+        )}
+        {pendingDuplicate && (
+          <DuplicateConflictModal
+            conflict={pendingDuplicate}
+            onKeepExisting={() => {
+              setDupNotice(`Kept existing “${pendingDuplicate.existing.title}”.`);
+              setPendingDuplicate(null);
+              draftFeedbackRef.current = null;
+              lastSuggestedCatRef.current = null;
+              setDraftTitle('');
+              setDraftCategory(null);
+              setDraftSourceNote(null);
+              setDraftSchedule(null);
+              setComposerSchedOpen(false);
+            }}
+            onUseIncoming={() => {
+              mergeDuplicateReminder(pendingDuplicate.existing.id, {
+                schedule: pendingDuplicate.incoming.schedule,
+                tag: pendingDuplicate.incoming.tag,
+                category: pendingDuplicate.category,
+                sourceNote: pendingDuplicate.sourceNote,
+                categoryFeedback: pendingDuplicate.feedback
+              });
+              const schedText = formatScheduleSummary(pendingDuplicate.incoming.schedule);
+              setDupNotice(
+                `Updated “${pendingDuplicate.existing.title}”${schedText ? ` to ${schedText}` : ''}.`
+              );
+              setPendingDuplicate(null);
+              draftFeedbackRef.current = null;
+              lastSuggestedCatRef.current = null;
+              setDraftTitle('');
+              setDraftCategory(null);
+              setDraftSourceNote(null);
+              setDraftSchedule(null);
+              setComposerSchedOpen(false);
+            }}
+            onKeepBoth={() => {
+              addReminder(
+                pendingDuplicate.incoming.title,
+                pendingDuplicate.incoming.tag,
+                pendingDuplicate.incoming.schedule,
+                pendingDuplicate.category,
+                pendingDuplicate.sourceNote,
+                pendingDuplicate.feedback
+              );
+              setDupNotice(`Kept both reminders for “${pendingDuplicate.incoming.title}”.`);
+              setPendingDuplicate(null);
+              draftFeedbackRef.current = null;
+              lastSuggestedCatRef.current = null;
+              setDraftTitle('');
+              setDraftCategory(null);
+              setDraftSourceNote(null);
+              setDraftSchedule(null);
+              setComposerSchedOpen(false);
+            }}
+            onCancel={() => setPendingDuplicate(null)}
           />
         )}
         {pendingDeleteReminder && (
