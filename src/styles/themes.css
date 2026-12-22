@@ -4380,6 +4380,61 @@ button.auth-user-chip:hover {
   font-weight: 600;
 }
 
+.auth-oauth-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.auth-oauth-btn {
+  appearance: none;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #c7dce7;
+  background: #ffffff;
+  color: #06344b;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  padding: 9px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.auth-oauth-btn:hover:not(:disabled) {
+  background: #edf5fa;
+  border-color: #9ec3d4;
+}
+
+.auth-oauth-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #5d7d8e;
+  text-transform: lowercase;
+}
+
+.auth-oauth-divider::before,
+.auth-oauth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #d7e5ed;
+}
+
 .auth-form {
   display: flex;
   flex-direction: column;
@@ -5391,6 +5446,25 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .settings-num-input
   background: var(--pal-pill-bg) !important;
   color: var(--pal-pill-text) !important;
   border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-btn {
+  background: var(--pal-card-alt) !important;
+  color: var(--pal-text) !important;
+  border-color: var(--pal-border) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-btn:hover:not(:disabled) {
+  border-color: var(--pal-accent) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-divider {
+  color: var(--pal-text-muted) !important;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-divider::before,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-oauth-divider::after {
+  background: var(--pal-border) !important;
 }
 
 body[data-theme-palette]:not([data-theme-palette="classic"]) .palette-option-btn.is-selected {
