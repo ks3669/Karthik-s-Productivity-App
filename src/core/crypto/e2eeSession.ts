@@ -1,189 +1,86 @@
-import { openDB, type IDBPDatabase } from 'idb';
-import { E2EE_DB } from '../storage/keys';
-import type { E2eeKeyring } from './e2eeVault';
+import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
+import { isE2eeKeyring, type E2eeKeyring } from './e2eeVault';
 
-export type E2eeStatus = 'unencrypted' | 'locked' | 'unlocked';
-
+export type E2eeStatus = 'unknown' | 'unencrypted' | 'locked' | 'unlocked';
 export interface E2eeStateSnapshot {
   userId: string | null;
   status: E2eeStatus;
   kid: string | null;
 }
 
-interface StoredKeyEntry {
-  userId: string;
-  kid: string;
-  dek: CryptoKey;
-}
-
-let dbPromise: Promise<IDBPDatabase> | null = null;
-const memoryDeks = new Map<string, { kid: string; dek: CryptoKey }>();
-const memoryKeyrings = new Map<string, E2eeKeyring>();
+let state: E2eeStateSnapshot = { userId: null, status: 'unknown', kid: null };
+let ring: E2eeKeyring | null = null;
+let key: CryptoKey | null = null;
 const listeners = new Set<(state: E2eeStateSnapshot) => void>();
+const marker = 'playground:vault:';
+const lockSignal = 'playground:lock';
 
-let currentSnapshot: E2eeStateSnapshot = {
-  userId: null,
-  status: 'unencrypted',
-  kid: null
-};
-
-function emit(next: E2eeStateSnapshot): void {
-  currentSnapshot = next;
-  for (const fn of listeners) fn(next);
-}
-
-function getDb(): Promise<IDBPDatabase> | null {
-  if (typeof indexedDB === 'undefined') return null;
-  if (!dbPromise) {
-    dbPromise = openDB(E2EE_DB.NAME, E2EE_DB.VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains(E2EE_DB.STORE)) {
-          db.createObjectStore(E2EE_DB.STORE, { keyPath: 'userId' });
-        }
-      }
-    }).catch((err) => {
-      dbPromise = null;
-      throw err;
-    });
+function publish(userId: string | null, status: E2eeStatus, next: E2eeKeyring | null, dek: CryptoKey | null) {
+  if (key && !dek && state.userId === userId) {
+    window.dispatchEvent(new Event('playground:before-vault-lock'));
   }
-  return dbPromise;
+  ring = next;
+  key = dek;
+  state = { userId, status, kid: ring?.kid ?? null };
+  for (const listener of listeners) listener(state);
 }
 
-export function getE2eeState(): E2eeStateSnapshot {
-  return currentSnapshot;
-}
-
-export function subscribeE2eeState(listener: (state: E2eeStateSnapshot) => void): () => void {
+export function getE2eeState() { return state; }
+export function subscribeE2eeState(listener: (next: E2eeStateSnapshot) => void) {
   listeners.add(listener);
-  listener(currentSnapshot);
-  return () => {
-    listeners.delete(listener);
-  };
+  listener(state);
+  return () => { listeners.delete(listener); };
+}
+export function getCachedKeyring(uid: string) { return state.userId === uid ? ring : null; }
+export function getActiveDek(uid: string) {
+  return state.userId === uid && key && ring ? { kid: ring.kid, dek: key } : null;
+}
+export function isVaultLockedForUser(uid: string) {
+  if (getActiveDek(uid)) return false;
+  if (getCachedKeyring(uid)) return true;
+  try { return !!window.localStorage.getItem(marker + uid); } catch { return false; }
+}
+export function vaultKnown(uid: string) {
+  return state.userId === uid && state.status !== 'unknown';
+}
+export function markUserUnencrypted(uid: string) {
+  if (isVaultLockedForUser(uid) || getCachedKeyring(uid)) throw new Error('Missing cloud vault');
+  publish(uid, 'unencrypted', null, null);
+}
+export async function storeUnlockedDek(uid: string, next: E2eeKeyring, dek: CryptoKey) {
+  // Only the wrapped keyring persists. Never save an unlocked CryptoKey to IndexedDB.
+  localStorage.setItem(marker + uid, JSON.stringify(next));
+  publish(uid, 'unlocked', next, dek);
+}
+export async function registerServerKeyring(uid: string, next: E2eeKeyring) {
+  const active = getActiveDek(uid);
+  const dek = active?.kid === next.kid ? active.dek : null;
+  localStorage.setItem(marker + uid, JSON.stringify(next));
+  publish(uid, dek ? 'unlocked' : 'locked', next, dek);
+  return { unlocked: !!dek, dek };
+}
+export async function lockVaultForUser(uid: string) {
+  const current = getCachedKeyring(uid);
+  if (!current) return;
+  publish(uid, 'locked', current, null);
+  localStorage.setItem(lockSignal, JSON.stringify({ uid, nonce: crypto.randomUUID() }));
+  await clearScopeDejaVuVectors(uid);
+}
+export async function clearE2eeSession(uid?: string | null) {
+  if (!uid || state.userId === uid) publish(null, 'unknown', null, null);
 }
 
-export function getCachedKeyring(userId: string): E2eeKeyring | null {
-  return memoryKeyrings.get(userId) ?? null;
-}
-
-export function getActiveDek(userId: string): { kid: string; dek: CryptoKey } | null {
-  return memoryDeks.get(userId) ?? null;
-}
-
-export function isVaultLockedForUser(userId: string): boolean {
-  return memoryKeyrings.has(userId) && !memoryDeks.has(userId);
-}
-
-/**
- * Persists a **non-extractable** CryptoKey in IndexedDB so page refreshes stay
- * unlocked while JavaScript can never export raw key bytes.
- */
-export async function storeUnlockedDek(
-  userId: string,
-  keyring: E2eeKeyring,
-  dek: CryptoKey
-): Promise<void> {
-  memoryKeyrings.set(userId, keyring);
-  memoryDeks.set(userId, { kid: keyring.kid, dek });
-  emit({ userId, status: 'unlocked', kid: keyring.kid });
-
-  const promise = getDb();
-  if (!promise) return;
-  try {
-    const db = await promise;
-    const entry: StoredKeyEntry = { userId, kid: keyring.kid, dek };
-    await db.put(E2EE_DB.STORE, entry);
-  } catch {
-    // Non-fatal: key still works in memory for this tab session.
-  }
-}
-
-/**
- * Registers a server keyring for `userId` and checks IndexedDB for a matching
- * unlocked non-extractable CryptoKey.
- */
-export async function registerServerKeyring(
-  userId: string,
-  keyring: E2eeKeyring
-): Promise<{ unlocked: boolean; dek: CryptoKey | null }> {
-  memoryKeyrings.set(userId, keyring);
-
-  const memHit = memoryDeks.get(userId);
-  if (memHit && memHit.kid === keyring.kid) {
-    emit({ userId, status: 'unlocked', kid: keyring.kid });
-    return { unlocked: true, dek: memHit.dek };
-  }
-
-  const promise = getDb();
-  if (promise) {
-    try {
-      const db = await promise;
-      const stored = (await db.get(E2EE_DB.STORE, userId)) as StoredKeyEntry | undefined;
-      if (stored && stored.kid === keyring.kid && stored.dek) {
-        memoryDeks.set(userId, { kid: stored.kid, dek: stored.dek });
-        emit({ userId, status: 'unlocked', kid: keyring.kid });
-        return { unlocked: true, dek: stored.dek };
-      }
-    } catch {
-      // Fall through to locked state.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    const uid = state.userId;
+    if (!uid || !event.newValue) return;
+    if (event.key !== lockSignal && event.key !== marker + uid) return;
+    let next: unknown;
+    try { next = JSON.parse(event.newValue); } catch { return; }
+    if (event.key === lockSignal && ring && (next as {uid?: string} | null)?.uid === uid) {
+      publish(uid, 'locked', ring, null);
+    } else if (event.key === marker + uid) {
+      if (isE2eeKeyring(next) && next.kid !== state.kid) publish(uid, 'locked', next, null);
     }
-  }
-
-  memoryDeks.delete(userId);
-  emit({ userId, status: 'locked', kid: keyring.kid });
-  return { unlocked: false, dek: null };
-}
-
-export function markUserUnencrypted(userId: string): void {
-  if (!memoryKeyrings.has(userId)) {
-    emit({ userId, status: 'unencrypted', kid: null });
-  }
-}
-
-/**
- * Locks the vault on this device: wipes the non-extractable key from memory and
- * IndexedDB while keeping the keyring metadata so the unlock modal appears.
- */
-export async function lockVaultForUser(userId: string): Promise<void> {
-  memoryDeks.delete(userId);
-  const kr = memoryKeyrings.get(userId);
-  if (kr) {
-    emit({ userId, status: 'locked', kid: kr.kid });
-  } else {
-    emit({ userId, status: 'unencrypted', kid: null });
-  }
-  const promise = getDb();
-  if (!promise) return;
-  try {
-    const db = await promise;
-    await db.delete(E2EE_DB.STORE, userId);
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-/**
- * Clears all E2EE key material for `userId` on sign-out or session expiration.
- */
-export async function clearE2eeSession(userId?: string | null): Promise<void> {
-  if (userId) {
-    memoryDeks.delete(userId);
-    memoryKeyrings.delete(userId);
-  } else {
-    memoryDeks.clear();
-    memoryKeyrings.clear();
-  }
-  emit({ userId: null, status: 'unencrypted', kid: null });
-
-  const promise = getDb();
-  if (!promise) return;
-  try {
-    const db = await promise;
-    if (userId) {
-      await db.delete(E2EE_DB.STORE, userId);
-    } else {
-      await db.clear(E2EE_DB.STORE);
-    }
-  } catch {
-    // Ignore storage errors.
-  }
+  });
 }

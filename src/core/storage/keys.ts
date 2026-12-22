@@ -25,8 +25,8 @@ export const DEJA_VU_DB = {
 
 export const E2EE_KEYRING_KEY = 'e2ee_keyring_v1';
 
-export const E2EE_DB = {
-  NAME: 'karthik_pg_e2ee_v1',
-  VERSION: 1,
-  STORE: 'keys'
-} as const;
+export const PRIVATE_KEYS = new Set<string>([
+  STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH,
+  STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH,
+  STORAGE_KEYS.EMAIL_REVIEW, STORAGE_KEYS.POMODORO_STATE, STORAGE_KEYS.POMODORO_HISTORY
+]);

@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { KeyRound, Lock, LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import {
-  hydrateUserWorkspaceFromServer,
+  syncUserWorkspaceNow,
   uploadKeyringSlotUpdate
 } from '../storage/localStore';
 import {
   getCachedKeyring,
   storeUnlockedDek,
-  subscribeE2eeState,
-  type E2eeStateSnapshot
+  subscribeE2eeState, getE2eeState, isVaultLockedForUser
 } from './e2eeSession';
 import {
   MIN_VAULT_PASSPHRASE_LENGTH,
@@ -17,15 +16,26 @@ import {
   unlockKeyringWithPassphrase,
   unlockKeyringWithRecoveryKey
 } from './e2eeVault';
+import { getActiveUserScopeId } from '../storage/scope';
 import './e2ee.css';
 
-export function VaultUnlockModal() {
-  const { status, user, signOut } = useAuth();
-  const [e2ee, setE2ee] = useState<E2eeStateSnapshot>({
-    userId: null,
-    status: 'unencrypted',
-    kid: null
-  });
+export function VaultBoundary({ children }: { children: ReactNode }) {
+  const { status, user, signOut, syncNow } = useAuth();
+  const snapshot = useSyncExternalStore(subscribeE2eeState, getE2eeState);
+  if (status === 'loading') return null;
+  if (!user || !isVaultLockedForUser(user.id)) return <>{children}</>;
+  if (snapshot.userId === user.id && snapshot.status === 'locked') {
+    return <VaultUnlockModal key={user.id} userId={user.id} />;
+  }
+  return <div role="alert" className="auth-modal-card">
+    <p>Reconnect to verify your vault. Your saved changes are still on this device.</p>
+    <button onClick={() => void syncNow()}>Retry sync</button>
+    <button onClick={() => void signOut('local')}>Sign out here</button>
+  </div>;
+}
+
+function VaultUnlockModal({ userId }: { userId: string }) {
+  const { signOut } = useAuth();
   const [mode, setMode] = useState<'passphrase' | 'recovery'>('passphrase');
   const [passphrase, setPassphrase] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
@@ -33,27 +43,16 @@ export function VaultUnlockModal() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => subscribeE2eeState(setE2ee), []);
-
-  const isLocked =
-    status === 'authenticated' &&
-    Boolean(user?.id) &&
-    e2ee.userId === user?.id &&
-    e2ee.status === 'locked';
-
   useEffect(() => {
-    if (!isLocked) return;
     setError(null);
     setPassphrase('');
     setRecoveryKey('');
     setNewPassphrase('');
-  }, [isLocked, mode]);
-
-  if (!isLocked || !user) return null;
+  }, [mode]);
 
   const handleUnlockPassphrase = async (e: React.FormEvent) => {
     e.preventDefault();
-    const keyring = getCachedKeyring(user.id);
+    const keyring = getCachedKeyring(userId);
     if (!keyring) {
       setError('Keyring metadata is missing. Please sign in again.');
       return;
@@ -62,8 +61,9 @@ export function VaultUnlockModal() {
     setError(null);
     try {
       const dek = await unlockKeyringWithPassphrase(keyring, passphrase);
-      await storeUnlockedDek(user.id, keyring, dek);
-      await hydrateUserWorkspaceFromServer(user.id, { forceDispatch: true, fullRefresh: true });
+      if (getActiveUserScopeId() !== userId || getCachedKeyring(userId)?.kid !== keyring.kid) return;
+      await storeUnlockedDek(userId, keyring, dek);
+      await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not unlock vault.');
     } finally {
@@ -73,7 +73,7 @@ export function VaultUnlockModal() {
 
   const handleUnlockRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
-    const keyring = getCachedKeyring(user.id);
+    const keyring = getCachedKeyring(userId);
     if (!keyring) {
       setError('Keyring metadata is missing. Please sign in again.');
       return;
@@ -86,12 +86,13 @@ export function VaultUnlockModal() {
           throw new Error(`New passphrase must be at least ${MIN_VAULT_PASSPHRASE_LENGTH} characters.`);
         }
         const updated = await resetPassphraseWithRecoveryKey(keyring, recoveryKey, newPassphrase);
-        await uploadKeyringSlotUpdate(user.id, updated.keyring, updated.dek);
+        await uploadKeyringSlotUpdate(userId, updated.keyring, updated.dek);
       } else {
         const dek = await unlockKeyringWithRecoveryKey(keyring, recoveryKey);
-        await storeUnlockedDek(user.id, keyring, dek);
+        if (getActiveUserScopeId() !== userId || getCachedKeyring(userId)?.kid !== keyring.kid) return;
+        await storeUnlockedDek(userId, keyring, dek);
       }
-      await hydrateUserWorkspaceFromServer(user.id, { forceDispatch: true, fullRefresh: true });
+      await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid recovery key.');
     } finally {

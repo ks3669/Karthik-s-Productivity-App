@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
+import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
+import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
+import { getScopedStorageKey, setActiveUserScopeId } from './scope';
+import {
+  enableAccountE2ee, flushPendingUserSync, getPullCursor, getSyncStatus,
+  hydrateUserWorkspaceFromServer, localStore, syncUserWorkspaceNow
+} from './localStore';
+
+let uid: string;
+let vault: Awaited<ReturnType<typeof createVaultKeyring>>;
+let duringCommit: (() => Promise<void>) | undefined;
+let offline: boolean;
+let rejectSetup: boolean;
+const cloud = new Map<string, unknown>();
+const notes = [{ id: '1', title: 'Before', html: 'text', updatedAt: 10 }];
+const later = [{ ...notes[0], title: 'Later', updatedAt: 20 }];
+const seed = (key: string, value: unknown) => localStorage.setItem(getScopedStorageKey(key), JSON.stringify(value));
+
+beforeEach(async () => {
+  uid = crypto.randomUUID();
+  cloud.clear();
+  offline = rejectSetup = false;
+  duringCommit = undefined;
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'mock');
+  localStorage.clear();
+  localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
+    access_token: 'synthetic', refresh_token: 'mock', expires_at: Date.now() / 1000 + 3600,
+    user: { id: uid, email: 'test@example.invalid' }
+  }));
+  setActiveUserScopeId(uid);
+  seed(K.NOTES, notes);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/rpc/enable_workspace_vault')) {
+      const { ring, payloads, versions } = JSON.parse(String(init?.body));
+      expect(versions).not.toHaveProperty(K.AVATAR);
+      expect(String(init?.body)).not.toContain('Before');
+      if (rejectSetup) return new Response(null, { status: 409 });
+      await duringCommit?.();
+      cloud.set(E2EE_KEYRING_KEY, ring);
+      for (const [key, value] of Object.entries(payloads)) cloud.set(key, value);
+      return new Response(null, { status: 204 });
+    }
+    if (init?.method === 'POST') {
+      for (const row of JSON.parse(String(init.body))) cloud.set(row.key, row.value);
+      return new Response(null, { status: 201 });
+    }
+    if (offline) return new Response(null, { status: 503 });
+    return Response.json([...cloud].map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+  });
+  vault = await createVaultKeyring('synthetic example phrase');
+});
+
+afterEach(async () => {
+  await clearE2eeSession();
+  setActiveUserScopeId(null);
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+async function cloudNotes() {
+  const record = cloud.get(K.NOTES);
+  if (!isE2eeEnvelope(record)) throw new Error('Missing encrypted record');
+  return decryptPayload(vault.dek, record, { aad: buildKeyAad(uid, K.NOTES) });
+}
+
+it('includes cloud-only reminders and uses the latest remote note', async () => {
+  cloud.set(K.REMINDERS, [{ id: 'remote' }]);
+  cloud.set(K.NOTES, later);
+  await enableAccountE2ee(uid, vault);
+  expect(isE2eeEnvelope(cloud.get(K.REMINDERS))).toBe(true);
+  expect(await cloudNotes()).toEqual(later);
+  expect(await localStore.get(K.NOTES, [])).toEqual(later);
+});
+
+it('retains edits made after the setup request was sent', async () => {
+  duringCommit = () => localStore.set(K.NOTES, later);
+  await enableAccountE2ee(uid, vault);
+  await flushPendingUserSync();
+  expect(await cloudNotes()).toEqual(later);
+});
+
+it('leaves avatars usable during setup and subsequent profile updates', async () => {
+  cloud.set(K.AVATAR, 12);
+  seed(K.AVATAR, 12);
+  await enableAccountE2ee(uid, vault);
+  expect(cloud.get(K.AVATAR)).toBe(12);
+  await localStore.set(K.AVATAR, 13);
+  await flushPendingUserSync();
+  expect(cloud.get(K.AVATAR)).toBe(13);
+});
+
+it('keeps unsynced work local when the first pull fails', async () => {
+  cloud.set(E2EE_KEYRING_KEY, vault.keyring);
+  offline = true;
+  await localStore.set(K.NOTES, later);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  expect(cloud.has(K.NOTES)).toBe(false);
+  expect(await localStore.get(K.NOTES, [])).toEqual(later);
+});
+
+it('hides local data on lock and restores a fresh device with recovery', async () => {
+  await enableAccountE2ee(uid, vault);
+  await lockVaultForUser(uid);
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+  expect(localStorage.getItem(getScopedStorageKey(K.NOTES))).not.toContain('Before');
+  await clearE2eeSession();
+  localStorage.removeItem(getScopedStorageKey(K.NOTES));
+  await hydrateUserWorkspaceFromServer(uid, { fullRefresh: true });
+  expect(isVaultLockedForUser(uid)).toBe(true);
+  const dek = await unlockKeyringWithRecoveryKey(vault.keyring, vault.recoveryKey);
+  await storeUnlockedDek(uid, vault.keyring, dek);
+  await hydrateUserWorkspaceFromServer(uid, { fullRefresh: true });
+  expect(await localStore.get(K.NOTES, [])).toEqual(notes);
+  setActiveUserScopeId('different');
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+});
+
+it('rejects partial pulls without advancing the cursor or allowing a push', async () => {
+  await enableAccountE2ee(uid, vault);
+  cloud.set(K.REMINDERS, cloud.get(K.NOTES));
+  await hydrateUserWorkspaceFromServer(uid, { fullRefresh: true });
+  expect(getPullCursor(uid)).toBeNull();
+  expect(getSyncStatus().state).toBe('error');
+  await localStore.set(K.NOTES, later);
+  expect(await flushPendingUserSync()).toBe(false);
+  expect(await cloudNotes()).toEqual(notes);
+});
+
+it('does not activate a rejected setup or discard pending changes', async () => {
+  rejectSetup = true;
+  await expect(enableAccountE2ee(uid, vault)).rejects.toThrow('not confirmed');
+  expect(await localStore.get(K.NOTES, [])).toEqual(notes);
+  expect(cloud.size).toBe(0);
+  await localStore.set(K.NOTES, later);
+  await expect(enableAccountE2ee(uid, vault)).rejects.toThrow('Finish syncing');
+});
+
+it('keeps the last rapid edit encrypted even when immediately locked', async () => {
+  await enableAccountE2ee(uid, vault);
+  const first = localStore.set(K.NOTES, notes);
+  const second = localStore.set(K.NOTES, later);
+  await lockVaultForUser(uid);
+  await Promise.all([first, second]);
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  expect(await localStore.get(K.NOTES, [])).toEqual(later);
+});
+
+it('preserves other-device additions during a concurrent local edit', async () => {
+  const remote = { ...notes[0], id: '2', title: 'Phone' };
+  cloud.set(K.NOTES, [...notes, remote]);
+  duringCommit = () => localStore.set(K.NOTES, later);
+  await enableAccountE2ee(uid, vault);
+  expect(await cloudNotes()).toEqual(expect.arrayContaining([...later, remote]));
+});
+
+it('does not repeatedly download a locked workspace during background sync', async () => {
+  await enableAccountE2ee(uid, vault);
+  await lockVaultForUser(uid);
+  vi.mocked(fetch).mockClear();
+  await syncUserWorkspaceNow(uid);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('rejects activation if the signed-in account changes during the snapshot', async () => {
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    setActiveUserScopeId('different');
+    return Response.json([]);
+  });
+  await expect(enableAccountE2ee(uid, vault)).rejects.toThrow();
+  expect(cloud.size).toBe(0);
+});

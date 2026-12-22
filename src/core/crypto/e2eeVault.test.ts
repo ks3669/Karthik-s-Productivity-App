@@ -112,7 +112,7 @@ describe('e2eeVault Web Crypto primitives', () => {
 
   it('tracks locked/unlocked states cleanly and wipes keys on lock & sign-out', async () => {
     const created = await createVaultKeyring('session-test-pass');
-    expect(getE2eeState().status).toBe('unencrypted');
+    expect(getE2eeState().status).toBe('unknown');
 
     const reg = await registerServerKeyring('u-1', created.keyring);
     expect(reg.unlocked).toBe(false);
@@ -129,7 +129,7 @@ describe('e2eeVault Web Crypto primitives', () => {
     expect(getActiveDek('u-1')).toBeNull();
 
     await clearE2eeSession('u-1');
-    expect(isVaultLockedForUser('u-1')).toBe(false);
-    expect(getE2eeState().status).toBe('unencrypted');
+    expect(isVaultLockedForUser('u-1')).toBe(true);
+    expect(getE2eeState().status).toBe('unknown');
   });
 });

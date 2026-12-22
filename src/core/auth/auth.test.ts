@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { markUserUnencrypted } from '../crypto/e2eeSession';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -327,6 +328,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
       return new Response('Not found', { status: 404 });
     });
 
+    markUserUnencrypted(userId);
     const pushed = await pushUserWorkspaceToServer(userId);
     expect(pushed).toBe(true);
     expect(
@@ -688,6 +690,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response(null, { status: 201 }));
 
+    markUserUnencrypted(userId);
     await localStore.set(STORAGE_KEYS.NOTES, [
       { id: 'n1', title: 'Draft', html: '<p>Hello</p>', updatedAt: 100 }
     ]);
@@ -724,6 +727,8 @@ describe('Auth cryptography, validation, and user isolation', () => {
       })
     );
 
+    setActiveUserScopeId(userId);
+    markUserUnencrypted(userId);
     // Seed Guest items and existing signed-in user items
     window.localStorage.setItem(
       STORAGE_KEYS.REMINDERS,

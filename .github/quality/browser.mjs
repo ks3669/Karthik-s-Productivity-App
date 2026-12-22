@@ -22,6 +22,7 @@ try {
       forbiddenRequests.push(url.hostname + url.pathname);
     }
   });
+  const vaultRows = new Map();
   let cookieSessionActive = false;
   // Keep all traffic in this browser or on the local static server.
   await context.route('**/*', async route => {
@@ -51,6 +52,16 @@ try {
     }
     if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.origin === 'https://mock.supabase.co') {
+      if (url.pathname.endsWith('/rpc/enable_workspace_vault')) {
+        const { ring, payloads } = route.request().postDataJSON();
+        vaultRows.set('e2ee_keyring_v1', ring);
+        for (const [key, data] of Object.entries(payloads)) vaultRows.set(key, data);
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname.endsWith('/playground_kv') && route.request().method() === 'GET') {
+        return route.fulfill({ json: [...vaultRows].map(([key, value]) =>
+          ({ key, value, updated_at: '2026-01-01T12:00:00+00:00' })) });
+      }
       const rpc = url.pathname.includes('/rpc/contribution');
       return route.fulfill({ json: rpc ? { items: [], avatars: {} } : [] });
     }
@@ -150,6 +161,49 @@ try {
     await other.goto(origin + '/#settings');
     const here = { name: 'Sign out here' };
     await other.getByRole('button', here).waitFor();
+    const noteKey = 'karthik_playground_notes_v1';
+    vaultRows.set(noteKey, [{ id: 'test', title: 'Synced vault example', html: '<p>Only in the vault</p>',
+      createdAt: 100, updatedAt: 100 }]);
+    const phrase = 'Browser fixture only 123';
+    await page.getByText('Enable E2EE').click();
+    await page.getByLabel('New vault passphrase').fill(phrase);
+    await page.getByLabel('Confirm vault passphrase').fill(phrase);
+    await page.getByText('Continue to Recovery Key').click();
+    await page.getByText('I saved my Recovery Key somewhere safe.').click();
+    await page.getByText('Encrypt My Workspace Now').click();
+    const unlock = async tab => {
+      await tab.getByPlaceholder('Enter your vault passphrase').fill(phrase);
+      await tab.getByRole('button', { name: 'Unlock Vault', exact: true }).click();
+      await tab.getByText('Lock Vault', { exact: true }).waitFor();
+    };
+    await unlock(other);
+    assert.equal(vaultRows.get(noteKey).__e2ee, 1);
+    await other.evaluate(() => { window.location.hash = 'notes'; });
+    await other.getByText('Synced vault example', { exact: true }).first().waitFor();
+    await page.getByText('Lock Vault', { exact: true }).click();
+    for (const tab of [page, other]) {
+      await tab.getByText('Unlock Encrypted Vault').waitFor();
+      assert.equal(await tab.locator('.ws-shell').count(), 0);
+    }
+    assert(await page.evaluate(async key => {
+      const scoped = 'u_demo::' + key;
+      const db = await new Promise(resolve => {
+        const open = indexedDB.open('karthik-playground-db');
+        open.onsuccess = () => resolve(open.result);
+      });
+      const record = await new Promise(resolve => {
+        const get = db.transaction('kv').objectStore('kv').get(scoped);
+        get.onsuccess = () => resolve(get.result);
+      });
+      db.close();
+      return !localStorage.getItem(scoped) && record?.__e2ee === 1 &&
+        !JSON.stringify(record).includes('Synced vault example');
+    }, noteKey));
+    await other.goto(origin + '/#settings');
+    await page.reload();
+    await unlock(page);
+    await unlock(other);
+    console.log('Vault activation, cross-tab lock and reload unlock passed');
     await page.getByRole('button', here).click();
     for (const tab of [page, other]) {
       await tab.getByText('Guest Session', { exact: true }).waitFor();

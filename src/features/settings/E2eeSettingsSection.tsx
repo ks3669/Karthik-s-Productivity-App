@@ -16,7 +16,7 @@ import '../../core/crypto/e2ee.css';
 export function E2eeSettingsSection({ userId }: { userId: string }) {
   const [e2ee, setE2ee] = useState<E2eeStateSnapshot>({
     userId: null,
-    status: 'unencrypted',
+    status: 'unknown',
     kid: null
   });
   const [setupOpen, setSetupOpen] = useState(false);
@@ -36,7 +36,7 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
   useEffect(() => subscribeE2eeState(setE2ee), []);
 
   const isForUser = e2ee.userId === userId;
-  const vaultStatus = isForUser ? e2ee.status : 'unencrypted';
+  const vaultStatus = isForUser ? e2ee.status : 'unknown';
 
   const handleStageKeyring = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,14 +140,14 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
             ) : (
               <span className="e2ee-badge is-standard">
                 <ShieldOff size={11} aria-hidden="true" />
-                Standard Cloud Sync (Not E2EE)
+                {vaultStatus === 'unknown' ? 'Waiting for sync' : 'Standard Cloud Sync (Not E2EE)'}
               </span>
             )}
           </div>
           <p className="settings-card-sub mb-0 mt-1">
             {vaultStatus === 'unlocked'
               ? 'Your private notes and reminders are encrypted on your device (AES-256-GCM) before syncing. Shared Notes are not E2EE yet.'
-              : 'Optional: encrypt your private notes and reminders inside your browser before syncing so database admins only see ciphertext.'}
+              : 'Encrypt private notes and reminders before sync. Shared notes and profile details remain readable.'}
           </p>
         </div>
 
@@ -192,7 +192,7 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
           <p className="text-[0.76rem] opacity-85 m-0">
             <strong>Step 1 of 2:</strong> Choose a dedicated <strong>Vault Passphrase</strong>{' '}
             ({MIN_VAULT_PASSPHRASE_LENGTH}+ characters). It is independent of your login password,
-            so Google Sign-In and password resets will never break access to your notes.
+            and you’ll need it after a refresh or in a new tab. Save your recovery key. Losing both means losing access to encrypted records. Sync all devices first and close older versions of the app.
           </p>
           <input
             type="password"

@@ -129,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (ev.type === 'signed-in' && ev.userId && ev.userId !== userIdRef.current) {
         clearPullCursor(userIdRef.current ?? undefined);
         clearInMemorySupabaseSession();
+        void clearE2eeSession();
         setActiveUserScopeId(null);
         setUser(null);
         setStatus('loading');
@@ -333,11 +334,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
       setActiveUserScopeId(created.id);
-      if (input.migrateGuestData) {
-        await migrateGuestWorkspaceToUser(created.id);
-      } else {
-        await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true });
-      }
+      await hydrateUserWorkspaceFromServer(created.id, { forceDispatch: true, fullRefresh: true });
+      if (input.migrateGuestData) await migrateGuestWorkspaceToUser(created.id, { mergeExisting: true });
       lastAutoSyncRef.current = Date.now();
       userIdRef.current = created.id;
       setUser(created);
