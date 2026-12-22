@@ -19,6 +19,7 @@ import {
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
+import { clearE2eeSession } from '../crypto/e2eeSession';
 import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
 import { getOrCreateGuestCookieId } from './cookies';
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (expiredUserId) {
         void clearScopeDejaVuVectors(expiredUserId);
       }
+      void clearE2eeSession(expiredUserId);
       clearInMemorySupabaseSession();
       setActiveUserScopeId(null);
       setUser(null);
@@ -387,6 +389,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (signedOutUserId) {
         void clearScopeDejaVuVectors(signedOutUserId);
       }
+      void clearE2eeSession(signedOutUserId);
       setActiveUserScopeId(null);
       setUser(null);
       setStatus('guest');

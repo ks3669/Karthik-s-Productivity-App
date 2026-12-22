@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
+import { VaultUnlockModal } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
@@ -149,6 +150,7 @@ export function App() {
               <ReminderAlertsProvider onOpenReminders={() => navigateTo('reminder')}>
                 <AlertToastStack onOpenReminders={() => navigateTo('reminder')} />
                 <AuthModal />
+      <VaultUnlockModal />
                 <TooltipLayer />
               <CommandPalette
                 open={paletteOpen}

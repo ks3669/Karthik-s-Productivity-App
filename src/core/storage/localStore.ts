@@ -4,7 +4,23 @@ import {
   refreshSupabaseSession
 } from '../auth/supabaseAuthAdapter';
 import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
-import { STORAGE_KEYS } from './keys';
+import {
+  clearE2eeSession,
+  getActiveDek,
+  isVaultLockedForUser,
+  markUserUnencrypted,
+  registerServerKeyring,
+  storeUnlockedDek
+} from '../crypto/e2eeSession';
+import {
+  buildKeyAad,
+  decryptPayload,
+  encryptPayload,
+  isE2eeEnvelope,
+  isE2eeKeyring,
+  type E2eeKeyring
+} from '../crypto/e2eeVault';
+import { E2EE_KEYRING_KEY, STORAGE_KEYS } from './keys';
 import type { StorageAdapter } from './StorageAdapter';
 import {
   getActiveUserScopeId,
@@ -264,6 +280,16 @@ export async function pushUserWorkspaceToServer(
   if (typeof window === 'undefined') return false;
 
   const runPush = async (): Promise<boolean> => {
+    // Hard fail-safe: never write plaintext rows over a locked encrypted vault.
+    if (isVaultLockedForUser(userId)) {
+      updateSyncStatus({
+        state: 'error',
+        lastSyncedAt: syncStatus.lastSyncedAt,
+        lastError: 'Vault locked — unlock to resume encrypted sync.'
+      });
+      return false;
+    }
+
     const dirtySnapshot = getDirtySeqMapForUser(userId);
     let targetKeys: string[];
     if (options.onlyKeys) {
@@ -302,12 +328,33 @@ export async function pushUserWorkspaceToServer(
         });
         return false;
       }
-      const rows = Object.entries(kv).map(([key, value]) => ({
-        user_id: userId,
-        key,
-        value,
-        updated_at: new Date().toISOString()
-      }));
+      const activeDek = getActiveDek(userId);
+      const rows: Array<{ user_id: string; key: string; value: unknown; updated_at: string }> = [];
+      const updatedAtIso = new Date().toISOString();
+      try {
+        for (const [key, value] of Object.entries(kv)) {
+          const outbound = activeDek
+            ? await encryptPayload(activeDek.dek, value, {
+                aad: buildKeyAad(userId, key),
+                kid: activeDek.kid
+              })
+            : value;
+          rows.push({
+            user_id: userId,
+            key,
+            value: outbound,
+            updated_at: updatedAtIso
+          });
+        }
+      } catch (err) {
+        console.warn('[Playground Sync] Encryption failed — push aborted:', err);
+        updateSyncStatus({
+          state: 'error',
+          lastSyncedAt: syncStatus.lastSyncedAt,
+          lastError: 'Encryption failed — changes kept locally only.'
+        });
+        return false;
+      }
       if (rows.length === 0) {
         clearPushedKeysIfUnchanged(userId, pushedSeqs);
         return true;
@@ -506,7 +553,10 @@ export async function hydrateUserWorkspaceFromServer(
     const cursor = options.fullRefresh ? null : getPullCursor(userId);
     const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
     // Keep server AI caches out of both full and incremental workspace downloads.
-    const keys = listCloudSyncBaseKeys().map(key => encodeURIComponent(key)).join(',');
+    // Always include the E2EE keyring metadata row so locked devices detect encryption immediately.
+    const keys = [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY]
+      .map((key) => encodeURIComponent(key))
+      .join(',');
     const sendPull = async (bearer: string) =>
       fetch(
         `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&key=in.(${keys})&select=key,value,updated_at`,
@@ -543,13 +593,60 @@ export async function hydrateUserWorkspaceFromServer(
         value?: unknown;
         updated_at?: string;
       }>;
+
+      const rawRows = Array.isArray(rows) ? rows : [];
+      const keyringRow = rawRows.find((r) => r.key === E2EE_KEYRING_KEY);
+      const dataRows = rawRows.filter((r) => r.key !== E2EE_KEYRING_KEY);
+      const hasEnvelope = dataRows.some((r) => isE2eeEnvelope(r.value));
+
+      let activeDek = getActiveDek(userId);
+      if (keyringRow && isE2eeKeyring(keyringRow.value)) {
+        const reg = await registerServerKeyring(userId, keyringRow.value);
+        if (!reg.unlocked || !reg.dek) {
+          updateSyncStatus({
+            state: 'error',
+            lastSyncedAt: syncStatus.lastSyncedAt,
+            lastError: 'Vault locked — enter your passphrase or recovery key.'
+          });
+          return false;
+        }
+        activeDek = { kid: keyringRow.value.kid, dek: reg.dek };
+      } else if (isVaultLockedForUser(userId) || (hasEnvelope && !activeDek)) {
+        updateSyncStatus({
+          state: 'error',
+          lastSyncedAt: syncStatus.lastSyncedAt,
+          lastError: 'Vault locked — enter your passphrase or recovery key.'
+        });
+        return false;
+      } else if (options.fullRefresh && !keyringRow && !hasEnvelope && !activeDek) {
+        markUserUnencrypted(userId);
+      }
+
+      const decodedRows: Array<{ key?: string; value?: unknown; updated_at?: string }> = [];
+      for (const row of dataRows) {
+        if (row.key && isE2eeEnvelope(row.value)) {
+          if (!activeDek) continue;
+          try {
+            const plain = await decryptPayload(activeDek.dek, row.value, {
+              aad: buildKeyAad(userId, row.key)
+            });
+            decodedRows.push({ ...row, value: plain });
+          } catch (err) {
+            console.warn('[Playground Sync] Failed to decrypt row:', row.key, err);
+          }
+        } else {
+          decodedRows.push(row);
+        }
+      }
+
       updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
 
-      const { changedCount, maxUpdatedAtIso } = Array.isArray(rows)
-        ? await applyPulledServerRows(userId, rows, {
-            mergeDirtyConflicts: options.mergeDirtyConflicts
-          })
-        : { changedCount: 0, maxUpdatedAtIso: null };
+      const { changedCount, maxUpdatedAtIso } =
+        decodedRows.length > 0
+          ? await applyPulledServerRows(userId, decodedRows, {
+              mergeDirtyConflicts: options.mergeDirtyConflicts
+            })
+          : { changedCount: 0, maxUpdatedAtIso: null };
 
       if (maxUpdatedAtIso) {
         updatePullCursor(userId, maxUpdatedAtIso);
@@ -599,6 +696,115 @@ export async function hydrateUserWorkspaceFromServer(
     return false;
   }
 }
+
+export async function enableAccountE2ee(
+  userId: string,
+  staged: { keyring: E2eeKeyring; dek: CryptoKey }
+): Promise<void> {
+  if (!isCloudSyncConfigured()) {
+    throw new Error('Cloud sync is not configured.');
+  }
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  let token = await getValidSupabaseAccessToken();
+  if (!supabaseUrl || !supabaseAnonKey || !token) {
+    throw new Error('Please sign in again before enabling encryption.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const rows: Array<{ user_id: string; key: string; value: unknown; updated_at: string }> = [
+    {
+      user_id: userId,
+      key: E2EE_KEYRING_KEY,
+      value: staged.keyring,
+      updated_at: nowIso
+    }
+  ];
+
+  // Encrypt every existing cloud-syncable key in memory before making a single network write.
+  for (const baseKey of listCloudSyncBaseKeys()) {
+    const val = await readRawKey(getScopedStorageKey(baseKey, userId));
+    if (val === undefined || val === null) continue;
+    const envelope = await encryptPayload(staged.dek, val, {
+      aad: buildKeyAad(userId, baseKey),
+      kid: staged.keyring.kid
+    });
+    rows.push({
+      user_id: userId,
+      key: baseKey,
+      value: envelope,
+      updated_at: nowIso
+    });
+  }
+
+  const sendUpsert = (bearer: string) =>
+    fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${bearer}`
+      },
+      body: JSON.stringify(rows)
+    });
+
+  let res = await sendUpsert(token);
+  if (res.status === 401) {
+    const refreshed = await refreshSupabaseSession();
+    if (refreshed) {
+      token = refreshed;
+      res = await sendUpsert(token);
+    }
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(formatSupabaseHttpError('Enable E2EE', res.status, errText));
+  }
+
+  await storeUnlockedDek(userId, staged.keyring, staged.dek);
+  clearPushedKeysIfUnchanged(userId, getDirtySeqMapForUser(userId));
+  updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+}
+
+export async function uploadKeyringSlotUpdate(
+  userId: string,
+  nextKeyring: E2eeKeyring,
+  dek: CryptoKey
+): Promise<void> {
+  if (!isCloudSyncConfigured()) {
+    throw new Error('Cloud sync is not configured.');
+  }
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  let token = await getValidSupabaseAccessToken();
+  if (!supabaseUrl || !supabaseAnonKey || !token) {
+    throw new Error('Please sign in again to update your vault passphrase.');
+  }
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify([
+      {
+        user_id: userId,
+        key: E2EE_KEYRING_KEY,
+        value: nextKeyring,
+        updated_at: new Date().toISOString()
+      }
+    ])
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(formatSupabaseHttpError('Update vault passphrase', res.status, errText));
+  }
+  await storeUnlockedDek(userId, nextKeyring, dek);
+}
+
+export { clearE2eeSession };
 
 export async function flushPendingUserSync(options: { keepalive?: boolean } = {}): Promise<boolean> {
   if (typeof window === 'undefined') return false;

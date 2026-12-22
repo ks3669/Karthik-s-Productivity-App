@@ -22,3 +22,11 @@ export const DEJA_VU_DB = {
   STORE: 'vectors',
   SCOPE_INDEX: 'by_scope'
 } as const;
+
+export const E2EE_KEYRING_KEY = 'e2ee_keyring_v1';
+
+export const E2EE_DB = {
+  NAME: 'karthik_pg_e2ee_v1',
+  VERSION: 1,
+  STORE: 'keys'
+} as const;

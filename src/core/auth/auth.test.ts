@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
 import { localBridgeFetch } from '../bridge/localBridge';
 import { getCloudSyncConfig, normalizeSupabaseUrl } from '../storage/cloudSyncAdapter';
-import { STORAGE_KEYS } from '../storage/keys';
+import { E2EE_KEYRING_KEY, STORAGE_KEYS } from '../storage/keys';
 import {
   clearPullCursor,
   getPullCursor,
@@ -487,7 +487,9 @@ describe('Auth cryptography, validation, and user isolation', () => {
     for (const url of requestedUrls) {
       const params = new URL(url).searchParams;
       expect(params.get('user_id')).toBe('eq.' + userId);
-      expect(params.get('key')).toBe('in.(' + listCloudSyncBaseKeys().join(',') + ')');
+      expect(params.get('key')).toBe(
+        'in.(' + [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY].join(',') + ')'
+      );
       expect(params.get('key')).toContain(STORAGE_KEYS.NOTES);
       expect(params.get('key')).not.toContain(STORAGE_KEYS.BRIEFING_CACHE);
     }
