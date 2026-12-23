@@ -6,10 +6,12 @@ interface SettingRowProps {
   hint?: ReactNode;
   /** The control on the right. */
   children?: ReactNode;
+  /** A line of its own under both. */
+  below?: ReactNode;
 }
 
 /** One setting: what it is on the left, the control on the right. */
-export function SettingRow({ id, name, hint, children }: SettingRowProps) {
+export function SettingRow({ id, name, hint, children, below }: SettingRowProps) {
   return (
     <div className="settings-row">
       <div className="settings-words">
@@ -19,6 +21,7 @@ export function SettingRow({ id, name, hint, children }: SettingRowProps) {
         {hint && <p className="hint">{hint}</p>}
       </div>
       {children && <div className="settings-control">{children}</div>}
+      {below && <div className="settings-below">{below}</div>}
     </div>
   );
 }

@@ -103,10 +103,10 @@ async function roomForFingers(browser, origin, errors) {
     saved: { [NOTES]: notes, [REMINDERS]: [reminder('one', [step('a', true), step('b'), step('c')]), reminder('two')] }
   });
   const page = await context.newPage();
-  const tooSmall = async place => {
-    const small = await page.evaluate(async () => {
+  const tooSmall = async (place, within = 'body') => {
+    const small = await page.evaluate(within => {
       const found = [];
-      for (const part of document.querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .briefing-point-btn, .ws-mobile-dock button')) {
+      for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .briefing-point-btn, .ws-mobile-dock button')) {
         if (part.disabled || !part.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
         part.scrollIntoView({ block: 'center', behavior: 'instant' });
         const { left, top, width, height } = part.getBoundingClientRect();
@@ -121,7 +121,7 @@ async function roomForFingers(browser, origin, errors) {
         if (to - from < 39) found.push(`${part.getAttribute('aria-label') ?? part.textContent.trim()} (${part.className}): ${to - from}`);
       }
       return found;
-    });
+    }, within);
     assert.deepEqual(small, [], 'Easy to press: ' + place);
   };
   for (const view of PAGES) {
@@ -133,12 +133,51 @@ async function roomForFingers(browser, origin, errors) {
     await tooSmall(view);
   }
   await page.goto(origin + '/#notes');
+  await page.locator('.note-library-card').first().waitFor();
+  const inList = await page.locator('.note-library-card').count();
+  await page.getByRole('button', { name: 'More for: Packing' }).tap();
+  await page.waitForTimeout(300);
+  await page.locator('.menu').getByRole('button', { name: 'Pin to top' }).waitFor();
+  assert.equal(await page.locator('.note-library-card').count(), inList, 'The menu of a note does not open the note');
+  await page.keyboard.press('Escape');
   await page.locator('.note-library-title').getByText('Packing', { exact: true }).click();
   await page.locator('.note-reader-body').getByText('First line').waitFor();
   await tooSmall('reading a note');
   await page.getByRole('button', { name: 'Edit note' }).click();
   await page.locator('.ProseMirror[contenteditable=true]').waitFor();
   await tooSmall('writing a note');
+
+  // A menu opens inside the screen, also next to its left edge.
+  await page.goto(origin + '/#reminder');
+  const field = page.getByLabel('New primary reminder');
+  await field.fill('Call Sam tomorrow 6pm');
+  await page.getByRole('button', { name: 'Priority: General' }).tap();
+  const menu = await page.locator('.menu').boundingBox();
+  assert(menu.x >= 0 && menu.x + menu.width <= 390, `The menu is on the screen: ${JSON.stringify(menu)}`);
+  await tooSmall('a menu', '.menu');
+  await page.locator('.menu').getByRole('button', { name: 'Urgent' }).tap();
+
+  // The button inside a chip is the one that reacts. Such a chip only comes from the model on the
+  // device, so this puts one in its place.
+  assert(await page.evaluate(() => {
+    const chip = document.createElement('span');
+    chip.className = 'chip chip-fill';
+    chip.innerHTML = 'Bills <button class="rem-picked-clear">x</button>';
+    document.querySelector('.reminder-composer').after(chip);
+    const { left, top, width, height } = chip.lastChild.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    const reached = hit === chip.lastChild;
+    chip.remove();
+    return reached;
+  }), 'A button inside a chip can be pressed');
+
+  // A window that is closing does not take a second answer.
+  await page.getByRole('button', { name: 'Add', exact: true }).tap();
+  await field.fill('Call Sam tomorrow 8pm');
+  await page.getByRole('button', { name: 'Add', exact: true }).tap();
+  await page.getByRole('button', { name: 'Keep both' }).dblclick();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.rem-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
   await context.close();
   console.log('Room for a finger passed');
 }
@@ -194,6 +233,24 @@ async function writing(browser, origin, errors) {
     assert.match((await stored(title)).html, /^<p>Oh, see https:\/\/example\.com now\. First line<\/p>/, title + ' is saved');
   }
 
+  // A title of several lines is seen whole, and in the same place, while reading and while writing.
+  const longTitle = 'A title that is much too long for one line of a phone, or of a computer, because it says everything';
+  await edit('Old checklist');
+  await page.getByLabel('Note title').fill(longTitle);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    const height = () => page.locator('.note-title').evaluate(title => Math.round(title.getBoundingClientRect().height));
+    const field = await page.getByLabel('Note title').evaluate(title => [title.clientHeight, title.scrollHeight]);
+    const writing = await height();
+    assert(field[0] >= field[1] && field[0] > 60, `The whole title shows while writing at ${width}: ${field}`);
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.locator('.note-reader-body').waitFor();
+    assert.equal(await height(), writing, 'The title is as tall while reading at ' + width);
+    await page.getByRole('button', { name: 'Edit note' }).click();
+    await editor.waitFor();
+  }
+  await leave();
+
   for (const [width, height] of [[1280, 850], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await read('Packing');
@@ -223,8 +280,94 @@ async function writing(browser, origin, errors) {
   console.log('Writing in place, unchanged when only opened, checklists and ticking while reading passed');
 }
 
+/** One press does one thing, and nothing else moves. */
+async function pressing(browser, origin, errors) {
+  const many = Array.from({ length: 30 }, (_, index) => note('Note ' + index, '<p>First line</p>'.repeat(60)));
+  const context = await openContext(browser, origin, errors, { viewport: { width: 1280, height: 800 }, saved: { [NOTES]: many } });
+  const page = await context.newPage();
+  const button = (name, within = page) => within.getByRole('button', { name, exact: true });
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  const scrolled = () => page.locator('.ws-stage-body').evaluate(body => Math.round(body.scrollTop));
+  await page.goto(origin + '/#notes');
+
+  // The buttons of a row are not the row.
+  const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });
+  await row('Note 3').hover();
+  const inList = await page.locator('.note-library-card').count();
+  await button('Pin note: Note 3').click();
+  await row('Note 3').getByLabel('Pinned').waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.note-library-card').count(), inList, 'Pinning a note does not open it');
+
+  // A note opens at its top, and the list is found again where it was left.
+  await row('Note 25').scrollIntoViewIfNeeded();
+  const place = await scrolled();
+  assert(place > 200, 'The list is long enough to scroll');
+  await page.getByText('Note 25', { exact: true }).click();
+  await page.locator('.note-reader-body').waitFor();
+  assert.equal(await scrolled(), 0, 'A note opens at its top');
+  await page.locator('.ws-stage-body').evaluate(body => { body.scrollTop = 600; });
+  await button('Back to Notes').click();
+  await row('Note 25').waitFor();
+  assert.equal(await scrolled(), place, 'The list is where it was left');
+
+  // The keys of the timer also work right after a press with the mouse. Only when the keyboard
+  // went to a button, Space presses that one.
+  const timer = async () => {
+    const { mode, running } = await page.locator('.timer').evaluate(timer => ({ ...timer.dataset }));
+    return `${mode} ${running === 'true' ? 'runs' : 'waits'}`;
+  };
+  await button('Focus Timer').click();
+  await page.locator('.timer').waitFor();
+  assert.equal(await timer(), 'focus waits');
+  await page.keyboard.press('Space');
+  assert.equal(await timer(), 'focus runs', 'Space starts it, not the button in the sidebar');
+  await page.keyboard.press('Control+r');
+  assert.equal(await timer(), 'focus runs', 'Loading the page again is not a reset');
+  await page.keyboard.press('r');
+  assert.equal(await timer(), 'focus waits', 'R sets it back');
+  await button('Skip').click();
+  await page.keyboard.press('Space');
+  assert.equal(await timer(), 'short runs', 'Space starts the break instead of skipping it too');
+  await button('Reset').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  assert.equal(await timer(), 'focus waits', 'Space presses Skip when the keyboard went there');
+
+  // A double press on "Clear data" asks and takes it back. Only the answer deletes.
+  await button('Settings').click();
+  const kept = () => page.evaluate(key => (localStorage.getItem(key) ?? '').includes('Note 25'), NOTES);
+  await button('Clear data').dblclick();
+  await button('Clear data').waitFor();
+  assert(await kept(), 'A double press deletes nothing');
+  await button('Clear data').click();
+  await button('Delete everything').click();
+  await button('Clear data').waitFor();
+  assert(!await kept(), 'The answer deletes');
+
+  // Pressing a theme moves nothing, also where only a part of the page fits on the screen.
+  await page.setViewportSize({ width: 360, height: 480 });
+  await page.locator('.look').last().click();
+  await page.locator('.look').last().getByRole('radio', { checked: true }).waitFor({ state: 'attached' });
+  assert.deepEqual(await page.locator('.ws-shell').evaluate(shell => [shell.scrollTop, shell.getBoundingClientRect().top]), [0, 0],
+    'The bar and the buttons stay on the screen');
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // A sidebar that was opened for a moment gives the keyboard back.
+  await button('Collapse sidebar').click();
+  await page.locator('.ws-sidebar').hover();
+  await button('Hide sidebar').click();
+  await button('Open sidebar').press('Enter');
+  await button('Close sidebar').press('Enter');
+  await page.waitForTimeout(100);
+  assert.equal(await focused(), 'Open sidebar', 'The keyboard is back where it was');
+  await context.close();
+  console.log('One press does one thing passed');
+}
+
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, roomForFingers, writing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, roomForFingers, writing, pressing].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }

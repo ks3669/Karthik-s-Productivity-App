@@ -154,6 +154,9 @@ try {
       await remove.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByText(title, { exact: true }).waitFor();
+      // This robot is quicker than a page can change. Give the row the time to open, which it must not.
+      await page.waitForTimeout(300);
+      assert.equal(await remove.count(), 1, `The ${kind} stays in its list behind the question`);
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
       await remove.click();

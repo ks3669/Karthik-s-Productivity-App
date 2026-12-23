@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { runExport } from './runExport';
 import type { ExportFormat, ExportScope } from './types';
 
-const FORMATS: Array<{ id: ExportFormat; label: string }> = [
+export const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string }> = [
   { id: 'pdf', label: 'PDF' },
   { id: 'docx', label: 'Word' },
   { id: 'csv', label: 'CSV' },
@@ -35,7 +35,7 @@ export function ExportChoices({ label, scope, note, onDone }: ExportChoicesProps
     <div role="group" aria-label={label}>
       <div className="menu-label">{label}</div>
       <div className="flex flex-wrap gap-1 px-1.5 pb-1.5">
-        {FORMATS.map(({ id, label: name }) => (
+        {EXPORT_FORMATS.map(({ id, label: name }) => (
           <button key={id} type="button" className="chip chip-fill" disabled={busy} onClick={() => void save(id)}>
             {name}
           </button>

@@ -4,7 +4,9 @@ import { AvatarEditor } from '../../core/avatar/AvatarEditor';
 import { useAuth } from '../../core/auth/AuthContext';
 import { DeleteAccount } from '../../core/auth/DeleteAccount';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
+import { EXPORT_FORMATS } from '../../core/export/ExportChoices';
 import { runExport } from '../../core/export/runExport';
+import type { ExportFormat } from '../../core/export/types';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore, syncUserWorkspaceNow } from '../../core/storage/localStore';
 import { useAppTheme, type ModeChoice, type SnowIntensity } from '../../core/theme/ThemeContext';
@@ -29,6 +31,8 @@ const MODES: Array<{ id: ModeChoice; label: string }> = [
   { id: 'dark', label: 'Dark' },
   { id: 'system', label: 'Match device' }
 ];
+
+const BACKUP_FORMATS: typeof EXPORT_FORMATS = [...EXPORT_FORMATS, { id: 'json', label: 'JSON' }];
 
 const INTERVALS = [
   { id: 'focus', label: 'Focus', most: 90, usual: 25 },
@@ -73,7 +77,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
     }
   };
 
-  const handleFullBackup = async (format: 'json' | 'md') => {
+  const handleFullBackup = async (format: ExportFormat) => {
     const filename = await runExport('all', format);
     setBackupNotice(`Downloaded ${filename}`);
     window.setTimeout(() => setBackupNotice(null), 3500);
@@ -272,13 +276,18 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
             ))}
           </select>
         </SettingRow>
-        <SettingRow name="Backup" hint={backupNotice || 'Download all your notes and reminders.'}>
-          <button type="button" onClick={() => void handleFullBackup('json')} className="btn">
-            Backup (.json)
-          </button>
-          <button type="button" onClick={() => void handleFullBackup('md')} className="btn">
-            To read (.md)
-          </button>
+        <SettingRow name="Backup" hint={backupNotice || 'Download all your notes and reminders in one file.'}>
+          {BACKUP_FORMATS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className="chip chip-fill"
+              aria-label={`Download everything as ${label}`}
+              onClick={() => void handleFullBackup(id)}
+            >
+              {label}
+            </button>
+          ))}
         </SettingRow>
         <SettingRow name="Home summary" hint="Forgets the saved summary, so Home makes a new one.">
           <button type="button" onClick={() => void handleClearAiCache()} className="btn">
@@ -292,25 +301,22 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
               ? 'Throws away the copy on this device and loads it again.'
               : 'Deletes the guest reminders, notes and timer on this device. This cannot be undone.'
           }
-        >
-          {confirmClearLocal ? (
-            <>
-              <button type="button" onClick={() => setConfirmClearLocal(false)} className="btn btn-ghost">
-                Cancel
-              </button>
+          below={
+            confirmClearLocal && (
               <button
                 type="button"
                 onClick={() => void handleResetLocalDeviceCache()}
                 className={`btn${isAuthenticated ? '' : ' btn-danger'}`}
               >
-                Confirm
+                {isAuthenticated ? 'Yes, reload' : 'Delete everything'}
               </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirmClearLocal(true)} className="btn">
-              {isAuthenticated ? 'Reload' : 'Clear data'}
-            </button>
-          )}
+            )
+          }
+        >
+          {/* The same button takes it back, so a double press does nothing at all. */}
+          <button type="button" onClick={() => setConfirmClearLocal((asking) => !asking)} className="btn">
+            {confirmClearLocal ? 'Cancel' : isAuthenticated ? 'Reload' : 'Clear data'}
+          </button>
         </SettingRow>
       </section>
 

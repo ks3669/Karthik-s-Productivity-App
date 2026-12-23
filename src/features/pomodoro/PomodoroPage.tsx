@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CloudRain, SlidersHorizontal, Waves } from 'lucide-react';
 import { m, useIsPresent } from 'motion/react';
 import { appendFocusLogToNotes } from '../../core/bridge/playgroundBridge';
@@ -20,10 +20,30 @@ const MINUTES = [
 
 const SOUNDS = { off: 'Off', rain: 'Rain', brown: 'Brown noise' } as const;
 
-/** The keys belong to a field or to a button the keyboard is on, not to the timer. */
-function keysAreTaken(): boolean {
-  const at = document.activeElement;
-  return Boolean(at?.matches('input, textarea, select, [contenteditable=true], button:focus-visible, .menu *'));
+/** Here every key belongs to the field, the menu or the window, not to the timer. */
+const KEYS_TAKEN = 'input, textarea, select, [contenteditable=true], .menu *, [role=dialog] *';
+
+/**
+ * Whether Space presses a button, because the keyboard went to it. A button that was only clicked
+ * keeps the focus too, but there Space is for the timer. The browser tells the two apart only at
+ * the moment the focus arrives: with the next key it calls every focus a keyboard focus.
+ */
+function useKeyboardOnButton() {
+  const onButton = useRef(false);
+  useEffect(() => {
+    const look = () => {
+      // Pressing the name of the page that is already open does nothing.
+      onButton.current = Boolean(document.activeElement?.matches('button:focus-visible:not([aria-current=page])'));
+    };
+    look();
+    document.addEventListener('focusin', look);
+    document.addEventListener('focusout', look);
+    return () => {
+      document.removeEventListener('focusin', look);
+      document.removeEventListener('focusout', look);
+    };
+  }, []);
+  return onButton;
 }
 
 /** What rarely changes: the sound at the end, going on by itself, and how long each round is. */
@@ -91,12 +111,14 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
     if (isPresent) document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
   }, [isPresent, pomo.currentMode, pomo.formattedTime]);
 
+  const onButton = useKeyboardOnButton();
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (keysAreTaken()) return;
-      if (e.code === 'Space') {
+      // Cmd+R or Ctrl+R loads the page again. That is not a reset.
+      if (e.metaKey || e.ctrlKey || e.altKey || document.activeElement?.matches(KEYS_TAKEN)) return;
+      if (e.code === 'Space' && !onButton.current) {
         e.preventDefault();
-        pomo.toggleStartPause();
+        if (!e.repeat) pomo.toggleStartPause();
       } else if (e.key === 'r' || e.key === 'R') {
         pomo.resetTimer();
       }

@@ -48,6 +48,9 @@
   .settings-control > select.field {
     width: auto;
   }
+  .settings-below {
+    flex-basis: 100%;
+  }
 
   .settings-who {
     display: flex;
