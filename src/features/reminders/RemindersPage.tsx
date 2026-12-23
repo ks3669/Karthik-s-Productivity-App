@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
-  BellOff,
   CalendarClock,
   CalendarDays,
   Check,
@@ -61,12 +59,14 @@ import {
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
+import { AlertsControls, DesktopAlertsHelp } from './components/AlertsControls';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
 import { SchedulePicker } from './components/SchedulePicker';
 import { TwoMinuteIgnition } from './components/TwoMinuteIgnition';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import { TagDropdown } from './components/TagDropdown';
+import { getDesktopAlertsState } from './utils/alertPlan';
 import { ReminderResults, type CardMode, type ReminderDisplayMode } from './components/ReminderResults';
 import { useReminders } from './hooks/useReminders';
 import {
@@ -170,6 +170,7 @@ export function RemindersPage({
     schedSummary: string;
   } | null>(null);
   const [dupNotice, setDupNotice] = useState<string | null>(null);
+  const [desktopAlertsHelpOpen, setDesktopAlertsHelpOpen] = useState(false);
   const [pendingDuplicate, setPendingDuplicate] = useState<
     (PendingDuplicateConflict & {
       category: ReminderCategory | null;
@@ -308,14 +309,7 @@ export function RemindersPage({
     activeReminders.length + completedReminders.length
   );
 
-  const {
-    permission,
-    alertsEnabled,
-    macBridgeConnected,
-    enableAlerts,
-    toggleAlertsMuted,
-    triggerTestAlert
-  } = useReminderAlerts();
+  const { permission, alertsEnabled, macBridgeConnected, enableAlerts } = useReminderAlerts();
 
   useEffect(() => {
     document.title = binOpen
@@ -554,58 +548,19 @@ export function RemindersPage({
                   <span className="service-stat-pill">
                     {activeReminders.length} active &middot; {completedReminders.length} done
                   </span>
-                  {permission !== 'granted' && !macBridgeConnected ? (
-                    <button
-                      type="button"
-                      onClick={() => void enableAlerts()}
-                      title={
-                        permission === 'denied'
-                          ? 'Alerts blocked in browser'
-                          : 'Enable desktop alerts'
-                      }
-                      className="alerts-pill-btn"
-                    >
-                      <Bell size={13} aria-hidden="true" />
-                      <span>{permission === 'denied' ? 'Alerts Blocked' : 'Enable Alerts'}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={toggleAlertsMuted}
-                      aria-pressed={alertsEnabled}
-                      title={
-                        macBridgeConnected
-                          ? 'Mac background alerts active'
-                          : 'Toggle desktop alerts'
-                      }
-                      className={`alerts-pill-btn${alertsEnabled ? ' active' : ''}`}
-                    >
-                      {alertsEnabled ? (
-                        <Bell size={13} aria-hidden="true" />
-                      ) : (
-                        <BellOff size={13} aria-hidden="true" />
-                      )}
-                      <span>
-                        {alertsEnabled
-                          ? macBridgeConnected
-                            ? 'Mac Alerts On'
-                            : 'Alerts On'
-                          : 'Alerts Muted'}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => triggerTestAlert(activeReminders[0])}
-                    title="Preview alert"
-                    className="alerts-test-btn"
-                  >
-                    Test Alert
-                  </button>
+                  <AlertsControls
+                    sampleReminder={activeReminders[0]}
+                    helpOpen={desktopAlertsHelpOpen}
+                    onToggleHelp={() => setDesktopAlertsHelpOpen((open) => !open)}
+                  />
                   <ExportMenu mode="reminders" themeScope="reminder" />
                   <ThemeToggle service="reminder" />
                 </div>
               </div>
+
+              {desktopAlertsHelpOpen && (
+                <DesktopAlertsHelp onClose={() => setDesktopAlertsHelpOpen(false)} />
+              )}
 
               <OverdueTriageBar
                 overdueCount={overdueReminders.length}
@@ -871,13 +826,13 @@ export function RemindersPage({
                     >
                       Keep original
                     </button>
-                    {permission !== 'granted' && !macBridgeConnected && permission !== 'denied' && (
+                    {alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask' && (
                       <button
                         type="button"
                         onClick={() => void enableAlerts()}
                         className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"
                       >
-                        Enable Alerts
+                        Enable desktop alerts
                       </button>
                     )}
                     <button
