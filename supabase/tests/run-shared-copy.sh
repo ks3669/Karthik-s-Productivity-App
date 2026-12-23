@@ -68,7 +68,8 @@ test "$(one "select string_agg(body,'|' order by ordinal) from contributions.lin
 test "$(one "select count(*) from contributions.lines where document_id='$od'")" = 2
 echo 'A save during combining kept both texts intact.'
 
-# The last two guests delete their accounts at once. No unreachable text stays behind.
+# The last two guests' accounts are deleted at once. The text waits for the owner to
+# read both notices, however they arrive, and then nothing stays behind.
 one "insert into auth.users select gen_random_uuid(),now(),jsonb_build_object('username',n),n||'@example.com' from unnest(array['bye1','bye2']) n"
 gd=$(one "insert into contributions.documents(owner_id,title) values('$owner','Leaving') returning id")
 one "insert into contributions.shares(owner_id,guest_id,document_id,mode,state) select '$owner',id,'$gd','read','accepted' from auth.users where email like 'bye%'"
@@ -76,5 +77,35 @@ for who in bye1 bye2; do
   db -c "begin; delete from auth.users where email='$who@example.com';" -c "select pg_sleep(0.3)" -c 'commit' >/dev/null &
 done
 wait
+test "$(one "select count(*) from contributions.shares where document_id='$gd'")" = 0
+test "$(one "select count(*) from contributions.notices where document_id='$gd'")" = 2
+test "$(one "select count(*) from contributions.documents where id='$gd'")" = 1
+for id in $(one "select id from contributions.notices where document_id='$gd'"); do
+  as "$owner" notice_done "{\"ids\":[\"$id\"]}" >/dev/null &
+done
+wait
 test "$(one "select count(*) from contributions.documents where id='$gd'")" = 0
-echo 'Two accounts deleted at once left nothing behind.'
+echo 'Two accounts deleted at once told the owner twice and then left nothing behind.'
+
+db -f supabase/tests/people-gone.sql 2>"$dir/gone" || { cat "$dir/gone"; exit 1; }
+echo 'Deleted and blocked accounts: notices, kept text and permissions passed.'
+
+# Someone is blocked while an invitation to them is still being sent.
+one "select add_people('hal')" >/dev/null
+db -c "begin; set role authenticated; set test.uid='$(user ada)';" \
+  -c "select public.contribution('invite','{\"recipient\":\"$(user hal)\",\"email\":\"hal@example.com\",\"title\":\"Race\",\"lines\":[\"x\"],\"access\":\"read\"}')" \
+  -c "select pg_sleep(0.4)" -c 'commit' >/dev/null &
+p=$!; sleep 0.15
+one "update auth.users set banned_until='infinity' where email='hal@example.com'"
+wait "$p"
+test "$(one "select count(*) from contributions.shares where guest_id='$(user hal)'")" = 0
+test "$(one "select count(*) from contributions.notices where name='hal'")" = 1
+echo 'A block during an invitation left nobody behind.'
+
+# The other way round: the invitation waits behind the block and is refused.
+one "delete from contributions.notices; select add_people('ivy')" >/dev/null
+db -c "begin; update auth.users set banned_until='infinity' where email='ivy@example.com';" -c "select pg_sleep(0.4)" -c 'commit' >/dev/null &
+p=$!; sleep 0.15
+if as "$(user ada)" invite "{\"recipient\":\"$(user ivy)\",\"email\":\"ivy@example.com\",\"title\":\"Late\",\"lines\":[\"x\"],\"access\":\"read\"}" >"$dir/late-invite" 2>&1; then exit 1; fi
+wait "$p"; grep -q invalid_invite "$dir/late-invite"
+echo 'An invitation during a block was refused.'

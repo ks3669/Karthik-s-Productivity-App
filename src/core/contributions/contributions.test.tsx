@@ -11,7 +11,7 @@ import { NotesLibrary } from '../../features/notes/components/NotesLibrary';
 import { libraryRows, visibleRows } from '../../features/notes/utils/libraryRows';
 import type { NoteItem } from '../../domain/notes/types';
 import { SharedWorkspace } from './workspace';
-import { sharedText } from '../../features/notes/utils/sharedText';
+import { sharedText } from './sharedText';
 import { setActiveUserScopeId } from '../storage/scope';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { username: 'alice' } }) }));

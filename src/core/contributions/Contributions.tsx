@@ -1,5 +1,6 @@
 import { type PhotoCache, SharedWorkspace, canLeaveSharedNote } from './workspace';
 import type { Share } from './api';
+import { refreshSharedNotesForSearch } from './sharedSearchCache';
 import {
   createContext,
   lazy,
@@ -82,6 +83,13 @@ export function Contributions({
     setOriginal({ uid, id });
     closeCenter();
   }
+  function endSharing(id?: string) {
+    if (!uid) return;
+    setPage(undefined);
+    setOriginal(id ? { uid, id } : undefined);
+    // Say why the note just changed.
+    show({ uid, invitation: null });
+  }
   const [request, show] = useState<{ uid: string; invitation: Invitation | null }>();
   const [badge, setBadge] = useState({ uid: '', count: 0 });
   const count = badge.uid === uid ? badge.count : 0;
@@ -108,10 +116,12 @@ export function Contributions({
       if (loading || document.hidden) return;
       loading = true;
       try {
-        const next = await rpc<number>(account, 'count');
+        const next = await rpc<number>(account, 'count', { notices: true });
         if (!active) return;
         const old = previous.current.uid === account ? previous.current.count : 0;
         if (next > old) chime();
+        // Something changed while the app was open, so search must not wait for it.
+        if (next > old && previous.current.uid === account) void refreshSharedNotesForSearch(true);
         if (next !== old || previous.current.uid !== account) {
           previous.current = { uid: account, count: next };
           setBadge(previous.current);
@@ -177,6 +187,7 @@ export function Contributions({
                 page: page?.uid === uid ? page.note : undefined,
                 openNote,
                 openOriginal,
+                endSharing,
                 original: original?.uid === uid ? original : undefined,
                 refresh: refresh + count,
                 photos,

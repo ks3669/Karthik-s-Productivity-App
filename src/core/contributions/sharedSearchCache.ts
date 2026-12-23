@@ -62,12 +62,13 @@ let nextRefresh = { uid: '', at: 0 };
 /**
  * Checks which notes are still shared when someone searches, so a note whose
  * owner stopped sharing disappears without a visit to Notes. Sends one small
- * request (names and titles, no note text or pictures) at most every ten minutes.
+ * request (names and titles, no note text or pictures) at most every ten minutes,
+ * or right away when the caller knows that something changed.
  */
-export async function refreshSharedNotesForSearch(): Promise<void> {
+export async function refreshSharedNotesForSearch(changed = false): Promise<void> {
   const uid = getActiveUserScopeId();
   if (!uid || isVaultLockedForUser(uid) || navigator.onLine === false) return;
-  if (nextRefresh.uid === uid && Date.now() < nextRefresh.at) return;
+  if (!changed && nextRefresh.uid === uid && Date.now() < nextRefresh.at) return;
   nextRefresh = { uid, at: Date.now() + RETRY_AFTER_MS };
   try {
     await reconcileSharedNoteCache(uid, (await rpc<Inbox>(uid, 'inbox')).items);

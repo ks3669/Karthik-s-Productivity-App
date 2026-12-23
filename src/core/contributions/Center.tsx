@@ -3,6 +3,7 @@ import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
 import { explain, groupCopies, isActive, names, roleLabel, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
 import { Invite } from './Invite';
+import { Notices } from './Notices';
 import { reconcileSharedNoteCache } from './sharedSearchCache';
 
 interface Props {
@@ -61,7 +62,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     fail('');
     setBusy(true);
     try {
-      const { items } = await rpc<Inbox>(uid, 'inbox');
+      const { items, notices } = await rpc<Inbox>(uid, 'inbox', { notices: true });
       if (ticket !== currentRequest.current) return;
       // Older servers have no shared documents, so each invitation stays separate.
       const all = groupCopies(invitation!.copiesOf!(items).filter((item) => item.owner && item.doc));
@@ -70,7 +71,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       if (combining && found.length < 2) {
         // Another device got there first, or the copies are gone.
         setInvite(null);
-        setInbox({ items });
+        setInbox({ items, notices });
         return;
       }
       setCopies(found);
@@ -105,7 +106,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
           notify('Invitation sent. You can keep editing the shared version here.');
         }
       }
-      const result = await rpc<Inbox>(uid, 'inbox');
+      const result = await rpc<Inbox>(uid, 'inbox', { notices: true });
       if (ticket === currentRequest.current) {
         setInbox(result);
         void reconcileSharedNoteCache(uid, result.items);
@@ -375,6 +376,11 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
           {busy && <p role="status">Updating…</p>}
           {inbox && (
             <>
+              {!!inbox.notices?.length && (
+                <Notices uid={uid} notices={inbox.notices} done={async (ids, text) => {
+                  if (await refresh('notice_done', { ids }) && text) notify(text);
+                }} />
+              )}
               {requests.length > 0 && (
                 <>
                   <h3>Note invites ({requests.length})</h3>

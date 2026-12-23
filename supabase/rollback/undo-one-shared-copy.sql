@@ -13,6 +13,13 @@ begin
    or exists(select from contributions.shares group by document_id having count(*)>1)
    then raise exception 'Notes are already shared as one copy. Roll back the app instead.'; end if;
 end $$;
+-- Also undoes the notices about deleted and blocked accounts. Text kept only for
+-- an unread notice goes with them.
+drop trigger if exists note_person_deleted on auth.users;
+drop trigger if exists note_person_blocked on auth.users;
+drop function if exists contributions.person_gone();
+drop function if exists contributions.release_person(uuid,text,text);
+drop table if exists contributions.notices;
 drop trigger drop_unused_document on contributions.shares;
 drop function contributions.drop_unused_document();
 alter table contributions.shares drop constraint shares_document,drop constraint shares_person,

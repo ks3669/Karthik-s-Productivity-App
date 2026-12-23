@@ -9,6 +9,8 @@ export const SharedWorkspace = createContext<{
   openNote: (note?: Share) => void;
   /** Opens one of this account's own notes, leaving any shared version on screen. */
   openOriginal?: (noteId: string) => void;
+  /** Leaves a note that is no longer shared, for the owner's own note if there is one. */
+  endSharing?: (noteId?: string) => void;
   /** The own note waiting to be opened. A new object each time, so repeats work. */
   original?: { id: string };
   refresh: number;

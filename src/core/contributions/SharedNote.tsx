@@ -15,12 +15,14 @@ interface Props {
   back?: () => void;
   /** The sharer's own note behind this copy. Used only when they own the share. */
   original?: { deleted: boolean; open: () => void };
+  /** Everyone else's account is gone, so this is a normal note again. */
+  onEnded?: () => void;
 }
 
 type Session = { doc?: Snapshot; draft?: string; conflict?: boolean };
 type Reply = (Snapshot & { saved?: boolean }) | { unchanged: true };
 
-export function SharedNote({ uid, share: opened, back, original }: Props) {
+export function SharedNote({ uid, share: opened, back, original, onEnded }: Props) {
   // An owner reaches the text through any person on it, so this can change.
   const [share, follow] = useState(opened);
   const { user } = useAuth();
@@ -52,7 +54,8 @@ export function SharedNote({ uid, share: opened, back, original }: Props) {
   async function findAnotherWay() {
     const doc = current.current.doc?.doc ?? share.doc;
     if (!share.owner || !doc) return undefined;
-    const { items } = await rpc<Inbox>(uid, 'inbox').catch((): Inbox => ({ items: [] }));
+    const { items, notices } = await rpc<Inbox>(uid, 'inbox', { notices: true }).catch((): Inbox => ({ items: [] }));
+    if (notices?.some((notice) => notice.doc === doc && !notice.others)) return 'ended';
     const others = items.filter((item) => item.owner && item.doc === doc && item.id !== share.id);
     return others.find((item) => item.state === 'accepted') ?? others[0];
   }
@@ -100,13 +103,17 @@ export function SharedNote({ uid, share: opened, back, original }: Props) {
       if (finish && pending === undefined) setEditing(false);
     } catch (error) {
       if (ticket !== sequence.current) return;
-      const msg = explain(error);
+      let msg = explain(error);
       if (/no longer available/i.test(msg)) {
         const other = await findAnotherWay();
         if (ticket !== sequence.current) return;
         // Same text and revision, so the draft simply continues.
-        if (other) return follow(other);
+        if (other && other !== 'ended') return follow(other);
         void removeSharedNoteCache(uid, share.id);
+        if (other) {
+          if (current.current.draft === undefined) return onEnded?.();
+          msg = 'Nobody else is on this note any more, so it is a normal note again. Copy your draft, then go back.';
+        }
       }
       warn(msg);
       // Revalidate access with a fresh snapshot before allowing any further save.
