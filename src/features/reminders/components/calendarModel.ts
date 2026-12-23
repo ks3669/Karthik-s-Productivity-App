@@ -1,6 +1,6 @@
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
-import { doesScheduleOccurOnDate } from '../utils/notifications';
 
 export interface CalendarDayBucket {
   iso: string;
@@ -31,7 +31,7 @@ function addDays(base: Date, days: number): Date {
 
 function getOccurringReminders(reminders: readonly ReminderItem[], date: Date): ReminderItem[] {
   return reminders
-    .filter((rem) => rem.schedule && doesScheduleOccurOnDate(rem.schedule, date))
+    .filter((rem) => occursOnDate(rem.schedule, date))
     .sort((a, b) => {
       const tA = a.schedule?.time ?? '99:99';
       const tB = b.schedule?.time ?? '99:99';
@@ -90,7 +90,7 @@ export function buildCalendarWeekDays(
 
 /**
  * Builds a compact Sunday–Saturday month grid (35 or 42 cells) reusing
- * `doesScheduleOccurOnDate` so recurring tasks count on every matching day.
+ * `occursOnDate` so recurring tasks count on every matching day.
  */
 export function buildCalendarMonthGrid(
   reminders: readonly ReminderItem[],

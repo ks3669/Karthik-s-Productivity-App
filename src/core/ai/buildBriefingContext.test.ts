@@ -113,3 +113,349 @@ describe('buildBriefingInput', () => {
     expect(afterTaskEdit.payload.notes[0].openChecks).toContain('New check');
   });
 });
+
+describe('the Home summary tells the truth', () => {
+  /** Wednesday December 23, 2026, a quarter past ten in the morning. */
+  const NOW = new Date(2026, 11, 23, 10, 15);
+  const TODAY = '2026-12-23';
+  const TOMORROW = '2026-12-24';
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  type Saved = { title: string; date?: string | null; time?: string | null; tag?: string; completed?: boolean };
+
+  function saveReminders(reminders: unknown) {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(reminders));
+  }
+
+  /** A one-off reminder. Leave the date out for a reminder with no schedule at all. */
+  function one({ title, date, time = null, tag = 'General', completed = false }: Saved) {
+    return {
+      id: title,
+      title,
+      tag,
+      completed,
+      subReminders: [],
+      schedule: date === undefined ? null : { date, time, repeat: 'none' }
+    };
+  }
+
+  async function summaryAt(now: Date) {
+    const { localFallback, payload, goodUntil } = await buildBriefingInput(now);
+    const rows = (points: typeof localFallback.todayPoints) =>
+      points.map((point) => [point.label, point.due ?? null, point.late ?? null]);
+    return {
+      today: rows(localFallback.todayPoints),
+      tomorrow: rows(localFallback.tomorrowPoints),
+      nudge: localFallback.nudge,
+      points: localFallback.todayPoints,
+      payload,
+      goodUntil
+    };
+  }
+
+  it('lists today by time with each time shown, and reminders without a time last', async () => {
+    saveReminders([
+      one({ title: 'Water plants', tag: 'Today' }),
+      one({ title: 'Call the bank', date: TODAY, time: '15:00' }),
+      one({ title: 'Buy milk', date: TODAY }),
+      one({ title: 'Standup', date: TODAY, time: '11:00' }),
+      one({ title: 'Lunch', date: TODAY, time: '12:30' }),
+      one({ title: 'Dentist', date: TOMORROW, time: '14:30' }),
+      one({ title: 'Pack bag', date: TOMORROW }),
+      one({ title: 'Early run', date: TOMORROW, time: '06:05' })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([
+      ['Standup', '11:00 AM', false],
+      ['Lunch', '12:30 PM', false],
+      ['Call the bank', '3:00 PM', false],
+      ['Water plants', null, false],
+      ['Buy milk', null, false]
+    ]);
+    expect(summary.tomorrow).toEqual([
+      ['Early run', '6:05 AM', false],
+      ['Dentist', '2:30 PM', false],
+      ['Pack bag', null, false]
+    ]);
+  });
+
+  it('marks a reminder overdue once its time today has passed', async () => {
+    saveReminders([
+      one({ title: 'Lunch', date: TODAY, time: '12:30' }),
+      one({ title: 'Standup', date: TODAY, time: '09:00' })
+    ]);
+
+    expect((await summaryAt(NOW)).today).toEqual([
+      ['Standup', 'Overdue · 9:00 AM', true],
+      ['Lunch', '12:30 PM', false]
+    ]);
+    expect((await summaryAt(new Date(2026, 11, 23, 8, 0))).today).toEqual([
+      ['Standup', '9:00 AM', false],
+      ['Lunch', '12:30 PM', false]
+    ]);
+  });
+
+  it('shows reminders left over from earlier days first, marked overdue with their day', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '11:00' }),
+      one({ title: 'Renew passport', date: '2026-12-19' }),
+      one({ title: 'Send invoice', date: '2026-12-22', time: '17:00' }),
+      one({ title: 'File taxes', date: '2025-12-31' })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([
+      ['File taxes', 'Overdue · Dec 31, 2025', true],
+      ['Renew passport', 'Overdue · Dec 19', true],
+      ['Send invoice', 'Overdue · Dec 22', true],
+      ['Standup', '11:00 AM', false]
+    ]);
+    expect(summary.payload.overdue.map((r) => r.id)).toEqual(['File taxes', 'Renew passport', 'Send invoice']);
+    expect(summary.tomorrow).toEqual([['Nothing scheduled yet. Click to plan tomorrow', null, null]]);
+  });
+
+  it('names the three newest left-over reminders and counts the older ones', async () => {
+    const leftOver = ['2026-12-10', '2026-12-12', '2026-12-15', '2026-12-18', '2026-12-21'].map((date) =>
+      one({ title: `From ${date}`, date })
+    );
+    saveReminders([...leftOver, one({ title: 'Standup', date: TODAY, time: '11:00' })]);
+
+    expect((await summaryAt(NOW)).today).toEqual([
+      ['2 older overdue reminders', null, null],
+      ['From 2026-12-15', 'Overdue · Dec 15', true],
+      ['From 2026-12-18', 'Overdue · Dec 18', true],
+      ['From 2026-12-21', 'Overdue · Dec 21', true],
+      ['Standup', '11:00 AM', false]
+    ]);
+
+    saveReminders(leftOver.slice(1));
+    expect((await summaryAt(NOW)).today[0]).toEqual(['1 older overdue reminder', null, null]);
+
+    saveReminders(leftOver.slice(2));
+    expect((await summaryAt(NOW)).today.map((row) => row[0])).toEqual([
+      'From 2026-12-15',
+      'From 2026-12-18',
+      'From 2026-12-21'
+    ]);
+  });
+
+  it('opens the right reminder from every row, with no two rows sharing a key', async () => {
+    saveReminders([
+      one({ title: 'Renew passport', date: '2026-12-19' }),
+      one({ title: 'Standup', date: TODAY, time: '11:00' }),
+      one({ title: 'Someday' }),
+      { ...one({ title: 'Vitamins' }), schedule: { date: null, time: '08:00', repeat: 'daily' } }
+    ]);
+    const { localFallback } = await buildBriefingInput(NOW);
+    const all = [...localFallback.todayPoints, ...localFallback.tomorrowPoints];
+
+    expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
+    expect(all.filter((point) => point.targetId).map((point) => [point.targetView, point.targetId])).toEqual([
+      ['reminder', 'Renew passport'],
+      ['reminder', 'Vitamins'],
+      ['reminder', 'Standup'],
+      ['reminder', 'Vitamins']
+    ]);
+  });
+
+  it('always shows how many reminders have no date, however full today is', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '11:00' }),
+      one({ title: 'Someday' }),
+      one({ title: 'One day' }),
+      one({ title: 'Renew passport', date: '2026-12-19' }),
+      one({ title: 'A time but no day', date: null, time: '15:00' })
+    ]);
+    const full = await summaryAt(NOW);
+    expect(full.today).toEqual([
+      ['Renew passport', 'Overdue · Dec 19', true],
+      ['Standup', '11:00 AM', false],
+      ['3 reminders with no date', null, null]
+    ]);
+    expect(full.payload.unscheduledActiveCount).toBe(3);
+
+    saveReminders([one({ title: 'Standup', date: TODAY, time: '11:00' }), one({ title: 'Someday' })]);
+    expect((await summaryAt(NOW)).today[1]).toEqual(['1 reminder with no date', null, null]);
+
+    saveReminders([one({ title: 'Someday' }), one({ title: 'One day' })]);
+    expect((await summaryAt(NOW)).today).toEqual([['2 reminders with no date', null, null]]);
+
+    saveReminders([one({ title: 'Standup', date: TODAY, time: '11:00' })]);
+    expect((await summaryAt(NOW)).today).toEqual([['Standup', '11:00 AM', false]]);
+  });
+
+  it('says "Next up" only for a reminder whose time is still ahead', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '09:00' }),
+      one({ title: 'Buy milk', date: TODAY }),
+      one({ title: 'Lunch', date: TODAY, time: '12:30' }),
+      one({ title: 'Call the bank', date: TODAY, time: '15:00' })
+    ]);
+
+    expect((await summaryAt(new Date(2026, 11, 23, 8, 59))).nudge).toBe('Next up: "Standup" (9:00 AM)');
+    expect((await summaryAt(new Date(2026, 11, 23, 9, 0, 59))).nudge).toBe('Next up: "Standup" (9:00 AM)');
+    expect((await summaryAt(new Date(2026, 11, 23, 9, 1))).nudge).toBe('Next up: "Lunch" (12:30 PM)');
+    expect((await summaryAt(NOW)).nudge).toBe('Next up: "Lunch" (12:30 PM)');
+    expect((await summaryAt(new Date(2026, 11, 23, 12, 31))).nudge).toBe('Next up: "Call the bank" (3:00 PM)');
+    expect((await summaryAt(NOW)).payload.nextUpId).toBe('Lunch');
+  });
+
+  it('points at a reminder without a time when nothing with a time is ahead', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '09:00' }),
+      one({ title: 'Buy milk', date: TODAY }),
+      one({ title: 'Water plants', tag: 'Today' })
+    ]);
+    const summary = await summaryAt(NOW);
+    expect(summary.nudge).toBe('Any time today: "Buy milk"');
+    expect(summary.payload.nextUpId).toBeNull();
+  });
+
+  it('says how many are overdue when everything left has passed', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '09:00' }),
+      one({ title: 'Renew passport', date: '2026-12-19' }),
+      one({ title: 'Dentist', date: TOMORROW, time: '14:30' })
+    ]);
+    expect((await summaryAt(NOW)).nudge).toBe('Nothing else is due today. 2 overdue reminders to catch up on.');
+
+    saveReminders([one({ title: 'Standup', date: TODAY, time: '09:00' })]);
+    expect((await summaryAt(NOW)).nudge).toBe('Nothing else is due today. 1 overdue reminder to catch up on.');
+  });
+
+  it('keeps its standing hint on a day with nothing due', async () => {
+    saveReminders([one({ title: 'Someday' }), one({ title: 'Dentist', date: TOMORROW, time: '14:30' })]);
+    expect((await summaryAt(NOW)).nudge).toBe('Click any point above to jump right in.');
+
+    saveReminders([]);
+    const empty = await summaryAt(NOW);
+    expect(empty.nudge).toBe('Click any point above to jump right in.');
+    expect(empty.today).toEqual([['Clear slate. Add a quick task or start a sprint', null, null]]);
+  });
+
+  it('puts an urgent reminder first in the line under the card, late or not', async () => {
+    saveReminders([
+      one({ title: 'Lunch', date: TODAY, time: '12:30' }),
+      one({ title: 'Fix outage', date: TODAY, time: '14:00', tag: 'Urgent' })
+    ]);
+    expect((await summaryAt(NOW)).nudge).toBe('Priority first: "Fix outage"');
+
+    saveReminders([
+      one({ title: 'Lunch', date: TODAY, time: '12:30' }),
+      one({ title: 'Pay fine', date: '2026-12-20', tag: 'Urgent' })
+    ]);
+    const summary = await summaryAt(NOW);
+    expect(summary.nudge).toBe('Priority first: "Pay fine"');
+    expect(summary.today[0]).toEqual(['Pay fine', 'Overdue · Dec 20', true]);
+  });
+
+  it('counts the rest when a day has more than eight reminders', async () => {
+    const hours = ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20'];
+    saveReminders([
+      ...hours.map((hour) => one({ title: `Today at ${hour}`, date: TODAY, time: `${hour}:00` })),
+      ...hours.map((hour) => one({ title: `Tomorrow at ${hour}`, date: TOMORROW, time: `${hour}:00` })),
+      one({ title: 'Tomorrow, any time', date: TOMORROW })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toHaveLength(9);
+    expect(summary.today[7]).toEqual(['Today at 18', '6:00 PM', false]);
+    expect(summary.today[8]).toEqual(['+2 more today', null, null]);
+    expect(summary.tomorrow).toHaveLength(9);
+    expect(summary.tomorrow[8]).toEqual(['+3 more tomorrow', null, null]);
+    expect(summary.payload.dueToday).toHaveLength(10);
+    expect(summary.payload.dueTomorrow).toHaveLength(11);
+  });
+
+  it('shows a repeating reminder on each day it falls, and leaves finished ones out', async () => {
+    saveReminders([
+      { ...one({ title: 'Vitamins' }), schedule: { date: '2026-12-01', time: '08:00', repeat: 'daily' } },
+      { ...one({ title: 'Thursday class' }), schedule: { date: null, time: '18:00', repeat: 'weekly', weeklyDays: [4] } },
+      { ...one({ title: 'Done habit', completed: true }), schedule: { date: null, time: '07:00', repeat: 'daily' } },
+      one({ title: 'Done today', date: TODAY, time: '09:00', completed: true }),
+      one({ title: 'Done last week', date: '2026-12-16', completed: true })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([['Vitamins', 'Overdue · 8:00 AM', true]]);
+    expect(summary.tomorrow).toEqual([
+      ['Vitamins', '8:00 AM', false],
+      ['Thursday class', '6:00 PM', false]
+    ]);
+  });
+
+  it('rolls over at midnight: today becomes overdue and tomorrow becomes today', async () => {
+    saveReminders([
+      one({ title: 'Last thing tonight', date: TODAY, time: '23:59' }),
+      one({ title: 'First thing tomorrow', date: TOMORROW, time: '00:00' }),
+      one({ title: 'Pack bag', date: TOMORROW })
+    ]);
+
+    const before = await summaryAt(new Date(2026, 11, 23, 23, 59, 59));
+    expect(before.today).toEqual([['Last thing tonight', '11:59 PM', false]]);
+    expect(before.tomorrow).toEqual([
+      ['First thing tomorrow', '12:00 AM', false],
+      ['Pack bag', null, false]
+    ]);
+    expect(before.nudge).toBe('Next up: "Last thing tonight" (11:59 PM)');
+    expect(before.goodUntil.getTime()).toBe(new Date(2026, 11, 24).getTime());
+
+    const after = await summaryAt(new Date(2026, 11, 24, 0, 0, 0));
+    expect(after.today).toEqual([
+      ['Last thing tonight', 'Overdue · Dec 23', true],
+      ['First thing tomorrow', '12:00 AM', false],
+      ['Pack bag', null, false]
+    ]);
+    expect(after.nudge).toBe('Next up: "First thing tomorrow" (12:00 AM)');
+  });
+
+  it('says when it stops being true: the minute after the next reminder, or midnight', async () => {
+    saveReminders([
+      one({ title: 'Standup', date: TODAY, time: '11:00' }),
+      one({ title: 'Lunch', date: TODAY, time: '12:30' })
+    ]);
+    expect((await summaryAt(NOW)).goodUntil.getTime()).toBe(new Date(2026, 11, 23, 11, 1).getTime());
+    expect((await summaryAt(new Date(2026, 11, 23, 11, 1))).goodUntil.getTime()).toBe(
+      new Date(2026, 11, 23, 12, 31).getTime()
+    );
+    expect((await summaryAt(new Date(2026, 11, 23, 12, 31))).goodUntil.getTime()).toBe(
+      new Date(2026, 11, 24).getTime()
+    );
+  });
+
+  it('still builds the card when saved reminders are damaged', async () => {
+    saveReminders([
+      null,
+      7,
+      'Buy milk',
+      { id: 'no-title', completed: false },
+      { id: 'bad-schedule', title: 'Broken schedule', tag: 'General', completed: false, schedule: 'tomorrow' },
+      { id: 'bad-date', title: 'Broken date', tag: 'Today', completed: false, schedule: { date: 20261223, repeat: 'none' } },
+      { id: 'bad-time', title: 'Broken time', tag: 'General', completed: false, schedule: { date: TODAY, time: '25:99', repeat: 'none' } },
+      one({ title: 'Standup', date: TODAY, time: '11:00' })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([
+      ['Standup', '11:00 AM', false],
+      ['Broken date', null, false],
+      ['Broken time', null, false],
+      ['1 reminder with no date', null, null]
+    ]);
+    expect(summary.nudge).toBe('Next up: "Standup" (11:00 AM)');
+  });
+
+  it('still builds the card when the saved reminders are not a list at all', async () => {
+    for (const saved of [{ id: 'not-a-list' }, 'reminders', 12, null]) {
+      saveReminders(saved);
+      const summary = await summaryAt(NOW);
+      expect(summary.today, JSON.stringify(saved)).toEqual([
+        ['Clear slate. Add a quick task or start a sprint', null, null]
+      ]);
+    }
+  });
+});

@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkDeletion } from './deletion.mjs';
+import { checkHome } from './home.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 
@@ -685,6 +686,7 @@ try {
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
     await checkAlerts(browser, origin);
+    await checkHome(browser, origin);
     await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin)]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
