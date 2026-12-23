@@ -71,6 +71,12 @@ export function formatTime12h(time24: string): string {
   return `${h12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
+/** A short day like "Dec 19". The year is added when it is not `thisYear`: "Dec 19, 2025". */
+export function formatShortDate(date: Date, thisYear: number): string {
+  const base = `${SHORT_MONTH_NAMES[date.getMonth()]} ${date.getDate()}`;
+  return date.getFullYear() !== thisYear ? `${base}, ${date.getFullYear()}` : base;
+}
+
 export function formatRepeatLabel(schedule: ReminderSchedule): string {
   const map: Record<RepeatFrequency, string> = {
     none: '',
@@ -106,10 +112,7 @@ export function formatScheduleSummary(schedule?: ReminderSchedule | null): strin
     } else if (schedule.date === tomorrowIso) {
       parts.push('Tomorrow');
     } else {
-      const dt = parseIsoDate(schedule.date);
-      const nowYear = new Date().getFullYear();
-      const base = `${SHORT_MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
-      parts.push(dt.getFullYear() !== nowYear ? `${base}, ${dt.getFullYear()}` : base);
+      parts.push(formatShortDate(parseIsoDate(schedule.date), new Date().getFullYear()));
     }
   }
 
@@ -141,44 +144,4 @@ export function buildCalendarDays(year: number, monthIndex: number): Array<Date 
     cells.push(null);
   }
   return cells;
-}
-
-export function computeNextOccurrence(schedule: ReminderSchedule): ReminderSchedule {
-  const base = schedule.date ? parseIsoDate(schedule.date) : new Date();
-  const next = new Date(base.getFullYear(), base.getMonth(), base.getDate());
-
-  if (schedule.repeat === 'daily') {
-    next.setDate(next.getDate() + 1);
-  } else if (schedule.repeat === 'weekdays') {
-    do {
-      next.setDate(next.getDate() + 1);
-    } while (next.getDay() === 0 || next.getDay() === 6);
-  } else if (schedule.repeat === 'weekly') {
-    if (schedule.weeklyDays && schedule.weeklyDays.length > 0) {
-      for (let i = 1; i <= 7; i++) {
-        const cand = new Date(next);
-        cand.setDate(next.getDate() + i);
-        if (schedule.weeklyDays.includes(cand.getDay())) {
-          return { ...schedule, date: toIsoDate(cand) };
-        }
-      }
-    }
-    next.setDate(next.getDate() + 7);
-  } else if (schedule.repeat === 'monthly') {
-    next.setMonth(next.getMonth() + 1);
-  } else if (schedule.repeat === 'yearly') {
-    next.setFullYear(next.getFullYear() + 1);
-  } else if (schedule.repeat === 'custom') {
-    const every = Math.max(1, schedule.customEvery || 1);
-    const unit = schedule.customUnit || 'days';
-    if (unit === 'days') next.setDate(next.getDate() + every);
-    if (unit === 'weeks') next.setDate(next.getDate() + every * 7);
-    if (unit === 'months') next.setMonth(next.getMonth() + every);
-    if (unit === 'years') next.setFullYear(next.getFullYear() + every);
-  }
-
-  return {
-    ...schedule,
-    date: toIsoDate(next)
-  };
 }

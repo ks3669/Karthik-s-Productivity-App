@@ -59,6 +59,11 @@ export function BriefingCard({
                 >
                   <span className="briefing-bullet briefing-bullet-today" aria-hidden="true" />
                   <span className="briefing-point-label">{pt.label}</span>
+                  {pt.due && (
+                    <span className={pt.late ? 'briefing-point-due is-late' : 'briefing-point-due'}>
+                      {pt.due}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -81,6 +86,11 @@ export function BriefingCard({
                 >
                   <span className="briefing-bullet briefing-bullet-tomorrow" aria-hidden="true" />
                   <span className="briefing-point-label">{pt.label}</span>
+                  {pt.due && (
+                    <span className={pt.late ? 'briefing-point-due is-late' : 'briefing-point-due'}>
+                      {pt.due}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}

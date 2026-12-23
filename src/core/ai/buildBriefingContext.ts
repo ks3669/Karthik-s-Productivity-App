@@ -1,3 +1,6 @@
+import { planDay, type PlannedTask } from '../../domain/reminders/dayPlan';
+import { addDays, startOfDay } from '../../domain/reminders/occurrence';
+import { formatShortDate, formatTime12h, parseIsoDate, toIsoDate } from '../../domain/reminders/schedule';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 
@@ -5,29 +8,10 @@ const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
 const POMODORO_STORAGE_KEY = STORAGE_KEYS.POMODORO_STATE;
 
-interface RawSubReminder {
-  id: string;
-  title: string;
-  completed: boolean;
-}
-
-interface RawSchedule {
-  date: string | null;
-  time: string | null;
-  repeat: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-  weeklyDays?: number[];
-  customEvery?: number;
-  customUnit?: 'days' | 'weeks' | 'months' | 'years';
-}
-
-interface RawReminder {
-  id: string;
-  title: string;
-  tag: 'General' | 'Today' | 'Urgent';
-  completed: boolean;
-  schedule?: RawSchedule | null;
-  subReminders?: RawSubReminder[];
-}
+/** The card names this many of the newest reminders left over from earlier days and counts the rest. */
+const MAX_OVERDUE_ROWS = 3;
+/** The card names this many reminders for one day and counts the rest. */
+const MAX_DAY_ROWS = 8;
 
 interface RawNote {
   id: string;
@@ -45,9 +29,13 @@ interface RawPomodoro {
 export interface CompactDueReminder {
   id: string;
   title: string;
+  /** The time it is due, like "3:00 PM", or null when it has no time. */
   time: string | null;
   tag: string;
-  subs: string[];
+  /** True once its time has passed. Always true for one left over from an earlier day. */
+  late: boolean;
+  /** For a reminder left over from an earlier day: that day, like "Dec 19". */
+  lateSince: string | null;
 }
 
 export interface CompactNoteHighlight {
@@ -61,6 +49,10 @@ export interface BriefingPoint {
   id: string;
   label: string;
   meta?: string;
+  /** Drawn beside a reminder: its time ("3:00 PM"), or "Overdue" with the time or day it was due. */
+  due?: string;
+  /** True for a reminder whose time has passed, so the card can mark it. */
+  late?: boolean;
   targetView: 'pomodoro' | 'reminder' | 'notes';
   targetId?: string;
 }
@@ -73,9 +65,16 @@ export interface BriefingContextPayload {
     minutesFocused: number;
     activeTask: string | null;
   };
+  /** Not done and due on an earlier day, oldest first. */
+  overdue: CompactDueReminder[];
+  /** Due today: reminders with a time in time order, then the ones without a time. */
   dueToday: CompactDueReminder[];
+  /** Due tomorrow, in the same order. */
   dueTomorrow: CompactDueReminder[];
+  /** Open reminders that no day is set for. */
   unscheduledActiveCount: number;
+  /** The next reminder today whose time has not passed, or null when nothing is ahead. */
+  nextUpId: string | null;
   notes: CompactNoteHighlight[];
 }
 
@@ -86,82 +85,6 @@ export interface DailyBriefing {
   nudge: string;
   source: 'local';
   generatedAt: number;
-}
-
-function toIsoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseIsoDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map((n) => parseInt(n, 10));
-  return new Date(y, (m || 1) - 1, d || 1);
-}
-
-function diffDays(a: Date, b: Date): number {
-  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-  return Math.round((utcA - utcB) / (24 * 60 * 60 * 1000));
-}
-
-function formatTime12h(time24: string): string {
-  const [hStr, mStr] = time24.split(':');
-  const h = parseInt(hStr, 10);
-  const m = parseInt(mStr, 10);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return time24;
-  const period = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
-}
-
-function occursOnDate(schedule: RawSchedule, targetDate: Date): boolean {
-  const targetIso = toIsoDate(targetDate);
-  const anchor = schedule.date ? parseIsoDate(schedule.date) : null;
-  if (anchor && diffDays(targetDate, anchor) < 0) return false;
-
-  if (schedule.repeat === 'none') return schedule.date === targetIso;
-  if (schedule.repeat === 'daily') return true;
-  if (schedule.repeat === 'weekdays') {
-    const d = targetDate.getDay();
-    return d >= 1 && d <= 5;
-  }
-  if (schedule.repeat === 'weekly') {
-    const days = schedule.weeklyDays ?? [];
-    if (days.length > 0) return days.includes(targetDate.getDay());
-    return anchor ? targetDate.getDay() === anchor.getDay() : false;
-  }
-  if (schedule.repeat === 'monthly') {
-    return anchor ? targetDate.getDate() === anchor.getDate() : targetDate.getDate() === 1;
-  }
-  if (schedule.repeat === 'yearly') {
-    return anchor
-      ? targetDate.getMonth() === anchor.getMonth() && targetDate.getDate() === anchor.getDate()
-      : false;
-  }
-  if (schedule.repeat === 'custom') {
-    if (!anchor) return false;
-    const every = Math.max(1, schedule.customEvery || 1);
-    const unit = schedule.customUnit || 'days';
-    if (unit === 'days') return diffDays(targetDate, anchor) % every === 0;
-    if (unit === 'weeks') return diffDays(targetDate, anchor) % (every * 7) === 0;
-    if (unit === 'months') {
-      if (targetDate.getDate() !== anchor.getDate()) return false;
-      const md =
-        (targetDate.getFullYear() - anchor.getFullYear()) * 12 +
-        (targetDate.getMonth() - anchor.getMonth());
-      return md >= 0 && md % every === 0;
-    }
-    if (unit === 'years') {
-      if (targetDate.getMonth() !== anchor.getMonth() || targetDate.getDate() !== anchor.getDate()) {
-        return false;
-      }
-      const yd = targetDate.getFullYear() - anchor.getFullYear();
-      return yd >= 0 && yd % every === 0;
-    }
-  }
-  return false;
 }
 
 function extractNoteHighlight(note: RawNote): CompactNoteHighlight | null {
@@ -213,59 +136,39 @@ function formatDayLabel(d: Date): string {
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-export async function buildBriefingInput(): Promise<{
+function toDueReminder(task: PlannedTask, today: Date): CompactDueReminder {
+  const { reminder } = task;
+  const fromEarlierDay = task.late && task.day < toIsoDate(today);
+  return {
+    id: reminder.id,
+    title: reminder.title,
+    time: task.minutes === null ? null : formatTime12h(reminder.schedule?.time ?? ''),
+    tag: reminder.tag,
+    late: task.late,
+    lateSince: fromEarlierDay ? formatShortDate(parseIsoDate(task.day), today.getFullYear()) : null
+  };
+}
+
+/**
+ * Reads this device's reminders, notes and focus timer and turns them into the Home summary,
+ * as it stands at the moment `now`. Nothing is sent anywhere.
+ */
+export async function buildBriefingInput(now: Date = new Date()): Promise<{
   payload: BriefingContextPayload;
   dateKey: string;
   localFallback: DailyBriefing;
+  /** When the summary stops being true: the next reminder's time passing, or midnight. */
+  goodUntil: Date;
 }> {
   const [reminders, notes, pomo] = await Promise.all([
-    localStore.get<RawReminder[]>(REMINDER_STORAGE_KEY, []),
+    localStore.get<unknown>(REMINDER_STORAGE_KEY, []),
     localStore.get<RawNote[]>(NOTES_STORAGE_KEY, []),
     localStore.get<RawPomodoro>(POMODORO_STORAGE_KEY, {})
   ]);
 
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-
-  const activeReminders = Array.isArray(reminders) ? reminders.filter((r) => !r.completed) : [];
-  const dueToday: CompactDueReminder[] = [];
-  const dueTomorrow: CompactDueReminder[] = [];
-  let unscheduledActiveCount = 0;
-
-  for (const rem of activeReminders) {
-    const pendingSubs = Array.isArray(rem.subReminders)
-      ? rem.subReminders.filter((s) => !s.completed).map((s) => s.title).slice(0, 3)
-      : [];
-
-    const hasSchedule = Boolean(rem.schedule && (rem.schedule.date || rem.schedule.repeat !== 'none'));
-    const isToday =
-      (rem.schedule && occursOnDate(rem.schedule, today)) ||
-      (!hasSchedule && (rem.tag === 'Today' || rem.tag === 'Urgent'));
-    const isTomorrow = Boolean(rem.schedule && occursOnDate(rem.schedule, tomorrow));
-
-    if (isToday) {
-      dueToday.push({
-        id: rem.id,
-        title: rem.title,
-        time: rem.schedule?.time ? formatTime12h(rem.schedule.time) : null,
-        tag: rem.tag,
-        subs: pendingSubs
-      });
-    }
-    if (isTomorrow) {
-      dueTomorrow.push({
-        id: rem.id,
-        title: rem.title,
-        time: rem.schedule?.time ? formatTime12h(rem.schedule.time) : null,
-        tag: rem.tag,
-        subs: pendingSubs
-      });
-    }
-    if (!hasSchedule && rem.tag === 'General') {
-      unscheduledActiveCount += 1;
-    }
-  }
+  const today = startOfDay(now);
+  const tomorrow = addDays(today, 1);
+  const plan = planDay(reminders, now);
 
   const sortedNotes = Array.isArray(notes)
     ? [...notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
@@ -292,29 +195,57 @@ export async function buildBriefingInput(): Promise<{
       minutesFocused: sessionsDone * focusMin,
       activeTask
     },
-    dueToday: dueToday.slice(0, 5),
-    dueTomorrow: dueTomorrow.slice(0, 5),
-    unscheduledActiveCount,
+    overdue: plan.earlier.map((task) => toDueReminder(task, today)),
+    dueToday: plan.today.map((task) => toDueReminder(task, today)),
+    dueTomorrow: plan.tomorrow.map((task) => toDueReminder(task, today)),
+    unscheduledActiveCount: plan.undatedCount,
+    nextUpId: plan.nextUp ? plan.nextUp.reminder.id : null,
     notes: noteHighlights
   };
 
   const dateKey = toIsoDate(today);
   const localFallback = buildDeterministicBriefing(payload, dateKey);
 
-  return { payload, dateKey, localFallback };
+  return { payload, dateKey, localFallback, goodUntil: plan.goodUntil };
+}
+
+function countOf(count: number, thing: string): string {
+  return `${count} ${thing}${count === 1 ? '' : 's'}`;
 }
 
 function buildReminderPoint(r: CompactDueReminder, prefix: string): BriefingPoint {
-  const parts: string[] = [];
-  if (r.time) parts.push(r.time);
-  if (r.subs.length > 0) parts.push(`+${r.subs.length} sub`);
+  const lateSince = r.lateSince ?? r.time;
+  const due = r.late ? (lateSince ? `Overdue · ${lateSince}` : 'Overdue') : r.time;
   return {
     id: `${prefix}_${r.id}`,
     label: r.title,
-    meta: parts.length > 0 ? parts.join(' · ') : undefined,
+    due: due ?? undefined,
+    late: r.late,
     targetView: 'reminder',
     targetId: r.id
   };
+}
+
+/**
+ * The line under the card. "Next up" only ever names a reminder whose time is still ahead.
+ */
+function buildNudge(payload: BriefingContextPayload): string {
+  const urgent = [...payload.overdue, ...payload.dueToday].find((r) => r.tag === 'Urgent');
+  if (urgent) return `Priority first: "${urgent.title}"`;
+
+  const nextUp = payload.dueToday.find((r) => r.id === payload.nextUpId);
+  if (nextUp) return `Next up: "${nextUp.title}"${nextUp.time ? ` (${nextUp.time})` : ''}`;
+
+  // Nothing with a time is ahead. A reminder without a time can still be done today.
+  const anyTime = payload.dueToday.find((r) => !r.late);
+  if (anyTime) return `Any time today: "${anyTime.title}"`;
+
+  const lateCount = payload.overdue.length + payload.dueToday.length;
+  if (lateCount > 0) {
+    return `Nothing else is due today. ${countOf(lateCount, 'overdue reminder')} to catch up on.`;
+  }
+
+  return 'Click any point above to jump right in.';
 }
 
 export function buildDeterministicBriefing(
@@ -323,14 +254,34 @@ export function buildDeterministicBriefing(
 ): DailyBriefing {
   const todayPoints: BriefingPoint[] = [];
 
-  payload.dueToday.forEach((r) => {
-    todayPoints.push(buildReminderPoint(r, 'today'));
+  // Late reminders come first, oldest first. Only the newest few are named.
+  const olderOverdue = payload.overdue.length - MAX_OVERDUE_ROWS;
+  if (olderOverdue > 0) {
+    todayPoints.push({
+      id: 'today_overdue_older',
+      label: countOf(olderOverdue, 'older overdue reminder'),
+      targetView: 'reminder'
+    });
+  }
+  payload.overdue.slice(-MAX_OVERDUE_ROWS).forEach((r) => {
+    todayPoints.push(buildReminderPoint(r, 'late'));
   });
 
-  if (todayPoints.length === 0 && payload.unscheduledActiveCount > 0) {
+  payload.dueToday.slice(0, MAX_DAY_ROWS).forEach((r) => {
+    todayPoints.push(buildReminderPoint(r, 'today'));
+  });
+  if (payload.dueToday.length > MAX_DAY_ROWS) {
     todayPoints.push({
-      id: 'today_queued',
-      label: `${payload.unscheduledActiveCount} queued reminder${payload.unscheduledActiveCount === 1 ? '' : 's'}`,
+      id: 'today_more',
+      label: `+${payload.dueToday.length - MAX_DAY_ROWS} more today`,
+      targetView: 'reminder'
+    });
+  }
+
+  if (payload.unscheduledActiveCount > 0) {
+    todayPoints.push({
+      id: 'today_undated',
+      label: `${countOf(payload.unscheduledActiveCount, 'reminder')} with no date`,
       targetView: 'reminder'
     });
   }
@@ -376,9 +327,16 @@ export function buildDeterministicBriefing(
     });
   }
 
-  const tomorrowPoints: BriefingPoint[] = payload.dueTomorrow.map((r) =>
-    buildReminderPoint(r, 'tmr')
-  );
+  const tomorrowPoints: BriefingPoint[] = payload.dueTomorrow
+    .slice(0, MAX_DAY_ROWS)
+    .map((r) => buildReminderPoint(r, 'tmr'));
+  if (payload.dueTomorrow.length > MAX_DAY_ROWS) {
+    tomorrowPoints.push({
+      id: 'tmr_more',
+      label: `+${payload.dueTomorrow.length - MAX_DAY_ROWS} more tomorrow`,
+      targetView: 'reminder'
+    });
+  }
 
   if (tomorrowPoints.length === 0) {
     tomorrowPoints.push({
@@ -388,19 +346,11 @@ export function buildDeterministicBriefing(
     });
   }
 
-  let nudge = 'Click any point above to jump right in.';
-  const urgentToday = payload.dueToday.find((r) => r.tag === 'Urgent');
-  if (urgentToday) {
-    nudge = `Priority first: "${urgentToday.title}"`;
-  } else if (payload.dueToday[0]) {
-    nudge = `Next up: "${payload.dueToday[0].title}"${payload.dueToday[0].time ? ` (${payload.dueToday[0].time})` : ''}`;
-  }
-
   return {
     dateKey,
     todayPoints,
     tomorrowPoints,
-    nudge,
+    nudge: buildNudge(payload),
     source: 'local',
     generatedAt: Date.now()
   };

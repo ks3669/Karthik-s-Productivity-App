@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { CalendarDays, ChevronLeft, ChevronRight, Repeat, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
-import { doesScheduleOccurOnDate } from '../utils/notifications';
 import {
   CALENDAR_WEEKDAYS,
   buildCalendarMonthGrid,
@@ -50,7 +50,7 @@ export function buildWeekAgendaDays(
     const monthDay = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
     const occurring = reminders
-      .filter((rem) => rem.schedule && doesScheduleOccurOnDate(rem.schedule, date))
+      .filter((rem) => occursOnDate(rem.schedule, date))
       .sort((a, b) => {
         const tA = a.schedule?.time ?? '99:99';
         const tB = b.schedule?.time ?? '99:99';
