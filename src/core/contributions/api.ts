@@ -39,8 +39,28 @@ export interface Person {
   me: boolean;
   avatar?: unknown;
 }
+/** Someone on the owner's shared note whose account was deleted or blocked. */
+export interface Notice {
+  id: string;
+  /** The place that person had. */
+  share: string;
+  doc: string;
+  title: string;
+  source: string | null;
+  name: string;
+  reason: 'deleted' | 'blocked';
+  /** People still on the note or invited to it, without the owner. */
+  others: number;
+  /** Nobody is listed on the shared text, so reading the notice ends it. */
+  last: boolean;
+  /** The shared text was changed after it was first shared. */
+  edited: boolean;
+  earlier: number;
+}
 export interface Inbox {
   items: Share[];
+  /** Only when asked for, and missing on an older server. */
+  notices?: Notice[];
 }
 export interface Line {
   id: number;

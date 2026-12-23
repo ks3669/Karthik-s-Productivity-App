@@ -1,6 +1,6 @@
 import { useAuth } from '../../../core/auth/AuthContext';
 import { inviteEvent, type Invitation } from '../../../core/contributions/api';
-import { sharedText } from '../utils/sharedText';
+import { sharedText } from '../../../core/contributions/sharedText';
 import { useEffect, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2, UserPlus } from 'lucide-react';

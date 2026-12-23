@@ -112,6 +112,22 @@ end $$;
 create index if not exists shares_owner on contributions.shares(owner_id,changed desc);
 create index if not exists shares_guest on contributions.shares(guest_id,changed desc);
 
+-- Tells an owner once that someone's account was deleted or blocked. The row
+-- goes when the owner has read it. Until then it also keeps the shared text.
+create table if not exists contributions.notices(
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users on delete cascade,
+ document_id uuid not null references contributions.documents on delete cascade,
+ -- The place that person had, which the owner's note may be linked to.
+ share_id uuid not null,
+ source_ref text,
+ name text not null,
+ reason text not null check(reason in ('deleted','blocked')),
+ created timestamptz not null default now()
+);
+create index if not exists notices_owner on contributions.notices(owner_id);
+create index if not exists notices_document on contributions.notices(document_id);
+
 -- A shared text nobody is listed on cannot be reached, so it is not kept.
 create or replace function contributions.drop_unused_document()
 returns trigger language plpgsql security definer set search_path='' as $$
@@ -119,14 +135,83 @@ begin
  -- Wait for anyone else leaving at this moment, so the last one is noticed.
  perform 1 from contributions.documents where id=old.document_id for update;
  delete from contributions.documents d where d.id=old.document_id and d.merged_into is null
-   and not exists(select from contributions.shares s where s.document_id=d.id);
+   and not exists(select from contributions.shares s where s.document_id=d.id)
+   and not exists(select from contributions.notices n where n.document_id=d.id);
  return null;
 end $$;
 revoke all on function contributions.drop_unused_document() from public,anon,authenticated;
 drop trigger if exists drop_unused_document on contributions.shares;
 create trigger drop_unused_document after delete on contributions.shares
  for each row execute function contributions.drop_unused_document();
+drop trigger if exists drop_unused_document on contributions.notices;
+create trigger drop_unused_document after delete on contributions.notices
+ for each row execute function contributions.drop_unused_document();
 
+-- Take someone whose account is deleted or blocked off every note they were
+-- invited to, and tell each owner. The note then has one person fewer, or is
+-- not shared at all. If a block is lifted, the owner can invite them again.
+create or replace function contributions.release_person(person uuid,label text,why text)
+returns void language plpgsql security definer set search_path='' as $$
+declare
+ place record;
+ doc contributions.documents%rowtype;
+begin
+ for place in select id from contributions.shares where guest_id=person
+   and state in ('pending','accepted') order by document_id loop
+   -- Lock the text first, like every other change to who is on it. Look again if
+   -- it was combined into another one while waiting.
+   loop
+     select d.* into doc from contributions.documents d where d.id=(
+       select document_id from contributions.shares where id=place.id) for update;
+     exit when doc.id is null or exists(select from contributions.shares
+       where id=place.id and document_id=doc.id);
+   end loop;
+   continue when not exists(select from contributions.shares
+     where id=place.id and state in ('pending','accepted'));
+   begin
+     insert into contributions.notices(owner_id,document_id,share_id,source_ref,name,reason)
+       values(doc.owner_id,doc.id,place.id,doc.source_ref,left(coalesce(label,'Member'),40),why);
+   exception when foreign_key_violation then
+     null; -- The owner is being deleted too, so there is nobody to tell.
+   end;
+   delete from contributions.shares where id=place.id;
+   update contributions.documents set readers=array_remove(readers,person) where merged_into=doc.id;
+   update contributions.documents set revision=revision+1 where id=doc.id;
+ end loop;
+end $$;
+revoke all on function contributions.release_person(uuid,text,text) from public,anon,authenticated;
+
+create or replace function contributions.person_gone()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if tg_op='DELETE' then
+   -- Before the row goes, because its places on notes go with it.
+   perform contributions.release_person(old.id,old.raw_user_meta_data->>'username','deleted');
+   return old;
+ elsif new.deleted_at is not null or new.banned_until>now() then
+   -- Let an invitation being sent to them finish first, so it is included.
+   insert into contributions.members(uid) values(new.id) on conflict do nothing;
+   perform 1 from contributions.members where uid=new.id for update;
+   perform contributions.release_person(new.id,old.raw_user_meta_data->>'username',
+     case when new.deleted_at is not null then 'deleted' else 'blocked' end);
+ end if;
+ return null;
+end $$;
+revoke all on function contributions.person_gone() from public,anon,authenticated;
+drop trigger if exists note_person_deleted on auth.users;
+create trigger note_person_deleted before delete on auth.users
+ for each row execute function contributions.person_gone();
+drop trigger if exists note_person_blocked on auth.users;
+create trigger note_person_blocked after update of deleted_at,banned_until on auth.users
+ for each row execute function contributions.person_gone();
+-- Anyone deleted or blocked before this was installed.
+do $$ begin
+ perform contributions.release_person(id,raw_user_meta_data->>'username',
+   case when deleted_at is not null then 'deleted' else 'blocked' end)
+   from auth.users where deleted_at is not null or banned_until>now();
+end $$;
+
+alter table contributions.notices enable row level security;
 alter table contributions.members enable row level security;
 alter table contributions.documents enable row level security;
 alter table contributions.shares enable row level security;
@@ -201,7 +286,19 @@ begin
          and octet_length(k.value::text)<128000),'{}')) into result;
    return result;
  elsif action='count' then
-   return (select to_jsonb(count(*)) from contributions.shares where (owner_id=me or guest_id=me) and attention=me);
+   -- Notices are only for an app that can show them, which asks for them.
+   return to_jsonb((select count(*) from contributions.shares where (owner_id=me or guest_id=me) and attention=me)
+     + case when args->'notices' is not distinct from 'true'::jsonb
+         then (select count(*) from contributions.notices where owner_id=me) else 0 end);
+ elsif action='notice_text' then
+   -- The shared text a notice is keeping, for its owner only.
+   select document_id into target from contributions.notices where id=(args->>'id')::uuid and owner_id=me;
+   if target is null then raise exception 'unavailable'; end if;
+   return (select coalesce(jsonb_agg(body order by ordinal),'[]') from contributions.lines where document_id=target);
+ elsif action='notice_done' then
+   delete from contributions.notices where owner_id=me
+     and id in (select v::uuid from jsonb_array_elements_text(args->'ids') v);
+   return 'true';
  elsif action='inbox' then
    insert into contributions.members(uid) values(me) on conflict do nothing;
    select jsonb_agg(jsonb_build_object('id',s.id,'doc',d.id,'title',d.title,'owner',s.owner_id=me,
@@ -213,7 +310,16 @@ begin
      into result from contributions.shares s join contributions.documents d on d.id=s.document_id join auth.users u
        on u.id=case when s.owner_id=me then s.guest_id else s.owner_id end
      where s.owner_id=me or (s.guest_id=me and (s.state in ('pending','accepted') or s.attention=me));
-   return jsonb_build_object('items',coalesce(result,'[]'::jsonb));
+   result := jsonb_build_object('items',coalesce(result,'[]'::jsonb));
+   if args->'notices' is distinct from 'true'::jsonb then return result; end if;
+   return result || jsonb_build_object('notices',(select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'share',n.share_id,'doc',d.id,'title',d.title,
+       'source',n.source_ref,'name',n.name,'reason',n.reason,
+       'others',(select count(*) from contributions.shares s where s.document_id=d.id and s.state in ('pending','accepted')),
+       -- True when reading this notice also ends the shared text.
+       'last',not exists(select from contributions.shares s where s.document_id=d.id),
+       'edited',d.reset_at>1 or exists(select from contributions.lines l where l.document_id=d.id and l.modified>1),
+       'earlier',(select count(*) from contributions.documents o where o.merged_into=d.id)) order by n.created desc,n.id),'[]')
+       from contributions.notices n join contributions.documents d on d.id=n.document_id where n.owner_id=me));
  elsif action='invite' then
    -- A fuzzy result supplies the selected handle instead of a private email.
    select id into peer from auth.users where id=(args->>'recipient')::uuid
@@ -223,6 +329,9 @@ begin
    if peer is null or peer=me then raise exception 'invalid_invite'; end if;
    insert into contributions.members(uid) select unnest(array[me,peer]) order by 1 on conflict do nothing;
    perform 1 from contributions.members where uid in (me,peer) order by uid for update;
+   -- They may have been blocked while this waited.
+   if not exists(select from auth.users where id=peer and deleted_at is null
+     and (banned_until is null or banned_until<=now())) then raise exception 'invalid_invite'; end if;
    if args->>'document' is not null then
      -- Join the existing shared text. Any text in the request is ignored.
      select * into doc from contributions.documents
@@ -295,6 +404,7 @@ begin
    -- can never be applied to another. Those tabs get the full text instead.
    select max(revision)+1 into n from contributions.documents where id=target or id=any(merging);
    update contributions.documents set merged_into=target where merged_into=any(merging);
+   update contributions.notices set document_id=target where document_id=any(merging);
    update contributions.documents d set merged_into=target,source_ref=null,readers=coalesce((select array_agg(guest_id)
      from contributions.shares s where s.document_id=d.id and s.state='accepted'),'{}') where d.id=any(merging);
    -- Marked until the end, so it survives losing its last person to a duplicate.
