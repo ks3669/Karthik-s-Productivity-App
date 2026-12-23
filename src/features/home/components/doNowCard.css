@@ -1,0 +1,188 @@
+/*
+ * The "Do this now" card on Home. It is drawn like the "Today & Tomorrow" card under it, in
+ * every palette and in both modes, but with class names of its own, so nothing that looks for
+ * that card finds this one.
+ */
+.do-now-card {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 13px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(185, 220, 232, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@media (min-width: 900px) {
+  .do-now-card {
+    padding: 18px 22px;
+    border-radius: 20px;
+  }
+}
+
+.ws-shell .do-now-card {
+  border-radius: 11px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.do-now-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.do-now-icon {
+  flex-shrink: 0;
+  color: #e89294;
+}
+
+.do-now-heading {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #e6f3f8;
+}
+
+.do-now-title {
+  margin-top: 8px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.do-now-detail {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #b9dce8;
+  overflow-wrap: anywhere;
+}
+
+.do-now-detail.is-late {
+  font-weight: 600;
+  color: #ffb1b1;
+}
+
+.do-now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.do-now-btn {
+  appearance: none;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(185, 220, 232, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e4f3f9;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.do-now-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.do-now-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Wide enough for either of its two labels, so the buttons beside it stay where they are. */
+.do-now-btn.is-main {
+  min-width: 9.5rem;
+  background: #d9eef6;
+  border-color: #d9eef6;
+  color: #06303f;
+}
+
+.do-now-btn.is-main:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #06303f;
+}
+
+.do-now-btn.is-main:focus-visible {
+  outline-color: #d9eef6;
+}
+
+/* On a phone the main button gets a row of its own, and the other two share the next one. */
+@media (max-width: 520px) {
+  .do-now-btn {
+    flex: 1 1 0;
+    min-height: 42px;
+  }
+
+  .do-now-btn.is-main {
+    flex: 1 0 100%;
+  }
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-card {
+  background: var(--pal-card);
+  border-color: var(--pal-border);
+  color: var(--pal-text);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-heading,
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-title {
+  color: var(--pal-text);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-icon {
+  color: var(--pal-accent);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-detail {
+  color: var(--pal-text-muted);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-detail.is-late {
+  color: #b42318;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"])[data-active-mode="dark"] .do-now-detail.is-late {
+  color: #ff9d9d;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-btn {
+  background: var(--pal-pill-bg);
+  color: var(--pal-pill-text);
+  border-color: var(--pal-border);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-btn:hover {
+  border-color: var(--pal-accent);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-btn.is-main {
+  background: var(--pal-accent);
+  color: var(--pal-accent-contrast);
+  border-color: var(--pal-accent);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .do-now-btn.is-main:focus-visible {
+  outline-color: var(--pal-accent);
+}
+
+/*
+ * Lies over Home for a moment after the card changes, comes or goes, so the second tap of a
+ * double tap lands on nothing. It cannot be seen. It covers Home only: the bars around the
+ * page, alert cards and the sign-in window are drawn outside it and stay in reach.
+ */
+.do-now-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}

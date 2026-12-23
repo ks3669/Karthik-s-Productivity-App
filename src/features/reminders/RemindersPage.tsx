@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   CalendarDays,
@@ -70,6 +70,7 @@ import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import { TagDropdown } from './components/TagDropdown';
 import { getDesktopAlertsState } from './utils/alertPlan';
 import { ReminderResults, type CardMode, type ReminderDisplayMode } from './components/ReminderResults';
+import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminders } from './hooks/useReminders';
 import {
   REMINDER_CATEGORY_LABELS,
@@ -162,6 +163,11 @@ export function RemindersPage({
   const [dismissedBatchIds, setDismissedBatchIds] = useState<Set<string>>(() => new Set());
   const [ignitionReminderId, setIgnitionReminderId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
+  // A sprint asked for on Home ("Do this now") starts here once its tasks are on the page.
+  usePendingSprint(
+    activeReminders,
+    useCallback((ids: string[]) => setSprint(startSprint(ids)), [])
+  );
   const [subtaskNotice, setSubtaskNotice] = useState<{
     childTitle: string;
     parentTitle: string;
