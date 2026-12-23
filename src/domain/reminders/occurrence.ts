@@ -1,4 +1,5 @@
 import type { ReminderSchedule } from './types';
+import { parseTimeMinutes } from './overdue';
 import { parseIsoDate, toIsoDate } from './schedule';
 
 /**
@@ -253,13 +254,37 @@ export function lastOccurrenceBefore(
 }
 
 /**
+ * Was a tick made at `completedAt` for today's turn? Only when it came at or after the moment
+ * today's turn is due: today at the schedule's time of day, or the start of today when it has no
+ * usable time. A tick made earlier today was for a turn that was already late (last night's,
+ * ticked this morning), and today's is still to come.
+ */
+function tickWasForToday(schedule: ReminderSchedule, todayStart: Date, completedAt: unknown): boolean {
+  if (typeof completedAt !== 'number' || !Number.isFinite(completedAt)) return false;
+  const minutes = (isReadable(schedule) ? parseTimeMinutes(schedule.time) : null) ?? 0;
+  const dueToday = new Date(
+    todayStart.getFullYear(),
+    todayStart.getMonth(),
+    todayStart.getDate(),
+    Math.floor(minutes / 60),
+    minutes % 60
+  );
+  return completedAt >= dueToday.getTime();
+}
+
+/**
  * Moves a repeating schedule on to its next day, for the "Next" button on a finished task.
  *
  * The new day is always after the saved one and never before today, so a task that fell behind
- * catches up in one press instead of coming back overdue. The saved date stays the start of the
- * pattern, so "every 3 days" keeps its rhythm. `completedAt` is when the task was ticked: ticked
- * today, it has had today's turn and moves past today; ticked on an earlier day, or with no tick
- * time saved, it can land on today.
+ * catches up in one press and never comes back on a day that is gone. The saved date stays the
+ * start of the pattern, so "every 3 days" keeps its rhythm.
+ *
+ * `completedAt` is when the task was ticked, and it decides whether today's turn is still owed.
+ * A tick made at or after the time today's turn is due (today at the schedule's time, or any
+ * time today when it has none) was for today's turn, so the new day is past today. A tick made
+ * before that was for an earlier turn, such as last night's ticked this morning, so the new day
+ * can be today. The same goes for a tick on an earlier day and for a tick time that was never
+ * saved.
  *
  * A schedule without a usable start date counts from `today`. Gives null when there is no next
  * day to move to: the schedule does not repeat, or its next day is further off than the search
@@ -275,9 +300,8 @@ export function computeNextOccurrence(
   const start = isRealDate(saved) ? saved : todayStart;
   const pattern: ReminderSchedule = { ...schedule, date: toIsoDate(start) };
 
-  const tickedToday =
-    typeof completedAt === 'number' && daysBetween(todayStart, new Date(completedAt)) >= 0;
-  const earliest = tickedToday ? todayStart : addDays(todayStart, -1);
+  const doneToday = tickWasForToday(schedule, todayStart, completedAt);
+  const earliest = doneToday ? todayStart : addDays(todayStart, -1);
   // The search looks at the days after this one: the later of the saved day and `earliest`.
   const after = daysBetween(start, earliest) > 0 ? earliest : start;
   const next = nextOccurrenceAfter(pattern, after);

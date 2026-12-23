@@ -312,6 +312,18 @@ describe('the Next button on a finished repeating reminder', () => {
     expect((await pressNext(finished(behind, null))).schedule?.date).toBe('2026-12-23');
   });
 
+  it("keeps tonight's turn when last night's reminder was ticked this morning", async () => {
+    const evenings = { date: '2026-12-22', time: '21:00', repeat: 'daily' } as const;
+    const thisMorning = new Date(2026, 11, 23, 8, 0).getTime();
+    const lastNight = new Date(2026, 11, 22, 21, 10).getTime();
+    // Ticked at 8:00 for last night's turn: tonight at 21:00 is still to come.
+    expect((await pressNext(finished(evenings, thisMorning))).schedule?.date).toBe('2026-12-23');
+    expect((await pressNext(finished(evenings, lastNight))).schedule?.date).toBe('2026-12-23');
+    // The same reminder with no time of day: a tick made today is for today.
+    const anyTime = { date: '2026-12-22', time: null, repeat: 'daily' } as const;
+    expect((await pressNext(finished(anyTime, thisMorning))).schedule?.date).toBe('2026-12-24');
+  });
+
   it('keeps "the 31st" through a shorter month, in what is really saved', async () => {
     // Done early, so the saved date is still to come.
     const february = await pressNext(finished({ date: '2027-01-31', time: null, repeat: 'monthly' }, earlierToday));

@@ -20,6 +20,8 @@ const saved = () => [
   finished('next-vitamins', 'Vitamins', { date: '2026-12-01', time: '08:00', repeat: 'daily' }, at(8, 30, 20)),
   // Daily, saved for today and ticked today: today's turn is done.
   finished('next-stretch', 'Stretch', { date: '2026-12-23', time: '09:00', repeat: 'daily' }, at(9, 5)),
+  // Every evening at 9. Last night's turn was ticked this morning at 8, so tonight's is still to come.
+  finished('next-walk', 'Evening walk', { date: '2026-12-22', time: '21:00', repeat: 'daily' }, at(8, 0)),
   // Every Monday since November 2, ticked today. Today is a Wednesday.
   finished('next-review', 'Weekly review', { date: '2026-11-02', time: null, repeat: 'weekly' }, at(9, 10)),
   // The 31st of every month, done early for January.
@@ -95,6 +97,10 @@ export async function checkNextButton(browser, origin) {
   // Ticked today: it moves on to tomorrow and is not shown as late.
   await pressNext('next-stretch', 'Tomorrow · 9:00 AM · Daily');
   await isSavedAs('next-stretch', '2026-12-24', null);
+
+  // Last night's turn ticked this morning: one press brings tonight's turn, not tomorrow's.
+  await pressNext('next-walk', 'Today · 9:00 PM · Daily');
+  await isSavedAs('next-walk', '2026-12-23', null);
 
   // Seven Mondays behind: one press lands on the Monday to come, not on November 9.
   await pressNext('next-review', 'Dec 28 · Weekly');

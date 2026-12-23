@@ -967,16 +967,92 @@ describe('computeNextOccurrence', () => {
       expect(nextDate(every('2026-05-15', 2, 'months'))).toBe('2027-01-15');
     });
 
-    it('moves past today when the task was ticked today, and lands on today when it was ticked earlier', () => {
+    it("moves past today only when the tick came at or after the time of today's turn", () => {
       const daily: ReminderSchedule = { date: '2026-12-01', time: '08:00', repeat: 'daily' };
       const press = (tickedAt: Date) => computeNextOccurrence(daily, today, tickedAt.getTime())?.date;
-      expect(press(at('2026-12-23', '00:00'))).toBe('2026-12-24');
+      // Ticked today before 8:00: that was for an earlier turn, and today's is still owed.
+      expect(press(at('2026-12-23', '00:00'))).toBe('2026-12-23');
+      expect(press(at('2026-12-23', '07:59'))).toBe('2026-12-23');
+      // Ticked today at 8:00 or later: today's turn is done.
+      expect(press(at('2026-12-23', '08:00'))).toBe('2026-12-24');
       expect(press(at('2026-12-23', '08:30'))).toBe('2026-12-24');
+      expect(press(at('2026-12-23', '09:30'))).toBe('2026-12-24');
       expect(press(at('2026-12-23', '23:59'))).toBe('2026-12-24');
+      // Ticked on an earlier day.
       expect(press(at('2026-12-22', '23:59'))).toBe('2026-12-23');
       expect(press(at('2026-12-01', '08:30'))).toBe('2026-12-23');
       // A tick time from a day still to come (a clock that was wrong) counts as today.
       expect(press(at('2026-12-25', '08:00'))).toBe('2026-12-24');
+      expect(press(at('2026-12-25', '07:00'))).toBe('2026-12-24');
+
+      // The minutes count too: due at half past eight.
+      const halfPast: ReminderSchedule = { date: '2026-12-01', time: '08:30', repeat: 'daily' };
+      expect(computeNextOccurrence(halfPast, today, at('2026-12-23', '08:29').getTime())?.date).toBe('2026-12-23');
+      expect(computeNextOccurrence(halfPast, today, at('2026-12-23', '08:30').getTime())?.date).toBe('2026-12-24');
+    });
+
+    it("keeps tonight's turn when last night's was ticked this morning", () => {
+      const press = (schedule: ReminderSchedule, tickedAt: Date, pressedAt: Date) =>
+        computeNextOccurrence(schedule, pressedAt, tickedAt.getTime())?.date;
+      const evenings: ReminderSchedule = { date: '2026-12-22', time: '21:00', repeat: 'daily' };
+      const thisMorning = at('2026-12-23', '08:00');
+
+      // Tonight's turn is still to come, whenever "Next" is pressed.
+      expect(press(evenings, thisMorning, at('2026-12-23', '08:05'))).toBe('2026-12-23');
+      expect(press(evenings, thisMorning, at('2026-12-23', '22:00'))).toBe('2026-12-23');
+      expect(press(evenings, at('2026-12-23', '20:59'), at('2026-12-23', '21:35'))).toBe('2026-12-23');
+      // Wednesdays at 21:00, a week behind, ticked on Wednesday morning: tonight, not next week.
+      const wednesdays: ReminderSchedule = { date: '2026-12-16', time: '21:00', repeat: 'weekly' };
+      expect(press(wednesdays, thisMorning, at('2026-12-23', '08:05'))).toBe('2026-12-23');
+      // Daily at 8:00, yesterday's ticked at 7:00 today.
+      const mornings: ReminderSchedule = { date: '2026-12-22', time: '08:00', repeat: 'daily' };
+      expect(press(mornings, at('2026-12-23', '07:00'), at('2026-12-23', '07:05'))).toBe('2026-12-23');
+
+      // Ticked at 21:00 sharp or later: tonight's turn is done.
+      expect(press(evenings, at('2026-12-23', '21:00'), at('2026-12-23', '21:00'))).toBe('2026-12-24');
+      expect(press(evenings, at('2026-12-23', '21:30'), at('2026-12-23', '21:35'))).toBe('2026-12-24');
+      // Ticked last night, pressed this morning.
+      expect(press(evenings, at('2026-12-22', '21:10'), at('2026-12-23', '08:05'))).toBe('2026-12-23');
+      // No time of day: any tick made today is for today.
+      const anyTime: ReminderSchedule = { date: '2026-12-22', time: null, repeat: 'daily' };
+      expect(press(anyTime, thisMorning, at('2026-12-23', '08:05'))).toBe('2026-12-24');
+      // Saved for today and ticked early: the saved day's turn is the one that was done.
+      const tonight: ReminderSchedule = { date: '2026-12-23', time: '21:00', repeat: 'daily' };
+      expect(press(tonight, thisMorning, at('2026-12-23', '08:05'))).toBe('2026-12-24');
+      // Three weeks behind, ticked after today's time.
+      const behind: ReminderSchedule = { date: '2026-12-01', time: '08:00', repeat: 'daily' };
+      expect(press(behind, at('2026-12-23', '09:30'), at('2026-12-23', '10:15'))).toBe('2026-12-24');
+    });
+
+    it("comes round every evening for someone who ticks last night's reminder each morning", () => {
+      let schedule: ReminderSchedule = { date: '2026-12-22', time: '21:00', repeat: 'daily' };
+      const seen: string[] = [];
+      for (let turn = 0; turn < 7; turn += 1) {
+        // The morning after the evening it was for: ticked at 8:00, "Next" pressed at 8:05.
+        const morningAfter = toIsoDate(addDays(at(schedule.date as string), 1));
+        const ticked = at(morningAfter, '08:00').getTime();
+        schedule = computeNextOccurrence(schedule, at(morningAfter, '08:05'), ticked) as ReminderSchedule;
+        seen.push(schedule.date as string);
+      }
+      expect(seen).toEqual([
+        '2026-12-23',
+        '2026-12-24',
+        '2026-12-25',
+        '2026-12-26',
+        '2026-12-27',
+        '2026-12-28',
+        '2026-12-29'
+      ]);
+    });
+
+    it('counts any tick made today when the time of day cannot be used', () => {
+      const midnight = at('2026-12-23', '00:00').getTime();
+      const lastNight = at('2026-12-22', '23:59').getTime();
+      for (const time of [null, undefined, '', '25:00', '08:60', '8:00', 'soon', 800, {}]) {
+        const schedule = damaged({ date: '2026-12-01', time, repeat: 'daily' });
+        expect(computeNextOccurrence(schedule, today, midnight)?.date, String(time)).toBe('2026-12-24');
+        expect(computeNextOccurrence(schedule, today, lastNight)?.date, String(time)).toBe('2026-12-23');
+      }
     });
 
     it('does not drop today when the tick time is missing or cannot be read', () => {
@@ -1098,6 +1174,13 @@ describe('computeNextOccurrence', () => {
     // The search looks 100 years ahead. A day 100 years on is found, one 101 years on is not.
     expect(stepDate(everyYears(100))).toBe('2126-01-28');
     expect(step(everyYears(101))).toBeNull();
+  });
+
+  it('gives nothing back, and does not throw, for something that is not a schedule at all', () => {
+    for (const junk of [null, undefined, 'tomorrow', 5, true, []]) {
+      expect(computeNextOccurrence(damaged(junk), today, today.getTime()), String(junk)).toBeNull();
+      expect(computeNextOccurrence(damaged(junk), today), String(junk)).toBeNull();
+    }
   });
 
   it('does not throw when the clock itself cannot be read', () => {
