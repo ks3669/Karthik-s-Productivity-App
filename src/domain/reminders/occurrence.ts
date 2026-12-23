@@ -1,4 +1,5 @@
 import type { ReminderSchedule } from './types';
+import { parseTimeMinutes } from './overdue';
 import { parseIsoDate, toIsoDate } from './schedule';
 
 /**
@@ -64,10 +65,59 @@ function customInterval(schedule: ReminderSchedule): number {
   return Math.max(1, schedule.customEvery || 1);
 }
 
+/** How many days the month that `day` is in has. */
+function daysInMonthOf(day: Date): number {
+  return new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+}
+
+/**
+ * Is `day` the `wanted` day of its month? A month too short to have it (no 31st in April, no
+ * 30th in February) uses its last day instead, so a reminder that repeats by the month never
+ * skips one.
+ */
+function isDayOfMonth(day: Date, wanted: number): boolean {
+  return day.getDate() === Math.min(wanted, daysInMonthOf(day));
+}
+
+/**
+ * The day of the month that a schedule repeating by the month is meant for. That is the day of
+ * its start date, unless "Next" had to put the start date on the last day of a shorter month:
+ * then `monthDay` carries the day it is really meant for. `monthDay` only counts for the very
+ * date it was saved with, so one left behind by a later change of date is ignored.
+ */
+function wantedDayOfMonth(schedule: ReminderSchedule, start: Date): number {
+  const startDay = start.getDate();
+  const kept: unknown = schedule.monthDay;
+  if (typeof kept !== 'object' || kept === null) return startDay;
+
+  const { day, date } = kept as { day?: unknown; date?: unknown };
+  if (typeof day !== 'number' || !Number.isInteger(day) || day <= startDay || day > 31) return startDay;
+  // Only the last day of a month can stand in for a later day.
+  if (date !== schedule.date || startDay !== daysInMonthOf(start)) return startDay;
+  return day;
+}
+
+/** True for the two kinds of repeat that count in months. */
+function repeatsByMonth(schedule: ReminderSchedule): boolean {
+  return (
+    schedule.repeat === 'monthly' ||
+    (schedule.repeat === 'custom' && (schedule.customUnit || 'days') === 'months')
+  );
+}
+
+/** A copy of the schedule without the kept day of the month. */
+function withoutMonthDay(schedule: ReminderSchedule): ReminderSchedule {
+  const copy = { ...schedule };
+  delete copy.monthDay;
+  return copy;
+}
+
 /**
  * Does this schedule fall on this calendar day? The time of day in `day` is ignored.
  *
- * A repeating schedule never falls on a day before its start date.
+ * A repeating schedule never falls on a day before its start date. One that repeats by the month
+ * on the 29th, 30th or 31st falls on the last day of a month that is too short. A yearly one is
+ * not moved: February 29 comes round in leap years only.
  */
 export function occursOnDate(schedule: ReminderSchedule | null | undefined, day: Date): boolean {
   if (!isReadable(schedule) || !isRealDate(day)) return false;
@@ -89,7 +139,7 @@ export function occursOnDate(schedule: ReminderSchedule | null | undefined, day:
       return start ? weekday === start.getDay() : false;
     }
     case 'monthly':
-      return start ? day.getDate() === start.getDate() : day.getDate() === 1;
+      return start ? isDayOfMonth(day, wantedDayOfMonth(schedule, start)) : day.getDate() === 1;
     case 'yearly':
       return start ? day.getMonth() === start.getMonth() && day.getDate() === start.getDate() : false;
     case 'custom': {
@@ -99,7 +149,7 @@ export function occursOnDate(schedule: ReminderSchedule | null | undefined, day:
       if (unit === 'days') return daysBetween(start, day) % every === 0;
       if (unit === 'weeks') return daysBetween(start, day) % (every * 7) === 0;
       if (unit === 'months') {
-        if (day.getDate() !== start.getDate()) return false;
+        if (!isDayOfMonth(day, wantedDayOfMonth(schedule, start))) return false;
         const months =
           (day.getFullYear() - start.getFullYear()) * 12 + (day.getMonth() - start.getMonth());
         return months >= 0 && months % every === 0;
@@ -204,14 +254,90 @@ export function lastOccurrenceBefore(
 }
 
 /**
+ * Was a tick made at `completedAt` for today's turn? Only when it came at or after the moment
+ * today's turn is due: today at the schedule's time of day, or the start of today when it has no
+ * usable time. A tick made earlier today was for a turn that was already late (last night's,
+ * ticked this morning), and today's is still to come.
+ */
+function tickWasForToday(schedule: ReminderSchedule, todayStart: Date, completedAt: unknown): boolean {
+  if (typeof completedAt !== 'number' || !Number.isFinite(completedAt)) return false;
+  const minutes = (isReadable(schedule) ? parseTimeMinutes(schedule.time) : null) ?? 0;
+  const dueToday = new Date(
+    todayStart.getFullYear(),
+    todayStart.getMonth(),
+    todayStart.getDate(),
+    Math.floor(minutes / 60),
+    minutes % 60
+  );
+  return completedAt >= dueToday.getTime();
+}
+
+/**
  * Moves a repeating schedule on to its next day, for the "Next" button on a finished task.
+ *
+ * The new day is always after the saved one and never before today, so a task that fell behind
+ * catches up in one press and never comes back on a day that is gone. The saved date stays the
+ * start of the pattern, so "every 3 days" keeps its rhythm.
+ *
+ * `completedAt` is when the task was ticked, and it decides whether today's turn is still owed.
+ * A tick made at or after the time today's turn is due (today at the schedule's time, or any
+ * time today when it has none) was for today's turn, so the new day is past today. A tick made
+ * before that was for an earlier turn, such as last night's ticked this morning, so the new day
+ * can be today. The same goes for a tick on an earlier day and for a tick time that was never
+ * saved.
+ *
  * A schedule without a usable start date counts from `today`. Gives null when there is no next
  * day to move to: the schedule does not repeat, or its next day is further off than the search
  * looks. The caller then knows to leave the task as it is.
  */
-export function computeNextOccurrence(schedule: ReminderSchedule, today: Date): ReminderSchedule | null {
+export function computeNextOccurrence(
+  schedule: ReminderSchedule,
+  today: Date,
+  completedAt?: number | null
+): ReminderSchedule | null {
   const saved = isReadable(schedule) ? readStartDay(schedule) : null;
-  const start = isRealDate(saved) ? saved : startOfDay(today);
-  const next = nextOccurrenceAfter({ ...schedule, date: toIsoDate(start) }, start);
-  return next ? { ...schedule, date: toIsoDate(next) } : null;
+  const todayStart = startOfDay(today);
+  const start = isRealDate(saved) ? saved : todayStart;
+  const pattern: ReminderSchedule = { ...schedule, date: toIsoDate(start) };
+
+  const doneToday = tickWasForToday(schedule, todayStart, completedAt);
+  const earliest = doneToday ? todayStart : addDays(todayStart, -1);
+  // The search looks at the days after this one: the later of the saved day and `earliest`.
+  const after = daysBetween(start, earliest) > 0 ? earliest : start;
+  const next = nextOccurrenceAfter(pattern, after);
+  if (!next) return null;
+
+  const date = toIsoDate(next);
+  const moved: ReminderSchedule = { ...withoutMonthDay(schedule), date };
+  if (repeatsByMonth(schedule)) {
+    // Landing on a shorter month's last day must not turn "the 31st" into "the 28th" for good.
+    const wanted = wantedDayOfMonth(pattern, start);
+    if (wanted > next.getDate()) moved.monthDay = { day: wanted, date };
+  }
+  return moved;
+}
+
+/**
+ * For a schedule that is about to take the place of another one on the same reminder, which is
+ * what merging a reminder that was typed a second time does. The new schedule is built afresh,
+ * so the day of the month that "Next" kept (see `monthDay`) would be lost, and "the 31st" would
+ * quietly turn into "the 28th".
+ *
+ * This hands the new schedule back with that day put in again, but only when it is for the very
+ * same date and both schedules repeat by the month. That is also when the date and time picker
+ * keeps it. Any other change makes it a new schedule, and it is handed back as it came.
+ */
+export function keepMonthDay(
+  previous: ReminderSchedule | null | undefined,
+  next: ReminderSchedule | null
+): ReminderSchedule | null {
+  if (!next || !isReadable(previous)) return next;
+  const date = previous.date;
+  if (typeof date !== 'string' || next.date !== date) return next;
+  if (!repeatsByMonth(previous) || !repeatsByMonth(next)) return next;
+
+  const start = readStartDay(previous);
+  if (!isRealDate(start)) return next;
+  const wanted = wantedDayOfMonth(previous, start);
+  return wanted > start.getDate() ? { ...next, monthDay: { day: wanted, date } } : next;
 }

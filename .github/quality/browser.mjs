@@ -6,6 +6,7 @@ import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkHome } from './home.mjs';
+import { checkNextButton } from './nextButton.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 
@@ -687,6 +688,7 @@ try {
     await checkStorage(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
+    await checkNextButton(browser, origin);
     await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin)]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

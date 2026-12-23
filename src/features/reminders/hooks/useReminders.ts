@@ -22,7 +22,7 @@ import {
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
-import { computeNextOccurrence } from '../../../domain/reminders/occurrence';
+import { computeNextOccurrence, keepMonthDay } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
@@ -193,7 +193,8 @@ export function useReminders() {
             updates.tag && tagRank[updates.tag] > tagRank[rem.tag] ? updates.tag : rem.tag;
           return {
             ...rem,
-            schedule: cleanSchedule,
+            // The merged schedule was built afresh. Keep the day of the month "Next" kept.
+            schedule: keepMonthDay(rem.schedule, cleanSchedule),
             tag: nextTag,
             updatedAt: nowMs,
             ...(!rem.category && updates.category ? { category: updates.category } : {}),
@@ -293,7 +294,7 @@ export function useReminders() {
       persist((prev) =>
         prev.map((rem) => {
           if (rem.id !== id || !rem.schedule || rem.schedule.repeat === 'none') return rem;
-          const next = computeNextOccurrence(rem.schedule, new Date());
+          const next = computeNextOccurrence(rem.schedule, new Date(), rem.completedAt);
           // No next day to move to: it stays finished, not re-opened on the day it was done for.
           if (!next) return rem;
           return {
