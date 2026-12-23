@@ -12,6 +12,12 @@ const IDENTITY_ONLY_SCOPES = {
   azure: 'openid email profile'
 };
 
+// Google silently reuses its last active account unless asked to show the account chooser.
+// Supabase forwards these extra parameters to the provider's own sign-in page.
+const PROVIDER_AUTHORIZE_PARAMS = {
+  google: { prompt: 'select_account' }
+};
+
 function base64Url(buffer) {
   return buffer
     .toString('base64')
@@ -154,7 +160,8 @@ export function buildSupabaseAuthorizeUrl({ supabaseUrl, provider, codeChallenge
     redirect_to: redirectTo,
     scopes: IDENTITY_ONLY_SCOPES[provider],
     code_challenge: codeChallenge,
-    code_challenge_method: 'S256'
+    code_challenge_method: 'S256',
+    ...PROVIDER_AUTHORIZE_PARAMS[provider]
   });
   return `${supabaseUrl}/auth/v1/authorize?${params.toString()}`;
 }
