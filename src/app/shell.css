@@ -1,0 +1,378 @@
+/* The frame around every page. */
+@layer components {
+  .ws-shell {
+    --side: 232px;
+    --rail: 56px;
+    --gutter: 32px;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .ws-shell[data-sidebar='auto'] {
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+  }
+  .ws-shell[data-sidebar='hidden'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Phones and touch tablets: the page, and the five buttons below it. */
+  .ws-shell[data-sidebar='dock'] {
+    --gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+  }
+  /* The same test as in useSidebar. Without it the sidebar would squeeze the page for a moment
+     after a window gets small, until the app has noticed. */
+  @media (max-width: 959px), (hover: none), (pointer: coarse) {
+    .ws-shell {
+      display: flex;
+      flex-direction: column;
+    }
+    .ws-sidebar {
+      display: none;
+    }
+  }
+
+  /* ---------- Sidebar ---------- */
+  .ws-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: var(--side);
+    min-height: 0;
+    padding: 10px 8px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    background: var(--pal-sidebar);
+  }
+
+  .ws-brand-row {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    margin-bottom: 8px;
+  }
+  .ws-brand {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 9px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 0 0 11px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ws-brand-mark {
+    flex: none;
+  }
+  .ws-side-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ws-nav-item {
+    appearance: none;
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 10px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px 0 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--pal-text-muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: start;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .ws-nav-item > svg {
+    flex: none;
+  }
+  .ws-nav-item:hover {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .ws-nav-item.is-active {
+    background: var(--pal-press);
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+  .ws-nav-end {
+    margin-inline-start: auto;
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+  .ws-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 12px;
+  }
+  .ws-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: auto;
+    padding-top: 12px;
+  }
+
+  /* The narrow rail shows icons. It opens over the page once the mouse rests on it, so passing by
+     on the way to the page does nothing. */
+  .ws-shell[data-sidebar='auto'] .ws-stage {
+    grid-column: 2;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar {
+    position: absolute;
+    z-index: 45;
+    inset: 0 auto 0 0;
+    transition: width 0.16s ease 0.25s, box-shadow 0.16s ease 0.25s;
+    box-shadow: var(--pal-float);
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar > * {
+    width: calc(var(--side) - 16px);
+  }
+  .ws-shell[data-sidebar='auto'] :is(.ws-nav-text, .ws-nav-end, .ws-side-btn) {
+    transition: opacity 0.12s ease 0.3s;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) {
+    width: var(--rail);
+    box-shadow: none;
+    transition-delay: 0s;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible))
+    :is(.ws-nav-text, .ws-nav-end, .ws-side-btn) {
+    opacity: 0;
+    transition-delay: 0s;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-item {
+    width: 40px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .cn-count {
+    position: absolute;
+    top: 1px;
+    left: 20px;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
+  }
+
+  .ws-shell[data-sidebar='hidden'][data-expanded='false'] .ws-sidebar {
+    display: none;
+  }
+  .ws-shell[data-sidebar='hidden'][data-expanded='true'] .ws-sidebar {
+    position: absolute;
+    z-index: 81;
+    inset: 0 auto 0 0;
+    box-shadow: var(--pal-float);
+  }
+  .ws-shade {
+    position: absolute;
+    z-index: 80;
+    inset: 0;
+    border: 0;
+    background: var(--pal-scrim);
+  }
+
+  /* ---------- Page ---------- */
+  .ws-stage {
+    isolation: isolate;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* The page's name lines up with the page below it. The space on both sides is shared equally. */
+  .ws-bar {
+    position: relative;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--page-width, 760px)) minmax(max-content, 1fr);
+    align-items: center;
+    flex: none;
+    min-height: 56px;
+    padding: env(safe-area-inset-top) var(--gutter) 0;
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.16s ease;
+  }
+  .ws-bar[data-scrolled='true'] {
+    border-bottom-color: var(--pal-border);
+  }
+  .ws-bar-start,
+  .ws-bar-end,
+  .ws-history {
+    display: flex;
+    align-items: center;
+  }
+  .ws-bar-start {
+    margin-inline-start: -16px;
+  }
+  .ws-bar-start:not(:empty) {
+    padding-inline-end: 12px;
+  }
+  .ws-bar-end {
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .page-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+  }
+  .page-bar-start {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .page-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-back {
+    margin-inline-start: -8px;
+    padding-inline: 6px 10px;
+    gap: 2px;
+    font-size: var(--text-sm);
+  }
+  .page-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+
+  .ws-stage-body {
+    flex: 1;
+    min-height: 0;
+    padding: 12px var(--gutter) 72px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .ws-notice {
+    max-width: var(--page-width, 760px);
+    margin: 0 auto 16px;
+  }
+
+  /* How wide each page is: long lines of words are tiring, a list with dates needs room. */
+  body {
+    --page-width: 720px;
+  }
+  body[data-view='reminder'] {
+    --page-width: 820px;
+  }
+
+  @media (max-width: 959px), (hover: none), (pointer: coarse) {
+    .ws-bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      min-height: calc(54px + env(safe-area-inset-top));
+    }
+    .ws-bar-start {
+      margin-inline-start: 0;
+    }
+    .ws-bar .ws-brand {
+      padding: 0;
+    }
+    .ws-stage-body {
+      padding-top: 8px;
+      padding-bottom: 40px;
+    }
+    /* A last icon has empty space around it. Without that space it ends where the page ends. */
+    .ws-bar-end:has(> .icon-btn:last-child),
+    .ws-bar:has(.ws-bar-end:empty) .page-actions:has(> :is(.icon-btn, .menu-wrap):last-child) {
+      margin-inline-end: -8px;
+    }
+    .ws-bar-end:not(:empty) {
+      padding-inline-start: 4px;
+    }
+  }
+  .ws-mobile-auth {
+    display: flex;
+    gap: 4px;
+  }
+
+  /* ---------- The five buttons on phones and touch tablets ---------- */
+  .ws-mobile-dock {
+    display: grid;
+    flex: none;
+    z-index: 40;
+    /* One column per button, so adding or removing one never leaves a gap.
+       The cap keeps them grouped in the middle on tablets. */
+    grid-auto-columns: minmax(0, 112px);
+    grid-auto-flow: column;
+    justify-content: center;
+    padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    border-top: 1px solid var(--pal-border);
+    background: var(--pal-bg);
+  }
+  .ws-mobile-tab {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--pal-text-muted);
+    font: inherit;
+    font-size: var(--text-2xs);
+    line-height: 1rem;
+    touch-action: manipulation;
+  }
+  .ws-mobile-tab:focus-visible {
+    outline-offset: -2px;
+  }
+  .ws-mobile-tab.is-active {
+    color: var(--pal-accent);
+    font-weight: 600;
+  }
+  /* A shared icon height keeps every label on the same line. */
+  .ws-mobile-tab-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 26px;
+  }
+  .ws-mobile-tab.is-active .has-avatar > :first-child {
+    box-shadow: 0 0 0 2px var(--pal-bg), 0 0 0 3.5px var(--pal-accent);
+  }
+  .ws-mobile-tab-alert {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--pal-bg);
+    border-radius: 50%;
+    background: var(--pal-danger);
+  }
+}

@@ -1,0 +1,69 @@
+/* The window that opens with Cmd+K or Ctrl+K. */
+@layer components {
+  .cmd-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 14dvh 16px 16px;
+    background: var(--pal-scrim);
+  }
+  .cmd-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 580px;
+    max-height: 66dvh;
+    border-radius: var(--radius-xl);
+    background: var(--pal-card);
+    box-shadow: var(--pal-float);
+    overflow: hidden;
+  }
+  .cmd-input-row {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--pal-border);
+    color: var(--pal-text-muted);
+  }
+  .cmd-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-base);
+  }
+  .cmd-list {
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cmd-item {
+    min-height: 40px;
+  }
+  .cmd-item .cmd-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cmd-item .menu-end {
+    flex: none;
+  }
+  .cmd-card .smart-search-status {
+    margin: 0 10px 10px;
+  }
+
+  @media (max-width: 640px) {
+    .cmd-backdrop {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+  }
+}

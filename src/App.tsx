@@ -1,18 +1,18 @@
 import { canLeaveSharedNote } from './core/contributions/workspace';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
-import { AppShell } from './app/AppShell';
+import { AppShell, scrollPageToTop } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { TooltipLayer } from './core/ui/TooltipLayer';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
 import { HomePage } from './features/home';
-import { PomodoroProvider } from './features/pomodoro/provider';
+import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
 const loadMotionFeatures = () => import('./core/ui/motionFeatures').then((m) => m.default);
@@ -49,10 +49,14 @@ function parseViewFromHash(): AppView {
 
 function ViewFallback() {
   return (
-    <div className="py-12 text-center text-sm font-medium opacity-75">
-      Loading workspace...
-    </div>
+    <div className="empty">Loading…</div>
   );
+}
+
+/** Home shows the running timer. Features may not use each other, so the app hands the time over. */
+function HomeWithTimer(props: Omit<ComponentProps<typeof HomePage>, 'timeLeft'>) {
+  const timer = usePomodoroContext();
+  return <HomePage {...props} timeLeft={timer.isRunning ? timer.formattedTime : undefined} />;
 }
 
 export function App() {
@@ -135,10 +139,10 @@ export function App() {
     return prefetchAllIdle();
   }, []);
 
+  // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {
-    if (view === 'home') {
-      document.title = 'Productivity Hub';
-    }
+    if (view === 'home') document.title = 'Productivity Hub';
+    if (view === 'settings') document.title = 'Settings · Productivity Hub';
   }, [view]);
 
   return (
@@ -165,11 +169,12 @@ export function App() {
                   onBack={goBack}
                   onForward={goForward}
                   onNavigate={(v) => navigateTo(v)}
+                  onSearch={() => setPaletteOpen(true)}
                 >
                   <Suspense fallback={<ViewFallback />}>
-                    <AnimatePresence mode="wait">
+                    <AnimatePresence mode="wait" onExitComplete={scrollPageToTop}>
                       {view === 'home' && (
-                        <HomePage
+                        <HomeWithTimer
                           prefetchService={prefetchService}
                           key="home"
                           onSelect={(service) => navigateTo(service)}
@@ -188,14 +193,12 @@ export function App() {
                       {view === 'pomodoro' && (
                         <PomodoroPage
                           key="pomodoro"
-                          onBackHome={() => navigateTo('home')}
                           onOpenNotes={() => navigateTo('notes')}
                         />
                       )}
                       {view === 'reminder' && (
                         <RemindersPage
                           key="reminder"
-                          onBackHome={() => navigateTo('home')}
                           onLaunchPomodoro={() => navigateTo('pomodoro')}
                           onOpenNote={(noteId) => {
                             setPendingHighlightTarget('notes', noteId);
@@ -204,11 +207,7 @@ export function App() {
                         />
                       )}
                       {view === 'notes' && (
-                        <NotesPage
-                          key="notes"
-                          onBackHome={() => navigateTo('home')}
-                          onOpenReminders={() => navigateTo('reminder')}
-                        />
+                        <NotesPage key="notes" onOpenReminders={() => navigateTo('reminder')} />
                       )}
                     </AnimatePresence>
                   </Suspense>

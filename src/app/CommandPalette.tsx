@@ -1,8 +1,8 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Bell,
   FileText,
-  Home,
+  House,
   Moon,
   Palette,
   Plus,
@@ -29,6 +29,7 @@ import {
 } from '../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
+import './palette.css';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -55,19 +56,21 @@ interface PaletteAction {
 }
 
 function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
-  if (kind === 'pomodoro') return <Timer size={15} />;
-  if (kind === 'reminder') return <Bell size={15} />;
-  if (kind === 'notes') return <FileText size={15} />;
-  if (kind === 'settings') return <Settings size={15} />;
-  if (kind === 'about') return <UserRound size={15} />;
-  if (kind === 'theme') return <Palette size={15} />;
-  if (kind === 'mode') return <Moon size={15} />;
-  if (kind === 'snow') return <Snowflake size={15} />;
-  return <Home size={15} />;
+  if (kind === 'pomodoro') return <Timer size={16} />;
+  if (kind === 'reminder') return <Bell size={16} />;
+  if (kind === 'notes') return <FileText size={16} />;
+  if (kind === 'settings') return <Settings size={16} />;
+  if (kind === 'about') return <UserRound size={16} />;
+  if (kind === 'theme') return <Palette size={16} />;
+  if (kind === 'mode') return <Moon size={16} />;
+  if (kind === 'snow') return <Snowflake size={16} />;
+  return <House size={16} />;
 }
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  /** Which line the arrow keys are on. Enter runs it. */
+  const [at, setAt] = useState(0);
   const themeCtx = useOptionalAppTheme();
   const sharedWorkspace = useContext(SharedWorkspace);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -101,14 +104,14 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
 
   const actions = useMemo<PaletteAction[]>(() => {
     const hints: Record<ServiceKey, string> = {
-      reminder: 'Tasks & alerts',
-      notes: 'Doc editor',
-      pomodoro: 'Timed work & breaks'
+      reminder: 'Tasks and alerts',
+      notes: 'Write and find',
+      pomodoro: 'Timed work and breaks'
     };
-    const base: PaletteAction[] = [
+    const places: PaletteAction[] = [
       ...WORKSPACE_SERVICE_ORDER.map((id) => ({
         id: `go-${id}`,
-        label: `Open ${WORKSPACE_SERVICE_LABELS[id]}`,
+        label: WORKSPACE_SERVICE_LABELS[id],
         hint: hints[id],
         icon: id,
         run: () => {
@@ -117,18 +120,31 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         }
       })),
       {
+        id: 'go-home',
+        label: 'Home',
+        hint: 'Today and tomorrow',
+        icon: 'home',
+        run: () => {
+          onNavigate('home');
+          onClose();
+        }
+      },
+      {
         id: 'go-settings',
-        label: 'Open Account Settings',
-        hint: 'Themes, privacy & sync',
+        label: 'Settings',
+        hint: 'Themes, privacy and sync',
         icon: 'settings',
         run: () => {
           onNavigate('settings');
           onClose();
         }
-      },
+      }
+    ];
+    // Less common ones appear once something is typed, so the first list stays short.
+    const more: PaletteAction[] = [
       {
         id: 'go-about',
-        label: 'About the Creator',
+        label: 'About the creator',
         hint: 'Karthik Srivathsan Sekar',
         icon: 'about',
         run: () => {
@@ -136,22 +152,22 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
           onClose();
         }
       },
-      {
-        id: 'go-home',
-        label: 'Go to Productivity Hub Home',
-        hint: 'Hub',
-        icon: 'home',
-        run: () => {
-          onNavigate('home');
-          onClose();
-        }
-      },
       ...(themeCtx
         ? [
+            {
+              id: 'toggle-mode',
+              label: `Switch to ${themeCtx.mode === 'dark' ? 'light' : 'dark'} mode`,
+              hint: 'Theme',
+              icon: 'mode' as const,
+              run: () => {
+                themeCtx.setMode(themeCtx.mode === 'dark' ? 'light' : 'dark');
+                onClose();
+              }
+            },
             ...THEME_PALETTE_OPTIONS.map((pal) => ({
               id: `theme-${pal.id}`,
-              label: `Switch Theme: ${pal.name}`,
-              hint: themeCtx.settings.palette === pal.id ? 'Active' : pal.lightLabel,
+              label: `Use theme ${pal.name}`,
+              hint: themeCtx.settings.palette === pal.id ? 'In use' : 'Theme',
               icon: 'theme' as const,
               run: () => {
                 themeCtx.setPalette(pal.id);
@@ -159,21 +175,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
               }
             })),
             {
-              id: 'toggle-home-mode',
-              label: `Switch Home to ${themeCtx.settings.homeMode === 'dark' ? 'Light' : 'Dark'} Mode`,
-              hint: 'Appearance',
-              icon: 'mode' as const,
-              run: () => {
-                themeCtx.setHomeMode(themeCtx.settings.homeMode === 'dark' ? 'light' : 'dark');
-                onClose();
-              }
-            },
-            {
               id: 'toggle-snow',
-              label: themeCtx.settings.snowEffect
-                ? 'Turn Off Background Snowfall'
-                : 'Turn On Background Snowfall',
-              hint: 'Seasonal effect',
+              label: themeCtx.settings.snowEffect ? 'Turn off snow' : 'Turn on snow',
+              hint: 'Background snowfall',
               icon: 'snow' as const,
               run: () => {
                 themeCtx.updateAccountSettings({ snowEffect: !themeCtx.settings.snowEffect });
@@ -186,8 +190,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
 
     const q = trimmed.toLowerCase();
     const filtered = q
-      ? base.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
-      : base;
+      ? [...places, ...more].filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+      : places;
 
     if (activeSearch) {
       const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
@@ -235,7 +239,10 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       });
 
       const results = [...reminderMatches, ...noteMatches];
-      filtered.unshift(...results.filter(hit => !hit.related));
+      // A place that is called by its name comes before a note that only mentions the word.
+      const named = filtered.filter((action) => action.label.toLowerCase().startsWith(q)).length;
+      filtered.sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)));
+      filtered.splice(named, 0, ...results.filter(hit => !hit.related));
       filtered.push(...results.filter(hit => hit.related));
 
       filtered.push(
@@ -267,6 +274,22 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     return filtered;
   }, [onClose, onNavigate, activeSearch, hits, themeCtx, trimmed]);
 
+  // Another word means another list, so the arrow keys start at its top again.
+  useEffect(() => setAt(0), [trimmed, open]);
+  const current = Math.min(at, actions.length - 1);
+
+  const onInputKey = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Enter' && actions[current]) {
+      e.preventDefault();
+      void actions[current].run();
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const next = (current + (e.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length;
+    setAt(next);
+    cardRef.current?.querySelectorAll('.cmd-item')[next]?.scrollIntoView({ block: 'nearest' });
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -283,53 +306,45 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         >
           <m.div
             ref={cardRef}
-            initial={{ opacity: 0, scale: 0.97, y: -6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.13 }}
             className="cmd-card"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="cmd-input-row">
-              <Search size={16} className="opacity-60 shrink-0" aria-hidden="true" />
+              <Search size={18} aria-hidden="true" />
               <input
                 ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && actions[0]) {
-                    e.preventDefault();
-                    void actions[0].run();
-                  }
-                }}
-                placeholder="Jump to an app, or type a task to add / focus..."
+                onKeyDown={onInputKey}
+                placeholder="Search, jump, or type a task to add"
+                aria-label="Search, jump, or type a task to add"
                 className="cmd-input"
               />
-              <kbd className="cmd-kbd">Esc</kbd>
+              <kbd className="kbd">Esc</kbd>
             </div>
 
             <div className="cmd-list">
-              {actions.map((action) => (
+              {actions.map((action, index) => (
                 <button
                   key={action.id}
                   type="button"
                   onClick={() => void action.run()}
-                  className="cmd-item"
+                  onPointerMove={() => setAt(index)}
+                  onFocus={() => setAt(index)}
+                  className={`menu-item cmd-item${index === current ? ' is-active' : ''}`}
                 >
-                  <span className="cmd-item-left">
-                    <span className="cmd-item-icon" aria-hidden="true">
-                      {action.id.startsWith('quick-') ? (
-                        <Plus size={14} />
-                      ) : (
-                        <ActionIcon kind={action.icon} />
-                      )}
-                    </span>
-                    <span className="font-semibold text-[0.88rem]">{action.label}</span>
-                  </span>
-                  <span className="text-[0.75rem] opacity-65 font-medium">{action.hint}</span>
+                  {action.id.startsWith('quick-') ? <Plus size={16} aria-hidden="true" /> : <ActionIcon kind={action.icon} />}
+                  <span className="cmd-label">{action.label}</span>
+                  <span className="menu-end">{action.hint}</span>
                 </button>
               ))}
+              {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
+              <span className="sr-only" role="status">{actions[current]?.label}</span>
             </div>
             {trimmed.length >= 3 && (
               <SmartSearchStatus phase={hits.phase} onEnable={hits.enableSmartSearch} />

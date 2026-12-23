@@ -32,15 +32,15 @@ export function WaitingWork() {
 
   if (lost) {
     return (
-      <div role="alert" className="mb-4 mt-3 flex flex-wrap items-center justify-center gap-3 px-4 text-center text-sm font-medium">
+      <div role="alert" className="notice ws-notice">
         <span>The account was closed in this tab before its latest changes could be saved. Check your recent work.</span>
-        <button type="button" className="underline" onClick={() => setLost(false)}>Dismiss</button>
+        <button type="button" className="link-btn" onClick={() => setLost(false)}>Dismiss</button>
       </div>
     );
   }
   if (!waiting) return null;
   return (
-    <div role="status" className="mb-4 mt-3 flex flex-wrap items-center justify-center gap-3 px-4 text-center text-sm font-medium">
+    <div role="status" className="notice ws-notice">
       <span>
         Changes from an account are saved on this device, encrypted, but not uploaded yet.
         {online
@@ -48,12 +48,12 @@ export function WaitingWork() {
           : ' Connect to the internet to see them.'}
       </span>
       {online && (
-        <button type="button" className="font-bold underline"
+        <button type="button" className="link-btn"
           onClick={() => startedOffline ? window.location.reload() : openAuthModal('signin')}>
           {startedOffline ? 'Open my account' : 'Sign in'}
         </button>
       )}
-      <button type="button" className="underline" onClick={() => setWaiting(false)}>Dismiss</button>
+      <button type="button" className="link-btn" onClick={() => setWaiting(false)}>Dismiss</button>
     </div>
   );
 }
