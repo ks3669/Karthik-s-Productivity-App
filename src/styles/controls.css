@@ -547,17 +547,38 @@
     line-height: var(--text-hero--line-height);
     font-weight: 600;
     letter-spacing: -0.02em;
+    /* The same line breaks as in the field, so nothing moves when writing starts. */
+    text-wrap: wrap;
     overflow-wrap: anywhere;
   }
-  /* Grows with a long title, so the title looks the same while reading and writing. */
-  textarea.note-title {
-    display: block;
+  /* While writing, a hidden copy of the title behind the field makes room for every line of it. */
+  .note-title-edit {
+    display: grid;
+  }
+  .note-title-edit::after {
+    content: attr(data-title) ' ';
+    visibility: hidden;
+    white-space: pre-wrap;
+  }
+  .note-title-edit::after,
+  .note-title-edit > textarea {
+    grid-area: 1 / 1;
+  }
+  .note-title-edit > textarea {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
     overflow: hidden;
     outline: none;
     resize: none;
-    field-sizing: content;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    overflow-wrap: inherit;
   }
-  .note-title::placeholder {
+  .note-title-edit > textarea::placeholder {
     color: color-mix(in srgb, var(--pal-text-muted) 60%, var(--pal-bg));
   }
   .note-meta {
@@ -699,6 +720,12 @@
       box-shadow: 0 0 0 4px transparent;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .just-found {
+      background-color: color-mix(in srgb, var(--pal-accent) 14%, transparent);
+      animation: none;
+    }
+  }
 }
 
 /* Fingers need more room than a mouse pointer. */
@@ -748,8 +775,8 @@
       width: 44px;
       height: 26px;
     }
-    /* What reacts is bigger than what you see. */
-    .chip::before,
+    /* What reacts is bigger than what you see. A chip that only holds a button is left alone. */
+    button.chip::before,
     .seg > button::before,
     .notice-actions :is(.btn, .icon-btn)::before,
     .tick::before,

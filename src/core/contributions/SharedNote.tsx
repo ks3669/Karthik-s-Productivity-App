@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { PageHeader } from '../ui/PageHeader';
+import { ScrollPlace } from '../ui/ScrollPlace';
 import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
 import { EarlierCopies } from './EarlierCopies';
 import { documentText, mergeDraft, planDocument } from './document';
@@ -200,6 +201,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
 
   return (
     <article className="page shared-paper" aria-label="Shared note">
+      <ScrollPlace name={share.id} />
       <PageHeader back={back && { label: 'Notes', onClick: back }}>
         <div className="paper-tools">
           {edit && (

@@ -11,6 +11,8 @@
     height: 100vh;
     height: 100dvh;
     overflow: hidden;
+    /* Also not by the browser itself, when the keyboard goes to something outside. */
+    overflow: clip;
   }
   .ws-shell[data-sidebar='auto'] {
     grid-template-columns: var(--rail) minmax(0, 1fr);
@@ -268,7 +270,9 @@
     flex: none;
   }
 
+  /* What is placed on its own scrolls along with the page around it. */
   .ws-stage-body {
+    position: relative;
     flex: 1;
     min-height: 0;
     padding: 12px var(--gutter) 72px;

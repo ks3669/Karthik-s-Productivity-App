@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { MoreMenu } from './MoreMenu';
 
@@ -20,9 +21,11 @@ export interface RowAction {
  * behind one button.
  */
 export function RowActions({ actions, label }: { actions: RowAction[]; label: string }) {
+  // A press here is for the button, not for the row around it.
+  const stay = (event: MouseEvent) => event.stopPropagation();
   return (
     <>
-      <div className="row-actions">
+      <div className="row-actions" onClick={stay}>
         {actions.filter((action) => !action.menuOnly).map(({ icon: Icon, label: text, name, run, expanded }) => (
           <button
             key={text}
@@ -37,7 +40,7 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
           </button>
         ))}
       </div>
-      <div className="row-more">
+      <div className="row-more" onClick={stay}>
         <MoreMenu label={label}>
           {(close) =>
             actions.map(({ icon: Icon, label: text, run, danger }) => (

@@ -17,20 +17,23 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', c
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [upwards, setUpwards] = useState(false);
+  const [place, setPlace] = useState({ up: false, start: align === 'start' });
   const id = useId();
 
-  // Opens upwards when the list would end below the page and there is room above the button.
+  // Opens to the other side when the list would leave the page here and fits there.
   useLayoutEffect(() => {
-    if (!open || !menu.current || !button.current) {
-      setUpwards(false);
-      return;
-    }
-    const page = menu.current.closest('.ws-stage-body')?.getBoundingClientRect();
-    const list = menu.current.getBoundingClientRect();
-    const { top } = button.current.getBoundingClientRect();
-    setUpwards(list.bottom > (page?.bottom ?? window.innerHeight) && top - list.height - 6 > (page?.top ?? 0));
-  }, [open]);
+    if (!open || !menu.current || !button.current) return;
+    const page = menu.current.closest('.ws-stage-body')?.getBoundingClientRect() ??
+      { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const spot = button.current.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu.current;
+    const fitsStart = spot.left + width <= page.right;
+    const fitsEnd = spot.right - width >= page.left;
+    setPlace({
+      up: spot.bottom + 6 + height > page.bottom && spot.top - 6 - height > page.top,
+      start: align === 'start' ? fitsStart || !fitsEnd : fitsStart && !fitsEnd
+    });
+  }, [open, align]);
 
   const close = () => {
     setOpen(false);
@@ -76,7 +79,7 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', c
         <div
           ref={menu}
           id={id}
-          className={`menu${align === 'start' ? ' menu-start' : ''}${upwards ? ' menu-up' : ''}`}
+          className={`menu${place.start ? ' menu-start' : ''}${place.up ? ' menu-up' : ''}`}
           role="group"
           aria-label={label}
         >

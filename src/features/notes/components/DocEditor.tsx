@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TextSelection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { m } from 'motion/react';
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
 import { Notice } from '../../../core/ui/Notice';
 import { PageHeader } from '../../../core/ui/PageHeader';
+import { ScrollPlace } from '../../../core/ui/ScrollPlace';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
 import type { NoteItem } from '../../../domain/notes/types';
@@ -150,14 +151,6 @@ export function DocEditor({
     else titleRef.current?.focus();
   }, [editor]);
 
-  // Browsers without `field-sizing` have to be told how high a long title is.
-  useLayoutEffect(() => {
-    const field = titleRef.current;
-    if (!field || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
-    field.style.height = 'auto';
-    field.style.height = `${field.scrollHeight}px`;
-  }, [note.title]);
-
   useEffect(() => {
     const timer = window.setTimeout(() => setRelated(searchIndex.findRelated(note.id, note.title, text, 3)), 250);
     return () => window.clearTimeout(timer);
@@ -222,6 +215,7 @@ export function DocEditor({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.12 }}
     >
+      <ScrollPlace name={note.id} />
       <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
         {reminded ? (
           <span className="note-saved" role="status">
@@ -267,20 +261,21 @@ export function DocEditor({
         </Notice>
       )}
 
-      <textarea
-        ref={titleRef}
-        rows={1}
-        className="note-title"
-        value={note.title}
-        onChange={(event) => onUpdate(note.id, { title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          editor?.commands.focus('start');
-        }}
-        placeholder="Title"
-        aria-label="Note title"
-      />
+      <div className="note-title note-title-edit" data-title={note.title}>
+        <textarea
+          ref={titleRef}
+          rows={1}
+          value={note.title}
+          onChange={(event) => onUpdate(note.id, { title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            editor?.commands.focus('start');
+          }}
+          placeholder="Title"
+          aria-label="Note title"
+        />
+      </div>
       <EditorContent editor={editor} className={`note-body${folded ? ' outline-collapsed' : ''}`} />
 
       <div className="note-after">

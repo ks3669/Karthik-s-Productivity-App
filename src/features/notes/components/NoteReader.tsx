@@ -9,6 +9,7 @@ import { sharedText } from '../../../core/contributions/sharedText';
 import { ExportChoices } from '../../../core/export/ExportChoices';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { PageHeader } from '../../../core/ui/PageHeader';
+import { ScrollPlace } from '../../../core/ui/ScrollPlace';
 import type { NoteItem } from '../../../domain/notes/types';
 import { changedLabel, formatNoteDate, getNoteWordCount, noteExcerpt } from '../utils/noteSummary';
 import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
@@ -100,6 +101,7 @@ export function NoteReader({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.12 }}
     >
+      <ScrollPlace name={note.id} />
       <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
         {status === 'authenticated' && user?.provider === 'supabase' && (
           <button type="button" className="btn btn-ghost" onClick={invite}>

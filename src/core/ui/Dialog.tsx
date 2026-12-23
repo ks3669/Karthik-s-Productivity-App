@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { m } from 'motion/react';
+import { m, useIsPresent } from 'motion/react';
 import { useFocusTrap } from './useFocusTrap';
 
 /**
@@ -33,6 +33,8 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
   const pressedOutside = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
+  // While it fades away its buttons are off, so a double press cannot answer twice.
+  const open = useIsPresent();
   useFocusTrap(card, true);
 
   useEffect(() => {
@@ -58,11 +60,11 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
         pressedOutside.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        if (pressedOutside.current && event.target === event.currentTarget) onClose();
+        if (open && pressedOutside.current && event.target === event.currentTarget) onClose();
         pressedOutside.current = false;
       }}
     >
-      <div ref={card} className={`dialog ${className}`}>
+      <div ref={card} className={`dialog ${className}`} inert={!open}>
         <h2 id={headingId} className="dialog-title">
           {title}
         </h2>

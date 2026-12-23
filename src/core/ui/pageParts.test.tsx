@@ -168,14 +168,17 @@ it('Notice is read out, and what closes it has a name', async () => {
 
 it('RowActions offers the same actions to a mouse and behind one button on touch screens', async () => {
   const run = vi.fn();
+  // Pressing a row can open it. Its own buttons do not.
   await show(
-    <RowActions
-      label="More for: Rent"
-      actions={[
-        { icon: Bell, label: 'Schedule', name: 'Schedule: Rent', run: () => run('schedule'), menuOnly: true },
-        { icon: Trash2, label: 'Delete', name: 'Delete reminder: Rent', run: () => run('delete'), danger: true }
-      ]}
-    />
+    <div onClick={() => run('open the row')}>
+      <RowActions
+        label="More for: Rent"
+        actions={[
+          { icon: Bell, label: 'Schedule', name: 'Schedule: Rent', run: () => run('schedule'), menuOnly: true },
+          { icon: Trash2, label: 'Delete', name: 'Delete reminder: Rent', run: () => run('delete'), danger: true }
+        ]}
+      />
+    </div>
   );
   // The row has its own place to press for the schedule, so only the menu repeats it.
   expect([...host.querySelectorAll('.row-actions button')].map((el) => el.getAttribute('aria-label'))).toEqual(['Delete reminder: Rent']);

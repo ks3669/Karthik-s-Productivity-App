@@ -80,11 +80,6 @@ function BrandMark() {
   );
 }
 
-/** A new page starts at its top, not where the last one was left. */
-export function scrollPageToTop() {
-  document.querySelector('.ws-stage-body')?.scrollTo(0, 0);
-}
-
 /**
  * The frame around every page: the sidebar on computers, the bar with five buttons on phones and
  * tablets, and one bar at the top that each page fills with its own name and actions.
@@ -122,7 +117,7 @@ export function AppShell({
       <HeaderSlotProvider value={headerSlot}>
         <div className="ws-shell" data-sidebar={compact ? 'dock' : mode} data-expanded={sidebar.opened}>
           {sidebar.opened && (
-            <button type="button" tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={() => sidebar.setOpen(false)} />
+            <button type="button" tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={sidebar.close} />
           )}
 
           {!compact && (
@@ -155,7 +150,7 @@ export function AppShell({
                     className="icon-btn ws-side-btn"
                     title={hidden ? 'Close' : 'Hide sidebar'}
                     aria-label={hidden ? 'Close sidebar' : 'Hide sidebar'}
-                    onClick={() => (hidden ? sidebar.setOpen(false) : sidebar.choose('hidden'))}
+                    onClick={() => (hidden ? sidebar.close() : sidebar.choose('hidden'))}
                   >
                     <X size={16} aria-hidden="true" />
                   </button>

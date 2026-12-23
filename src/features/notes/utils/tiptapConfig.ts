@@ -42,7 +42,10 @@ export function createNoteTipTapExtensions(
   const base = [
     StarterKit.configure({
       underline: false, // Registered explicitly below.
-      link: false, // The sanitizer drops links, so one made while typing would vanish again.
+      // The sanitizer drops these, so one made while typing would vanish again.
+      link: false,
+      strike: false,
+      horizontalRule: false,
       heading: { levels: [1, 2] },
       bulletList: { keepMarks: true },
       orderedList: { keepMarks: true }

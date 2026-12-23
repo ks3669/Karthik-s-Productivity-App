@@ -38,7 +38,9 @@ describe('noteSummary utilities', () => {
   it('says so when there is nothing to show, and never grows without end', () => {
     expect(noteExcerpt('')).toBe('No text yet');
     expect(noteExcerpt('<p> </p>')).toBe('No text yet');
-    expect(noteExcerpt('<h1>Only a heading</h1>')).toBe('Only a heading');
+    expect(noteExcerpt('<h1>Only</h1><h2>two headings</h2>')).toBe('Only two headings');
+    expect(noteExcerpt('<div>Very old</div><div>note</div>')).toBe('Very old note');
+    expect(noteExcerpt(`<h1>${'word '.repeat(5000)}</h1>`).length).toBeLessThanOrEqual(320);
     expect(noteExcerpt(`<p>${'word '.repeat(5000)}</p>`).length).toBeLessThanOrEqual(320);
   });
 

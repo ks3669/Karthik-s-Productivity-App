@@ -19,16 +19,19 @@ export function isNoteEffectivelyEmpty(title: string, html: string): boolean {
   return text.length === 0;
 }
 
-export function getNoteWordCount(html: string): number {
-  if (!html || !html.trim()) return 0;
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
-  doc.body.querySelectorAll('p, div, li, ol, ul, h1, h2, h3, br').forEach((el) => {
+/** All words in one line, with a space where one line ends and the next begins. */
+function allWords(body: HTMLElement): string {
+  body.querySelectorAll('p, div, li, ol, ul, h1, h2, h3, br').forEach((el) => {
     el.before(' ');
     el.after(' ');
   });
-  const txt = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
-  return txt ? txt.split(/\s+/).length : 0;
+  return tidy(body.textContent);
+}
+
+export function getNoteWordCount(html: string): number {
+  if (!html || !html.trim()) return 0;
+  const words = allWords(new DOMParser().parseFromString(html, 'text/html').body);
+  return words ? words.split(' ').length : 0;
 }
 
 /**
@@ -46,7 +49,7 @@ export function noteExcerpt(html: string): string {
     }))
     .filter((line) => line.text);
   const open = lines.filter((line) => !line.done);
-  if (open.length === 0) return lines.length ? 'All done' : tidy(body.textContent) || 'No text yet';
+  if (open.length === 0) return lines.length ? 'All done' : allWords(body).slice(0, 320) || 'No text yet';
   // Enough for two lines on any screen. The page cuts it where the row ends.
   return open.reduce((all, { text }) => {
     if (all.length > 240) return all;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import type { TrashNotice } from '../storage/trashSync';
 import { PageHeader } from './PageHeader';
+import { ScrollPlace } from './ScrollPlace';
 import { TrashNoticeBanner } from './TrashNoticeBanner';
 import './recycleBin.css';
 
@@ -50,6 +51,7 @@ export function RecycleBinPanel<T extends DeletedItem>({
       className="bin"
       aria-label={notes ? 'Notes Recycle Bin' : 'Recycle Bin'}
     >
+      <ScrollPlace name="bin" />
       <PageHeader title="Recycle Bin" back={{ label: notes ? 'Notes' : 'Reminders', onClick: onBack }} />
 
       <TrashNoticeBanner

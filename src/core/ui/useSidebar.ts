@@ -23,6 +23,11 @@ export function useSidebar() {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const pinned = !compact && mode === 'pinned';
+  /** Puts it away again. The keyboard goes back to the button that opened it. */
+  function close() {
+    setOpen(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   function choose(value: Mode) {
     setMode(value);
     setOpen(false);
@@ -47,13 +52,10 @@ export function useSidebar() {
     if (!opened) return;
     panel.current?.querySelector('button')?.focus();
     function keydown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
-        setOpen(false);
-        requestAnimationFrame(() => trigger.current?.focus());
-      }
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
     }
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
   }, [opened]);
-  return { mode, choose, opened, setOpen, compact, pinned, trigger, panel };
+  return { mode, choose, opened, setOpen, close, compact, pinned, trigger, panel };
 }

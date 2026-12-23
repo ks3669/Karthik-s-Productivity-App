@@ -14,6 +14,7 @@ import { Overlay } from '../../core/ui/Dialog';
 import { MoreMenu } from '../../core/ui/MoreMenu';
 import { PageHeader } from '../../core/ui/PageHeader';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { createOriginalFinder } from '../../domain/notes/shareLinks';
 import { DocEditor } from './components/DocEditor';
@@ -60,7 +61,9 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   // The open note can go away while it is open: deleted in another tab, or another account.
   const view = activeNote ? viewMode : 'list';
   const [binOpen, setBinOpen] = useState(false);
-  const [sharedOnly, setSharedOnly] = useState(false);
+  const [onlyShared, setSharedOnly] = useState(false);
+  // A guest has no shared notes, and no button to leave them.
+  const sharedOnly = onlyShared && Boolean(workspace);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
@@ -226,6 +229,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             transition={{ duration: 0.12 }}
             className="notes"
           >
+            <ScrollPlace name="list" />
             <PageHeader title="Notes">
               <button type="button" className="btn btn-primary" aria-label="New note" onClick={newNote}>
                 <Plus size={16} aria-hidden="true" />
