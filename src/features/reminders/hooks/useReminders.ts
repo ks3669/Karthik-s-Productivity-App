@@ -22,7 +22,8 @@ import {
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
-import { computeNextOccurrence, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { computeNextOccurrence } from '../../../domain/reminders/occurrence';
+import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;
@@ -295,7 +296,7 @@ export function useReminders() {
           return {
             ...rem,
             completed: false,
-            schedule: computeNextOccurrence(rem.schedule),
+            schedule: computeNextOccurrence(rem.schedule, new Date()),
             subReminders: rem.subReminders.map((s) => ({ ...s, completed: false })),
             updatedAt: Date.now()
           };

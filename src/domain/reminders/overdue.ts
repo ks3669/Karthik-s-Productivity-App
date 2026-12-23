@@ -14,7 +14,8 @@ export interface RescheduleSnapshotEntry {
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_24_RE = /^(\d{2}):(\d{2})$/;
 
-function parseTimeMinutes(time24: string | null | undefined): number | null {
+/** Minutes after midnight for a saved "HH:MM" time (540 is 9:00 AM), or null without a usable time. */
+export function parseTimeMinutes(time24: string | null | undefined): number | null {
   if (!time24) return null;
   const match = TIME_24_RE.exec(time24);
   if (!match) return null;

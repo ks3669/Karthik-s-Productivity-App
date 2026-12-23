@@ -371,7 +371,8 @@ body[data-view="notes"][data-notes-theme="dark"]::after {
   display: flex;
   flex-direction: column;
   flex: 1;
-  max-height: 160px;
+  /* Six and a half rows: the cut-off row shows there is more to scroll to. */
+  max-height: 224px;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -490,11 +491,30 @@ body[data-view="notes"][data-notes-theme="dark"]::after {
   transform: scaleX(1);
 }
 
-.briefing-point-meta {
+/* The time, or "Overdue" with a time or day, beside a reminder on the Home card. */
+.briefing-point-due {
+  flex-shrink: 0;
   font-size: 0.72rem;
   font-weight: 600;
   color: #9ecce0;
-  opacity: 0.9;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.briefing-point-due.is-late {
+  color: #ffb1b1;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-point-due {
+  color: var(--pal-text-muted);
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-point-due.is-late {
+  color: #b42318;
+}
+
+body[data-theme-palette]:not([data-theme-palette="classic"])[data-active-mode="dark"] .briefing-point-due.is-late {
+  color: #ff9d9d;
 }
 
 /* Shared Sub-App Shell & Toggles */
@@ -4810,6 +4830,11 @@ body[data-notes-theme="dark"] .related-note-excerpt {
   .briefing-point-btn {
     padding: 6px 8px;
     font-size: 0.9rem;
+  }
+
+  /* Rows are taller here, so six and a half of them need more room. */
+  .briefing-points-list {
+    max-height: 250px;
   }
 
   .service-shell.reminder-shell {
