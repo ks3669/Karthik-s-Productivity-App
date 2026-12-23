@@ -354,6 +354,23 @@ try {
       assert.deepEqual({ ...state, offCentre: state.offCentre <= 1 }, { count: 5, atBottom: true,
         belowContent: true, offCentre: true, sizes: true, aligned: true, fits: true }, 'Dock at ' + where);
     }
+    // Creator centred, with the two links equally far from it. The shortcut tip is for computers.
+    async function checkHomeFooter(tab, computer, where) {
+      await tab.locator('.home-footer-links').waitFor();
+      const state = await tab.evaluate(() => {
+        const middle = el => { const b = el.getBoundingClientRect(); return b.left + b.width / 2; };
+        const row = document.querySelector('.home-footer-links');
+        const [left, right] = [...row.querySelectorAll('.home-privacy-link')].map(middle);
+        const centre = middle(row);
+        return {
+          centred: Math.abs(middle(row.querySelector('.home-about-btn')) - centre) <= 1,
+          balanced: left < centre && Math.abs((centre - left) - (right - centre)) <= 1,
+          fits: row.scrollWidth <= row.clientWidth,
+          tip: getComputedStyle(document.querySelector('.home-tip-btn')).display !== 'none'
+        };
+      });
+      assert.deepEqual(state, { centred: true, balanced: true, fits: true, tip: computer }, 'Home footer at ' + where);
+    }
     const touch = await context.browser().newContext({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
     touch.on('weberror', error => errors.push(error.error().message));
     await touch.route('**/*', route => {
@@ -367,15 +384,22 @@ try {
       await device.goto(origin + '/#home');
       await device.locator('.ws-mobile-dock').waitFor();
       await checkDock(device, `${width}x${height}`);
+      await checkHomeFooter(device, false, `${width}x${height}`);
     }
+    await device.locator('.ws-mobile-dock').getByText('Reminders', { exact: true }).waitFor();
+    await device.setViewportSize({ width: 390, height: 844 });
+    assert(await device.locator('.ws-mobile-auth').getByRole('button', { name: 'Sign In' }).isVisible());
     await device.locator('.ws-mobile-dock').getByRole('button', { name: 'Guest Settings' }).tap();
     await device.getByText('Guest Session', { exact: true }).waitFor();
     await touch.close();
+    await open('home');
     for (const width of [1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 850 });
       await page.locator('.ws-mobile-dock').waitFor({ state: 'detached' });
       assert(await page.locator('.ws-sidebar').isVisible());
+      await checkHomeFooter(page, true, width);
     }
+    await open('settings');
     console.log('Footer on phones and tablets, sidebar on desktop passed');
 
     // Seed a legacy localStorage session once to verify one-time migration into HttpOnly cookie BFF
@@ -398,6 +422,12 @@ try {
     const account = page.locator('.ws-mobile-dock').getByRole('button', { name: 'Account Settings' });
     await account.locator('.has-avatar').waitFor();
     await checkDock(page, 'signed-in phone');
+    // Signing out lives in Account Settings, so no other view repeats it.
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.getByRole('button', { name: /sign (out|in|up)/i }).count(), 0, 'Account capsules at ' + width);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await account.click();
     await page.getByRole('heading', { name: 'Account Settings' }).waitFor();
     assert.equal(await account.getAttribute('aria-current'), 'page');

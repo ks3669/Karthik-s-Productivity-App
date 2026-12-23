@@ -12,6 +12,7 @@ describe('workspaceServices', () => {
 
   it('uses Focus Timer everywhere in user-facing labels (never Pomodoro)', () => {
     expect(WORKSPACE_SERVICE_LABELS.pomodoro).toBe('Focus Timer');
+    expect(WORKSPACE_SERVICE_MOBILE_LABELS.reminder).toBe(WORKSPACE_SERVICE_LABELS.reminder);
     expect(WORKSPACE_SERVICE_MOBILE_LABELS.pomodoro).toBe('Focus');
     for (const label of [
       ...Object.values(WORKSPACE_SERVICE_LABELS),

@@ -1,9 +1,7 @@
 import { NotificationButton } from '../../core/contributions/Contributions';
 import { ArrowRight, BellRing, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
-import { AuthBadge } from '../../core/auth/AuthBadge';
 import { useAuth } from '../../core/auth/AuthContext';
-import { ExportMenu } from '../../core/export/ExportMenu';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { useEmailReview } from '../gmail/useEmailReview';
@@ -50,13 +48,11 @@ function ServiceIcon({ id }: { id: HomeCardId }) {
 export function HomePage({
   prefetchService,
   onSelect,
-  onOpenPalette,
-  onOpenSettings
+  onOpenPalette
 }: {
   prefetchService: (service: ServiceKey) => void;
   onSelect: (service: AppView) => void;
   onOpenPalette: () => void;
-  onOpenSettings: () => void;
 }) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
@@ -82,13 +78,6 @@ export function HomePage({
       aria-label="Productivity Hub Home"
     >
       <div className="playground-shell">
-        <div className="home-auth-corner">
-          <AuthBadge onOpenSettings={onOpenSettings} />
-        </div>
-        <div className="home-export-corner">
-          <ExportMenu mode="all" themeScope="home" />
-        </div>
-
         <header className="home-hero-header">
           <div>
             <div className="home-date-eyebrow">{todayLabel}</div>
