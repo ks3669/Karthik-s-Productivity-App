@@ -31,7 +31,8 @@ function everySchedule() {
   for (const [date, day] of [['2027-02-28', 31], ['2027-02-28', 30], ['2027-02-28', 29], ['2028-02-29', 31],
     ['2026-04-30', 31], ['2026-06-15', 31], ['2026-01-31', 31]]) {
     for (const monthDay of [{ day, date }, { day, date: '2026-01-01' }, { day: 28, date }, { day: 45, date },
-      { day: String(day), date }, { day: 30.5, date }, null, 7, 'the 31st', []]) {
+      { day: String(day), date }, { day: 30.5, date }, { day: 0, date }, { day: -31, date }, { day: Infinity, date },
+      { day, date: 20270228 }, { day }, {}, null, 7, 'the 31st', []]) {
       schedules.push({ date, time: null, repeat: 'monthly', monthDay });
       schedules.push({ date, time: null, repeat: 'custom', customEvery: 2, customUnit: 'months', monthDay });
       schedules.push({ date, time: null, repeat: 'yearly', monthDay });

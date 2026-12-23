@@ -292,3 +292,28 @@ export function computeNextOccurrence(
   }
   return moved;
 }
+
+/**
+ * For a schedule that is about to take the place of another one on the same reminder, which is
+ * what merging a reminder that was typed a second time does. The new schedule is built afresh,
+ * so the day of the month that "Next" kept (see `monthDay`) would be lost, and "the 31st" would
+ * quietly turn into "the 28th".
+ *
+ * This hands the new schedule back with that day put in again, but only when it is for the very
+ * same date and both schedules repeat by the month. That is also when the date and time picker
+ * keeps it. Any other change makes it a new schedule, and it is handed back as it came.
+ */
+export function keepMonthDay(
+  previous: ReminderSchedule | null | undefined,
+  next: ReminderSchedule | null
+): ReminderSchedule | null {
+  if (!next || !isReadable(previous)) return next;
+  const date = previous.date;
+  if (typeof date !== 'string' || next.date !== date) return next;
+  if (!repeatsByMonth(previous) || !repeatsByMonth(next)) return next;
+
+  const start = readStartDay(previous);
+  if (!isRealDate(start)) return next;
+  const wanted = wantedDayOfMonth(previous, start);
+  return wanted > start.getDate() ? { ...next, monthDay: { day: wanted, date } } : next;
+}

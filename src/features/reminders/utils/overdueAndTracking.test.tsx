@@ -12,7 +12,8 @@ import {
   isSchedulePostponed,
   resolveOverdueTargetDate
 } from '../../../domain/reminders/overdue';
-import type { ReminderItem } from '../../../domain/reminders/types';
+import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
+import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { OverdueTriageBar } from '../components/OverdueTriageBar';
 
 function makeReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
@@ -347,5 +348,107 @@ describe('the Next button on a finished repeating reminder', () => {
     expect(after.schedule).toEqual(schedule);
     expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: true }]);
     expect(after.updatedAt).toBe(100);
+  });
+});
+
+describe('typing a reminder a second time, after "Next" kept its day of the month', () => {
+  const KEPT = { day: 31, date: '2027-02-28' };
+  // "The 31st", which "Next" has put on the last day of February.
+  const rent = (time: string | null = null, monthDay: typeof KEPT | null = KEPT): ReminderItem =>
+    makeReminder({
+      id: 'rent',
+      title: 'Pay rent',
+      updatedAt: 100,
+      schedule: { date: '2027-02-28', time, repeat: 'monthly', ...(monthDay ? { monthDay } : {}) }
+    });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 15));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Does what the Reminders page does when a title that is already in the list is typed again:
+   * asks the duplicate check, then saves through the real hook. On a conflict the page asks, and
+   * this takes the answer "use the new one", which saves the typed schedule as it is.
+   */
+  async function typeAgain(saved: ReminderItem, typed: ReminderSchedule | null) {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([saved]));
+
+    let api!: ReturnType<typeof useReminders>;
+    function Harness() {
+      api = useReminders();
+      return null;
+    }
+
+    const view = await mount(<Harness />);
+    try {
+      expect(api.reminders).toHaveLength(1);
+      const decision = evaluateDuplicateReminder(api.reminders, { title: 'pay rent', schedule: typed });
+      if (decision.kind === 'none') throw new Error('The duplicate check did not see the reminder');
+      const schedule = decision.kind === 'auto-replace' ? decision.nextSchedule : typed;
+      await act(async () => api.mergeDuplicateReminder(decision.existing.id, { schedule }));
+
+      const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) ?? '[]') as ReminderItem[];
+      expect(stored).toHaveLength(1);
+      expect(stored[0].updatedAt).toBeGreaterThan(100);
+      return { outcome: decision.reason, schedule: stored[0].schedule };
+    } finally {
+      await view.unmount();
+    }
+  }
+
+  it('keeps "the 31st" when the merged schedule is for the same date and still monthly', async () => {
+    // Typed with no date at all: the one in the list is kept.
+    expect(await typeAgain(rent(), null)).toStrictEqual({
+      outcome: 'keep-existing-richer',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with the very same date.
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: null, repeat: 'monthly' })).toStrictEqual({
+      outcome: 'same-schedule',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with a time added: the new schedule is saved, and the kept day comes with it.
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: '09:00', repeat: 'monthly' })).toStrictEqual({
+      outcome: 'more-info',
+      schedule: { date: '2027-02-28', time: '09:00', repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with another time, and the answer to the question was "use the new one".
+    expect(
+      await typeAgain(rent('08:00'), { date: '2027-02-28', time: '17:00', repeat: 'monthly' })
+    ).toStrictEqual({
+      outcome: 'conflicting-time',
+      schedule: { date: '2027-02-28', time: '17:00', repeat: 'monthly', monthDay: KEPT }
+    });
+  });
+
+  it('starts afresh when the new schedule is for another date or another kind of repeat', async () => {
+    expect(await typeAgain(rent(), { date: '2027-03-05', time: null, repeat: 'monthly' })).toStrictEqual({
+      outcome: 'conflicting-future-dates',
+      schedule: { date: '2027-03-05', time: null, repeat: 'monthly' }
+    });
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: null, repeat: 'weekly' })).toStrictEqual({
+      outcome: 'conflicting-repeat',
+      schedule: { date: '2027-02-28', time: null, repeat: 'weekly' }
+    });
+  });
+
+  it('adds nothing to a reminder that had no kept day', async () => {
+    expect(await typeAgain(rent(null, null), null)).toStrictEqual({
+      outcome: 'keep-existing-richer',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly' }
+    });
+    expect(
+      await typeAgain(rent(null, null), { date: '2027-02-28', time: '09:00', repeat: 'monthly' })
+    ).toStrictEqual({
+      outcome: 'more-info',
+      schedule: { date: '2027-02-28', time: '09:00', repeat: 'monthly' }
+    });
   });
 });

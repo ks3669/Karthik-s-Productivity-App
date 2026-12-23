@@ -72,13 +72,21 @@ export async function checkNextButton(browser, origin) {
     await nextButton(id).waitFor({ state: 'detached' });
   };
 
-  /** Waits until what is really saved for the reminder has this date and this kept day (or none). */
-  const isSavedAs = (id, date, keptDay) => page.waitForFunction(([key, wantedId, wantedDate, wantedDay]) => {
-    const found = JSON.parse(localStorage.getItem(key) || '[]').find(item => item && item.id === wantedId);
-    if (!found || found.completed || !found.schedule || found.schedule.date !== wantedDate) return false;
-    const kept = found.schedule.monthDay;
-    return wantedDay === null ? !('monthDay' in found.schedule) : Boolean(kept) && kept.day === wantedDay && kept.date === wantedDate;
-  }, [REMINDERS, id, date, keptDay]);
+  /**
+   * Waits until what is really saved for the reminder has this date and this kept day (or none),
+   * and gives back when it was saved. With `savedAfter`, only a later save than that one counts.
+   */
+  const isSavedAs = async (id, date, keptDay, savedAfter = 0) => {
+    const handle = await page.waitForFunction(([key, wantedId, wantedDate, wantedDay, after]) => {
+      const found = JSON.parse(localStorage.getItem(key) || '[]').find(item => item && item.id === wantedId);
+      if (!found || found.completed || !found.schedule || found.schedule.date !== wantedDate) return false;
+      if (!(found.updatedAt > after)) return false;
+      const kept = found.schedule.monthDay;
+      const right = wantedDay === null ? !('monthDay' in found.schedule) : Boolean(kept) && kept.day === wantedDay && kept.date === wantedDate;
+      return right ? found.updatedAt : false;
+    }, [REMINDERS, id, date, keptDay, savedAfter]);
+    return handle.jsonValue();
+  };
 
   // Three weeks behind: one press brings it to today's turn, which has not been done.
   await pressNext('next-vitamins', 'Overdue · Today · 8:00 AM · Daily');
@@ -94,7 +102,17 @@ export async function checkNextButton(browser, origin) {
 
   // The 31st lands on February's last day and the day it is meant for is kept with it.
   await pressNext('next-rent', 'Feb 28, 2027 · Monthly');
-  await isSavedAs('next-rent', '2027-02-28', 31);
+  const rentSavedAt = await isSavedAs('next-rent', '2027-02-28', 31);
+
+  // Typing the same reminder again merges it into the one in the list. The merged schedule is
+  // built afresh, and the kept 31st has to come through that.
+  await page.waitForTimeout(20);
+  const composer = page.getByLabel('New primary reminder');
+  await composer.fill('Rent');
+  await composer.press('Enter');
+  await page.getByText(/Kept existing .Rent. \(Feb 28, 2027 · Monthly\)\./).waitFor();
+  await isSavedAs('next-rent', '2027-02-28', 31, rentSavedAt);
+  assert.equal(await page.getByLabel('Toggle reminder: Rent', { exact: true }).count(), 1, 'Typing Rent again adds no second card');
 
   // Tick February's turn and press Next again: it is back on the 31st, with nothing kept.
   // The card is drawn afresh in the finished list, so this is a click and a wait, not a check().
@@ -106,5 +124,5 @@ export async function checkNextButton(browser, origin) {
   assert.deepEqual(errors, [], 'Pressing Next raised no errors');
   assert.deepEqual(left, [], 'Pressing Next sent nothing off the device');
   await context.close();
-  console.log('Next button: catches up in one press and keeps the 31st through a shorter month passed');
+  console.log('Next button: catches up in one press and keeps the 31st through a shorter month and a merge passed');
 }

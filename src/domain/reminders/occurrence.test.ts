@@ -3,6 +3,7 @@ import {
   addDays,
   computeNextOccurrence,
   fallsOnSomeDay,
+  keepMonthDay,
   lastOccurrenceBefore,
   nextOccurrenceAfter,
   occursOnDate,
@@ -262,6 +263,10 @@ describe('occursOnDate', () => {
         { day: 31, date: null },
         { day: 28, date: '2027-02-28' },
         { day: 27, date: '2027-02-28' },
+        { day: 0, date: '2027-02-28' },
+        { day: -31, date: '2027-02-28' },
+        { day: Infinity, date: '2027-02-28' },
+        { day: 31, date: 20270228 },
         { day: 32, date: '2027-02-28' },
         { day: 30.5, date: '2027-02-28' },
         { day: '31', date: '2027-02-28' },
@@ -1114,5 +1119,101 @@ describe('startOfDay and addDays', () => {
     expect(iso(addDays(at('2028-02-28'), 1))).toBe('2028-02-29');
     expect(iso(addDays(at('2026-03-01'), -1))).toBe('2026-02-28');
     expect(addDays(at('2026-12-31', '18:00'), 1).getHours()).toBe(0);
+  });
+});
+
+describe('keepMonthDay', () => {
+  // "The 31st", which "Next" has put on the last day of February.
+  const kept: ReminderSchedule = {
+    date: '2027-02-28',
+    time: null,
+    repeat: 'monthly',
+    monthDay: { day: 31, date: '2027-02-28' }
+  };
+  const sameDate: ReminderSchedule = { date: '2027-02-28', time: null, repeat: 'monthly' };
+
+  it('puts the kept day back into a new schedule for the same date that still repeats by the month', () => {
+    const withTime: ReminderSchedule = { date: '2027-02-28', time: '09:00', repeat: 'monthly' };
+    const merged = keepMonthDay(kept, withTime);
+    expect(merged).toStrictEqual({
+      date: '2027-02-28',
+      time: '09:00',
+      repeat: 'monthly',
+      monthDay: { day: 31, date: '2027-02-28' }
+    });
+    // So March is the 31st again and not the 28th.
+    expect(occursOnDate(merged, at('2027-03-31'))).toBe(true);
+    expect(occursOnDate(merged, at('2027-03-28'))).toBe(false);
+
+    const everyTwoMonths: ReminderSchedule = {
+      date: '2027-02-28',
+      time: null,
+      repeat: 'custom',
+      customEvery: 2,
+      customUnit: 'months'
+    };
+    expect(keepMonthDay(kept, everyTwoMonths)).toStrictEqual({
+      ...everyTwoMonths,
+      monthDay: { day: 31, date: '2027-02-28' }
+    });
+    expect(keepMonthDay({ ...everyTwoMonths, monthDay: { day: 30, date: '2027-02-28' } }, sameDate)).toStrictEqual({
+      ...sameDate,
+      monthDay: { day: 30, date: '2027-02-28' }
+    });
+  });
+
+  it('hands the new schedule back as it came when anything else changed', () => {
+    const unchanged = (previous: unknown, next: ReminderSchedule | null) =>
+      expect(keepMonthDay(previous as ReminderSchedule, next), JSON.stringify([previous, next])).toBe(next);
+
+    // Another date, no date, or a repeat that does not count in months.
+    unchanged(kept, { date: '2027-03-05', time: null, repeat: 'monthly' });
+    unchanged(kept, { date: '2027-03-31', time: null, repeat: 'monthly' });
+    unchanged(kept, { date: null, time: null, repeat: 'monthly' });
+    unchanged(kept, { date: '2027-02-28', time: null, repeat: 'weekly' });
+    unchanged(kept, { date: '2027-02-28', time: null, repeat: 'yearly' });
+    unchanged(kept, { date: '2027-02-28', time: null, repeat: 'none' });
+    unchanged(kept, { date: '2027-02-28', time: null, repeat: 'custom', customEvery: 2, customUnit: 'weeks' });
+    unchanged(kept, { date: '2027-02-28', time: null, repeat: 'custom', customEvery: 2 });
+    unchanged(kept, null);
+
+    // The schedule being replaced does not repeat by the month, though a kept day is lying in it.
+    unchanged({ ...kept, repeat: 'weekly' }, sameDate);
+    unchanged({ ...kept, repeat: 'yearly' }, sameDate);
+    unchanged({ ...kept, repeat: 'custom', customEvery: 1, customUnit: 'years' }, sameDate);
+
+    // Nothing was kept, or what was kept does not count.
+    unchanged({ date: '2027-02-28', time: null, repeat: 'monthly' }, sameDate);
+    const unusable = [
+      { day: 31, date: '2027-01-31' },
+      { day: 28, date: '2027-02-28' },
+      { day: 32, date: '2027-02-28' },
+      { day: '31', date: '2027-02-28' },
+      31,
+      null,
+      'the 31st'
+    ];
+    for (const monthDay of unusable) unchanged({ ...kept, monthDay }, sameDate);
+
+    // There is no schedule to take it from, or it cannot be read.
+    for (const previous of [null, undefined, 'garbage', 5, [], {}]) unchanged(previous, sameDate);
+    unchanged(
+      { date: null, time: null, repeat: 'monthly', monthDay: { day: 31, date: null } },
+      { date: null, time: null, repeat: 'monthly' }
+    );
+    unchanged(
+      { date: 'garbage', time: null, repeat: 'monthly', monthDay: { day: 31, date: 'garbage' } },
+      damaged({ date: 'garbage', time: null, repeat: 'monthly' })
+    );
+  });
+
+  it('leaves both schedules it was given alone', () => {
+    const previous = structuredClone(kept);
+    const next: ReminderSchedule = { date: '2027-02-28', time: '09:00', repeat: 'monthly' };
+    const merged = keepMonthDay(previous, next);
+    expect(previous).toStrictEqual(kept);
+    expect(next).toStrictEqual({ date: '2027-02-28', time: '09:00', repeat: 'monthly' });
+    expect(merged).not.toBe(next);
+    expect(merged?.monthDay).not.toBe(previous.monthDay);
   });
 });

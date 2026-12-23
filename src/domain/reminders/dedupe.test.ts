@@ -186,3 +186,22 @@ describe('evaluateDuplicateReminder', () => {
     });
   });
 });
+
+describe('a monthly reminder whose day of the month was kept by "Next"', () => {
+  it('counts as the same schedule as its saved date, so typing it again merges without a question', () => {
+    // "The 31st", sitting on the last day of February. Its card reads "Feb 28 · Monthly".
+    const kept: ReminderSchedule = {
+      date: '2027-02-28',
+      time: null,
+      repeat: 'monthly',
+      monthDay: { day: 31, date: '2027-02-28' }
+    };
+    const typed: ReminderSchedule = { date: '2027-02-28', time: null, repeat: 'monthly' };
+    expect(schedulesEqual(kept, typed)).toBe(true);
+    // Asking would show two choices that read exactly the same. The merge keeps the kept day:
+    // that is tested where the merge is saved, in overdueAndTracking.test.tsx.
+    expect(
+      evaluateDuplicateReminder([makeRem('1', 'Pay rent', kept)], { title: 'pay rent', schedule: typed }, ref)
+    ).toMatchObject({ kind: 'auto-replace', reason: 'same-schedule' });
+  });
+});
