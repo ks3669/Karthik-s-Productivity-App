@@ -229,6 +229,44 @@ describe('api/auth-oauth handler', () => {
     expect(setCookie).toContain('Secure');
   });
 
+  it('asks Google to show its account chooser on every sign-in, including repeat sign-ins', async () => {
+    stubEnv();
+    // The second request carries the cookies a returning user would have.
+    for (const cookie of ['', `${REFRESH_COOKIE_NAME}=existing-session`]) {
+      const res = makeMockRes();
+      await oauthHandler(
+        {
+          method: 'POST',
+          headers: { host: 'app.example', 'x-forwarded-proto': 'https', 'x-real-ip': '10.0.0.20', cookie },
+          body: { action: 'start', provider: 'google' }
+        },
+        res.res
+      );
+      expect(res.statusCode).toBe(200);
+      const url = new URL(String(res.body.authorizeUrl));
+      expect(url.searchParams.getAll('prompt')).toEqual(['select_account']);
+    }
+  });
+
+  it('ignores a browser-supplied prompt and leaves Microsoft sign-in unchanged', async () => {
+    stubEnv();
+    const start = async (provider: string) => {
+      const res = makeMockRes();
+      await oauthHandler(
+        {
+          method: 'POST',
+          headers: { host: 'app.example', 'x-forwarded-proto': 'https', 'x-real-ip': '10.0.0.21' },
+          body: { action: 'start', provider, prompt: 'none' }
+        },
+        res.res
+      );
+      expect(res.statusCode).toBe(200);
+      return new URL(String(res.body.authorizeUrl)).searchParams;
+    };
+    expect((await start('google')).getAll('prompt')).toEqual(['select_account']);
+    expect((await start('azure')).has('prompt')).toBe(false);
+  });
+
   it('rejects forged state or expired PKCE cookies and clears the cookie', async () => {
     stubEnv();
     const forgedCookie = buildPkceStateCookie(
