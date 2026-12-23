@@ -6,6 +6,9 @@ import { startSprint, type SprintState } from '../../../domain/reminders/sprint'
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { QuickSprint } from './QuickSprint';
 
+/** Stands in for the app's own layer: the element the whole app is drawn in. */
+let appLayer: HTMLDivElement;
+/** Stands in for the page the sprint is started from, somewhere inside the app. */
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let log: string[];
@@ -63,8 +66,8 @@ const startAfresh = (initial: ReminderItem[], ids = initial.map((item) => item.i
   start(initial, ids);
 };
 
-// The sprint is drawn at the top of the document, so the tests look at the whole document and
-// not only inside the page that started it.
+// The sprint is drawn outside the page that started it, so the tests look at the whole document
+// and not only inside that page.
 const text = () => document.body.textContent ?? '';
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
 const dialogName = () => dialog()?.getAttribute('aria-label');
@@ -91,14 +94,17 @@ beforeEach(() => {
   // Wednesday December 23, 2026, a quarter past ten in the morning.
   vi.setSystemTime(new Date(2026, 11, 23, 10, 15));
   log = [];
+  appLayer = document.createElement('div');
+  appLayer.id = 'root';
   host = document.createElement('div');
-  document.body.appendChild(host);
+  appLayer.appendChild(host);
+  document.body.appendChild(appLayer);
   root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
-  host.remove();
+  appLayer.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -276,17 +282,71 @@ describe('a quick sprint', () => {
     expect(log).toEqual(['close']);
   });
 
-  it('holds back a double tap on a question too, but lets its choices open at once', () => {
+  it('holds back a double tap on a question: nothing is taken right after it comes up', () => {
     start([meeting(), plants()]);
-    pressAtOnce('Done');
-    pressAtOnce('Skip');
+    for (const label of ['Done', 'Skip', 'Move it', 'Stop sprint']) pressAtOnce(label);
     expect(log).toEqual([]);
+    expect(dialogName()).toBe('Quick sprint, task 1 of 2: Team meeting');
+    // "Move it" was held back too: the days did not come up.
+    expect(buttons()).toEqual(['Done', 'Move it', 'Skip', 'Stop sprint']);
+  });
+
+  it('does not take a double tap on "Move it" as a choice of day', () => {
+    const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    const days = ['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint'];
+
+    start([meeting(), plants()]);
+    // The window has been up for a while. The days come up right where "Move it" was.
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     pressAtOnce('Move it');
+    expect(buttons()).toEqual(days);
+
+    // The second tap, wherever it lands, is not an answer.
+    for (const label of days) pressAtOnce(label);
+    act(() => dialog()!.click());
+    escape();
+    expect(log).toEqual([]);
+    expect(dialogName()).toBe('Quick sprint, task 1 of 2: Team meeting');
+    expect(buttons()).toEqual(days);
+
+    // Still not just before the wait is over.
+    act(() => {
+      vi.advanceTimersByTime(349);
+    });
     pressAtOnce('Tomorrow');
     expect(log).toEqual([]);
-    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint']);
-    press('Tomorrow');
+
+    // A day chosen after the wait does move the task.
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    pressAtOnce('Tomorrow');
     expect(log).toEqual(['move m tomorrow']);
+    expect(dialogName()).toBe('Quick sprint, task 2 of 2: Water the plants');
+  });
+
+  it('does not take a double tap on "Back" as an answer or as stopping the sprint', () => {
+    const answers = ['Done', 'Move it', 'Skip', 'Stop sprint'];
+
+    start([meeting(), plants()]);
+    press('Move it');
+    press('Back');
+    expect(buttons()).toEqual(answers);
+
+    // The answers come back right where "Back" was.
+    for (const label of answers) pressAtOnce(label);
+    act(() => dialog()!.click());
+    expect(log).toEqual([]);
+    expect(dialogName()).toBe('Quick sprint, task 1 of 2: Team meeting');
+    expect(buttons()).toEqual(answers);
+
+    // After the wait each of them is taken as meant.
+    press('Move it');
+    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint']);
+    press('Stop sprint');
+    expect(log).toEqual(['close']);
   });
 
   it('says so when it could change nothing', () => {
@@ -326,28 +386,40 @@ describe('a quick sprint', () => {
     }
   });
 
-  it('is drawn at the top of the document, not inside the page that started it', () => {
+  it("is drawn in the app's own layer: outside the page that started it, and not on the document itself", () => {
+    // Outside the page, so the bar at the bottom of a phone cannot cover its buttons. Inside the
+    // app's layer, so an alert that comes due stays on top of it.
     start(calls());
-    expect(dialog()?.parentElement).toBe(document.body);
+    expect(dialog()?.parentElement).toBe(appLayer);
     expect(host.contains(dialog())).toBe(false);
 
     // Every kind of window of the sprint, and nothing is left behind when it closes.
     startAfresh([meeting()]);
-    expect(dialog()?.parentElement).toBe(document.body);
+    expect(dialog()?.parentElement).toBe(appLayer);
     press('Skip');
     expect(dialogName()).toBe('Quick sprint finished');
-    expect(dialog()?.parentElement).toBe(document.body);
+    expect(dialog()?.parentElement).toBe(appLayer);
     press('Close');
     expect(dialog()).toBeNull();
-    expect(document.body.children).toHaveLength(1);
+    expect(Array.from(appLayer.children)).toEqual([host]);
+    expect(Array.from(document.body.children)).toEqual([appLayer]);
 
     // Leaving the page takes the window along.
     startAfresh(calls());
     expect(dialog()).not.toBeNull();
     act(() => root.unmount());
     expect(dialog()).toBeNull();
-    expect(document.body.children).toHaveLength(1);
+    expect(Array.from(appLayer.children)).toEqual([host]);
     root = createRoot(host);
+  });
+
+  it('is still shown where the app has no layer of its own', () => {
+    appLayer.removeAttribute('id');
+    start(calls());
+    expect(dialog()?.parentElement).toBe(document.body);
+    press('Stop sprint');
+    expect(dialog()).toBeNull();
+    expect(Array.from(document.body.children)).toEqual([appLayer]);
   });
 
   it('takes the keyboard when each task comes up, and at the end', () => {

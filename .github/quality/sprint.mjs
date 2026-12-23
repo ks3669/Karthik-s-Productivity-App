@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 // The quick sprint in Reminders. "Do these now" on a batch and "Do it now" on the late bar walk
 // through the tasks one at a time with the 2-minute timer. A late task that has a time of day
 // gets a question instead of the timer. The workspace is a guest with made-up reminders and its
-// own clock. The walk is made twice, on a desktop screen and on a phone, where the navigation
-// bar at the bottom must not cover any button of the sprint.
+// own clock. Each walk is made twice, on a desktop screen and on a phone. The sprint's windows
+// have to sit between two things: above the navigation bar at the bottom of a phone, which must
+// not cover their buttons, and below the alert cards, which must stay in reach while a sprint
+// is up.
 
 /** A moment on Wednesday December 23, 2026. The device is set to UTC. */
 const at = (hour, minute) => new Date(Date.UTC(2026, 11, 23, hour, minute));
@@ -25,6 +27,21 @@ const saved = () => [
   // Late, with no time of day: it was for yesterday.
   open('sprint-plants', 'Water the plants', { date: '2026-12-22', time: null, repeat: 'none' })
 ];
+
+/**
+ * For the alerts: two calls to sprint through, a missed meeting, and three reminders that come
+ * due one after the other, each while another window of the sprint is up.
+ */
+const savedWithAlerts = () => [
+  open('sprint-dentist', 'Call the dentist'),
+  open('sprint-mom', 'Call mom back'),
+  open('sprint-meeting', 'Team meeting', { date: '2026-12-23', time: '08:00', repeat: 'none' }),
+  open('sprint-standup', 'Stand-up', { date: '2026-12-23', time: '10:17', repeat: 'none' }),
+  open('sprint-break', 'Take a break', { date: '2026-12-23', time: '10:20', repeat: 'none' }),
+  open('sprint-stretch', 'Stretch', { date: '2026-12-23', time: '10:23', repeat: 'none' })
+];
+
+const QUESTION = 'Its time has passed. Is it done, or should it move?';
 
 /** Runs in the page before the app starts. Saves the made-up reminders once, as a guest's own. */
 function saveAsGuest([key, reminders]) {
@@ -47,15 +64,18 @@ const SCREENS = [
 export async function checkSprint(browser, origin) {
   for (const screen of SCREENS) await walk(browser, origin, screen);
   console.log('Quick sprint: a batch and the late tasks, one at a time, with a question for a missed meeting, on a desktop and a phone passed');
+  for (const screen of SCREENS) await alertsStayInReach(browser, origin, screen);
+  console.log('Quick sprint: an alert that comes due stays on top of every window of the sprint, on a desktop and a phone passed');
 }
 
-async function walk(browser, origin, screen) {
+/** Opens Reminders for a guest with these reminders at 10:15, and gives the tools both walks use. */
+async function openGuest(browser, origin, screen, reminders) {
   const errors = [];
   const left = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', viewport: screen.viewport });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
-  await context.addInitScript(saveAsGuest, [REMINDERS, saved()]);
+  await context.addInitScript(saveAsGuest, [REMINDERS, reminders]);
   // Keep all traffic on the local static server, and note anything that tries to leave it.
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -87,14 +107,38 @@ async function walk(browser, origin, screen) {
     await page.waitForTimeout(450);
     await dialog.getByRole('button', { name, exact: true }).click();
   };
+  /**
+   * A real double tap on a button, a little above or below its middle. Where the second tap
+   * lands depends on what comes up under it, which is the point of the check.
+   */
+  const doubleTap = async (dialog, name, height) => {
+    await dialog.waitFor();
+    await page.waitForTimeout(450);
+    const button = dialog.getByRole('button', { name, exact: true });
+    const box = await button.boundingBox();
+    await button.dblclick({ position: { x: box.width / 2, y: box.height * height } });
+  };
   /** The name of the window the keyboard is in. */
   const keyboardIsIn = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
   /** What is really saved for one reminder. */
   const stored = id => page.evaluate(([key, wanted]) =>
     JSON.parse(localStorage.getItem(key) || '[]').find(item => item && item.id === wanted), [REMINDERS, id]);
+  const batches = page.getByRole('region', { name: 'Batch mode suggestions' });
+  const lateBar = page.getByRole('region', { name: 'Overdue reminders triage' });
+  /** Checks that the walk raised no error and sent nothing off the device, then closes it. */
+  const close = async () => {
+    assert.deepEqual(errors, [], `${screen.name}: the sprint raised no errors`);
+    assert.deepEqual(left, [], `${screen.name}: the sprint sent nothing off the device`);
+    await context.close();
+  };
+  return { page, step, finished, answer, doubleTap, keyboardIsIn, stored, batches, lateBar, close };
+}
+
+async function walk(browser, origin, screen) {
+  const { page, step, finished, answer, doubleTap, keyboardIsIn, stored, batches, lateBar, close } =
+    await openGuest(browser, origin, screen, saved());
 
   // 1. A batch: choose it, then "Do these now".
-  const batches = page.getByRole('region', { name: 'Batch mode suggestions' });
   assert.equal(await batches.getByRole('button', { name: 'Do these now' }).count(), 0, 'No sprint button before a batch is chosen');
   await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
   await batches.getByRole('button', { name: 'Do these now', exact: true }).click();
@@ -135,16 +179,32 @@ async function walk(browser, origin, screen) {
   assert.equal((await stored('sprint-plumber')).completed, true, 'Done ticked the third call');
 
   // 2. The late bar: "Do it now" starts with the late tasks.
-  const lateBar = page.getByRole('region', { name: 'Overdue reminders triage' });
   await lateBar.getByText('2 overdue reminders').waitFor();
   await lateBar.getByRole('button', { name: 'Do it now', exact: true }).click();
 
   // A missed meeting gets a question, not the 2-minute timer.
   const meeting = step(1, 2, 'Team meeting');
-  await meeting.getByText('Its time has passed. Is it done, or should it move?', { exact: true }).waitFor();
+  await meeting.getByText(QUESTION, { exact: true }).waitFor();
   assert.equal(await meeting.locator('.ignition-clock').count(), 0, 'A late task with a time gets no timer');
+
+  // The days come up right where "Move it" was, and the answers come back right where "Back"
+  // was. A double tap on either must not pick a day, answer for the task or stop the sprint.
+  for (const height of [0.25, 0.75]) {
+    await doubleTap(meeting, 'Move it', height);
+    await meeting.getByText('Move it to:', { exact: true }).waitFor();
+    await doubleTap(meeting, 'Back', height);
+    await meeting.getByText(QUESTION, { exact: true }).waitFor();
+    await page.waitForTimeout(450);
+    const untouched = await stored('sprint-meeting');
+    assert.equal(untouched.schedule.date, '2026-12-23', `${screen.name}: a double tap moved the meeting to no other day`);
+    assert.equal(untouched.postponeCount, undefined, `${screen.name}: a double tap counted no postponement`);
+    assert.equal(untouched.completed, false, `${screen.name}: a double tap did not tick the meeting`);
+    assert.equal(await meeting.count(), 1, `${screen.name}: a double tap left the sprint on the meeting`);
+  }
+
+  // A day chosen after a moment does move it.
   await answer(meeting, 'Move it');
-  await meeting.getByRole('button', { name: 'Tomorrow', exact: true }).click();
+  await answer(meeting, 'Tomorrow');
 
   // A late task with no time of day gets the timer.
   const plants = step(2, 2, 'Water the plants');
@@ -161,8 +221,56 @@ async function walk(browser, origin, screen) {
   assert.equal(movedMeeting.postponeCount, 1, 'The move was counted as one postponement');
   assert.equal((await stored('sprint-plants')).completed, true, 'Done ticked the late task');
   await lateBar.waitFor({ state: 'detached' });
+  await close();
+}
 
-  assert.deepEqual(errors, [], `${screen.name}: the sprint raised no errors`);
-  assert.deepEqual(left, [], `${screen.name}: the sprint sent nothing off the device`);
-  await context.close();
+/**
+ * A reminder that comes due while a sprint is up: its alert card must be on top of the sprint's
+ * window, whichever window that is, so that it can be read and answered. A press only gets
+ * through to a button that nothing lies over, so pressing "Got it" is the check.
+ *
+ * Jumping the clock leaves it ahead of the browser's own animation clock (see alerts.mjs), so
+ * after the first jump this only uses what was drawn before it, the sprint's windows, which do
+ * not animate, and the alert cards.
+ */
+async function alertsStayInReach(browser, origin, screen) {
+  const { page, step, finished, answer, batches, lateBar, close } =
+    await openGuest(browser, origin, screen, savedWithAlerts());
+  const cards = page.locator('.alert-toast-card:not(.alert-toast-summary)');
+  const gotIt = async title => {
+    const card = cards.filter({ hasText: title });
+    await card.waitFor();
+    await card.getByRole('button', { name: 'Got it' }).click();
+    await card.waitFor({ state: 'detached' });
+  };
+  await lateBar.getByText('1 overdue reminder').waitFor();
+
+  // 1. The 2-minute timer is up when "Stand-up" comes due at 10:17.
+  await batches.getByRole('button', { name: '2 Quick Calls', exact: true }).click();
+  await batches.getByRole('button', { name: 'Do these now', exact: true }).click();
+  const timer = step(1, 2, 'Call the dentist');
+  await timer.locator('.ignition-clock').waitFor();
+  await page.clock.fastForward('02:10');
+  await gotIt('Stand-up');
+  assert.equal(await timer.count(), 1, `${screen.name}: answering the alert left the timer's window up`);
+  await answer(timer, 'Stop sprint');
+  await timer.waitFor({ state: 'detached' });
+
+  // 2. The question about the missed meeting is up when "Take a break" comes due at 10:20.
+  await lateBar.getByRole('button', { name: 'Do it now', exact: true }).click();
+  const question = step(1, 1, 'Team meeting');
+  await question.getByText(QUESTION, { exact: true }).waitFor();
+  await page.clock.fastForward('03:00');
+  await gotIt('Take a break');
+  assert.equal(await question.count(), 1, `${screen.name}: answering the alert left the question up`);
+  await answer(question, 'Skip');
+
+  // 3. The end of the sprint is up when "Stretch" comes due at 10:23.
+  await finished.getByText('1 skipped', { exact: true }).waitFor();
+  await page.clock.fastForward('03:00');
+  await gotIt('Stretch');
+  assert.equal(await finished.count(), 1, `${screen.name}: answering the alert left the end of the sprint up`);
+  await answer(finished, 'Close');
+  await finished.waitFor({ state: 'detached' });
+  await close();
 }

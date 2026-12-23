@@ -37,21 +37,42 @@ const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
 ];
 
 /**
- * A press this soon after a window of the sprint comes up was meant for the one before it. The
- * new buttons appear right where the last press was, so a double tap on "Done" would tick two
- * tasks, or land on "Stop sprint" or "Close" and end the sprint.
+ * A press this soon after buttons of the sprint come up was meant for the ones before them. New
+ * buttons appear right where the last press was, so a double tap on "Done" would tick two tasks
+ * or land on "Stop sprint" or "Close", and a double tap on "Move it" would pick a day.
  */
 const SETTLE_MS = 350;
 
-/** Tells whether a window of the sprint has been up long enough for a press to be meant for it. */
-function useSettled() {
+/**
+ * Tells whether the buttons on screen have been up long enough for a press to be meant for
+ * them. It counts from when the window came up. `restart` is for buttons that change in place,
+ * such as the days that come up where "Move it" was.
+ */
+function useSettle() {
   const shownAt = useRef(Date.now());
-  return () => {
-    const shownFor = Date.now() - shownAt.current;
-    // A device clock that was set back must not leave the buttons dead.
-    return shownFor >= SETTLE_MS || shownFor < 0;
+  return {
+    settled: () => {
+      const shownFor = Date.now() - shownAt.current;
+      // A device clock that was set back must not leave the buttons dead.
+      return shownFor >= SETTLE_MS || shownFor < 0;
+    },
+    restart: () => {
+      shownAt.current = Date.now();
+    }
   };
 }
+
+type Settle = ReturnType<typeof useSettle>;
+
+/**
+ * Where the sprint's windows are drawn: in the app's own layer, outside the page.
+ *
+ * Inside the page a window stays below the navigation bar that phones show at the bottom, and
+ * the bar then covers the lowest buttons ("Stop sprint", "Close"). On the document itself it
+ * would lie over everything in the app, also over an alert that comes due while the sprint is
+ * up. In the app's layer it sits between the two: above the bar and below the alert cards.
+ */
+const sprintLayer = () => document.getElementById('root') ?? document.body;
 
 /**
  * Moves the keyboard into a window of the sprint when it comes up. The button that was just
@@ -93,9 +114,6 @@ export function QuickSprint({
   const step = currentSprintStep(sprint, reminders);
   const id = step?.reminder.id ?? '';
 
-  // Drawn at the top of the document, as the note import window is. Inside the page a window
-  // stays below the navigation bar that phones show at the bottom, which then covers the lowest
-  // buttons: here that would be "Stop sprint" and "Close".
   return createPortal(
     step ? (
       <SprintTask
@@ -116,7 +134,7 @@ export function QuickSprint({
     ) : (
       <SprintEnd sprint={sprint} onClose={onClose} />
     ),
-    document.body
+    sprintLayer()
   );
 }
 
@@ -133,27 +151,29 @@ function SprintTask({ step, onDone, onSkip, onMove, onKeepGoing, onClose }: Spri
   // Decided once, when the task comes up, so the screen does not change under the user's hands
   // if the task's time passes while the timer runs.
   const [kind] = useState(() => sprintStepKind(step.reminder));
-  const settled = useSettled();
+  const settle = useSettle();
   const done = () => {
-    if (settled()) onDone();
+    if (settle.settled()) onDone();
   };
   const skip = () => {
-    if (settled()) onSkip();
+    if (settle.settled()) onSkip();
   };
   const move = (target: OverdueTarget) => {
-    if (settled()) onMove(target);
+    if (settle.settled()) onMove(target);
   };
   const close = () => {
-    if (settled()) onClose();
+    if (settle.settled()) onClose();
   };
   const keepGoing = onKeepGoing
     ? (taskTitle: string) => {
-        if (settled()) onKeepGoing(taskTitle);
+        if (settle.settled()) onKeepGoing(taskTitle);
       }
     : undefined;
 
   if (kind === 'decide') {
-    return <SprintDecision step={step} onDone={done} onSkip={skip} onMove={move} onClose={close} />;
+    return (
+      <SprintDecision step={step} settle={settle} onDone={done} onSkip={skip} onMove={move} onClose={close} />
+    );
   }
   return (
     <TwoMinuteIgnition
@@ -166,11 +186,23 @@ function SprintTask({ step, onDone, onSkip, onMove, onKeepGoing, onClose }: Spri
   );
 }
 
-function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTaskProps, 'onKeepGoing'>) {
+type SprintDecisionProps = Omit<SprintTaskProps, 'onKeepGoing'> & { settle: Settle };
+
+function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: SprintDecisionProps) {
   const [moving, setMoving] = useState(false);
   const dialogRef = useKeyboardFocus();
   useEscape(onClose);
   const { reminder, position, total } = step;
+  /**
+   * Swaps the answers for the days to move to, or back. The new buttons come up right where the
+   * old ones were, so the next press has to wait again: without that a double tap on "Move it"
+   * would land on a day and move the task there.
+   */
+  const show = (days: boolean) => {
+    if (!settle.settled()) return;
+    settle.restart();
+    setMoving(days);
+  };
 
   return (
     <div
@@ -206,7 +238,7 @@ function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTa
                   {target.label}
                 </button>
               ))}
-              <button type="button" className="ignition-btn is-ghost" onClick={() => setMoving(false)}>
+              <button type="button" className="ignition-btn is-ghost" onClick={() => show(false)}>
                 Back
               </button>
             </>
@@ -216,7 +248,7 @@ function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTa
                 <Check size={13} aria-hidden="true" />
                 <span>Done</span>
               </button>
-              <button type="button" className="ignition-btn" onClick={() => setMoving(true)}>
+              <button type="button" className="ignition-btn" onClick={() => show(true)}>
                 <CalendarClock size={13} aria-hidden="true" />
                 <span>Move it</span>
               </button>
@@ -238,7 +270,7 @@ function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTa
 
 function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose: () => void }) {
   const dialogRef = useKeyboardFocus();
-  const settled = useSettled();
+  const { settled } = useSettle();
   // The last "Done" must not close what it led to before it has been seen.
   const onClose = () => {
     if (settled()) closeNow();
