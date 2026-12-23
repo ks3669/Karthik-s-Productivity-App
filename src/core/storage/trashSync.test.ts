@@ -38,7 +38,7 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     setActiveUserScopeId(USER_ID);
   }
 
-  it('warns on Delete Permanently when another device just Put It Back, and supports forceDelete', async () => {
+  it('warns on Delete permanently when another device just Put It Back, and supports forceDelete', async () => {
     setupSignedInSession();
 
     const trashedAt = 1000;
@@ -96,7 +96,7 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     const activeAfterConflict = await localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []);
     expect(activeAfterConflict.some((n) => n.id === 'n1')).toBe(true);
 
-    // Clicking "Delete Everywhere" (forcePurge: true) removes from NOTES and writes purged tombstone to DB.
+    // Clicking "Delete everywhere" (forcePurge: true) removes from NOTES and writes purged tombstone to DB.
     const res2 = await executeConfirmedPermanentDelete<NoteItem, TrashedNoteItem>({
       id: 'n1',
       activeKey: STORAGE_KEYS.NOTES,
