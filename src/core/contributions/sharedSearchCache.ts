@@ -93,17 +93,23 @@ export async function reconcileSharedNoteCache(
   if (uid !== getActiveUserScopeId() || isVaultLockedForUser(uid)) return;
 
   const byId = new Map(existing.map((entry) => [entry.id, entry]));
+  // Text saved through one person's share serves everyone on the same copy.
+  // Copies from before the upgrade use the share id as the id of their text.
+  const byDoc = new Map<string, CachedSharedNote>();
+  for (const entry of existing) {
+    const doc = entry.doc ?? entry.id;
+    const best = byDoc.get(doc);
+    if (entry.bodyText && (!best || entry.updatedAt > best.updatedAt)) byDoc.set(doc, entry);
+  }
   const next: CachedSharedNote[] = accepted.map((share) => {
-    const prev = byId.get(share.id);
+    const prev = share.doc ? byDoc.get(share.doc) : byId.get(share.id);
     // The two lists add different extras. Keep only what search uses, so
     // switching between them never looks like a change.
     const { id, title, owner, name, access, state, doc, people, source } = share;
-    // After copies are combined this share opens a different text.
-    const moved = !!prev?.doc && prev.doc !== doc;
     return {
       id, title, owner, name, access, state, unread: false, doc, people, source,
-      bodyText: moved ? '' : prev?.bodyText ?? '',
-      updatedAt: prev?.updatedAt ?? Date.now()
+      bodyText: prev?.bodyText ?? '',
+      updatedAt: prev?.updatedAt ?? byId.get(share.id)?.updatedAt ?? Date.now()
     };
   });
 

@@ -17,6 +17,7 @@ drop trigger drop_unused_document on contributions.shares;
 drop function contributions.drop_unused_document();
 alter table contributions.shares drop constraint shares_document,drop constraint shares_person,
  add column title text,add column reset_at bigint,add column revision bigint;
+delete from contributions.documents d where not exists(select from contributions.shares s where s.document_id=d.id);
 alter table contributions.lines drop constraint lines_document;
 -- The older app finds a note's lines through the share id.
 update contributions.lines l set document_id=s.id from contributions.shares s

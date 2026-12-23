@@ -192,6 +192,29 @@ begin
  assert not exists(select from contributions.lines where document_id in (da,db));
 end $$;
 
+-- A copy everyone left does not force its old text on the next person, and a
+-- removed guest never learns the title it was combined into.
+do $$
+declare a uuid; b uuid; c uuid; da uuid; dc uuid; r jsonb;
+begin
+ update contributions.members set sent=0;
+ a:=invite('owner','ben','Old title','["Old"]','read','{"source":"note-fresh"}');
+ assert denied('owner','invite',jsonb_build_object('recipient',(select id from auth.users where email='cat@example.com'),
+   'email','cat@example.com','title','x','lines','["New"]'::jsonb,'access','read','source','note-fresh'),'already_shared');
+ perform act('ben','accept',ref(a));
+ perform act('owner','revoke',ref(a));
+ c:=invite('owner','cat','SECRET TITLE','["New"]','read','{"source":"note-fresh"}');
+ assert body('owner',c)='New';
+ select x into r from jsonb_array_elements(act('ben','inbox')->'items') x where x->>'id'=a::text;
+ assert r->>'title'='Old title' and r->>'people' is null;
+ select document_id into da from contributions.shares where id=a;
+ select document_id into dc from contributions.shares where id=c;
+ perform act('owner','combine',jsonb_build_object('document',dc,'revision',(select revision from contributions.documents where id=dc),
+   'others',jsonb_build_object(da,(select revision from contributions.documents where id=da))));
+ assert act('ben','inbox')::text not like '%SECRET%','a removed guest saw another title';
+ perform act('owner','delete_all',ref(c));
+end $$;
+
 -- Undo refuses once people are together.
 \set ON_ERROR_STOP off
 \ir ../rollback/undo-one-shared-copy.sql

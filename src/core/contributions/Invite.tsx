@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Eye, Pencil, Search } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { explain, names, rpc, type Access, type Invitation, type Share, type Snapshot } from './api';
+import { explain, isActive, names, rpc, type Access, type Invitation, type Share, type Snapshot } from './api';
 
 type Person = { id: string; name: string; email: string | null; avatar: unknown };
 function Profile({ person }: { person: Person }) {
@@ -149,7 +149,9 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
       )}
       <div className="cn-card">
         <h3>{joined ? joined[0].title : note.title}</h3>
-        <p>{joined ? 'Joins the shared copy with ' + names(joined) + '.' : note.summary}</p>
+        <p>{joined ? (joined.some(isActive)
+          ? 'Joins the shared copy with ' + names(joined.filter(isActive)) + '.'
+          : 'Uses the old shared copy. Nobody else is on it.') : note.summary}</p>
         <details>
           <summary>Preview shared text</summary>
           {current.error ? (

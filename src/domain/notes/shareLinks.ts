@@ -25,5 +25,6 @@ export function createOriginalFinder(notes: NoteItem[], trash: NoteItem[] = []) 
   }
   return (copy: SharedCopy): string | undefined =>
     copy.owner ? byShare.get(copy.id) ??
-      (copy.source && ids.has(copy.source) ? copy.source : undefined) ?? byTitle.get(copy.title) ?? undefined : undefined;
+      // A known source that is gone must not be replaced by a namesake.
+      (copy.source ? (ids.has(copy.source) ? copy.source : undefined) : byTitle.get(copy.title) ?? undefined) : undefined;
 }

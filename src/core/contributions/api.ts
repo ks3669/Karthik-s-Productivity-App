@@ -146,6 +146,8 @@ export function groupCopies<T extends Pick<Share, 'id' | 'doc'>>(items: T[]): T[
   }
   return [...groups.values()];
 }
+/** Still on the note, or invited to it. */
+export const isActive = ({ state }: Pick<Share, 'state'>) => state === 'accepted' || state === 'pending';
 export const names = (items: Pick<Share, 'name'>[]) =>
   [...new Set(items.map((item) => '@' + item.name))].join(', ');
 export const roleLabel = (role: Person['role']) =>

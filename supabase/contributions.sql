@@ -116,6 +116,8 @@ create index if not exists shares_guest on contributions.shares(guest_id,changed
 create or replace function contributions.drop_unused_document()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
+ -- Wait for anyone else leaving at this moment, so the last one is noticed.
+ perform 1 from contributions.documents where id=old.document_id for update;
  delete from contributions.documents d where d.id=old.document_id and d.merged_into is null
    and not exists(select from contributions.shares s where s.document_id=d.id);
  return null;
@@ -204,7 +206,8 @@ begin
    insert into contributions.members(uid) values(me) on conflict do nothing;
    select jsonb_agg(jsonb_build_object('id',s.id,'doc',d.id,'title',d.title,'owner',s.owner_id=me,
      'source',case when s.owner_id=me then d.source_ref end,
-     'people',(select count(*)+1 from contributions.shares o where o.document_id=d.id and o.state='accepted'),
+     'people',case when s.owner_id=me or s.state in ('pending','accepted') then
+       (select count(*)+1 from contributions.shares o where o.document_id=d.id and o.state='accepted') end,
      'state',s.state,'access',s.mode,'unread',s.attention is not distinct from me,
      'name',left(coalesce(u.raw_user_meta_data->>'username','Member'),40)) order by greatest(s.changed,d.changed) desc)
      into result from contributions.shares s join contributions.documents d on d.id=s.document_id join auth.users u
@@ -230,6 +233,10 @@ begin
      if (select count(*) from contributions.shares where document_id=doc.id and state in ('pending','accepted'))>=19
        then raise exception 'people_limit'; end if;
    else
+     -- A copy that nobody is on any more does not stop the owner sharing afresh.
+     update contributions.documents d set source_ref=null where owner_id=me and source_ref=args->>'source'
+       and merged_into is null and not exists(select from contributions.shares s
+         where s.document_id=d.id and s.state in ('pending','accepted'));
      -- Never put a new person on text the owner did not just review.
      if exists(select from contributions.documents where owner_id=me and source_ref=args->>'source' and merged_into is null)
        then raise exception 'already_shared'; end if;
@@ -302,7 +309,8 @@ begin
        case state when 'accepted' then 0 when 'pending' then 1 else 2 end,(document_id=target) desc,changed desc,id) place
      from contributions.shares where document_id=target or document_id=any(merging)) x where place>1);
    update contributions.shares set document_id=target,changed=now(),
-     attention=case when state='accepted' then guest_id else attention end
+     -- Someone removed earlier must not learn about the text they were moved to.
+     attention=case when state='accepted' then guest_id when state<>'pending' and attention=guest_id then null else attention end
      where document_id=target or document_id=any(merging);
    update contributions.documents set revision=n,reset_at=n,changed=now(),merged_into=null,
      source_ref=coalesce(source_ref,case when not exists(select from contributions.documents d

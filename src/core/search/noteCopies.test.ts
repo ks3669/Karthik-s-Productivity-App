@@ -43,7 +43,7 @@ describe('one search result per note', () => {
     const item = { id: 'z', title: 'AI concepts', owner: true, source: 'mine' };
     expect(createOriginalFinder([renamed])(item)).toBe('mine');
     expect(createOriginalFinder([renamed])({ ...item, owner: false })).toBeUndefined();
-    expect(createOriginalFinder([{ ...renamed, id: 'else' }])(item)).toBeUndefined();
+    expect(createOriginalFinder([{ ...original, shareIds: undefined, id: 'namesake' }])(item)).toBeUndefined();
   });
 
   it('leaves the freed places to other notes', () => {

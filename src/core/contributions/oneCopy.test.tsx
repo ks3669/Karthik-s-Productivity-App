@@ -172,9 +172,9 @@ it('changes one person without touching the others', async () => {
 it('tells an invited person who can see them before they accept', async () => {
   vi.useFakeTimers();
   answer = ({ action }) => action === 'inbox'
-    ? { items: [share('sam', 'x', { owner: false, state: 'pending', people: 3 })] } : true;
+    ? { items: [share('sam', 'x', { owner: false, state: 'pending', people: 2 })] } : true;
   await center(null);
-  expect(host.textContent).toContain('3 people are on this note. Everyone on this note can see your username');
+  expect(host.textContent).toContain('2 people are on this note. Everyone on this note can see your username');
   await click('Accept');
   await act(async () => vi.advanceTimersByTimeAsync(5000));
   expect(only('accept')[0].args).toEqual({ id: 'sam', names: true });
@@ -219,5 +219,79 @@ it('forgets saved search text when a share moves to a combined copy', async () =
   await reconcileSharedNoteCache('me', [share('ann', 'x')]);
   expect((await readSharedNoteCache())[0].bodyText).toBe('Old words');
   await reconcileSharedNoteCache('me', [share('ann', 'y')]);
+  expect((await readSharedNoteCache())[0].bodyText).toBe('');
+});
+
+it('does not send old text because of an invitation nobody is using', async () => {
+  const gone = share('ben', 'old', { state: 'declined' });
+  answer = ({ action }) => action === 'inbox' ? { items: [gone, share('dan', 'older', { state: 'left' })] }
+    : action === 'open' ? text('old', ['Old words'], [me])
+    : action === 'search' ? [{ id: 'cat', email: null, name: 'cat', avatar: 1 }] : 'cat-share';
+  await center(invitation());
+  expect(host.textContent).not.toContain('Combine');
+  await click('Share my current note');
+  expect(host.querySelector('pre')!.textContent).toBe('Private line');
+  await pick('cat');
+  await submit();
+  expect(only('invite')[0].args).toMatchObject({ lines: ['Private line'], source: 'note-1' });
+  expect(only('invite')[0].args.document).toBeUndefined();
+});
+
+it('names only the people still on a copy', async () => {
+  answer = ({ action }) => action === 'inbox'
+    ? { items: [share('ann', 'x', { state: 'revoked' }), share('ben', 'x')] } : text('x', ['Now'], [me]);
+  await center(invitation());
+  expect(host.textContent).toContain('Joins the shared copy with @ben.');
+  expect(only('open')[0].args.id).toBe('ben');
+});
+
+it('survives another copy appearing while reviewing', async () => {
+  let items = [share('ann', 'x'), share('ben', 'y')];
+  answer = ({ action, args }) => {
+    if (action === 'inbox') return { items };
+    if (action === 'open') return text(args.id === 'ann' ? 'x' : args.id === 'ben' ? 'y' : 'z', ['A'], [me]);
+    items = [...items, share('cat', 'z')];
+    return fails('changed_copy');
+  };
+  await center(invitation({ combine: true }));
+  await click('Combine copies');
+  expect(host.querySelectorAll('input[type=radio]')).toHaveLength(3);
+});
+
+it('keeps the owner and their draft on the note when one person is removed', async () => {
+  vi.useFakeTimers();
+  let removed = false;
+  let saved = false;
+  answer = ({ action, args }) => {
+    if (action === 'inbox') return { items: [share('ben', 'x')] };
+    if (args.id === 'ann' && removed) return fails('unavailable');
+    if (action === 'document') saved = true;
+    return saved ? { ...text('x', ['Draft'], [me], 2), saved: action === 'document' } : text('x', ['Now'], [me]);
+  };
+  await act(async () => root.render(<SharedNote uid="me" share={share('ann', 'x')} />));
+  await click('Edit');
+  const field = host.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Draft');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  removed = true;
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(host.textContent).not.toContain('no longer available');
+  expect(only('document').at(-1)!.args).toMatchObject({ id: 'ben', revision: 1, lines: ['Draft'] });
+  expect(host.querySelector('textarea')!.value).toBe('Draft');
+});
+
+it('keeps shared words searchable through the remaining people, never through an outdated copy', async () => {
+  await upsertSharedNoteBodyCache('me', share('ann', 'x'), 'Words');
+  await reconcileSharedNoteCache('me', [share('ben', 'x')]);
+  expect((await readSharedNoteCache())[0]).toMatchObject({ id: 'ben', bodyText: 'Words' });
+  // Saved by the previous app, then combined before this one first refreshed.
+  localStorage.clear();
+  await upsertSharedNoteBodyCache('me', share('cat', undefined), 'Before');
+  await reconcileSharedNoteCache('me', [share('cat', 'cat')]);
+  expect((await readSharedNoteCache()).find(({ id }) => id === 'cat')!.bodyText).toBe('Before');
+  await reconcileSharedNoteCache('me', [share('cat', 'y')]);
   expect((await readSharedNoteCache())[0].bodyText).toBe('');
 });

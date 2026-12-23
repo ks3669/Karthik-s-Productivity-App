@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
-import { explain, groupCopies, names, roleLabel, rpc, type Inbox, type Invitation, type Share } from './api';
+import { explain, groupCopies, isActive, names, roleLabel, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
 import { Invite } from './Invite';
 import { reconcileSharedNoteCache } from './sharedSearchCache';
@@ -32,6 +32,9 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
 
   // Separate shared copies of the note being shared. Loaded before inviting.
   const [copies, setCopies] = useState<Share[][]>();
+  // Copies that everyone has left. Their text may be long out of date.
+  const [unused, setUnused] = useState<Share[][]>([]);
+  const [fresh, setFresh] = useState(false);
   const [chosen, choose] = useState<Share[]>();
   const [combining, setCombining] = useState(!!invitation?.combine);
 
@@ -61,7 +64,9 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       const { items } = await rpc<Inbox>(uid, 'inbox');
       if (ticket !== currentRequest.current) return;
       // Older servers have no shared documents, so each invitation stays separate.
-      const found = groupCopies(invitation!.copiesOf!(items).filter((item) => item.owner && item.doc));
+      const all = groupCopies(invitation!.copiesOf!(items).filter((item) => item.owner && item.doc));
+      const found = all.map((group) => group.filter(isActive)).filter((group) => group.length);
+      setUnused(all.filter((group) => !group.some(isActive)));
       if (combining && found.length < 2) {
         // Another device got there first, or the copies are gone.
         setInvite(null);
@@ -147,7 +152,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         </p>
         {pending && item.people !== undefined && (
           <p>
-            {item.people > 2 && `${item.people} people are on this note. `}
+            {item.people >= 2 && `${item.people} people are on this note. `}
             Everyone on this note can see your username and picture if you accept.
           </p>
         )}
@@ -311,6 +316,16 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
           <p>Or invite someone to just one of them:</p>
           {copies.map((group) => (
             <button key={group[0].doc} onClick={() => choose(group)}>Copy with {names(group)}</button>
+          ))}
+        </>
+      );
+    if (copies && !copies.length && unused.length && !chosen && !fresh)
+      return (
+        <>
+          <p>Nobody is on the shared copy of this note any more. Its text may be out of date.</p>
+          <button className="cn-primary" onClick={() => setFresh(true)}>Share my current note</button>
+          {unused.map((group) => (
+            <button key={group[0].doc} onClick={() => choose(group)}>Use the old copy from {names(group)}</button>
           ))}
         </>
       );

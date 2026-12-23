@@ -3,7 +3,7 @@ import { ArrowLeft, Pencil } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { explain, mergeSnapshot, roleLabel, rpc, type Share, type Snapshot } from './api';
+import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
 import { EarlierCopies } from './EarlierCopies';
 import { documentText, mergeDraft, planDocument } from './document';
 import { DocumentEditor } from './DocumentEditor';
@@ -20,7 +20,9 @@ interface Props {
 type Session = { doc?: Snapshot; draft?: string; conflict?: boolean };
 type Reply = (Snapshot & { saved?: boolean }) | { unchanged: true };
 
-export function SharedNote({ uid, share, back, original }: Props) {
+export function SharedNote({ uid, share: opened, back, original }: Props) {
+  // An owner reaches the text through any person on it, so this can change.
+  const [share, follow] = useState(opened);
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,15 @@ export function SharedNote({ uid, share, back, original }: Props) {
   function update(next: Session) {
     current.current = next;
     setSession(next);
+  }
+
+  // The person this copy was opened through may be gone while others remain.
+  async function findAnotherWay() {
+    const doc = current.current.doc?.doc ?? share.doc;
+    if (!share.owner || !doc) return undefined;
+    const { items } = await rpc<Inbox>(uid, 'inbox').catch((): Inbox => ({ items: [] }));
+    const others = items.filter((item) => item.owner && item.doc === doc && item.id !== share.id);
+    return others.find((item) => item.state === 'accepted') ?? others[0];
   }
 
   async function sync(finish = false) {
@@ -91,6 +102,10 @@ export function SharedNote({ uid, share, back, original }: Props) {
       if (ticket !== sequence.current) return;
       const msg = explain(error);
       if (/no longer available/i.test(msg)) {
+        const other = await findAnotherWay();
+        if (ticket !== sequence.current) return;
+        // Same text and revision, so the draft simply continues.
+        if (other) return follow(other);
         void removeSharedNoteCache(uid, share.id);
       }
       warn(msg);

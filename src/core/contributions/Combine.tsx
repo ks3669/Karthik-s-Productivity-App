@@ -15,22 +15,24 @@ interface Props {
 
 /** The owner reviews separate copies of one note and turns them into one. */
 export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
-  const [texts, setTexts] = useState<Snapshot[]>();
+  const [loaded, setLoaded] = useState<{ copies: Share[][]; texts: Snapshot[] }>();
   const [pick, choose] = useState<string>();
   const [attempt, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
   useEffect(() => {
     let active = true;
-    setTexts(undefined);
+    setLoaded(undefined);
     // Pictures are not shown here, so tell the server they are not needed.
     Promise.all(copies.map((group) =>
       rpc<Snapshot>(uid, 'open', { id: group[0].id, known: group.map(({ id }) => id) }))).then(
-      (result) => { if (active) setTexts(result); },
+      (texts) => { if (active) setLoaded({ copies, texts }); },
       (e) => { if (active) fail(explain(e)); });
     return () => { active = false; };
   }, [uid, copies, attempt]);
 
+  // Never pair one list of copies with the texts of another.
+  const texts = loaded?.copies === copies ? loaded.texts : undefined;
   if (!texts) return error ? (
     <p role="alert">{error} <button onClick={() => { fail(''); reload((n) => n + 1); }}>Retry</button></p>
   ) : <p role="status">Opening the copies…</p>;

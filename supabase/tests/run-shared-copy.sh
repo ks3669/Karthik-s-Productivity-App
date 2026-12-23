@@ -67,3 +67,14 @@ grep -q '"saved": false' "$dir/crossed"
 test "$(one "select string_agg(body,'|' order by ordinal) from contributions.lines where document_id='$doc'")" = "$before"
 test "$(one "select count(*) from contributions.lines where document_id='$od'")" = 2
 echo 'A save during combining kept both texts intact.'
+
+# The last two guests delete their accounts at once. No unreachable text stays behind.
+one "insert into auth.users select gen_random_uuid(),now(),jsonb_build_object('username',n),n||'@example.com' from unnest(array['bye1','bye2']) n"
+gd=$(one "insert into contributions.documents(owner_id,title) values('$owner','Leaving') returning id")
+one "insert into contributions.shares(owner_id,guest_id,document_id,mode,state) select '$owner',id,'$gd','read','accepted' from auth.users where email like 'bye%'"
+for who in bye1 bye2; do
+  db -c "begin; delete from auth.users where email='$who@example.com';" -c "select pg_sleep(0.3)" -c 'commit' >/dev/null &
+done
+wait
+test "$(one "select count(*) from contributions.documents where id='$gd'")" = 0
+echo 'Two accounts deleted at once left nothing behind.'
