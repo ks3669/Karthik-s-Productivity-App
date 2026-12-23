@@ -210,13 +210,20 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
           related: n.related,
           hint: n.shared
             ? `${n.related ? 'Related shared' : 'Shared'}${n.sharedPeer ? ` · @${n.sharedPeer}` : ''}`
-            : n.related
-              ? 'Related note'
-              : 'Note',
+            : n.privateOriginal
+              ? 'Private original'
+              : n.related
+                ? 'Related note'
+                : 'Note',
           icon: 'notes',
           run: () => {
             if (share && sharedWorkspace) {
               sharedWorkspace.openNote(share);
+              onClose();
+              return;
+            }
+            if (n.privateOriginal && sharedWorkspace?.openOriginal) {
+              sharedWorkspace.openOriginal(n.id);
               onClose();
               return;
             }

@@ -146,6 +146,10 @@ export function UniversalSearchBar({
                               sharedWorkspace.openNote(share);
                               return;
                             }
+                            if (note.privateOriginal && sharedWorkspace?.openOriginal) {
+                              sharedWorkspace.openOriginal(note.id);
+                              return;
+                            }
                             setPendingHighlightTarget('notes', note.id);
                             onNavigate('notes');
                           }}
@@ -158,6 +162,11 @@ export function UniversalSearchBar({
                             {note.shared && (
                               <span className="home-review-pill">
                                 Shared{note.sharedPeer ? ` · @${note.sharedPeer}` : ''}
+                              </span>
+                            )}
+                            {note.privateOriginal && (
+                              <span className="home-review-pill" title="Only you can see this version">
+                                Private original
                               </span>
                             )}
                           </div>

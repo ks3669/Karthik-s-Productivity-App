@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Share } from '../contributions/api';
-import { SHARED_NOTES_UPDATED_EVENT } from '../contributions/sharedSearchCache';
+import { refreshSharedNotesForSearch, SHARED_NOTES_UPDATED_EVENT } from '../contributions/sharedSearchCache';
 import type { ModelLoadState } from '../ml/embeddings';
 import { isBgeOptedIn } from '../ml/optIn';
 import { createWorkspaceSearch } from './searchEngine';
@@ -58,6 +58,11 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
       window.removeEventListener(SHARED_NOTES_UPDATED_EVENT, load);
     };
   }, [context, open]);
+
+  const searching = open && !context.locked && !!query.trim();
+  useEffect(() => {
+    if (searching) void refreshSharedNotesForSearch();
+  }, [searching, context]);
 
   // Check whether the on-device model is enabled & locally cached on this device (never downloads).
   useEffect(() => {
@@ -127,7 +132,9 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
       reminders: raw.reminders,
       notes: raw.notes.map((hit) => {
         const share = data.sharedById.get(hit.id);
-        return share ? { ...hit, shared: true, sharedPeer: share.name } : hit;
+        if (!share) return hit;
+        const others = (hit.copies ?? 1) - 1;
+        return { ...hit, shared: true, sharedPeer: share.name + (others > 0 ? ` +${others}` : '') };
       })
     };
   }, [search, keywords, matches, limit, data.sharedById]);

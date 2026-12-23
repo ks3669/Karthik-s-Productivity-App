@@ -12,12 +12,14 @@ interface Props {
   uid: string;
   share: Share;
   back?: () => void;
+  /** The sharer's own note behind this copy. Used only when they own the share. */
+  original?: { deleted: boolean; open: () => void };
 }
 
 type Session = { doc?: Snapshot; draft?: string; conflict?: boolean };
 type Reply = (Snapshot & { saved?: boolean }) | { unchanged: true };
 
-export function SharedNote({ uid, share, back }: Props) {
+export function SharedNote({ uid, share, back, original }: Props) {
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -194,6 +196,17 @@ export function SharedNote({ uid, share, back }: Props) {
       </div>
       <div className="paper-column">
         <h1>{share.title}</h1>
+        {share.owner && (
+          <aside className="paper-version cn-row" aria-label="Note version">
+            <span>
+              This is the shared version, not your private original.
+              {original?.deleted && ' Your original is in the Recycle Bin.'}
+            </span>
+            {original && !original.deleted && (
+              <button onClick={original.open}>See original version</button>
+            )}
+          </aside>
+        )}
         {connection && (
           <p role="alert">
             {connection} <button onClick={() => void sync()}>Retry</button>

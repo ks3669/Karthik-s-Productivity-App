@@ -24,6 +24,9 @@ try {
   });
   const shared = { id: 'fixture', title: 'Planning together', name: 'Sam', peer: 'sam',
     owner: false, access: 'write', state: 'accepted' };
+  const owned = { id: 'owned', title: 'Garden plan', name: 'Pat', peer: 'pat',
+    owner: true, access: 'write', state: 'accepted' };
+  let library = [shared];
   let paragraphs = ['First paragraph', 'Last paragraph'];
   let revision = 1;
   const vaultRows = new Map();
@@ -75,7 +78,9 @@ try {
       const rpc = url.pathname.includes('/rpc/contribution');
       if (rpc) {
         const { action, args } = route.request().postDataJSON();
-        if (action === 'library') return route.fulfill({ json: { items: [shared], avatars: {} } });
+        if (action === 'library' || action === 'inbox') return route.fulfill({ json: { items: library, avatars: {} } });
+        if (action === 'open' && args.id === owned.id) return route.fulfill({ json: { ...owned, revision: 1,
+          partial: false, lines: [{ id: 1, body: 'Tomatoes and penguin', mine: true, version: 1 }] } });
         if (action === 'open' || action === 'document') {
           const saving = action === 'document';
           if (saving) {
@@ -395,7 +400,46 @@ try {
     await paper.getByRole('button', { name: 'Edit', exact: true }).waitFor();
     assert.equal(paragraphs.join('\n'), text);
     assert.equal(await paper.locator('.mine,.theirs,textarea').count(), 0);
+    assert.equal(await paper.getByText(/original/i).count(), 0);
     console.log('Shared document multiline editing, highlights and save passed');
+    // An owner has a private original and a shared copy, but sees one note.
+    vaultRows.set('karthik_playground_notes_v1', [{ id: 'garden', title: owned.title, shareIds: [owned.id],
+      html: '<p>Tomatoes and secret compost</p>', createdAt: 100, updatedAt: 100 }]);
+    library = [shared, owned];
+    await open('notes');
+    await page.reload();
+    const card = page.locator('.note-library-card').filter({ hasText: owned.title });
+    await card.getByText('Private original').waitFor();
+    assert.equal(await card.count(), 1);
+    await card.locator('.note-library-title').click();
+    await paper.getByText('Tomatoes and penguin').waitFor();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await paper.locator('.paper-version').evaluate(el => el.scrollWidth <= el.clientWidth));
+    }
+    await paper.getByRole('button', { name: 'See original version' }).click();
+    await page.locator('.note-reader-body').getByText('Tomatoes and secret compost').waitFor();
+    await open('home');
+    const lookup = page.getByRole('searchbox').first();
+    const results = page.locator('.universal-search-group').nth(1).locator('.universal-result-btn');
+    const only = async (text, pill) => {
+      await lookup.fill(text);
+      await results.filter({ hasText: pill }).waitFor();
+      assert.equal(await results.count(), 1);
+    };
+    await only('tomatoes', 'Shared · @Pat');
+    await only('compost', 'Private original');
+    await results.click();
+    await page.locator('.note-reader-body').getByText('secret compost').waitFor();
+    await open('home');
+    await only('penguin', 'Shared · @Pat');
+    await results.click();
+    await paper.getByText('Tomatoes and penguin').waitFor();
+    await paper.getByRole('button', { name: 'All notes' }).click();
+    await page.getByRole('searchbox', { name: 'Search notes' }).fill('penguin');
+    await card.getByText('penguin').waitFor();
+    library = [shared];
+    console.log('One card per shared note, owner-only original and search in both versions passed');
     await open('settings');
     const other = await context.newPage();
     await other.goto(origin + '/#settings');

@@ -2,7 +2,9 @@ import { SharedWorkspace } from '../../core/contributions/workspace';
 import { SharedNote } from '../../core/contributions/SharedNote';
 import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
 import { libraryRows, visibleRows } from './utils/libraryRows';
-import { useMemo, useContext, lazy, Suspense, useEffect, useState } from 'react';
+import { useMemo, useContext, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { createOriginalFinder } from '../../domain/notes/shareLinks';
+import { useSharedTextHits } from '../../core/search/useSharedTextHits';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
@@ -67,7 +69,9 @@ export function NotesPage({
     () => libraryRows(notes, sharing.library?.items ?? [], trashedNotes),
     [notes, sharing.library, trashedNotes]
   );
-  const rows = visibleRows(library, filteredNotes, searchQuery, sharedOnly);
+  const rows = visibleRows(
+    library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
+  );
   const [importOpen, setImportOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [focusTitleToken, setFocusTitleToken] = useState(0);
@@ -114,6 +118,16 @@ export function NotesPage({
     setViewMode('read');
   };
 
+  // Wait for the note itself: opening an unknown id would show a different note.
+  const request = workspace?.original;
+  const opened = useRef<typeof request>(undefined);
+  useEffect(() => {
+    if (!request || opened.current === request || !notes.some((n) => n.id === request.id)) return;
+    opened.current = request;
+    setBinOpen(false);
+    handleOpenNote(request.id);
+  }, [request, notes]);
+
   const handleNewBlankNote = () => {
     setSharedOnly(false);
     createBlankNote();
@@ -122,11 +136,17 @@ export function NotesPage({
   };
 
   if (workspace?.page) {
+    // Looked up only among this account's own notes, and never for a guest.
+    const originalId = createOriginalFinder(notes, trashedNotes)(workspace.page);
     return (
       <SharedNote
         key={workspace.uid + workspace.page.id}
         uid={workspace.uid}
         share={workspace.page}
+        original={originalId ? {
+          deleted: !notes.some((n) => n.id === originalId),
+          open: () => workspace.openOriginal?.(originalId)
+        } : undefined}
         back={() => {
           workspace.openNote();
           setBinOpen(false);

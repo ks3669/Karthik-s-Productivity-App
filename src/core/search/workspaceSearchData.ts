@@ -1,5 +1,6 @@
 import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
-import type { NoteItem } from '../../domain/notes/types';
+import { createOriginalFinder } from '../../domain/notes/shareLinks';
+import type { NoteItem, TrashedNoteItem } from '../../domain/notes/types';
 import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
 import type { ReminderItem } from '../../domain/reminders/types';
 import type { Share } from '../contributions/api';
@@ -9,7 +10,10 @@ import {
   sharedEntriesToSearchNotes
 } from '../contributions/sharedSearchCache';
 import { STORAGE_KEYS } from '../storage/keys';
+import { isVisibleTrashItem } from '../storage/syncMerge';
+import type { CachedSharedNote } from '../contributions/sharedSearchCache';
 import { localStore } from '../storage/localStore';
+import type { SearchNote } from './noteCopies';
 import {
   getActiveUserScopeId,
   getLocalStorageJson,
@@ -32,15 +36,24 @@ function resolveGuestSeedNotes(loadedNotes: NoteItem[]): NoteItem[] {
 }
 
 export interface WorkspaceSearchData {
-  notes: NoteItem[];
+  notes: SearchNote[];
   reminders: ReminderItem[];
   sharedById: Map<string, Share>;
+}
+
+function visibleTrash(raw: unknown): NoteItem[] {
+  return Array.isArray(raw) ? (raw as TrashedNoteItem[]).filter(isVisibleTrashItem) : [];
+}
+
+function withSharedCopies(notes: NoteItem[], trash: NoteItem[], entries: CachedSharedNote[]) {
+  const shared = sharedEntriesToSearchNotes(entries, createOriginalFinder(notes, trash));
+  return { notes: [...notes, ...shared.notes], sharedById: shared.shareById };
 }
 
 export function readInitialWorkspaceSearchDataSync(): WorkspaceSearchData {
   const rawNotes = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES, []);
   const localNotes = resolveGuestSeedNotes(Array.isArray(rawNotes) ? (rawNotes as NoteItem[]) : []);
-  const shared = sharedEntriesToSearchNotes(readSharedNoteCacheSync());
+  const trash = visibleTrash(getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES_TRASH, []));
 
   const rawReminders = getLocalStorageJson<unknown>(STORAGE_KEYS.REMINDERS, null);
   const reminders = Array.isArray(rawReminders)
@@ -48,25 +61,23 @@ export function readInitialWorkspaceSearchDataSync(): WorkspaceSearchData {
     : DEFAULT_REMINDERS;
 
   return {
-    notes: [...localNotes, ...shared.notes],
-    reminders,
-    sharedById: shared.shareById
+    ...withSharedCopies(localNotes, trash, readSharedNoteCacheSync()),
+    reminders
   };
 }
 
 export async function loadWorkspaceSearchData(): Promise<WorkspaceSearchData> {
-  const [loadedNotes, loadedReminders, sharedEntries] = await Promise.all([
+  const [loadedNotes, loadedReminders, sharedEntries, loadedTrash] = await Promise.all([
     localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []),
     localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, DEFAULT_REMINDERS),
-    readSharedNoteCache()
+    readSharedNoteCache(),
+    localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, [])
   ]);
 
   const localNotes = resolveGuestSeedNotes(Array.isArray(loadedNotes) ? loadedNotes : []);
-  const shared = sharedEntriesToSearchNotes(sharedEntries);
 
   return {
-    notes: [...localNotes, ...shared.notes],
-    reminders: Array.isArray(loadedReminders) ? loadedReminders : DEFAULT_REMINDERS,
-    sharedById: shared.shareById
+    ...withSharedCopies(localNotes, visibleTrash(loadedTrash), sharedEntries),
+    reminders: Array.isArray(loadedReminders) ? loadedReminders : DEFAULT_REMINDERS
   };
 }

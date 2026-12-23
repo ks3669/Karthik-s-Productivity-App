@@ -1,8 +1,8 @@
 import type { DejaVuMatch } from './similarity';
 import MiniSearch from 'minisearch';
-import type { NoteItem } from '../../domain/notes/types';
 import type { ReminderItem } from '../../domain/reminders/types';
 import { formatScheduleSummary } from '../../domain/reminders/schedule';
+import { chooseCopy, type SearchNote } from './noteCopies';
 
 const SEARCH_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'this', 'that', 'from', 'they', 'will', 'when',
@@ -172,10 +172,13 @@ interface IndexedNoteDoc {
   title: string;
   headings: string;
   body: string;
+  people: string;
   createdAt: number;
 }
 
 export interface NoteSearchHit {
+  /** The searched words appear as typed, not just in a near spelling. */
+  exact?: boolean;
   id: string;
   score: number;
   matchedTerms: string[];
@@ -202,9 +205,9 @@ export interface NotesSearchIndex {
   ) => RelatedNoteHit[];
 }
 
-export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
+export function createNotesSearchIndex(notes: SearchNote[]): NotesSearchIndex {
   const mini = new MiniSearch<IndexedNoteDoc>({
-    fields: ['title', 'headings', 'body'],
+    fields: ['title', 'headings', 'body', 'people'],
     storeFields: ['id', 'title', 'createdAt', 'body'],
     searchOptions: {
       boost: { title: 3.5, headings: 2.2, body: 1 },
@@ -225,9 +228,10 @@ export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
       title,
       headings: headingsText,
       body: bodyText,
+      people: note.people ?? '',
       createdAt: note.createdAt ?? note.updatedAt,
       titleLower: title.toLowerCase(),
-      haystack: `${title} ${headingsText} ${bodyText}`.toLowerCase()
+      haystack: `${title} ${headingsText} ${bodyText} ${note.people ?? ''}`.toLowerCase()
     });
   }
 
@@ -243,7 +247,9 @@ export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
 
     const qLower = q.toLowerCase();
     const queryWords = qLower.split(/\s+/).filter(Boolean);
-    const hitMap = new Map<string, { id: string; score: number; matchedTerms: string[]; body: string }>();
+    const hitMap = new Map<string, {
+      id: string; score: number; matchedTerms: string[]; body: string; exact?: boolean;
+    }>();
 
     // Exact & mid-word substring matching (handles 1-char queries, punctuation, hyphens, partial words)
     for (const doc of docs) {
@@ -254,7 +260,8 @@ export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
           id: doc.id,
           score: fullMatch && doc.titleLower.includes(qLower) ? 10 : 5,
           matchedTerms: queryWords,
-          body: doc.body
+          body: doc.body,
+          exact: true
         });
       }
     }
@@ -288,6 +295,7 @@ export function createNotesSearchIndex(notes: NoteItem[]): NotesSearchIndex {
       .map((hit) => ({
         id: hit.id,
         score: hit.score,
+        exact: hit.exact,
         matchedTerms: hit.matchedTerms,
         excerpt: buildMatchedExcerpt(hit.body, hit.matchedTerms, 150)
       }));
@@ -460,6 +468,10 @@ export interface UniversalNoteHit {
   related?: boolean;
   shared?: boolean;
   sharedPeer?: string;
+  /** How many people have a copy, when this is a note you shared. */
+  copies?: number;
+  /** Found only in the owner's private original, not in the shared copy. */
+  privateOriginal?: boolean;
   id: string;
   title: string;
   excerpt: string;
@@ -508,8 +520,44 @@ function findReminderSecondaryMatch(rem: ReminderItem, terms: string[]): string 
  * Pure $0 local universal search across both Notes and Reminders for the Home bar
  * and Command Palette, reusing the existing MiniSearch indexes cleanly.
  */
-export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem[]) {
+export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderItem[]) {
   const noteById = new Map(notes.map((n) => [n.id, n]));
+  // Each private original with the shared copies made from it.
+  const copiesOf = new Map<string, SearchNote[]>();
+  for (const note of notes) {
+    if (!note.copyOf || !noteById.has(note.copyOf)) continue;
+    copiesOf.set(note.copyOf, [...(copiesOf.get(note.copyOf) ?? []), note]);
+  }
+  const groupOf = (note: SearchNote) =>
+    copiesOf.has(note.id) ? note.id : note.copyOf && copiesOf.has(note.copyOf) ? note.copyOf : undefined;
+
+  // One result per note: a private original and its shared copies are the same
+  // note to the person searching, so the best placed one stands for them all.
+  function oneCardPerNote<H extends { id: string; exact?: boolean }>(hits: H[]) {
+    const byId = new Map(hits.map((hit) => [hit.id, hit]));
+    const done = new Set<string>();
+    const cards: { note: SearchNote; hit: H; copies?: number; privateOriginal?: boolean }[] = [];
+    for (const hit of hits) {
+      const note = noteById.get(hit.id);
+      if (!note) continue;
+      const group = groupOf(note);
+      if (!group) {
+        cards.push({ note, hit });
+        continue;
+      }
+      if (done.has(group)) continue;
+      done.add(group);
+      const copies = copiesOf.get(group)!;
+      const choice = chooseCopy(byId.get(group), copies.map((copy) =>
+        ({ id: copy.id, hit: byId.get(copy.id), read: !!copy.html })));
+      if (!choice) continue;
+      cards.push({
+        note: noteById.get(choice.copyId ?? group)!, hit: choice.hit, copies: copies.length,
+        ...(choice.copyId ? {} : { privateOriginal: true })
+      });
+    }
+    return cards;
+  }
   const reminderById = new Map(reminders.map((r) => [r.id, r]));
   const noteIndex = createNotesSearchIndex(notes);
   const reminderIndex = createRemindersSearchIndex(reminders);
@@ -521,22 +569,19 @@ export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem
     const q = query.trim();
     if (!q) return { notes: [], reminders: [] };
 
-    const noteHits = noteIndex
-      .search(q)
+    // Group before applying the limit, so copies never use up other notes' places.
+    const noteHits = oneCardPerNote(noteIndex.search(q))
       .slice(0, limitPerGroup)
-      .map((hit) => {
-        const note = noteById.get(hit.id);
-        if (!note) return null;
-        return {
-          id: note.id,
-          title: note.title.trim() || 'Untitled Note',
-          excerpt: hit.excerpt,
-          matchedTerms: hit.matchedTerms,
-          updatedAt: note.updatedAt,
-          score: hit.score
-        };
-      })
-      .filter((v): v is UniversalNoteHit => Boolean(v));
+      .map(({ note, hit, copies, privateOriginal }): UniversalNoteHit => ({
+        id: note.id,
+        title: note.title.trim() || 'Untitled Note',
+        excerpt: hit.excerpt,
+        matchedTerms: hit.matchedTerms,
+        updatedAt: note.updatedAt,
+        score: hit.score,
+        copies,
+        privateOriginal
+      }));
 
     const reminderHits = reminderIndex
       .search(q)
@@ -569,23 +614,31 @@ export function createWorkspaceSearch(notes: NoteItem[], reminders: ReminderItem
     const reminderLimit = Math.max(limit, hits.reminders.length + 1);
     const notes = hits.notes.slice();
     const reminders = hits.reminders.slice();
-    for (const { kind, itemId, score, snippet } of matches) {
-      if (kind === 'note') {
-        const note = noteById.get(itemId);
-        if (!note || notes.length >= noteLimit || notes.some(hit => hit.id === itemId)) continue;
-        notes.push({
-          id: note.id, title: note.title.trim() || 'Untitled Note', updatedAt: note.updatedAt,
-          related: true, matchedTerms: [], score, excerpt: snippet ? 'Related · ' + snippet : 'Related by meaning'
-        });
-      } else {
-        const rem = reminderById.get(itemId);
-        if (!rem || reminders.length >= reminderLimit || reminders.some(hit => hit.id === itemId)) continue;
-        reminders.push({
-          id: rem.id, title: rem.title, completed: rem.completed, tag: rem.tag,
-          related: true, matchedTerms: [], score, scheduleLabel: formatScheduleSummary(rem.schedule),
-          subMatch: 'Related by meaning'
-        });
-      }
+    // Any version already listed stands for the whole note.
+    const shown = new Set<string>();
+    const identity = (id: string) => {
+      const note = noteById.get(id);
+      return (note && groupOf(note)) ?? id;
+    };
+    for (const hit of notes) shown.add(identity(hit.id));
+    const related = matches.filter(({ kind }) => kind === 'note').map((match) => ({ ...match, id: match.itemId }));
+    for (const { note, hit: { score, snippet }, copies, privateOriginal } of oneCardPerNote(related)) {
+      if (notes.length >= noteLimit) break;
+      if (shown.has(identity(note.id))) continue;
+      notes.push({
+        id: note.id, title: note.title.trim() || 'Untitled Note', updatedAt: note.updatedAt, copies, privateOriginal,
+        related: true, matchedTerms: [], score, excerpt: snippet ? 'Related · ' + snippet : 'Related by meaning'
+      });
+    }
+    for (const { kind, itemId, score } of matches) {
+      if (kind !== 'reminder') continue;
+      const rem = reminderById.get(itemId);
+      if (!rem || reminders.length >= reminderLimit || reminders.some(hit => hit.id === itemId)) continue;
+      reminders.push({
+        id: rem.id, title: rem.title, completed: rem.completed, tag: rem.tag,
+        related: true, matchedTerms: [], score, scheduleLabel: formatScheduleSummary(rem.schedule),
+        subMatch: 'Related by meaning'
+      });
     }
     return { notes, reminders };
   }
