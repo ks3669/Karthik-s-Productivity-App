@@ -623,7 +623,7 @@ describe('lastOccurrenceBefore', () => {
 
 describe('computeNextOccurrence', () => {
   const today = at('2026-12-23', '10:15');
-  const nextDate = (schedule: ReminderSchedule) => computeNextOccurrence(schedule, today).date;
+  const nextDate = (schedule: ReminderSchedule) => computeNextOccurrence(schedule, today)?.date ?? null;
 
   it('moves each kind of repeat on to its next day', () => {
     // May 15, 2026 is a Friday.
@@ -693,7 +693,7 @@ describe('computeNextOccurrence', () => {
   it('counts from today, and saves a real date, when the start date cannot be read', () => {
     for (const date of ['garbage', 20260515, {}, '']) {
       const next = computeNextOccurrence(damaged({ date, time: '08:00', repeat: 'daily' }), today);
-      expect(next.date, String(date)).toBe('2026-12-24');
+      expect(next?.date, String(date)).toBe('2026-12-24');
     }
   });
 
@@ -711,11 +711,24 @@ describe('computeNextOccurrence', () => {
     expect(schedule).toEqual(copy);
   });
 
-  it('hands back the same schedule when there is no next day', () => {
+  it('gives nothing back when there is no next day to move to', () => {
     const once: ReminderSchedule = { date: '2026-05-15', time: null, repeat: 'none' };
-    expect(computeNextOccurrence(once, today)).toBe(once);
+    expect(computeNextOccurrence(once, today)).toBeNull();
     const noChosenDay = damaged({ date: '2026-05-15', time: null, repeat: 'weekly', weeklyDays: [9] });
-    expect(computeNextOccurrence(noChosenDay, today)).toBe(noChosenDay);
+    expect(computeNextOccurrence(noChosenDay, today)).toBeNull();
+  });
+
+  it('gives nothing back when the next day is further off than the search looks', () => {
+    const everyYears = (customEvery: number): ReminderSchedule => ({
+      date: '2026-01-28',
+      time: null,
+      repeat: 'custom',
+      customEvery,
+      customUnit: 'years'
+    });
+    // The search looks 100 years ahead. A day 100 years on is found, one 101 years on is not.
+    expect(nextDate(everyYears(100))).toBe('2126-01-28');
+    expect(computeNextOccurrence(everyYears(101), today)).toBeNull();
   });
 });
 

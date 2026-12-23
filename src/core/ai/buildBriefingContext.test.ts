@@ -341,7 +341,10 @@ describe('the Home summary tells the truth', () => {
     expect((await summaryAt(new Date(2026, 11, 23, 9, 1))).nudge).toBe('Next up: "Lunch" (12:30 PM)');
     expect((await summaryAt(NOW)).nudge).toBe('Next up: "Lunch" (12:30 PM)');
     expect((await summaryAt(new Date(2026, 11, 23, 12, 31))).nudge).toBe('Next up: "Call the bank" (3:00 PM)');
-    expect((await summaryAt(NOW)).payload.nextUpId).toBe('Lunch');
+    // The payload says where in today's list it sits: second, after Standup, which has passed.
+    const { payload } = await summaryAt(NOW);
+    expect(payload.nextUpIndex).toBe(1);
+    expect(payload.dueToday[1].title).toBe('Lunch');
   });
 
   it('points at a reminder without a time when nothing with a time is ahead', async () => {
@@ -352,7 +355,7 @@ describe('the Home summary tells the truth', () => {
     ]);
     const summary = await summaryAt(NOW);
     expect(summary.nudge).toBe('Any time today: "Buy milk"');
-    expect(summary.payload.nextUpId).toBeNull();
+    expect(summary.payload.nextUpIndex).toBeNull();
   });
 
   it('says how many are overdue when everything left has passed', async () => {
@@ -409,6 +412,129 @@ describe('the Home summary tells the truth', () => {
     expect(summary.tomorrow[8]).toEqual(['+3 more tomorrow', null, null]);
     expect(summary.payload.dueToday).toHaveLength(10);
     expect(summary.payload.dueTomorrow).toHaveLength(11);
+  });
+
+  it('keeps the reminder that is next in the list when a long day is cut', async () => {
+    const hours = ['11', '12', '13', '14', '15', '16', '17', '18', '19'];
+    saveReminders(hours.map((hour) => one({ title: `At ${hour}`, date: TODAY, time: `${hour}:00` })));
+
+    // Half past six: eight have passed and only the seven o'clock one is still ahead.
+    const summary = await summaryAt(new Date(2026, 11, 23, 18, 30));
+    expect(summary.nudge).toBe('Next up: "At 19" (7:00 PM)');
+    expect(summary.today).toEqual([
+      ['At 11', 'Overdue · 11:00 AM', true],
+      ['At 12', 'Overdue · 12:00 PM', true],
+      ['At 13', 'Overdue · 1:00 PM', true],
+      ['At 14', 'Overdue · 2:00 PM', true],
+      ['At 15', 'Overdue · 3:00 PM', true],
+      ['At 16', 'Overdue · 4:00 PM', true],
+      ['At 17', 'Overdue · 5:00 PM', true],
+      ['At 19', '7:00 PM', false],
+      ['+1 more today', null, null]
+    ]);
+
+    // Earlier in the day the next one is already among the first eight, so nothing moves.
+    const morning = await summaryAt(NOW);
+    expect(morning.nudge).toBe('Next up: "At 11" (11:00 AM)');
+    expect(morning.today.map((row) => row[0])).toEqual([
+      'At 11', 'At 12', 'At 13', 'At 14', 'At 15', 'At 16', 'At 17', 'At 18', '+1 more today'
+    ]);
+  });
+
+  it('keeps a reminder without a time in the list when it is the one the line names', async () => {
+    const hours = ['09', '10', '11', '12', '13', '14', '15', '16', '17'];
+    saveReminders([
+      one({ title: 'Buy milk', date: TODAY }),
+      ...hours.map((hour) => one({ title: `At ${hour}`, date: TODAY, time: `${hour}:00` }))
+    ]);
+
+    const summary = await summaryAt(new Date(2026, 11, 23, 18, 30));
+    expect(summary.nudge).toBe('Any time today: "Buy milk"');
+    expect(summary.today.map((row) => row[0])).toEqual([
+      'At 09', 'At 10', 'At 11', 'At 12', 'At 13', 'At 14', 'At 15', 'Buy milk', '+2 more today'
+    ]);
+  });
+
+  it('keeps an urgent reminder in the list however far down or far back it is', async () => {
+    // Today: the urgent one is the tenth by time.
+    const hours = ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20'];
+    saveReminders(
+      hours.map((hour) =>
+        one({ title: `At ${hour}`, date: TODAY, time: `${hour}:00`, tag: hour === '20' ? 'Urgent' : 'General' })
+      )
+    );
+    const farDown = await summaryAt(NOW);
+    expect(farDown.nudge).toBe('Priority first: "At 20"');
+    expect(farDown.today.map((row) => row[0])).toEqual([
+      'At 11', 'At 12', 'At 13', 'At 14', 'At 15', 'At 16', 'At 17', 'At 20', '+2 more today'
+    ]);
+
+    // Earlier days: the urgent one is the oldest of five, so it is not one of the newest three.
+    const days = ['2026-12-10', '2026-12-12', '2026-12-15', '2026-12-18', '2026-12-21'];
+    const leftOver = (urgentDay: string) =>
+      days.map((date) => one({ title: `From ${date}`, date, tag: date === urgentDay ? 'Urgent' : 'General' }));
+    saveReminders(leftOver('2026-12-10'));
+    const farBack = await summaryAt(NOW);
+    expect(farBack.nudge).toBe('Priority first: "From 2026-12-10"');
+    // The two left out are no longer the oldest, so the count says "more", not "older".
+    expect(farBack.today).toEqual([
+      ['2 more overdue reminders', null, null],
+      ['From 2026-12-10', 'Overdue · Dec 10', true],
+      ['From 2026-12-18', 'Overdue · Dec 18', true],
+      ['From 2026-12-21', 'Overdue · Dec 21', true]
+    ]);
+
+    // When the urgent one is among the newest three anyway, nothing moves and the wording stays.
+    saveReminders(leftOver('2026-12-18'));
+    expect((await summaryAt(NOW)).today).toEqual([
+      ['2 older overdue reminders', null, null],
+      ['From 2026-12-15', 'Overdue · Dec 15', true],
+      ['From 2026-12-18', 'Overdue · Dec 18', true],
+      ['From 2026-12-21', 'Overdue · Dec 21', true]
+    ]);
+  });
+
+  it('names what is next by its place in the list, so a repeated id cannot mislead it', async () => {
+    // Damaged data: two saved reminders with one id. The morning one has passed.
+    saveReminders([
+      { ...one({ title: 'Morning copy', date: TODAY, time: '08:00' }), id: 'same' },
+      { ...one({ title: 'Afternoon copy', date: TODAY, time: '15:00' }), id: 'same' }
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.nudge).toBe('Next up: "Afternoon copy" (3:00 PM)');
+    expect(summary.payload.nextUpIndex).toBe(1);
+    expect(summary.points.map((point) => [point.id, point.label, point.targetId])).toEqual([
+      ['today_same', 'Morning copy', 'same'],
+      ['today_same_2', 'Afternoon copy', 'same']
+    ]);
+  });
+
+  it('gives every row its own key, even when a saved id looks like one of the card\'s own rows', async () => {
+    const hours = ['11', '12', '13', '14', '15', '16', '17', '18', '19'];
+    saveReminders([
+      // Its row would be "today_more", the same as the "+2 more today" row.
+      { ...one({ title: 'Odd id', date: TODAY, time: '10:30' }), id: 'more' },
+      ...hours.map((hour) => one({ title: `At ${hour}`, date: TODAY, time: `${hour}:00` })),
+      // Tomorrow: three with one id, and a fourth whose id is what the second one gets called.
+      { ...one({ title: 'First', date: TOMORROW, time: '09:00' }), id: 'a' },
+      { ...one({ title: 'Second', date: TOMORROW, time: '10:00' }), id: 'a' },
+      { ...one({ title: 'Third', date: TOMORROW, time: '11:00' }), id: 'a' },
+      { ...one({ title: 'Fourth', date: TOMORROW, time: '12:00' }), id: 'a_2' }
+    ]);
+    const { localFallback } = await buildBriefingInput(NOW);
+
+    const todayIds = localFallback.todayPoints.map((point) => point.id);
+    expect(todayIds).toContain('today_more');
+    expect(todayIds).toContain('today_more_2');
+    expect(new Set(todayIds).size).toBe(todayIds.length);
+
+    expect(localFallback.tomorrowPoints.map((point) => [point.id, point.label, point.targetId])).toEqual([
+      ['tmr_a', 'First', 'a'],
+      ['tmr_a_2', 'Second', 'a'],
+      ['tmr_a_3', 'Third', 'a'],
+      ['tmr_a_2_2', 'Fourth', 'a_2']
+    ]);
   });
 
   it('shows a repeating reminder on each day it falls, and leaves finished ones out', async () => {

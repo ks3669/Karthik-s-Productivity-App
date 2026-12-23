@@ -289,6 +289,41 @@ describe('the Today & Tomorrow card on Home', () => {
     ]);
   });
 
+  it('draws two saved reminders that share an id as two rows, and names the one still ahead', async () => {
+    // React says so on the console when two rows of a list are given the same key.
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      saveReminders([
+        { ...one('Morning copy', TODAY, '08:00'), id: 'same' },
+        { ...one('Afternoon copy', TODAY, '15:00'), id: 'same' }
+      ]);
+      await openHome();
+
+      expect(todayRows()).toEqual([
+        ['Morning copy', 'Overdue · 8:00 AM', true],
+        ['Afternoon copy', '3:00 PM', false]
+      ]);
+      expect(nudge()).toBe('Next up: "Afternoon copy" (3:00 PM)');
+      expect(complaints).not.toHaveBeenCalled();
+    } finally {
+      complaints.mockRestore();
+    }
+  });
+
+  it('keeps the reminder that is next in view when the day is too long for the list', async () => {
+    saveReminders(
+      ['11', '12', '13', '14', '15', '16', '17', '18', '19'].map((hour) => one(`At ${hour}`, TODAY, `${hour}:00`))
+    );
+    vi.setSystemTime(at(18, 30));
+    await openHome();
+
+    expect(nudge()).toBe('Next up: "At 19" (7:00 PM)');
+    expect(todayRows().slice(-2)).toEqual([
+      ['At 19', '7:00 PM', false],
+      ['+1 more today', null, null]
+    ]);
+  });
+
   it('hides the card when storage cannot be read, and does not keep retrying on the clock', async () => {
     fake.failReads = true;
     saveReminders([one('Standup', TODAY, '10:30')]);
