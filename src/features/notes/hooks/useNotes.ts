@@ -66,9 +66,11 @@ export function useNotes() {
     return merged;
   });
 
-  const [activeNoteId, setActiveNoteId] = useState<string>(() => notes[0]?.id ?? '');
+  // The note that is open. It only changes when one is opened, so nothing that arrives from
+  // another tab or device can put a different note under the cursor.
+  const [activeNoteId, setActiveNoteId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [savedLabel, setSavedLabel] = useState('Saved locally');
+  const [savedLabel, setSavedLabel] = useState('Saved');
   const [draftNote, setDraftNote] = useState<NoteItem | null>(null);
   const draftNoteRef = useRef<NoteItem | null>(null);
   const [trashedNotes, setTrashedNotes] = useState<TrashedNoteItem[]>(() => {
@@ -90,8 +92,7 @@ export function useNotes() {
   } = useTrashActions<NoteItem, TrashedNoteItem>({
     activeKey: STORAGE_KEYS.NOTES,
     trashKey: STORAGE_KEYS.NOTES_TRASH,
-    toActiveItem: restoreNoteMapper,
-    onRestored: setActiveNoteId
+    toActiveItem: restoreNoteMapper
   });
 
   const pendingSaveRef = useRef<NoteItem[] | null>(null);
@@ -131,7 +132,7 @@ export function useNotes() {
 
   useEffect(() => {
     let mounted = true;
-    const loadFromStore = (preferredId?: string) => {
+    const loadFromStore = () => {
       localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []).then((loaded) => {
         if (!mounted) return;
         const base = Array.isArray(loaded) ? loaded : [];
@@ -142,11 +143,6 @@ export function useNotes() {
           const combined = base.length > 0 ? [...base, ...extras] : current;
           if (extras.length > 0 && combined.length > base.length) {
             void localStore.set(STORAGE_KEYS.NOTES, combined);
-          }
-          if (preferredId && combined.some((n) => n.id === preferredId)) {
-            setActiveNoteId(preferredId);
-          } else if (combined[0]) {
-            setActiveNoteId((cur) => (combined.some((n) => n.id === cur) ? cur : combined[0].id));
           }
           if (combined.length > 0) {
             void localBridgeFetch('/api/notes', {
@@ -169,18 +165,11 @@ export function useNotes() {
     loadFromStore();
 
     const onExternalUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<{ external?: boolean; activeId?: string }>).detail;
-      if (detail?.external) {
-        loadFromStore(detail.activeId);
-      }
+      if ((e as CustomEvent<{ external?: boolean }>).detail?.external) loadFromStore();
     };
     const onScopeChange = () => {
       localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []).then((loaded) => {
-        if (!mounted) return;
-        const next = Array.isArray(loaded) ? loaded : [];
-        setNotes(next);
-        // Stay on the open note when another tab or device changed something.
-        setActiveNoteId((current) => next.some((n) => n.id === current) ? current : next[0]?.id ?? '');
+        if (mounted) setNotes(Array.isArray(loaded) ? loaded : []);
       });
       localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, []).then((loadedTrash) => {
         if (mounted) setTrashedNotes(Array.isArray(loadedTrash) ? loadedTrash : []);
@@ -204,7 +193,7 @@ export function useNotes() {
         flushNotesPersist();
         return;
       }
-      setSavedLabel('Saving...');
+      setSavedLabel('Saving…');
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
@@ -219,7 +208,7 @@ export function useNotes() {
     if (draftNote && activeNoteId === draftNote.id) {
       return draftNote;
     }
-    return notes.find((n) => n.id === activeNoteId) || notes[0];
+    return notes.find((n) => n.id === activeNoteId);
   }, [activeNoteId, draftNote, notes]);
 
   const [indexedNotes, setIndexedNotes] = useState<NoteItem[]>(notes);
@@ -354,12 +343,9 @@ export function useNotes() {
   );
 
   const discardDraft = useCallback(() => {
-    const draft = draftNoteRef.current;
-    if (!draft) return;
     draftNoteRef.current = null;
     setDraftNote(null);
-    setActiveNoteId((cur) => (cur === draft.id ? notes[0]?.id ?? '' : cur));
-  }, [notes]);
+  }, []);
 
   const togglePinNote = useCallback(
     (id: string) => {
@@ -385,10 +371,6 @@ export function useNotes() {
       setNotes(nextNotes);
       persistNotes(nextNotes, { immediate: true });
 
-      if (activeNoteId === id) {
-        setActiveNoteId(nextNotes[0]?.id ?? '');
-      }
-
       const nextTrash: TrashedNoteItem[] = [
         { ...target, deletedAt: Date.now() },
         ...trashedNotes.filter((t) => t.id !== id)
@@ -396,7 +378,7 @@ export function useNotes() {
       setTrashedNotes(nextTrash);
       persistTrash(nextTrash);
     },
-    [activeNoteId, notes, persistNotes, persistTrash, trashedNotes]
+    [notes, persistNotes, persistTrash, trashedNotes]
   );
 
   const visibleTrashedNotes = useMemo(
@@ -414,11 +396,10 @@ export function useNotes() {
     searchHitsById,
     notesSearchIndex,
     activeNote,
-    activeNoteId,
     setActiveNoteId,
     searchQuery,
     setSearchQuery,
-    savedLabel: draftNote && activeNoteId === draftNote.id ? 'Draft (empty)' : savedLabel,
+    savedLabel: draftNote && activeNoteId === draftNote.id ? '' : savedLabel,
     isDraftActive: Boolean(draftNote && activeNoteId === draftNote.id),
     linkShare,
     updateNote,

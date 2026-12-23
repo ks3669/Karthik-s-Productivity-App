@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
+import { ChevronLeft, RefreshCw, X } from 'lucide-react';
 import { explain, groupCopies, isActive, names, roleLabel, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
 import { Invite } from './Invite';
@@ -143,10 +143,10 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     const run = (action: string, extra = {}) => void refresh(action, { id: item.id, ...extra });
     return (
       <fieldset key={item.id} className="cn-card" disabled={!!decision && decision.id !== item.id}>
-        <div className="cn-row">
-          <h3>{item.title}</h3>
+        <h3>
+          {item.title}
           {item.unread && <strong className="cn-new">New</strong>}
-        </div>
+        </h3>
         <p>
           <bdi>@{item.name}</bdi> · {pending ? 'Invited you' : labels[item.state]} ·{' '}
           {roleLabel(item.access)}
@@ -163,25 +163,27 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
               <span role="status">
                 {decision.action === 'accept' ? 'Accepting' : 'Declining'} in {seconds}s
               </span>
-              <button className="cn-primary" onClick={() => decide(undefined)}>
+              <button className="btn" onClick={() => decide(undefined)}>
                 Undo
               </button>
             </>
           ) : pending ? (
             <>
               <button
-                className="cn-primary"
+                className="btn btn-primary"
                 onClick={() => decide({ id: item.id, action: 'accept' })}
               >
                 Accept
               </button>
-              <button onClick={() => decide({ id: item.id, action: 'decline' })}>Decline</button>
+              <button className="btn btn-ghost" onClick={() => decide({ id: item.id, action: 'decline' })}>
+                Decline
+              </button>
             </>
           ) : (
             <>
               {(active || item.owner) && (
                 <button
-                  className="cn-primary"
+                  className="btn"
                   onClick={() => {
                     notify('');
                     openNote?.(item);
@@ -191,9 +193,10 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
                   Open note
                 </button>
               )}
-              {item.unread && <button onClick={() => run('seen')}>Mark read</button>}
+              {item.unread && <button className="btn btn-ghost" onClick={() => run('seen')}>Mark read</button>}
               {item.owner && active && (
                 <button
+                  className="btn btn-ghost"
                   onClick={() => {
                     if (
                       item.access === 'write' ||
@@ -207,18 +210,23 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
               )}
               {item.owner && (active || item.state === 'pending') && (
                 <button
+                  className="btn btn-ghost"
                   onClick={() => confirm('End access to this shared version?') && run('revoke')}
                 >
                   {active ? 'Stop sharing' : 'Cancel invite'}
                 </button>
               )}
               {!item.owner && active && (
-                <button onClick={() => confirm('Leave this note and lose access?') && run('leave')}>
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => confirm('Leave this note and lose access?') && run('leave')}
+                >
                   Leave
                 </button>
               )}
               {item.owner && !active && item.state !== 'pending' && (
                 <button
+                  className="btn btn-ghost"
                   onClick={() =>
                     confirm(
                       'Permanently delete the shared version? Your original stays private.',
@@ -240,57 +248,71 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     const first = group.find((item) => item.state === 'accepted') ?? group[0];
     return (
       <fieldset key={first.doc} className="cn-card" disabled={!!decision}>
-        <div className="cn-row">
-          <h3>{first.title}</h3>
+        <h3>
+          {first.title}
           {group.some((item) => item.unread) && <strong className="cn-new">New</strong>}
-        </div>
+        </h3>
         <ul className="cn-people">
           {group.map((item) => {
             const active = item.state === 'accepted';
             const run = (action: string, extra = {}) => void refresh(action, { id: item.id, ...extra });
             return (
               <li key={item.id} className="cn-row">
-                <span>
+                <span className="cn-who">
                   <bdi>@{item.name}</bdi> · {labels[item.state]}
                   {(active || item.state === 'pending') && ' · ' + roleLabel(item.access)}
                 </span>
-                {item.unread && (
-                  <button aria-label={`Mark reply from @${item.name} as read`} onClick={() => run('seen')}>Mark read</button>
-                )}
-                {active && (
-                  <button
-                    aria-label={item.access === 'read' ? `Allow @${item.name} to edit` : `Make @${item.name} a viewer`}
-                    onClick={() => {
-                      if (item.access === 'write' || confirm(`Allow @${item.name} to edit and delete shared lines?`))
-                        run('permission', { access: item.access === 'read' ? 'write' : 'read' });
-                    }}
-                  >
-                    {item.access === 'read' ? 'Allow editing' : 'Make view only'}
-                  </button>
-                )}
-                {(active || item.state === 'pending') ? (
-                  <button
-                    aria-label={active ? `Stop sharing with @${item.name}` : `Cancel invite to @${item.name}`}
-                    onClick={() => confirm(`End access for @${item.name}? Other people keep theirs.`) && run('revoke')}
-                  >
-                    {active ? 'Stop sharing' : 'Cancel invite'}
-                  </button>
-                ) : group.length > 1 && (
-                  <button aria-label={`Remove @${item.name} from this list`} onClick={() => run('delete')}>
-                    Remove from list
-                  </button>
-                )}
+                <div className="cn-acts">
+                  {item.unread && (
+                    <button
+                      className="btn btn-ghost"
+                      aria-label={`Mark reply from @${item.name} as read`}
+                      onClick={() => run('seen')}
+                    >
+                      Mark read
+                    </button>
+                  )}
+                  {active && (
+                    <button
+                      className="btn btn-ghost"
+                      aria-label={item.access === 'read' ? `Allow @${item.name} to edit` : `Make @${item.name} a viewer`}
+                      onClick={() => {
+                        if (item.access === 'write' || confirm(`Allow @${item.name} to edit and delete shared lines?`))
+                          run('permission', { access: item.access === 'read' ? 'write' : 'read' });
+                      }}
+                    >
+                      {item.access === 'read' ? 'Allow editing' : 'Make view only'}
+                    </button>
+                  )}
+                  {(active || item.state === 'pending') ? (
+                    <button
+                      className="btn btn-ghost"
+                      aria-label={active ? `Stop sharing with @${item.name}` : `Cancel invite to @${item.name}`}
+                      onClick={() => confirm(`End access for @${item.name}? Other people keep theirs.`) && run('revoke')}
+                    >
+                      {active ? 'Stop sharing' : 'Cancel invite'}
+                    </button>
+                  ) : group.length > 1 && (
+                    <button
+                      className="btn btn-ghost"
+                      aria-label={`Remove @${item.name} from this list`}
+                      onClick={() => run('delete')}
+                    >
+                      Remove from list
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}
         </ul>
         <div className="cn-row">
-          <button className="cn-primary" onClick={() => {
+          <button className="btn" onClick={() => {
             notify('');
             openNote?.(first);
             for (const item of group) if (item.unread) void rpc(uid, 'seen', { id: item.id }).catch(() => {});
           }}>Open note</button>
-          <button onClick={() =>
+          <button className="btn btn-ghost" onClick={() =>
             confirm('Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.') &&
             void refresh('delete_all', { id: first.id })
           }>Delete shared copy</button>
@@ -305,30 +327,34 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     group[0].owner && group[0].doc ? sharedCard(group) : group.map(card));
   function inviteView(note: Invitation) {
     if (note.copiesOf && !copies)
-      return error ? <button onClick={() => void findCopies()}>Retry</button> : <p role="status">Checking who has this note…</p>;
+      return error ? <button className="btn" onClick={() => void findCopies()}>Retry</button> : <p role="status">Checking who has this note…</p>;
     if (combining && copies)
       return <Combine uid={uid} copies={copies} source={note.source} done={(doc) => void combined(doc)}
         recheck={() => void findCopies()} cancel={() => exit()} />;
     if (copies && copies.length > 1 && !chosen)
       return (
-        <>
+        <div className="cn-choices">
           <p>This note has {copies.length} separate shared copies. People on one do not see changes in another.</p>
-          <button className="cn-primary" onClick={() => setCombining(true)}>Combine into one copy</button>
+          <button className="btn btn-lg btn-primary" onClick={() => setCombining(true)}>Combine into one copy</button>
           <p>Or invite someone to just one of them:</p>
           {copies.map((group) => (
-            <button key={group[0].doc} onClick={() => choose(group)}>Copy with {names(group)}</button>
+            <button className="btn btn-lg" key={group[0].doc} onClick={() => choose(group)}>
+              Copy with {names(group)}
+            </button>
           ))}
-        </>
+        </div>
       );
     if (copies && !copies.length && unused.length && !chosen && !fresh)
       return (
-        <>
+        <div className="cn-choices">
           <p>Nobody is on the shared copy of this note any more. Its text may be out of date.</p>
-          <button className="cn-primary" onClick={() => setFresh(true)}>Share my current note</button>
+          <button className="btn btn-lg btn-primary" onClick={() => setFresh(true)}>Share my current note</button>
           {unused.map((group) => (
-            <button key={group[0].doc} onClick={() => choose(group)}>Use the old copy from {names(group)}</button>
+            <button className="btn btn-lg" key={group[0].doc} onClick={() => choose(group)}>
+              Use the old copy from {names(group)}
+            </button>
           ))}
-        </>
+        </div>
       );
     return (
       <Invite uid={uid} note={note} joined={chosen} busy={busy} cancel={() => exit()}
@@ -337,7 +363,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   }
   return (
     <dialog
-      className="cn-panel settings-card"
+      className="dialog cn-panel"
       ref={dialog}
       aria-label="Notifications"
       onCancel={(event) => {
@@ -345,30 +371,40 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         exit();
       }}
     >
-      <header className="cn-row">
-        {invite ? (
-          <button aria-label="Back to Notifications" onClick={() => exit(true)}>
-            <ArrowLeft size={17} />
+      <header className="cn-head">
+        {invite && (
+          <button
+            className="icon-btn"
+            aria-label="Back to Notifications"
+            title="Back to Notifications"
+            onClick={() => exit(true)}
+          >
+            <ChevronLeft size={17} aria-hidden="true" />
           </button>
-        ) : (
-          <Bell size={20} />
         )}
-        <h2>{!invite ? 'Notifications' : combining ? 'Combine shared copies' : 'Invite to note'}</h2>
+        <h2 className="dialog-title">{!invite ? 'Notifications' : combining ? 'Combine shared copies' : 'Invite to note'}</h2>
         {!invite && (
           <button
+            className="icon-btn"
             aria-label="Refresh notifications"
+            title="Refresh notifications"
             disabled={busy || !!decision}
             onClick={() => void refresh()}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={15} aria-hidden="true" />
           </button>
         )}
-        <button aria-label="Close notifications" onClick={() => exit()}>
-          <X size={18} />
+        <button
+          className="icon-btn"
+          aria-label="Close notifications"
+          title="Close notifications"
+          onClick={() => exit()}
+        >
+          <X size={17} aria-hidden="true" />
         </button>
       </header>
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {error && <p className="notice is-error" role="alert">{error}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
       {invite ? (
         inviteView(invite)
       ) : (
@@ -383,11 +419,11 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
               )}
               {requests.length > 0 && (
                 <>
-                  <h3>Note invites ({requests.length})</h3>
+                  <h3 className="section-label">Note invites ({requests.length})</h3>
                   {requests.map(card)}
                 </>
               )}
-              <h3>Shared notes &amp; replies</h3>
+              <h3 className="section-label">Shared notes &amp; replies</h3>
               {rest.length ? (
                 restCards()
               ) : (

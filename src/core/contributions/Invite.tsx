@@ -9,7 +9,7 @@ function Profile({ person }: { person: Person }) {
   return (
     <>
       <Avatar
-        size={42}
+        size={36}
         value={validAvatar(person.avatar) ? person.avatar : defaultAvatar(person.id)}
       />
       <span>
@@ -88,9 +88,9 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
     >
       {!person ? (
         <>
-          <label htmlFor="cn-recipient">Who would you like to invite?</label>
-          <div className="cn-search">
-            <Search size={17} />
+          <label className="field-label" htmlFor="cn-recipient">Who would you like to invite?</label>
+          <div className="field-box">
+            <Search size={17} aria-hidden="true" />
             <input
               id="cn-recipient"
               autoFocus
@@ -110,7 +110,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
               }}
             />
           </div>
-          <p role="status">
+          <p className="hint" role="status">
             {status ||
               (people.length
                 ? 'Select a person to continue.'
@@ -120,7 +120,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
             <button
               key={match.id}
               type="button"
-              className="cn-person"
+              className="cn-person hover-row"
               onClick={() => {
                 select(match);
                 choose('read');
@@ -134,6 +134,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         <div className="cn-person">
           <Profile person={person} />
           <button
+            className="btn btn-ghost"
             disabled={busy}
             type="button"
             onClick={() => {
@@ -155,13 +156,18 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         <details>
           <summary>Preview shared text</summary>
           {current.error ? (
-            <p role="alert">{current.error} <button type="button" onClick={() => retry((n) => n + 1)}>Retry</button></p>
+            <div className="notice is-error" role="alert">
+              <span className="notice-text">{current.error}</span>
+              <div className="notice-actions">
+                <button className="btn" type="button" onClick={() => retry((n) => n + 1)}>Retry</button>
+              </div>
+            </div>
           ) : <pre>{lines?.join('\n') ?? 'Opening…'}</pre>}
         </details>
       </div>
       {person && (
         <fieldset disabled={busy}>
-          <legend>Access</legend>
+          <legend className="section-label">Access</legend>
           <div className="cn-access">
             {(['read', 'write'] as const).map((mode) => (
               <button
@@ -170,14 +176,14 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
                 aria-pressed={access === mode}
                 onClick={() => choose(mode)}
               >
-                {mode === 'read' ? <Eye size={17} /> : <Pencil size={16} />}
+                {mode === 'read' ? <Eye size={16} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
                 <span>{mode === 'read' ? 'Viewer' : 'Editor'}</span>
-                {access === mode && <Check size={16} />}
+                {access === mode && <Check size={16} aria-hidden="true" />}
                 <small>{mode === 'read' ? 'Read only' : 'Add, change and delete lines'}</small>
               </button>
             ))}
           </div>
-          <p>
+          <p className="hint">
             {joined
               ? 'Everyone on the shared copy reads and edits the same text. Later changes to your private original are not included.'
               : 'Only this text copy is shared. Your original stays private.'}{' '}
@@ -185,12 +191,12 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
           </p>
         </fieldset>
       )}
-      <footer className="cn-row">
-        <button type="button" disabled={busy} onClick={cancel}>
+      <footer className="dialog-actions">
+        <button type="button" className="btn btn-lg" disabled={busy} onClick={cancel}>
           Cancel
         </button>
         {person && (
-          <button type="submit" className="cn-primary" disabled={busy || !lines}>
+          <button type="submit" className="btn btn-lg btn-primary" disabled={busy || !lines}>
             {busy ? 'Sending…' : 'Confirm invite'}
           </button>
         )}

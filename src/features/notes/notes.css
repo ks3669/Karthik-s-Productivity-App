@@ -1,0 +1,531 @@
+/* Notes: a list of plain rows, and one sheet of paper to read or write on. */
+@layer components {
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* ---------- Finding one ---------- */
+  .notes-find {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .notes-find .field-box > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .library-filter {
+    display: flex;
+    gap: 2px;
+    margin-inline-start: -10px;
+  }
+
+  /* ---------- The rows ---------- */
+  .notes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .note-library-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-inline: -10px;
+    padding: 9px 10px;
+    cursor: pointer;
+  }
+  .note-library-words {
+    flex: 1;
+    min-width: 0;
+  }
+  .note-library-title,
+  .note-linked-title {
+    appearance: none;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .note-library-title {
+    font-size: var(--text-row);
+    line-height: 1.4375rem;
+    font-weight: 500;
+  }
+  .note-library-pin {
+    display: inline;
+    margin-inline-start: 6px;
+    vertical-align: -1px;
+    color: var(--pal-text-muted);
+  }
+  .note-library-summary {
+    margin: 0;
+    overflow: hidden;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* While searching the found words must be in sight, wherever they are in the line. */
+  .note-library-summary.is-excerpt {
+    white-space: normal;
+  }
+  .note-library-date {
+    flex: none;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.4375rem;
+  }
+  .note-library-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    margin-top: 5px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.5rem;
+  }
+  .library-version {
+    color: inherit;
+    font-weight: 400;
+  }
+  .library-version:hover {
+    color: var(--pal-text);
+  }
+  /* With a mouse the date makes room for what can be done with the note. */
+  .note-library-card > .row-actions {
+    position: absolute;
+    top: 9px;
+    right: 6px;
+  }
+  @media (hover: hover) {
+    .note-library-card:is(:hover, :has(> .row-actions:focus-within)) > .note-library-date {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- One note, read or written ---------- */
+  .note-body {
+    margin-top: 20px;
+  }
+  .note-blank {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--pal-text-muted);
+  }
+
+  .note-editor {
+    outline: none;
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    overflow-wrap: anywhere;
+  }
+  .note-editor[contenteditable='true'] {
+    min-height: clamp(300px, 46dvh, 620px);
+  }
+  .note-editor > * + * {
+    margin-top: 8px;
+  }
+  .note-editor :is(h1, h2, h3) {
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  .note-editor h1 {
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    letter-spacing: -0.01em;
+  }
+  .note-editor > * + h1 {
+    margin-top: 28px;
+  }
+  .note-editor > * + :is(h2, h3) {
+    margin-top: 22px;
+  }
+
+  .note-editor li {
+    position: relative;
+  }
+  .note-editor li + li,
+  .note-editor li > :is(ul, ol),
+  .note-editor li > div > :is(ul, ol) {
+    margin-top: 3px;
+  }
+  .note-editor ul > li:not([data-checked]) {
+    padding-inline-start: 22px;
+    list-style: none;
+  }
+  .note-editor ul > li:not([data-checked])::before {
+    content: '';
+    position: absolute;
+    top: 0.65em;
+    left: 6px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  /* 1. then 1.1. then 1.1.1. */
+  .note-editor ol {
+    counter-reset: doc-item;
+  }
+  .note-editor ol > li {
+    counter-increment: doc-item;
+    padding-inline-start: 26px;
+  }
+  .note-editor ol > li::before {
+    content: counters(doc-item, '.') '. ';
+    position: absolute;
+    left: 0;
+    color: var(--pal-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .note-editor ol ol > li {
+    padding-inline-start: 36px;
+  }
+  .note-editor ol ol ol > li {
+    padding-inline-start: 48px;
+  }
+  /* A checklist: the box stands in front of its words. The library writes only `data-checked`. */
+  .note-editor li[data-checked] {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .note-editor li[data-checked] > label {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 1.625rem;
+    user-select: none;
+  }
+  .note-editor li[data-checked] > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .note-editor li[data-checked='true'] > div > p {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  .outline-collapsed :is(ul, ol) :is(ul, ol) {
+    display: none;
+  }
+
+  .note-editor blockquote {
+    margin-inline: 0;
+    padding-inline-start: 14px;
+    border-inline-start: 2px solid var(--pal-border);
+    color: var(--pal-text-muted);
+  }
+  .note-editor :is(code, pre) {
+    border-radius: var(--radius-sm);
+    background: var(--pal-card-alt);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+  .note-editor code {
+    padding: 2px 5px;
+  }
+  .note-editor pre {
+    padding: 12px 14px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }
+  .note-editor pre code {
+    padding: 0;
+    background: transparent;
+  }
+  .note-editor hr {
+    margin-block: 24px;
+    border: 0;
+    border-top: 1px solid var(--pal-border);
+  }
+  .note-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--pal-text-muted);
+    pointer-events: none;
+  }
+  .note-live-match-word {
+    border-radius: 3px;
+    background: var(--pal-mark);
+  }
+
+  /* ---------- Writing ---------- */
+  /* Stays in sight under the top bar. The words fade as they pass below it. */
+  .doc-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: -6px -8px 14px;
+    padding-block: 4px;
+    background: var(--pal-bg);
+  }
+  .doc-toolbar::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 12px;
+    background: linear-gradient(var(--pal-bg), transparent);
+    pointer-events: none;
+  }
+  .doc-tool-gap {
+    flex: none;
+    width: 10px;
+  }
+  .doc-toolbar .btn {
+    padding-inline: 8px;
+  }
+  .doc-tool-more {
+    display: flex;
+    gap: 2px;
+    margin-inline-start: auto;
+  }
+  .doc-toolbar .is-listening {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .note-voice {
+    margin-bottom: 14px;
+  }
+
+  /* ---------- What belongs to the note, below its words ---------- */
+  .note-after {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    margin-top: 44px;
+  }
+  .note-after:not(:has(*)) {
+    display: none;
+  }
+  .note-after-part {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .note-after-part > .section-label {
+    margin-bottom: 4px;
+  }
+  .note-after-part > .btn {
+    align-self: flex-start;
+    margin-inline-start: -12px;
+  }
+  .note-linked {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-inline: -10px;
+    padding: 5px 10px;
+  }
+  .note-linked-title {
+    min-width: 0;
+    line-height: 1.375rem;
+  }
+  .note-linked.is-done .note-linked-title {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+  }
+  .note-linked-when {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .related-note {
+    appearance: none;
+    display: block;
+    margin-inline: -10px;
+    padding: 6px 10px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .related-note > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .related-note-excerpt {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+
+  /* ---------- Windows ---------- */
+  .note-import-dialog {
+    max-width: 520px;
+  }
+  .note-import {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .note-import-drop {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 20px 16px;
+    border: 1px dashed var(--pal-outline);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .note-import-drop:hover {
+    background: var(--pal-hover);
+  }
+  .note-import-drop > svg {
+    margin-bottom: 4px;
+    color: var(--pal-text-muted);
+  }
+  .note-import textarea {
+    min-height: 130px;
+    resize: vertical;
+  }
+
+  .diagram-dialog {
+    max-width: 680px;
+  }
+  .diagram-tree,
+  .diagram-tree ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .diagram-tree {
+    margin-block: 16px;
+    overflow-wrap: anywhere;
+  }
+  .diagram-tree li > span {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font-size: var(--text-sm);
+  }
+  .diagram-tree > li > span {
+    background: var(--pal-accent-soft);
+    font-weight: 500;
+  }
+  .diagram-tree ul {
+    margin-inline-start: 12px;
+    border-inline-start: 1px solid var(--pal-border);
+  }
+  .diagram-tree ul li {
+    position: relative;
+    padding: 6px 0 0 16px;
+  }
+  .diagram-tree ul li::before {
+    content: '';
+    position: absolute;
+    top: 22px;
+    left: 0;
+    width: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  /* Steps that follow each other go straight down. */
+  .diagram-tree li:only-child > ul:has(> li:only-child) {
+    margin-inline-start: 0;
+    border: 0;
+  }
+  .diagram-tree li:only-child > ul > li:only-child {
+    padding-inline-start: 0;
+  }
+  .diagram-tree li:only-child > ul > li:only-child::before {
+    content: '↓';
+    display: block;
+    position: static;
+    width: auto;
+    margin: 0 0 4px 10px;
+    border: 0;
+    color: var(--pal-text-muted);
+  }
+  .diagram-code {
+    max-height: 240px;
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    overflow: auto;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 640px) {
+    /* The words run below the date and the button, so two short lines say enough. */
+    .note-library-card {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 0 8px;
+    }
+    .note-library-words {
+      display: contents;
+    }
+    .note-library-summary,
+    .note-library-meta {
+      grid-column: 1 / -1;
+    }
+    .note-library-title {
+      grid-area: 1 / 1;
+      justify-self: start;
+    }
+    .note-library-date {
+      grid-area: 1 / 2;
+    }
+    .note-library-card > .row-more {
+      grid-area: 1 / 3;
+    }
+    .note-library-summary:not(.is-excerpt) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+    .note-new-label,
+    .note-word-count {
+      display: none;
+    }
+    /* One line that slides sideways, instead of three lines of buttons. */
+    .doc-toolbar {
+      margin-inline: calc(var(--gutter) * -1);
+      padding-inline: calc(var(--gutter) - 10px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .doc-toolbar::after {
+      display: none;
+    }
+    .doc-tool-more {
+      margin-inline-start: 8px;
+    }
+  }
+}

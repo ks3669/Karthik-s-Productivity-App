@@ -20,10 +20,17 @@ function EarlierCopy({ uid, share, copy, owner, removed }: {
         {copy.names.length ? 'Shared with ' + copy.names.map((name) => '@' + name).join(', ') : 'Earlier copy'}
         {' · '}{new Date(copy.changed).toLocaleDateString()}
       </summary>
-      {error ? <p role="alert">{error} <button onClick={load}>Retry</button></p>
+      {error ? (
+        <div className="notice is-error" role="alert">
+          <span className="notice-text">{error}</span>
+          <div className="notice-actions">
+            <button className="btn" onClick={load}>Retry</button>
+          </div>
+        </div>
+      )
         : lines ? <div className="paper-line">{lines.join('\n') || 'Empty note'}</div> : <p>Opening…</p>}
       {owner && (
-        <button onClick={() => {
+        <button className="btn btn-ghost" onClick={() => {
           if (confirm('Permanently delete this earlier copy? This cannot be undone.'))
             run(rpc(uid, 'delete_previous', { id: share, copy: copy.id }).then(removed));
         }}>Delete earlier copy</button>
@@ -53,7 +60,7 @@ export function EarlierCopies({ uid, share, count, owner }: {
     }}>
       <summary>Earlier copies ({count})</summary>
       <p>Kept from before the copies were combined. They can be read and copied, not changed.</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="notice is-error" role="alert">{error}</p>}
       {copies?.map((copy) => (
         <EarlierCopy key={copy.id} uid={uid} share={share} copy={copy} owner={owner}
           removed={() => setCopies((now) => now?.filter(({ id }) => id !== copy.id))} />

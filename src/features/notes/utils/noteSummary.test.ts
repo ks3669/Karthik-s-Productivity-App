@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { getNoteWordCount, isNoteEffectivelyEmpty, summarizeNoteOneSentence } from './noteSummary';
+import { getNoteWordCount, isNoteEffectivelyEmpty, noteExcerpt } from './noteSummary';
 
 describe('noteSummary utilities', () => {
   it('detects completely empty or whitespace-only notes accurately', () => {
@@ -14,41 +14,37 @@ describe('noteSummary utilities', () => {
     expect(isNoteEffectivelyEmpty('', '<p> 1 </p>')).toBe(false);
   });
 
-  it('summarizes biographical multi-sentence prose naturally without dangling word cuts', () => {
-    const bioHtml =
-      '<p>Karthik Srivathsan Sekar is a Software Development Engineer with a background in computer science from Northern Arizona University. Based in Houston, he focuses on backend development, cloud deployments, and building practical web applications with modern AI tools. Outside of coding, he enjoys exploring national parks, taking road trips across the Southwest, and discovering great local food spots.</p>';
-
-    const summary = summarizeNoteOneSentence({ title: 'About Karthik', html: bioHtml });
-    expect(summary).toBe(
-      'Profiles Karthik Srivathsan Sekar, a Software Development Engineer focusing on backend development, cloud deployments, and practical web applications with modern AI tools, with personal interests in national parks, road trips across the Southwest, and great local food spots.'
+  it('shows the first words of a note as they were written', () => {
+    expect(noteExcerpt('<h1>Health</h1><p>Drink water regularly.</p><p>Track morning steps</p><p>Sleep</p>')).toBe(
+      'Drink water regularly. Track morning steps · Sleep'
     );
-    expect(summary).not.toContain('is a,');
-    expect(summary).not.toContain('he focuses,');
+    expect(noteExcerpt('<ol><li><p>Core storage</p><ul><li><p>Keys</p></li></ul></li><li><p>Pages</p></li></ol>')).toBe(
+      'Core storage · Keys · Pages'
+    );
   });
 
-  it('summarizes checklists, structured outlines, and short prose cleanly', () => {
-    const checklistHtml =
-      '<h2>Launch Prep</h2>' +
-      '<ul data-type="taskList">' +
-      '<li data-type="taskItem" data-checked="true"><p>Fix padding</p></li>' +
-      '<li data-type="taskItem" data-checked="false"><p>Verify dark mode</p></li>' +
-      '</ul>';
-
-    expect(summarizeNoteOneSentence({ title: 'Release', html: checklistHtml })).toBe(
-      'Launch Prep checklist with 1 open task, including Verify dark mode.'
+  it('shows what is still open in a checklist, in the new and in the old form', () => {
+    const task = (done: boolean, text: string) =>
+      `<li data-type="taskItem" data-checked="${done}"><p>${text}</p></li>`;
+    expect(noteExcerpt(`<ul data-type="taskList">${task(true, 'Fix padding')}${task(false, 'Check dark mode')}</ul>`)).toBe(
+      'Check dark mode'
     );
+    expect(noteExcerpt(`<ul data-type="taskList">${task(true, 'Fix padding')}</ul>`)).toBe('All done');
+    const row = (done: string, text: string) =>
+      `<div class="note-check-row"><input type="checkbox"${done}><span class="note-check-text">${text}</span></div>`;
+    expect(noteExcerpt(row(' checked', 'Old and done') + row('', 'Old and open'))).toBe('Old and open');
+  });
 
-    const outlineHtml =
-      '<h1>Architecture</h1>' +
-      '<ol><li><p>Core storage layer</p></li><li><p>Feature modules</p></li></ol>';
-    expect(summarizeNoteOneSentence({ title: 'Design', html: outlineHtml })).toBe(
-      'Structured outline on Architecture covering Core storage layer and Feature modules.'
-    );
+  it('says so when there is nothing to show, and never grows without end', () => {
+    expect(noteExcerpt('')).toBe('No text yet');
+    expect(noteExcerpt('<p> </p>')).toBe('No text yet');
+    expect(noteExcerpt('<h1>Only a heading</h1>')).toBe('Only a heading');
+    expect(noteExcerpt(`<p>${'word '.repeat(5000)}</p>`).length).toBeLessThanOrEqual(320);
+  });
 
-    const proseHtml = '<p>Remember to drink water regularly. Track morning steps.</p>';
-    expect(summarizeNoteOneSentence({ title: 'Health', html: proseHtml })).toBe(
-      'Covers drink water regularly, along with track morning steps.'
-    );
-    expect(getNoteWordCount(proseHtml)).toBe(8);
+  it('counts words', () => {
+    expect(getNoteWordCount('<p>Remember to drink water regularly. Track morning steps.</p>')).toBe(8);
+    expect(getNoteWordCount('<h1>One</h1><p>two</p>')).toBe(2);
+    expect(getNoteWordCount('')).toBe(0);
   });
 });

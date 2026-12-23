@@ -1,18 +1,15 @@
-import { useContext } from 'react';
-import { groupCopies, names } from '../../../core/contributions/api';
+import { useContext, type ReactNode } from 'react';
+import { Pin, PinOff, Search, Trash2, X } from 'lucide-react';
+import { m } from 'motion/react';
+import { groupCopies, names, roleLabel } from '../../../core/contributions/api';
 import { SharedAvatars, type useSharedLibrary } from '../../../core/contributions/sharedLibrary';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
-import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
-import { m } from 'motion/react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
+import { Notice } from '../../../core/ui/Notice';
+import { RowActions } from '../../../core/ui/RowActions';
 import type { LibraryRow } from '../utils/libraryRows';
-import {
-  formatMmDdYyyy,
-  formatNoteUpdatedLabel,
-  getNoteWordCount,
-  summarizeNoteOneSentence
-} from '../utils/noteSummary';
+import { formatNoteUpdatedLabel, noteExcerpt } from '../utils/noteSummary';
 
 interface NotesLibraryProps {
   rows: LibraryRow[];
@@ -24,7 +21,7 @@ interface NotesLibraryProps {
   highlightedNoteId?: string | null;
   onStopHighlight?: () => void;
   onSearchChange: (q: string) => void;
-  onNewBlankNote: () => void;
+  onNewNote: () => void;
   onOpenImport: () => void;
   onOpenNote: (id: string) => void;
   onCombine?: (id: string) => void;
@@ -32,14 +29,33 @@ interface NotesLibraryProps {
   onRequestDeleteNote: (id: string) => void;
 }
 
+/** The name of a note. A press anywhere on the row does the same; this is what the keyboard reaches. */
+function RowTitle({ open, children }: { open: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className="note-library-title"
+      onClick={(event) => {
+        event.stopPropagation();
+        open();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function NotesLibrary({
-  rows, sharing, sharedOnly, onFilter,
+  rows,
+  sharing,
+  sharedOnly,
+  onFilter,
   searchHitsById = {},
   searchQuery,
   highlightedNoteId = null,
   onStopHighlight,
   onSearchChange,
-  onNewBlankNote,
+  onNewNote,
   onOpenImport,
   onOpenNote,
   onCombine,
@@ -47,238 +63,216 @@ export function NotesLibrary({
   onRequestDeleteNote
 }: NotesLibraryProps) {
   const workspace = useContext(SharedWorkspace);
+  const searching = searchQuery.trim();
+
+  const sharedRow = ({ shares, found }: LibraryRow) => {
+    const item = shares[0];
+    const open = () => workspace?.openNote(item);
+    return (
+      <div key={`share:${item.id}`} role="listitem" className="note-library-card hover-row" onClick={open}>
+        <div className="note-library-words">
+          <RowTitle open={open}>
+            <HighlightedText text={item.title} terms={found?.hit.matchedTerms} />
+          </RowTitle>
+          {found?.hit.excerpt && (
+            <p className="note-library-summary is-excerpt">
+              <HighlightedText text={found.hit.excerpt} terms={found.hit.matchedTerms} />
+            </p>
+          )}
+          <div className="note-library-meta">
+            {sharing.library && <SharedAvatars items={shares} library={sharing.library} mine={sharing.mine} />}
+            <span>
+              Shared with <bdi>{names(shares)}</bdi> · {roleLabel(item.owner ? 'owner' : item.access)}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const ownRow = (note: NonNullable<LibraryRow['note']>, { shares, found }: LibraryRow) => {
+    const copies = groupCopies(shares);
+    const open = () => {
+      if (found) {
+        if (found.share) workspace?.openNote(found.share);
+        else onOpenNote(note.id);
+      } else if (copies.length === 1) workspace?.openNote(shares[0]);
+      else onOpenNote(note.id);
+    };
+    const title = note.title.trim() || 'Untitled Note';
+    const hit = found?.hit ?? searchHitsById[note.id];
+    const highlighted = highlightedNoteId === note.id;
+
+    return (
+      <div
+        key={note.id}
+        role="listitem"
+        data-note-id={note.id}
+        className={`note-library-card hover-row${highlighted ? ' just-found' : ''}`}
+        onMouseMove={() => {
+          if (highlighted) onStopHighlight?.();
+        }}
+        onClick={open}
+      >
+        <div className="note-library-words">
+          <RowTitle open={open}>
+            <HighlightedText text={title} terms={hit?.matchedTerms} />
+            {note.pinned && <Pin size={13} className="note-library-pin" aria-label="Pinned" />}
+          </RowTitle>
+          {hit?.excerpt ? (
+            <p className="note-library-summary is-excerpt">
+              <HighlightedText text={hit.excerpt} terms={hit.matchedTerms} />
+            </p>
+          ) : (
+            <p className="note-library-summary">{noteExcerpt(note.html)}</p>
+          )}
+
+          {shares.length > 0 && (
+            // Its own buttons: a press on one of them does not open the row as well.
+            <div className="note-library-meta" onClick={(event) => event.stopPropagation()}>
+              {sharing.library && <SharedAvatars items={shares} library={sharing.library} mine={sharing.mine} />}
+              {found && !found.share && <span>Found in your private original</span>}
+              {copies.length === 1 ? (
+                <button type="button" className="link-btn library-version" onClick={() => onOpenNote(note.id)}>
+                  Private original
+                </button>
+              ) : (
+                copies.map((group, index) => (
+                  <button
+                    key={group[0].id}
+                    type="button"
+                    className="link-btn library-version"
+                    onClick={() => workspace?.openNote(group[0])}
+                  >
+                    Open {names(group)} · {index + 1}
+                  </button>
+                ))
+              )}
+              {copies.length > 1 && onCombine && shares.every((share) => share.doc) && (
+                <button type="button" className="link-btn library-version" onClick={() => onCombine(note.id)}>
+                  Combine copies
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <span className="note-library-date">
+          <span className="sr-only">Changed </span>
+          {formatNoteUpdatedLabel(note.updatedAt)}
+        </span>
+        <RowActions
+          label={`More for: ${title}`}
+          actions={[
+            {
+              icon: note.pinned ? PinOff : Pin,
+              label: note.pinned ? 'Unpin' : 'Pin to top',
+              name: `${note.pinned ? 'Unpin' : 'Pin'} note: ${title}`,
+              run: () => onTogglePin(note.id)
+            },
+            {
+              icon: Trash2,
+              label: shares.length ? 'Delete private original' : 'Delete',
+              name: `Delete ${shares.length ? 'private original' : 'note'}: ${title}`,
+              run: () => onRequestDeleteNote(note.id),
+              danger: true
+            }
+          ]}
+        />
+      </div>
+    );
+  };
+
+  const nothing = () => {
+    if (sharing.loading) return <p className="empty" role="status">Loading notes…</p>;
+    if (sharing.failed && sharedOnly) return null;
+    if (searching) {
+      return (
+        <p className="empty">
+          No notes match “{searching}”.{' '}
+          <button type="button" className="link-btn" onClick={() => onSearchChange('')}>
+            Show all notes
+          </button>
+        </p>
+      );
+    }
+    if (sharedOnly) return <p className="empty">No shared notes yet. Invitations you accept appear here.</p>;
+    return (
+      <p className="empty">
+        No notes yet.{' '}
+        <button type="button" className="link-btn" onClick={onNewNote}>
+          Write the first one
+        </button>{' '}
+        or{' '}
+        <button type="button" className="link-btn" onClick={onOpenImport}>
+          import a document
+        </button>
+        .
+      </p>
+    );
+  };
+
   return (
     <m.div
-      key="notes-library"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="notes-library"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.12 }}
+      className="notes"
     >
-      {/* Search sits clearly on top above New Blank Note */}
-      <div className="notes-library-controls">
-        <div className="notes-library-search-wrap">
-          <Search size={16} className="notes-library-search-icon" aria-hidden="true" />
+      <div className="notes-find">
+        <div className="field-box">
+          <Search size={17} aria-hidden="true" />
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search notes by title or content..."
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search notes"
             aria-label="Search notes"
-            className="notes-search notes-library-search"
           />
-          {searchQuery.trim() && (
+          {searching && (
             <button
               type="button"
+              className="icon-btn"
               aria-label="Clear search"
+              title="Clear search"
               onClick={() => onSearchChange('')}
-              className="notes-library-search-clear"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="new-note-btn notes-library-import-btn"
-            title="Import .pdf, .docx, .md, .txt"
-          >
-            <FileUp size={16} aria-hidden="true" />
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            onClick={onNewBlankNote}
-            className="new-note-btn notes-library-new-btn"
-          >
-            <Plus size={16} aria-hidden="true" />
-            <span>New Blank Note</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="library-filter" role="group" aria-label="Filter notes">
-        <button type="button" aria-pressed={!sharedOnly} onClick={() => onFilter(false)}>All</button>
-        <button type="button" aria-pressed={sharedOnly} onClick={() => onFilter(true)}>Shared</button>
-      </div>
-      {sharing.failed && (
-        <button type="button" onClick={sharing.retry}>Couldn’t load shared notes. Retry</button>
-      )}
-      <div className="notes-library-list" role="list" aria-label="Saved notes">
-        {rows.length === 0 ? (
-          sharing.loading ? <p role="status">Loading notes…</p> :
-          sharing.failed && sharedOnly ? null :
-          searchQuery.trim() ? (
-            <div className="notes-library-empty">
-              <FileText size={26} className="opacity-65 mb-2" aria-hidden="true" />
-              <p className="text-[0.94rem] font-semibold">No notes match “{searchQuery.trim()}”</p>
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="notes-library-clear-btn"
-              >
-                Clear search
-              </button>
-            </div>
-          ) : sharedOnly ? (
-            <div className="notes-library-empty">No shared notes yet. Accepted invitations appear here.</div>
-          ) : (
-            <div className="notes-library-empty">
-              <FileText size={26} className="opacity-65 mb-2" aria-hidden="true" />
-              <p className="text-[0.94rem] font-semibold">No active notes yet</p>
-              <p className="text-[0.82rem] opacity-75 mt-1">
-                Click &ldquo;New Blank Note&rdquo; above or check your Recycle Bin below.
-              </p>
-            </div>
-          )
-        ) : (
-          rows.map(({ note, shares, found }) => {
-            const avatars = shares.length > 0 && sharing.library && (
-              <SharedAvatars items={shares} library={sharing.library} mine={sharing.mine} />
-            );
-            if (!note) {
-              const item = shares[0];
-              return (
-                <div role="listitem" key={'share:' + item.id}>
-                  <button type="button" className="note-library-card w-full text-left"
-                    onClick={() => workspace?.openNote(item)}>
-                    <span className="note-library-title block">{item.title}</span>
-                    {found?.hit.excerpt && (
-                      <span className="note-library-summary block">
-                        <HighlightedText text={found.hit.excerpt} terms={found.hit.matchedTerms} />
-                      </span>
-                    )}
-                    <span className="note-library-meta">
-                      {avatars}
-                      <span>Shared with <bdi>{names(shares)}</bdi> · {item.owner ? 'Owner' : item.access === 'write' ? 'Editor' : 'Viewer'}</span>
-                    </span>
-                  </button>
-                </div>
-              );
-            }
-            const copies = groupCopies(shares);
-            const open = () => {
-              if (found) {
-                if (found.share) workspace?.openNote(found.share);
-                else onOpenNote(note.id);
-              } else if (copies.length === 1) workspace?.openNote(shares[0]);
-              else onOpenNote(note.id);
-            };
-            const titleText = note.title.trim() || 'Untitled Note';
-            const aiSummary = summarizeNoteOneSentence(note);
-            const wordCount = getNoteWordCount(note.html);
-            const updatedLabel = formatNoteUpdatedLabel(note.updatedAt);
-            const createdLabel = formatMmDdYyyy(note.createdAt ?? note.updatedAt);
-            const searchHit = found?.hit ?? searchHitsById[note.id];
-            const isHighlighted = highlightedNoteId === note.id;
-
-            return (
-              <div
-                key={note.id}
-                role="listitem"
-                data-note-id={note.id}
-                onMouseMove={() => {
-                  if (isHighlighted) onStopHighlight?.();
-                }}
-                onClick={open}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    open();
-                  }
-                }}
-                tabIndex={0}
-                className={`note-library-card group${isHighlighted ? ' rainbow-highlight' : ''}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {note.pinned && (
-                        <Pin size={13} className="note-library-pin-badge shrink-0" aria-label="Pinned" />
-                      )}
-                      <h2 className="note-library-title">
-                        <HighlightedText text={titleText} terms={searchHit?.matchedTerms} />
-                      </h2>
-                    </div>
-
-                    {searchHit && searchHit.excerpt ? (
-                      <p className="note-library-summary">
-                        <HighlightedText text={searchHit.excerpt} terms={searchHit.matchedTerms} />
-                      </p>
-                    ) : (
-                      <p className="note-library-summary">{aiSummary}</p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                    <button
-                      type="button"
-                      aria-label={note.pinned ? `Unpin note: ${titleText}` : `Pin note: ${titleText}`}
-                      aria-pressed={Boolean(note.pinned)}
-                      title={note.pinned ? 'Unpin' : 'Pin to top'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onTogglePin(note.id);
-                      }}
-                      className={`note-library-icon-btn${note.pinned ? ' is-pinned' : ''}`}
-                    >
-                      <Pin size={14} aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={shares.length ? `Delete private original: ${titleText}` : `Delete note: ${titleText}`}
-                      title={shares.length ? 'Move private original to Recycle Bin' : 'Move to Recycle Bin'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRequestDeleteNote(note.id);
-                      }}
-                      className="note-library-icon-btn note-library-delete-btn"
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="note-library-meta">
-                  <span>Created {createdLabel}</span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span>Updated {updatedLabel}</span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span title={shares.length ? 'Word count of your private original' : undefined}>
-                    {wordCount} {wordCount === 1 ? 'word' : 'words'}
-                  </span>
-                  {avatars}
-                  {found && !found.share && <strong>Found in your private original</strong>}
-                  {copies.length === 1 && (
-                    <button className="library-version" type="button" onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenNote(note.id);
-                    }}>Private original</button>
-                  )}
-                  {copies.length > 1 && copies.map((group, index) => (
-                    <button key={group[0].id} type="button" className="library-version" onClick={(e) => {
-                      e.stopPropagation();
-                      workspace?.openNote(group[0]);
-                    }}>Open {names(group)} · {index + 1}</button>
-                  ))}
-                  {copies.length > 1 && onCombine && shares.every((share) => share.doc) && (
-                    <button type="button" className="library-version" onClick={(e) => {
-                      e.stopPropagation();
-                      onCombine(note.id);
-                    }}>Combine copies</button>
-                  )}
-                </div>
-              </div>
-            );
-          })
+        {/* Only an account can share notes. */}
+        {workspace && (
+          <div className="library-filter" role="group" aria-label="Filter notes">
+            <button type="button" className="chip" aria-pressed={!sharedOnly} onClick={() => onFilter(false)}>
+              All
+            </button>
+            <button type="button" className="chip" aria-pressed={sharedOnly} onClick={() => onFilter(true)}>
+              Shared
+            </button>
+          </div>
         )}
       </div>
+
+      {sharing.failed && (
+        <Notice
+          actions={
+            <button type="button" className="btn" onClick={sharing.retry}>
+              Retry
+            </button>
+          }
+        >
+          Couldn’t load shared notes.
+        </Notice>
+      )}
+
+      {rows.length === 0 ? (
+        nothing()
+      ) : (
+        <div className="notes-list" role="list" aria-label="Saved notes">
+          {rows.map((row) => (row.note ? ownRow(row.note, row) : sharedRow(row)))}
+        </div>
+      )}
     </m.div>
   );
 }

@@ -34,7 +34,12 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
   // Never pair one list of copies with the texts of another.
   const texts = loaded?.copies === copies ? loaded.texts : undefined;
   if (!texts) return error ? (
-    <p role="alert">{error} <button onClick={() => { fail(''); reload((n) => n + 1); }}>Retry</button></p>
+    <div className="notice is-error" role="alert">
+      <span className="notice-text">{error}</span>
+      <div className="notice-actions">
+        <button className="btn" onClick={() => { fail(''); reload((n) => n + 1); }}>Retry</button>
+      </div>
+    </div>
   ) : <p role="status">Opening the copies…</p>;
 
   // By text, not position: the list can change after a failed attempt.
@@ -72,13 +77,13 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
 
   return (
     <div className="cn-combine">
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="notice is-error" role="alert">{error}</p>}
       <p>
         {same ? 'These copies have the same text.' : 'These copies are different. Choose the one everyone will use.'}{' '}
         The others are kept as earlier copies that can only be read.
       </p>
       <fieldset disabled={busy}>
-        <legend>Main copy</legend>
+        <legend className="section-label">Main copy</legend>
         {copies.map((group, index) => {
           const { lines } = texts[index];
           // Text entries are lines the main copy does not have.
@@ -86,7 +91,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
           const extra = patch?.filter((entry) => typeof entry === 'string').length ?? 0;
           return (
             <div key={texts[index].doc} className="cn-card">
-              <label>
+              <label className="cn-pick">
                 <input type="radio" name="main-copy" checked={index === main} onChange={() => choose(texts[index].doc)} />
                 Copy with {names(group)}
               </label>
@@ -105,7 +110,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
           );
         })}
       </fieldset>
-      <h3>Who will be on it</h3>
+      <h3 className="section-label">Who will be on it</h3>
       <ul>
         {[...people].map(([name, { role, state }]) => (
           <li key={name}>
@@ -117,9 +122,9 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
         They will all see the main copy and who last changed each line. Usernames and pictures of guests
         appear to other guests after they have been told.
       </p>
-      <footer className="cn-row">
-        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        <button type="button" className="cn-primary" disabled={busy} onClick={() => void combine()}>
+      <footer className="dialog-actions">
+        <button type="button" className="btn btn-lg" disabled={busy} onClick={cancel}>Cancel</button>
+        <button type="button" className="btn btn-lg btn-primary" disabled={busy} onClick={() => void combine()}>
           {busy ? 'Combining…' : 'Combine copies'}
         </button>
       </footer>

@@ -1,14 +1,18 @@
+import { useEffect, useRef, useState } from 'react';
+import type { EditorView } from '@tiptap/pm/view';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { ChevronsDownUp, ChevronsUpDown, Pin, PinOff, Trash2, UserPlus } from 'lucide-react';
+import { m } from 'motion/react';
 import { useAuth } from '../../../core/auth/AuthContext';
 import { inviteEvent, type Invitation } from '../../../core/contributions/api';
 import { sharedText } from '../../../core/contributions/sharedText';
-import { useEffect, useState } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
-import { ArrowLeft, ChevronsUpDown, Pencil, Pin, Trash2, UserPlus } from 'lucide-react';
-import { m } from 'motion/react';
+import { ExportChoices } from '../../../core/export/ExportChoices';
+import { MoreMenu } from '../../../core/ui/MoreMenu';
+import { PageHeader } from '../../../core/ui/PageHeader';
 import type { NoteItem } from '../../../domain/notes/types';
-import { formatMmDdYyyy, formatNoteUpdatedLabel, getNoteWordCount, summarizeNoteOneSentence } from '../utils/noteSummary';
-import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
-import { LinkedRemindersStrip } from './LinkedRemindersStrip';
+import { changedLabel, formatNoteDate, getNoteWordCount, noteExcerpt } from '../utils/noteSummary';
+import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+import { LinkedReminders } from './LinkedReminders';
 
 interface NoteReaderProps {
   note: NoteItem;
@@ -16,6 +20,8 @@ interface NoteReaderProps {
   copiesOf: Invitation['copiesOf'];
   onBackToList: () => void;
   onStartEdit: () => void;
+  /** Ticking a box in a checklist is the one change that needs no editing. */
+  onTick: (html: string) => void;
   onTogglePin: (id: string) => void;
   onRequestDeleteNote: (id: string) => void;
   onOpenReminders?: () => void;
@@ -27,134 +33,154 @@ export function NoteReader({
   copiesOf,
   onBackToList,
   onStartEdit,
+  onTick,
   onTogglePin,
   onRequestDeleteNote,
   onOpenReminders
 }: NoteReaderProps) {
   const { user, status } = useAuth();
-  const [outlineCollapsed, setOutlineCollapsed] = useState(false);
+  const [folded, setFolded] = useState(false);
 
-  const normalizedHtml = normalizeLegacyNoteHtml(note.html || '');
-  const hasNested = hasNestedOutline(normalizedHtml);
-  const wordCount = getNoteWordCount(normalizedHtml);
-  const updatedLabel = formatNoteUpdatedLabel(note.updatedAt);
+  const html = normalizeLegacyNoteHtml(note.html || '');
+  const words = getNoteWordCount(html);
+  const title = note.title.trim() || 'Untitled Note';
 
   const editor = useEditor({
     editable: false,
-    extensions: createNoteTipTapExtensions(),
-    content: normalizedHtml,
+    extensions: createNoteTipTapExtensions(undefined, { tickWhileReading: true }),
+    content: html,
     editorProps: {
       attributes: {
-        class: 'note-editor note-reader-prosemirror',
+        class: 'note-editor',
         'aria-label': 'Note contents'
-      }
+      },
+      handleDOMEvents: { change: (view, event) => tick(view, event) }
     }
   });
 
+  // What is on screen. A box ticked here is on screen already, so drawing it all again would
+  // only take the keyboard off that box.
+  const shown = useRef(html);
   useEffect(() => {
-    if (!editor) return;
-    setOutlineCollapsed(false);
-    editor.commands.setContent(normalizedHtml, { emitUpdate: false });
-  }, [editor, note.id, normalizedHtml]);
+    if (!editor || shown.current === html) return;
+    shown.current = html;
+    editor.commands.setContent(html, { emitUpdate: false });
+  }, [editor, html]);
 
-  const titleText = note.title.trim() || 'Untitled Note';
-  const isBlank = !normalizedHtml.trim();
+  function tick(view: EditorView, event: Event) {
+    const box = event.target as HTMLInputElement;
+    const row = box.closest('li[data-checked]');
+    if (!editor || !row) return;
+    const inside = view.state.doc.resolve(view.posAtDOM(row, 0));
+    if (inside.parent.type.name !== 'taskItem') return;
+    view.dispatch(view.state.tr.setNodeMarkup(inside.before(), undefined, { ...inside.parent.attrs, checked: box.checked }));
+    const next = storedHtml(editor);
+    shown.current = normalizeLegacyNoteHtml(next);
+    onTick(next);
+  }
+
+  const invite = () =>
+    window.dispatchEvent(
+      new CustomEvent(inviteEvent, {
+        detail: {
+          onSent: onShared,
+          source: note.id,
+          copiesOf,
+          title: title.slice(0, 160),
+          summary: noteExcerpt(html),
+          lines: sharedText(html)
+        }
+      })
+    );
 
   return (
     <m.div
-      key={`note-read-${note.id}`}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      data-notes-doc-pane="true"
-      className="note-reader-pane"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.12 }}
     >
-      <div className="note-focus-topbar">
-        <button type="button" onClick={onBackToList} className="note-focus-back-btn">
-          <ArrowLeft size={15} aria-hidden="true" />
-          <span>All Notes</span>
+      <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
+        {status === 'authenticated' && user?.provider === 'supabase' && (
+          <button type="button" className="btn btn-ghost" onClick={invite}>
+            <UserPlus size={16} aria-hidden="true" />
+            Invite
+          </button>
+        )}
+        <button type="button" className="btn" aria-label="Edit note" onClick={onStartEdit}>
+          Edit
         </button>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {status === 'authenticated' && user?.provider === 'supabase' && (
-            <button type="button" className="note-focus-icon-pill" onClick={() =>
-              window.dispatchEvent(new CustomEvent(inviteEvent, {
-                detail: { onSent: onShared, source: note.id, copiesOf, title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
-              }))}>
-              <UserPlus size={14} /> Invite
-            </button>
+        <MoreMenu label="More">
+          {(close) => (
+            <>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onTogglePin(note.id);
+                  close();
+                }}
+              >
+                {note.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+                <span>{note.pinned ? 'Unpin' : 'Pin to top'}</span>
+              </button>
+              {hasNestedOutline(html) && (
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    setFolded((on) => !on);
+                    close();
+                  }}
+                >
+                  {folded ? <ChevronsUpDown size={16} aria-hidden="true" /> : <ChevronsDownUp size={16} aria-hidden="true" />}
+                  <span>{folded ? 'Show all levels' : 'Show first level only'}</span>
+                </button>
+              )}
+              <div className="menu-line" />
+              <ExportChoices label="Download this note" scope="note-single" note={{ id: note.id, title }} onDone={close} />
+              <div className="menu-line" />
+              <button
+                type="button"
+                className="menu-item is-danger"
+                aria-label={`Delete note: ${title}`}
+                onClick={() => {
+                  close();
+                  onRequestDeleteNote(note.id);
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            </>
           )}
-          {hasNested && (
-            <button
-              type="button"
-              onClick={() => setOutlineCollapsed((v) => !v)}
-              aria-pressed={outlineCollapsed}
-              className={`note-focus-icon-pill${outlineCollapsed ? ' is-active' : ''}`}
-            >
-              <ChevronsUpDown size={14} aria-hidden="true" />
-              <span>{outlineCollapsed ? 'Unfold' : 'Fold'}</span>
-            </button>
-          )}
+        </MoreMenu>
+      </PageHeader>
 
-          <button
-            type="button"
-            onClick={() => onTogglePin(note.id)}
-            aria-pressed={Boolean(note.pinned)}
-            title={note.pinned ? 'Unpin' : 'Pin to top'}
-            className={`note-focus-icon-pill${note.pinned ? ' is-active' : ''}`}
-          >
-            <Pin size={14} aria-hidden="true" />
-            <span>{note.pinned ? 'Pinned' : 'Pin'}</span>
-          </button>
+      <article className="note-reader-body">
+        <h1 className="note-title">{title}</h1>
+        <p className="note-meta">
+          {changedLabel(note.updatedAt)} · Created {formatNoteDate(note.createdAt ?? note.updatedAt)} · {words}{' '}
+          {words === 1 ? 'word' : 'words'}
+        </p>
 
-          <button
-            type="button"
-            onClick={() => onRequestDeleteNote(note.id)}
-            title="Move to Recycle Bin"
-            aria-label={`Delete note: ${titleText}`}
-            className="note-focus-icon-pill note-focus-danger-pill"
-          >
-            <Trash2 size={14} aria-hidden="true" />
-          </button>
-
-          <button type="button" onClick={onStartEdit} className="note-focus-primary-btn">
-            <Pencil size={14} aria-hidden="true" />
-            <span>Edit Note</span>
-          </button>
-        </div>
-      </div>
-
-      <article className={`note-reader-body${outlineCollapsed ? ' outline-collapsed' : ''}`}>
-        <header className="note-reader-header">
-          <h2 className="note-reader-title">{titleText}</h2>
-          <p className="note-reader-submeta">
-            Created {formatMmDdYyyy(note.createdAt ?? note.updatedAt)} &middot; Updated{' '}
-            {updatedLabel} &middot; {wordCount} {wordCount === 1 ? 'word' : 'words'}
-          </p>
-        </header>
-
-        <LinkedRemindersStrip
-          noteId={note.id}
-          noteTitle={titleText}
-          noteHtml={normalizedHtml}
-          onOpenReminders={onOpenReminders}
-        />
-
-        {isBlank ? (
-          <div className="note-reader-empty">
-            <p>This note has no body content yet.</p>
-            <button type="button" onClick={onStartEdit} className="note-reader-empty-cta">
-              <Pencil size={14} aria-hidden="true" />
-              <span>Write in this note</span>
-            </button>
-          </div>
-        ) : (
-          <div className={`note-tiptap-wrap note-reader-wrap${outlineCollapsed ? ' outline-collapsed' : ''}`}>
+        {html.trim() ? (
+          <div className={`note-body${folded ? ' outline-collapsed' : ''}`}>
             <EditorContent editor={editor} />
           </div>
+        ) : (
+          <p className="note-body note-blank">
+            This note is empty.
+            <button type="button" className="link-btn" onClick={onStartEdit}>
+              Write in this note
+            </button>
+          </p>
         )}
       </article>
+
+      <div className="note-after">
+        <LinkedReminders noteId={note.id} noteTitle={title} noteHtml={html} onOpenReminders={onOpenReminders} />
+      </div>
     </m.div>
   );
 }

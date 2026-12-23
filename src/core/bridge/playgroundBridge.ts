@@ -204,45 +204,49 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
   return tasks;
 }
 
-/**
- * Turns unchecked checklist items inside a Note into scheduled Reminders linked back
- * to that note, skipping items whose titles already exist in the account.
- */
-export async function syncNoteChecklistToReminders(
+/** The unticked checklist items of a note that have no reminder yet. */
+export function checklistWithoutReminders(
   noteId: string,
-  noteTitle: string,
-  noteHtml: string
-): Promise<{ added: number; total: number }> {
-  const unchecked = extractUncheckedChecklistTasks(noteHtml);
-  if (unchecked.length === 0) return { added: 0, total: 0 };
-
-  const existing = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
-  const existingTitles = new Set(
-    (Array.isArray(existing) ? existing : [])
-      .filter((r) => !r.completed)
-      .map((r) => r.title.trim().toLowerCase())
+  noteHtml: string,
+  reminders: ReadonlyArray<{ title: string; completed: boolean; sourceNoteId?: string | null }>
+) {
+  // An open reminder with the same name counts, wherever it came from. A finished one counts
+  // when it came from this note, or a task that is done would be offered again.
+  const known = new Set(
+    reminders
+      .filter((reminder) => !reminder.completed || reminder.sourceNoteId === noteId)
+      .map((reminder) => reminder.title.trim().toLowerCase())
   );
-
-  const toCreate = unchecked
+  return extractUncheckedChecklistTasks(noteHtml)
     .map((raw) => {
       const parsed = parseSpokenReminder(raw);
       return {
         title: (parsed.title || raw).slice(0, 140),
         date: parsed.date,
         time: parsed.time,
-        tag: (parsed.tag === 'General' ? 'Today' : parsed.tag) as 'General' | 'Today' | 'Urgent',
-        sourceNoteId: noteId,
-        sourceNoteTitle: noteTitle || 'Untitled Note'
+        tag: (parsed.tag === 'General' ? 'Today' : parsed.tag) as 'General' | 'Today' | 'Urgent'
       };
     })
-    .filter((item) => item.title && !existingTitles.has(item.title.toLowerCase()));
+    .filter((item) => item.title && !known.has(item.title.toLowerCase()));
+}
 
-  if (toCreate.length === 0) {
-    return { added: 0, total: unchecked.length };
-  }
+/** Turns those items into scheduled reminders that lead back to the note. */
+export async function syncNoteChecklistToReminders(
+  noteId: string,
+  noteTitle: string,
+  noteHtml: string
+): Promise<{ added: number; total: number }> {
+  const total = extractUncheckedChecklistTasks(noteHtml).length;
+  if (total === 0) return { added: 0, total };
 
-  const added = await createScheduledRemindersBatch(toCreate);
-  return { added, total: unchecked.length };
+  const existing = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  const missing = checklistWithoutReminders(noteId, noteHtml, Array.isArray(existing) ? existing : []);
+  if (missing.length === 0) return { added: 0, total };
+
+  const added = await createScheduledRemindersBatch(
+    missing.map((item) => ({ ...item, sourceNoteId: noteId, sourceNoteTitle: noteTitle || 'Untitled Note' }))
+  );
+  return { added, total };
 }
 
 export async function toggleLinkedReminderById(reminderId: string): Promise<void> {
@@ -317,7 +321,7 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
     body: JSON.stringify({ notes: list })
   });
   window.dispatchEvent(
-    new CustomEvent('playground:notes-updated', { detail: { external: true, activeId: targetId } })
+    new CustomEvent('playground:notes-updated', { detail: { external: true } })
   );
   return targetId;
 }

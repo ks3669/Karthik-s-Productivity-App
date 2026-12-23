@@ -1,44 +1,43 @@
-import { DiagramDialog } from './DiagramDialog';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { TextSelection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import { ArrowLeft, Check } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { m } from 'motion/react';
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
+import { Notice } from '../../../core/ui/Notice';
+import { PageHeader } from '../../../core/ui/PageHeader';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
 import type { NoteItem } from '../../../domain/notes/types';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
 import { markdownToTipTapHtml } from '../utils/noteImporter';
-import { createNoteTipTapExtensions, normalizeLegacyNoteHtml } from '../utils/tiptapConfig';
+import { createNoteTipTapExtensions, hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+import { DiagramDialog } from './DiagramDialog';
 import { type ActiveFormatMap, type DocCommand, DocToolbar } from './DocToolbar';
-import { LinkedRemindersStrip } from './LinkedRemindersStrip';
+import { LinkedReminders } from './LinkedReminders';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
 
 interface DocEditorProps {
+  /** Give the editor `key={note.id}`: another note is another editor. */
   note: NoteItem;
-  focusTitleToken: number;
   savedLabel: string;
-  searchIndex?: NotesSearchIndex;
+  searchIndex: NotesSearchIndex;
   onUpdate: (id: string, patch: Partial<Pick<NoteItem, 'title' | 'html'>>) => void;
-  onOpenRelatedNote?: (id: string) => void;
-  onCreateReminder?: (text: string) => void;
-  onOpenReminders?: () => void;
+  onOpenRelatedNote: (id: string) => void;
+  /** Says whether there was anything to make a reminder of. */
+  onCreateReminder: (text: string) => Promise<boolean>;
+  onOpenReminders: () => void;
   onBackToList: () => void;
-  onSaveDone: () => void;
+  onDone: () => void;
 }
 
-function countWordsFromText(text: string): number {
-  const cleaned = text.trim();
-  return cleaned ? cleaned.split(/\s+/).length : 0;
+function countWords(text: string): number {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-function extractSelectionOrBlockText(editor: Editor): string {
+function selectedWordsOrLine(editor: Editor): string {
   const { from, to, empty, $from } = editor.state.selection;
-  if (!empty) {
-    const selected = editor.state.doc.textBetween(from, to, ' ').replace(/\s+/g, ' ').trim();
-    if (selected) return selected;
-  }
-  return ($from.parent.textContent || '').replace(/\s+/g, ' ').trim();
+  const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+  return (!empty && tidy(editor.state.doc.textBetween(from, to, ' '))) || tidy($from.parent.textContent);
 }
 
 function readActiveFormats(editor: Editor): ActiveFormatMap {
@@ -54,9 +53,17 @@ function readActiveFormats(editor: Editor): ActiveFormatMap {
   };
 }
 
+/** One step deeper into the list, or back out. False when the cursor is not in a list. */
+function moveInList(editor: Editor, deeper: boolean): boolean {
+  const item = ['taskItem', 'listItem'].find((name) => editor.isActive(name));
+  if (!item) return false;
+  const chain = editor.chain().focus();
+  (deeper ? chain.sinkListItem(item) : chain.liftListItem(item)).run();
+  return true;
+}
+
 export function DocEditor({
   note,
-  focusTitleToken,
   savedLabel,
   searchIndex,
   onUpdate,
@@ -64,49 +71,34 @@ export function DocEditor({
   onCreateReminder,
   onOpenReminders,
   onBackToList,
-  onSaveDone
+  onDone
 }: DocEditorProps) {
-  const titleRef = useRef<HTMLInputElement>(null);
-  const activeNoteIdRef = useRef(note.id);
-  const onUpdateRef = useRef(onUpdate);
-  const lastEmittedHtmlRef = useRef<string>(normalizeLegacyNoteHtml(note.html || ''));
-  const loadedNoteIdRef = useRef<string>(note.id);
-  const editorInstanceRef = useRef<Editor | null>(null);
-  const lastLiveTermsSigRef = useRef<string>('');
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<Editor | null>(null);
+  // The note's text this editor already shows: what it was given, or what it saved last.
+  const known = useRef(note.html);
+  // That text the way the editor writes it. It differs in small ways, and that is not an edit.
+  // Null until the editor is ready: what it changes before that, it did on its own.
+  const written = useRef<string | null>(null);
 
-  const [wordCount, setWordCount] = useState(0);
-  const [liveBodyText, setLiveBodyText] = useState('');
-  const [relatedNotes, setRelatedNotes] = useState<RelatedNoteHit[]>([]);
-  const [activeFormats, setActiveFormats] = useState<ActiveFormatMap>({});
-  const [outlineCollapsed, setOutlineCollapsed] = useState(false);
+  const [text, setText] = useState('');
+  const [formats, setFormats] = useState<ActiveFormatMap>({});
+  const [nested, setNested] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const [related, setRelated] = useState<RelatedNoteHit[]>([]);
   const [diagramOpen, setDiagramOpen] = useState(false);
+  const [reminded, setReminded] = useState<'added' | 'nothing' | null>(null);
+  const words = countWords(text);
 
-  const voice = useSpeechToText({
-    continuous: true,
-    onFinal: (spoken) => {
-      const ed = editorInstanceRef.current;
-      if (!ed || ed.isDestroyed) return;
-      const cleaned = cleanSpokenNoteText(spoken);
-      if (!cleaned) return;
-
-      if (cleaned.includes('\n')) {
-        ed.chain().focus().insertContent(markdownToTipTapHtml(cleaned)).run();
-        return;
-      }
-
-      const { $from } = ed.state.selection;
-      const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
-      const needsSpace = textBefore.length > 0 && !/\s$/.test(textBefore);
-      ed.chain().focus().insertContent(`${needsSpace ? ' ' : ''}${cleaned}`).run();
-    }
-  });
-
-  activeNoteIdRef.current = note.id;
-  onUpdateRef.current = onUpdate;
+  const measure = (ed: Editor) => {
+    setText(ed.getText());
+    setNested(hasNestedOutline(ed.getHTML()));
+    setFormats(readActiveFormats(ed));
+  };
 
   const editor = useEditor({
     extensions: createNoteTipTapExtensions(
-      'Write freely... Type "1. " for numbered notes, press Tab for sub-numbering (1.1.), or Check for tasks.',
+      'Start writing. Type “- ” for a list, “[] ” for a checklist or “# ” for a heading.',
       { enableLiveMatches: true }
     ),
     content: normalizeLegacyNoteHtml(note.html || ''),
@@ -116,306 +108,198 @@ export function DocEditor({
         'aria-label': 'Note body'
       },
       handleKeyDown: (_view, event) => {
-        if (event.key === 'Tab' && editorInstanceRef.current) {
-          const ed = editorInstanceRef.current;
-          if (ed.isActive('taskItem')) {
-            event.preventDefault();
-            if (event.shiftKey) {
-              ed.chain().focus().liftListItem('taskItem').run();
-            } else {
-              ed.chain().focus().sinkListItem('taskItem').run();
-            }
-            return true;
-          }
-          if (ed.isActive('listItem')) {
-            event.preventDefault();
-            if (event.shiftKey) {
-              ed.chain().focus().liftListItem('listItem').run();
-            } else {
-              ed.chain().focus().sinkListItem('listItem').run();
-            }
-            return true;
-          }
-        }
-        return false;
+        const ed = editorRef.current;
+        if (event.key !== 'Tab' || !ed || !moveInList(ed, !event.shiftKey)) return false;
+        event.preventDefault();
+        return true;
       }
     },
     onCreate: ({ editor: ed }) => {
-      editorInstanceRef.current = ed;
-      const txt = ed.getText();
-      setLiveBodyText(txt);
-      setWordCount(countWordsFromText(txt));
-      setActiveFormats(readActiveFormats(ed));
+      editorRef.current = ed;
+      written.current = storedHtml(ed);
+      measure(ed);
     },
     onUpdate: ({ editor: ed }) => {
-      const nextHtml = ed.isEmpty ? '' : ed.getHTML();
-      const txt = ed.getText();
-      lastEmittedHtmlRef.current = nextHtml;
-      setLiveBodyText(txt);
-      setWordCount(countWordsFromText(txt));
-      setActiveFormats(readActiveFormats(ed));
-      onUpdateRef.current(activeNoteIdRef.current, { html: nextHtml });
+      measure(ed);
+      const html = storedHtml(ed);
+      if (written.current === null || html === written.current) return;
+      written.current = html;
+      known.current = html;
+      onUpdate(note.id, { html });
     },
-    onSelectionUpdate: ({ editor: ed }) => {
-      setActiveFormats(readActiveFormats(ed));
+    onSelectionUpdate: ({ editor: ed }) => setFormats(readActiveFormats(ed))
+  });
+
+  // The note was changed somewhere else, in another tab or on another device. The cursor stays
+  // where it was. This must not run for what was just typed here, or every letter would move it.
+  useEffect(() => {
+    if (!editor || note.html === known.current) return;
+    known.current = note.html;
+    const { from, to } = editor.state.selection;
+    editor.commands.setContent(normalizeLegacyNoteHtml(note.html || ''), { emitUpdate: false });
+    written.current = storedHtml(editor);
+    const { doc, tr } = editor.state;
+    const place = (at: number) => doc.resolve(Math.min(at, doc.content.size));
+    editor.view.dispatch(tr.setSelection(TextSelection.between(place(from), place(to))));
+    measure(editor);
+  }, [editor, note.html]);
+
+  // A new note starts with its title. In one that has a title, the text is what changes.
+  useEffect(() => {
+    if (note.title.trim()) editor?.commands.focus('start', { scrollIntoView: false });
+    else titleRef.current?.focus();
+  }, [editor]);
+
+  // Browsers without `field-sizing` have to be told how high a long title is.
+  useLayoutEffect(() => {
+    const field = titleRef.current;
+    if (!field || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight}px`;
+  }, [note.title]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRelated(searchIndex.findRelated(note.id, note.title, text, 3)), 250);
+    return () => window.clearTimeout(timer);
+  }, [text, note.id, note.title, searchIndex]);
+
+  const highlight = (terms: string[]) => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
+  };
+
+  useEffect(() => {
+    if (!reminded) return;
+    const timer = window.setTimeout(() => setReminded(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [reminded]);
+
+  const voice = useSpeechToText({
+    continuous: true,
+    onFinal: (spoken) => {
+      const cleaned = cleanSpokenNoteText(spoken);
+      if (!editor || editor.isDestroyed || !cleaned) return;
+      if (cleaned.includes('\n')) {
+        editor.chain().focus().insertContent(markdownToTipTapHtml(cleaned)).run();
+        return;
+      }
+      const { $from } = editor.state.selection;
+      const before = $from.parent.textContent.slice(0, $from.parentOffset);
+      editor.chain().focus().insertContent(`${/\S$/.test(before) ? ' ' : ''}${cleaned}`).run();
     }
   });
 
-  useEffect(() => {
-    editorInstanceRef.current = editor;
-  }, [editor]);
-
-  useEffect(() => {
+  const run = (command: DocCommand) => {
+    if (command === 'collapseOutline') return setFolded((on) => !on);
+    if (command === 'dictate') return voice.toggle();
+    if (command === 'diagram') return setDiagramOpen(true);
     if (!editor) return;
-    const normalized = normalizeLegacyNoteHtml(note.html || '');
-    const noteSwitched = loadedNoteIdRef.current !== note.id;
-
-    if (noteSwitched) {
-      loadedNoteIdRef.current = note.id;
-      lastEmittedHtmlRef.current = normalized;
-      setOutlineCollapsed(false);
-      editor.commands.setContent(normalized, { emitUpdate: false });
-      const txt = editor.getText();
-      setLiveBodyText(txt);
-      setWordCount(countWordsFromText(txt));
-      setActiveFormats(readActiveFormats(editor));
+    if (command === 'remind') {
+      void onCreateReminder(selectedWordsOrLine(editor)).then((made) => setReminded(made ? 'added' : 'nothing'));
       return;
     }
-
-    if (normalized !== lastEmittedHtmlRef.current) {
-      lastEmittedHtmlRef.current = normalized;
-      editor.commands.setContent(normalized, { emitUpdate: false });
-      const txt = editor.getText();
-      setLiveBodyText(txt);
-      setWordCount(countWordsFromText(txt));
-      setActiveFormats(readActiveFormats(editor));
-    }
-  }, [editor, note.id, note.html]);
-
-  // Real-time related notes detection + live word highlighting inside TipTap while writing.
-  useEffect(() => {
-    if (!searchIndex) {
-      setRelatedNotes([]);
+    if (command === 'indent' || command === 'outdent') {
+      moveInList(editor, command === 'indent');
       return;
     }
-    const timer = window.setTimeout(() => {
-      const hits = searchIndex.findRelated(note.id, note.title, liveBodyText, 3);
-      setRelatedNotes(hits);
-
-      const ed = editorInstanceRef.current;
-      if (ed && !ed.isDestroyed) {
-        const allTerms = Array.from(new Set(hits.flatMap((h) => h.matchedTerms)));
-        const sig = allTerms.join('|');
-        if (sig !== lastLiveTermsSigRef.current) {
-          lastLiveTermsSigRef.current = sig;
-          ed.view.dispatch(ed.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, allTerms));
-        }
-      }
-    }, 120);
-
-    return () => window.clearTimeout(timer);
-  }, [liveBodyText, note.id, note.title, searchIndex]);
-
-  useEffect(() => {
-    if (focusTitleToken > 0) {
-      titleRef.current?.focus();
-    }
-  }, [focusTitleToken]);
-
-  useEffect(() => {
-    voice.stop();
-  }, [note.id, voice.stop]);
-
-  const handleCommand = useCallback(
-    (cmd: DocCommand) => {
-      if (cmd === 'collapseOutline') {
-        setOutlineCollapsed((prev) => !prev);
-        return;
-      }
-      if (cmd === 'dictate') {
-        voice.toggle();
-        return;
-      }
-      if (cmd === 'diagram') {
-        setDiagramOpen(true);
-        return;
-      }
-      if (!editor) return;
-
-      if (cmd === 'remind') {
-        const text = extractSelectionOrBlockText(editor);
-        onCreateReminder?.(text);
-        return;
-      }
-
-      switch (cmd) {
-        case 'h1':
-          editor.chain().focus().toggleHeading({ level: 1 }).run();
-          break;
-        case 'h2':
-          editor.chain().focus().toggleHeading({ level: 2 }).run();
-          break;
-        case 'bold':
-          editor.chain().focus().toggleBold().run();
-          break;
-        case 'italic':
-          editor.chain().focus().toggleItalic().run();
-          break;
-        case 'underline':
-          editor.chain().focus().toggleUnderline().run();
-          break;
-        case 'ul':
-          editor.chain().focus().toggleBulletList().run();
-          break;
-        case 'ol':
-          editor.chain().focus().toggleOrderedList().run();
-          break;
-        case 'checklist':
-          editor.chain().focus().toggleTaskList().run();
-          break;
-        case 'indent':
-          if (editor.isActive('taskItem')) {
-            editor.chain().focus().sinkListItem('taskItem').run();
-          } else {
-            editor.chain().focus().sinkListItem('listItem').run();
-          }
-          break;
-        case 'outdent':
-          if (editor.isActive('taskItem')) {
-            editor.chain().focus().liftListItem('taskItem').run();
-          } else {
-            editor.chain().focus().liftListItem('listItem').run();
-          }
-          break;
-      }
-    },
-    [editor, onCreateReminder, voice]
-  );
-
-  const handleFlushAndDone = () => {
-    if (editor) {
-      const nextHtml = editor.isEmpty ? '' : editor.getHTML();
-      if (nextHtml !== lastEmittedHtmlRef.current) {
-        lastEmittedHtmlRef.current = nextHtml;
-        onUpdate(note.id, { html: nextHtml });
-      }
-    }
-    onSaveDone();
+    const chain = editor.chain().focus();
+    const format = {
+      h1: () => chain.toggleHeading({ level: 1 }),
+      h2: () => chain.toggleHeading({ level: 2 }),
+      bold: () => chain.toggleBold(),
+      italic: () => chain.toggleItalic(),
+      underline: () => chain.toggleUnderline(),
+      ul: () => chain.toggleBulletList(),
+      ol: () => chain.toggleOrderedList(),
+      checklist: () => chain.toggleTaskList()
+    };
+    format[command]().run();
   };
 
   return (
     <m.div
-      key={`note-edit-${note.id}`}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      data-notes-doc-pane="true"
-      className="notes-doc-pane flex-1 flex flex-col min-w-0"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.12 }}
     >
-      <div className="note-focus-topbar note-editor-topbar">
-        <button type="button" onClick={onBackToList} className="note-focus-back-btn">
-          <ArrowLeft size={15} aria-hidden="true" />
-          <span>All Notes</span>
+      <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
+        {reminded ? (
+          <span className="note-saved" role="status">
+            {reminded === 'added' ? (
+              <>
+                Added to Reminders{' '}
+                <button type="button" className="link-btn" onClick={onOpenReminders}>
+                  Open
+                </button>
+              </>
+            ) : (
+              'Put the cursor on a line first'
+            )}
+          </span>
+        ) : (
+          savedLabel && (
+            <span className="note-saved">
+              <span className="note-word-count">
+                {words} {words === 1 ? 'word' : 'words'} ·{' '}
+              </span>
+              {savedLabel}
+            </span>
+          )
+        )}
+        <button type="button" className="btn btn-primary" onClick={onDone}>
+          Done
         </button>
-
-        <div className="flex items-center gap-2.5">
-          <span className="note-editor-saved-badge">{savedLabel}</span>
-          <button type="button" onClick={handleFlushAndDone} className="note-focus-primary-btn">
-            <Check size={14} aria-hidden="true" />
-            <span>Save &amp; Done</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="note-editor-title-wrap">
-        <input
-          ref={titleRef}
-          type="text"
-          value={note.title}
-          onChange={(e) => onUpdate(note.id, { title: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              editor?.commands.focus();
-            }
-          }}
-          placeholder="Untitled Note"
-          aria-label="Note title"
-          className="note-title-input"
-        />
-      </div>
+      </PageHeader>
 
       <DocToolbar
-        wordCount={wordCount}
-        activeFormats={activeFormats}
-        outlineCollapsed={outlineCollapsed}
+        activeFormats={formats}
+        outlineCollapsed={folded}
+        canFold={nested}
+        canDiagram={words > 0}
         isDictating={voice.listening}
         voiceSupported={voice.supported}
-        canDiagram={wordCount > 0}
-        onCommand={handleCommand}
+        onCommand={run}
       />
+
+      {(voice.listening || voice.error) && (
+        <Notice className="note-voice" error={Boolean(voice.error)} onClose={voice.error ? voice.clearError : undefined}>
+          {voice.error || voice.interimText || 'Listening… say “new line” or “bullet point” to start one'}
+        </Notice>
+      )}
+
+      <textarea
+        ref={titleRef}
+        rows={1}
+        className="note-title"
+        value={note.title}
+        onChange={(event) => onUpdate(note.id, { title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          editor?.commands.focus('start');
+        }}
+        placeholder="Title"
+        aria-label="Note title"
+      />
+      <EditorContent editor={editor} className={`note-body${folded ? ' outline-collapsed' : ''}`} />
+
+      <div className="note-after">
+        <LinkedReminders
+          noteId={note.id}
+          noteTitle={note.title || 'Untitled Note'}
+          noteHtml={note.html}
+          onOpenReminders={onOpenReminders}
+        />
+        {related.length > 0 && <RelatedNotesPanel hits={related} onOpenNote={onOpenRelatedNote} onPoint={highlight} />}
+      </div>
 
       {diagramOpen && (
         <DiagramDialog
           title={note.title}
-          html={editor && !editor.isEmpty ? editor.getHTML() : note.html}
+          html={editor ? storedHtml(editor) : note.html}
           onClose={() => setDiagramOpen(false)}
         />
       )}
-
-      {(voice.listening || voice.error) && (
-        <div
-          className={`voice-status-banner is-notes${voice.error ? ' is-error' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          <span>
-            {voice.error
-              ? voice.error
-              : voice.listening
-                ? voice.interimText
-                  ? `Hearing: "${voice.interimText}"`
-                  : 'Listening... speak naturally (say "new line" or "bullet point" for structure)'
-                : ''}
-          </span>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {voice.error && (
-              <button
-                type="button"
-                className="voice-status-dismiss"
-                onClick={voice.clearError}
-              >
-                Dismiss
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <LinkedRemindersStrip
-        noteId={note.id}
-        noteTitle={note.title || 'Untitled Note'}
-        noteHtml={note.html}
-        onOpenReminders={onOpenReminders}
-      />
-
-      <div className="notes-doc-layout flex-1 flex min-h-0">
-        <div
-          className={`note-tiptap-wrap flex-1 flex flex-col min-w-0 min-h-0${
-            outlineCollapsed ? ' outline-collapsed' : ''
-          }`}
-        >
-          <EditorContent editor={editor} className="flex-1 flex flex-col min-h-0" />
-        </div>
-
-        <AnimatePresence>
-          {relatedNotes.length > 0 && onOpenRelatedNote && (
-            <RelatedNotesPanel hits={relatedNotes} onOpenNote={onOpenRelatedNote} />
-          )}
-        </AnimatePresence>
-      </div>
     </m.div>
   );
 }

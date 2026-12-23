@@ -223,25 +223,23 @@ export function NotificationButton({ placement }: { placement: 'home' | 'sidebar
   );
   if (placement === 'home')
     return (
-      <button className="cn-home" onClick={open}>
-        <Bell size={18} />
-        <strong>Notifications</strong>
+      <button type="button" className="notice cn-home" onClick={open}>
+        <Bell size={16} aria-hidden="true" />
+        <span>New about your shared notes</span>
         {badge}
-        <span>Note invites &amp; replies</span>
-        <ChevronRight size={17} />
+        <ChevronRight size={16} aria-hidden="true" />
       </button>
     );
   return (
     <button
-      className={placement === 'sidebar' ? 'ws-nav-item cn-sidebar' : 'ws-header-icon-btn cn-bell'}
+      type="button"
+      className={placement === 'sidebar' ? 'ws-nav-item cn-sidebar' : 'icon-btn cn-bell'}
       aria-label={'Notifications, ' + count + ' unread'}
-      title="Notifications"
+      title={placement === 'header' ? 'Notifications' : undefined}
       onClick={open}
     >
-      <span className="ws-nav-item-left">
-        <Bell size={16} />
-        {placement === 'sidebar' && <span>Notifications</span>}
-      </span>
+      <Bell size={placement === 'sidebar' ? 16 : 18} aria-hidden="true" />
+      {placement === 'sidebar' && <span className="ws-nav-text">Notifications</span>}
       {badge}
     </button>
   );

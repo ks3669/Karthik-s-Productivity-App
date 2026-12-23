@@ -1,414 +1,394 @@
-dialog.cn-panel.settings-card {
-  position: fixed;
-  margin: auto;
-  width: min(650px, 96vw);
-  max-height: 90dvh;
-  overflow: auto;
-  padding: clamp(14px, 3vw, 26px);
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  overscroll-behavior: contain;
-  --cn-border: color-mix(in srgb, currentColor 18%, transparent);
-  --cn-soft: color-mix(in srgb, currentColor 5%, transparent);
-}
-.cn-panel::backdrop {
-  background: rgb(10 19 30 / 55%);
-}
-.cn-panel h2 {
-  font-size: 19px;
-  font-weight: 650;
-  flex: 1;
-}
-.cn-panel h3 {
-  font-size: 16px;
-  font-weight: 650;
-}
-.cn-panel header {
-  border-bottom: 1px solid var(--cn-border);
-  padding-bottom: 12px;
-  margin-bottom: 18px;
-}
-.cn-panel p {
-  margin: 8px 0 14px;
-  opacity: 0.85;
-}
-.cn-panel [role='alert'] {
-  border-left: 3px solid #d68a42;
-  padding-left: 10px;
-  opacity: 1;
-}
-.cn-panel .cn-row,
-.cn-panel button {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.cn-panel button {
-  border: 1px solid var(--cn-border);
-  border-radius: 9px;
-  padding: 7px 11px;
-  font-weight: 550;
-  cursor: pointer;
-  min-height: 36px;
-  font-size: 13px;
-}
-.cn-panel button:hover {
-  background: var(--cn-soft);
-}
-.cn-panel button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.cn-panel button.cn-primary,
-.cn-new {
-  background: #235c57;
-  color: white;
-}
-.cn-new {
-  border-radius: 14px;
-  font-size: 11px;
-  padding: 2px 8px;
-}
-.cn-card {
-  padding: 15px;
-  border: 1px solid var(--cn-border);
-  border-radius: 14px;
-  margin: 12px 0 18px;
-}
-.cn-panel label {
-  display: block;
-  font-weight: 600;
-  margin-top: 12px;
-}
-.cn-panel :is(input, textarea, select, pre) {
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  background: var(--cn-soft);
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-  border: 1px solid var(--cn-border);
-  border-radius: 9px;
-  margin: 8px 0;
-  white-space: pre-wrap;
-}
-.cn-panel option {
-  background: white;
-  color: #152135;
-}
-.cn-panel pre {
-  max-height: 24vh;
-  overflow: auto;
-}
-.cn-panel fieldset {
-  min-width: 0;
-}
-.cn-sidebar,
-.cn-bell {
-  position: relative;
-}
-.cn-count {
-  display: inline-grid;
-  place-items: center;
-  background: #c32d40;
-  color: #fff;
-  font-size: 11px;
-  border-radius: 99px;
-  min-width: 19px;
-  height: 19px;
-  padding-inline: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.cn-bell .cn-count {
-  position: absolute;
-  top: -8px;
-  right: -6px;
-}
-.cn-home {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  padding: 13px 16px;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
-  font-size: 14px;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  color: inherit;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  border-radius: 12px;
-  margin: 0 0 14px;
-}
-.cn-home:hover {
-  background: color-mix(in srgb, currentColor 9%, transparent);
-}
-.cn-home span {
-  font-size: 13px;
-  opacity: 0.8;
-}
-.cn-home svg:last-child {
-  margin-left: auto;
-}
-.cn-search {
-  position: relative;
-}
-.cn-search svg {
-  position: absolute;
-  left: 13px;
-  top: 50%;
-  transform: translateY(-50%);
-  opacity: 0.65;
-}
-.cn-panel .cn-search input {
-  padding-left: 39px;
-  font-size: 16px;
-}
-.cn-panel .cn-person {
-  display: flex;
-  width: 100%;
-  text-align: left;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  background: var(--cn-soft);
-  border-radius: 12px;
-  margin-block: 8px;
-}
-.cn-person span {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.cn-person small,
-.cn-access small {
-  font-weight: 400;
-  opacity: 0.8;
-  font-size: 13px;
-}
-.cn-panel details summary {
-  cursor: pointer;
-  font-weight: 550;
-  font-size: 13px;
-}
-.cn-access {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 8px 0 14px;
-}
-.cn-panel .cn-access button {
-  text-align: left;
-  padding: 14px;
-  align-content: start;
-  font-size: 14px;
-}
-.cn-access small {
-  width: 100%;
-}
-.cn-panel .cn-access button[aria-pressed='true'] {
-  background: var(--cn-soft);
-  border-color: currentColor;
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.cn-panel footer {
-  justify-content: flex-end;
-  border-top: 1px solid var(--cn-border);
-  padding-top: 16px;
-  margin-top: 18px;
-}
-.cn-panel button.cn-primary:hover {
-  background: #184943;
-}
-.cn-panel button:focus-visible,
-.cn-home:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
-}
-@media (max-width: 520px) {
-  .cn-home span {
-    display: none;
+/* Notes shared between accounts: the window about them, and the shared note itself. */
+@layer components {
+  /* ---------- The bell ---------- */
+  .cn-count {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: 5px;
+    border-radius: 999px;
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-size: var(--text-2xs);
+    line-height: 1;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
-  .cn-panel button {
-    min-height: 42px;
+  .cn-sidebar > .cn-count {
+    margin-inline-start: auto;
   }
-  .cn-panel .cn-access button {
-    padding: 10px;
+  .cn-bell {
+    position: relative;
   }
-  .cn-person small {
-    font-size: 12px;
+  .cn-bell > .cn-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
   }
-  .cn-panel .cn-person {
+  .cn-home {
+    appearance: none;
+    width: 100%;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .cn-home > :last-child {
+    margin-inline-start: auto;
+  }
+
+  /* ---------- The window ---------- */
+  .cn-panel {
+    max-width: 560px;
+    overflow-wrap: anywhere;
+  }
+  .cn-panel p,
+  .cn-panel ul {
+    margin: 0;
+  }
+  .cn-panel p:not(.hint, .notice) {
+    color: var(--pal-text-muted);
+  }
+  .cn-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: -4px -8px 8px 0;
+  }
+  .cn-head > :first-child:not(h2) {
+    margin-inline-start: -8px;
+  }
+  .cn-head > .dialog-title {
+    flex: 1;
+    margin: 0;
+  }
+  .cn-panel .section-label {
+    padding-top: 20px;
+  }
+  .cn-combine ul {
+    margin-block: 4px 8px;
+  }
+  .cn-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .cn-choices {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .cn-panel summary,
+  .paper-earlier summary {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .cn-panel summary:hover,
+  .paper-earlier summary:hover {
+    color: var(--pal-text);
+  }
+
+  /* One shared note. A line between two of them is enough. */
+  .cn-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding-block: 14px;
+  }
+  .cn-card + .cn-card {
+    border-top: 1px solid var(--pal-border);
+  }
+  .cn-card > h3 {
+    margin: 0;
+    font-size: var(--text-row);
+    line-height: 1.4375rem;
+    font-weight: 500;
+  }
+  .cn-card > .cn-row {
+    margin-top: 4px;
+  }
+  .cn-new {
+    margin-inline-start: 8px;
+    color: var(--pal-accent);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .cn-card > .btn {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
+  .cn-people > li {
+    padding-block: 2px;
+  }
+  .cn-who {
+    flex: 1 1 190px;
+    color: var(--pal-text-muted);
+  }
+  /* The words of the buttons line up with the text, not their empty edges. */
+  .cn-acts {
+    display: flex;
+    flex-wrap: wrap;
+    margin-inline: -12px;
+  }
+
+  /* ---------- Inviting ---------- */
+  .cn-panel form {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
-    padding: 10px;
   }
-}
-.shared-pair {
-  display: flex;
-  flex: none;
-}
-.shared-pair > * + * {
-  margin-left: -6px;
-  outline: 2px solid var(--pal-card, var(--surface));
-}
-.ws-stage-body:has(.shared-paper) {
-  display: block;
-}
-.ws-shell .shared-paper.settings-card {
-  --cn-border: color-mix(in srgb, currentColor 16%, transparent);
-  --cn-soft: color-mix(in srgb, currentColor 5%, transparent);
-  --mine: rgb(42 176 146 / 0.18);
-  --theirs: rgb(155 133 240 / 0.2);
-  margin: 0 auto;
-  width: 100%;
-  min-height: 100%;
-  overflow-wrap: anywhere;
-  padding: clamp(14px, 3vw, 38px);
-  border: none;
-  box-shadow: none;
-  border-radius: 0 !important;
-}
-body[data-active-mode='dark'] .shared-paper.settings-card {
-  background: #141c24;
-  color: #edf5f9;
-}
-.paper-tools {
-  justify-content: space-between;
-}
-.paper-column {
-  max-width: 76ch;
-  margin: clamp(20px, 5vh, 56px) auto 80px;
-}
-.paper-column h1 {
-  font-size: clamp(1.7rem, 4vw, 2.55rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
-}
-.paper-people {
-  margin: 18px 0 26px;
-}
-.paper-people > :is(span, li) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  padding: 4px 8px;
-  border-radius: 7px;
-}
-.shared-paper .mine {
-  background: var(--mine);
-}
-.shared-paper .theirs {
-  background: var(--theirs);
-}
-.shared-paper .hue-1 {
-  background: rgb(232 153 58 / 0.22);
-}
-.shared-paper .hue-2 {
-  background: rgb(72 149 226 / 0.22);
-}
-.shared-paper .hue-3 {
-  background: rgb(222 104 146 / 0.2);
-}
-.paper-earlier {
-  margin-top: 40px;
-  border-top: 1px solid var(--cn-border);
-  padding-top: 14px;
-}
-.paper-earlier details {
-  margin: 10px 0;
-}
-.cn-people li {
-  padding: 6px 0;
-}
-.cn-people li > span {
-  flex: 1 1 200px;
-}
-.cn-combine input[type='radio'] {
-  width: auto;
-  margin: 0 8px 0 0;
-}
-.cn-text {
-  max-height: 30vh;
-  overflow: auto;
-  white-space: pre-wrap;
-}
-.cn-card details + .cn-row {
-  margin-top: 12px;
-}
-.cn-text mark {
-  display: block;
-  color: inherit;
-  background: rgb(232 153 58 / 0.25);
-}
-.paper-line {
-  font-size: 1.06rem;
-  line-height: 1.86;
-  white-space: pre-wrap;
-  min-height: 1.86em;
-}
-.paper-version {
-  justify-content: space-between;
-  margin-top: 14px;
-  padding: 8px 12px;
-  border-radius: 9px;
-  font-size: 13px;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-}
-.paper-hint {
-  font-size: 13px;
-}
-.paper-editor {
-  position: relative;
-  min-height: 45vh;
-}
-.paper-mirror,
-.shared-paper .paper-editor textarea {
-  font: inherit;
-  font-size: 1.06rem;
-  line-height: 1.86;
-  letter-spacing: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  tab-size: 4;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-.paper-mirror {
-  color: transparent;
-  pointer-events: none;
-  user-select: none;
-}
-.paper-mirror span {
-  border-radius: 3px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.shared-paper .paper-editor textarea {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: transparent;
-  color: inherit;
-  resize: none;
-  overflow: hidden;
-  outline-offset: 5px;
-}
-.paper-conflict {
-  margin-bottom: 1rem;
-}
-.paper-conflict .paper-line {
-  max-height: 30vh;
-  overflow: auto;
-}
-@media (max-width: 600px) {
-  .paper-people > :is(span, li) { font-size: 12px; }
+  .cn-person {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding-block: 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  button.cn-person {
+    width: auto;
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+  .cn-person > span {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .cn-person strong {
+    font-weight: 500;
+  }
+  .cn-person small,
+  .cn-access small {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 400;
+  }
+  .cn-access {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-block: 4px 10px;
+  }
+  .cn-access > button {
+    appearance: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: start;
+    gap: 2px 8px;
+    padding: 12px;
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    text-align: start;
+  }
+  .cn-access > button:hover {
+    background: var(--pal-hover);
+  }
+  .cn-access > button[aria-pressed='true'] {
+    border-color: var(--pal-accent);
+    background: var(--pal-accent-soft);
+  }
+  .cn-access > button > :last-child {
+    width: 100%;
+  }
+  .cn-access > button > svg:nth-of-type(2) {
+    margin-inline-start: auto;
+  }
+
+  /* A text to read before deciding. */
+  .cn-panel pre,
+  .cn-text {
+    max-height: 30vh;
+    margin-top: 6px;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font: inherit;
+    white-space: pre-wrap;
+  }
+  .cn-text mark {
+    display: block;
+    background: color-mix(in srgb, var(--hue-orange) 22%, transparent);
+    color: inherit;
+  }
+  .cn-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+  }
+  .cn-pick > input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--pal-accent);
+  }
+
+  /* ---------- Two faces on a shared row ---------- */
+  .shared-pair {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+  .shared-pair > * + * {
+    margin-inline-start: -6px;
+    outline: 2px solid var(--pal-bg);
+  }
+  .shared-pair > span {
+    margin-inline-start: 4px;
+    outline: 0;
+  }
+
+  /* ---------- The shared note ---------- */
+  .shared-paper {
+    overflow-wrap: anywhere;
+  }
+  .paper-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .shared-paper > .notice {
+    margin-top: 14px;
+  }
+  .paper-people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin: 10px 0 0 -8px;
+    padding: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    list-style: none;
+  }
+  .paper-people > :is(span, li) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: var(--radius-md);
+  }
+  .shared-paper > .hint {
+    margin: 14px 0 0;
+  }
+  .paper-text,
+  .paper-editor {
+    margin-top: 20px;
+  }
+  /* The box to type in lies exactly on a copy of the text that only carries the colours. Every
+     value that moves a letter has to be the same for both. */
+  .paper-line,
+  .paper-mirror,
+  .paper-editor > textarea {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    font-size: var(--text-base);
+    line-height: 1.75rem;
+    letter-spacing: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+  }
+  .paper-line {
+    min-height: 1.75rem;
+  }
+  .paper-editor {
+    position: relative;
+    min-height: 45dvh;
+  }
+  .paper-mirror {
+    color: transparent;
+    pointer-events: none;
+    user-select: none;
+  }
+  .paper-mirror span {
+    border-radius: 3px;
+    box-decoration-break: clone;
+  }
+  .paper-editor > textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    resize: none;
+  }
+  .shared-paper .mine {
+    background: color-mix(in srgb, var(--hue-green) 22%, transparent);
+  }
+  .shared-paper .theirs {
+    background: color-mix(in srgb, var(--hue-purple) 22%, transparent);
+  }
+  .shared-paper .hue-1 {
+    background: color-mix(in srgb, var(--hue-orange) 24%, transparent);
+  }
+  .shared-paper .hue-2 {
+    background: color-mix(in srgb, var(--hue-blue) 24%, transparent);
+  }
+  .shared-paper .hue-3 {
+    background: color-mix(in srgb, var(--hue-pink) 22%, transparent);
+  }
+  .paper-conflict {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-block: 16px;
+    padding: 14px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--pal-card-alt);
+  }
+  .paper-conflict p {
+    margin: 0;
+    color: var(--pal-text-muted);
+  }
+  .paper-conflict .paper-line {
+    max-height: 30vh;
+    overflow: auto;
+  }
+  .paper-conflict > textarea {
+    min-height: 120px;
+  }
+  .paper-earlier {
+    margin-top: 44px;
+  }
+  .paper-earlier > p {
+    margin: 6px 0;
+    color: var(--pal-text-muted);
+  }
+  .paper-earlier details {
+    padding-block: 8px;
+  }
+  .paper-earlier details + details {
+    border-top: 1px solid var(--pal-border);
+  }
+  .paper-earlier .btn {
+    margin: 6px 0 0 -12px;
+  }
 }

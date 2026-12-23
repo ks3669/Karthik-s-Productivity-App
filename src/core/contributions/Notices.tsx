@@ -56,7 +56,14 @@ export function Notices({ uid, notices, done }: Props) {
 
   return (
     <section aria-label="People no longer on your notes">
-      {error && <p role="alert">{error} <button onClick={() => retry((n) => n + 1)}>Retry</button></p>}
+      {error && (
+        <div className="notice is-error" role="alert">
+          <span className="notice-text">{error}</span>
+          <div className="notice-actions">
+            <button className="btn" onClick={() => retry((n) => n + 1)}>Retry</button>
+          </div>
+        </div>
+      )}
       {ready.length < notices.length && !error && <p role="status">Checking your notes…</p>}
       <fieldset disabled={busy}>
         {simple.length > 0 && (
@@ -70,7 +77,7 @@ export function Notices({ uid, notices, done }: Props) {
                 </li>
               ))}
             </ul>
-            <button className="cn-primary" onClick={() => void run(() => done(simple.map(({ id }) => id)))}>OK</button>
+            <button className="btn" onClick={() => void run(() => done(simple.map(({ id }) => id)))}>OK</button>
           </div>
         )}
         {kept.map((group) => {
@@ -96,11 +103,11 @@ export function Notices({ uid, notices, done }: Props) {
                 <div className="cn-text">{lines!.join('\n')}</div>
               </details>
               <div className="cn-row">
-                <button className="cn-primary" onClick={() => void run(async () => {
+                <button className="btn btn-primary" onClick={() => void run(async () => {
                   await saveAsNote(uid, doc, saved, lines!);
                   await done(ids, `Saved to your notes as “${saved}”.`);
                 })}>Save as a note</button>
-                <button onClick={() => {
+                <button className="btn btn-ghost" onClick={() => {
                   if (confirm('Permanently delete the shared version? This cannot be undone.')) void run(() => done(ids));
                 }}>Delete shared version</button>
               </div>

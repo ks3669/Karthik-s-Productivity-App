@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import StarterKit from '@tiptap/starter-kit';
 import TaskItem from '@tiptap/extension-task-item';
@@ -36,18 +37,20 @@ export function normalizeLegacyNoteHtml(html: string): string {
 
 export function createNoteTipTapExtensions(
   placeholderText?: string,
-  { enableLiveMatches = false }: { enableLiveMatches?: boolean } = {}
+  { enableLiveMatches = false, tickWhileReading = false }: { enableLiveMatches?: boolean; tickWhileReading?: boolean } = {}
 ) {
   const base = [
     StarterKit.configure({
       underline: false, // Registered explicitly below.
+      link: false, // The sanitizer drops links, so one made while typing would vanish again.
       heading: { levels: [1, 2] },
       bulletList: { keepMarks: true },
       orderedList: { keepMarks: true }
     }),
     Underline,
     TaskList,
-    TaskItem.configure({ nested: true }),
+    // Without this answer the library puts a box that is ticked in a read-only note back at once.
+    TaskItem.configure({ nested: true, ...(tickWhileReading && { onReadOnlyChecked: () => true }) }),
     ...(enableLiveMatches ? [LiveMatchHighlight] : [])
   ];
 
@@ -57,7 +60,13 @@ export function createNoteTipTapExtensions(
   return base;
 }
 
+/** A note's text as it is stored. The empty line the editor keeps at the end is not part of it. */
+export function storedHtml(editor: Editor): string {
+  return editor.isEmpty ? '' : editor.getHTML().replace(/(?:<p><\/p>)+$/, '');
+}
+
+/** Whether a list has steps inside its steps. */
 export function hasNestedOutline(html: string): boolean {
-  if (!html) return false;
-  return /<(ol|ul)[\s>][\s\S]*<(ol|ul)[\s>]/i.test(html);
+  if (!/<(?:ol|ul)[\s>]/i.test(html)) return false;
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('li ul, li ol') !== null;
 }

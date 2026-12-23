@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '../storage/keys';
 import { setActiveUserScopeId } from '../storage/scope';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
+  checklistWithoutReminders,
   createReminderFromText,
   extractUncheckedChecklistTasks,
   syncNoteChecklistToReminders,
@@ -28,6 +29,27 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     expect(extractUncheckedChecklistTasks(html)).toEqual([
       'Call dentist tomorrow 10am urgent',
       'Review PR notes'
+    ]);
+  });
+
+  it('offers only the tasks of a note that have no reminder yet', async () => {
+    const html =
+      '<ul data-type="taskList">' +
+      ['Pack', 'Book train', 'Buy sunscreen', 'Water plants']
+        .map((task) => `<li data-type="taskItem" data-checked="false"><p>${task}</p></li>`)
+        .join('') +
+      '</ul>';
+    const reminders = [
+      // Open, made somewhere else: it would be the same reminder twice.
+      { title: 'pack', completed: false },
+      // Finished, made from this note: it is done, so it is not offered again.
+      { title: 'Book train', completed: true, sourceNoteId: 'trip' },
+      // Finished, made from another note: this one is a new task.
+      { title: 'Buy sunscreen', completed: true, sourceNoteId: 'last-trip' }
+    ];
+    expect(checklistWithoutReminders('trip', html, reminders).map((item) => item.title)).toEqual([
+      'Buy sunscreen',
+      'Water plants'
     ]);
   });
 
