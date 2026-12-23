@@ -1,0 +1,9 @@
+/* The look of the whole app starts here.
+   tokens.css    every colour and size there is
+   base.css      plain elements, focus ring, scrollbars, phone rules
+   controls.css  the shared pieces: buttons, fields, menus, windows
+   Each area keeps its own layout next to its components, inside `@layer components`. */
+@import 'tailwindcss';
+@import './tokens.css';
+@import './base.css';
+@import './controls.css';

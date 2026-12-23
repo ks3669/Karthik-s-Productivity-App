@@ -30,6 +30,25 @@ describe('TooltipLayer', () => {
     expect(btn.hasAttribute('title')).toBe(false);
   });
 
+  it('leaves the name of a button that has words of its own alone', () => {
+    const btn = document.createElement('button');
+    btn.textContent = 'Alerts on';
+    btn.setAttribute('title', 'Click to mute');
+    document.body.appendChild(btn);
+
+    claimTooltipTarget(btn);
+    expect(btn.getAttribute('data-tooltip')).toBe('Click to mute');
+    expect(btn.hasAttribute('aria-label')).toBe(false);
+    expect(btn.getAttribute('aria-description')).toBe('Click to mute');
+
+    // After a press the button says something else. The tip follows, the name was never touched.
+    btn.textContent = 'Alerts muted';
+    btn.setAttribute('title', 'Click to turn them back on');
+    claimTooltipTarget(btn);
+    expect(btn.hasAttribute('aria-label')).toBe(false);
+    expect(btn.getAttribute('aria-description')).toBe('Click to turn them back on');
+  });
+
   it('shows custom tooltip after ~380ms and hides immediately on pointerdown', () => {
     const host = document.createElement('div');
     const btn = document.createElement('button');

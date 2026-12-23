@@ -1,0 +1,84 @@
+/* Plain elements. A class or a Tailwind utility always wins over these. */
+@layer base {
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--pal-text);
+    background: var(--pal-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  select,
+  summary,
+  label:has(input[type='checkbox'], input[type='radio']),
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: default;
+  }
+
+  ::placeholder {
+    color: var(--pal-text-muted);
+    opacity: 1;
+  }
+
+  /* Search fields have their own button to clear them, the same in every browser. */
+  ::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--pal-accent) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pal-accent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--pal-text) 20%, transparent) transparent;
+  }
+
+  /* The snow, when it is on, lies behind the page. */
+  #root {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+/* iPhones zoom the whole page in when a field with smaller letters is tapped. */
+@media (max-width: 640px) {
+  body {
+    touch-action: manipulation;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea:not(.note-title) {
+    font-size: var(--text-base);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -19,12 +19,14 @@ export function claimTooltipTarget(el: Element | null): HTMLElement | null {
   const target = el.closest<HTMLElement>('[data-tooltip], [title]');
   if (!target) return null;
 
-  const nativeTitle = target.getAttribute('title');
-  if (nativeTitle && nativeTitle.trim()) {
-    target.setAttribute('data-tooltip', nativeTitle.trim());
-    if (!target.getAttribute('aria-label')) {
-      target.setAttribute('aria-label', nativeTitle.trim());
-    }
+  const nativeTitle = target.getAttribute('title')?.trim();
+  if (nativeTitle) {
+    target.setAttribute('data-tooltip', nativeTitle);
+    // For a screen reader the tip is the name of a bare icon. A button that has a name of its own
+    // keeps it, and the tip is read out after it.
+    const name = target.getAttribute('aria-label') || target.textContent?.trim();
+    if (!name) target.setAttribute('aria-label', nativeTitle);
+    else if (name !== nativeTitle) target.setAttribute('aria-description', nativeTitle);
     target.removeAttribute('title');
   }
 

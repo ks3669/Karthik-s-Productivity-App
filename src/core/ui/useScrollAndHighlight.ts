@@ -22,7 +22,7 @@ function isElementComfortablyInView(el: HTMLElement, scrollContainer?: HTMLEleme
 /**
  * Consumes a pending navigation highlight target, waits reliably across lazy route
  * loads and AnimatePresence transitions until the element is mounted, smoothly scrolls
- * it into view if needed, and runs a 3-second rainbow + zoom-dance highlight.
+ * it into view if needed, and marks it for 3 seconds.
  */
 export function useScrollAndHighlight(
   view: 'pomodoro' | 'reminder' | 'notes',
@@ -107,7 +107,7 @@ export function useScrollAndHighlight(
         return;
       }
 
-      const scrollParent = el.closest<HTMLElement>('.notes-list-scroll');
+      const scrollParent = el.closest<HTMLElement>('.ws-stage-body');
       if (isElementComfortablyInView(el, scrollParent)) {
         startHighlight();
         return;

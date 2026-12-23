@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { STORAGE_KEYS, LOOK_KEY } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
@@ -7,15 +7,16 @@ import { isAccountLoaded } from '../storage/accountStore';
 export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'about';
 export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
+/** What the person picked. `system` follows the phone or computer. */
+export type ModeChoice = ThemeMode | 'system';
 export type ThemePalette = 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
-
-export type ThemeMap = Record<ServiceKey, ThemeMode>;
 
 export type SnowIntensity = 'gentle' | 'balanced' | 'blizzard';
 
 export interface AccountSettings {
   palette: ThemePalette;
-  homeMode: ThemeMode;
+  /** Light or dark for the whole app. The name is from when each page had its own. */
+  homeMode: ModeChoice;
   voiceLang: string;
   snowEffect: boolean;
   snowIntensity: SnowIntensity;
@@ -32,68 +33,62 @@ export interface PaletteCatalogEntry {
   darkSwatches: [string, string, string];
 }
 
+/** The small samples in Settings: page, quiet fill and main colour, as in styles/tokens.css. */
 export const THEME_PALETTE_OPTIONS: PaletteCatalogEntry[] = [
   {
     id: 'monochrome',
     name: 'Studio Monochrome',
-    lightLabel: 'Crisp Paper',
-    darkLabel: 'Obsidian Noir',
-    description: 'High-contrast white & black by day; matte black & crisp white by night.',
-    lightSwatches: ['#f4f4f5', '#ffffff', '#09090b'],
-    darkSwatches: ['#09090b', '#141416', '#fafafa']
+    lightLabel: 'Paper',
+    darkLabel: 'Ink',
+    description: 'White paper and soft black. No colour asks for attention.',
+    lightSwatches: ['#ffffff', '#f5f5f3', '#2b2a27'],
+    darkSwatches: ['#191918', '#282826', '#e8e7e3']
   },
   {
     id: 'classic',
     name: 'Classic Ocean',
-    lightLabel: 'Ocean Frost',
-    darkLabel: 'Midnight Ink',
-    description: 'Deep ocean teal & ice-white cards by day; obsidian, gold & cobalt by night.',
-    lightSwatches: ['#073a53', '#f8fbfd', '#b04648'],
-    darkSwatches: ['#0e0f12', '#1d1f25', '#ddb038']
+    lightLabel: 'Sea ice',
+    darkLabel: 'Ink and brass',
+    description: 'Pale ice with deep-water blue by day. Ink with brass by night.',
+    lightSwatches: ['#f8fbfc', '#ecf3f7', '#0f5a7a'],
+    darkSwatches: ['#15171c', '#252931', '#dcb75f']
   },
   {
     id: 'matcha',
     name: 'Matcha Sage',
-    lightLabel: 'Morning Matcha',
-    darkLabel: 'Deep Moss',
-    description: 'Botanical sage mist & oat cream cards in light; pine night & fern glow in dark.',
-    lightSwatches: ['#d3e3d6', '#fbfcf7', '#256d47'],
-    darkSwatches: ['#0b1710', '#16291e', '#52c480']
+    lightLabel: 'Morning sage',
+    darkLabel: 'Deep moss',
+    description: 'A breath of green on light paper by day. Moss by night.',
+    lightSwatches: ['#fafcf8', '#eef4ea', '#2c6e4b'],
+    darkSwatches: ['#131a16', '#222d27', '#7fc99e']
   },
   {
     id: 'sandstone',
     name: 'Desert Sandstone',
-    lightLabel: 'Sunlit Clay',
-    darkLabel: 'Volcanic Amber',
-    description: 'Warm sandstone & parchment in light; basalt umber & amber fire in dark.',
-    lightSwatches: ['#efe1cf', '#fffcf6', '#b64b26'],
-    darkSwatches: ['#17110e', '#261b16', '#f29e38']
+    lightLabel: 'Warm clay',
+    darkLabel: 'Ember',
+    description: 'Warm paper and burnt clay by day. Low embers by night.',
+    lightSwatches: ['#fdfaf6', '#f6eee4', '#a34a26'],
+    darkSwatches: ['#1b1714', '#2d2722', '#e6a468']
   },
   {
     id: 'lavender',
     name: 'Lavender Dusk',
-    lightLabel: 'Periwinkle Air',
-    darkLabel: 'Obsidian Plum',
-    description: 'Cool lilac mist & porcelain cloud in light; aubergine & electric orchid in dark.',
-    lightSwatches: ['#e5e2f6', '#fcfbff', '#5942c4'],
-    darkSwatches: ['#110d1f', '#1e1836', '#9c88ff']
+    lightLabel: 'Periwinkle',
+    darkLabel: 'Plum',
+    description: 'Cool lilac paper by day. Dusky plum by night.',
+    lightSwatches: ['#fbfaff', '#f1eefb', '#5a47b5'],
+    darkSwatches: ['#18161f', '#2a2636', '#ab9df1']
   }
 ];
 
-const THEME_STORAGE_KEY = STORAGE_KEYS.THEMES;
 const ACCOUNT_SETTINGS_KEY = STORAGE_KEYS.ACCOUNT_SETTINGS;
-
-const DEFAULT_THEMES: ThemeMap = {
-  pomodoro: 'light',
-  reminder: 'light',
-  notes: 'light'
-};
 
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   palette: 'monochrome',
-  homeMode: 'light',
+  homeMode: 'system',
   voiceLang: 'en-US',
-  snowEffect: true,
+  snowEffect: false,
   snowIntensity: 'balanced',
   updatedAt: 0
 };
@@ -111,10 +106,10 @@ function normalizeSnowIntensity(raw: unknown): SnowIntensity {
 function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefined): AccountSettings {
   return {
     palette: normalizePalette(raw?.palette),
-    homeMode: raw?.homeMode === 'dark' ? 'dark' : 'light',
+    homeMode: raw?.homeMode === 'dark' || raw?.homeMode === 'light' ? raw.homeMode : 'system',
     voiceLang:
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
-    snowEffect: raw?.snowEffect !== false,
+    snowEffect: raw?.snowEffect === true,
     snowIntensity: normalizeSnowIntensity(raw?.snowIntensity),
     updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : 0
   };
@@ -145,16 +140,30 @@ function readSyncSettingsHint(): AccountSettings {
   return normalizeAccountSettings(getLocalStorageJson(ACCOUNT_SETTINGS_KEY, look ?? DEFAULT_ACCOUNT_SETTINGS));
 }
 
+const DEVICE_DARK = '(prefers-color-scheme: dark)';
+
+/** Whether the phone or computer itself is set to dark, also when that changes. */
+function useDeviceDark(): boolean {
+  const [dark, setDark] = useState(() => window.matchMedia?.(DEVICE_DARK).matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.(DEVICE_DARK);
+    if (!media) return;
+    const changed = () => setDark(media.matches);
+    media.addEventListener('change', changed);
+    return () => media.removeEventListener('change', changed);
+  }, []);
+  return dark;
+}
+
 interface ThemeContextValue {
-  themes: ThemeMap;
   settings: AccountSettings;
+  /** Light or dark right now, after `system` was looked up. */
+  mode: ThemeMode;
   effectivePalette: ThemePalette;
   previewPalette: ThemePalette | null;
   setPreviewPalette: (palette: ThemePalette | null) => void;
-  toggleTheme: (service: ServiceKey) => void;
-  getTheme: (service: ServiceKey) => ThemeMode;
   setPalette: (palette: ThemePalette) => void;
-  setHomeMode: (mode: ThemeMode) => void;
+  setMode: (choice: ModeChoice) => void;
   updateAccountSettings: (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => void;
 }
 
@@ -167,38 +176,15 @@ export function ThemeProvider({
   activeView: AppView;
   children: ReactNode;
 }) {
-  const [themes, setThemes] = useState<ThemeMap>(() => {
-    try {
-      const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<ThemeMap>;
-        return {
-          pomodoro: parsed.pomodoro === 'dark' ? 'dark' : 'light',
-          reminder: parsed.reminder === 'dark' ? 'dark' : 'light',
-          notes: parsed.notes === 'dark' ? 'dark' : 'light'
-        };
-      }
-    } catch {
-      // Use defaults.
-    }
-    return DEFAULT_THEMES;
-  });
-
   const [settings, setSettings] = useState<AccountSettings>(readSyncSettingsHint);
   const [previewPalette, setPreviewPalette] = useState<ThemePalette | null>(null);
   const effectivePalette = previewPalette ?? settings.palette;
+  const deviceDark = useDeviceDark();
+  const mode: ThemeMode =
+    settings.homeMode === 'system' ? (deviceDark ? 'dark' : 'light') : settings.homeMode;
 
   useEffect(() => {
     let mounted = true;
-    localStore.get<ThemeMap>(THEME_STORAGE_KEY, DEFAULT_THEMES).then((stored) => {
-      if (!mounted) return;
-      setThemes({
-        pomodoro: stored.pomodoro === 'dark' ? 'dark' : 'light',
-        reminder: stored.reminder === 'dark' ? 'dark' : 'light',
-        notes: stored.notes === 'dark' ? 'dark' : 'light'
-      });
-    });
-
     const loadSettings = () => {
       localStore
         .get<Partial<AccountSettings>>(ACCOUNT_SETTINGS_KEY, DEFAULT_ACCOUNT_SETTINGS)
@@ -219,34 +205,16 @@ export function ThemeProvider({
     };
   }, []);
 
-  useEffect(() => {
+  // Before the page is painted, so nothing is shown in the wrong colours first.
+  useLayoutEffect(() => {
     const body = document.body;
-    const effectiveMode: ThemeMode =
-      activeView === 'pomodoro' || activeView === 'reminder' || activeView === 'notes'
-        ? themes[activeView]
-        : settings.homeMode;
-
     body.setAttribute('data-view', activeView);
     body.setAttribute('data-theme-palette', effectivePalette);
-    body.setAttribute('data-active-mode', effectiveMode);
-    body.setAttribute('data-home-theme', settings.homeMode);
-    body.setAttribute('data-pomo-theme', themes.pomodoro);
-    body.setAttribute('data-rem-theme', themes.reminder);
-    body.setAttribute('data-notes-theme', themes.notes);
-  }, [activeView, effectivePalette, settings.homeMode, themes]);
-
-  const toggleTheme = useCallback((service: ServiceKey) => {
-    setThemes((prev) => {
-      const next: ThemeMap = {
-        ...prev,
-        [service]: prev[service] === 'dark' ? 'light' : 'dark'
-      };
-      void localStore.set(THEME_STORAGE_KEY, next);
-      return next;
-    });
-  }, []);
-
-  const getTheme = useCallback((service: ServiceKey) => themes[service], [themes]);
+    body.setAttribute('data-active-mode', mode);
+    // The bar of a phone's browser takes the colour of the page.
+    const page = getComputedStyle(body).getPropertyValue('--pal-bg').trim();
+    if (page) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
+  }, [activeView, effectivePalette, mode]);
 
   const updateAccountSettings = useCallback(
     (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => {
@@ -269,23 +237,21 @@ export function ThemeProvider({
     [updateAccountSettings]
   );
 
-  const setHomeMode = useCallback(
-    (homeMode: ThemeMode) => updateAccountSettings({ homeMode }),
+  const setMode = useCallback(
+    (homeMode: ModeChoice) => updateAccountSettings({ homeMode }),
     [updateAccountSettings]
   );
 
   return (
     <ThemeContext.Provider
       value={{
-        themes,
         settings,
+        mode,
         effectivePalette,
         previewPalette,
         setPreviewPalette,
-        toggleTheme,
-        getTheme,
         setPalette,
-        setHomeMode,
+        setMode,
         updateAccountSettings
       }}
     >

@@ -1,0 +1,754 @@
+/* The shared pieces. Build a new screen from these before writing new ones.
+   One strong button (`btn-primary`) per view at most: everything else stays quiet. */
+
+@layer components {
+  /* ---------- Buttons ---------- */
+  .btn,
+  .icon-btn,
+  .chip,
+  .menu-item {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+    transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 12px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    color: var(--pal-text);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-text) 8%, var(--pal-card-alt));
+  }
+
+  .btn-primary {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-accent) 88%, var(--pal-bg));
+  }
+
+  /* No fill until the mouse is on it. For the many small actions around the content. */
+  .btn-ghost {
+    background: transparent;
+    color: var(--pal-text-muted);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+
+  .btn-danger {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-danger) 14%, var(--pal-danger-soft));
+  }
+
+  .btn-lg {
+    min-height: 40px;
+    padding: 8px 18px;
+    font-size: var(--text-sm);
+  }
+
+  .btn:disabled,
+  .icon-btn:disabled,
+  .chip:disabled,
+  .menu-item:disabled {
+    opacity: 0.45;
+  }
+
+  .link-btn {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    color: var(--pal-text);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+  }
+  .link-btn:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: var(--radius-md);
+    color: var(--pal-text-muted);
+  }
+  .icon-btn:hover:not(:disabled),
+  .icon-btn[aria-expanded='true'] {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .icon-btn[aria-pressed='true'],
+  .icon-btn.is-active {
+    background: var(--pal-accent-soft);
+    color: var(--pal-text);
+  }
+
+  /* ---------- Chips: a small choice among several ---------- */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .chip:hover:not(:disabled) {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .chip[aria-pressed='true'],
+  .chip.is-active {
+    background: var(--pal-accent-soft);
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+
+  .chip-fill {
+    background: var(--pal-card-alt);
+    color: var(--pal-text);
+  }
+
+  /* Two or three views of the same thing, side by side. */
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+  }
+  .seg > button {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 12px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--pal-text-muted);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .seg > button:hover {
+    color: var(--pal-text);
+  }
+  .seg > button[aria-pressed='true'],
+  .seg > button[aria-selected='true'],
+  .seg > button.active {
+    background: var(--pal-bg);
+    color: var(--pal-text);
+    font-weight: 500;
+    box-shadow: var(--pal-raise);
+  }
+
+  /* ---------- Fields ---------- */
+  .field {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-md);
+    background: var(--pal-card);
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .field:hover {
+    border-color: color-mix(in srgb, var(--pal-text) 18%, var(--pal-border));
+  }
+  .field:focus,
+  .field-box:focus-within {
+    border-color: color-mix(in srgb, var(--pal-accent) 60%, var(--pal-border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pal-accent) 12%, transparent);
+  }
+
+  /* A field made of several parts, with a plain input inside. */
+  .field-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 8px 6px 14px;
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-lg);
+    background: var(--pal-card);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .field-box > input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+  }
+
+  .field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--text-ui);
+    font-weight: 500;
+  }
+
+  .hint {
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    color: var(--pal-text-muted);
+  }
+
+  /* The second name is for checklists in a note: the editor library draws those boxes itself. */
+  .tick,
+  .note-editor li > label > input {
+    appearance: none;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1.5px solid var(--pal-outline);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+  .tick:hover,
+  .note-editor li > label > input:hover {
+    border-color: var(--pal-accent);
+    background: var(--pal-hover);
+  }
+  .tick::after,
+  .note-editor li > label > input::after {
+    content: '';
+    width: 9px;
+    height: 5px;
+    margin-top: -3px;
+    border: solid var(--pal-accent-contrast);
+    border-width: 0 0 1.75px 1.75px;
+    transform: rotate(-45deg);
+    opacity: 0;
+  }
+  .tick:checked,
+  .tick[aria-checked='true'],
+  .note-editor li > label > input:checked {
+    border-color: var(--pal-accent);
+    background: var(--pal-accent);
+  }
+  .tick:checked::after,
+  .tick[aria-checked='true']::after,
+  .note-editor li > label > input:checked::after {
+    opacity: 1;
+  }
+
+  /* On or off. The button carries aria-pressed or aria-checked. */
+  .switch {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 36px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--pal-text) 28%, var(--pal-bg));
+    transition: background-color 0.16s ease;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--pal-bg);
+    box-shadow: var(--pal-raise);
+    transition: transform 0.16s ease;
+  }
+  .switch:is([aria-pressed='true'], [aria-checked='true']) {
+    background: var(--pal-accent);
+  }
+  .switch:is([aria-pressed='true'], [aria-checked='true'])::after {
+    transform: translateX(14px);
+  }
+
+  /* ---------- Menus ---------- */
+  .menu-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+  .menu {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    min-width: 200px;
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: min(70dvh, 560px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    border-radius: var(--radius-lg);
+    background: var(--pal-card);
+    color: var(--pal-text);
+    box-shadow: var(--pal-float);
+    animation: appear 0.12s ease-out;
+  }
+  .menu-start {
+    right: auto;
+    left: 0;
+  }
+  .menu-up {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+  .menu-item > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .menu-item:hover:not(:disabled),
+  .menu-item.is-active {
+    background: var(--pal-hover);
+  }
+  .menu-item.is-danger,
+  .menu-item.is-danger > svg {
+    color: var(--pal-danger);
+  }
+  .menu-end {
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .menu-line {
+    height: 1px;
+    margin: 5px 10px;
+    background: var(--pal-border);
+  }
+  .menu-label {
+    padding: 6px 10px 4px;
+    font-size: var(--text-xs);
+    color: var(--pal-text-muted);
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+
+  /* ---------- Windows ---------- */
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px;
+    background: var(--pal-scrim);
+  }
+  .dialog {
+    width: 100%;
+    max-width: 440px;
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 24px;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--pal-card);
+    color: var(--pal-text);
+    box-shadow: var(--pal-float);
+  }
+  .dialog:has(> .dialog-close) {
+    position: relative;
+  }
+  .dialog-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+  .dialog:has(> .dialog-close) > .dialog-title {
+    padding-inline-end: 36px;
+  }
+  .dialog-title {
+    margin: 0 0 4px;
+    font-size: var(--text-xl);
+    line-height: 1.625rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .dialog-text {
+    margin: 0;
+    color: var(--pal-text-muted);
+  }
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  /* The two windows that are the browser's own `dialog` bring their own backdrop. */
+  dialog.dialog {
+    margin: auto;
+    color: inherit;
+  }
+  dialog.dialog::backdrop {
+    background: var(--pal-scrim);
+  }
+  @media (max-width: 640px) {
+    .dialog-backdrop {
+      align-items: flex-end;
+      padding: 0;
+    }
+    dialog.dialog {
+      margin: auto 0 0;
+    }
+    .dialog {
+      max-width: none;
+      max-height: 92dvh;
+      padding: 20px 20px max(20px, env(safe-area-inset-bottom));
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+  }
+
+  /* ---------- Page pieces ---------- */
+  .page {
+    width: 100%;
+    max-width: var(--page-width, 760px);
+    margin-inline: auto;
+  }
+
+  /* The name of a group of rows. */
+  .section-label {
+    margin: 0;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+    color: var(--pal-text-muted);
+  }
+
+  .card {
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-lg);
+    background: var(--pal-card);
+  }
+
+  /* ---------- Rows ----------
+     A row in a list has no box. What can be done with it (`RowActions`) shows when the mouse or
+     the keyboard is on it. Its space is kept free, so nothing moves. */
+  .hover-row {
+    border-radius: var(--radius-md);
+  }
+  .row-actions {
+    display: flex;
+    flex: none;
+    margin-block: -4px;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+  .row-more {
+    display: none;
+    flex: none;
+    margin-block: -8px;
+  }
+  .hover-row:focus-within > .row-actions {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .hover-row:hover {
+      background: var(--pal-hover);
+    }
+    .hover-row:hover > .row-actions {
+      opacity: 1;
+    }
+  }
+  @media (hover: none) {
+    .row-actions {
+      display: none;
+    }
+    .row-more {
+      display: block;
+    }
+    .row-more .icon-btn:not([aria-expanded='true']) {
+      opacity: 0.7;
+    }
+  }
+
+  /* ---------- The head of a note, your own or a shared one ---------- */
+  .note-title {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-hero);
+    line-height: var(--text-hero--line-height);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  /* Grows with a long title, so the title looks the same while reading and writing. */
+  textarea.note-title {
+    display: block;
+    overflow: hidden;
+    outline: none;
+    resize: none;
+    field-sizing: content;
+  }
+  .note-title::placeholder {
+    color: color-mix(in srgb, var(--pal-text-muted) 60%, var(--pal-bg));
+  }
+  .note-meta {
+    margin: 4px 0 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .note-saved {
+    padding-inline: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+
+  .count {
+    color: var(--pal-text-muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One quiet line with something the person may want to act on. */
+  .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .notice.is-error {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .notice-text {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    margin: -3px -7px -3px 0;
+  }
+  .notice-actions .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .notice-actions .btn {
+    min-height: 28px;
+    padding: 3px 9px;
+  }
+  /* On the quiet fill of the line itself a filled button needs its own shade. */
+  .notice-actions .btn:not(.btn-ghost, .btn-primary) {
+    background: var(--pal-press);
+  }
+
+  .empty {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--pal-text-muted);
+  }
+
+  .kbd {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--pal-card-alt);
+    color: var(--pal-text-muted);
+    font-family: inherit;
+    font-size: var(--text-2xs);
+    line-height: 1.125rem;
+  }
+
+  /* The colour of a category or a priority. The word always stands next to it. */
+  .dot {
+    flex: none;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dot, var(--hue-gray));
+  }
+  .dot[data-kind='Urgent'] { --dot: var(--hue-red); }
+  .dot[data-kind='Today'] { --dot: var(--hue-blue); }
+  .dot[data-kind='work'] { --dot: var(--hue-blue); }
+  .dot[data-kind='home'] { --dot: var(--hue-green); }
+  .dot[data-kind='errands'] { --dot: var(--hue-orange); }
+  .dot[data-kind='finance'] { --dot: var(--hue-yellow); }
+  .dot[data-kind='health'] { --dot: var(--hue-pink); }
+  .dot[data-kind='study'] { --dot: var(--hue-purple); }
+  .dot[data-kind='travel'] { --dot: var(--hue-teal); }
+
+  .is-late {
+    color: var(--pal-danger);
+  }
+
+  /* A word that was searched for. */
+  .match {
+    border-radius: 3px;
+    background: var(--pal-mark);
+    color: inherit;
+  }
+
+  .pg-tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    width: max-content;
+    max-width: min(320px, 88vw);
+    padding: 5px 9px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--pal-text) 92%, var(--pal-bg));
+    color: var(--pal-bg);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+    overflow-wrap: break-word;
+    text-align: center;
+    transform: translate(-50%, -100%);
+  }
+  .pg-tooltip-bottom {
+    transform: translate(-50%, 0);
+  }
+
+  /* Where a jump from search or Home landed. */
+  .just-found {
+    animation: just-found 2.6s ease-out;
+  }
+  @keyframes just-found {
+    0%,
+    45% {
+      background-color: color-mix(in srgb, var(--pal-accent) 14%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--pal-accent) 14%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  @layer components {
+    .btn {
+      min-height: 40px;
+      padding-inline: 14px;
+    }
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .chip {
+      min-height: 36px;
+      padding-inline: 12px;
+    }
+    .seg > button {
+      min-height: 36px;
+    }
+    .field {
+      min-height: 44px;
+    }
+    .menu-item {
+      min-height: 44px;
+    }
+    .notice-actions :is(.btn, .icon-btn) {
+      min-width: 36px;
+      min-height: 36px;
+    }
+    .tick,
+    .note-editor li > label > input {
+      width: 22px;
+      height: 22px;
+    }
+    .switch {
+      width: 44px;
+      height: 26px;
+    }
+    .switch::after {
+      width: 22px;
+      height: 22px;
+    }
+    .switch:is([aria-pressed='true'], [aria-checked='true'])::after {
+      transform: translateX(18px);
+    }
+  }
+}
+
+@media (hover: none) {
+  .pg-tooltip {
+    display: none;
+  }
+}

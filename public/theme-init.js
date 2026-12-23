@@ -1,61 +1,24 @@
+// Runs before the app, so the page is painted in the right colours from the first moment.
+// Must agree with src/core/theme/ThemeContext.tsx.
 (function () {
+  var b = document.body;
+  var palette = 'monochrome';
+  var mode = 'system';
   try {
-    var b = document.body;
     var h = (window.location.hash || '').replace(/^#/, '');
-    var v =
-      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings'
-        ? h
-        : 'home';
-    b.setAttribute('data-view', v);
-
-    var raw = window.localStorage.getItem('karthik_playground_themes_v1');
-    var pomoMode = 'light';
-    var remMode = 'light';
-    var notesMode = 'light';
-    if (raw) {
-      var t = JSON.parse(raw);
-      if (t && t.pomodoro === 'dark') pomoMode = 'dark';
-      if (t && t.reminder === 'dark') remMode = 'dark';
-      if (t && t.notes === 'dark') notesMode = 'dark';
-    }
-    b.setAttribute('data-pomo-theme', pomoMode);
-    b.setAttribute('data-rem-theme', remMode);
-    b.setAttribute('data-notes-theme', notesMode);
+    b.setAttribute('data-view', /^(pomodoro|reminder|notes|settings|about)$/.test(h) ? h : 'home');
 
     var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
     // An account's own data is never readable here, only the colours it last used.
-    var settingsKey = activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1';
-    var homeMode = 'light';
-    var sRaw = window.localStorage.getItem(settingsKey);
-    if (sRaw) {
-      var s = JSON.parse(sRaw);
-      if (s && (s.palette === 'matcha' || s.palette === 'sandstone' || s.palette === 'lavender')) {
-        b.setAttribute('data-theme-palette', s.palette);
-      } else {
-        b.setAttribute('data-theme-palette', 'classic');
-      }
-      if (s && s.homeMode === 'dark') homeMode = 'dark';
-    } else {
-      b.setAttribute('data-theme-palette', 'classic');
-    }
-    b.setAttribute('data-home-theme', homeMode);
-
-    var activeMode =
-      v === 'pomodoro'
-        ? pomoMode
-        : v === 'reminder'
-          ? remMode
-          : v === 'notes'
-            ? notesMode
-            : homeMode;
-    b.setAttribute('data-active-mode', activeMode);
-
-    var pRaw = activeUid ? null : window.localStorage.getItem('karthik_playground_pomodoro_v1');
-    if (pRaw) {
-      var p = JSON.parse(pRaw);
-      if (p && (p.currentMode === 'short' || p.currentMode === 'long')) {
-        b.setAttribute('data-mode', p.currentMode);
-      }
-    }
+    var look = JSON.parse(window.localStorage.getItem(
+      activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1'
+    ) || 'null') || {};
+    if (/^(classic|matcha|sandstone|lavender)$/.test(look.palette)) palette = look.palette;
+    if (look.homeMode === 'dark' || look.homeMode === 'light') mode = look.homeMode;
   } catch (e) {}
+  if (mode === 'system') {
+    mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  b.setAttribute('data-theme-palette', palette);
+  b.setAttribute('data-active-mode', mode);
 })();

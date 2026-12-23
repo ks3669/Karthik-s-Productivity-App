@@ -1,0 +1,59 @@
+/* Deleted notes and reminders: before they go, and while they wait. */
+@layer components {
+  .bin {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .recycle-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 16px;
+    padding-block: 12px;
+  }
+  .recycle-item + .recycle-item {
+    border-top: 1px solid var(--pal-border);
+  }
+  .recycle-words {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  .recycle-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-inline-end: -12px;
+  }
+
+  .dialog-preview {
+    max-height: 240px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+  }
+  .trash-title {
+    font-size: var(--text-row);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .trash-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .trash-steps {
+    margin: 4px 0 0;
+    padding-inline-start: 18px;
+    list-style: disc;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .recycle-item .is-done {
+    text-decoration: line-through;
+  }
+}

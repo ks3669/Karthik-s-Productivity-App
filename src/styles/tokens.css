@@ -1,0 +1,258 @@
+/* The only place with raw colours and sizes. Everything else uses these names, so a look can
+   be changed here once. `.github/quality/style.mjs` fails the build when a file goes around it. */
+
+@theme static {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Eight text sizes. `row` is what people read most: a reminder, a note title. */
+  --text-*: initial;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-row: 0.9375rem;
+  --text-row--line-height: 1.4375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-hero: 1.75rem;
+  --text-hero--line-height: 2.25rem;
+  /* Only for a running clock. */
+  --text-clock: 3.5rem;
+  --text-clock--line-height: 4rem;
+
+  /* Three weights: words, controls, titles. */
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-*: initial;
+}
+
+/* Titles take a little less of a small screen. */
+@media (max-width: 640px) {
+  :root {
+    --text-hero: 1.5rem;
+    --text-hero--line-height: 2rem;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-page: var(--pal-bg);
+  --color-card: var(--pal-card);
+  --color-quiet: var(--pal-card-alt);
+  --color-ink: var(--pal-text);
+  --color-muted: var(--pal-text-muted);
+  --color-line: var(--pal-border);
+  --color-accent: var(--pal-accent);
+  --color-danger: var(--pal-danger);
+  --color-ok: var(--pal-ok);
+}
+
+/* ---------- Five looks, each by day and by night ----------
+   bg page · sidebar · card fields, menus, windows · card-alt quiet fill · accent main action
+   accent-soft what is chosen · danger late or destructive */
+
+body {
+  color-scheme: light;
+  --pal-bg: #ffffff;
+  --pal-sidebar: #f8f8f7;
+  --pal-card: #ffffff;
+  --pal-card-alt: #f5f5f3;
+  --pal-text: #2b2a27;
+  --pal-text-muted: #6a6862;
+  --pal-border: #e8e7e3;
+  --pal-accent: #2b2a27;
+  --pal-accent-contrast: #ffffff;
+  --pal-accent-soft: #eeedea;
+  --pal-danger: #b3372f;
+  --pal-danger-soft: #fbeeec;
+
+  --pal-ok: #2f6b4a;
+  --pal-warn: #855a0b;
+  --pal-hover: color-mix(in srgb, var(--pal-text) 5%, transparent);
+  --pal-press: color-mix(in srgb, var(--pal-text) 9%, transparent);
+  --pal-outline: color-mix(in srgb, var(--pal-text) 56%, var(--pal-bg));
+  --pal-mark: color-mix(in srgb, #f2c14e 38%, transparent);
+  --pal-scrim: rgb(20 19 17 / 0.34);
+  --pal-raise: 0 1px 2px rgb(20 19 17 / 0.14);
+  --pal-float: 0 0 0 1px rgb(20 19 17 / 0.07), 0 6px 16px rgb(20 19 17 / 0.08), 0 16px 40px rgb(20 19 17 / 0.08);
+
+  /* Small dots that tell categories apart. Never used for words. */
+  --hue-gray: #8f8d86;
+  --hue-red: #c9605a;
+  --hue-orange: #cf8245;
+  --hue-yellow: #c39a35;
+  --hue-green: #5a9a72;
+  --hue-teal: #3f9799;
+  --hue-blue: #4f86b8;
+  --hue-purple: #8b70bd;
+  --hue-pink: #c06a97;
+}
+
+body[data-active-mode='dark'] {
+  color-scheme: dark;
+  --pal-bg: #191918;
+  --pal-sidebar: #151514;
+  --pal-card: #222221;
+  --pal-card-alt: #282826;
+  --pal-text: #e2e1de;
+  --pal-text-muted: #a19f99;
+  --pal-border: #30302d;
+  --pal-accent: #e8e7e3;
+  --pal-accent-contrast: #1c1b19;
+  --pal-accent-soft: #333330;
+  --pal-danger: #ee9288;
+  --pal-danger-soft: #3b2523;
+
+  --pal-ok: #86c9a2;
+  --pal-warn: #dcb465;
+  --pal-hover: color-mix(in srgb, var(--pal-text) 7%, transparent);
+  --pal-press: color-mix(in srgb, var(--pal-text) 12%, transparent);
+  --pal-mark: color-mix(in srgb, #f2c14e 32%, transparent);
+  --pal-scrim: rgb(0 0 0 / 0.58);
+  --pal-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px rgb(0 0 0 / 0.36), 0 18px 48px rgb(0 0 0 / 0.36);
+
+  --hue-red: #d9756e;
+  --hue-orange: #d8935c;
+  --hue-yellow: #cfaa4e;
+  --hue-green: #6fb088;
+  --hue-teal: #5db3b4;
+  --hue-blue: #6b9fd0;
+  --hue-purple: #a48bd3;
+  --hue-pink: #d381ab;
+}
+
+/* Classic Ocean: ice and deep water by day, ink and brass by night. */
+body[data-theme-palette='classic'] {
+  --pal-bg: #f8fbfc;
+  --pal-sidebar: #eaf2f6;
+  --pal-card: #ffffff;
+  --pal-card-alt: #ecf3f7;
+  --pal-text: #10303f;
+  --pal-text-muted: #4c6876;
+  --pal-border: #d7e4eb;
+  --pal-accent: #0f5a7a;
+  --pal-accent-soft: #d8e9f1;
+  --pal-danger: #a5373a;
+  --pal-danger-soft: #f8eaea;
+}
+
+body[data-theme-palette='classic'][data-active-mode='dark'] {
+  --pal-bg: #15171c;
+  --pal-sidebar: #111317;
+  --pal-card: #1d2026;
+  --pal-card-alt: #252931;
+  --pal-text: #e4e2da;
+  --pal-text-muted: #a19f97;
+  --pal-border: #2d313a;
+  --pal-accent: #dcb75f;
+  --pal-accent-contrast: #1c1709;
+  --pal-accent-soft: #3a3423;
+  --pal-danger: #ee938a;
+  --pal-danger-soft: #3b2628;
+}
+
+/* Matcha Sage */
+body[data-theme-palette='matcha'] {
+  --pal-bg: #fafcf8;
+  --pal-sidebar: #f0f5ec;
+  --pal-card: #ffffff;
+  --pal-card-alt: #eef4ea;
+  --pal-text: #21302a;
+  --pal-text-muted: #566a5e;
+  --pal-border: #dde7d9;
+  --pal-accent: #2c6e4b;
+  --pal-accent-soft: #dcebdb;
+  --pal-danger: #ac3a2c;
+  --pal-danger-soft: #f8ebe6;
+}
+
+body[data-theme-palette='matcha'][data-active-mode='dark'] {
+  --pal-bg: #131a16;
+  --pal-sidebar: #101612;
+  --pal-card: #1a231e;
+  --pal-card-alt: #222d27;
+  --pal-text: #dbe6de;
+  --pal-text-muted: #98aa9e;
+  --pal-border: #29362f;
+  --pal-accent: #7fc99e;
+  --pal-accent-contrast: #0f2018;
+  --pal-accent-soft: #263f31;
+  --pal-danger: #ec9386;
+  --pal-danger-soft: #3a2723;
+}
+
+/* Desert Sandstone */
+body[data-theme-palette='sandstone'] {
+  --pal-bg: #fdfaf6;
+  --pal-sidebar: #f7f0e7;
+  --pal-card: #fffefc;
+  --pal-card-alt: #f6eee4;
+  --pal-text: #35281f;
+  --pal-text-muted: #705c4d;
+  --pal-border: #ebdfd1;
+  --pal-accent: #a34a26;
+  --pal-accent-soft: #f5e1d3;
+  --pal-danger: #ad2f2f;
+  --pal-danger-soft: #fae8e5;
+}
+
+body[data-theme-palette='sandstone'][data-active-mode='dark'] {
+  --pal-bg: #1b1714;
+  --pal-sidebar: #161210;
+  --pal-card: #241f1b;
+  --pal-card-alt: #2d2722;
+  --pal-text: #eae0d6;
+  --pal-text-muted: #b1a194;
+  --pal-border: #382f29;
+  --pal-accent: #e6a468;
+  --pal-accent-contrast: #23170c;
+  --pal-accent-soft: #453322;
+  --pal-danger: #f0958a;
+  --pal-danger-soft: #412722;
+}
+
+/* Lavender Dusk */
+body[data-theme-palette='lavender'] {
+  --pal-bg: #fbfaff;
+  --pal-sidebar: #f3f1fb;
+  --pal-card: #fffeff;
+  --pal-card-alt: #f1eefb;
+  --pal-text: #2a2640;
+  --pal-text-muted: #625c7d;
+  --pal-border: #e3dff2;
+  --pal-accent: #5a47b5;
+  --pal-accent-soft: #e5dff8;
+  --pal-danger: #ad324a;
+  --pal-danger-soft: #fae8ed;
+}
+
+body[data-theme-palette='lavender'][data-active-mode='dark'] {
+  --pal-bg: #18161f;
+  --pal-sidebar: #131119;
+  --pal-card: #211e2b;
+  --pal-card-alt: #2a2636;
+  --pal-text: #e4e1ee;
+  --pal-text-muted: #a8a2be;
+  --pal-border: #342f42;
+  --pal-accent: #ab9df1;
+  --pal-accent-contrast: #17132a;
+  --pal-accent-soft: #372f57;
+  --pal-danger: #f093a4;
+  --pal-danger-soft: #40262f;
+}
