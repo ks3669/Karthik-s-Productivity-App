@@ -1,23 +1,73 @@
-import { useEffect, useState } from 'react';
-import { CloudRain, FileText, Settings, Volume2, VolumeX, Waves } from 'lucide-react';
-import { m } from 'motion/react';
+import { useEffect, useId, useState } from 'react';
+import { CloudRain, SlidersHorizontal, Waves } from 'lucide-react';
+import { m, useIsPresent } from 'motion/react';
 import { appendFocusLogToNotes } from '../../core/bridge/playgroundBridge';
-import { BackButton } from '../../core/ui/BackButton';
+import { MoreMenu } from '../../core/ui/MoreMenu';
+import { Notice } from '../../core/ui/Notice';
+import { PageHeader } from '../../core/ui/PageHeader';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
-import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { ProgressRing } from './components/ProgressRing';
 import { MODE_LABELS, usePomodoroContext, type PomodoroMode } from './PomodoroContext';
+import './timer.css';
 
 const MODES_ORDER: PomodoroMode[] = ['focus', 'short', 'long'];
 
-export function PomodoroPage({
-  onBackHome,
-  onOpenNotes
-}: {
-  onBackHome: () => void;
-  onOpenNotes: () => void;
-}) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+const MINUTES = [
+  { mode: 'focus', label: 'Focus minutes', most: 90, usual: 25 },
+  { mode: 'short', label: 'Short break minutes', most: 30, usual: 5 },
+  { mode: 'long', label: 'Long break minutes', most: 60, usual: 15 }
+] as const;
+
+const SOUNDS = { off: 'Off', rain: 'Rain', brown: 'Brown noise' } as const;
+
+/** The keys belong to a field or to a button the keyboard is on, not to the timer. */
+function keysAreTaken(): boolean {
+  const at = document.activeElement;
+  return Boolean(at?.matches('input, textarea, select, [contenteditable=true], button:focus-visible, .menu *'));
+}
+
+/** What rarely changes: the sound at the end, going on by itself, and how long each round is. */
+function TimerOptions() {
+  const pomo = usePomodoroContext();
+  const id = useId();
+  const switches = [
+    { name: 'Chime at the end', on: pomo.soundEnabled, set: pomo.setSoundEnabled },
+    { name: 'Start the next round by itself', on: pomo.autoStart, set: pomo.setAutoStart }
+  ];
+  return (
+    <div className="timer-options">
+      {switches.map(({ name, on, set }, index) => (
+        <div key={name} className="timer-option">
+          <span id={`${id}-${index}`}>{name}</span>
+          <button
+            type="button"
+            role="switch"
+            className="switch"
+            aria-checked={on}
+            aria-labelledby={`${id}-${index}`}
+            onClick={() => set(!on)}
+          />
+        </div>
+      ))}
+      {MINUTES.map(({ mode, label, most, usual }) => (
+        <label key={mode} className="timer-option">
+          {label}
+          <input
+            type="number"
+            min={1}
+            max={most}
+            value={pomo.durations[mode]}
+            onChange={(e) => pomo.updateDuration(mode, e.target.value, usual)}
+            className="field"
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
+  const isPresent = useIsPresent();
   const [sprintLogged, setSprintLogged] = useState(false);
   const pomo = usePomodoroContext();
   const { highlightedId: highlightedPomo, clearHighlight } = useScrollAndHighlight(
@@ -36,14 +86,14 @@ export function PomodoroPage({
     }
   }, [pomo.lastCompletedSprint]);
 
+  // While this page fades out, the next one has already named the browser tab.
   useEffect(() => {
-    document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
-  }, [pomo.currentMode, pomo.formattedTime]);
+    if (isPresent) document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
+  }, [isPresent, pomo.currentMode, pomo.formattedTime]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (document.activeElement as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (keysAreTaken()) return;
       if (e.code === 'Space') {
         e.preventDefault();
         pomo.toggleStartPause();
@@ -59,74 +109,40 @@ export function PomodoroPage({
 
   return (
     <m.section
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="w-full flex flex-col items-center"
+      className="page timer"
+      data-mode={pomo.currentMode}
+      data-running={pomo.isRunning}
       aria-label="Focus Timer"
     >
-      <div className="pomodoro-topbar">
-        <BackButton label="Home" variant="surface" onClick={onBackHome} />
-        <ThemeToggle service="pomodoro" variant="surface" />
-      </div>
+      <PageHeader title="Focus Timer">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-pressed={pomo.ambientMode !== 'off'}
+          title={`Background sound: ${SOUNDS[pomo.ambientMode]}`}
+          aria-label="Toggle ambient focus soundscape"
+          aria-description={SOUNDS[pomo.ambientMode]}
+          onClick={pomo.cycleAmbientMode}
+        >
+          {pomo.ambientMode === 'brown' ? <Waves size={17} aria-hidden="true" /> : <CloudRain size={17} aria-hidden="true" />}
+        </button>
+        <MoreMenu label="Timer settings" icon={<SlidersHorizontal size={17} aria-hidden="true" />}>
+          {() => <TimerOptions />}
+        </MoreMenu>
+      </PageHeader>
 
-      <main
+      <div
         data-pomodoro-card="true"
         onPointerEnter={() => {
           if (highlightedPomo) clearHighlight();
         }}
-        onMouseEnter={() => {
-          if (highlightedPomo) clearHighlight();
-        }}
-        className={`app${highlightedPomo ? ' rainbow-highlight' : ''}`}
+        className={`timer-card${highlightedPomo ? ' just-found' : ''}`}
       >
-        <header className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2.5 font-bold text-[1.05rem] tracking-tight">
-            <span className="brand-dot" aria-hidden="true" />
-            <h1>Focus Timer</h1>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-pressed={pomo.ambientMode !== 'off'}
-              title={
-                pomo.ambientMode === 'off'
-                  ? 'Ambient audio: Off'
-                  : pomo.ambientMode === 'rain'
-                    ? 'Ambient audio: Rain'
-                    : 'Ambient audio: Brown Noise'
-              }
-              aria-label="Toggle ambient focus soundscape"
-              onClick={pomo.cycleAmbientMode}
-            >
-              {pomo.ambientMode === 'brown' ? <Waves size={16} /> : <CloudRain size={16} />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-pressed={pomo.soundEnabled}
-              title={pomo.soundEnabled ? 'Mute finish chime' : 'Enable finish chime'}
-              aria-label="Toggle completion chime"
-              onClick={() => pomo.setSoundEnabled((v) => !v)}
-            >
-              {pomo.soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-expanded={settingsOpen}
-              title="Timer settings"
-              aria-label="Timer settings"
-              onClick={() => setSettingsOpen((v) => !v)}
-            >
-              <Settings size={16} />
-            </button>
-          </div>
-        </header>
-
-        <div className="mode-tabs" role="tablist" aria-label="Timer mode">
+        <div className="seg" role="tablist" aria-label="Timer mode">
           {MODES_ORDER.map((mode) => {
             const active = pomo.currentMode === mode;
             return (
@@ -135,11 +151,9 @@ export function PomodoroPage({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                data-mode={mode}
                 onClick={() => {
                   if (!active) pomo.switchMode(mode);
                 }}
-                className={`mode-tab${active ? ' active' : ''}`}
               >
                 {MODE_LABELS[mode]}
               </button>
@@ -154,184 +168,71 @@ export function PomodoroPage({
           statusText={pomo.statusText}
         />
 
-        <div className="flex items-center justify-center gap-2.5 mb-5.5">
-          <button
-            id="startPauseBtn"
-            type="button"
-            onClick={pomo.toggleStartPause}
-            className="btn-primary active:scale-[0.97]"
-          >
-            {pomo.primaryBtnText}
-          </button>
-          <button
-            id="resetBtn"
-            type="button"
-            onClick={pomo.resetTimer}
-            className="btn-secondary active:scale-[0.97]"
-          >
+        <div className="timer-buttons">
+          <button id="resetBtn" type="button" onClick={pomo.resetTimer} className="btn btn-ghost btn-lg">
             Reset
           </button>
-          <button
-            id="skipBtn"
-            type="button"
-            onClick={() => pomo.advanceSession(false)}
-            className="btn-secondary active:scale-[0.97]"
-          >
+          <button id="startPauseBtn" type="button" onClick={pomo.toggleStartPause} className="btn btn-primary btn-lg">
+            {pomo.primaryBtnText}
+          </button>
+          <button id="skipBtn" type="button" onClick={() => pomo.advanceSession(false)} className="btn btn-ghost btn-lg">
             Skip
           </button>
         </div>
 
-        <div className="mb-4.5">
-          <input
-            type="text"
-            maxLength={80}
-            value={pomo.taskLabel}
-            onChange={(e) => pomo.setTaskLabel(e.target.value)}
-            placeholder="What are you focusing on?"
-            aria-label="Current focus task"
-            className="task-input"
-          />
-        </div>
+        <input
+          type="text"
+          maxLength={80}
+          value={pomo.taskLabel}
+          onChange={(e) => pomo.setTaskLabel(e.target.value)}
+          placeholder="What are you focusing on?"
+          aria-label="Current focus task"
+          className="timer-task"
+        />
 
-        <div className="flex items-center justify-between pt-4 border-t border-[var(--border)] text-[0.84rem] text-[var(--text-muted)]">
-          <div className="flex items-center gap-1.5" aria-label="Cycle progress">
+        <div className="timer-today">
+          <span className="timer-rounds" role="img" aria-label={`${cyclePos} of 4 rounds before a long break`}>
             {[0, 1, 2, 3].map((idx) => (
-              <span
-                key={idx}
-                className={`cycle-dot${idx < cyclePos ? ' filled' : ''}`}
-              />
+              <i key={idx} className={idx < cyclePos ? 'is-done' : undefined} />
             ))}
-          </div>
-          <span>
-            {pomo.todayFocusSessions > 0
-              ? `Today: ${pomo.todayFocusMinutes}m (${pomo.todayFocusSessions})`
-              : `${pomo.completedFocusSessions} ${pomo.completedFocusSessions === 1 ? 'session' : 'sessions'} completed`}
           </span>
+          {pomo.todayFocusSessions > 0
+            ? `Today ${pomo.todayFocusMinutes} min · ${pomo.todayFocusSessions} ${pomo.todayFocusSessions === 1 ? 'round' : 'rounds'}`
+            : 'No rounds yet today'}
         </div>
 
         {pomo.lastCompletedSprint && (
-          <div className="mt-3 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex items-center justify-between gap-2 text-[0.8rem]">
-            {!sprintLogged ? (
-              <>
-                <span className="text-[var(--text-muted)] truncate">
-                  Sprint done. Save to Daily Focus Log?
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!pomo.lastCompletedSprint) return;
-                      await appendFocusLogToNotes(
-                        pomo.lastCompletedSprint.taskLabel,
-                        pomo.lastCompletedSprint.minutes
-                      );
-                      setSprintLogged(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] text-[var(--pal-accent-contrast,#ffffff)] font-semibold cursor-pointer border-none"
-                  >
-                    <FileText size={12} aria-hidden="true" />
-                    <span>Log to Notes</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={pomo.clearLastCompletedSprint}
-                    aria-label="Dismiss focus log prompt"
-                    className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-none cursor-pointer"
-                  >
-                    &times;
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="text-[var(--text)] font-medium">
-                  Saved to Daily Focus Log
-                </span>
+          <Notice
+            className="w-full"
+            onClose={pomo.clearLastCompletedSprint}
+            closeLabel="Dismiss focus log prompt"
+            actions={
+              sprintLogged ? (
+                <button type="button" className="btn" onClick={onOpenNotes}>
+                  Open Notes
+                </button>
+              ) : (
                 <button
                   type="button"
-                  onClick={onOpenNotes}
-                  className="text-[var(--accent)] font-semibold bg-transparent border-none cursor-pointer underline"
+                  className="btn"
+                  onClick={async () => {
+                    if (!pomo.lastCompletedSprint) return;
+                    await appendFocusLogToNotes(pomo.lastCompletedSprint.taskLabel, pomo.lastCompletedSprint.minutes);
+                    setSprintLogged(true);
+                  }}
                 >
-                  Open Notes &rarr;
+                  Save to Notes
                 </button>
-              </>
-            )}
-          </div>
-        )}
-
-        {settingsOpen && (
-          <section
-            aria-label="Timer settings"
-            className="mt-4 pt-4 border-t border-[var(--border)] flex flex-col gap-3"
+              )
+            }
           >
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label
-                  htmlFor="focusMinutes"
-                  className="block text-[0.75rem] font-semibold text-[var(--text-muted)] mb-1"
-                >
-                  Focus (min)
-                </label>
-                <input
-                  id="focusMinutes"
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={pomo.durations.focus}
-                  onChange={(e) => pomo.updateDuration('focus', e.target.value, 25)}
-                  className="w-full border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] text-[0.9rem] px-2.5 py-1.5 rounded-lg outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="shortMinutes"
-                  className="block text-[0.75rem] font-semibold text-[var(--text-muted)] mb-1"
-                >
-                  Short (min)
-                </label>
-                <input
-                  id="shortMinutes"
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={pomo.durations.short}
-                  onChange={(e) => pomo.updateDuration('short', e.target.value, 5)}
-                  className="w-full border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] text-[0.9rem] px-2.5 py-1.5 rounded-lg outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="longMinutes"
-                  className="block text-[0.75rem] font-semibold text-[var(--text-muted)] mb-1"
-                >
-                  Long (min)
-                </label>
-                <input
-                  id="longMinutes"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={pomo.durations.long}
-                  onChange={(e) => pomo.updateDuration('long', e.target.value, 15)}
-                  className="w-full border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] text-[0.9rem] px-2.5 py-1.5 rounded-lg outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-[0.85rem] text-[var(--text)]">
-              <label htmlFor="autoStartCheck">Auto-start next session</label>
-              <input
-                id="autoStartCheck"
-                type="checkbox"
-                checked={pomo.autoStart}
-                onChange={(e) => pomo.setAutoStart(e.target.checked)}
-              />
-            </div>
-          </section>
+            {sprintLogged ? 'Saved in your Daily Focus Log.' : 'Round done. Keep it in your focus log?'}
+          </Notice>
         )}
-      </main>
+      </div>
 
-      <p className="mt-3.5 text-[0.76rem] text-[var(--text-muted)] text-center">
-        <kbd>Space</kbd> Start / Pause · <kbd>R</kbd> Reset
+      <p className="hint timer-keys">
+        <kbd className="kbd">Space</kbd> start or pause · <kbd className="kbd">R</kbd> reset
       </p>
     </m.section>
   );

@@ -1,0 +1,146 @@
+/* Signing in, unlocking the vault and deleting the account. */
+@layer components {
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 20px;
+  }
+  .auth-form .field {
+    font-weight: 400;
+  }
+  .auth-secret {
+    position: relative;
+    display: block;
+  }
+  .auth-secret > .field {
+    padding-inline-end: 44px;
+  }
+  .auth-secret > .icon-btn {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 2px;
+    margin-block: auto;
+  }
+  .auth-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .auth-check > .tick {
+    margin-top: 1px;
+  }
+
+  .auth-providers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .auth-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 0 -6px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .auth-or::before,
+  .auth-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--pal-border);
+  }
+  .auth-foot {
+    margin: 20px 0 0;
+    text-align: center;
+  }
+  .auth-foot + .auth-foot {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  .auth-error {
+    margin: 16px 0 0;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* A whole page shown instead of the app, for example while the vault is locked. */
+  .gate {
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 32px 20px max(32px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+  }
+  .gate > div {
+    width: 100%;
+    max-width: 380px;
+    margin: auto;
+  }
+  .gate .btn-lg {
+    width: 100%;
+  }
+  .gate .btn-lg + .btn-lg {
+    margin-top: 8px;
+  }
+
+  /* ---------- Deleting the account ---------- */
+  .delete-account {
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+  .delete-account h2 {
+    margin: 0;
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    font-weight: 600;
+  }
+  .delete-account h2:focus {
+    outline: none;
+  }
+  .delete-account :is(p, ul, form) {
+    margin: 12px 0 0;
+  }
+  .delete-account > ul {
+    padding-inline-start: 18px;
+    list-style: disc;
+  }
+  .delete-account form > label {
+    margin-top: 12px;
+  }
+  .delete-account li + li {
+    margin-top: 6px;
+  }
+  .delete-account-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .delete-account-closed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+  .delete-account-closed p {
+    margin: 0;
+  }
+  .gate .delete-account {
+    margin-top: 28px;
+    padding-top: 20px;
+    border-top: 1px solid var(--pal-border);
+  }
+}

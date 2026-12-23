@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Trash2 } from 'lucide-react';
 import { runExport } from '../export/runExport';
 import { useAuth } from './AuthContext';
 import { DeletionError, getIdentityMethods, type IdentityMethod } from './accountDeletion';
-import './deleteAccount.css';
+import './auth.css';
 
 const PROVIDERS = { google: 'Google', azure: 'Microsoft' } as const;
 const plain = (name: string) => name.trim().replace(/^@/, '').toLowerCase();
@@ -88,23 +87,19 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
   };
 
   const heading = (
-    <h2 ref={headingRef} tabIndex={-1} className="settings-card-title flex items-center gap-2">
-      <Trash2 size={17} aria-hidden="true" /> Delete my account
-    </h2>
+    <h2 ref={headingRef} tabIndex={-1}>Delete my account</h2>
   );
   if (step === 'closed') {
     return (
-      <section className="delete-account" aria-label="Delete my account">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            {heading}
-            <p className="settings-card-sub mb-0">
-              {locked ? 'If you can no longer unlock your vault, you can still delete the account.'
-                : 'See what will be deleted before you decide.'}
-            </p>
-          </div>
-          <button ref={openerRef} type="button" className="doc-tool-btn" onClick={() => setOpen(true)}>Delete my account…</button>
+      <section className="delete-account delete-account-closed" aria-label="Delete my account">
+        <div>
+          {heading}
+          <p className="hint">
+            {locked ? 'If you can no longer unlock your vault, you can still delete the account.'
+              : 'See what will be deleted before you decide.'}
+          </p>
         </div>
+        <button ref={openerRef} type="button" className="btn" onClick={() => setOpen(true)}>Delete my account…</button>
       </section>
     );
   }
@@ -125,62 +120,62 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
         <p>Your vault is locked, so a backup is not possible here. To make one, unlock your vault first.</p>
       ) : (
         <div className="delete-account-row">
-          <button type="button" className="doc-tool-btn" disabled={busy} onClick={() => void download('md')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void download('md')}>
             Download backup to read (.md)
           </button>
-          <button type="button" className="doc-tool-btn" disabled={busy} onClick={() => void download('json')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void download('json')}>
             Download backup (.json)
           </button>
-          <small role="status">{backup || 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}</small>
+          <p role="status" className="hint basis-full">{backup || 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}</p>
         </div>
       )}
-      {error && <p className="e2ee-error" role="alert">{error}</p>}
+      {error && <p className="auth-error" role="alert">{error}</p>}
 
       {identityConfirmed ? (
         <form onSubmit={deleteForever}>
-          <label>
-            <span>To delete this account, type your username: <strong>{user.username}</strong></span>
-            <input className="auth-input" value={typed} onChange={(event) => setTyped(event.target.value)}
+          <label className="field-label">
+            <span className="font-normal">To delete this account, type your username: <strong>{user.username}</strong></span>
+            <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)}
               autoFocus required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} />
           </label>
           <div className="delete-account-row">
-            <button type="submit" className="delete-account-final" disabled={busy}>
+            <button type="submit" className="btn btn-danger" disabled={busy}>
               {busy ? 'Deleting…' : 'Delete forever'}
             </button>
-            <button type="button" className="doc-tool-btn" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>Cancel</button>
           </div>
         </form>
       ) : methods ? (
         <form onSubmit={signInWithPassword}>
           <p>First, sign in again so we know it is you. Nothing is deleted yet.</p>
           {methods.includes('password') && (
-            <label>
-              <span>Password for {user.email}</span>
-              <input className="auth-input" type="password" value={password} autoFocus required disabled={busy}
+            <label className="field-label">
+              <span className="font-normal">Password for {user.email}</span>
+              <input className="field" type="password" value={password} autoFocus required disabled={busy}
                 autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} />
             </label>
           )}
           <div className="delete-account-row">
             {methods.includes('password') && (
-              <button type="submit" className="doc-tool-btn" disabled={busy}>
+              <button type="submit" className="btn" disabled={busy}>
                 {busy ? 'Checking…' : 'Confirm it is me'}
               </button>
             )}
             {(['google', 'azure'] as const).filter((name) => methods.includes(name)).map((name) => (
-              <button key={name} type="button" className="doc-tool-btn" disabled={busy}
+              <button key={name} type="button" className="btn" disabled={busy}
                 onClick={() => void run(() => confirmIdentityWith(name))}>
                 Continue with {PROVIDERS[name]}
               </button>
             ))}
-            <button type="button" className="doc-tool-btn" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>Cancel</button>
           </div>
         </form>
       ) : (
         <div className="delete-account-row">
-          <button type="button" className="doc-tool-btn" onClick={() => { setError(''); setMethods(getIdentityMethods()); }}>
+          <button type="button" className="btn" onClick={() => { setError(''); setMethods(getIdentityMethods()); }}>
             Continue
           </button>
-          <button type="button" className="doc-tool-btn" onClick={close}>Keep my account</button>
+          <button type="button" className="btn btn-ghost" onClick={close}>Keep my account</button>
         </div>
       )}
     </section>

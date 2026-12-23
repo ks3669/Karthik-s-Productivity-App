@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { KeyRound, Lock, LogOut } from 'lucide-react';
 import { AccountNotice } from '../auth/AccountNotice';
 import { useAuth } from '../auth/AuthContext';
 import { DeleteAccount } from '../auth/DeleteAccount';
@@ -21,7 +20,7 @@ import {
 import { getActiveUserScopeId } from '../storage/scope';
 import { isAccountLoaded, subscribeAccountLoaded } from '../storage/accountStore';
 import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
-import './e2ee.css';
+import '../auth/auth.css';
 
 export function VaultBoundary({ children }: { children: ReactNode }) {
   const { status, user, syncStatus, signOut, syncNow } = useAuth();
@@ -35,15 +34,24 @@ export function VaultBoundary({ children }: { children: ReactNode }) {
   }
   // Never show an account as empty just because it has not arrived yet.
   if (!locked && syncStatus.state !== 'error') {
-    return <p role="status" className="py-12 text-center text-sm font-medium opacity-75">Loading your workspace...</p>;
+    return (
+      <main className="gate">
+        <p role="status" className="hint m-auto">Loading your workspace…</p>
+      </main>
+    );
   }
-  return <div role="alert" className="auth-modal-card">
-    <p>{locked
-      ? 'Reconnect to verify your vault. Your saved changes are still on this device.'
-      : 'Your workspace could not be loaded. It is safe online, and changes saved on this device are still here. Check your connection and retry.'}</p>
-    <button onClick={() => void syncNow()}>Retry sync</button>
-    <button onClick={() => void signOut('local')}>Sign out here</button>
-  </div>;
+  return (
+    <main className="gate">
+      <div role="alert">
+        <h1 className="dialog-title">{locked ? 'Your vault needs a connection' : 'No connection'}</h1>
+        <p className="dialog-text mb-5">{locked
+          ? 'Reconnect to verify your vault. Your saved changes are still on this device.'
+          : 'Your workspace could not be loaded. It is safe online, and changes saved on this device are still here. Check your connection and retry.'}</p>
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => void syncNow()}>Retry sync</button>
+        <button type="button" className="btn btn-ghost btn-lg" onClick={() => void signOut('local')}>Sign out here</button>
+      </div>
+    </main>
+  );
 }
 
 function VaultUnlockModal({ userId }: { userId: string }) {
@@ -112,57 +120,54 @@ function VaultUnlockModal({ userId }: { userId: string }) {
     }
   };
 
+  const usesKey = mode === 'recovery';
   return (
-    <div
-      className="rem-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vaultUnlockTitle"
-    >
-      <div className="auth-modal-card vault-unlock-card">
+    <main className="gate vault-unlock-card" aria-labelledby="vaultUnlockTitle">
+      <div>
         <AccountNotice />
-        <div className="mb-4">
-          <h2 id="vaultUnlockTitle" className="auth-modal-title flex items-center gap-2">
-            <Lock size={18} aria-hidden="true" />
-            <span>Unlock Encrypted Vault</span>
-          </h2>
-          <p className="auth-modal-sub">
-            Your workspace is end-to-end encrypted. Cloud sync is paused until you unlock on this
-            device so your encrypted notes are never overwritten.
-          </p>
-        </div>
+        <h1 id="vaultUnlockTitle" className="dialog-title">Unlock your private vault</h1>
+        <p className="dialog-text">
+          Your work is encrypted. Syncing waits until you unlock it on this device, so nothing is
+          overwritten.
+        </p>
+        {error && <p className="auth-error" role="alert">{error}</p>}
 
-        <div className="auth-tabs" role="tablist" aria-label="Unlock method">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'passphrase'}
-            onClick={() => setMode('passphrase')}
-            className={`auth-tab-btn${mode === 'passphrase' ? ' active' : ''}`}
-          >
-            Vault Passphrase
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'recovery'}
-            onClick={() => setMode('recovery')}
-            className={`auth-tab-btn${mode === 'recovery' ? ' active' : ''}`}
-          >
-            Recovery Key
-          </button>
-        </div>
-
-        {error && (
-          <div className="e2ee-error mb-3" role="alert">
-            {error}
-          </div>
-        )}
-
-        {mode === 'passphrase' ? (
-          <form onSubmit={(e) => void handleUnlockPassphrase(e)} className="auth-form">
-            <label className="auth-field-label">
-              <span>Vault Passphrase</span>
+        {usesKey ? (
+          <form key={mode} onSubmit={(e) => void handleUnlockRecovery(e)} className="auth-form">
+            <label className="field-label">
+              Recovery key
+              <textarea
+                rows={2}
+                required
+                autoFocus
+                value={recoveryKey}
+                onChange={(e) => setRecoveryKey(e.target.value)}
+                placeholder="ABCD-EFGH-..."
+                className="field font-mono"
+              />
+            </label>
+            <label className="field-label">
+              New vault passphrase (optional)
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={newPassphrase}
+                onChange={(e) => setNewPassphrase(e.target.value)}
+                aria-describedby="newPassphraseHint"
+                className="field"
+              />
+              <span id="newPassphraseHint" className="hint font-normal">
+                Leave this empty to only unlock. A new one needs {MIN_VAULT_PASSPHRASE_LENGTH} or more characters.
+              </span>
+            </label>
+            <button type="submit" disabled={busy} className="btn btn-primary btn-lg">
+              {busy ? 'Checking…' : 'Unlock with recovery key'}
+            </button>
+          </form>
+        ) : (
+          <form key={mode} onSubmit={(e) => void handleUnlockPassphrase(e)} className="auth-form">
+            <label className="field-label">
+              Vault passphrase
               <input
                 type="password"
                 required
@@ -171,57 +176,31 @@ function VaultUnlockModal({ userId }: { userId: string }) {
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 placeholder="Enter your vault passphrase"
-                className="auth-input"
+                className="field"
               />
             </label>
-            <button type="submit" disabled={busy} className="auth-submit-btn">
-              <Lock size={14} aria-hidden="true" />
-              <span>{busy ? 'Unlocking...' : 'Unlock Vault'}</span>
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={(e) => void handleUnlockRecovery(e)} className="auth-form">
-            <label className="auth-field-label">
-              <span>Recovery Key</span>
-              <textarea
-                rows={2}
-                required
-                autoFocus
-                value={recoveryKey}
-                onChange={(e) => setRecoveryKey(e.target.value)}
-                placeholder="ABCD-EFGH-..."
-                className="auth-input font-mono text-[0.8rem]"
-              />
-            </label>
-            <label className="auth-field-label">
-              <span>New Vault Passphrase (optional)</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={newPassphrase}
-                onChange={(e) => setNewPassphrase(e.target.value)}
-                placeholder={`Leave blank to unlock only (${MIN_VAULT_PASSPHRASE_LENGTH}+ chars to reset)`}
-                className="auth-input"
-              />
-            </label>
-            <button type="submit" disabled={busy} className="auth-submit-btn">
-              <KeyRound size={14} aria-hidden="true" />
-              <span>{busy ? 'Verifying...' : 'Unlock with Recovery Key'}</span>
+            <button type="submit" disabled={busy} className="btn btn-primary btn-lg">
+              {busy ? 'Unlocking…' : 'Unlock vault'}
             </button>
           </form>
         )}
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void signOut('local')}
-          className="auth-oauth-btn mt-3"
-        >
-          <LogOut size={14} aria-hidden="true" />
-          <span>Sign out here</span>
-        </button>
+        <p className="auth-foot hint">
+          <button
+            type="button"
+            className="link-btn"
+            disabled={busy}
+            onClick={() => setMode(usesKey ? 'passphrase' : 'recovery')}
+          >
+            {usesKey ? 'Use the passphrase instead' : 'Forgot it? Use the recovery key'}
+          </button>
+          {' · '}
+          <button type="button" className="link-btn" disabled={busy} onClick={() => void signOut('local')}>
+            Sign out here
+          </button>
+        </p>
         <DeleteAccount locked />
       </div>
-    </div>
+    </main>
   );
 }

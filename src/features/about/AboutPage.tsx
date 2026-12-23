@@ -1,97 +1,62 @@
 import { useEffect } from 'react';
-import { Code2, ExternalLink, Lock, Sparkles, UserPlus } from 'lucide-react';
 import { m } from 'motion/react';
 import { useAuth } from '../../core/auth/AuthContext';
-import { BackButton } from '../../core/ui/BackButton';
+import { PageHeader } from '../../core/ui/PageHeader';
+import './about.css';
 
 export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
   const { status, openAuthModal } = useAuth();
 
   useEffect(() => {
-    document.title = 'About the Creator | Productivity Hub';
+    document.title = 'About the creator | Productivity Hub';
   }, []);
 
   return (
     <m.section
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.14, ease: 'easeOut' }}
-      className="w-full flex flex-col items-center"
-      aria-label="About the Creator"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.13, ease: 'easeOut' }}
+      className="page about"
+      aria-label="About the creator"
     >
-      <div className="service-shell about-shell">
-        <div className="service-topbar">
-          <BackButton onClick={onBackHome} />
+      <PageHeader title="About" back={{ label: 'Home', onClick: onBackHome }} />
+
+      <div className="about-who">
+        <img
+          src="/karthik-creator.webp"
+          alt="Karthik Srivathsan Sekar, creator of Productivity Hub"
+          width={72}
+          height={72}
+        />
+        <div>
+          <h2>Karthik Srivathsan Sekar</h2>
+          <p className="hint">Creator &amp; Maintainer</p>
         </div>
+      </div>
 
-        <article className="about-card">
-          <div className="about-hero">
-            <div className="about-avatar-ring">
-              <img
-                src="/karthik-creator.webp"
-                alt="Karthik Srivathsan Sekar, creator of Productivity Hub"
-                className="about-avatar-img"
-              />
-            </div>
+      <blockquote className="about-words">
+        &ldquo;Hi! I&apos;m Karthik Srivathsan Sekar, the creator of Productivity Hub. My primary
+        motivation for building this tool was to stop procrastinating and actually get stuff done! If
+        you enjoy using it, please feel free to create an account and explore every feature. Account
+        permissions control access to your synced workspace. I&apos;m keeping this project open source so
+        builders everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
+      </blockquote>
 
-            <div className="about-role-badge">
-              <Sparkles size={12} aria-hidden="true" />
-              <span>Creator &amp; Maintainer</span>
-            </div>
-          </div>
-
-          <blockquote className="about-quote-box">
-            <p className="about-story-italic">
-              &ldquo;Hi! I&apos;m{' '}
-              <strong className="about-creator-name-inline">Karthik Srivathsan Sekar</strong>,
-              the creator of Productivity Hub. My primary motivation for building this tool was to
-              stop procrastinating and actually get stuff done! If you enjoy using it, please feel
-              free to create an account and explore every feature. Account permissions control access to your synced workspace.
-              I&apos;m keeping this project open source so builders
-              everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
-            </p>
-          </blockquote>
-
-          <div className="about-pillars">
-            <span className="about-pill">
-              <Lock size={13} aria-hidden="true" />
-              <span>Account-based access</span>
-            </span>
-            <span className="about-pill">
-              <Code2 size={13} aria-hidden="true" />
-              <span>100% Open Source</span>
-            </span>
-          </div>
-
-          <div className="about-actions">
-            <a
-              href="https://github.com/ks3669/Karthik-s-Productivity-App"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-primary about-action-link"
-            >
-              <Code2 size={15} aria-hidden="true" />
-              <span>View &amp; Contribute on GitHub</span>
-              <ExternalLink size={13} aria-hidden="true" />
-            </a>
-
-            {status !== 'authenticated' ? (
-              <button
-                type="button"
-                onClick={() => openAuthModal('signup')}
-                className="doc-tool-btn inline-flex items-center gap-1.5"
-              >
-                <UserPlus size={14} aria-hidden="true" />
-                <span>Create Free Account</span>
-              </button>
-            ) : (
-              <button type="button" onClick={onBackHome} className="doc-tool-btn">
-                Back to Hub
-              </button>
-            )}
-          </div>
-        </article>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href="https://github.com/ks3669/Karthik-s-Productivity-App"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn btn-primary"
+        >
+          View &amp; Contribute on GitHub
+        </a>
+        {status !== 'authenticated' && (
+          <button type="button" onClick={() => openAuthModal('signup')} className="btn">
+            Create a free account
+          </button>
+        )}
       </div>
     </m.section>
   );

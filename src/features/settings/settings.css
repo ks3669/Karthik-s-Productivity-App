@@ -1,0 +1,161 @@
+/* Settings: groups of plain rows. The words are on the left, the control on the right. */
+@layer components {
+  .settings {
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  .settings-title {
+    margin: 0;
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .settings-card > .settings-title {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--pal-border);
+  }
+
+  .settings-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    padding-block: 12px;
+  }
+  .settings-row + .settings-row,
+  .settings-who + .settings-row {
+    border-top: 1px solid var(--pal-border);
+  }
+  .settings-words {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .settings-name {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+    font-weight: 400;
+  }
+  .settings-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .settings-control > select.field {
+    width: auto;
+  }
+
+  .settings-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 14px;
+    padding-bottom: 14px;
+  }
+
+  .settings-num {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .settings-num + .settings-num {
+    margin-inline-start: 10px;
+  }
+  .settings-num > .field {
+    width: 68px;
+    padding-inline-end: 6px;
+  }
+
+  /* ---------- Themes ---------- */
+  .look-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 14px 12px;
+    padding-block: 14px 16px;
+  }
+  .look {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .look-sample {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 64px;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 0 0 1px var(--pal-border);
+    transition: box-shadow 0.12s ease;
+  }
+  .look-sample > span {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding-inline: 11px;
+  }
+  .look-sample i {
+    height: 6px;
+    border-radius: 3px;
+  }
+  .look-sample i + i {
+    width: 70%;
+  }
+  .look-sample b {
+    width: 45%;
+    height: 9px;
+    border-radius: 3px;
+  }
+  .look:hover .look-sample {
+    box-shadow: 0 0 0 1px var(--pal-outline);
+  }
+  .look:has(:checked) .look-sample {
+    box-shadow: 0 0 0 2px var(--pal-bg), 0 0 0 4px var(--pal-accent);
+  }
+  .look:has(:focus-visible) .look-sample {
+    outline: 2px solid var(--pal-accent);
+    outline-offset: 6px;
+  }
+  .look-name {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-align: center;
+  }
+  .look:has(:checked) .look-name {
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+
+  /* ---------- Turning the vault on ---------- */
+  .vault-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 16px;
+    border-radius: var(--radius-lg);
+    background: var(--pal-card-alt);
+  }
+  .vault-setup p {
+    margin: 0;
+  }
+  .vault-setup .btn:not(.btn-ghost, .btn-primary) {
+    background: var(--pal-press);
+  }
+  .vault-key {
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card);
+    font-family: var(--font-mono);
+    font-size: var(--text-ui);
+    word-break: break-all;
+    user-select: all;
+  }
+}

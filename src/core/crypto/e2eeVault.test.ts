@@ -85,7 +85,7 @@ describe('e2eeVault Web Crypto primitives', () => {
     await expect(decryptPayload(created.dek, tampered, { aad })).rejects.toThrow();
   });
 
-  it('unlocks via Recovery Key and resets Vault Passphrase without re-encrypting data', async () => {
+  it('unlocks via recovery key and resets vault passphrase without re-encrypting data', async () => {
     const created = await createVaultKeyring('old-passphrase-123');
     const aad = buildKeyAad('oauth-user', 'karthik_playground_notes_v1');
     const env = await encryptPayload(created.dek, [{ id: 'n1', title: 'Google OAuth note' }], {

@@ -1,0 +1,136 @@
+/* Focus Timer: one clock and one button to press. Breaks have their own calm colour. */
+@layer components {
+  .timer {
+    --ring: var(--pal-accent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding-top: clamp(0px, 6dvh, 56px);
+  }
+  .timer[data-mode='short'] {
+    --ring: var(--hue-green);
+  }
+  .timer[data-mode='long'] {
+    --ring: var(--hue-blue);
+  }
+
+  .timer-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    width: 100%;
+    max-width: 360px;
+    border-radius: var(--radius-xl);
+  }
+
+  .timer-ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(264px, 74vw);
+    aspect-ratio: 1;
+  }
+  .timer-ring > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke-width: 5;
+  }
+  .timer-ring .is-track {
+    stroke: var(--pal-card-alt);
+  }
+  .timer-ring .is-left {
+    stroke: var(--ring);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.9s linear, stroke 0.3s ease, opacity 0.3s ease;
+  }
+  /* The ring lights up when the clock runs. */
+  .timer:not([data-running='true']) .is-left {
+    opacity: 0.35;
+  }
+  .timer-ring > div {
+    text-align: center;
+  }
+  .timer-clock {
+    font-size: var(--text-clock);
+    line-height: 4rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+
+  .timer-buttons {
+    display: flex;
+    gap: 6px;
+  }
+  .timer-buttons > .btn-primary {
+    min-width: 116px;
+  }
+
+  .timer-task {
+    width: 100%;
+    min-height: 40px;
+    border: 0;
+    border-bottom: 1px solid var(--pal-border);
+    background: transparent;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-row);
+    text-align: center;
+    outline: none;
+    transition: border-color 0.12s ease;
+  }
+  .timer-task:focus {
+    border-bottom-color: var(--pal-accent);
+  }
+
+  .timer-today {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .timer-rounds {
+    display: flex;
+    gap: 5px;
+  }
+  .timer-rounds > i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--pal-press);
+  }
+  .timer-rounds > .is-done {
+    background: var(--pal-accent);
+  }
+
+  /* The few settings, behind one button. */
+  .timer-options {
+    width: 264px;
+    padding: 6px 8px 8px;
+  }
+  .timer-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 38px;
+    font-size: var(--text-sm);
+  }
+  .timer-option > .field {
+    width: 76px;
+    padding-inline-end: 6px;
+  }
+
+  @media (hover: none) {
+    .timer-keys {
+      display: none;
+    }
+  }
+}
