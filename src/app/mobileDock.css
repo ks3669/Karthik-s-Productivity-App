@@ -14,7 +14,7 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 112px);
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
   background: rgba(4, 33, 49, 0.96);
   border-top: 1px solid rgba(185, 220, 232, 0.2);
@@ -48,17 +48,29 @@
 
 /* A shared icon height keeps every label on the same line. */
 .ws-mobile-tab-icon {
+  position: relative;
   display: grid;
   place-items: center;
   height: 26px;
 }
 
-.ws-mobile-tab-icon.has-avatar > * {
+.ws-mobile-tab-icon.has-avatar > :first-child {
   box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
 }
 
-.ws-mobile-tab.is-active .has-avatar > * {
+.ws-mobile-tab.is-active .has-avatar > :first-child {
   box-shadow: 0 0 0 2px currentColor;
+}
+
+.ws-mobile-tab-alert {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 1.5px solid #ffffff;
 }
 
 .ws-mobile-tab.is-active {
