@@ -1,6 +1,7 @@
 import { Tokenizer } from '@huggingface/tokenizers';
 // The CPU-only build. The default one adds 15 MB of graphics card support we never use.
 import * as ort from 'onnxruntime-web/wasm';
+import { downloadFile, downloadModel } from './modelDownload';
 
 // Single-threaded WASM avoids needing COEP headers while keeping 2-5 word inference fast (~15-35 ms).
 ort.env.wasm.numThreads = 1;
@@ -45,48 +46,18 @@ async function fetchCachedBytes(
     }
   }
 
-  const res = await fetch(url, { signal: AbortSignal.timeout?.(120_000) });
-  if (!res.ok) {
-    throw new Error(`Model download failed (HTTP ${res.status})`);
-  }
-
-  const totalHeader = Number(res.headers.get('content-length') || 0);
-  if (!res.body || !totalHeader || !onProgress) {
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (cache) {
-      await cache.put(url, new Response(buf.slice())).catch(() => undefined);
-    }
-    onProgress?.(100);
-    return buf;
-  }
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      received += value.byteLength;
-      onProgress(Math.min(99, Math.round((received / totalHeader) * 100)));
-    }
-  }
-
-  const out = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  const bytes = url === MODEL_URL
+    ? await downloadModel(url, onProgress)
+    : await downloadFile(url, onProgress);
+  // Always saved unzipped under the original address, so earlier downloads stay valid.
   if (cache) {
     await cache.put(
       url,
-      new Response(out.slice(), { headers: { 'content-type': 'application/octet-stream' } })
+      new Response(bytes.slice(), { headers: { 'content-type': 'application/octet-stream' } })
     ).catch(() => undefined);
   }
-  onProgress(100);
-  return out;
+  onProgress?.(100);
+  return bytes;
 }
 
 function getRuntime(onProgress: (pct: number) => void): Promise<LoadedRuntime> {
