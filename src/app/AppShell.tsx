@@ -79,13 +79,14 @@ export function AppShell({
   children
 }: AppShellProps) {
   const sidebar = useSidebar();
-  const { status, user } = useAuth();
+  const { status, user, syncStatus } = useAuth();
   const { reviewState } = useEmailReview();
   const pomo = usePomodoroContext();
   const { settings, themes, setHomeMode, toggleTheme } = useAppTheme();
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
   const settingsNavLabel = isAuthenticated ? 'Account Settings' : 'Guest Settings';
+  const syncIssue = isAuthenticated && syncStatus.state === 'error';
   const currentViewLabel =
     activeView === 'settings' ? settingsNavLabel : VIEW_LABELS[activeView];
 
@@ -113,7 +114,7 @@ export function AppShell({
     <div className="ws-shell" data-sidebar={sidebar.compact ? 'drawer' : sidebar.mode} data-expanded={sidebar.opened}>
       {sidebar.opened && <button tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={()=>sidebar.setOpen(false)}/>}
       <aside id="workspace-navigation" ref={sidebar.panel} className="ws-sidebar" aria-label="Workspace navigation"
-        onClick={event=>{ if ((event.target as Element).closest('.ws-nav-item,.ws-brand-btn,.auth-user-chip,.auth-action-btn')) sidebar.setOpen(false); }}>
+        onClick={event=>{ if ((event.target as Element).closest('.ws-nav-item,.ws-brand-btn,.auth-action-btn')) sidebar.setOpen(false); }}>
         <div className="ws-side-controls">
           {!sidebar.compact && <button type="button" title={sidebar.pinned?'Auto-hide sidebar':'Pin sidebar'} onClick={()=>sidebar.choose(sidebar.pinned?'auto':'pinned')}>
             {sidebar.pinned?<PinOff size={15}/>:<Pin size={15}/>} {sidebar.pinned?'Auto-hide':'Pin sidebar'}
@@ -178,7 +179,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => onNavigate('settings')}
-            aria-label={settingsNavLabel}
+            aria-label={syncIssue ? `${settingsNavLabel}, sync issue` : settingsNavLabel}
             aria-current={activeView === 'settings' ? 'page' : undefined}
             className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
           >
@@ -186,11 +187,10 @@ export function AppShell({
               <Settings size={15} aria-hidden="true" />
               <span>{settingsNavLabel}</span>
             </span>
+            {syncIssue && <span className="ws-nav-badge">Sync issue</span>}
           </button>
 
-          <div className="ws-sidebar-auth">
-            <AuthBadge onOpenSettings={() => onNavigate('settings')} />
-          </div>
+          <AuthBadge className="ws-sidebar-auth" />
         </div>
       </aside>
 
@@ -281,9 +281,7 @@ export function AppShell({
             <ExportMenu mode="all" themeScope="home" />
           </div>
 
-          <div className="ws-mobile-auth">
-            <AuthBadge onOpenSettings={() => onNavigate('settings')} />
-          </div>
+          <AuthBadge className="ws-mobile-auth" />
         </header>
 
         <div className="ws-stage-body">{children}</div>
@@ -295,6 +293,7 @@ export function AppShell({
           activeView={activeView}
           accountId={isAuthenticated ? user?.id : undefined}
           settingsLabel={settingsNavLabel}
+          syncIssue={syncIssue}
           inert={sidebar.opened}
           onNavigate={onNavigate}
         />

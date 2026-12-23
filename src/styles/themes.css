@@ -194,13 +194,6 @@ body[data-view="notes"][data-notes-theme="dark"]::after {
   pointer-events: none;
 }
 
-.home-export-corner {
-  position: absolute;
-  top: 20px;
-  right: 22px;
-  z-index: 35;
-}
-
 .playground-badge {
   display: inline-flex;
   align-items: center;
@@ -4207,27 +4200,6 @@ body[data-notes-theme="dark"] .related-note-excerpt {
 /* ============================================================
    Auth Corner Badge, Sign In / Sign Up Modal & Strength Meter
    ============================================================ */
-.home-auth-corner {
-  position: absolute;
-  top: 20px;
-  left: 22px;
-  z-index: 35;
-}
-
-@media (max-width: 520px) {
-  .home-auth-corner {
-    top: 14px;
-    left: 14px;
-  }
-  .home-export-corner {
-    top: 14px;
-    right: 14px;
-  }
-  .playground-shell > header {
-    margin-top: 32px;
-  }
-}
-
 .auth-pill-group {
   display: inline-flex;
   align-items: center;
@@ -4236,28 +4208,6 @@ body[data-notes-theme="dark"] .related-note-excerpt {
   border-radius: 999px;
   border: 1px solid rgba(185, 220, 232, 0.28);
   background: rgba(255, 255, 255, 0.1);
-}
-
-.auth-guest-chip,
-.auth-user-chip {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  transition: background-color 0.15s ease, transform 0.1s ease;
-}
-
-button.auth-guest-chip:hover,
-button.auth-user-chip:hover {
-  background: rgba(255, 255, 255, 0.26);
 }
 
 .auth-action-btn {
@@ -4632,8 +4582,7 @@ button.auth-user-chip:hover {
    Mobile-First & Touch Experience (keeps desktop >=641px unchanged)
    ============================================================ */
 @media (hover: none) {
-  .pg-tooltip,
-  .home-tip-btn {
+  .pg-tooltip {
     display: none !important;
   }
 }
@@ -4669,22 +4618,7 @@ button.auth-user-chip:hover {
     border-radius: 22px;
   }
 
-  .home-auth-corner {
-    top: 12px;
-    left: 12px;
-  }
-
-  .home-export-corner {
-    top: 12px;
-    right: 12px;
-  }
-
-  .auth-user-chip span {
-    max-width: 92px;
-  }
-
   .playground-shell > header {
-    margin-top: 38px;
     margin-bottom: 16px;
   }
 
@@ -4826,16 +4760,6 @@ button.auth-user-chip:hover {
     max-width: min(1040px, 86vw);
     padding: 46px 46px 40px;
     border-radius: 32px;
-  }
-
-  .home-auth-corner {
-    top: 24px;
-    left: 28px;
-  }
-
-  .home-export-corner {
-    top: 24px;
-    right: 28px;
   }
 
   .playground-shell > header {
@@ -5434,8 +5358,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .service-icon,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .playground-badge,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .service-stat-pill,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .briefing-source-pill,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-user-chip,
-body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-guest-chip,
 body[data-theme-palette]:not([data-theme-palette="classic"]) .auth-action-btn:not(.auth-signin-btn),
 body[data-theme-palette]:not([data-theme-palette="classic"]) .home-privacy-link {
   color: var(--pal-text-muted) !important;
@@ -5734,6 +5656,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
 }
 
 .home-footer-row {
+  width: 100%;
   margin-top: 16px;
   display: flex;
   flex-direction: column;
@@ -5741,12 +5664,29 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .home-review-pill {
   gap: 10px;
 }
 
+/* Creator in the middle, with a link centered in the equal space on each side.
+   Phones have no room for one row, so the two links sit below it. */
 .home-footer-links {
-  display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-items: center;
+  gap: 10px 12px;
+}
+
+.home-footer-links .home-about-btn {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .home-footer-links {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .home-footer-links .home-about-btn {
+    grid-area: 1 / 2;
+  }
 }
 
 .home-privacy-link {
@@ -6339,8 +6279,9 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   position: relative;
 }
 
-@media (min-width: 960px) {
-  .ws-stage-body .home-footer-row .home-tip-btn {
+/* Keyboard shortcuts only help on laptops and PCs: a full-size window with a mouse or trackpad. */
+@media not all and (min-width: 960px) and (hover: hover) and (pointer: fine) {
+  .home-tip-btn {
     display: none;
   }
 }
@@ -6516,7 +6457,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .agenda-unscheduled
   width: 100%;
 }
 
-.ws-sidebar-auth .auth-user-chip,
 .ws-sidebar-auth .auth-action-btn {
   width: 100%;
   height: 34px;
@@ -6948,8 +6888,6 @@ body[data-theme-palette] .ws-stage-body .playground-shell::before,
 body[data-theme-palette] .ws-stage-body .service-shell::before,
 .ws-stage-body .playground-shell::before,
 .ws-stage-body .service-shell::before,
-.ws-stage-body .home-auth-corner,
-.ws-stage-body .home-export-corner,
 .ws-stage-body [data-back-target="home"],
 .ws-stage-body .pomodoro-topbar,
 .ws-stage-body .service-topbar > .theme-toggle-btn {
@@ -7195,13 +7133,6 @@ body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-footer,
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth {
   border-color: #dedbd2;
-}
-
-body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-user-chip,
-body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-sidebar-auth .auth-action-btn:not(.auth-signup-btn):not(.auth-signin-btn) {
-  background: #ffffff;
-  color: #1c1b18;
-  border: 1px solid #d8d4ca;
 }
 
 body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .auth-signup-btn {
@@ -7561,8 +7492,7 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
     flex-shrink: 0;
   }
 
-  .ws-mobile-auth .auth-action-btn,
-  .ws-mobile-auth .auth-user-chip {
+  .ws-mobile-auth .auth-action-btn {
     white-space: nowrap;
     height: 28px;
     padding: 0 11px;

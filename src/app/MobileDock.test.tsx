@@ -66,3 +66,13 @@ it('marks only the current page and is inert behind the open menu', async () => 
   expect([...host.querySelectorAll('[aria-current="page"]')]).toEqual([profile]);
   expect(host.querySelector('nav')!.hasAttribute('inert')).toBe(true);
 });
+
+it('flags a failed sync on the account button only while it lasts', async () => {
+  const signedIn = { accountId: 'alice', settingsLabel: 'Account Settings' };
+  let profile = await show({ ...signedIn, syncIssue: true });
+  expect(profile.getAttribute('aria-label')).toBe('Account Settings, sync issue');
+  expect(host.querySelectorAll('.ws-mobile-tab-alert')).toHaveLength(1);
+  profile = await show(signedIn);
+  expect(profile.getAttribute('aria-label')).toBe('Account Settings');
+  expect(host.querySelector('.ws-mobile-tab-alert')).toBeNull();
+});

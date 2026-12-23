@@ -15,12 +15,14 @@ interface MobileDockProps {
   /** Signed-in account whose picture is shown. Guests get a neutral icon. */
   accountId?: string;
   settingsLabel: string;
+  /** Adds a warning dot, so a failed sync is noticed without opening settings. */
+  syncIssue?: boolean;
   inert: boolean;
   onNavigate: (view: AppView) => void;
 }
 
 export function MobileDock({
-  items, activeView, accountId, settingsLabel, inert, onNavigate
+  items, activeView, accountId, settingsLabel, syncIssue = false, inert, onNavigate
 }: MobileDockProps) {
   const tabProps = (id: AppView) => ({
     type: 'button' as const,
@@ -37,11 +39,13 @@ export function MobileDock({
           <span>{mobileLabel}</span>
         </button>
       ))}
-      <button {...tabProps('settings')} aria-label={settingsLabel}>
+      <button {...tabProps('settings')}
+        aria-label={syncIssue ? `${settingsLabel}, sync issue` : settingsLabel}>
         <span className={`ws-mobile-tab-icon${accountId ? ' has-avatar' : ''}`}>
           {accountId
             ? <AccountAvatar uid={accountId} size={24} />
             : <CircleUserRound size={20} aria-hidden="true" />}
+          {syncIssue && <i className="ws-mobile-tab-alert" aria-hidden="true" />}
         </span>
         <span>{accountId ? 'Account' : 'Guest'}</span>
       </button>

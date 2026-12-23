@@ -18,7 +18,7 @@ export const WORKSPACE_SERVICE_LABELS: Record<ServiceKey, string> = {
 };
 
 export const WORKSPACE_SERVICE_MOBILE_LABELS: Record<ServiceKey, string> = {
-  reminder: 'Tasks',
+  reminder: 'Reminders',
   notes: 'Notes',
   pomodoro: 'Focus'
 };
