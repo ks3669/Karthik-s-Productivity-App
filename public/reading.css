@@ -1,0 +1,171 @@
+/* The two pages of plain reading outside the app: privacy.html and why-local-ai.html.
+   The colours are the app's default look from src/styles/tokens.css. theme-init.js marks the
+   page as light or dark, the same way as in the app. */
+body {
+  color-scheme: light;
+  --bg: #ffffff;
+  --quiet: #f5f5f3;
+  --text: #2b2a27;
+  --muted: #6a6862;
+  --line: #e8e7e3;
+  margin: 0;
+  padding: 24px 20px 80px;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.7 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+body[data-active-mode='dark'] {
+  color-scheme: dark;
+  --bg: #191918;
+  --quiet: #242423;
+  --text: #e2e1de;
+  --muted: #a19f99;
+  --line: #30302d;
+}
+* {
+  box-sizing: border-box;
+}
+main {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 40px 0 4px;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h2 {
+  margin: 48px 0 8px;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+strong,
+th {
+  font-weight: 600;
+}
+p,
+ul {
+  margin: 0 0 14px;
+}
+ul {
+  padding-inline-start: 20px;
+}
+li {
+  margin-bottom: 8px;
+}
+code {
+  font: 0.875em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+a:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.nav-row a {
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.nav-row a:hover {
+  color: var(--text);
+}
+.updated,
+.provider-tier,
+.source-link,
+.fine,
+.disclaimer {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.updated {
+  margin-bottom: 28px;
+}
+.callout {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--quiet);
+}
+
+/* One provider after another, a thin line between them. */
+.provider-card {
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.provider-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.provider-title {
+  font-weight: 600;
+}
+blockquote {
+  margin: 0 0 12px;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--line);
+}
+.source-link {
+  display: inline-block;
+  margin-bottom: 12px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 24px 40px;
+  margin: 24px 0;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+th,
+td {
+  padding: 12px 20px 12px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+}
+.disclaimer {
+  margin-top: 40px;
+}

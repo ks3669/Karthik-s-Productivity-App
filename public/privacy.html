@@ -4,93 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy | Productivity Hub</title>
-    <style>
-      :root {
-        color-scheme: light dark;
-        --bg: #f6f8fa;
-        --card: #ffffff;
-        --text: #111827;
-        --muted: #4b5563;
-        --border: #d1d5db;
-        --accent: #0f6f96;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0b1620;
-          --card: #112231;
-          --text: #f3f4f6;
-          --muted: #b6c4cf;
-          --border: #253c4f;
-          --accent: #67c3e8;
-        }
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        padding: 32px 16px 56px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        line-height: 1.65;
-      }
-      main {
-        max-width: 760px;
-        margin: 0 auto;
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 32px 28px;
-      }
-      h1 {
-        margin: 0 0 6px;
-        font-size: 1.75rem;
-        line-height: 1.25;
-      }
-      .updated {
-        margin: 0 0 24px;
-        font-size: 0.9rem;
-        color: var(--muted);
-      }
-      h2 {
-        margin: 26px 0 8px;
-        font-size: 1.15rem;
-      }
-      p, ul {
-        margin: 0 0 12px;
-      }
-      ul {
-        padding-left: 20px;
-      }
-      li {
-        margin-bottom: 6px;
-      }
-      a {
-        color: var(--accent);
-        text-decoration: none;
-      }
-      a:hover {
-        text-decoration: underline;
-      }
-      .back {
-        display: inline-block;
-        margin-bottom: 18px;
-        font-weight: 600;
-        font-size: 0.92rem;
-      }
-      .callout {
-        padding: 12px 14px;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        font-size: 0.95rem;
-        color: var(--muted);
-      }
-    </style>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/reading.css" />
   </head>
   <body>
+    <script src="/theme-init.js"></script>
     <main>
-      <a class="back" href="/">&larr; Back to Productivity Hub</a>
+      <nav class="nav-row" aria-label="Privacy pages">
+        <a href="/">&larr; Back to Productivity Hub</a>
+        <a href="/why-local-ai.html">Why on-device AI</a>
+      </nav>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 22, 2026 &middot; Productivity Hub</p>
+      <p class="updated">Last updated: December 23, 2026 &middot; Productivity Hub</p>
 
       <p>
         Productivity Hub is a personal workspace for focus sessions, reminders, and structured notes. This policy explains what information we collect, how it
@@ -168,9 +93,9 @@
       <div class="callout">
         Productivity Hub uses HTTPS in transit and Supabase Postgres Row-Level Security (RLS) so
         each signed-in account can only read and modify its own records (plus notes explicitly
-        shared with it). Signed-in users can optionally enable <strong>End-to-End Encryption
-        (E2EE)</strong> in Account Settings to encrypt private synced notes and reminders on-device
-        (<code>AES-256-GCM</code>) with an independent Vault Passphrase and offline Recovery Key.
+        shared with it). Signed-in users can optionally turn on a <strong>private vault</strong>
+        (end-to-end encryption, E2EE) in Settings to encrypt private synced notes and reminders on-device
+        (<code>AES-256-GCM</code>) with an independent Vault passphrase and offline Recovery key.
         The vault covers private notes, reminders, their recycle bins, timer state and history,
         and legacy email review records. Profiles, avatars, settings and sync metadata remain
         readable. Locking closes the workspace in open tabs and drops the unlock key. It does
@@ -196,11 +121,11 @@
           authentication and database storage) process data only to operate the app.
         </li>
         <li>
-          You can export your workspace data at any time using the Export menu, and you can delete
+          You can download your workspace data at any time with Backup in Settings, and you can delete
           individual notes or reminders inside the app.
         </li>
         <li>
-          <strong>Deleting your account:</strong> Account Settings has &ldquo;Delete my account&rdquo;.
+          <strong>Deleting your account:</strong> Settings has &ldquo;Delete my account&rdquo;.
           After you sign in again and confirm, it immediately and permanently deletes your notes,
           reminders, settings, picture, encrypted vault, sign-in details and device key. Notes you own
           and shared are deleted for everyone. Lines you typed in other people&apos;s notes stay in
