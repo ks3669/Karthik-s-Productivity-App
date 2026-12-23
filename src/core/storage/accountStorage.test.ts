@@ -449,3 +449,35 @@ it('opens the account even when one old copy is damaged', async () => {
   expect(titles(await tab.localStore.get(K.NOTES, []))).toEqual(['Still fine']);
   expect(tab.getSyncStatus().state).toBe('synced');
 });
+
+it('removes every trace of a deleted account, and nothing of anyone else', async () => {
+  const guest = JSON.stringify([note('Guest words', 1)]);
+  old(BEN, K.NOTES, [note('Words of Ben', 1)]);
+  const tab = await openTab(ANN);
+  localStorage.setItem(K.NOTES, guest);
+  localStorage.setItem('playground:vault:' + BEN, '{}');
+  localStorage.setItem('playground:lock', JSON.stringify({ uid: ANN, nonce: 'x' }));
+  localStorage.setItem('karthik_pg_cat_sweep_v2::' + ANN, '1');
+  localStorage.setItem('karthik_playground_look_v1', '{"palette":"forest"}');
+  localStorage.setItem('karthik_pg_dirty_keys_v1', JSON.stringify({ [ANN]: { x: 1 }, [BEN]: { x: 1 } }));
+  localStorage.setItem('karthik_pg_pending_idb_v1', JSON.stringify({ [`u_${ANN}::x`]: 1, [`u_${BEN}::x`]: 1 }));
+  old(ANN, K.REMINDERS, []);
+  pushFails = true;
+  void tab.localStore.set(K.NOTES, [note('Never uploaded', 9)]);
+  expect(savedCopies().length).toBeGreaterThan(0);
+  localStorage.setItem('playground:vault:' + ANN, '{}');
+  // Closing the account records when it was last used here, so that has to go as well.
+  tab.setActiveUserScopeId(null);
+  expect(deviceText()).toContain(ANN);
+  localStorage.removeItem('karthik_playground_supabase_session_v1'); // Only tests keep a session here.
+  await tab.forgetAccount(ANN);
+  expect(deviceText()).not.toContain(ANN);
+  expect(deviceText()).not.toContain('karthik_playground_look_v1');
+  expect(localStorage.getItem(K.NOTES)).toBe(guest);
+  expect(localStorage.getItem('playground:vault:' + BEN)).toBe('{}');
+  expect(localStorage.getItem(`u_${BEN}::${K.NOTES}`)).toContain('Words of Ben');
+  expect(JSON.parse(localStorage.getItem('karthik_pg_dirty_keys_v1')!)).toEqual({ [BEN]: { x: 1 } });
+  expect(JSON.parse(localStorage.getItem('karthik_pg_pending_idb_v1')!)).toEqual({ [`u_${BEN}::x`]: 1 });
+  await tab.forgetAccount('');
+  expect(localStorage.getItem(K.NOTES)).toBe(guest);
+});

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { STORAGE_KEYS } from '../storage/keys';
+import { STORAGE_KEYS, LOOK_KEY } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
 import { isAccountLoaded } from '../storage/accountStore';
@@ -122,7 +122,6 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
 
 // Only the colours of the signed-in account, so the page does not flash before settings
 // load. public/theme-init.js reads it too. Removed at sign-out.
-const LOOK_KEY = 'karthik_playground_look_v1';
 
 function rememberLook({ palette, homeMode }: AccountSettings): void {
   try {

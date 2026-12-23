@@ -1,0 +1,23 @@
+.delete-account { font-size: 0.85rem; line-height: 1.5; overflow-wrap: anywhere; text-align: left; }
+.delete-account :is(p, ul, form) { margin: 10px 0; }
+.delete-account ul { padding-left: 20px; list-style: disc; }
+.delete-account li { margin-bottom: 6px; }
+.delete-account label { display: grid; gap: 6px; }
+.delete-account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.delete-account-row small { flex-basis: 100%; opacity: 0.85; }
+.delete-account-final {
+  background: #b91c1c;
+  color: #fff;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.delete-account-final:hover { background: #991b1b; }
+.delete-account-final:disabled { opacity: 0.6; cursor: default; }
+/* Under the vault's unlock form, set it apart from the everyday actions. */
+.auth-modal-card > .delete-account { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgb(130 160 175 / 30%); }
+/* The open panel is taller than many screens, and the page behind it does not scroll. */
+.vault-unlock-card { max-height: 92dvh; overflow-y: auto; }
+.delete-account h2:focus { outline: none; }

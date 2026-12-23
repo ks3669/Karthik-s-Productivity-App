@@ -43,7 +43,9 @@ export function WaitingWork() {
     <div role="status" className="mb-4 mt-3 flex flex-wrap items-center justify-center gap-3 px-4 text-center text-sm font-medium">
       <span>
         Changes from an account are saved on this device, encrypted, but not uploaded yet.
-        {online ? ' Sign in to it within 30 days to keep them.' : ' Connect to the internet to see them.'}
+        {online
+          ? ' Sign in to it within 30 days to keep them. If that account was deleted, they can no longer be opened, and this device removes them after 30 days.'
+          : ' Connect to the internet to see them.'}
       </span>
       {online && (
         <button type="button" className="font-bold underline"

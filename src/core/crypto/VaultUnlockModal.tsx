@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { KeyRound, Lock, LogOut } from 'lucide-react';
+import { AccountNotice } from '../auth/AccountNotice';
 import { useAuth } from '../auth/AuthContext';
+import { DeleteAccount } from '../auth/DeleteAccount';
 import {
   syncUserWorkspaceNow,
   uploadKeyringSlotUpdate
@@ -117,7 +119,8 @@ function VaultUnlockModal({ userId }: { userId: string }) {
       aria-modal="true"
       aria-labelledby="vaultUnlockTitle"
     >
-      <div className="auth-modal-card">
+      <div className="auth-modal-card vault-unlock-card">
+        <AccountNotice />
         <div className="mb-4">
           <h2 id="vaultUnlockTitle" className="auth-modal-title flex items-center gap-2">
             <Lock size={18} aria-hidden="true" />
@@ -217,6 +220,7 @@ function VaultUnlockModal({ userId }: { userId: string }) {
           <LogOut size={14} aria-hidden="true" />
           <span>Sign out here</span>
         </button>
+        <DeleteAccount locked />
       </div>
     </div>
   );

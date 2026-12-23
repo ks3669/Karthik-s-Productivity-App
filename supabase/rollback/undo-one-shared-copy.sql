@@ -15,6 +15,11 @@ begin
 end $$;
 -- Also undoes the notices about deleted and blocked accounts. Text kept only for
 -- an unread notice goes with them.
+-- "Delete my account" needs the new layout, so it goes too.
+drop function if exists public.delete_my_account();
+drop trigger if exists forget_person on auth.users;
+drop function if exists contributions.forget_person();
+drop function if exists contributions.forget_backups(uuid);
 drop trigger if exists note_person_deleted on auth.users;
 drop trigger if exists note_person_blocked on auth.users;
 drop function if exists contributions.person_gone();

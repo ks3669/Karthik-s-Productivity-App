@@ -4,6 +4,8 @@ import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
+import { checkDeletion } from './deletion.mjs';
+import { checkSearchIndex } from './searchIndex.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
@@ -683,6 +685,7 @@ try {
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
     await checkAlerts(browser, origin);
+    await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin)]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');
