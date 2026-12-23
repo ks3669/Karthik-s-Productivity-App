@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@huggingface/tokenizers": "^0.2.0",
+    "@noble/ciphers": "^2.5.0",
     "@tiptap/extension-placeholder": "^3.35.2",
     "@tiptap/extension-task-item": "^3.35.2",
     "@tiptap/extension-task-list": "^3.35.2",

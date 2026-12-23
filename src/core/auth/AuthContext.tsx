@@ -9,7 +9,7 @@ import {
 } from 'react';
 import {
   clearPullCursor,
-  flushPendingUserSync,
+  saveBeforeLeaving,
   getSyncStatus,
   hydrateUserWorkspaceFromServer,
   migrateGuestWorkspaceToUser,
@@ -19,6 +19,8 @@ import {
 } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
+import { takeLostWork } from '../storage/accountStore';
+import { tidyDevice } from '../storage/leftovers';
 import { clearE2eeSession } from '../crypto/e2eeSession';
 import type { AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
 import { getActiveAuthAdapter } from './authService';
@@ -102,6 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => subscribeSyncStatus(setSyncStatus), []);
+
+  // Once it is clear who is using this browser, remove what other accounts left in it.
+  const settledId = status === 'loading' ? undefined : user?.id ?? null;
+  useEffect(() => {
+    if (settledId !== undefined) void tidyDevice(settledId).catch(() => {});
+  }, [settledId]);
 
   const userIdRef = useRef<string | null>(initialUserRef.current?.id ?? null);
   useEffect(() => {
@@ -409,7 +417,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signingOut.current = true;
     claimSession();
     try {
-      await flushPendingUserSync({ keepalive: true });
+      if (!(await saveBeforeLeaving()) &&
+          !window.confirm('Your latest changes are not saved online or on this device. Sign out and lose them?')) return;
       const confirmed = await adapter.signOut(scope);
       const signedOutUserId = user?.id ?? userIdRef.current;
       userIdRef.current = null;
@@ -419,6 +428,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       void clearE2eeSession(signedOutUserId);
       setActiveUserScopeId(null);
+      takeLostWork(); // Already confirmed above.
       setUser(null);
       setStatus('guest');
       if (confirmed === false) {

@@ -1,11 +1,11 @@
 import { openDB } from 'idb';
 import { DEJA_VU_DB, PERSONAL_MEMORY_DB } from './keys';
 
-async function clearScopedStore(
-  config: { NAME: string; VERSION: number; STORE: string; SCOPE_INDEX: string },
-  scopeId: string
-): Promise<void> {
-  if (!scopeId || typeof indexedDB === 'undefined') return;
+type Store = { NAME: string; VERSION: number; STORE: string; SCOPE_INDEX: string };
+type Row = { key: string; scopeId: string; box?: unknown };
+
+async function deleteRows(config: Store, unwanted: (row: Row) => boolean, scopeId?: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
   try {
     const db = await openDB(config.NAME, config.VERSION, {
       upgrade(upgradeDb) {
@@ -15,18 +15,30 @@ async function clearScopedStore(
         }
       }
     });
-    const keys = await db.getAllKeysFromIndex(config.STORE, config.SCOPE_INDEX, scopeId);
-    if (keys.length > 0) {
-      const tx = db.transaction(config.STORE, 'readwrite');
-      for (const key of keys) {
-        await tx.store.delete(key);
-      }
-      await tx.done;
+    const tx = db.transaction(config.STORE, 'readwrite');
+    let cursor = await tx.store.index(config.SCOPE_INDEX).openCursor(scopeId);
+    while (cursor) {
+      if (unwanted(cursor.value as Row)) await cursor.delete();
+      cursor = await cursor.continue();
     }
+    await tx.done;
     db.close();
   } catch {
     // Ignore storage errors (private mode / unavailable IndexedDB).
   }
+}
+
+const clearScopedStore = async (config: Store, scopeId: string) => {
+  if (scopeId) await deleteRows(config, () => true, scopeId);
+};
+
+/**
+ * Deletes every account's search index and category memory except the active account's,
+ * and any row an earlier version saved without encryption. Both rebuild by themselves.
+ */
+export async function clearAccountVectors(activeUid: string | null): Promise<void> {
+  const unwanted = ({ scopeId, box }: Row) => scopeId !== 'guest' && (scopeId !== activeUid || !box);
+  await Promise.all([deleteRows(DEJA_VU_DB, unwanted), deleteRows(PERSONAL_MEMORY_DB, unwanted)]);
 }
 
 /**

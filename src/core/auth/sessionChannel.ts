@@ -1,23 +1,34 @@
-const CHANNEL_NAME = 'playground-auth-session';
+// Versions before private account storage listen on the old name. They would write
+// readable copies again, so they only ever hear that they are signed out.
+const OLD_CHANNEL_NAME = 'playground-auth-session';
+const CHANNEL_NAME = 'playground-auth-session-v2';
 
 export interface AuthSessionEvent {
   type: 'signed-in' | 'signed-out' | 'session-expired';
   userId?: string | null;
 }
 
-function openChannel(): BroadcastChannel | null {
+function openChannel(name = CHANNEL_NAME): BroadcastChannel | null {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
     return null;
   }
   try {
-    return new BroadcastChannel(CHANNEL_NAME);
+    return new BroadcastChannel(name);
   } catch {
     return null;
   }
 }
 
+export function endOldVersionSessions(): void {
+  send({ type: 'signed-out' }, OLD_CHANNEL_NAME);
+}
+
 export function broadcastAuthEvent(event: AuthSessionEvent): void {
-  const channel = openChannel();
+  send(event);
+}
+
+function send(event: AuthSessionEvent, name?: string): void {
+  const channel = openChannel(name);
   if (!channel) return;
   try {
     channel.postMessage(event);

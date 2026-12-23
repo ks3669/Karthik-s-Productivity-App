@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
-import { getScopedStorageKey } from '../storage/scope';
+import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
+import { isAccountLoaded } from '../storage/accountStore';
 
 export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'about';
 export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
@@ -119,16 +120,30 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
   };
 }
 
-function readSyncSettingsHint(): AccountSettings {
+// Only the colours of the signed-in account, so the page does not flash before settings
+// load. public/theme-init.js reads it too. Removed at sign-out.
+const LOOK_KEY = 'karthik_playground_look_v1';
+
+function rememberLook({ palette, homeMode }: AccountSettings): void {
   try {
-    const raw = window.localStorage.getItem(getScopedStorageKey(ACCOUNT_SETTINGS_KEY));
-    if (raw) {
-      return normalizeAccountSettings(JSON.parse(raw) as Partial<AccountSettings>);
+    if (getPrivateAccountId(ACCOUNT_SETTINGS_KEY)) {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify({ palette, homeMode }));
+    } else {
+      window.localStorage.removeItem(LOOK_KEY);
     }
   } catch {
     // Ignore storage errors.
   }
-  return DEFAULT_ACCOUNT_SETTINGS;
+}
+
+function readSyncSettingsHint(): AccountSettings {
+  let look: Partial<AccountSettings> | null = null;
+  try {
+    if (getPrivateAccountId(ACCOUNT_SETTINGS_KEY)) look = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? 'null');
+  } catch {
+    // Use defaults.
+  }
+  return normalizeAccountSettings(getLocalStorageJson(ACCOUNT_SETTINGS_KEY, look ?? DEFAULT_ACCOUNT_SETTINGS));
 }
 
 interface ThemeContextValue {
@@ -189,8 +204,11 @@ export function ThemeProvider({
       localStore
         .get<Partial<AccountSettings>>(ACCOUNT_SETTINGS_KEY, DEFAULT_ACCOUNT_SETTINGS)
         .then((stored) => {
-          if (!mounted) return;
-          setSettings(normalizeAccountSettings(stored));
+          // Keep the remembered colours until the account's own settings arrive.
+          if (!mounted || (getPrivateAccountId(ACCOUNT_SETTINGS_KEY) && !isAccountLoaded())) return;
+          const next = normalizeAccountSettings(stored);
+          rememberLook(next);
+          setSettings(next);
         });
     };
     loadSettings();
@@ -240,11 +258,7 @@ export function ThemeProvider({
           updatedAt: Date.now()
         });
         void localStore.set(ACCOUNT_SETTINGS_KEY, next);
-        try {
-          window.localStorage.setItem(getScopedStorageKey(ACCOUNT_SETTINGS_KEY), JSON.stringify(next));
-        } catch {
-          // Ignore storage quota errors.
-        }
+        rememberLook(next);
         return next;
       });
     },

@@ -10,7 +10,7 @@ import {
   createVaultKeyring,
   type E2eeKeyring
 } from '../../core/crypto/e2eeVault';
-import { enableAccountE2ee } from '../../core/storage/localStore';
+import { enableAccountE2ee, saveBeforeLeaving } from '../../core/storage/localStore';
 import '../../core/crypto/e2ee.css';
 
 export function E2eeSettingsSection({ userId }: { userId: string }) {
@@ -118,6 +118,9 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
   };
 
   const handleLock = async () => {
+    if (!(await saveBeforeLeaving()) && !window.confirm(
+      'Your latest changes are not saved yet. If you lock now, keep this tab open and unlock the vault to finish saving them. Lock now?'
+    )) return;
     await lockVaultForUser(userId);
   };
 
