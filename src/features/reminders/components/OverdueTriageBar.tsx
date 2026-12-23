@@ -1,6 +1,5 @@
-import { ClockAlert, RotateCcw, X } from 'lucide-react';
+import { Notice } from '../../../core/ui/Notice';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
-import './overdueTriageBar.css';
 
 export interface TriageUndoNotice {
   count: number;
@@ -17,11 +16,13 @@ interface OverdueTriageBarProps {
   onDismissUndo?: () => void;
 }
 
-const TARGET_BUTTONS: Array<{ id: OverdueTarget; label: string }> = [
+const TARGETS: Array<{ id: OverdueTarget; label: string }> = [
   { id: 'today', label: 'Today' },
   { id: 'tomorrow', label: 'Tomorrow' },
-  { id: 'weekend', label: 'This Weekend' }
+  { id: 'weekend', label: 'This weekend' }
 ];
+
+const reminders = (count: number) => (count === 1 ? 'reminder' : 'reminders');
 
 export function OverdueTriageBar({
   overdueCount,
@@ -31,64 +32,42 @@ export function OverdueTriageBar({
   onUndo,
   onDismissUndo
 }: OverdueTriageBarProps) {
-  if (overdueCount === 0 && !undoNotice) return null;
-
   if (overdueCount === 0 && undoNotice) {
     return (
-      <div className="overdue-triage-bar is-done" role="status" aria-live="polite">
-        <span className="overdue-triage-lead">
-          <RotateCcw size={14} className="overdue-triage-icon" aria-hidden="true" />
-          <span>
-            Moved {undoNotice.count} overdue {undoNotice.count === 1 ? 'reminder' : 'reminders'} to{' '}
-            <strong>{undoNotice.targetLabel}</strong>
-          </span>
-        </span>
-        <div className="overdue-triage-actions">
-          {onUndo && (
-            <button type="button" className="overdue-triage-btn" onClick={onUndo}>
+      <Notice
+        onClose={onDismissUndo}
+        closeLabel="Dismiss reschedule notice"
+        actions={
+          onUndo && (
+            <button type="button" className="btn" onClick={onUndo}>
               Undo
             </button>
-          )}
-          {onDismissUndo && (
-            <button
-              type="button"
-              className="overdue-triage-dismiss"
-              onClick={onDismissUndo}
-              aria-label="Dismiss reschedule notice"
-              title="Dismiss"
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      >
+        Moved {undoNotice.count} overdue {reminders(undoNotice.count)} to {undoNotice.targetLabel}
+      </Notice>
     );
   }
+  if (overdueCount === 0) return null;
 
   return (
-    <div className="overdue-triage-bar" role="region" aria-label="Overdue reminders triage">
-      <span className="overdue-triage-lead">
-        <ClockAlert size={14} className="overdue-triage-icon" aria-hidden="true" />
-        <span>
-          <strong>{overdueCount}</strong> overdue {overdueCount === 1 ? 'reminder' : 'reminders'}
-        </span>
-      </span>
-
-      <div className="overdue-triage-actions">
-        {onDoNow && (
-          <button type="button" className="overdue-triage-btn" onClick={onDoNow}>
+    <div className="notice overdue-bar" role="region" aria-label="Overdue reminders triage">
+      <div className="notice-text">
+        {overdueCount} overdue {reminders(overdueCount)}
+      </div>
+      {onDoNow && (
+        <div className="notice-actions">
+          <button type="button" className="btn" onClick={onDoNow}>
             Do it now
           </button>
-        )}
-        <span className="overdue-triage-label">Move all to:</span>
-        {TARGET_BUTTONS.map((btn) => (
-          <button
-            key={btn.id}
-            type="button"
-            className="overdue-triage-btn"
-            onClick={() => onMoveAll(btn.id)}
-          >
-            {btn.label}
+        </div>
+      )}
+      <div className="notice-actions overdue-move">
+        <span>{overdueCount === 1 ? 'Move it to' : 'Move all to'}</span>
+        {TARGETS.map((target) => (
+          <button key={target.id} type="button" className="btn btn-ghost" onClick={() => onMoveAll(target.id)}>
+            {target.label}
           </button>
         ))}
       </div>

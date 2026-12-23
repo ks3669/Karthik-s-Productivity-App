@@ -1,0 +1,77 @@
+/* The cards that come up when a reminder is due, on every page. */
+@layer components {
+  .alert-toast-stack {
+    position: fixed;
+    z-index: 70;
+    top: calc(56px + env(safe-area-inset-top));
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(340px, calc(100vw - 24px));
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+    /* Room for the shadows, which the scrolling would cut off. Only the cards take presses. */
+    margin: -24px -20px -48px -24px;
+    padding: 24px 20px 48px 24px;
+    box-sizing: content-box;
+    pointer-events: none;
+    scrollbar-width: none;
+  }
+  .alert-toast-card {
+    pointer-events: auto;
+    padding: 12px 14px;
+    border-radius: var(--radius-lg);
+    background: var(--pal-card);
+    box-shadow: var(--pal-float);
+  }
+  .alert-toast-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 5px;
+    padding-inline-end: 6px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .alert-toast-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -6px -8px 0 0;
+  }
+  .alert-toast-title {
+    min-width: 0;
+    font-size: var(--text-row);
+    font-weight: 500;
+  }
+  .alert-toast-steps {
+    margin: 6px 0 0;
+    padding-inline-start: 18px;
+    list-style: disc;
+  }
+  .alert-toast-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+  }
+  .alert-toast-snooze {
+    display: flex;
+    margin-inline: auto -6px;
+  }
+  .alert-snooze-chip {
+    padding-inline: 7px;
+  }
+
+  @media (max-width: 640px) {
+    .alert-toast-stack {
+      right: 12px;
+      margin-right: -12px;
+      padding-right: 12px;
+    }
+  }
+}

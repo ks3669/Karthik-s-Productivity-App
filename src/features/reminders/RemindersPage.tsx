@@ -1,18 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CalendarClock,
-  CalendarDays,
-  Check,
-  Layers,
-  List,
-  Mail,
-  Mic,
-  Pencil,
-  Sparkles,
-  Square,
-  Trash2,
-  X
-} from 'lucide-react';
+import { BellOff, CalendarClock, CalendarDays, List, Mic, Rows3, Square, Trash2, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -37,9 +24,11 @@ import {
 } from '../smartSchedule/index';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { getBatchClusters } from '../../domain/reminders/batchMode';
+import { planDay } from '../../domain/reminders/dayPlan';
 import { evaluateDuplicateReminder } from '../../domain/reminders/dedupe';
 import { getEnergyMatches } from '../../domain/reminders/energyMatch';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
+import { occursOnDate } from '../../domain/reminders/occurrence';
 import {
   getOverdueReminders,
   type OverdueTarget,
@@ -48,11 +37,13 @@ import {
 import { parseReminderDraft } from '../../domain/reminders/parseReminder';
 import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
-import { ExportMenu } from '../../core/export/ExportMenu';
-import { ThemeToggle } from '../../core/theme/ThemeToggle';
-import { BackButton } from '../../core/ui/BackButton';
-import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
+import { ExportChoices } from '../../core/export/ExportChoices';
 import { DeleteConfirmModal } from '../../core/ui/DeleteConfirmModal';
+import { Overlay } from '../../core/ui/Dialog';
+import { MoreMenu } from '../../core/ui/MoreMenu';
+import { Notice } from '../../core/ui/Notice';
+import { PageHeader } from '../../core/ui/PageHeader';
+import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import {
   DuplicateConflictModal,
   type PendingDuplicateConflict
@@ -62,6 +53,7 @@ import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { AlertsControls, DesktopAlertsHelp } from './components/AlertsControls';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
+import { ImportReview } from './components/ImportReview';
 import { ReminderCard } from './components/ReminderCard';
 import { QuickSprint } from './components/QuickSprint';
 import { SchedulePicker } from './components/SchedulePicker';
@@ -72,6 +64,7 @@ import { getDesktopAlertsState } from './utils/alertPlan';
 import { ReminderResults, type CardMode, type ReminderDisplayMode } from './components/ReminderResults';
 import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminders } from './hooks/useReminders';
+import './reminders.css';
 import {
   REMINDER_CATEGORY_LABELS,
   type ReminderCategory,
@@ -82,12 +75,23 @@ import {
 
 type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch';
 
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'today', label: 'Today' },
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'scheduled', label: 'Scheduled' }
+] as const;
+
+const BATCH_REASONS: Record<string, string> = {
+  fuzzy: 'Grouped by shared word or similar spelling',
+  semantic: 'Grouped by meaning, on this device',
+  category: 'Grouped by category'
+};
+
 export function RemindersPage({
-  onBackHome,
   onLaunchPomodoro,
   onOpenNote
 }: {
-  onBackHome: () => void;
   onLaunchPomodoro: () => void;
   onOpenNote?: (noteId: string) => void;
 }) {
@@ -147,7 +151,6 @@ export function RemindersPage({
     clearReviewQueue
   } = useEmailReview();
 
-  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [binOpen, setBinOpen] = useState(false);
   const [triageUndo, setTriageUndo] = useState<{
@@ -318,7 +321,7 @@ export function RemindersPage({
     activeReminders.length + completedReminders.length
   );
 
-  const { permission, alertsEnabled, macBridgeConnected, enableAlerts } = useReminderAlerts();
+  const { permission, alertsEnabled, macBridgeConnected, enableAlerts, toggleAlertsMuted } = useReminderAlerts();
 
   useEffect(() => {
     document.title = binOpen
@@ -340,6 +343,12 @@ export function RemindersPage({
     () => getOverdueReminders(activeReminders),
     [activeReminders]
   );
+
+  // "Today" means the same here as on Home: late, due today, or marked Today.
+  const todayIds = useMemo(() => {
+    const plan = planDay(activeReminders, new Date());
+    return new Set([...plan.earlier, ...plan.today].map((task) => task.reminder.id));
+  }, [activeReminders]);
 
   const energyMatches = useMemo(
     () => getEnergyMatches(reminders),
@@ -402,7 +411,7 @@ export function RemindersPage({
     const snapshot = rescheduleReminders(ids, target);
     if (snapshot.length === 0) return;
     const targetLabel =
-      target === 'today' ? 'Today' : target === 'tomorrow' ? 'Tomorrow' : 'This Weekend';
+      target === 'today' ? 'Today' : target === 'tomorrow' ? 'Tomorrow' : 'This weekend';
     setTriageUndo({
       notice: { count: snapshot.length, targetLabel },
       snapshot
@@ -411,7 +420,7 @@ export function RemindersPage({
 
   const filteredActive = useMemo(() => {
     return activeReminders.filter((rem) => {
-      if (activeFilter === 'today' && rem.tag !== 'Today') return false;
+      if (activeFilter === 'today' && rem.tag !== 'Today' && !todayIds.has(rem.id)) return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (activeFilter === 'energy' && !energyMatches?.matchedIds.has(rem.id)) return false;
@@ -419,12 +428,13 @@ export function RemindersPage({
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [activeFilter, activeReminders, energyMatches, activeBatchCluster, matchedSearchIds]);
+  }, [activeFilter, activeReminders, todayIds, energyMatches, activeBatchCluster, matchedSearchIds]);
 
   const filteredCompleted = useMemo(() => {
     if (activeFilter === 'energy' || activeFilter === 'batch') return [];
+    const today = new Date();
     return completedReminders.filter((rem) => {
-      if (activeFilter === 'today' && rem.tag !== 'Today') return false;
+      if (activeFilter === 'today' && rem.tag !== 'Today' && !occursOnDate(rem.schedule, today)) return false;
       if (activeFilter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (activeFilter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
@@ -445,10 +455,118 @@ export function RemindersPage({
     draftFeedbackRef.current = null;
     lastSuggestedCatRef.current = null;
     setDraftTitle('');
+    setDraftTag('General');
     setDraftCategory(null);
     setDraftSourceNote(null);
     setDraftSchedule(null);
     setComposerSchedOpen(false);
+  };
+
+  const submitDraft = () => {
+    const cleanTitle = draftTitle.trim();
+    if (!cleanTitle) return;
+    const parsed = !draftSchedule ? parseReminderDraft(cleanTitle) : null;
+    const finalTitle = parsed ? parsed.title : cleanTitle;
+    const finalSchedule = draftSchedule ?? parsed?.schedule ?? null;
+    const finalTag =
+      draftTag !== 'General' ? draftTag : (parsed?.tag ?? draftTag);
+    let feedback = draftFeedbackRef.current ?? null;
+    const lastSug = lastSuggestedCatRef.current;
+    // Record soft `ignored` signal when a category suggestion was visible
+    // for this exact title and the user submitted without clicking Apply or Dismiss.
+    if (!feedback && !draftCategory && lastSug && lastSug.title === cleanTitle) {
+      feedback = { s: 'ignored', c: lastSug.category, t: Date.now() };
+      void recordPersonalCategoryFeedback({
+        title: finalTitle,
+        category: lastSug.category,
+        action: 'ignored',
+        updatedAt: feedback.t
+      });
+    }
+    const createdFeedback = feedback;
+    const decision = evaluateDuplicateReminder(reminders, {
+      title: finalTitle,
+      schedule: finalSchedule
+    });
+
+    if (decision.kind === 'conflict') {
+      setPendingDuplicate({
+        existing: decision.existing,
+        reason: decision.reason,
+        incoming: {
+          title: finalTitle,
+          rawTitle: parsed?.rawTitle ?? cleanTitle,
+          tag: finalTag,
+          schedule: finalSchedule
+        },
+        category: draftCategory,
+        sourceNote: draftSourceNote,
+        feedback: createdFeedback
+      });
+      return;
+    }
+
+    if (decision.kind === 'auto-replace') {
+      mergeDuplicateReminder(decision.existing.id, {
+        schedule: decision.nextSchedule,
+        tag: finalTag,
+        category: draftCategory,
+        sourceNote: draftSourceNote,
+        categoryFeedback: createdFeedback
+      });
+      setAutoParseNotice(null);
+      const schedText = formatScheduleSummary(decision.nextSchedule);
+      if (decision.reason === 'same-schedule') {
+        setDupNotice(`“${decision.existing.title}” is already in your list.`);
+      } else if (decision.reason === 'newer-date') {
+        setDupNotice(
+          `Updated “${decision.existing.title}” from an older date to ${schedText}.`
+        );
+      } else if (decision.reason === 'more-info') {
+        setDupNotice(
+          `Updated existing “${decision.existing.title}” to ${schedText}.`
+        );
+      } else {
+        setDupNotice(
+          `Kept existing “${decision.existing.title}”${schedText ? ` (${schedText})` : ''}.`
+        );
+      }
+      resetComposer();
+      return;
+    }
+
+    setDupNotice(null);
+    const createdId = addReminder(
+      finalTitle,
+      finalTag,
+      finalSchedule,
+      draftCategory,
+      draftSourceNote,
+      createdFeedback
+    );
+    if (createdId && parsed?.schedule && parsed.didStrip) {
+      setAutoParseNotice({
+        id: createdId,
+        rawTitle: parsed.rawTitle,
+        savedTitle: finalTitle,
+        schedSummary: formatScheduleSummary(parsed.schedule)
+      });
+    } else {
+      setAutoParseNotice(null);
+    }
+    resetComposer();
+  };
+
+  /** Leaves the chosen batch and shows every reminder again. */
+  const leaveBatch = () => {
+    setActiveFilter('all');
+    setSelectedBatchId(null);
+  };
+
+  /** Continues in the focus timer with this task in it. */
+  const openInTimer = (taskTitle: string) => {
+    setPendingFocusTask(taskTitle);
+    onLaunchPomodoro();
   };
 
   function renderCard(rem: ReminderItem, mode: CardMode) {
@@ -502,21 +620,20 @@ export function RemindersPage({
         onDeleteSub={deleteSubReminder}
         onOpenNote={onOpenNote}
         onStartIgnition={completed ? undefined : (rem) => setIgnitionReminderId(rem.id)}
-        onFocusTask={completed ? undefined : (taskTitle) => {
-          setPendingFocusTask(taskTitle);
-          onLaunchPomodoro();
-        }}
+        onFocusTask={completed ? undefined : openInTimer}
       />
     );
   }
 
+  const hasDraft = Boolean(draftTitle.trim()) || draftHasSched;
+
   return (
     <m.section
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="w-full flex flex-col items-center"
+      className="page"
       aria-label="Reminder"
     >
       <AnimatePresence mode="wait">
@@ -539,148 +656,62 @@ export function RemindersPage({
         ) : (
           <m.div
             key="workspace"
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            transition={{ duration: 0.13, ease: 'easeOut' }}
-            className="w-full flex flex-col items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="reminders"
           >
-            <div className={`service-shell reminder-shell${displayMode === 'agenda' ? ' max-w-[960px]' : ' max-w-[740px]'}`}>
-              <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-                <div className="flex items-center gap-3">
-                  <BackButton label="Home" onClick={onBackHome} />
-                  <h1 className="service-heading text-[1.45rem] font-bold text-white tracking-tight">
-                    Reminders
-                  </h1>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="service-stat-pill">
-                    {activeReminders.length} active &middot; {completedReminders.length} done
-                  </span>
-                  <AlertsControls
-                    sampleReminder={activeReminders[0]}
-                    helpOpen={desktopAlertsHelpOpen}
-                    onToggleHelp={() => setDesktopAlertsHelpOpen((open) => !open)}
-                  />
-                  <ExportMenu mode="reminders" themeScope="reminder" />
-                  <ThemeToggle service="reminder" />
-                </div>
-              </div>
-
-              {desktopAlertsHelpOpen && (
-                <DesktopAlertsHelp onClose={() => setDesktopAlertsHelpOpen(false)} />
+            <PageHeader title="Reminders">
+              {!alertsEnabled && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={toggleAlertsMuted}
+                  aria-label="Turn alerts back on"
+                  title="Alerts are muted. Turn them back on"
+                >
+                  <BellOff size={17} aria-hidden="true" />
+                </button>
               )}
+              <MoreMenu label="More">
+                {(close) => (
+                  <>
+                    <AlertsControls
+                      sampleReminder={activeReminders[0]}
+                      helpOpen={desktopAlertsHelpOpen}
+                      onToggleHelp={() => setDesktopAlertsHelpOpen((open) => !open)}
+                    />
+                    {desktopAlertsHelpOpen && (
+                      <DesktopAlertsHelp onClose={() => setDesktopAlertsHelpOpen(false)} />
+                    )}
+                    <div className="menu-line" />
+                    <button
+                      type="button"
+                      className="menu-item"
+                      aria-pressed={mirrorOpen}
+                      onClick={() => {
+                        setMirrorOpen((open) => !open);
+                        close();
+                      }}
+                    >
+                      <Rows3 size={16} aria-hidden="true" />
+                      <span>Weekly Mirror</span>
+                    </button>
+                    <div className="menu-line" />
+                    <ExportChoices label="Download all reminders" scope="reminders" onDone={close} />
+                  </>
+                )}
+              </MoreMenu>
+            </PageHeader>
 
-              <OverdueTriageBar
-                overdueCount={overdueReminders.length}
-                onMoveAll={handleBulkMoveOverdue}
-                onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
-                undoNotice={triageUndo?.notice ?? null}
-                onUndo={() => {
-                  if (triageUndo) {
-                    undoReschedule(triageUndo.snapshot);
-                    setTriageUndo(null);
-                  }
-                }}
-                onDismissUndo={() => setTriageUndo(null)}
-              />
-
+            <div className="rem-top">
               <form
-                className="reminder-composer"
+                className="field-box reminder-composer"
+                data-filled={hasDraft}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const cleanTitle = draftTitle.trim();
-                  if (!cleanTitle) return;
-                  const parsed = !draftSchedule ? parseReminderDraft(cleanTitle) : null;
-                  const finalTitle = parsed ? parsed.title : cleanTitle;
-                  const finalSchedule = draftSchedule ?? parsed?.schedule ?? null;
-                  const finalTag =
-                    draftTag !== 'General' ? draftTag : (parsed?.tag ?? draftTag);
-                  let feedback = draftFeedbackRef.current ?? null;
-                  const lastSug = lastSuggestedCatRef.current;
-                  // Record soft `ignored` signal when a pink category suggestion was visible
-                  // for this exact title and the user submitted without clicking Apply or Dismiss.
-                  if (!feedback && !draftCategory && lastSug && lastSug.title === cleanTitle) {
-                    feedback = { s: 'ignored', c: lastSug.category, t: Date.now() };
-                    void recordPersonalCategoryFeedback({
-                      title: finalTitle,
-                      category: lastSug.category,
-                      action: 'ignored',
-                      updatedAt: feedback.t
-                    });
-                  }
-                  const createdFeedback = feedback;
-                  const decision = evaluateDuplicateReminder(reminders, {
-                    title: finalTitle,
-                    schedule: finalSchedule
-                  });
-
-                  if (decision.kind === 'conflict') {
-                    setPendingDuplicate({
-                      existing: decision.existing,
-                      reason: decision.reason,
-                      incoming: {
-                        title: finalTitle,
-                        rawTitle: parsed?.rawTitle ?? cleanTitle,
-                        tag: finalTag,
-                        schedule: finalSchedule
-                      },
-                      category: draftCategory,
-                      sourceNote: draftSourceNote,
-                      feedback: createdFeedback
-                    });
-                    return;
-                  }
-
-                  if (decision.kind === 'auto-replace') {
-                    mergeDuplicateReminder(decision.existing.id, {
-                      schedule: decision.nextSchedule,
-                      tag: finalTag,
-                      category: draftCategory,
-                      sourceNote: draftSourceNote,
-                      categoryFeedback: createdFeedback
-                    });
-                    setAutoParseNotice(null);
-                    const schedText = formatScheduleSummary(decision.nextSchedule);
-                    if (decision.reason === 'same-schedule') {
-                      setDupNotice(`Already in your list — merged “${decision.existing.title}”.`);
-                    } else if (decision.reason === 'newer-date') {
-                      setDupNotice(
-                        `Updated “${decision.existing.title}” from an older date to ${schedText}.`
-                      );
-                    } else if (decision.reason === 'more-info') {
-                      setDupNotice(
-                        `Updated existing “${decision.existing.title}” to ${schedText}.`
-                      );
-                    } else {
-                      setDupNotice(
-                        `Kept existing “${decision.existing.title}”${schedText ? ` (${schedText})` : ''}.`
-                      );
-                    }
-                    resetComposer();
-                    return;
-                  }
-
-                  setDupNotice(null);
-                  const createdId = addReminder(
-                    finalTitle,
-                    finalTag,
-                    finalSchedule,
-                    draftCategory,
-                    draftSourceNote,
-                    createdFeedback
-                  );
-                  if (createdId && parsed?.schedule && parsed.didStrip) {
-                    setAutoParseNotice({
-                      id: createdId,
-                      rawTitle: parsed.rawTitle,
-                      savedTitle: finalTitle,
-                      schedSummary: formatScheduleSummary(parsed.schedule)
-                    });
-                  } else {
-                    setAutoParseNotice(null);
-                  }
-                  resetComposer();
+                  submitDraft();
                 }}
               >
                 <input
@@ -689,12 +720,9 @@ export function RemindersPage({
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   placeholder={
-                    voice.listening
-                      ? 'Listening...'
-                      : 'Try: "Call dentist tomorrow 3pm" or "Pay rent every month"'
+                    voice.listening ? 'Listening…' : 'Add a reminder, like “Call the dentist tomorrow 3pm”'
                   }
                   aria-label="New primary reminder"
-                  className="reminder-input"
                 />
 
                 <button
@@ -709,28 +737,79 @@ export function RemindersPage({
                         ? 'Stop listening'
                         : 'Dictate a reminder on this device'
                   }
-                  className={`voice-mic-icon-btn${voice.listening ? ' is-listening' : ''}${!voice.supported ? ' is-unsupported' : ''}`}
+                  className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
                 >
-                  {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+                  {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
                 </button>
 
                 <button
                   type="button"
                   aria-expanded={composerSchedOpen}
                   aria-label="Schedule reminder date, time and repeat"
+                  title="Date, time and repeat"
                   onClick={() => setComposerSchedOpen((v) => !v)}
-                  className={`composer-sched-btn${draftHasSched ? ' has-sched' : ''}${composerSchedOpen ? ' open' : ''}`}
+                  className={`composer-sched-btn ${draftHasSched ? 'chip is-active' : 'icon-btn'}`}
                 >
-                  <CalendarClock size={15} aria-hidden="true" />
-                  <span>{draftHasSched ? draftSchedSummary : 'Schedule'}</span>
+                  <CalendarClock size={draftHasSched ? 15 : 17} aria-hidden="true" />
+                  {draftHasSched && <span className="truncate">{draftSchedSummary}</span>}
                 </button>
 
-                <TagDropdown value={draftTag} onChange={setDraftTag} />
-
-                <button type="submit" className="reminder-add-btn">
-                  + Add
-                </button>
+                {/* How important it is, and the button to save: only once there is something to save. */}
+                {hasDraft && (
+                  <>
+                    <TagDropdown value={draftTag} onChange={setDraftTag} />
+                    <button type="submit" className="btn btn-primary">
+                      Add
+                    </button>
+                  </>
+                )}
               </form>
+
+              {(draftCategory || draftSourceNote) && (
+                <div className="rem-picked">
+                  {draftCategory && (
+                    <span className="chip chip-fill">
+                      <span className="dot" data-kind={draftCategory} aria-hidden="true" />
+                      {REMINDER_CATEGORY_LABELS[draftCategory]}
+                      <button
+                        type="button"
+                        className="rem-picked-clear"
+                        onClick={() => {
+                          setDraftCategory(null);
+                          draftFeedbackRef.current = null;
+                        }}
+                        aria-label="Clear selected category"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {draftSourceNote && (
+                    <span className="chip chip-fill">
+                      <span className="truncate">Linked: {draftSourceNote.noteTitle}</span>
+                      <button
+                        type="button"
+                        className="rem-picked-clear"
+                        onClick={() => setDraftSourceNote(null)}
+                        aria-label="Clear linked note"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <AnimatePresence>
+                {composerSchedOpen && (
+                  <SchedulePicker
+                    value={draftSchedule}
+                    onChange={(next) => setDraftSchedule(next)}
+                    onClear={() => setDraftSchedule(null)}
+                    onClose={() => setComposerSchedOpen(false)}
+                  />
+                )}
+              </AnimatePresence>
 
               <SmartScheduleChip
                 title={draftTitle}
@@ -784,296 +863,190 @@ export function RemindersPage({
                   if (!cleanTitle) return;
                   if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
                   addSubReminder(parentId, cleanTitle);
-                  draftFeedbackRef.current = null;
-                  lastSuggestedCatRef.current = null;
-                  setDraftTitle('');
-                  setDraftCategory(null);
-                  setDraftSourceNote(null);
-                  setDraftSchedule(null);
-                  setComposerSchedOpen(false);
+                  resetComposer();
                   setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
                 }}
               />
+
               {dupNotice && (
-                <div
-                  className="mb-2 -mt-1 flex items-center justify-between gap-2 text-[0.76rem] opacity-90"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span>{dupNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setDupNotice(null)}
-                    aria-label="Dismiss duplicate notice"
-                    className="opacity-70 hover:opacity-100 cursor-pointer"
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </div>
+                <Notice onClose={() => setDupNotice(null)} closeLabel="Dismiss duplicate notice">
+                  {dupNotice}
+                </Notice>
               )}
               {autoParseNotice && (
-                <div
-                  className="mb-2 -mt-1 flex items-center justify-between gap-2 flex-wrap text-[0.76rem] opacity-90"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span>
-                    Saved <strong>&ldquo;{autoParseNotice.savedTitle}&rdquo;</strong>
-                    {autoParseNotice.schedSummary ? (
-                      <>
-                        {' '}· Scheduled for <strong>{autoParseNotice.schedSummary}</strong>
-                      </>
-                    ) : null}
-                  </span>
-                  <div className="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        restoreOriginalReminder(autoParseNotice.id, autoParseNotice.rawTitle);
-                        setAutoParseNotice(null);
-                      }}
-                      className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"
-                    >
-                      Keep original
-                    </button>
-                    {alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask' && (
+                <Notice
+                  onClose={() => setAutoParseNotice(null)}
+                  closeLabel="Dismiss schedule confirmation"
+                  actions={
+                    <>
                       <button
                         type="button"
-                        onClick={() => void enableAlerts()}
-                        className="underline font-semibold cursor-pointer opacity-85 hover:opacity-100"
+                        className="btn"
+                        onClick={() => {
+                          restoreOriginalReminder(autoParseNotice.id, autoParseNotice.rawTitle);
+                          setAutoParseNotice(null);
+                        }}
                       >
-                        Enable desktop alerts
+                        Keep original
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setAutoParseNotice(null)}
-                      aria-label="Dismiss schedule confirmation"
-                      className="opacity-70 hover:opacity-100 cursor-pointer"
-                    >
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
+                      {alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask' && (
+                        <button type="button" className="btn btn-ghost" onClick={() => void enableAlerts()}>
+                          Enable desktop alerts
+                        </button>
+                      )}
+                    </>
+                  }
+                >
+                  Saved &ldquo;{autoParseNotice.savedTitle}&rdquo;
+                  {autoParseNotice.schedSummary && ` for ${autoParseNotice.schedSummary}`}
+                </Notice>
               )}
               {subtaskNotice && (
-                <div className="mb-2 -mt-1 flex items-center justify-between gap-2 text-[0.75rem] opacity-85" role="status" aria-live="polite">
-                  <span>
-                    Added <strong>{subtaskNotice.childTitle}</strong> as a sub-task under{' '}
-                    <strong>{subtaskNotice.parentTitle}</strong>.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSubtaskNotice(null)}
-                    aria-label="Dismiss sub-task confirmation"
-                    className="opacity-70 hover:opacity-100 cursor-pointer"
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </div>
+                <Notice onClose={() => setSubtaskNotice(null)} closeLabel="Dismiss sub-task confirmation">
+                  Added &ldquo;{subtaskNotice.childTitle}&rdquo; as a sub-task under &ldquo;
+                  {subtaskNotice.parentTitle}&rdquo;
+                </Notice>
               )}
-              {(draftCategory || draftSourceNote) && (
-                <div className="mb-2 -mt-1 flex items-center gap-2 flex-wrap text-[0.75rem]">
-                  {draftCategory && (
-                    <span className="inline-flex items-center gap-1">
-                      <span className="rem-tag" data-category={draftCategory}>
-                        {REMINDER_CATEGORY_LABELS[draftCategory]}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDraftCategory(null);
-                          draftFeedbackRef.current = null;
-                        }}
-                        aria-label="Clear selected category"
-                        className="opacity-60 hover:opacity-100 cursor-pointer"
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {draftSourceNote && (
-                    <span className="inline-flex items-center gap-1">
-                      <span className="rem-note-link-pill">
-                        Linked: {draftSourceNote.noteTitle}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDraftSourceNote(null)}
-                        aria-label="Clear linked note"
-                        className="opacity-60 hover:opacity-100 cursor-pointer"
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                </div>
-              )}
-
               {(voice.listening || voice.error) && (
-                <div
-                  className={`voice-status-banner${voice.error ? ' is-error' : ''}`}
-                  role="status"
-                  aria-live="polite"
+                <Notice
+                  error={Boolean(voice.error)}
+                  onClose={voice.error ? voice.clearError : undefined}
                 >
-                  <span>
-                    {voice.error
-                      ? voice.error
-                      : voice.interimText
-                        ? `Hearing: "${voice.interimText}"`
-                        : 'Listening... say task + optional date/time (e.g. "Pay bill tomorrow 7pm")'}
-                  </span>
-                  {voice.error && (
-                    <button
-                      type="button"
-                      onClick={voice.clearError}
-                      className="voice-status-dismiss"
-                    >
-                      Dismiss
-                    </button>
-                  )}
-                </div>
+                  {voice.error ||
+                    (voice.interimText
+                      ? `Hearing: “${voice.interimText}”`
+                      : 'Listening… say the task and when, like “Pay the bill tomorrow 7pm”')}
+                </Notice>
               )}
 
-              <AnimatePresence>
-                {composerSchedOpen && (
-                  <div className="mb-5">
-                    <SchedulePicker
-                      value={draftSchedule}
-                      onChange={(next) => setDraftSchedule(next)}
-                      onClear={() => setDraftSchedule(null)}
-                      onClose={() => setComposerSchedOpen(false)}
-                    />
-                  </div>
-                )}
-              </AnimatePresence>
+              <OverdueTriageBar
+                overdueCount={overdueReminders.length}
+                onMoveAll={handleBulkMoveOverdue}
+                onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
+                undoNotice={triageUndo?.notice ?? null}
+                onUndo={() => {
+                  if (triageUndo) {
+                    undoReschedule(triageUndo.snapshot);
+                    setTriageUndo(null);
+                  }
+                }}
+                onDismissUndo={() => setTriageUndo(null)}
+              />
 
-              {/* Filter & Search Bar — fixed cleanly below suggestion capsules */}
-              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="Filter reminders">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'today', label: 'Today' },
-                      { id: 'urgent', label: 'Urgent' },
-                      { id: 'scheduled', label: 'Scheduled' }
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === tab.id}
-                      onClick={() => {
-                        setActiveFilter(tab.id);
-                        setSelectedBatchId(null);
-                      }}
-                      className={`rem-filter-pill${activeFilter === tab.id ? ' active' : ''}`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                  {energyMatches && energyMatches.matchedIds.size > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === 'energy'}
-                      title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
-                      onClick={() => {
-                        setActiveFilter('energy');
-                        setSelectedBatchId(null);
-                      }}
-                      className={`rem-filter-pill inline-flex items-center gap-1${activeFilter === 'energy' ? ' active' : ''}`}
-                    >
-                      <Sparkles size={11} aria-hidden="true" />
-                      <span>Match My Energy</span>
-                    </button>
-                  )}
+              {sweepNotice && (
+                <Notice onClose={() => setSweepNotice(null)}>
+                  {sweepNotice.appliedCount > 0
+                    ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'} into categories`
+                    : 'Category sweep finished'}
+                  {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
+                </Notice>
+              )}
+            </div>
+
+            {mirrorOpen && (
+              <WeeklyMirrorPanel
+                stats={weeklyMirror}
+                onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
+                onShrink={(rem, stepTitle) => {
+                  addSubReminder(rem.id, stepTitle);
+                }}
+                onLetGo={(id) => setPendingDeleteId(id)}
+                onClose={() => setMirrorOpen(false)}
+              />
+            )}
+
+            {isAuthenticated && reviewState.items.length > 0 && (
+              <ImportReview
+                items={reviewState.items}
+                onEdit={(id, patch) => void updateCandidate(id, patch)}
+                onAdd={(id) => void approveCandidate(id)}
+                onAddAll={() => void approveAllCandidates()}
+                onDismiss={(id) => void dismissCandidate(id)}
+                onDismissAll={() => void clearReviewQueue()}
+              />
+            )}
+
+            <div className="rem-toolbar">
+              <div className="rem-filters" role="tablist" aria-label="Filter reminders">
+                {FILTERS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeFilter === tab.id}
+                    onClick={() => {
+                      setActiveFilter(tab.id);
+                      setSelectedBatchId(null);
+                    }}
+                    className={`chip${activeFilter === tab.id ? ' is-active' : ''}`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+                {energyMatches && energyMatches.matchedIds.size > 0 && (
                   <button
                     type="button"
-                    aria-pressed={mirrorOpen}
-                    onClick={() => setMirrorOpen((v) => !v)}
-                    className={`rem-filter-pill inline-flex items-center gap-1${mirrorOpen ? ' active' : ''}`}
+                    role="tab"
+                    aria-selected={activeFilter === 'energy'}
+                    title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
+                    onClick={() => {
+                      setActiveFilter('energy');
+                      setSelectedBatchId(null);
+                    }}
+                    className={`chip${activeFilter === 'energy' ? ' is-active' : ''}`}
                   >
-                    <Sparkles size={11} aria-hidden="true" />
-                    <span>Mirror</span>
+                    Match my energy
                   </button>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                  <div className="agenda-mode-toggle" role="group" aria-label="Reminders layout">
-                    <button
-                      type="button"
-                      aria-pressed={displayMode === 'list'}
-                      onClick={() => setDisplayMode('list')}
-                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'list' ? ' active' : ''}`}
-                    >
-                      <List size={12} aria-hidden="true" />
-                      <span>List</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={displayMode === 'agenda'}
-                      onClick={() => setDisplayMode('agenda')}
-                      className={`rem-filter-pill inline-flex items-center gap-1${displayMode === 'agenda' ? ' active' : ''}`}
-                    >
-                      <CalendarDays size={12} aria-hidden="true" />
-                      <span>Calendar</span>
-                    </button>
-                  </div>
-
-                  {(reminders.length > 0 || searchQuery.length > 0) && (
-                    <input
-                      type="text"
-                      role="searchbox"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search reminders..."
-                      aria-label="Search reminders"
-                      className="rem-search-input"
-                    />
-                  )}
-                </div>
+                )}
               </div>
-
-              {mirrorOpen && (
-                <WeeklyMirrorPanel
-                  stats={weeklyMirror}
-                  onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
-                  onShrink={(rem, stepTitle) => {
-                    addSubReminder(rem.id, stepTitle);
-                  }}
-                  onLetGo={(id) => setPendingDeleteId(id)}
-                  onClose={() => setMirrorOpen(false)}
+              {(reminders.length > 0 || searchQuery.length > 0) && (
+                <input
+                  type="text"
+                  role="searchbox"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search"
+                  aria-label="Search reminders"
+                  className="field rem-search"
                 />
               )}
 
-              {/* Hide batch suggestions while actively typing a new reminder */}
-              {visibleBatchClusters.length > 0 && draftTitle.trim().length < 3 && (
-                <div className="rem-pink-capsule" role="region" aria-label="Batch mode suggestions">
-                  <Layers size={13} className="rem-pink-capsule-icon" aria-hidden="true" />
-                  <span>Batch ready:</span>
+              <div className="seg" role="group" aria-label="Reminders layout">
+                <button
+                  type="button"
+                  aria-pressed={displayMode === 'list'}
+                  aria-label="List"
+                  title="List"
+                  onClick={() => setDisplayMode('list')}
+                >
+                  <List size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={displayMode === 'agenda'}
+                  aria-label="Calendar"
+                  title="Calendar"
+                  onClick={() => setDisplayMode('agenda')}
+                >
+                  <CalendarDays size={16} aria-hidden="true" />
+                </button>
+              </div>
+
+              {visibleBatchClusters.length > 0 && (
+                <div className="rem-batches" role="region" aria-label="Batch mode suggestions">
+                  <span>Do together</span>
                   {visibleBatchClusters.map((cluster) => {
                     const isActive = activeFilter === 'batch' && selectedBatchId === cluster.id;
                     return (
                       <button
                         key={cluster.id}
                         type="button"
+                        className="chip"
                         aria-pressed={isActive}
-                        title={
-                          cluster.kind === 'fuzzy'
-                            ? 'Grouped by shared word or similar spelling'
-                            : cluster.kind === 'semantic'
-                              ? 'Grouped by on-device Déjà Vu similarity'
-                              : cluster.kind === 'category'
-                                ? 'Grouped by category'
-                                : 'Grouped by place or action'
-                        }
-                        className={`overdue-triage-btn${isActive ? ' is-active-batch' : ''}`}
+                        title={BATCH_REASONS[cluster.kind] ?? 'Grouped by place or action'}
                         onClick={() => {
                           if (isActive) {
-                            setActiveFilter('all');
-                            setSelectedBatchId(null);
+                            leaveBatch();
                           } else {
                             setSelectedBatchId(cluster.id);
                             setActiveFilter('batch');
@@ -1087,370 +1060,153 @@ export function RemindersPage({
                   {activeFilter === 'batch' && filteredActive.length > 0 && (
                     <button
                       type="button"
-                      className="overdue-triage-btn"
+                      className="btn"
                       onClick={() => setSprint(startSprint(filteredActive.map((r) => r.id)))}
                     >
                       Do these now
                     </button>
                   )}
-                  {activeFilter === 'batch' && (
-                    <button
-                      type="button"
-                      className="overdue-triage-btn"
-                      onClick={() => {
-                        setActiveFilter('all');
-                        setSelectedBatchId(null);
-                      }}
-                    >
-                      Show all
-                    </button>
-                  )}
                   <button
                     type="button"
-                    className="overdue-triage-dismiss"
+                    className="icon-btn"
+                    title="Dismiss"
+                    aria-label="Dismiss batch suggestions"
                     onClick={() => {
-                      if (activeFilter === 'batch') {
-                        setActiveFilter('all');
-                        setSelectedBatchId(null);
-                      }
+                      if (activeFilter === 'batch') leaveBatch();
                       setDismissedBatchIds((prev) => {
                         const next = new Set(prev);
                         for (const c of visibleBatchClusters) next.add(c.id);
                         return next;
                       });
                     }}
-                    aria-label="Dismiss batch suggestions"
                   >
-                    <X size={12} aria-hidden="true" />
+                    <X size={14} aria-hidden="true" />
                   </button>
                 </div>
               )}
+            </div>
 
-              {sweepNotice && (
-                <div className="energy-match-banner" role="status" aria-live="polite">
-                  <span>
-                    {sweepNotice.appliedCount > 0
-                      ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'}`
-                      : 'Category sweep finished'}
-                    {sweepNotice.unsureIds.length > 0
-                      ? ` · ${sweepNotice.unsureIds.length} unsure`
-                      : ''}
-                  </span>
-                  <div className="avoidance-radar-actions">
-                    <button
-                      type="button"
-                      className="avoidance-radar-btn is-ghost"
-                      onClick={() => setSweepNotice(null)}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Dedicated Gmail Review Queue (Signed-in only) */}
-              {isAuthenticated &&
-                reviewState.items.length > 0 && (
-                  <section
-                    className="rem-email-review-section"
-                    aria-label="Extracted from Gmail for Review"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
-                      <div className="inline-flex items-center gap-2">
-                        <Mail size={15} aria-hidden="true" />
-                        <h2 className="text-[0.86rem] font-extrabold tracking-tight m-0">
-                          Earlier imports · {reviewState.items.length} to review
-                        </h2>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void approveAllCandidates()}
-                          className="voice-status-action"
-                        >
-                          Approve All
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void clearReviewQueue()}
-                          className="voice-status-dismiss"
-                        >
-                          Dismiss All
-                        </button>
-                      </div>
-                    </div>
-
-                      <div className="flex flex-col gap-2">
-                        {reviewState.items.map((item) => {
-                          const isEditing = editingCandidateId === item.id;
-                          const schedLabel = formatScheduleSummary({
-                            date: item.date,
-                            time: item.time,
-                            repeat: 'none'
-                          });
-                          return (
-                            <div key={item.id} className="rem-email-review-card">
-                              {isEditing ? (
-                                <div className="w-full flex flex-col gap-2">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <input
-                                      type="text"
-                                      maxLength={120}
-                                      value={item.title}
-                                      aria-label="Edit extracted reminder title"
-                                      onChange={(e) =>
-                                        void updateCandidate(item.id, { title: e.target.value })
-                                      }
-                                      className="reminder-input border border-[#c9dce6] rounded-lg px-2.5 py-1 text-[0.86rem]"
-                                    />
-                                    <select
-                                      aria-label="Edit extracted reminder tag"
-                                      value={item.tag}
-                                      onChange={(e) =>
-                                        void updateCandidate(item.id, {
-                                          tag: e.target.value as ReminderTag
-                                        })
-                                      }
-                                      className="settings-select"
-                                    >
-                                      <option value="General">General</option>
-                                      <option value="Today">Today</option>
-                                      <option value="Urgent">Urgent</option>
-                                    </select>
-                                  </div>
-
-                                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <input
-                                        type="date"
-                                        aria-label="Edit extracted reminder date"
-                                        value={item.date || ''}
-                                        onChange={(e) =>
-                                          void updateCandidate(item.id, {
-                                            date: e.target.value || null
-                                          })
-                                        }
-                                        className="settings-select"
-                                      />
-                                      <input
-                                        type="time"
-                                        aria-label="Edit extracted reminder time"
-                                        value={item.time || ''}
-                                        onChange={(e) =>
-                                          void updateCandidate(item.id, {
-                                            time: e.target.value || null
-                                          })
-                                        }
-                                        className="settings-select"
-                                      />
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingCandidateId(null)}
-                                      className="voice-status-action"
-                                    >
-                                      Done
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span
-                                        className={`rem-tag-pill tag-${item.tag.toLowerCase()}`}
-                                      >
-                                        {item.tag}
-                                      </span>
-                                      <span className="font-bold text-[0.88rem]">{item.title}</span>
-                                    </div>
-                                    <div className="text-[0.74rem] opacity-75 mt-1 flex items-center gap-2 flex-wrap">
-                                      <span>{schedLabel || 'Unscheduled'}</span>
-                                      {item.sourceSubject && (
-                                        <span>· Email: &ldquo;{item.sourceSubject}&rdquo;</span>
-                                      )}
-                                      {item.reason && <span>({item.reason})</span>}
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingCandidateId(item.id)}
-                                      aria-label={`Edit extracted reminder: ${item.title}`}
-                                      title="Edit title, date, time, or tag before adding"
-                                      className="voice-status-dismiss inline-flex items-center gap-1"
-                                    >
-                                      <Pencil size={12} aria-hidden="true" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => void approveCandidate(item.id)}
-                                      aria-label={`Approve reminder: ${item.title}`}
-                                      className="voice-status-action inline-flex items-center gap-1"
-                                    >
-                                      <Check size={12} aria-hidden="true" />
-                                      <span>Add</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => void dismissCandidate(item.id)}
-                                      aria-label={`Dismiss extracted reminder: ${item.title}`}
-                                      className="voice-status-dismiss inline-flex items-center"
-                                    >
-                                      <X size={13} aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                  </section>
-                )}
-
-              {activeFilter === 'energy' && energyMatches && (
-                <div className="energy-match-banner" role="status">
-                  <span>
-                    Your <strong>{energyMatches.windowLabel}</strong> sweet spot:{' '}
-                    <strong>{energyMatches.topLabels.join(' & ')}</strong> (based on{' '}
-                    {energyMatches.sampleCount} completed tasks)
-                  </span>
-                  <button
-                    type="button"
-                    className="avoidance-radar-btn is-ghost"
-                    onClick={() => setActiveFilter('all')}
-                  >
+            {activeFilter === 'energy' && energyMatches && (
+              <Notice
+                actions={
+                  <button type="button" className="btn btn-ghost" onClick={() => setActiveFilter('all')}>
                     Show all
                   </button>
-                </div>
-              )}
+                }
+              >
+                Your {energyMatches.windowLabel} sweet spot: {energyMatches.topLabels.join(' & ')} (based on{' '}
+                {energyMatches.sampleCount} completed tasks)
+              </Notice>
+            )}
 
-              <ReminderResults
-                displayMode={displayMode}
-                weekOffset={weekOffset}
-                onChangeWeekOffset={setWeekOffset}
-                onSelectReminder={(id) => {
-                  setPendingHighlightTarget('reminder', id);
-                  setDisplayMode('list');
-                }}
-                filteredActive={filteredActive}
-                filteredCompleted={filteredCompleted}
-                hasActive={activeReminders.length > 0}
-                canDragReorder={canDragReorder}
-                showCompleted={showCompleted}
-                onToggleCompleted={() => setShowCompleted((v) => !v)}
-                renderCard={renderCard}
-              />
-            </div>
+            <ReminderResults
+              displayMode={displayMode}
+              weekOffset={weekOffset}
+              onChangeWeekOffset={setWeekOffset}
+              onSelectReminder={(id) => {
+                setPendingHighlightTarget('reminder', id);
+                setDisplayMode('list');
+              }}
+              filteredActive={filteredActive}
+              filteredCompleted={filteredCompleted}
+              hasActive={activeReminders.length > 0}
+              showCompleted={showCompleted}
+              onToggleCompleted={() => setShowCompleted((v) => !v)}
+              renderCard={renderCard}
+            />
+
+            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+              <Trash2 size={15} aria-hidden="true" />
+              Recycle Bin
+              {trashedReminders.length > 0 && <span className="count">{trashedReminders.length}</span>}
+            </button>
           </m.div>
         )}
       </AnimatePresence>
 
-      {!binOpen && (
-        <div className="recycle-bottom-bar">
-          <button
-            type="button"
-            onClick={() => setBinOpen(true)}
-            className="recycle-red-btn"
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>
-              Recycle Bin{trashedReminders.length > 0 ? ` (${trashedReminders.length})` : ''}
-            </span>
-          </button>
-        </div>
-      )}
-
-      <AnimatePresence>
-        {ignitionReminder && (
-          <TwoMinuteIgnition
-            reminder={ignitionReminder}
-            onComplete={(id) => toggleReminder(id)}
-            onKeepGoing={(taskTitle) => {
-              setPendingFocusTask(taskTitle);
-              onLaunchPomodoro();
-            }}
-            onClose={() => setIgnitionReminderId(null)}
-          />
-        )}
-        {sprint && (
-          <QuickSprint
-            key="quick-sprint"
-            sprint={sprint}
-            reminders={activeReminders}
-            onChange={setSprint}
-            onDone={(id) => toggleReminder(id)}
-            onMove={(id, target) => {
-              rescheduleReminders([id], target);
-            }}
-            onKeepGoing={(taskTitle) => {
-              setPendingFocusTask(taskTitle);
-              onLaunchPomodoro();
-            }}
-            onClose={() => setSprint(null)}
-          />
-        )}
-        {pendingDuplicate && (
-          <DuplicateConflictModal
-            conflict={pendingDuplicate}
-            onKeepExisting={() => {
-              setDupNotice(`Kept existing “${pendingDuplicate.existing.title}”.`);
-              setPendingDuplicate(null);
-              resetComposer();
-            }}
-            onUseIncoming={() => {
-              mergeDuplicateReminder(pendingDuplicate.existing.id, {
-                schedule: pendingDuplicate.incoming.schedule,
-                tag: pendingDuplicate.incoming.tag,
-                category: pendingDuplicate.category,
-                sourceNote: pendingDuplicate.sourceNote,
-                categoryFeedback: pendingDuplicate.feedback
-              });
-              const schedText = formatScheduleSummary(pendingDuplicate.incoming.schedule);
-              setDupNotice(
-                `Updated “${pendingDuplicate.existing.title}”${schedText ? ` to ${schedText}` : ''}.`
-              );
-              setPendingDuplicate(null);
-              resetComposer();
-            }}
-            onKeepBoth={() => {
-              addReminder(
-                pendingDuplicate.incoming.title,
-                pendingDuplicate.incoming.tag,
-                pendingDuplicate.incoming.schedule,
-                pendingDuplicate.category,
-                pendingDuplicate.sourceNote,
-                pendingDuplicate.feedback
-              );
-              setDupNotice(`Kept both reminders for “${pendingDuplicate.incoming.title}”.`);
-              setPendingDuplicate(null);
-              resetComposer();
-            }}
-            onCancel={() => setPendingDuplicate(null)}
-          />
-        )}
-        {pendingDeleteReminder && (
-          <DeleteConfirmModal
-            kind="reminder"
-            onCancel={() => setPendingDeleteId(null)}
-            onConfirm={() => {
-              if (openCardScheduleId === pendingDeleteReminder.id) {
-                setOpenCardScheduleId(null);
-              }
-              if (openSubComposerId === pendingDeleteReminder.id) {
-                setOpenSubComposerId(null);
-              }
-              moveReminderToTrash(pendingDeleteReminder.id);
-              setPendingDeleteId(null);
-            }}
-          >
-            <ReminderTrashPreview item={pendingDeleteReminder} />
-          </DeleteConfirmModal>
-        )}
-      </AnimatePresence>
+      <Overlay>
+        <AnimatePresence>
+          {ignitionReminder && (
+            <TwoMinuteIgnition
+              reminder={ignitionReminder}
+              onComplete={(id) => toggleReminder(id)}
+              onKeepGoing={openInTimer}
+              onClose={() => setIgnitionReminderId(null)}
+            />
+          )}
+          {sprint && (
+            <QuickSprint
+              key="quick-sprint"
+              sprint={sprint}
+              reminders={activeReminders}
+              onChange={setSprint}
+              onDone={(id) => toggleReminder(id)}
+              onMove={(id, target) => {
+                rescheduleReminders([id], target);
+              }}
+              onKeepGoing={openInTimer}
+              onClose={() => setSprint(null)}
+            />
+          )}
+          {pendingDuplicate && (
+            <DuplicateConflictModal
+              conflict={pendingDuplicate}
+              onKeepExisting={() => {
+                setDupNotice(`Kept existing “${pendingDuplicate.existing.title}”.`);
+                setPendingDuplicate(null);
+                resetComposer();
+              }}
+              onUseIncoming={() => {
+                mergeDuplicateReminder(pendingDuplicate.existing.id, {
+                  schedule: pendingDuplicate.incoming.schedule,
+                  tag: pendingDuplicate.incoming.tag,
+                  category: pendingDuplicate.category,
+                  sourceNote: pendingDuplicate.sourceNote,
+                  categoryFeedback: pendingDuplicate.feedback
+                });
+                const schedText = formatScheduleSummary(pendingDuplicate.incoming.schedule);
+                setDupNotice(
+                  `Updated “${pendingDuplicate.existing.title}”${schedText ? ` to ${schedText}` : ''}.`
+                );
+                setPendingDuplicate(null);
+                resetComposer();
+              }}
+              onKeepBoth={() => {
+                addReminder(
+                  pendingDuplicate.incoming.title,
+                  pendingDuplicate.incoming.tag,
+                  pendingDuplicate.incoming.schedule,
+                  pendingDuplicate.category,
+                  pendingDuplicate.sourceNote,
+                  pendingDuplicate.feedback
+                );
+                setDupNotice(`Kept both reminders for “${pendingDuplicate.incoming.title}”.`);
+                setPendingDuplicate(null);
+                resetComposer();
+              }}
+              onCancel={() => setPendingDuplicate(null)}
+            />
+          )}
+          {pendingDeleteReminder && (
+            <DeleteConfirmModal
+              kind="reminder"
+              onCancel={() => setPendingDeleteId(null)}
+              onConfirm={() => {
+                if (openCardScheduleId === pendingDeleteReminder.id) {
+                  setOpenCardScheduleId(null);
+                }
+                if (openSubComposerId === pendingDeleteReminder.id) {
+                  setOpenSubComposerId(null);
+                }
+                moveReminderToTrash(pendingDeleteReminder.id);
+                setPendingDeleteId(null);
+              }}
+            >
+              <ReminderTrashPreview item={pendingDeleteReminder} />
+            </DeleteConfirmModal>
+          )}
+        </AnimatePresence>
+      </Overlay>
     </m.section>
   );
 }

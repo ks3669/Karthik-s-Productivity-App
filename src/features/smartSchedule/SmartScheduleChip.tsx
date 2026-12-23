@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { Notice } from '../../core/ui/Notice';
 import {
   REMINDER_CATEGORY_LABELS,
   type ReminderCategory,
@@ -7,7 +7,6 @@ import {
 } from '../../domain/reminders/types';
 import { hasActiveSchedule } from '../../domain/reminders/schedule';
 import { useSmartSchedule } from './useSmartSchedule';
-import './smartSchedule.css';
 
 export interface SmartSuggestionApplyPayload {
   schedule?: ReminderSchedule | null;
@@ -65,102 +64,61 @@ export function SmartScheduleChip({
 
   const sourceBadge = suggestion?.personalized
     ? 'Learned locally'
-    : suggestion?.source === 'detected'
-      ? 'Detected'
-      : suggestion?.source === 'local-ml'
-        ? 'Local AI'
-        : null;
+    : suggestion?.source === 'local-ml'
+      ? 'Local AI'
+      : null;
 
   const dynamicHint =
     suggestion?.reason ??
     (activeSuggestedCat && getCategoryHint ? getCategoryHint(activeSuggestedCat) : null);
 
+  const answer = (label: string, run: () => void, quiet = false) => (
+    <button type="button" className={`btn smart-sched-apply-btn${quiet ? ' btn-ghost' : ''}`} onClick={run}>
+      {label}
+    </button>
+  );
+  const found = status === 'ready' && suggestion && parts.length > 0;
+
   return (
-    <div className="smart-sched-row" role="status" aria-live="polite">
-      <div className="smart-sched-pill">
-        <Sparkles size={13} className="smart-sched-icon" aria-hidden="true" />
-
-        {status === 'ready' && suggestion && (
-          <>
-            {parts.length > 0 && (
-              <span className="smart-sched-text">
-                {canApplySchedule && suggestion?.cleanedTitle ? (
-                  <>
-                    Will save as: <strong>&ldquo;{suggestion.cleanedTitle}&rdquo;</strong> ·{' '}
-                    <strong>{parts.join(' · ')}</strong>
-                  </>
-                ) : (
-                  <>
-                    Suggested: <strong>{parts.join(' · ')}</strong>
-                  </>
-                )}
-              </span>
+    <Notice
+      className="smart-sched-row"
+      closeLabel="Dismiss suggestion"
+      onClose={() => {
+        if (canApplyCategory && suggestion?.category) {
+          onDismissSuggestion?.(suggestion.category);
+        }
+        dismiss();
+      }}
+      actions={
+        <>
+          {found &&
+            answer('Apply', () =>
+              onApply({
+                ...(canApplySchedule ? { schedule: suggestion.schedule } : {}),
+                ...(canApplyCategory ? { category: suggestion.category } : {})
+              })
             )}
-            {parts.length > 0 && sourceBadge && <span className="smart-sched-badge">{sourceBadge}</span>}
-            {dynamicHint && (
-              <span className="smart-sched-reason" title={dynamicHint}>
-                {dynamicHint}
-              </span>
-            )}
-            {parts.length > 0 && (
-              <button
-                type="button"
-                className="smart-sched-apply-btn"
-                onClick={() =>
-                  onApply({
-                    ...(canApplySchedule ? { schedule: suggestion.schedule } : {}),
-                    ...(canApplyCategory ? { category: suggestion.category } : {})
-                  })
-                }
-              >
-                Apply
-              </button>
-            )}
-          </>
-        )}
-
-        {status === 'needs-opt-in' && (
-          <>
-            <span className="smart-sched-text">Smart categories run privately on your device</span>
-          </>
-        )}
-
-        {status === 'downloading' && (
-          <span className="smart-sched-text">
-            {downloadProgress >= 99
-              ? 'Preparing on-device model…'
-              : `Downloading on-device model… ${downloadProgress}%`}
-          </span>
-        )}
-
-        {(status === 'needs-opt-in' || (status === 'ready' && canEnable && !currentCategory)) && (
-          <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>
-            Enable smart categories (26 MB)
-          </button>
-        )}
-
-        {status === 'model-error' && (
-          <>
-            <span className="smart-sched-text">Smart categories couldn’t load.</span>
-            <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>Retry</button>
-          </>
-        )}
-
-        <button
-          type="button"
-          className="smart-sched-dismiss-btn"
-          onClick={() => {
-            if (canApplyCategory && suggestion?.category) {
-              onDismissSuggestion?.(suggestion.category);
-            }
-            dismiss();
-          }}
-          aria-label="Dismiss suggestion"
-          title="Dismiss"
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+          {(status === 'needs-opt-in' || (status === 'ready' && canEnable && !currentCategory)) &&
+            answer('Enable smart categories (26 MB)', enableModel, true)}
+          {status === 'model-error' && answer('Retry', enableModel)}
+        </>
+      }
+    >
+      {found && (
+        <>
+          {canApplySchedule && suggestion.cleanedTitle
+            ? <>Will save as: &ldquo;{suggestion.cleanedTitle}&rdquo; · {parts.join(' · ')}</>
+            : <>Suggested: {parts.join(' · ')}</>}
+          {sourceBadge && <span className="count"> · {sourceBadge}</span>}
+        </>
+      )}
+      {status === 'ready' && dynamicHint && <span className="count"> {dynamicHint}</span>}
+      {status === 'needs-opt-in' && 'Smart categories run privately on your device'}
+      {status === 'downloading' &&
+        (downloadProgress >= 99
+          ? 'Preparing on-device model…'
+          : `Downloading on-device model… ${downloadProgress}%`)}
+      {status === 'model-error' && 'Smart categories couldn’t load.'}
+    </Notice>
   );
 }

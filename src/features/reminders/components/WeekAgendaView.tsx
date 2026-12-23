@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Repeat, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
@@ -10,7 +9,6 @@ import {
   buildCalendarWeekDays,
   type CalendarDayBucket
 } from './calendarModel';
-import './calendar.css';
 
 export interface AgendaDayBucket {
   iso: string;
@@ -79,7 +77,8 @@ interface WeekAgendaViewProps {
   renderReminderCard: (rem: ReminderItem) => ReactNode;
 }
 
-const WEEK_CHIP_PREVIEW_LIMIT = 3;
+const WEEK_CHIP_PREVIEW_LIMIT = 5;
+const MONTH_PREVIEW_LIMIT = 2;
 
 export function WeekAgendaView({
   reminders,
@@ -110,12 +109,18 @@ export function WeekAgendaView({
     [selectedIso, visibleDays]
   );
 
-  // Close the thought panel if the user navigates away to a range that doesn't include that day.
+  // Close the day below the calendar when the range on show no longer has it.
   useEffect(() => {
     if (selectedIso && !visibleDays.some((d) => d.iso === selectedIso)) {
       setSelectedIso(null);
     }
   }, [selectedIso, visibleDays]);
+
+  // The chosen day opens below the calendar, which can be off the screen on a phone.
+  const pickedDay = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (selectedIso) pickedDay.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selectedIso]);
 
   const unscheduled = viewMode === 'week' ? weekData.unscheduled : monthData.unscheduled;
 
@@ -135,250 +140,165 @@ export function WeekAgendaView({
     setSelectedIso((prev) => (prev === iso ? null : iso));
   };
 
+  const move = (by: number) =>
+    viewMode === 'week' ? onChangeWeekOffset(weekOffset + by) : setMonthOffset((mOff) => mOff + by);
+
+  const show = (mode: CalendarViewMode) => {
+    setViewMode(mode);
+    setSelectedIso(null);
+  };
+
+  /** The first few reminders of a day. On a phone the month has room for dots only. */
+  const dayItems = (day: CalendarDayBucket, limit: number) =>
+    day.items.length > 0 && (
+      <ul className="cal-items">
+        {day.items.slice(0, limit).map((rem) => (
+          <li key={`${day.iso}-${rem.id}`} className="cal-item" title={rem.title}>
+            <span className="dot" data-kind={rem.category ?? rem.tag} aria-hidden="true" />
+            <span className="cal-item-text">
+              {rem.schedule?.time && (
+                <span className="count">{formatTime12h(rem.schedule.time).replace(':00 ', '\u00a0')} </span>
+              )}
+              {rem.title}
+            </span>
+          </li>
+        ))}
+        {day.items.length > limit && <li className="cal-more">+{day.items.length - limit} more</li>}
+      </ul>
+    );
+
   return (
     <div
       className="cal-shell"
+      role="group"
       aria-label={viewMode === 'week' ? 'Current Week Calendar' : 'Month Calendar'}
     >
-      <div className="agenda-header-bar">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2">
-            <CalendarDays size={16} aria-hidden="true" />
-            <span className="font-bold text-[0.9rem]">{rangeLabel}</span>
-          </div>
-
-          <div className="cal-mode-switch" role="group" aria-label="Calendar range">
-            <button
-              type="button"
-              aria-pressed={viewMode === 'week'}
-              onClick={() => {
-                setViewMode('week');
-                setSelectedIso(null);
-              }}
-              className={`cal-mode-btn${viewMode === 'week' ? ' active' : ''}`}
-            >
-              Week
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === 'month'}
-              onClick={() => {
-                setViewMode('month');
-                setSelectedIso(null);
-              }}
-              className={`cal-mode-btn${viewMode === 'month' ? ' active' : ''}`}
-            >
-              Month
-            </button>
-          </div>
+      <div className="cal-head">
+        <h2 className="cal-range">{rangeLabel}</h2>
+        <div className="seg" role="group" aria-label="Calendar range">
+          <button type="button" aria-pressed={viewMode === 'week'} onClick={() => show('week')}>
+            Week
+          </button>
+          <button type="button" aria-pressed={viewMode === 'month'} onClick={() => show('month')}>
+            Month
+          </button>
         </div>
-
-        <div className="flex items-center gap-1.5">
+        <div className="cal-nav">
           <button
             type="button"
-            onClick={() =>
-              viewMode === 'week'
-                ? onChangeWeekOffset(weekOffset - 1)
-                : setMonthOffset((mOff) => mOff - 1)
-            }
+            onClick={() => move(-1)}
             aria-label={viewMode === 'week' ? 'Previous week' : 'Previous month'}
-            className="sched-nav-btn"
+            title={viewMode === 'week' ? 'Previous week' : 'Previous month'}
+            className="icon-btn"
           >
-            <ChevronLeft size={14} aria-hidden="true" />
+            <ChevronLeft size={17} aria-hidden="true" />
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (viewMode === 'week') onChangeWeekOffset(0);
-              else setMonthOffset(0);
-            }}
+            onClick={() => (viewMode === 'week' ? onChangeWeekOffset(0) : setMonthOffset(0))}
             disabled={atCurrent}
-            className="doc-tool-btn text-[0.75rem]"
+            className="btn btn-ghost"
           >
             Today
           </button>
           <button
             type="button"
-            onClick={() =>
-              viewMode === 'week'
-                ? onChangeWeekOffset(weekOffset + 1)
-                : setMonthOffset((mOff) => mOff + 1)
-            }
+            onClick={() => move(1)}
             aria-label={viewMode === 'week' ? 'Next week' : 'Next month'}
-            className="sched-nav-btn"
+            title={viewMode === 'week' ? 'Next week' : 'Next month'}
+            className="icon-btn"
           >
-            <ChevronRight size={14} aria-hidden="true" />
+            <ChevronRight size={17} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* Connected "thought" expansion rising above the calendar grid when a day is clicked */}
-      <AnimatePresence initial={false}>
-        {selectedDay && (
-          <m.div
-            key="cal-thought-panel"
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.985 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="cal-thought-wrap"
-            style={{ '--connector-col': selectedDay.weekdayIndex } as CSSProperties}
-            role="region"
-            aria-label={`Reminders for ${selectedDay.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}
-          >
-            <div className="cal-thought-card">
-              <div className="cal-thought-head">
-                <div className="cal-thought-title">
-                  <span>
-                    {selectedDay.date.toLocaleDateString(undefined, {
-                      weekday: 'long',
-                      month: 'short',
-                      day: 'numeric'
-                    })}
-                  </span>
-                  <span className="cal-thought-count">
-                    {selectedDay.items.length} {selectedDay.items.length === 1 ? 'reminder' : 'reminders'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIso(null)}
-                  aria-label="Close day reminders"
-                  className="cal-thought-close"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-
-              {selectedDay.items.length === 0 ? (
-                <div className="cal-thought-empty">Nothing scheduled on this day yet.</div>
-              ) : (
-                <div className="cal-thought-list">
-                  {selectedDay.items.map((rem) => (
-                    <div key={`${selectedDay.iso}-${rem.id}`}>
-                      {renderReminderCard(rem)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="cal-thought-stem-track" aria-hidden="true">
-              <div className="cal-thought-stem">
-                <span className="cal-thought-stem-line" />
-                <span className="cal-thought-stem-dot" />
-              </div>
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
-
       {viewMode === 'week' ? (
-        <div className="cal-week-grid">
-          {weekData.days.map((day) => {
-            const isSelected = selectedIso === day.iso;
-            const visibleItems = day.items.slice(0, WEEK_CHIP_PREVIEW_LIMIT);
-            const overflowCount = day.items.length - visibleItems.length;
-            return (
-              <button
-                key={day.iso}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={`${day.label} ${day.sublabel}, ${day.items.length} ${day.items.length === 1 ? 'reminder' : 'reminders'}`}
-                onClick={() => handleToggleDay(day.iso)}
-                className={`cal-week-day${day.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-              >
-                <div className="cal-week-head">
-                  <div>
-                    <div className="cal-week-dow">{day.weekdayShort}</div>
-                    <div className="cal-week-num">{day.dayNumber}</div>
-                  </div>
-                  {day.items.length > 0 && (
-                    <span className="agenda-count-badge">{day.items.length}</span>
-                  )}
-                </div>
-
-                {day.items.length === 0 ? (
-                  <span className="cal-week-empty">Free</span>
-                ) : (
-                  <ul className="cal-week-items">
-                    {visibleItems.map((rem) => {
-                      const isRecurring = Boolean(rem.schedule && rem.schedule.repeat !== 'none');
-                      return (
-                        <li key={`${day.iso}-${rem.id}`} className="cal-week-chip" title={rem.title}>
-                          {rem.schedule?.time && (
-                            <span className="cal-week-chip-time">
-                              {formatTime12h(rem.schedule.time).replace(':00 ', '')}
-                            </span>
-                          )}
-                          {isRecurring && <Repeat size={9} className="inline mr-1 opacity-70" aria-hidden="true" />}
-                          <span>{rem.title}</span>
-                        </li>
-                      );
-                    })}
-                    {overflowCount > 0 && (
-                      <li className="cal-week-more">+{overflowCount} more</li>
-                    )}
-                  </ul>
-                )}
-              </button>
-            );
-          })}
+        <div className="cal-week">
+          {weekData.days.map((day) => (
+            <button
+              key={day.iso}
+              type="button"
+              aria-pressed={selectedIso === day.iso}
+              aria-label={`${day.label} ${day.sublabel}, ${day.items.length} ${day.items.length === 1 ? 'reminder' : 'reminders'}`}
+              onClick={() => handleToggleDay(day.iso)}
+              className={`cal-day${day.isToday ? ' is-today' : ''}`}
+            >
+              <span className="cal-day-head">
+                <span className="cal-dow">{day.weekdayShort}</span>
+                <span className="cal-num">{day.dayNumber}</span>
+              </span>
+              {dayItems(day, WEEK_CHIP_PREVIEW_LIMIT)}
+            </button>
+          ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          <div className="cal-month-weekdays" aria-hidden="true">
-            {CALENDAR_WEEKDAYS.map((dow) => (
-              <div key={dow} className="cal-month-dow">{dow}</div>
-            ))}
-          </div>
-
-          <div className="cal-month-grid">
-            {monthData.cells.map((cell) => {
-              const isSelected = selectedIso === cell.iso;
-              const count = cell.items.length;
-              return (
-                <button
-                  key={cell.iso}
-                  type="button"
-                  aria-pressed={isSelected}
-                  aria-label={`${cell.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${count} ${count === 1 ? 'reminder' : 'reminders'}`}
-                  onClick={() => handleToggleDay(cell.iso)}
-                  className={`cal-month-cell${cell.inCurrentMonth ? '' : ' is-outside'}${cell.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-                >
-                  <span className="cal-month-daynum">{cell.dayNumber}</span>
-                  {count > 0 ? (
-                    <span className="cal-month-badge">{count}</span>
-                  ) : (
-                    <span className="cal-month-badge-empty" aria-hidden="true" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        <div className="cal-month">
+          {CALENDAR_WEEKDAYS.map((dow) => (
+            <div key={dow} className="cal-dow" aria-hidden="true">{dow}</div>
+          ))}
+          {monthData.cells.map((cell) => (
+            <button
+              key={cell.iso}
+              type="button"
+              aria-pressed={selectedIso === cell.iso}
+              aria-label={`${cell.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${cell.items.length} ${cell.items.length === 1 ? 'reminder' : 'reminders'}`}
+              onClick={() => handleToggleDay(cell.iso)}
+              className={`cal-day${cell.inCurrentMonth ? '' : ' is-outside'}${cell.isToday ? ' is-today' : ''}`}
+            >
+              <span className="cal-num">{cell.dayNumber}</span>
+              {dayItems(cell, MONTH_PREVIEW_LIMIT)}
+            </button>
+          ))}
         </div>
       )}
 
-      {unscheduled.length > 0 && (
-        <section className="agenda-unscheduled-box" aria-label="Unscheduled reminders">
-          <div className="agenda-unscheduled-head">
-            <span>Unscheduled ({unscheduled.length})</span>
-            <span className="text-[0.72rem] opacity-75">No date set yet</span>
+      {selectedDay && (
+        <section ref={pickedDay} className="cal-picked" aria-label={`Reminders for ${selectedDay.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+          <div className="cal-picked-head">
+            <h3 className="cal-range">
+              {selectedDay.date.toLocaleDateString(undefined, {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric'
+              })}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setSelectedIso(null)}
+              aria-label="Close day reminders"
+              title="Close"
+              className="icon-btn"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
           </div>
-          <div className="flex flex-wrap gap-2 mt-2">
+          {selectedDay.items.length === 0 ? (
+            <p className="hint">Nothing scheduled on this day yet.</p>
+          ) : (
+            <div className="rem-list">
+              {selectedDay.items.map((rem) => (
+                <div key={`${selectedDay.iso}-${rem.id}`}>{renderReminderCard(rem)}</div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {unscheduled.length > 0 && (
+        <section aria-label="Unscheduled reminders">
+          <h3 className="section-label">
+            No date yet <span className="count">{unscheduled.length}</span>
+          </h3>
+          <div className="cal-undated">
             {unscheduled.map((rem) => (
               <button
                 key={rem.id}
                 type="button"
                 onClick={() => onSelectReminder(rem.id)}
-                className="agenda-unscheduled-pill"
+                className="chip chip-fill"
               >
-                <span>{rem.title}</span>
-                {rem.tag !== 'General' && (
-                  <span className="rem-tag" data-tag={rem.tag}>
-                    {rem.tag}
-                  </span>
-                )}
+                <span className="truncate">{rem.title}</span>
               </button>
             ))}
           </div>

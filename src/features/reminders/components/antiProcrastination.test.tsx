@@ -74,7 +74,7 @@ describe('Avoidance Radar in ReminderCard', () => {
     act(() => root.unmount());
   });
 
-  it('shows prompt at 3+ postpones, adds a tiny step, and supports Let Go', () => {
+  it('shows prompt at 3+ postpones, adds a tiny step, and supports Let go', () => {
     const onAddSub = vi.fn();
     const onDeletePrimary = vi.fn();
     const { container, root } = renderCard(
@@ -106,7 +106,7 @@ describe('Avoidance Radar in ReminderCard', () => {
     expect(onAddSub).toHaveBeenCalledWith('r2', 'Open tax folder');
     expect(container.textContent).not.toContain('Moved 3×');
 
-    // Verify Let Go routes through safe Recycle Bin handler
+    // Verify Let go routes through safe Recycle Bin handler
     const r3 = renderCard(
       {
         id: 'r3',
@@ -119,7 +119,7 @@ describe('Avoidance Radar in ReminderCard', () => {
       { onDeletePrimary }
     );
     const letGoBtn = Array.from(r3.container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Let Go')
+      b.textContent?.includes('Let go')
     )!;
     act(() => letGoBtn.click());
     expect(onDeletePrimary).toHaveBeenCalledWith('r3');

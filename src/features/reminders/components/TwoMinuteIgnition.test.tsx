@@ -142,7 +142,7 @@ it('takes the keyboard as one step of a sprint, and leaves it alone on its own',
     });
     const alone = host.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(alone.hasAttribute('tabindex')).toBe(false);
-    expect(alone.className).toBe('rem-modal-backdrop');
+    expect(alone.className).toBe('dialog-backdrop');
     expect(document.activeElement).toBe(document.body);
 
     act(() => {

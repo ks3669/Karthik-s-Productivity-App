@@ -1,0 +1,808 @@
+/* The Reminders page: one field to add, one line of filters, then plain rows. */
+@layer components {
+  .reminders {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .rem-top {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* ---------- Adding one ---------- */
+  .reminder-composer {
+    gap: 4px;
+    padding-inline-end: 6px;
+  }
+  .reminder-composer > input {
+    text-overflow: ellipsis;
+  }
+  .composer-sched-btn {
+    max-width: 260px;
+  }
+  .reminder-composer > .btn-primary {
+    margin-inline-start: 4px;
+  }
+  .voice-mic-icon-btn[aria-pressed='true'] {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .voice-mic-icon-btn.is-unsupported {
+    opacity: 0.5;
+  }
+  .rem-picked {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rem-picked .chip {
+    max-width: 100%;
+    padding-inline-end: 4px;
+  }
+  .rem-picked-clear,
+  .rem-cat-clear-btn {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+  }
+  .rem-picked-clear:hover,
+  .rem-cat-clear-btn:hover {
+    background: var(--pal-press);
+  }
+
+  /* ---------- Late ones ---------- */
+  .overdue-bar .notice-text {
+    flex-basis: 140px;
+  }
+  .overdue-move {
+    margin-inline-start: 8px;
+    color: var(--pal-text-muted);
+  }
+
+  /* ---------- Filters ---------- */
+  .rem-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .rem-filters {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+    margin-inline-start: -10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rem-batches {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-block: -4px -8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .rem-batches > .btn {
+    min-height: 28px;
+    padding: 3px 10px;
+  }
+  .rem-search {
+    width: 168px;
+    min-height: 32px;
+    padding-block: 4px;
+    font-size: var(--text-ui);
+  }
+  .rem-toolbar .seg > button {
+    width: 34px;
+    padding-inline: 0;
+  }
+
+  /* ---------- Rows ---------- */
+  .rem-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .reminder-card {
+    border-radius: var(--radius-md);
+  }
+  .rem-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-inline: -10px;
+    padding: 8px 6px 8px 10px;
+  }
+  .rem-row .rem-check {
+    margin-top: 2.5px;
+  }
+  .rem-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .rem-title {
+    appearance: none;
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    line-height: 1.4375rem;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  button.rem-title {
+    cursor: text;
+  }
+  .rem-edit {
+    width: 100%;
+    outline: none;
+    box-shadow: 0 2px 0 -1px var(--pal-accent);
+  }
+  .completed > .rem-row .rem-title,
+  .sub-item.completed .rem-title {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+
+  /* The quiet second line: when, what kind, how far. */
+  .rem-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .rem-schedule-pill,
+  .rem-note-link {
+    appearance: none;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .rem-schedule-pill:hover,
+  .rem-note-link:hover {
+    color: var(--pal-text);
+  }
+  .rem-schedule-pill.is-late {
+    color: var(--pal-danger);
+  }
+  .rem-tag,
+  .rem-note-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rem-note-link {
+    max-width: 220px;
+  }
+  .rem-note-link > svg {
+    flex: none;
+  }
+
+  .rem-cat-clear-btn {
+    margin-inline: -4px -20px;
+    opacity: 0;
+  }
+  .rem-cat-clear-btn:focus-visible {
+    opacity: 1;
+  }
+  .rem-drag-handle {
+    position: absolute;
+    top: 13px;
+    left: -10px;
+    color: var(--pal-text-muted);
+    cursor: grab;
+    touch-action: none;
+    opacity: 0;
+  }
+  @media (hover: hover) {
+    .rem-row:hover > .rem-drag-handle,
+    .rem-tag:hover > .rem-cat-clear-btn {
+      opacity: 1;
+    }
+  }
+  @media (hover: none) {
+    /* Taking the category off is on the row's own list instead. */
+    .rem-drag-handle,
+    .rem-cat-clear-btn {
+      display: none;
+    }
+  }
+  .reminder-card.is-drop {
+    box-shadow: 0 -2px 0 var(--pal-accent);
+  }
+
+  /* What opens below a row lines up with its title. */
+  .rem-under,
+  .sub-tree {
+    padding-inline-start: 30px;
+  }
+  .rem-under {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-block: 4px 10px;
+  }
+  .avoidance-step-form,
+  .sub-composer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .avoidance-step-form > .field,
+  .sub-composer > .field {
+    flex: 1 1 220px;
+    width: auto;
+    min-height: 34px;
+  }
+
+  .sub-tree {
+    margin-bottom: 4px;
+  }
+  .sub-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-inline: -10px;
+    padding: 4px 6px 4px 10px;
+  }
+  .sub-item .rem-check {
+    margin-top: 2px;
+  }
+  .sub-item .rem-title {
+    flex: 1;
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+  }
+  .sub-composer {
+    margin-block: 4px 6px;
+  }
+
+  .rem-fold {
+    margin-inline-start: -10px;
+    padding-inline: 8px 12px;
+  }
+  .rem-fold > svg {
+    transition: transform 0.12s ease;
+  }
+  .rem-fold[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
+  }
+  .bin-open-btn {
+    align-self: flex-start;
+    margin-inline-start: -12px;
+  }
+
+  /* ---------- Date, time and repeat ---------- */
+  .sched {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 640px;
+    padding: 14px 16px;
+  }
+  .sched-quick,
+  .sched-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .sched-body {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    gap: 20px 32px;
+  }
+  .sched-month {
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  .sched-select {
+    appearance: none;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+  }
+  .sched-select:hover {
+    background: var(--pal-hover);
+  }
+  .sched-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    justify-items: center;
+    row-gap: 2px;
+  }
+  .sched-dow {
+    height: 24px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-2xs);
+  }
+  .sched-day {
+    appearance: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .sched-day:hover {
+    background: var(--pal-hover);
+  }
+  .sched-day.is-today {
+    color: var(--pal-accent);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--pal-border);
+  }
+  .sched-day[aria-pressed='true'] {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-weight: 600;
+  }
+  .sched-side {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .sched-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .sched-time {
+    width: 140px;
+    margin-top: 8px;
+  }
+  .sched-week,
+  .sched-custom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .sched-week {
+    gap: 2px;
+  }
+  .sched-custom > .field {
+    width: auto;
+    min-width: 68px;
+  }
+  .sched-foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  .sched-foot > span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* ---------- Calendar ---------- */
+  body:has(.cal-shell) {
+    --page-width: 1080px;
+  }
+  .cal-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .cal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .cal-range {
+    flex: 1;
+    margin: 0;
+    font-size: var(--text-row);
+    font-weight: 600;
+  }
+  .cal-nav {
+    display: flex;
+    align-items: center;
+  }
+  .cal-week,
+  .cal-month {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .cal-day {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 8px 12px;
+    border: 0;
+    border-top: 1px solid var(--pal-border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    transition: background-color 0.12s ease;
+  }
+  .cal-day:hover {
+    background: var(--pal-hover);
+  }
+  .cal-day[aria-pressed='true'] {
+    background: var(--pal-accent-soft);
+  }
+  .cal-day:focus-visible {
+    outline-offset: -2px;
+  }
+  .cal-week > .cal-day {
+    min-height: 240px;
+  }
+  .cal-week > .cal-day + .cal-day,
+  .cal-month > .cal-day:not(:nth-child(7n + 1)) {
+    border-inline-start: 1px solid var(--pal-border);
+  }
+  .cal-month > .cal-day {
+    gap: 4px;
+    min-height: 96px;
+    padding: 6px 7px 8px;
+  }
+  .cal-month > .cal-dow {
+    padding: 0 8px 8px;
+  }
+  .cal-day.is-outside {
+    color: var(--pal-text-muted);
+  }
+  .cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .cal-dow {
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+  }
+  .cal-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    margin-inline-start: -4px;
+    border-radius: 50%;
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-month .cal-num {
+    align-self: flex-start;
+  }
+  .cal-day-head .cal-num {
+    margin-inline: 0 -4px;
+  }
+  .is-today .cal-num {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-weight: 600;
+  }
+  .cal-items {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+    line-height: 1rem;
+  }
+  .cal-item {
+    display: flex;
+    gap: 6px;
+  }
+  .cal-item > .dot {
+    width: 6px;
+    height: 6px;
+    margin-top: 5px;
+  }
+  .cal-item-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .cal-month .cal-item-text {
+    -webkit-line-clamp: 1;
+  }
+  .cal-more {
+    color: var(--pal-text-muted);
+  }
+  .cal-picked {
+    padding-top: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  .cal-picked-head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  .cal-undated {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .cal-undated > .chip {
+    max-width: 100%;
+  }
+
+  /* ---------- Weekly mirror ---------- */
+  .mirror {
+    padding: 12px 16px 16px;
+  }
+  .mirror-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-inline-end: -8px;
+  }
+  .mirror-title {
+    margin: 0;
+    font-size: var(--text-row);
+    font-weight: 600;
+  }
+  .mirror-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px 24px;
+    margin: 6px 0 0;
+  }
+  /* The number first, then what it counts. */
+  .mirror-grid > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+  }
+  .mirror-grid dd {
+    margin: 0;
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .mirror-stuck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pal-border);
+    font-size: var(--text-ui);
+  }
+  .mirror-stuck .notice-actions .btn:not(.btn-ghost) {
+    background: var(--pal-card-alt);
+  }
+
+  /* ---------- Found by an earlier version, still to be looked at ---------- */
+  .import-review {
+    padding: 8px 8px 8px 16px;
+  }
+  .import-head,
+  .import-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .import-row {
+    padding-block: 8px;
+    border-top: 1px solid var(--pal-border);
+  }
+  .import-title {
+    font-size: var(--text-row);
+    overflow-wrap: anywhere;
+  }
+  .import-form > .field {
+    flex: 1 1 130px;
+    width: auto;
+  }
+  .import-form > .field:first-child {
+    flex-basis: 100%;
+  }
+
+  /* ---------- Two reminders that say different things ---------- */
+  .dup-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .dup-option {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+  .dup-option:hover {
+    border-color: var(--pal-outline);
+    background: var(--pal-hover);
+  }
+  .dup-title {
+    font-size: var(--text-row);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Two minutes, and the quick sprint ---------- */
+  .ignition-card {
+    max-width: 400px;
+    padding-top: 28px;
+    text-align: center;
+  }
+  .ignition-card .dialog-title {
+    margin-block: 6px 4px;
+    overflow-wrap: anywhere;
+  }
+  .ignition-clock {
+    margin-top: 12px;
+    font-size: var(--text-clock);
+    line-height: 4rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  .ignition-ask {
+    margin: 16px 0 0;
+    font-size: var(--text-row);
+  }
+  .ignition-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .ignition-break {
+    flex-basis: 100%;
+  }
+  /* The window takes the keyboard itself when the next task comes up. It fills the screen, so a
+     ring around it would only frame the whole page. Its buttons keep their rings. */
+  .sprint-step:focus {
+    outline: none;
+  }
+
+  /* ---------- Phones ---------- */
+  @media (max-width: 760px) {
+    /* Typing first. When, how important and Add come below once there are words. */
+    .reminder-composer[data-filled='true'] {
+      flex-wrap: wrap;
+    }
+    .reminder-composer[data-filled='true'] > input {
+      flex: 1 0 calc(100% - 52px);
+    }
+    .reminder-composer > .btn-primary {
+      margin-inline-start: auto;
+    }
+
+    .rem-filters {
+      flex-basis: 100%;
+    }
+    .rem-search {
+      flex: 1;
+      width: auto;
+      min-height: 36px;
+    }
+    .rem-toolbar .seg > button {
+      width: 42px;
+    }
+    .rem-row {
+      padding-inline-end: 0;
+    }
+    .rem-under {
+      padding-inline-start: 0;
+    }
+
+    .sched-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sched-day {
+      width: 38px;
+      height: 38px;
+    }
+
+    .cal-head > .cal-range {
+      flex-basis: 100%;
+    }
+    .cal-nav {
+      margin-inline: auto -8px;
+    }
+    /* A week as a list of days, so the words have room. */
+    .cal-week {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cal-week > .cal-day {
+      flex-direction: row;
+      gap: 16px;
+      min-height: 52px;
+      padding: 10px 4px;
+    }
+    .cal-week > .cal-day + .cal-day {
+      border-inline-start: 0;
+    }
+    .cal-week .cal-day-head {
+      flex: none;
+      width: 62px;
+      height: 24px;
+    }
+    .cal-week .cal-items {
+      flex: 1;
+      min-width: 0;
+      padding-top: 3px;
+      font-size: var(--text-ui);
+      line-height: 1.125rem;
+    }
+    .cal-month > .cal-day {
+      align-items: center;
+      min-height: 58px;
+      padding: 6px 2px;
+    }
+    .cal-month > .cal-dow {
+      padding-inline: 0;
+      text-align: center;
+    }
+    .cal-month .cal-num {
+      align-self: center;
+      margin: 0;
+    }
+    .cal-month .cal-items {
+      flex-direction: row;
+      gap: 3px;
+    }
+    .cal-month :is(.cal-item-text, .cal-more) {
+      display: none;
+    }
+  }
+}

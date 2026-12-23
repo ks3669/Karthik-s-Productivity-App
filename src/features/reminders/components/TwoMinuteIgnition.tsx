@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pause, Play, SkipForward, Timer, X, Zap } from 'lucide-react';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import './focusTools.css';
 
 const IGNITION_SECONDS = 120;
 
@@ -74,7 +72,7 @@ export function TwoMinuteIgnition({
     <div
       ref={dialogRef}
       tabIndex={sprint ? -1 : undefined}
-      className={sprint ? 'rem-modal-backdrop sprint-step' : 'rem-modal-backdrop'}
+      className={sprint ? 'dialog-backdrop sprint-step' : 'dialog-backdrop'}
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -86,72 +84,60 @@ export function TwoMinuteIgnition({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="rem-modal-card ignition-card">
-        <div className="ignition-kicker">
-          <Zap size={12} aria-hidden="true" />
-          <span>{sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}</span>
+      <div className="dialog rem-modal-card ignition-card">
+        <div className="section-label">
+          {sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}
         </div>
-
-        <h2 className="ignition-title">{reminder.title}</h2>
-        <p className="ignition-step">
-          First tiny step: <strong>{starterLabel}</strong>
-        </p>
+        <h2 className="dialog-title">{reminder.title}</h2>
+        <p className="dialog-text">First tiny step: {starterLabel}</p>
 
         <div className="ignition-clock" aria-live="off">
           {formatClock(remaining)}
         </div>
-        <div className="ignition-status" role="status">
+        <p className="dialog-text" role="status">
           {finished
             ? 'You started. Keep going or call it a win?'
             : running
               ? 'Just 2 minutes. Everything else can wait.'
               : 'Paused'}
-        </div>
+        </p>
 
         <div className="ignition-actions">
           {!finished && (
-            <button
-              type="button"
-              className="ignition-btn"
-              onClick={() => setRunning((r) => !r)}
-            >
-              {running ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-              <span>{running ? 'Pause' : 'Resume'}</span>
+            <button type="button" className="btn btn-lg" onClick={() => setRunning((r) => !r)}>
+              {running ? 'Pause' : 'Resume'}
             </button>
           )}
           <button
             type="button"
-            className="ignition-btn"
+            className="btn btn-lg btn-primary"
             onClick={() => {
               onComplete(reminder.id);
               if (!sprint) onClose();
             }}
           >
-            <Check size={13} aria-hidden="true" />
-            <span>Done</span>
+            Done
           </button>
           {sprint && (
-            <button type="button" className="ignition-btn" onClick={sprint.onSkip}>
-              <SkipForward size={13} aria-hidden="true" />
-              <span>Skip</span>
+            <button type="button" className="btn btn-lg" onClick={sprint.onSkip}>
+              Skip
             </button>
           )}
+          <span className="ignition-break" />
           {onKeepGoing && (
             <button
               type="button"
-              className="ignition-btn"
+              className="btn btn-ghost"
               onClick={() => {
                 onKeepGoing(reminder.title);
                 onClose();
               }}
             >
-              <Timer size={13} aria-hidden="true" />
-              <span>Keep going (25m)</span>
+              Keep going (25m)
             </button>
           )}
-          <button type="button" className="ignition-btn is-ghost" onClick={onClose}>
-            <X size={13} aria-hidden="true" />
-            <span>{sprint ? 'Stop sprint' : 'Park it'}</span>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {sprint ? 'Stop sprint' : 'Park it'}
           </button>
         </div>
       </div>

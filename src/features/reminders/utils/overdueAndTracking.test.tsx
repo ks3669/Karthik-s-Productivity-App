@@ -89,7 +89,7 @@ describe('overdue detection & resolution (domain/reminders/overdue)', () => {
     expect(overdue.map((r) => r.id)).toEqual(['past-day', 'past-today']);
   });
 
-  it('resolves Today, Tomorrow, and This Weekend across Mon/Sat/Sun', () => {
+  it('resolves Today, Tomorrow, and This weekend across Mon/Sat/Sun', () => {
     const mon = new Date(2026, 11, 21, 10, 0);
     expect(resolveOverdueTargetDate('today', mon)).toBe('2026-12-21');
     expect(resolveOverdueTargetDate('tomorrow', mon)).toBe('2026-12-22');
@@ -148,7 +148,7 @@ describe('OverdueTriageBar', () => {
     }
   });
 
-  it('renders calm count and triggers Today, Tomorrow, and This Weekend actions', async () => {
+  it('renders calm count and triggers Today, Tomorrow, and This weekend actions', async () => {
     const onMoveAll = vi.fn();
     const view = await mount(<OverdueTriageBar overdueCount={3} onMoveAll={onMoveAll} />);
     try {
@@ -157,7 +157,7 @@ describe('OverdueTriageBar', () => {
       await act(async () => {
         buttons.find((b) => b.textContent === 'Today')?.click();
         buttons.find((b) => b.textContent === 'Tomorrow')?.click();
-        buttons.find((b) => b.textContent === 'This Weekend')?.click();
+        buttons.find((b) => b.textContent === 'This weekend')?.click();
       });
       expect(onMoveAll.mock.calls).toEqual([['today'], ['tomorrow'], ['weekend']]);
     } finally {
@@ -171,7 +171,7 @@ describe('OverdueTriageBar', () => {
     const view = await mount(<OverdueTriageBar overdueCount={2} onMoveAll={onMoveAll} onDoNow={onDoNow} />);
     try {
       const labels = Array.from(view.container.querySelectorAll('button')).map((b) => b.textContent);
-      expect(labels).toEqual(['Do it now', 'Today', 'Tomorrow', 'This Weekend']);
+      expect(labels).toEqual(['Do it now', 'Today', 'Tomorrow', 'This weekend']);
       await act(async () => {
         view.container.querySelector('button')?.click();
       });

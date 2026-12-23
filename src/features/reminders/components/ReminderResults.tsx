@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { WeekAgendaView } from './WeekAgendaView';
 import { AnimatePresence } from 'motion/react';
@@ -14,7 +15,6 @@ interface ReminderResultsProps {
   filteredActive: ReminderItem[];
   filteredCompleted: ReminderItem[];
   hasActive: boolean;
-  canDragReorder: boolean;
   showCompleted: boolean;
   onToggleCompleted: () => void;
   renderCard: (item: ReminderItem, mode: CardMode) => ReactNode;
@@ -22,7 +22,7 @@ interface ReminderResultsProps {
 
 export function ReminderResults({
   displayMode, weekOffset, onChangeWeekOffset, onSelectReminder,
-  filteredActive, filteredCompleted, hasActive, canDragReorder,
+  filteredActive, filteredCompleted, hasActive,
   showCompleted, onToggleCompleted, renderCard
 }: ReminderResultsProps) {
   return (
@@ -35,49 +35,33 @@ export function ReminderResults({
           onSelectReminder={onSelectReminder}
           renderReminderCard={(rem) => renderCard(rem, 'agenda')}
         />
+      ) : filteredActive.length === 0 ? (
+        <p className="empty">
+          {hasActive ? 'No reminders match this filter.' : 'Nothing to do right now. Add a reminder above.'}
+        </p>
       ) : (
-        <>
-          <div className="reminder-section-label text-[0.78rem] font-bold tracking-[0.06em] uppercase text-[#b9dce8] mx-0.5 mt-1 mb-2.5 flex items-center justify-between">
-            <span>Active Reminders</span>
-            {canDragReorder && (
-              <span className="text-[0.68rem] opacity-70 font-semibold normal-case tracking-normal">
-                Drag &#8942;&#8942; to reorder
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3">
-            {filteredActive.length === 0 ? (
-              <div className="reminder-empty bg-white/5 border border-dashed border-[#b9dce8]/30 rounded-[14px] px-4 py-5 text-center text-[#b9dce8] text-[0.9rem]">
-                {!hasActive
-                  ? 'All caught up! Add a primary reminder above.'
-                  : 'No reminders match this filter.'}
-              </div>
-            ) : (
-              <AnimatePresence initial={false}>
-                {filteredActive.map((rem) => renderCard(rem, 'active'))}
-              </AnimatePresence>
-            )}
-          </div>
-        </>
+        <div className="rem-list">
+          <AnimatePresence initial={false}>
+            {filteredActive.map((rem) => renderCard(rem, 'active'))}
+          </AnimatePresence>
+        </div>
       )}
 
       {filteredCompleted.length > 0 && (
-        <div className="completed-drawer mt-5.5 pt-3.5 border-t border-[#b9dce8]/20">
+        <div className="completed-drawer">
           <button
             type="button"
             aria-expanded={showCompleted}
             onClick={onToggleCompleted}
-            className="completed-toggle w-full bg-transparent border-none text-[#b9dce8] text-[0.8rem] font-bold tracking-[0.05em] uppercase flex items-center justify-between cursor-pointer pt-1 pb-2.5 px-0.5"
+            className="btn btn-ghost rem-fold"
           >
-            <span>
-              Completed ({filteredCompleted.length}) · click checkbox to restore
-            </span>
-            <span>{showCompleted ? 'Hide' : 'Show'}</span>
+            <ChevronDown size={15} aria-hidden="true" />
+            <span>Completed</span>
+            <span className="count">{filteredCompleted.length}</span>
           </button>
 
           {showCompleted && (
-            <div className="flex flex-col gap-3">
+            <div className="rem-list">
               <AnimatePresence initial={false}>
                 {filteredCompleted.map((rem) => renderCard(rem, 'completed'))}
               </AnimatePresence>

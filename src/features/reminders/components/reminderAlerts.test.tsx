@@ -317,8 +317,8 @@ describe('reminder alerts inside the app', () => {
     expect(cardTitles()).toEqual([]);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
 
-    await click(findButton('Alerts Muted'));
-    expect(findButton('Alerts On')).not.toBeNull();
+    await click(findButton('Alerts muted'));
+    expect(findButton('Alerts on')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(true);
     expect(cardTitles()).toEqual(['Team meeting']);
   });
@@ -334,7 +334,7 @@ describe('reminder alerts inside the app', () => {
     expect(cardTitles()).toEqual(['Team meeting']);
 
     // Muting leaves the card that is already showing.
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     await passTime(20 * 60_000);
     expect(cardTitles()).toEqual(['Team meeting']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual([MEETING_KEY]);
@@ -488,12 +488,12 @@ describe('reminder alerts inside the app', () => {
     const spoken = () => document.querySelector('[role="status"] span');
     await openApp();
 
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
     const first = spoken();
     expect(first?.textContent).toBe('Reminder due: Prepare project demo');
 
     await passTime(1000);
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
     expect(cardTitles()).toHaveLength(2);
     expect(spoken()?.textContent).toBe('Reminder due: Prepare project demo');
     // A fresh element, because screen readers stay silent when nothing in the page changes.
@@ -600,7 +600,7 @@ describe('reminder alerts and accounts', () => {
     finishRead();
     fake.slow.clear();
     await settle();
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
@@ -615,14 +615,14 @@ describe('reminder alerts and accounts', () => {
     await announce('playground:storage-scope-changed');
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
   it('stays quiet for a muted account whose data arrives after the app opened', async () => {
     fake.account = 'ann';
     await openApp();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
 
     // Ann's reminders and her mute setting arrive together. No page has been told yet.
     fake.saved.set(savedKey(STORAGE_KEYS.ALERTS_ENABLED), false);
@@ -631,7 +631,7 @@ describe('reminder alerts and accounts', () => {
 
     expect(cardTitles()).toEqual([]);
     expect(FakeNotification.made).toHaveLength(0);
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
   });
 
@@ -644,7 +644,7 @@ describe('reminder alerts and accounts', () => {
     await passTime(10_000);
 
     expect(cardTitles()).toEqual(['Team meeting']);
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
   });
 });
 
@@ -698,7 +698,7 @@ describe('reminder alerts and the Mac helper', () => {
 
     await openApp();
 
-    expect(findButton('Mac Alerts On')).not.toBeNull();
+    expect(findButton('Mac alerts on')).not.toBeNull();
     expect(cardTitles()).toEqual(['Pay rent']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual([MEETING_KEY, 'rent:2026-05-10:09:30']);
   });
@@ -751,11 +751,11 @@ describe('alert buttons in the Reminders header', () => {
       setBrowserPermission(permission);
       await openApp();
 
-      const on = findButton('Alerts On');
+      const on = findButton('Alerts on');
       expect(on?.getAttribute('aria-pressed')).toBe('true');
 
       await click(on);
-      expect(findButton('Alerts Muted')?.getAttribute('aria-pressed')).toBe('false');
+      expect(findButton('Alerts muted')?.getAttribute('aria-pressed')).toBe('false');
       expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(false);
     }
   );
@@ -763,7 +763,7 @@ describe('alert buttons in the Reminders header', () => {
   it('explains how to unblock desktop alerts', async () => {
     await openApp();
 
-    const blocked = findButton('Desktop Alerts Blocked');
+    const blocked = findButton('Desktop alerts blocked');
     expect(blocked?.getAttribute('aria-expanded')).toBe('false');
     expect(helpNote()).toBeNull();
 
@@ -780,17 +780,17 @@ describe('alert buttons in the Reminders header', () => {
 
   it('removes the help once the person unblocks desktop alerts', async () => {
     await openApp();
-    await click(findButton('Desktop Alerts Blocked'));
+    await click(findButton('Desktop alerts blocked'));
     expect(helpNote()).not.toBeNull();
 
     setBrowserPermission('granted');
     await passTime(10_000);
 
     expect(helpNote()).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
-  it('asks the browser only when the person clicks Enable Desktop Alerts', async () => {
+  it('asks the browser only when the person clicks Enable desktop alerts', async () => {
     setBrowserPermission('default');
     vi.setSystemTime(at(9, 29, 55));
     saveReminders([makeReminder()]);
@@ -801,11 +801,11 @@ describe('alert buttons in the Reminders header', () => {
       FakeNotification.permission = 'granted';
       return 'granted';
     });
-    await click(findButton('Enable Desktop Alerts'));
+    await click(findButton('Enable desktop alerts'));
 
     expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1);
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
 
     await passTime(10_000);
     expect(cardTitles()).toEqual(['Team meeting']);
@@ -820,31 +820,31 @@ describe('alert buttons in the Reminders header', () => {
       FakeNotification.permission = 'denied';
       return 'denied';
     });
-    await click(findButton('Enable Desktop Alerts'));
+    await click(findButton('Enable desktop alerts'));
 
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).not.toBeNull();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
   });
 
   it('offers no desktop button where the browser has no desktop alerts', async () => {
     setBrowserPermission('unsupported');
     await openApp();
 
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
   it('hides the desktop button while alerts are muted', async () => {
     await openApp();
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
 
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
   it('previews an alert without marking a real one as shown', async () => {
     await openApp();
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
 
     expect(cardTitles()).toEqual(['Prepare project demo']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
@@ -857,13 +857,13 @@ describe('alert buttons in the Reminders header', () => {
     saveReminders([makeReminder()]);
     await openApp();
 
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     finishRead();
     fake.slow.clear();
     await settle();
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
@@ -878,13 +878,13 @@ describe('alert buttons in the Reminders header', () => {
     expect(cardTitles()).toEqual([]);
 
     // The person mutes before that read comes back with the older setting.
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     finishRead();
     fake.slow.clear();
     await settle();
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(false);
     expect(cardTitles()).toEqual([]);
   });
@@ -894,17 +894,17 @@ describe('alert buttons in the Reminders header', () => {
     fake.saved.set(savedKey(STORAGE_KEYS.ALERTS_ENABLED), false);
     saveReminders([makeReminder()]);
     await openApp();
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
 
     // With a card on screen a muted app still checks. This check reads the older "muted".
     fake.slow.set(STORAGE_KEYS.ALERTS_ENABLED, new Promise<void>((resolve) => { finishRead = resolve; }));
     await announce('playground:reminders-updated');
-    await click(findButton('Alerts Muted'));
+    await click(findButton('Alerts muted'));
     finishRead();
     fake.slow.clear();
     await settle();
 
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(true);
     expect(cardTitles()).toContain('Team meeting');
   });

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, Check, SkipForward, X, Zap } from 'lucide-react';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import {
@@ -13,7 +12,6 @@ import {
 } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { TwoMinuteIgnition } from './TwoMinuteIgnition';
-import './focusTools.css';
 
 interface QuickSprintProps {
   sprint: SprintState;
@@ -33,7 +31,7 @@ interface QuickSprintProps {
 const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
   { id: 'today', label: 'Today' },
   { id: 'tomorrow', label: 'Tomorrow' },
-  { id: 'weekend', label: 'This Weekend' }
+  { id: 'weekend', label: 'This weekend' }
 ];
 
 /**
@@ -208,7 +206,7 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="rem-modal-backdrop sprint-step"
+      className="dialog-backdrop sprint-step"
       role="dialog"
       aria-modal="true"
       aria-label={`Quick sprint, task ${position} of ${total}: ${reminder.title}`}
@@ -216,51 +214,43 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="rem-modal-card ignition-card">
-        <div className="ignition-kicker">
-          <Zap size={12} aria-hidden="true" />
-          <span>{`Quick sprint · ${position} of ${total}`}</span>
-        </div>
-
-        <h2 className="ignition-title">{reminder.title}</h2>
-        <p className="ignition-step">
-          Was due: <strong>{formatScheduleSummary(reminder.schedule)}</strong>
-        </p>
-        <div className="ignition-status" role="status">
+      <div className="dialog rem-modal-card ignition-card">
+        <div className="section-label">{`Quick sprint · ${position} of ${total}`}</div>
+        <h2 className="dialog-title">{reminder.title}</h2>
+        <p className="dialog-text">Was due: {formatScheduleSummary(reminder.schedule)}</p>
+        <p className="ignition-ask" role="status">
           {moving ? 'Move it to:' : 'Its time has passed. Is it done, or should it move?'}
-        </div>
+        </p>
 
         <div className="ignition-actions">
           {moving ? (
             <>
               {MOVE_TARGETS.map((target) => (
-                <button key={target.id} type="button" className="ignition-btn" onClick={() => onMove(target.id)}>
+                <button key={target.id} type="button" className="btn btn-lg" onClick={() => onMove(target.id)}>
                   {target.label}
                 </button>
               ))}
-              <button type="button" className="ignition-btn is-ghost" onClick={() => show(false)}>
+              <span className="ignition-break" />
+              <button type="button" className="btn btn-ghost" onClick={() => show(false)}>
                 Back
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="ignition-btn" onClick={onDone}>
-                <Check size={13} aria-hidden="true" />
-                <span>Done</span>
+              <button type="button" className="btn btn-lg btn-primary" onClick={onDone}>
+                Done
               </button>
-              <button type="button" className="ignition-btn" onClick={() => show(true)}>
-                <CalendarClock size={13} aria-hidden="true" />
-                <span>Move it</span>
+              <button type="button" className="btn btn-lg" onClick={() => show(true)}>
+                Move it
               </button>
-              <button type="button" className="ignition-btn" onClick={onSkip}>
-                <SkipForward size={13} aria-hidden="true" />
-                <span>Skip</span>
+              <button type="button" className="btn btn-lg" onClick={onSkip}>
+                Skip
               </button>
+              <span className="ignition-break" />
             </>
           )}
-          <button type="button" className="ignition-btn is-ghost" onClick={onClose}>
-            <X size={13} aria-hidden="true" />
-            <span>Stop sprint</span>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Stop sprint
           </button>
         </div>
       </div>
@@ -281,7 +271,7 @@ function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="rem-modal-backdrop sprint-step"
+      className="dialog-backdrop sprint-step"
       role="dialog"
       aria-modal="true"
       aria-label="Quick sprint finished"
@@ -289,19 +279,15 @@ function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="rem-modal-card ignition-card">
-        <div className="ignition-kicker">
-          <Zap size={12} aria-hidden="true" />
-          <span>Quick sprint</span>
-        </div>
-        <h2 className="ignition-title">Sprint finished</h2>
-        <div className="ignition-status" role="status">
+      <div className="dialog rem-modal-card ignition-card">
+        <div className="section-label">Quick sprint</div>
+        <h2 className="dialog-title">Sprint finished</h2>
+        <p className="dialog-text" role="status">
           {sprintSummary(sprint)}
-        </div>
+        </p>
         <div className="ignition-actions">
-          <button type="button" className="ignition-btn" onClick={onClose}>
-            <Check size={13} aria-hidden="true" />
-            <span>Close</span>
+          <button type="button" className="btn btn-lg btn-primary" onClick={onClose}>
+            Close
           </button>
         </div>
       </div>

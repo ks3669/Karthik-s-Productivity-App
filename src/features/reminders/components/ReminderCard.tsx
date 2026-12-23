@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CalendarClock, FileText, GripVertical, Repeat, RotateCw, Timer, X, Zap } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { Notice } from '../../../core/ui/Notice';
 import { getAvoidanceState, suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import {
@@ -8,9 +9,9 @@ import {
   isReminderOverdue
 } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
-import './antiProcrastination.css';
 
 interface ReminderCardProps {
   reminder: ReminderItem;
@@ -40,6 +41,7 @@ interface ReminderCardProps {
   onOpenNote?: (noteId: string) => void;
 }
 
+/** One reminder: its title, one quiet line about it, and its steps. Everything else waits for the mouse. */
 export function ReminderCard({
   reminder,
   isHighlighted = false,
@@ -92,9 +94,9 @@ export function ReminderCard({
     setEditing(false);
   };
 
+  const { completed, category, tag, title } = reminder;
   const totalSubs = reminder.subReminders.length;
   const doneSubs = reminder.subReminders.filter((s) => s.completed).length;
-  const pct = totalSubs > 0 ? Math.round((doneSubs / totalSubs) * 100) : 0;
 
   const scheduleSummary = formatScheduleSummary(reminder.schedule);
   const hasSched = hasActiveSchedule(reminder.schedule);
@@ -105,9 +107,67 @@ export function ReminderCard({
   const starterStep = suggestStarterStep(reminder);
   const showAvoidanceRadar = avoidance.avoided && dismissedAvoidCount !== avoidance.postponeCount;
   const completedLabel =
-    reminder.completed && reminder.completedAt
-      ? formatShortCompletedDate(reminder.completedAt)
-      : '';
+    completed && reminder.completedAt ? formatShortCompletedDate(reminder.completedAt) : '';
+  const canEditTitle = !completed && Boolean(onEditPrimaryTitle);
+
+  /** The tiny-step question is answered: it stays away until the reminder is moved once more. */
+  const closeAvoidance = () => {
+    setTinyStepDraft('');
+    setAvoidanceOpen(false);
+    setDismissedAvoidCount(avoidance.postponeCount);
+  };
+
+  const actions: RowAction[] = [];
+  if (!completed) {
+    if (onStartIgnition) {
+      actions.push({
+        icon: Zap,
+        label: 'Start 2 minutes',
+        name: `Start 2-minute ignition for: ${title}`,
+        run: () => onStartIgnition(reminder)
+      });
+    }
+    if (onFocusTask) {
+      actions.push({
+        icon: Timer,
+        label: 'Open in Focus Timer',
+        name: `Focus on reminder: ${title}`,
+        run: () => onFocusTask(title)
+      });
+    }
+    actions.push(
+      {
+        icon: CalendarClock,
+        label: 'Schedule',
+        name: `Schedule reminder: ${title}`,
+        run: () => onToggleSchedule(reminder.id),
+        expanded: isScheduleOpen
+      },
+      {
+        icon: ListPlus,
+        label: 'Add a step',
+        name: `Add a step to: ${title}`,
+        run: () => onToggleSubComposer(reminder.id)
+      }
+    );
+  }
+  const clearCategory = category && onClearCategory ? () => onClearCategory(reminder.id) : null;
+  if (clearCategory) {
+    actions.push({
+      icon: X,
+      label: 'Remove category',
+      name: `Remove category from: ${title}`,
+      run: clearCategory,
+      menuOnly: true
+    });
+  }
+  actions.push({
+    icon: Trash2,
+    label: 'Delete',
+    name: `Delete reminder: ${title}`,
+    run: () => onDeletePrimary(reminder.id),
+    danger: true
+  });
 
   return (
     <m.div
@@ -116,7 +176,7 @@ export function ReminderCard({
       draggable={draggableEnabled && !editing && !isScheduleOpen && !isSubComposerOpen}
       onDragStart={(e) => {
         if (!draggableEnabled) return;
-        const dt = (e as unknown as React.DragEvent).dataTransfer;
+        const dt = (e as unknown as DragEvent).dataTransfer;
         if (dt) dt.effectAllowed = 'move';
         onDragStartCard?.(reminder.id);
       }}
@@ -138,217 +198,139 @@ export function ReminderCard({
       onMouseEnter={() => {
         if (isHighlighted) onStopHighlight?.();
       }}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className={`reminder-card${reminder.completed ? ' completed' : ''}${
-        isHighlighted ? ' rainbow-highlight' : ''
-      }${dragOver ? ' ring-2 ring-[var(--red-tint)]' : ''}`}
+      className={`reminder-card${completed ? ' completed' : ''}${isHighlighted ? ' just-found' : ''}${
+        dragOver ? ' is-drop' : ''
+      }`}
     >
-      <div className="flex items-center gap-2.5">
-        {draggableEnabled && !reminder.completed && (
-          <span
-            className="rem-drag-handle"
-            title="Drag to reorder"
-            aria-hidden="true"
-          >
+      <div className="rem-row hover-row">
+        {draggableEnabled && !completed && (
+          <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
             <GripVertical size={14} />
           </span>
         )}
 
         <input
           type="checkbox"
-          className="rem-check"
-          checked={reminder.completed}
-          aria-label={`Toggle reminder: ${reminder.title}`}
+          className="tick rem-check"
+          checked={completed}
+          aria-label={`Toggle reminder: ${title}`}
           onChange={() => onTogglePrimary(reminder.id)}
         />
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            {editing ? (
-              <input
-                ref={editInputRef}
-                type="text"
-                maxLength={140}
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={commitTitleEdit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitTitleEdit();
-                  } else if (e.key === 'Escape') {
-                    setTitleDraft(reminder.title);
-                    setEditing(false);
-                  }
-                }}
-                aria-label="Edit reminder title"
-                className="rem-inline-edit-input"
-              />
-            ) : (
-              <span
-                title={!reminder.completed && onEditPrimaryTitle ? 'Edit title' : undefined}
-                onClick={() => {
-                  if (!reminder.completed && onEditPrimaryTitle) {
-                    setTitleDraft(reminder.title);
-                    setEditing(true);
-                  }
-                }}
-                className={`rem-title text-[0.98rem] font-semibold break-words${
-                  !reminder.completed && onEditPrimaryTitle ? ' cursor-text' : ''
-                }`}
-              >
-                {reminder.title}
-              </span>
-            )}
-            {reminder.tag && reminder.tag !== 'General' && (
-              <span className="rem-tag" data-tag={reminder.tag}>
-                {reminder.tag}
-              </span>
-            )}
-            {reminder.category && (
-              <span className="rem-cat-pill-wrap">
-                <span className="rem-tag" data-category={reminder.category}>
-                  {REMINDER_CATEGORY_LABELS[reminder.category]}
-                </span>
-                {onClearCategory && (
-                  <button
-                    type="button"
-                    className="rem-cat-clear-btn"
-                    aria-label={`Remove ${REMINDER_CATEGORY_LABELS[reminder.category]} category from ${reminder.title}`}
-                    title="Remove category"
-                    onClick={() => onClearCategory(reminder.id)}
-                  >
-                    <X size={10} aria-hidden="true" />
-                  </button>
-                )}
-              </span>
-            )}
+        <div className="rem-main">
+          {editing ? (
+            <input
+              ref={editInputRef}
+              type="text"
+              maxLength={140}
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitleEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitTitleEdit();
+                } else if (e.key === 'Escape') {
+                  setTitleDraft(title);
+                  setEditing(false);
+                }
+              }}
+              aria-label="Edit reminder title"
+              className="rem-title rem-edit"
+            />
+          ) : canEditTitle ? (
+            <button
+              type="button"
+              aria-description="Edit title"
+              onClick={() => {
+                setTitleDraft(title);
+                setEditing(true);
+              }}
+              className="rem-title"
+            >
+              {title}
+            </button>
+          ) : (
+            <span className="rem-title">{title}</span>
+          )}
+
+          <div className="rem-meta">
             {hasSched && (
               <button
                 type="button"
                 onClick={() => onToggleSchedule(reminder.id)}
                 title="Edit reminder schedule"
-                className={`rem-schedule-pill${isOverdue ? ' is-overdue' : ''}`}
+                className={`rem-schedule-pill${isOverdue ? ' is-late' : ''}`}
               >
-                {isRecurring ? (
-                  <Repeat size={11} aria-hidden="true" />
-                ) : (
-                  <CalendarClock size={11} aria-hidden="true" />
-                )}
-                <span>{isOverdue ? `Overdue · ${scheduleSummary}` : scheduleSummary}</span>
+                {isOverdue ? `Overdue · ${scheduleSummary}` : scheduleSummary}
               </button>
             )}
-            {!reminder.completed && postponeCount >= 2 && (
-              <span
-                className="rem-snooze-pill"
-                title={`Rescheduled ${postponeCount} times`}
-              >
-                Snoozed {postponeCount}×
+            {completedLabel && <span>{completedLabel}</span>}
+            {tag && tag !== 'General' && (
+              <span className="rem-tag">
+                <span className="dot" data-kind={tag} aria-hidden="true" />
+                {tag}
               </span>
             )}
-            {completedLabel && (
-              <span className="rem-completed-meta">{completedLabel}</span>
+            {category && (
+              <span className="rem-tag">
+                <span className="dot" data-kind={category} aria-hidden="true" />
+                {REMINDER_CATEGORY_LABELS[category]}
+                {clearCategory && (
+                  <button
+                    type="button"
+                    className="rem-cat-clear-btn"
+                    aria-label={`Remove ${REMINDER_CATEGORY_LABELS[category]} category from ${title}`}
+                    title="Remove category"
+                    onClick={clearCategory}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </span>
+            )}
+            {!completed && postponeCount >= 2 && (
+              <span title={`Rescheduled ${postponeCount} times`}>Snoozed {postponeCount}×</span>
+            )}
+            {totalSubs > 0 && (
+              <span className="tabular-nums">
+                {doneSubs} of {totalSubs} done
+              </span>
             )}
             {reminder.sourceNoteId && onOpenNote && (
               <button
                 type="button"
                 onClick={() => onOpenNote(reminder.sourceNoteId!)}
-                title={`Jump to source note: ${reminder.sourceNoteTitle || 'Note'}`}
-                className="rem-note-link-pill"
+                title={`Open the note: ${reminder.sourceNoteTitle || 'Note'}`}
+                className="rem-note-link"
               >
-                <FileText size={11} aria-hidden="true" />
-                <span className="truncate max-w-[140px]">
-                  {reminder.sourceNoteTitle || 'Linked Note'}
-                </span>
+                <FileText size={12} aria-hidden="true" />
+                <span className="truncate">{reminder.sourceNoteTitle || 'Linked note'}</span>
               </button>
             )}
           </div>
-
-          {totalSubs > 0 && (
-            <div className="flex items-center gap-2 mt-1.5">
-              <div className="rem-progress-track">
-                <div className="rem-progress-fill" style={{ width: `${pct}%` }} />
-              </div>
-              <span className="rem-progress-label text-[0.74rem] font-semibold text-[#4f7080]">
-                {doneSubs}/{totalSubs} linked
-              </span>
-            </div>
-          )}
         </div>
 
-        <div className="flex items-center gap-1">
-          {reminder.completed && isRecurring && (
-            <button
-              type="button"
-              className="rem-mini-btn inline-flex items-center gap-1"
-              title="Skip to next occurrence"
-              onClick={() => onAdvanceRecurring(reminder.id)}
-            >
-              <RotateCw size={11} aria-hidden="true" />
-              <span>Next</span>
-            </button>
-          )}
-          {!reminder.completed && (
-            <>
-              {onStartIgnition && (
-                <button
-                  type="button"
-                  className="rem-mini-btn inline-flex items-center gap-1"
-                  title="2-Minute Ignition (start tiny)"
-                  aria-label={`Start 2-minute ignition for: ${reminder.title}`}
-                  onClick={() => onStartIgnition(reminder)}
-                >
-                  <Zap size={12} aria-hidden="true" />
-                </button>
-              )}
-              {onFocusTask && (
-                <button
-                  type="button"
-                  className="rem-mini-btn inline-flex items-center gap-1"
-                  title="Open in Focus Timer"
-                  aria-label={`Focus on reminder: ${reminder.title}`}
-                  onClick={() => onFocusTask(reminder.title)}
-                >
-                  <Timer size={12} aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                className={`rem-mini-btn inline-flex items-center gap-1${isScheduleOpen ? ' active' : ''}`}
-                title="Schedule reminder"
-                aria-label={`Schedule reminder: ${reminder.title}`}
-                aria-expanded={isScheduleOpen}
-                onClick={() => onToggleSchedule(reminder.id)}
-              >
-                <CalendarClock size={12} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="rem-mini-btn"
-                title="Add sub-reminder"
-                onClick={() => onToggleSubComposer(reminder.id)}
-              >
-                + Sub
-              </button>
-            </>
-          )}
+        {completed && isRecurring && (
           <button
             type="button"
-            className="rem-del-btn"
-            aria-label={`Delete reminder: ${reminder.title}`}
-            onClick={() => onDeletePrimary(reminder.id)}
+            className="btn btn-ghost"
+            title="Skip to next occurrence"
+            onClick={() => onAdvanceRecurring(reminder.id)}
           >
-            &times;
+            Next
           </button>
-        </div>
+        )}
+        <RowActions actions={actions} label={`More for: ${title}`} />
       </div>
 
       <AnimatePresence>
         {isScheduleOpen && (
-          <div className="mt-3">
+          <div className="rem-under">
             <SchedulePicker
               value={reminder.schedule ?? null}
               onChange={(next) => onUpdateSchedule(reminder.id, next)}
@@ -360,40 +342,25 @@ export function ReminderCard({
       </AnimatePresence>
 
       {showAvoidanceRadar && (
-        <div className="avoidance-radar-strip" role="region" aria-label="Avoidance Radar">
-          <div className="avoidance-radar-row">
-            <span className="avoidance-radar-msg">
-              <AlertTriangle size={13} className="avoidance-radar-icon" aria-hidden="true" />
-              <span>{avoidance.message}</span>
-            </span>
-            <div className="avoidance-radar-actions">
-              <button
-                type="button"
-                className="avoidance-radar-btn"
-                onClick={() => setAvoidanceOpen((v) => !v)}
-              >
-                Tiny 2-min step
-              </button>
-              <button
-                type="button"
-                className="avoidance-radar-btn is-ghost"
-                onClick={() => onDeletePrimary(reminder.id)}
-              >
-                Let Go
-              </button>
-              <button
-                type="button"
-                className="avoidance-radar-dismiss"
-                aria-label="Dismiss avoidance prompt"
-                onClick={() => {
-                  setAvoidanceOpen(false);
-                  setDismissedAvoidCount(avoidance.postponeCount);
-                }}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+        <div className="rem-under">
+          <Notice
+            role="region"
+            label="Avoidance Radar"
+            onClose={closeAvoidance}
+            closeLabel="Dismiss avoidance prompt"
+            actions={
+              <>
+                <button type="button" className="btn" onClick={() => setAvoidanceOpen((v) => !v)}>
+                  Tiny 2-min step
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => onDeletePrimary(reminder.id)}>
+                  Let go
+                </button>
+              </>
+            }
+          >
+            {avoidance.message}
+          </Notice>
 
           {avoidanceOpen && (
             <form
@@ -403,9 +370,7 @@ export function ReminderCard({
                 const step = tinyStepDraft.trim();
                 if (!step) return;
                 onAddSub(reminder.id, step);
-                setTinyStepDraft('');
-                setAvoidanceOpen(false);
-                setDismissedAvoidCount(avoidance.postponeCount);
+                closeAvoidance();
               }}
             >
               <input
@@ -415,19 +380,17 @@ export function ReminderCard({
                 onChange={(e) => setTinyStepDraft(e.target.value)}
                 placeholder="Smallest 2-min first step (e.g. open the folder)"
                 aria-label="Tiny 2-minute first step"
-                className="avoidance-step-input"
+                className="field"
               />
-              <button type="submit" className="avoidance-radar-btn">
+              <button type="submit" className="btn">
                 Add step
               </button>
               <button
                 type="button"
-                className="avoidance-radar-btn is-ghost"
+                className="btn btn-ghost"
                 onClick={() => {
                   onAddSub(reminder.id, starterStep);
-                  setTinyStepDraft('');
-                  setAvoidanceOpen(false);
-                  setDismissedAvoidCount(avoidance.postponeCount);
+                  closeAvoidance();
                 }}
               >
                 Use: {starterStep}
@@ -435,18 +398,16 @@ export function ReminderCard({
               {onFocusTask && (
                 <button
                   type="button"
-                  className="avoidance-radar-btn"
+                  className="btn btn-ghost"
                   onClick={() => {
                     const step = tinyStepDraft.trim();
                     if (step) {
                       onAddSub(reminder.id, step);
-                      onFocusTask(`${reminder.title}: ${step}`);
+                      onFocusTask(`${title}: ${step}`);
                     } else {
-                      onFocusTask(reminder.title);
+                      onFocusTask(title);
                     }
-                    setTinyStepDraft('');
-                    setAvoidanceOpen(false);
-                    setDismissedAvoidCount(avoidance.postponeCount);
+                    closeAvoidance();
                   }}
                 >
                   Start focus
@@ -461,14 +422,12 @@ export function ReminderCard({
         parentId={reminder.id}
         subReminders={reminder.subReminders}
         isComposerOpen={isSubComposerOpen}
-        parentCompleted={reminder.completed}
+        parentCompleted={completed}
         onToggleSub={onToggleSub}
         onDeleteSub={onDeleteSub}
         onAddSub={onAddSub}
         onEditSub={onEditSubTitle}
-        onFocusSub={
-          onFocusTask ? (subTitle) => onFocusTask(`${reminder.title}: ${subTitle}`) : undefined
-        }
+        onFocusSub={onFocusTask ? (subTitle) => onFocusTask(`${title}: ${subTitle}`) : undefined}
         onCloseComposer={onCloseSubComposer}
       />
     </m.div>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Timer } from 'lucide-react';
+import { Timer, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { SubReminder } from '../../../domain/reminders/types';
+import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 
 interface SubReminderTreeProps {
   parentId: string;
@@ -16,6 +17,7 @@ interface SubReminderTreeProps {
   onCloseComposer: () => void;
 }
 
+/** The steps of a reminder, one plain row each. */
 export function SubReminderTree({
   parentId,
   subReminders,
@@ -61,87 +63,85 @@ export function SubReminderTree({
     setEditingSubId(null);
   };
 
+  const actionsFor = (sub: SubReminder): RowAction[] => [
+    ...(!parentCompleted && !sub.completed && onFocusSub
+      ? [
+          {
+            icon: Timer,
+            label: 'Open in Focus Timer',
+            name: `Focus on sub-reminder: ${sub.title}`,
+            run: () => onFocusSub(sub.title)
+          }
+        ]
+      : []),
+    {
+      icon: Trash2,
+      label: 'Delete',
+      name: `Delete sub-reminder: ${sub.title}`,
+      run: () => onDeleteSub(parentId, sub.id),
+      danger: true
+    }
+  ];
+
   return (
     <div className="sub-tree">
       <AnimatePresence initial={false}>
-        {subReminders.map((sub) => {
-          const isEditing = editingSubId === sub.id;
-          return (
-            <m.div
-              key={sub.id}
-              layout
-              initial={{ opacity: 0, x: -6 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -6 }}
-              transition={{ duration: 0.15 }}
-              className={`sub-item${sub.completed ? ' completed' : ''}`}
-            >
+        {subReminders.map((sub) => (
+          <m.div
+            key={sub.id}
+            layout
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className={`sub-item hover-row${sub.completed ? ' completed' : ''}`}
+          >
+            <input
+              type="checkbox"
+              className="tick rem-check"
+              checked={sub.completed}
+              aria-label={`Toggle sub-reminder: ${sub.title}`}
+              onChange={() => onToggleSub(parentId, sub.id)}
+            />
+
+            {editingSubId === sub.id ? (
               <input
-                type="checkbox"
-                className="rem-check sub-check"
-                checked={sub.completed}
-                aria-label={`Toggle sub-reminder: ${sub.title}`}
-                onChange={() => onToggleSub(parentId, sub.id)}
+                ref={editRef}
+                type="text"
+                maxLength={120}
+                value={editingDraft}
+                onChange={(e) => setEditingDraft(e.target.value)}
+                onBlur={() => commitSubEdit(sub.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitSubEdit(sub.id);
+                  } else if (e.key === 'Escape') {
+                    setEditingSubId(null);
+                  }
+                }}
+                aria-label="Edit sub-reminder title"
+                className="rem-title rem-edit"
               />
-
-              {isEditing ? (
-                <input
-                  ref={editRef}
-                  type="text"
-                  maxLength={120}
-                  value={editingDraft}
-                  onChange={(e) => setEditingDraft(e.target.value)}
-                  onBlur={() => commitSubEdit(sub.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitSubEdit(sub.id);
-                    } else if (e.key === 'Escape') {
-                      setEditingSubId(null);
-                    }
-                  }}
-                  aria-label="Edit sub-reminder title"
-                  className="sub-inline-edit-input"
-                />
-              ) : (
-                <span
-                  title={!parentCompleted && onEditSub ? 'Edit item' : undefined}
-                  onClick={() => {
-                    if (!parentCompleted && onEditSub) {
-                      setEditingSubId(sub.id);
-                      setEditingDraft(sub.title);
-                    }
-                  }}
-                  className={`sub-title flex-1 text-[0.88rem] font-medium text-[#16445b] break-words${
-                    !parentCompleted && onEditSub ? ' cursor-text' : ''
-                  }`}
-                >
-                  {sub.title}
-                </span>
-              )}
-
-              {!parentCompleted && !sub.completed && onFocusSub && (
-                <button
-                  type="button"
-                  title="Open in Focus Timer"
-                  aria-label={`Focus on sub-reminder: ${sub.title}`}
-                  onClick={() => onFocusSub(sub.title)}
-                  className="rem-del-btn opacity-65 hover:opacity-100"
-                >
-                  <Timer size={12} aria-hidden="true" />
-                </button>
-              )}
+            ) : !parentCompleted && onEditSub ? (
               <button
                 type="button"
-                className="rem-del-btn"
-                aria-label={`Delete sub-reminder: ${sub.title}`}
-                onClick={() => onDeleteSub(parentId, sub.id)}
+                aria-description="Edit step"
+                onClick={() => {
+                  setEditingSubId(sub.id);
+                  setEditingDraft(sub.title);
+                }}
+                className="rem-title"
               >
-                &times;
+                {sub.title}
               </button>
-            </m.div>
-          );
-        })}
+            ) : (
+              <span className="rem-title">{sub.title}</span>
+            )}
+
+            <RowActions actions={actionsFor(sub)} label={`More for: ${sub.title}`} />
+          </m.div>
+        ))}
       </AnimatePresence>
 
       {isComposerOpen && !parentCompleted && (
@@ -166,10 +166,11 @@ export function SubReminderTree({
                 onCloseComposer();
               }
             }}
-            placeholder="Add linked sub-reminder..."
-            className="sub-input flex-1 border-none bg-transparent text-[0.86rem] outline-none p-1 text-[#06344b]"
+            placeholder="A smaller step"
+            aria-label="New step"
+            className="field"
           />
-          <button type="submit" className="rem-mini-btn">
+          <button type="submit" className="btn">
             Add
           </button>
         </form>

@@ -155,7 +155,7 @@ describe('a quick sprint', () => {
 
     press('Move it');
     expect(text()).toContain('Move it to:');
-    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint']);
+    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This weekend', 'Back', 'Stop sprint']);
     press('Back');
     expect(buttons()).toEqual(['Done', 'Move it', 'Skip', 'Stop sprint']);
     expect(log).toEqual([]);
@@ -293,7 +293,7 @@ describe('a quick sprint', () => {
 
   it('does not take a double tap on "Move it" as a choice of day', () => {
     const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    const days = ['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint'];
+    const days = ['Today', 'Tomorrow', 'This weekend', 'Back', 'Stop sprint'];
 
     start([meeting(), plants()]);
     // The window has been up for a while. The days come up right where "Move it" was.
@@ -344,7 +344,7 @@ describe('a quick sprint', () => {
 
     // After the wait each of them is taken as meant.
     press('Move it');
-    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This Weekend', 'Back', 'Stop sprint']);
+    expect(buttons()).toEqual(['Today', 'Tomorrow', 'This weekend', 'Back', 'Stop sprint']);
     press('Stop sprint');
     expect(log).toEqual(['close']);
   });
