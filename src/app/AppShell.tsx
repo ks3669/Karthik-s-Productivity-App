@@ -26,6 +26,7 @@ import {
   WORKSPACE_SERVICE_MOBILE_LABELS,
   WORKSPACE_SERVICE_ORDER
 } from '../core/theme/workspaceServices';
+import { MobileDock } from './MobileDock';
 import { prefetchService } from './prefetch';
 
 interface AppShellProps {
@@ -288,24 +289,16 @@ export function AppShell({
         <div className="ws-stage-body">{children}</div>
       </div>
 
-      <nav inert={sidebar.opened} className="ws-mobile-dock" aria-label="Mobile navigation">
-        {WORKSPACE_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = activeView === item.id;
-          return (
-            <button
-              key={`mob-${item.id}`}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              aria-current={active ? 'page' : undefined}
-              className={`ws-mobile-tab${active ? ' is-active' : ''}`}
-            >
-              <Icon size={17} aria-hidden="true" />
-              <span>{item.mobileLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {sidebar.compact && (
+        <MobileDock
+          items={WORKSPACE_NAV}
+          activeView={activeView}
+          accountId={isAuthenticated ? user?.id : undefined}
+          settingsLabel={settingsNavLabel}
+          inert={sidebar.opened}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
     </Contributions>
   );

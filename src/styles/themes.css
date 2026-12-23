@@ -7520,10 +7520,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
   border-color: var(--pal-border) !important;
 }
 
-.ws-mobile-dock {
-  display: none;
-}
-
 /* Mobile & Tablet Responsive Shell (< 960px) */
 @media (max-width: 959px) {
   .ws-shell {
@@ -7587,71 +7583,6 @@ body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-crumb-btn.is-cu
     grid-column: 1;
     grid-row: 1 / span 2;
     width: auto !important;
-  }
-
-  .ws-mobile-dock {
-    flex: none;
-    z-index: 40;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 6px 6px max(8px, env(safe-area-inset-bottom));
-    background: rgba(4, 33, 49, 0.96);
-    border-top: 1px solid rgba(185, 220, 232, 0.2);
-  }
-
-  .ws-mobile-tab {
-    appearance: none;
-    border: none;
-    background: transparent;
-    color: rgba(212, 234, 244, 0.72);
-    font-family: inherit;
-    font-size: 0.66rem;
-    font-weight: 650;
-    padding: 5px 2px;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    cursor: pointer;
-  }
-
-  .ws-mobile-tab.is-active {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  body[data-theme-palette="classic"][data-active-mode="dark"] .ws-mobile-dock {
-    background: rgba(12, 14, 19, 0.95);
-    border-top-color: #252b38;
-  }
-
-  body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-mobile-dock {
-    background: rgba(247, 246, 242, 0.96);
-    border-top-color: #dad6cc;
-  }
-
-  body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-mobile-tab {
-    color: #5c5950;
-  }
-
-  body[data-theme-palette="classic"][data-view="pomodoro"][data-pomo-theme="light"] .ws-mobile-tab.is-active {
-    color: #1c1b18;
-    background: #ffffff;
-  }
-
-  body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-mobile-dock {
-    background: var(--pal-shell) !important;
-    border-top-color: var(--pal-border) !important;
-  }
-
-  body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-mobile-tab {
-    color: var(--pal-text-muted) !important;
-  }
-
-  body[data-theme-palette]:not([data-theme-palette="classic"]) .ws-mobile-tab.is-active {
-    color: var(--pal-text) !important;
-    background: var(--pal-card) !important;
   }
 }
 

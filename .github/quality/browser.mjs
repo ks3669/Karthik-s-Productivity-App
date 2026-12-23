@@ -305,6 +305,52 @@ try {
     }
     console.log('Phone, tablet and desktop settings passed');
 
+    // The dock belongs to the drawer: phones and every touch tablet, never a mouse-driven desktop.
+    async function checkDock(tab, where) {
+      const state = await tab.evaluate(() => {
+        const box = el => el.getBoundingClientRect();
+        const dock = box(document.querySelector('.ws-mobile-dock'));
+        const tabs = [...document.querySelectorAll('.ws-mobile-tab')];
+        const labels = tabs.map(el => box(el.lastElementChild));
+        const boxes = tabs.map(box);
+        return {
+          count: tabs.length,
+          atBottom: Math.abs(dock.bottom - innerHeight) <= 1 && Math.abs(dock.width - innerWidth) <= 1,
+          belowContent: box(document.querySelector('.ws-stage-body')).bottom <= dock.top + 1,
+          offCentre: Math.abs(boxes[0].left - (innerWidth - boxes.at(-1).right)),
+          sizes: boxes.every(b => b.width >= 44 && b.height >= 44 && b.width <= 113),
+          aligned: labels.every(b => Math.abs(b.top - labels[0].top) <= 1),
+          fits: tabs.every(el => el.scrollWidth <= el.clientWidth) &&
+            document.documentElement.scrollWidth <= innerWidth
+        };
+      });
+      assert.deepEqual({ ...state, offCentre: state.offCentre <= 1 }, { count: 5, atBottom: true,
+        belowContent: true, offCentre: true, sizes: true, aligned: true, fits: true }, 'Dock at ' + where);
+    }
+    const touch = await context.browser().newContext({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
+    touch.on('weberror', error => errors.push(error.error().message));
+    await touch.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      return url.pathname.startsWith('/api/') ? route.fulfill({ status: 401, json: {} }) : route.continue();
+    });
+    const device = await touch.newPage();
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1366, 1024]]) {
+      await device.setViewportSize({ width, height });
+      await device.goto(origin + '/#home');
+      await device.locator('.ws-mobile-dock').waitFor();
+      await checkDock(device, `${width}x${height}`);
+    }
+    await device.locator('.ws-mobile-dock').getByRole('button', { name: 'Guest Settings' }).tap();
+    await device.getByText('Guest Session', { exact: true }).waitFor();
+    await touch.close();
+    for (const width of [1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.locator('.ws-mobile-dock').waitFor({ state: 'detached' });
+      assert(await page.locator('.ws-sidebar').isVisible());
+    }
+    console.log('Footer on phones and tablets, sidebar on desktop passed');
+
     // Seed a legacy localStorage session once to verify one-time migration into HttpOnly cookie BFF
     // and confirm the legacy key is removed from localStorage immediately.
     await page.evaluate(() => localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
@@ -320,6 +366,16 @@ try {
     await page.getByText('On device', { exact: true }).first().waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const account = page.locator('.ws-mobile-dock').getByRole('button', { name: 'Account Settings' });
+    await account.locator('.has-avatar').waitFor();
+    await checkDock(page, 'signed-in phone');
+    await account.click();
+    await page.getByRole('heading', { name: 'Account Settings' }).waitFor();
+    assert.equal(await account.getAttribute('aria-current'), 'page');
+    await page.setViewportSize(wide);
+    console.log('Footer profile picture opens account settings');
     await open('notes');
     await page.getByText(shared.title, { exact: true }).click();
     const paper = page.getByRole('article', { name: 'Shared note' });
