@@ -1,3 +1,4 @@
+import { checkAccountStillExists } from '../auth/accountDeletion';
 import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -124,6 +125,7 @@ export async function rpc<T>(uid: string, action: string, args: object = {}): Pr
     });
     const data = await response.json();
     if (uid !== getActiveUserScopeId()) throw new Error('Account changed.');
+    if (data?.message === 'verified_account_required') void checkAccountStillExists(uid);
     if (!response.ok)
       throw new Error(
         messages[data.message] ||

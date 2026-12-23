@@ -17,6 +17,9 @@ export const STORAGE_KEYS = {
   SHARED_SEARCH_CACHE: 'karthik_playground_shared_search_v1'
 } as const;
 
+/** The colours of the last account used here, so the next start does not flash. */
+export const LOOK_KEY = 'karthik_playground_look_v1';
+
 export const DEJA_VU_DB = {
   NAME: 'karthik_pg_dejavu_v1',
   VERSION: 1,

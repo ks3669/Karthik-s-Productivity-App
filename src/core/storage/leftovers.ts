@@ -1,10 +1,11 @@
 import { endOldVersionSessions } from '../auth/sessionChannel';
 import { getActiveDek, isVaultLockedForUser } from '../crypto/e2eeSession';
 import { buildKeyAad, decryptPayload, isE2eeEnvelope } from '../crypto/e2eeVault';
-import { browserKeys, isProtected, listSlots, restoreUnsent, SLOT_PREFIX, VAULT_KEYS } from './accountStore';
+import { accountSettled, browserKeys, isProtected, listSlots, restoreUnsent, SLOT_PREFIX, VAULT_KEYS } from './accountStore';
 import { isCloudSyncConfigured } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
-import { clearAccountVectors } from './dejaVuCleanup';
+import { clearAccountVectors, clearScopeDejaVuVectors } from './dejaVuCleanup';
+import { LOOK_KEY } from './keys';
 import { getActiveUserScopeId, getScopedStorageKey, listAccountBaseKeys, listCloudSyncBaseKeys, onAccountLeft } from './scope';
 
 // Earlier versions kept every account's workspace in this browser in readable form.
@@ -14,6 +15,7 @@ const OLD_PENDING = 'karthik_pg_pending_idb_v1';
 const OLD_CURSOR = 'karthik_pg_pull_cursor_v1';
 const LAST_USED = 'karthik_pg_last_used_v1';
 const VAULT_MARKER = 'playground:vault:';
+const VAULT_LOCK = 'playground:lock';
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 type UnsentMap = Record<string, Record<string, number>>;
@@ -203,6 +205,33 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
   writeJson(LAST_USED, next);
   window.localStorage.removeItem(OLD_CURSOR);
   await clearAccountVectors(activeUid);
+}
+
+/**
+ * Removes everything a deleted account left in this browser. Call it after the account was
+ * closed in this tab. Guest work and other accounts are not touched.
+ */
+export async function forgetAccount(uid: string): Promise<void> {
+  if (!uid) return;
+  await accountSettled(); // A save that was under way would come back afterwards.
+  for (const name of browserKeys()) {
+    if (name.startsWith(`u_${uid}::`) || name.startsWith(`${SLOT_PREFIX}${uid}::`) ||
+        name.endsWith(`::${uid}`) || name === VAULT_MARKER + uid || name === LOOK_KEY) {
+      window.localStorage.removeItem(name);
+    }
+  }
+  if (window.localStorage.getItem(VAULT_LOCK)?.includes(JSON.stringify(uid))) window.localStorage.removeItem(VAULT_LOCK);
+  for (const name of [LAST_USED, OLD_UNSENT, OLD_PENDING]) {
+    const kept = Object.entries(readJson<Record<string, unknown>>(name))
+      .filter(([key]) => key !== uid && !key.startsWith(`u_${uid}::`));
+    writeJson(name, Object.fromEntries(kept));
+  }
+  await clearScopeDejaVuVectors(uid);
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDb();
+  for (const prefix of [`u_${uid}::`, `${SLOT_PREFIX}${uid}::`]) {
+    await db.delete(STORE_NAME, IDBKeyRange.bound(prefix, prefix + '\uffff'));
+  }
 }
 
 /** True when an account that is not signed in has work here that never reached the cloud. */

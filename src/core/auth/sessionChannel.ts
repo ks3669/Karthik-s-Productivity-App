@@ -6,6 +6,8 @@ const CHANNEL_NAME = 'playground-auth-session-v2';
 export interface AuthSessionEvent {
   type: 'signed-in' | 'signed-out' | 'session-expired';
   userId?: string | null;
+  /** The account no longer exists. Tabs on an older version treat this as an ordinary sign-out. */
+  deleted?: boolean;
 }
 
 function openChannel(name = CHANNEL_NAME): BroadcastChannel | null {
@@ -49,7 +51,11 @@ export function subscribeAuthEvents(listener: (event: AuthSessionEvent) => void)
         data.type === 'signed-out' ||
         data.type === 'session-expired')
     ) {
-      listener({ type: data.type, userId: typeof data.userId === 'string' ? data.userId : null });
+      listener({
+        type: data.type,
+        userId: typeof data.userId === 'string' ? data.userId : null,
+        ...(data.deleted === true ? { deleted: true } : {})
+      });
     }
   };
   channel.addEventListener('message', onMessage);

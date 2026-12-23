@@ -224,3 +224,22 @@ it('keeps an edit that could not be stored when the vault locks, and returns it 
   await storeUnlockedDek(uid, vault.keyring, vault.dek);
   expect(await localStore.get(K.NOTES, [])).toEqual(later);
 });
+
+it('asks whether the account was deleted when its vault is gone after unlocking', async () => {
+  await enableAccountE2ee(uid, vault);
+  await lockVaultForUser(uid);
+  cloud.clear(); // Deleted on another device while this one showed the unlock screen.
+  localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
+    access_token: `e30.${btoa(JSON.stringify({ sub: uid }))}.x`, refresh_token: 'mock', expires_at: Date.now() / 1000 + 3600,
+    user: { id: uid, email: 'test@example.invalid' }
+  }));
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => String(url).endsWith('/auth/v1/user')
+    ? Response.json({ code: 'user_not_found' }, { status: 403 }) : answer(url, init));
+  const deleted = vi.fn();
+  window.addEventListener('playground:account-deleted', deleted);
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { forceDispatch: true, fullRefresh: true });
+  await vi.waitFor(() => expect(deleted).toHaveBeenCalledTimes(1));
+  window.removeEventListener('playground:account-deleted', deleted);
+});

@@ -453,6 +453,19 @@ export const supabaseAuthAdapter: AuthAdapter = {
   }
 };
 
+/** Removes the sign-in cookie of an account that no longer exists. There is no session left to end. */
+export async function dropSupabaseSessionCookie(): Promise<void> {
+  await fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'signout', scope: 'local' }),
+    signal: AbortSignal.timeout(5000)
+  }).catch(() => {
+    // The cookie no longer works, and the server clears it the next time it is used.
+  });
+}
+
 /**
  * Saves a chosen unique username for a newly created OAuth account via `/api/auth`.
  * Preserves the current in-memory access token (no extra refresh round-trip).

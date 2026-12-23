@@ -20,6 +20,7 @@ import {
 import { m } from 'motion/react';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
 import { useAuth } from '../../core/auth/AuthContext';
+import { DeleteAccount } from '../../core/auth/DeleteAccount';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { runExport } from '../../core/export/runExport';
 import { STORAGE_KEYS } from '../../core/storage/keys';
@@ -614,6 +615,10 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
               </div>
             </div>
           </div>
+
+          {isAuthenticated && user?.provider === 'supabase' && (
+            <div className="settings-card"><DeleteAccount key={user.id} /></div>
+          )}
         </div>
       </div>
     </m.section>
