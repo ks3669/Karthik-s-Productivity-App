@@ -1,3 +1,4 @@
+import { checkAccountStillExists } from '../auth/accountDeletion';
 import {
   getValidSupabaseAccessToken,
   refreshSupabaseSession
@@ -243,6 +244,7 @@ export async function pushUserWorkspaceToServer(
         if (!res.ok) {
           const errText = await res.text().catch(() => '');
           console.warn('[Playground Sync] Cloud push failed:', res.status);
+          if (res.status < 500 && res.status !== 401) void checkAccountStillExists(userId);
           reportSyncError(formatSupabaseHttpError('Cloud push', res.status, errText));
           return false;
         }
@@ -422,6 +424,8 @@ async function pullWorkspace(
         reportSyncError('Vault locked. Enter your passphrase or recovery key.');
         return false;
       } else if (!cursor && activeDek) {
+        // An account deleted on another device looks like this too.
+        void checkAccountStillExists(userId);
         throw new Error('Missing vault');
       } else if (!cursor && !keyringRow && !hasEnvelope && !activeDek) {
         markUserUnencrypted(userId);

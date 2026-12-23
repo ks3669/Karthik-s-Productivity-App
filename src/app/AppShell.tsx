@@ -1,3 +1,4 @@
+import { AccountNotice } from '../core/auth/AccountNotice';
 import { WaitingWork } from './WaitingWork';
 import { SnowfallLayer } from '../core/ui/SnowfallLayer';
 import { useSidebar } from '../core/ui/useSidebar';
@@ -285,6 +286,7 @@ export function AppShell({
           <AuthBadge className="ws-mobile-auth" />
         </header>
 
+        <AccountNotice />
         <WaitingWork />
         <div className="ws-stage-body">{children}</div>
       </div>
