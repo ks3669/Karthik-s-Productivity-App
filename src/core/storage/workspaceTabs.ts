@@ -32,7 +32,7 @@ export function tellOtherTabs(base: string): void {
 
 /** Also called when the tab is hidden, so the next tab is up to date before anyone types in it. */
 export function sendNow(): void {
-  if (timer !== null) window.clearTimeout(timer);
+  if (timer !== null) clearTimeout(timer);
   timer = null;
   const uid = getActiveUserScopeId();
   const rows = uid ? [...changed].map((key) => ({ key, value: getAccountValue(uid, key) })) : [];
