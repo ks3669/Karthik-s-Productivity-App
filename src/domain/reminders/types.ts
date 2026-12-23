@@ -41,6 +41,16 @@ export interface ReminderSchedule {
   /** Custom interval when repeat === 'custom' */
   customEvery?: number;
   customUnit?: CustomRepeatUnit;
+  /**
+   * The day of the month a reminder that repeats by the month is meant for (29, 30 or 31). The
+   * "Next" button sets it when `date` had to be put on the last day of a shorter month, so the
+   * 31st stays the 31st. Merging a reminder that was typed a second time carries it over
+   * (`keepMonthDay`). Nothing else writes it.
+   *
+   * It counts only while `date` is still the date it was saved with. Anything else that changes
+   * the date switches it off without having to know about it.
+   */
+  monthDay?: { day: number; date: string };
 }
 
 export interface SubReminder {

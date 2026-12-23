@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { useReminders } from '../hooks/useReminders';
 import {
@@ -12,7 +12,8 @@ import {
   isSchedulePostponed,
   resolveOverdueTargetDate
 } from '../../../domain/reminders/overdue';
-import type { ReminderItem } from '../../../domain/reminders/types';
+import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
+import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { OverdueTriageBar } from '../components/OverdueTriageBar';
 
 function makeReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
@@ -248,8 +249,19 @@ describe('useReminders updatedAt sync-merge safety', () => {
 });
 
 describe('the Next button on a finished repeating reminder', () => {
+  // Wednesday December 23, 2026, a quarter past ten. Only the date is faked: timers run as usual.
+  const NOW = new Date(2026, 11, 23, 10, 15);
+  const earlierToday = new Date(2026, 11, 23, 9, 30).getTime();
+  const threeDaysAgo = new Date(2026, 11, 20, 8, 30).getTime();
+
   beforeEach(() => {
     window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   /** Saves one reminder, presses Next on it through the real hook, and gives back what it became. */
@@ -271,22 +283,64 @@ describe('the Next button on a finished repeating reminder', () => {
     }
   }
 
+  const finished = (schedule: ReminderItem['schedule'], completedAt: number | null): ReminderItem =>
+    makeReminder({
+      id: 'repeat',
+      completed: true,
+      completedAt,
+      updatedAt: 100,
+      schedule,
+      subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
+    });
+
   it('re-opens the reminder on its next day, with its sub-tasks unticked', async () => {
-    const after = await pressNext(
-      makeReminder({
-        id: 'daily',
-        completed: true,
-        completedAt: 500,
-        updatedAt: 100,
-        schedule: { date: '2026-12-21', time: '09:00', repeat: 'daily' },
-        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
-      })
-    );
+    const after = await pressNext(finished({ date: '2026-12-23', time: '09:00', repeat: 'daily' }, earlierToday));
 
     expect(after.completed).toBe(false);
-    expect(after.schedule).toEqual({ date: '2026-12-22', time: '09:00', repeat: 'daily' });
+    expect(after.schedule).toEqual({ date: '2026-12-24', time: '09:00', repeat: 'daily' });
     expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: false }]);
     expect(after.updatedAt).toBeGreaterThan(100);
+  });
+
+  it('catches up in one press when the reminder fell behind, and uses the saved tick time', async () => {
+    const behind = { date: '2026-12-01', time: '09:00', repeat: 'daily' } as const;
+    // Ticked three days ago: today's turn has not been done, so it comes back for today.
+    expect((await pressNext(finished(behind, threeDaysAgo))).schedule?.date).toBe('2026-12-23');
+    // Ticked today: today's turn is done, so it moves on to tomorrow.
+    expect((await pressNext(finished(behind, earlierToday))).schedule?.date).toBe('2026-12-24');
+    // No tick time was saved: today's turn is not dropped.
+    expect((await pressNext(finished(behind, null))).schedule?.date).toBe('2026-12-23');
+  });
+
+  it("keeps tonight's turn when last night's reminder was ticked this morning", async () => {
+    const evenings = { date: '2026-12-22', time: '21:00', repeat: 'daily' } as const;
+    const thisMorning = new Date(2026, 11, 23, 8, 0).getTime();
+    const lastNight = new Date(2026, 11, 22, 21, 10).getTime();
+    // Ticked at 8:00 for last night's turn: tonight at 21:00 is still to come.
+    expect((await pressNext(finished(evenings, thisMorning))).schedule?.date).toBe('2026-12-23');
+    expect((await pressNext(finished(evenings, lastNight))).schedule?.date).toBe('2026-12-23');
+    // The same reminder with no time of day: a tick made today is for today.
+    const anyTime = { date: '2026-12-22', time: null, repeat: 'daily' } as const;
+    expect((await pressNext(finished(anyTime, thisMorning))).schedule?.date).toBe('2026-12-24');
+  });
+
+  it('keeps "the 31st" through a shorter month, in what is really saved', async () => {
+    // Done early, so the saved date is still to come.
+    const february = await pressNext(finished({ date: '2027-01-31', time: null, repeat: 'monthly' }, earlierToday));
+    expect(february.schedule).toEqual({
+      date: '2027-02-28',
+      time: null,
+      repeat: 'monthly',
+      monthDay: { day: 31, date: '2027-02-28' }
+    });
+
+    // What the hook wrote to storage is what the next press reads back.
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) ?? '[]') as ReminderItem[];
+    expect(saved[0].schedule?.monthDay).toEqual({ day: 31, date: '2027-02-28' });
+
+    const march = await pressNext({ ...saved[0], completed: true, completedAt: earlierToday });
+    expect(march.schedule?.date).toBe('2027-03-31');
+    expect(march.schedule && 'monthDay' in march.schedule).toBe(false);
   });
 
   it('leaves the reminder finished when there is no next day to move to', async () => {
@@ -298,16 +352,7 @@ describe('the Next button on a finished repeating reminder', () => {
       customEvery: 101,
       customUnit: 'years'
     } as const;
-    const after = await pressNext(
-      makeReminder({
-        id: 'rare',
-        completed: true,
-        completedAt: 500,
-        updatedAt: 100,
-        schedule,
-        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
-      })
-    );
+    const after = await pressNext(finished(schedule, 500));
 
     // Before, it came back unticked on the very day it had been finished for.
     expect(after.completed).toBe(true);
@@ -315,5 +360,107 @@ describe('the Next button on a finished repeating reminder', () => {
     expect(after.schedule).toEqual(schedule);
     expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: true }]);
     expect(after.updatedAt).toBe(100);
+  });
+});
+
+describe('typing a reminder a second time, after "Next" kept its day of the month', () => {
+  const KEPT = { day: 31, date: '2027-02-28' };
+  // "The 31st", which "Next" has put on the last day of February.
+  const rent = (time: string | null = null, monthDay: typeof KEPT | null = KEPT): ReminderItem =>
+    makeReminder({
+      id: 'rent',
+      title: 'Pay rent',
+      updatedAt: 100,
+      schedule: { date: '2027-02-28', time, repeat: 'monthly', ...(monthDay ? { monthDay } : {}) }
+    });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 15));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Does what the Reminders page does when a title that is already in the list is typed again:
+   * asks the duplicate check, then saves through the real hook. On a conflict the page asks, and
+   * this takes the answer "use the new one", which saves the typed schedule as it is.
+   */
+  async function typeAgain(saved: ReminderItem, typed: ReminderSchedule | null) {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([saved]));
+
+    let api!: ReturnType<typeof useReminders>;
+    function Harness() {
+      api = useReminders();
+      return null;
+    }
+
+    const view = await mount(<Harness />);
+    try {
+      expect(api.reminders).toHaveLength(1);
+      const decision = evaluateDuplicateReminder(api.reminders, { title: 'pay rent', schedule: typed });
+      if (decision.kind === 'none') throw new Error('The duplicate check did not see the reminder');
+      const schedule = decision.kind === 'auto-replace' ? decision.nextSchedule : typed;
+      await act(async () => api.mergeDuplicateReminder(decision.existing.id, { schedule }));
+
+      const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) ?? '[]') as ReminderItem[];
+      expect(stored).toHaveLength(1);
+      expect(stored[0].updatedAt).toBeGreaterThan(100);
+      return { outcome: decision.reason, schedule: stored[0].schedule };
+    } finally {
+      await view.unmount();
+    }
+  }
+
+  it('keeps "the 31st" when the merged schedule is for the same date and still monthly', async () => {
+    // Typed with no date at all: the one in the list is kept.
+    expect(await typeAgain(rent(), null)).toStrictEqual({
+      outcome: 'keep-existing-richer',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with the very same date.
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: null, repeat: 'monthly' })).toStrictEqual({
+      outcome: 'same-schedule',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with a time added: the new schedule is saved, and the kept day comes with it.
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: '09:00', repeat: 'monthly' })).toStrictEqual({
+      outcome: 'more-info',
+      schedule: { date: '2027-02-28', time: '09:00', repeat: 'monthly', monthDay: KEPT }
+    });
+    // Typed with another time, and the answer to the question was "use the new one".
+    expect(
+      await typeAgain(rent('08:00'), { date: '2027-02-28', time: '17:00', repeat: 'monthly' })
+    ).toStrictEqual({
+      outcome: 'conflicting-time',
+      schedule: { date: '2027-02-28', time: '17:00', repeat: 'monthly', monthDay: KEPT }
+    });
+  });
+
+  it('starts afresh when the new schedule is for another date or another kind of repeat', async () => {
+    expect(await typeAgain(rent(), { date: '2027-03-05', time: null, repeat: 'monthly' })).toStrictEqual({
+      outcome: 'conflicting-future-dates',
+      schedule: { date: '2027-03-05', time: null, repeat: 'monthly' }
+    });
+    expect(await typeAgain(rent(), { date: '2027-02-28', time: null, repeat: 'weekly' })).toStrictEqual({
+      outcome: 'conflicting-repeat',
+      schedule: { date: '2027-02-28', time: null, repeat: 'weekly' }
+    });
+  });
+
+  it('adds nothing to a reminder that had no kept day', async () => {
+    expect(await typeAgain(rent(null, null), null)).toStrictEqual({
+      outcome: 'keep-existing-richer',
+      schedule: { date: '2027-02-28', time: null, repeat: 'monthly' }
+    });
+    expect(
+      await typeAgain(rent(null, null), { date: '2027-02-28', time: '09:00', repeat: 'monthly' })
+    ).toStrictEqual({
+      outcome: 'more-info',
+      schedule: { date: '2027-02-28', time: '09:00', repeat: 'monthly' }
+    });
   });
 });
