@@ -134,6 +134,35 @@ describe('what Home offers to do right now', () => {
     expect(seen.leftOut).toBeGreaterThan(5);
   });
 
+  it('keeps a call whose time has passed in the batch, and also offers it on its own', () => {
+    const reminders = [
+      task('c1', 'Call the dentist', on('2026-12-23', '08:00')),
+      task('c2', 'Call mom back'),
+      task('c3', 'Call the plumber')
+    ];
+    expect(suggestDoNow(reminders, NOW)).toEqual([
+      {
+        key: 'late:c1',
+        kind: 'late',
+        title: 'Call the dentist',
+        detail: 'Overdue · today at 8:00 AM',
+        ids: ['c1'],
+        missed: true
+      },
+      {
+        // The batch is as on the Reminders page: all three, and the sprint asks about the
+        // first one instead of starting its timer.
+        key: 'batch:ctx:calls',
+        kind: 'batch',
+        title: '3 Quick Calls',
+        detail: 'Call the dentist, Call mom back, Call the plumber',
+        ids: ['c1', 'c2', 'c3'],
+        missed: false
+      }
+    ]);
+    expect(sprintStepKind(reminders[0], NOW)).toBe('decide');
+  });
+
   it('counts a task as overdue from the minute after its time, to the minute', () => {
     const reminders = [task('meeting', 'Team meeting', on('2026-12-23', '10:15'))];
     // Still the same minute, half a minute in: it is due now, not overdue.

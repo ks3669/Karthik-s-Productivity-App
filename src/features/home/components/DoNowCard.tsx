@@ -20,7 +20,10 @@ const sameDay = (a: OneDay | null, b: OneDay) => a !== null && a.day === b.day &
 interface DoNowCardProps {
   /** What to offer, the most pressing first. Empty when nothing is worth offering. */
   suggestions: readonly DoNowSuggestion[];
-  /** Today as YYYY-MM-DD. "Not today" and "Pick another" hold until this changes. */
+  /**
+   * Today as YYYY-MM-DD. "Not today" and "Pick another" hold until this changes. Empty for the
+   * moment Home has no summary, as when it reads its data again: that is not another day.
+   */
   day: string;
   /**
    * The part of the page that moves when the card comes or goes: all of Home. Presses there are
@@ -40,8 +43,10 @@ interface DoNowCardProps {
 export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
   const today: OneDay = { scope: getActiveUserScopeId(), day };
   const [hiddenFor, setHiddenFor] = useState<OneDay | null>(notTodayFor);
-  /** True once "Not today" was pressed while this card was up, so the keyboard can be told where it went. */
-  const [hiddenHere, setHiddenHere] = useState(false);
+  /** The day "Not today" was pressed on while this card was up: a line then says where the card went. */
+  const [goneFor, setGoneFor] = useState<OneDay | null>(null);
+  /** Set by the press on "Not today" and by nothing else: the keyboard is moved to that line, once. */
+  const keyboardToNote = useRef(false);
   const [picked, setPicked] = useState<(OneDay & { key: string }) | null>(null);
   /** When the card last came, went or changed what it offers. Null once that moment has passed. */
   const [heldSince, setHeldSince] = useState<number | null>(null);
@@ -56,7 +61,11 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
   const pickedKey = sameDay(picked, today) ? picked?.key : undefined;
   const shown = hidden ? null : suggestions.find((s) => s.key === pickedKey) ?? suggestions[0] ?? null;
   const shownNow = shown?.key ?? null;
-  const goneNoteUp = hidden && hiddenHere;
+  // The line stays for that account and day while the card is away. It also stays for the
+  // moment Home reads its data again and the day is not known: taken down and put back, it
+  // would leave a keyboard that is on it with nothing.
+  const goneNoteUp =
+    goneFor !== null && !shown && goneFor.scope === today.scope && (day === '' || goneFor.day === day);
 
   // Whenever the card comes, goes or offers something else, by a press or by fresh data, every
   // press is held back for a moment. That goes for all of Home: the buttons of the card, and
@@ -78,10 +87,14 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
   }, [heldSince]);
 
   // "Not today" takes away the button the keyboard was on. The keyboard goes to a line in the
-  // card's place that says where it went, so the next Tab carries on from there.
+  // card's place that says where it went, so the next Tab carries on from there. Only the press
+  // itself does that, right as its change is drawn. A line that is drawn again later, because
+  // Home read its data again, must not pull the keyboard away from wherever it is by then.
   useLayoutEffect(() => {
-    if (goneNoteUp) goneNote.current?.focus();
-  }, [goneNoteUp]);
+    if (!keyboardToNote.current) return;
+    keyboardToNote.current = false;
+    goneNote.current?.focus();
+  });
 
   const settled = () => {
     if (changedAt.current === null) return true;
@@ -106,7 +119,8 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
     if (!shown || !settled()) return;
     rememberNotToday(today);
     setHiddenFor(today);
-    setHiddenHere(true);
+    setGoneFor(today);
+    keyboardToNote.current = true;
   };
 
   const loadReminders = () => prefetchService('reminder');

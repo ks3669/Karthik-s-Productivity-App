@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode, act, useCallback, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumePendingSprint, setPendingSprint } from '../../../core/bridge/playgroundBridge';
@@ -94,6 +95,25 @@ describe('a quick sprint asked for on Home, when the Reminders page opens', () =
 
     expect(started).toEqual([['c', 'a']]);
     expect(dialogName()).toBe('Quick sprint, task 1 of 2: Call the plumber');
+  });
+
+  it('is drawn in the same step as the page, before the browser can show the bare page', () => {
+    setPendingSprint(['a']);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    // Outside the test helper that also runs everything React has put off until later: only
+    // what React does in the one step before it lets the browser paint.
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      flushSync(() => {
+        root!.render(<Page open={calls()} />);
+      });
+      expect(dialogName()).toBe('Quick sprint, task 1 of 1: Call the dentist');
+      expect(started).toEqual([['a']]);
+    } finally {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    }
   });
 
   it('is up as soon as the page is, with no moment of the bare page before it', async () => {

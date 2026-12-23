@@ -80,9 +80,10 @@ export async function checkDoNow(browser, origin) {
     await notToday(browser, origin, screen);
     await nothingUseful(browser, origin, screen);
     await holdsBackPresses(browser, origin, screen);
+    await keyboardStaysPut(browser, origin, screen);
     await alertStaysInReach(browser, origin, screen);
   }
-  console.log('Do this now: "Not today" until the next day, no card when nothing is useful, presses held back right after a change, and an alert stays on top, on a desktop and a phone passed');
+  console.log('Do this now: "Not today" until the next day, no card when nothing is useful, presses held back right after a change, the keyboard left where it is, and an alert stays on top, on a desktop and a phone passed');
 }
 
 /** Opens Home for a guest with these reminders at 10:15, and gives the tools every walk uses. */
@@ -413,6 +414,51 @@ async function holdsBackPresses(browser, origin, screen) {
   }, `${screen.name}: the card is still there, on the offer it had just moved to`);
   assert.equal(await page.locator('.do-now-shield').count(), 0, `${screen.name}: the cover is gone again after the moment`);
   assert.equal(await everything(), before, `${screen.name}: none of it changed anything that is saved`);
+  await close();
+}
+
+/**
+ * "Not today" by keyboard puts the keyboard on a line that says where the card went. After
+ * that the keyboard stays wherever the person puts it, also when this account's data is read
+ * again, which a save in another tab or a download from the cloud asks for at any moment.
+ */
+async function keyboardStaysPut(browser, origin, screen) {
+  const { page, card, close } = await openGuest(browser, origin, screen, saved());
+  const LINE = '“Do this now” is hidden for today.';
+  /** What the app sends to its open pages to make them read their data again (scope.ts, announceWorkspace). */
+  const readAgain = async () => {
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('playground:storage-scope-changed', { detail: { userId: null } }));
+    });
+    await page.waitForTimeout(600);
+  };
+  const keyboardIsOn = () => page.evaluate(() => {
+    const on = document.activeElement;
+    return !on || on === document.body ? 'nothing' : on.textContent || on.getAttribute('placeholder') || on.tagName;
+  });
+
+  await card.waitFor();
+  await page.waitForTimeout(450);
+  await card.getByRole('button', { name: 'Not today', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await card.waitFor({ state: 'detached' });
+  assert.equal(await keyboardIsOn(), LINE, `${screen.name}: after "Not today" the keyboard is on the line that says where the card went`);
+
+  // Home reads its data again. The line is not taken away under the keyboard.
+  await readAgain();
+  assert.equal(await keyboardIsOn(), LINE, `${screen.name}: the line stays under the keyboard while Home reads its data again`);
+
+  // The person moves on to the search box and types. Reading the data again, twice, must not
+  // pull the keyboard out of the box.
+  const search = page.getByPlaceholder(/Search notes/).first();
+  await search.click();
+  await page.keyboard.type('abc');
+  for (const typed of ['abcdef', 'abcdefdef']) {
+    await readAgain();
+    await page.keyboard.type('def');
+    assert.equal(await search.inputValue(), typed, `${screen.name}: typing goes on in the search box after Home read its data again`);
+  }
+  assert.equal(await card.count(), 0, `${screen.name}: and the card stays hidden for today`);
   await close();
 }
 

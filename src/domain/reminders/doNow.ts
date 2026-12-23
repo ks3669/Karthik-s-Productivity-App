@@ -109,9 +109,12 @@ function nextTask(plan: DayPlan, now: Date): DoNowSuggestion | null {
  *
  * - Overdue is what the Home summary calls overdue, in the order it lists them: left over from
  *   an earlier day (oldest first), then today's tasks whose time has passed.
- * - What is offered always matches the window that opens for it: `missed` is true exactly when
- *   a quick sprint asks "is it done, or should it move?", and a time that has passed is never
- *   offered a timer. A task where the two cannot both hold is left out.
+ * - A single task is offered what the window that opens for it does: `missed` is true exactly
+ *   when a quick sprint asks "is it done, or should it move?", and a time that has passed is
+ *   never offered a timer. A task where the two cannot both hold is left out.
+ * - A batch is always offered "Start 2 minutes", as on the Reminders page. It keeps a task
+ *   whose time has passed: the sprint asks about that one when its turn comes, which can be
+ *   first. That task is also offered on its own, as an overdue one.
  * - A task with no name is not offered: there would be nothing to show.
  */
 export function suggestDoNow(

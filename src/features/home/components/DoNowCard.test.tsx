@@ -24,7 +24,7 @@ vi.mock('../../../core/storage/localStore', () => ({
 
 import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
 import { consumePendingSprint } from '../../../core/bridge/playgroundBridge';
-import { setActiveUserScopeId } from '../../../core/storage/scope';
+import { announceWorkspace, setActiveUserScopeId } from '../../../core/storage/scope';
 import type { DoNowSuggestion } from '../../../domain/reminders/doNow';
 import { DoNowCard } from './DoNowCard';
 import { rememberNotToday } from './notToday';
@@ -107,6 +107,14 @@ async function passTime(ms: number) {
 
 /** Long enough after a change for a press to count as meant for what is on screen now. */
 const settle = () => passTime(350);
+
+/** A text box somewhere else on the page, with the keyboard in it. */
+function typeElsewhere() {
+  const box = document.createElement('input');
+  document.body.appendChild(box);
+  box.focus();
+  return box;
+}
 
 const card = () => document.querySelector('.do-now-card');
 const title = () => document.querySelector('.do-now-title')?.textContent ?? null;
@@ -542,6 +550,92 @@ describe('"Not today" on the "Do this now" card', () => {
     expect(note.classList.contains('sr-only')).toBe(true);
   });
 
+  it('leaves the keyboard where it is when Home reads its data again', async () => {
+    await show(ALL);
+    await settle();
+    await press('Not today');
+    const box = typeElsewhere();
+
+    // Home has no summary for a moment (another tab saved something), then has it again.
+    await show([], '');
+    expect(document.activeElement).toBe(box);
+    await show(ALL);
+    expect(document.activeElement).toBe(box);
+    expect(card()).toBeNull();
+
+    // And again, for as long as Home stays open.
+    await show([], '');
+    await show(ALL);
+    expect(document.activeElement).toBe(box);
+    expect(card()).toBeNull();
+  });
+
+  it('keeps the line under the keyboard while Home reads its data again', async () => {
+    await show(ALL);
+    await settle();
+    button('Not today')!.focus();
+    await press('Not today');
+    const note = document.activeElement as HTMLElement;
+    expect(note.textContent).toBe('“Do this now” is hidden for today.');
+
+    // If the line were taken away for that moment, the keyboard would be left with nothing.
+    await show([], '');
+    expect(note.isConnected).toBe(true);
+    expect(document.activeElement).toBe(note);
+    await show(ALL);
+    expect(note.isConnected).toBe(true);
+    expect(document.activeElement).toBe(note);
+  });
+
+  it('moves the keyboard to the line on the press only, not when the line comes back by itself', async () => {
+    setActiveUserScopeId('account-a');
+    await show(ALL);
+    await settle();
+    await press('Not today');
+    const box = typeElsewhere();
+
+    // Another account takes over while Home stays open. The line was about the first account.
+    setActiveUserScopeId('account-b');
+    await show([], '');
+    expect(document.body.textContent).not.toContain('hidden for today');
+    await show(ALL);
+    expect(title()).toBe('Water the plants');
+    expect(document.body.textContent).not.toContain('hidden for today');
+
+    // The first account is back. Its card is still hidden for today and the line says so
+    // again, but nobody pressed anything: the keyboard stays where it is.
+    setActiveUserScopeId('account-a');
+    await show([], '');
+    await show(ALL);
+    expect(card()).toBeNull();
+    expect(document.body.textContent).toContain('hidden for today');
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('never shows the line next to a card that is up', async () => {
+    await show(ALL);
+    await settle();
+    await press('Not today');
+    expect(document.body.textContent).toContain('hidden for today');
+
+    // Offers with no day to go with them: the card cannot tell that it is still the same day.
+    await show(ALL, '');
+    expect(title()).toBe('Water the plants');
+    expect(document.body.textContent).not.toContain('hidden for today');
+  });
+
+  it('takes the line away the next day, also when there is nothing to offer then', async () => {
+    await show(ALL);
+    await settle();
+    await press('Not today');
+    expect(document.body.textContent).toContain('hidden for today');
+
+    // Home stayed open over midnight, and the new day has nothing worth offering.
+    await show([], TOMORROW);
+    expect(card()).toBeNull();
+    expect(document.body.textContent).not.toContain('hidden for today');
+  });
+
   it('says nothing about it on a later visit, or the next day', async () => {
     await show(ALL);
     await settle();
@@ -752,6 +846,23 @@ describe('the "Do this now" card with what is really saved', () => {
       'Next up today at 3:00 PM',
       ['Start 2 minutes', 'Not today']
     ]);
+  });
+
+  it('leaves the keyboard alone after "Not today" when the same account is told to read its data again', async () => {
+    saveReminders([one('Water the plants', '2026-12-22'), one('Write the report', TODAY, '15:00')]);
+    await openHome();
+    await settle();
+    await press('Not today');
+    expect(card()).toBeNull();
+    const box = typeElsewhere();
+
+    // What a save in another tab or a cloud download sends: the same account, read again.
+    for (let times = 0; times < 2; times += 1) {
+      await act(async () => announceWorkspace(null));
+      await passTime(600);
+      expect(document.activeElement).toBe(box);
+      expect(card()).toBeNull();
+    }
   });
 
   it('drops a task that was just ticked', async () => {
