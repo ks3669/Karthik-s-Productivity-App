@@ -1,5 +1,6 @@
 import { Tokenizer } from '@huggingface/tokenizers';
-import * as ort from 'onnxruntime-web';
+// The CPU-only build. The default one adds 15 MB of graphics card support we never use.
+import * as ort from 'onnxruntime-web/wasm';
 
 // Single-threaded WASM avoids needing COEP headers while keeping 2-5 word inference fast (~15-35 ms).
 ort.env.wasm.numThreads = 1;
