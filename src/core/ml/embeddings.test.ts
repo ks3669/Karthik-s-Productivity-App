@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url';
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { encodeText, getCachedLocalEmbedding, searchRuntimeAvailable, setBgeOptIn, terminateIdleBgeWorker } from './embeddings';
 
 it('shares pending work but does not cache an old account response after switching', async () => {

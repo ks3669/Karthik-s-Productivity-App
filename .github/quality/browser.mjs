@@ -259,6 +259,41 @@ try {
     await page.reload();
     console.log('Hybrid search on Home and command palette passed');
 
+    // People who used smart search before the smaller engine get it once, and the
+    // old engine leaves the device. The model's own cache must survive.
+    await page.evaluate(async () => {
+      localStorage.setItem('karthik_pg_smart_categories_enabled_v1', '1');
+      await (await caches.open('local-inference-v1')).put('/assets/old-engine.wasm', new Response('old'));
+      await (await caches.open('smart-schedule-bge-v1')).put('/model', new Response('model'));
+    });
+    await page.reload();
+    // waitForFunction does not wait for async checks, so poll inside the page.
+    assert(await page.evaluate(async () => {
+      for (let i = 0; i < 120 && await caches.has('local-inference-v1'); i++) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      return !await caches.has('local-inference-v1');
+    }), 'The old engine was not removed');
+    const saved = await page.evaluate(async () => {
+      const engine = await caches.open('local-inference-v2');
+      const files = await engine.keys();
+      return {
+        files: files.map(file => new URL(file.url).pathname),
+        bytes: (await (await engine.match(files[0])).arrayBuffer()).byteLength,
+        model: !!await (await caches.open('smart-schedule-bge-v1')).match('/model')
+      };
+    });
+    assert.equal(saved.files.length, 1);
+    assert.match(saved.files[0], /^\/assets\/ort-wasm-simd-threaded-[\w-]+\.wasm$/);
+    assert(saved.bytes > 10e6 && saved.bytes < 20e6, 'Unexpected engine size ' + saved.bytes);
+    assert(saved.model, 'The model was removed');
+    await page.evaluate(async () => {
+      localStorage.removeItem('karthik_pg_smart_categories_enabled_v1');
+      await Promise.all(['local-inference-v2', 'smart-schedule-bge-v1'].map(name => caches.delete(name)));
+    });
+    await page.reload();
+    console.log('One-time engine replacement passed');
+
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await open('settings');
