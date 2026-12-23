@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { checkStorage, readDevice } from './storage.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
@@ -77,6 +78,8 @@ try {
         for (const [key, data] of Object.entries(payloads)) vaultRows.set(key, data);
         return route.fulfill({ status: 204 });
       }
+      if (url.pathname.endsWith('/rpc/account_device_key'))
+        return route.fulfill({ json: Buffer.alloc(32, 7).toString('base64') });
       if (url.pathname.endsWith('/playground_kv') && route.request().method() === 'GET') {
         if (heldPull) await heldPull();
         return route.fulfill({ json: [...vaultRows].map(([key, value]) =>
@@ -640,9 +643,10 @@ try {
         get.onsuccess = () => resolve(get.result);
       });
       db.close();
-      return !localStorage.getItem(scoped) && record?.__e2ee === 1 &&
-        !JSON.stringify(record).includes('Synced vault example');
+      // Uploaded work is no longer kept on the device, not even encrypted.
+      return !localStorage.getItem(scoped) && record === undefined;
     }, noteKey));
+    assert(!(await page.evaluate(readDevice)).includes('Synced vault example'));
     await other.goto(origin + '/#settings');
     await page.reload();
     await unlock(page);
@@ -662,7 +666,7 @@ try {
     });
     await page.goto(callback);
     await pulling;
-    await other.evaluate(() => new BroadcastChannel('playground-auth-session').postMessage({ type: 'signed-out' }));
+    await other.evaluate(() => new BroadcastChannel('playground-auth-session-v2').postMessage({ type: 'signed-out' }));
     await page.evaluate(() => { location.hash = 'settings'; });
     await page.getByText('Guest Session', { exact: true }).waitFor();
     const settled = page.waitForResponse(response => response.url().includes('/playground_kv'));
@@ -676,6 +680,7 @@ try {
     await page.goto(callback);
     await page.getByText('Unlock Encrypted Vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
+    await checkStorage(browser, origin);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');

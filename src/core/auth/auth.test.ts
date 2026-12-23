@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM server helper without .d.ts
 import { createLocalAuthVault } from '../../../local-notifier/authVault.mjs';
 import { localBridgeFetch } from '../bridge/localBridge';
+import { putAccountValue } from '../storage/accountStore';
 import { getCloudSyncConfig, normalizeSupabaseUrl } from '../storage/cloudSyncAdapter';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS } from '../storage/keys';
 import {
@@ -456,6 +457,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
     const requestedUrls: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
+      if (url.endsWith('/rpc/account_device_key')) return new Response(null, { status: 404 });
       requestedUrls.push(url);
       if (requestedUrls.length === 1) {
         return new Response(
@@ -694,8 +696,11 @@ describe('Auth cryptography, validation, and user isolation', () => {
     await localStore.set(STORAGE_KEYS.NOTES, [
       { id: 'n1', title: 'Draft', html: '<p>Hello</p>', updatedAt: 100 }
     ]);
-    // Saved locally immediately, even before cloud push fires.
-    expect(window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.NOTES}`)).toContain('Draft');
+    // Available immediately, even before cloud push fires, and never readable on the device.
+    expect(await localStore.get(STORAGE_KEYS.NOTES, [])).toMatchObject([{ title: 'Draft' }]);
+    for (let i = 0; i < localStorage.length; i++) {
+      expect(localStorage.getItem(localStorage.key(i)!)).not.toContain('Draft');
+    }
 
     await vi.advanceTimersByTimeAsync(200);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -738,14 +743,8 @@ describe('Auth cryptography, validation, and user isolation', () => {
       STORAGE_KEYS.ACCOUNT_SETTINGS,
       JSON.stringify({ palette: 'classic', homeMode: 'light' })
     );
-    window.localStorage.setItem(
-      `u_${userId}::${STORAGE_KEYS.REMINDERS}`,
-      JSON.stringify([{ id: 'rem_cloud', text: 'Cloud task', createdAt: 100 }])
-    );
-    window.localStorage.setItem(
-      `u_${userId}::${STORAGE_KEYS.ACCOUNT_SETTINGS}`,
-      JSON.stringify({ palette: 'lavender', homeMode: 'dark' })
-    );
+    putAccountValue(userId, STORAGE_KEYS.REMINDERS, [{ id: 'rem_cloud', text: 'Cloud task', createdAt: 100 }]);
+    putAccountValue(userId, STORAGE_KEYS.ACCOUNT_SETTINGS, { palette: 'lavender', homeMode: 'dark' });
 
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -753,15 +752,11 @@ describe('Auth cryptography, validation, and user isolation', () => {
 
     await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
 
-    const mergedReminders = JSON.parse(
-      window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.REMINDERS}`) || '[]'
-    ) as Array<{ id: string }>;
+    const mergedReminders = await localStore.get<Array<{ id: string }>>(STORAGE_KEYS.REMINDERS, []);
     expect(mergedReminders.map((r) => r.id).sort()).toEqual(['rem_cloud', 'rem_guest']);
 
     // Existing account theme settings stay untouched
-    const accountSettings = JSON.parse(
-      window.localStorage.getItem(`u_${userId}::${STORAGE_KEYS.ACCOUNT_SETTINGS}`) || '{}'
-    ) as { palette?: string };
+    const accountSettings = await localStore.get<{ palette?: string }>(STORAGE_KEYS.ACCOUNT_SETTINGS, {});
     expect(accountSettings.palette).toBe('lavender');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

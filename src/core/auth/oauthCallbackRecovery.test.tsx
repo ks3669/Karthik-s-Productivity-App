@@ -22,6 +22,9 @@ vi.mock('../storage/localStore', () => ({
   syncUserWorkspaceNow: vi.fn().mockResolvedValue(undefined)
 }));
 
+vi.mock('../storage/leftovers', () => ({ tidyDevice: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../storage/accountStore', () => ({ hasUnprotectedWork: () => false }));
+
 vi.mock('../storage/scope', () => ({
   setActiveUserScopeId: (...args: unknown[]) => setScopeMock(...args)
 }));

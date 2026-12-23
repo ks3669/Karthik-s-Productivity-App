@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
 import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
+import { loadAccountKey } from './accountKey';
+import { openText } from '../crypto/sealedBox';
+import { listSlots, putAccountValue } from './accountStore';
 import { getScopedStorageKey, setActiveUserScopeId } from './scope';
 import {
   enableAccountE2ee, flushPendingUserSync, getPullCursor, getSyncStatus,
@@ -17,7 +20,9 @@ let rejectSetup: boolean;
 const cloud = new Map<string, unknown>();
 const notes = [{ id: '1', title: 'Before', html: 'text', updatedAt: 10 }];
 const later = [{ ...notes[0], title: 'Later', updatedAt: 20 }];
-const seed = (key: string, value: unknown) => localStorage.setItem(getScopedStorageKey(key), JSON.stringify(value));
+const seed = (key: string, value: unknown) => putAccountValue(uid, key, value);
+const deviceKey = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 1)));
+const onDevice = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join();
 
 beforeEach(async () => {
   uid = crypto.randomUUID();
@@ -44,6 +49,7 @@ beforeEach(async () => {
       for (const [key, value] of Object.entries(payloads)) cloud.set(key, value);
       return new Response(null, { status: 204 });
     }
+    if (String(url).endsWith('/rpc/account_device_key')) return Response.json(deviceKey);
     if (init?.method === 'POST') {
       for (const row of JSON.parse(String(init.body))) cloud.set(row.key, row.value);
       return new Response(null, { status: 201 });
@@ -51,6 +57,8 @@ beforeEach(async () => {
     if (offline) return new Response(null, { status: 503 });
     return Response.json([...cloud].map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
   });
+  // The app always has this key before anyone can open the vault settings.
+  expect(await loadAccountKey(uid, 'https://mock.supabase.co', {})).toBe(true);
   vault = await createVaultKeyring('synthetic example phrase');
 });
 
@@ -90,6 +98,23 @@ it('synchronously mirrors unencrypted writes to localStorage so instant refresh 
   expect(await localStore.get(key, [])).toEqual(pending);
 });
 
+it('sets up a vault when search has saved text from shared notes, without uploading that text', async () => {
+  await localStore.set(K.SHARED_SEARCH_CACHE, [{ id: 'shared', title: 'Shared words' }]);
+  await enableAccountE2ee(uid, vault);
+  expect(cloud.has(K.NOTES)).toBe(true);
+  expect(cloud.has(K.SHARED_SEARCH_CACHE)).toBe(false);
+});
+
+it('protects unsent work with the vault too, so the key kept online cannot open it', async () => {
+  await enableAccountE2ee(uid, vault);
+  await localStore.set(K.NOTES, later);
+  const [slot] = await listSlots(uid);
+  const key = Uint8Array.from(atob(deviceKey), char => char.charCodeAt(0));
+  const inside = openText(key, `${uid}::${K.NOTES}`, slot.box);
+  expect(inside).toContain('"wrapped"');
+  expect(inside).not.toContain('Later');
+});
+
 it('retains edits made after the setup request was sent', async () => {
   duringCommit = () => localStore.set(K.NOTES, later);
   await enableAccountE2ee(uid, vault);
@@ -120,9 +145,8 @@ it('hides local data on lock and restores a fresh device with recovery', async (
   await enableAccountE2ee(uid, vault);
   await lockVaultForUser(uid);
   expect(await localStore.get(K.NOTES, [])).toEqual([]);
-  expect(localStorage.getItem(getScopedStorageKey(K.NOTES))).not.toContain('Before');
+  expect(onDevice()).not.toContain('Before');
   await clearE2eeSession();
-  localStorage.removeItem(getScopedStorageKey(K.NOTES));
   await hydrateUserWorkspaceFromServer(uid, { fullRefresh: true });
   expect(isVaultLockedForUser(uid)).toBe(true);
   const dek = await unlockKeyringWithRecoveryKey(vault.keyring, vault.recoveryKey);

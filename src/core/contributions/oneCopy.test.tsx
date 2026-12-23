@@ -10,7 +10,8 @@ import { setActiveUserScopeId } from '../storage/scope';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { username: 'me' } }) }));
 vi.mock('../auth/supabaseAuthAdapter', () => ({ getValidSupabaseAccessToken: async () => 'test-only' }));
-vi.mock('../storage/cloudSyncAdapter', () => ({
+vi.mock('../storage/cloudSyncAdapter', async (load) => ({
+  ...await load<typeof import('../storage/cloudSyncAdapter')>(),
   getCloudSyncConfig: () => ({ supabaseUrl: 'https://example.invalid', supabaseAnonKey: 'test' })
 }));
 

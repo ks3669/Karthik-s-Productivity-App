@@ -10,6 +10,10 @@ consumer needs the same behavior. Share the smallest useful piece.
 | src/core | Browser services including storage, search, auth, local summaries, voice and reusable UI | Core and domain |
 | src/domain | Shared models, defaults and pure rules | Domain only |
 
+Signed-in account data must never be written to the browser in readable form. Read and save it
+through `localStore` or `getLocalStorageJson`, never `localStorage` or IndexedDB directly.
+See `docs/account-storage-rollout.md`.
+
 Keep domain logic independent of React, browser APIs, storage and networking. Pass time
 and other environmental inputs explicitly where practical. For example, Notes, Gmail and
 voice use the same reminder parser with a reference date. Search reads the same note and

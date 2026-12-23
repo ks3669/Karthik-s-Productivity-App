@@ -11,7 +11,7 @@ import { localBridgeFetch } from '../../core/bridge/localBridge';
 import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { getScopedStorageKey } from '../../core/storage/scope';
+import { getLocalStorageJson } from '../../core/storage/scope';
 import { setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
 
@@ -65,9 +65,8 @@ export function formatTime(secs: number): string {
 
 function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomodoroState {
   try {
-    const raw = saved ? JSON.stringify(saved) : window.localStorage.getItem(getScopedStorageKey(POMODORO_STORAGE_KEY));
-    if (!raw) return DEFAULT_PERSISTED;
-    const parsed = JSON.parse(raw) as Partial<PersistedPomodoroState>;
+    const parsed = saved ?? getLocalStorageJson<Partial<PersistedPomodoroState> | null>(POMODORO_STORAGE_KEY, null);
+    if (!parsed) return DEFAULT_PERSISTED;
     const durations: Record<PomodoroMode, number> = {
       focus: Number(parsed.durations?.focus) || 25,
       short: Number(parsed.durations?.short) || 5,
@@ -189,17 +188,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(init.soundEnabled);
   const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>('off');
   const [todayHistory, setTodayHistory] = useState<{ minutes: number; sessions: number }>(() => {
-    try {
-      const raw = window.localStorage.getItem(getScopedStorageKey(POMODORO_HISTORY_KEY));
-      if (raw) {
-        const map = JSON.parse(raw) as DailyHistoryMap;
-        const entry = map[getTodayDateKey()];
-        if (entry) return entry;
-      }
-    } catch {
-      // Ignore.
-    }
-    return { minutes: 0, sessions: 0 };
+    const map = getLocalStorageJson<DailyHistoryMap | null>(POMODORO_HISTORY_KEY, null);
+    return map?.[getTodayDateKey()] ?? { minutes: 0, sessions: 0 };
   });
   const [autoStart, setAutoStartState] = useState<boolean>(init.autoStart);
   const [taskLabel, setTaskLabelState] = useState<string>(init.taskLabel);

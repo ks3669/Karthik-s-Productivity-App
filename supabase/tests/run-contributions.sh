@@ -65,6 +65,7 @@ test "$wins" = 1
 grep -q directory_handle_key "$dir/signup-a" "$dir/signup-b"
 echo "Concurrent signup passed. Only one username registered."
 db -f supabase/tests/vault.sql
+db -f supabase/tests/account-storage.sql
 
 # An old device tries to insert a new private record while setup is committing.
 vault_user=$(db -c "select id from auth.users where id not in

@@ -23,9 +23,8 @@
     b.setAttribute('data-notes-theme', notesMode);
 
     var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
-    var settingsKey = activeUid
-      ? 'u_' + activeUid + '::karthik_playground_settings_v1'
-      : 'karthik_playground_settings_v1';
+    // An account's own data is never readable here, only the colours it last used.
+    var settingsKey = activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1';
     var homeMode = 'light';
     var sRaw = window.localStorage.getItem(settingsKey);
     if (sRaw) {
@@ -51,10 +50,7 @@
             : homeMode;
     b.setAttribute('data-active-mode', activeMode);
 
-    var pomoKey = activeUid
-      ? 'u_' + activeUid + '::karthik_playground_pomodoro_v1'
-      : 'karthik_playground_pomodoro_v1';
-    var pRaw = window.localStorage.getItem(pomoKey);
+    var pRaw = activeUid ? null : window.localStorage.getItem('karthik_playground_pomodoro_v1');
     if (pRaw) {
       var p = JSON.parse(pRaw);
       if (p && (p.currentMode === 'short' || p.currentMode === 'long')) {
