@@ -3,7 +3,18 @@ import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
 
 export type Access = 'read' | 'write';
-export type Invitation = { title: string; summary: string; lines: string[]; onSent?: (id: string) => void };
+export interface Invitation {
+  title: string;
+  summary: string;
+  lines: string[];
+  onSent?: (id: string) => void;
+  /** The owner's own note. Lets the server refuse a second shared copy of it. */
+  source?: string;
+  /** Picks out the shares made from this note. */
+  copiesOf?: (items: Share[]) => Share[];
+  /** Start with combining separate copies instead of inviting. */
+  combine?: boolean;
+}
 export interface Share {
   id: string;
   title: string;
@@ -12,6 +23,21 @@ export interface Share {
   access: Access;
   state: 'pending' | 'accepted' | 'declined' | 'revoked' | 'left';
   unread: boolean;
+  /** The shared text. Everyone on it has their own share id but the same doc. */
+  doc?: string;
+  /** People on it, including the owner. */
+  people?: number;
+  /** The owner's own note behind it. Always empty for a guest. */
+  source?: string | null;
+}
+export interface Person {
+  key: string;
+  /** Empty until this guest was told that others see their name. */
+  name: string | null;
+  role: 'owner' | Access;
+  state: Share['state'];
+  me: boolean;
+  avatar?: unknown;
 }
 export interface Inbox {
   items: Share[];
@@ -21,6 +47,8 @@ export interface Line {
   version: number;
   body: string;
   mine: boolean;
+  /** The key of the person who last changed this line, if still on the note. */
+  by?: string | null;
 }
 export interface Snapshot extends Pick<Share, 'state' | 'access'> {
   partial: boolean;
@@ -28,6 +56,11 @@ export interface Snapshot extends Pick<Share, 'state' | 'access'> {
   lines: Line[];
   peer: string;
   avatar: unknown;
+  // Missing on a server without one shared copy per note.
+  doc?: string;
+  people?: Person[];
+  told?: boolean;
+  earlier?: number;
 }
 export const inviteEvent = 'playground:invite';
 const messages: Record<string, string> = {
@@ -37,6 +70,10 @@ const messages: Record<string, string> = {
   invite_limit: 'You can send ten invitations a day. Try tomorrow.',
   share_limit: 'Remove an old shared note to make room for another.',
   inbox_full: 'This person has too many pending requests.',
+  already_shared: 'This note was just shared from another device. Close this and choose Invite again.',
+  already_invited: 'This person is already on this note.',
+  people_limit: 'A shared note can have up to 20 people, including you.',
+  changed_copy: 'One of the copies just changed. Check the latest versions, then combine again.',
   too_large: 'Keep the note under 96 KB and 400 lines.',
   stale_line: 'This line changed. Compare your draft with the latest version below.',
   unavailable: 'This contribution is no longer available.',
@@ -86,8 +123,32 @@ export function explain(error: unknown) {
 
 // New lines are append-only. Deletions always trigger a complete snapshot.
 export function mergeSnapshot(old: Snapshot | undefined, next: Snapshot): Snapshot {
+  if (old?.people && next.people) {
+    // Pictures are sent once. Keep them, but never for someone who is unnamed.
+    const pictures = new Map(old.people.map((person) => [person.key, person.avatar]));
+    next = { ...next, people: next.people.map((person) =>
+      person.name && person.avatar === undefined ? { ...person, avatar: pictures.get(person.key) } : person) };
+  }
   if (!old || !next.partial) return next;
   const lines = new Map(old.lines.map((line) => [line.id, line]));
   for (const line of next.lines) lines.set(line.id, line);
   return { ...next, avatar: old.avatar, lines: Array.from(lines.values()) };
 }
+
+/** Groups shares by the text they open. People on one shared copy form one group. */
+export function groupCopies<T extends Pick<Share, 'id' | 'doc'>>(items: T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.doc ?? item.id;
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()];
+}
+/** Still on the note, or invited to it. */
+export const isActive = ({ state }: Pick<Share, 'state'>) => state === 'accepted' || state === 'pending';
+export const names = (items: Pick<Share, 'name'>[]) =>
+  [...new Set(items.map((item) => '@' + item.name))].join(', ');
+export const roleLabel = (role: Person['role']) =>
+  role === 'owner' ? 'Owner' : role === 'write' ? 'Editor' : 'Viewer';

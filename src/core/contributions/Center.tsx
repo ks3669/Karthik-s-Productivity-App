@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, Bell, X } from 'lucide-react';
-import { explain, rpc, type Inbox, type Invitation, type Share } from './api';
+import { explain, groupCopies, isActive, names, roleLabel, rpc, type Inbox, type Invitation, type Share } from './api';
+import { Combine } from './Combine';
 import { Invite } from './Invite';
 import { reconcileSharedNoteCache } from './sharedSearchCache';
 
@@ -29,6 +30,14 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
 
   const [error, fail] = useState('');
 
+  // Separate shared copies of the note being shared. Loaded before inviting.
+  const [copies, setCopies] = useState<Share[][]>();
+  // Copies that everyone has left. Their text may be long out of date.
+  const [unused, setUnused] = useState<Share[][]>([]);
+  const [fresh, setFresh] = useState(false);
+  const [chosen, choose] = useState<Share[]>();
+  const [combining, setCombining] = useState(!!invitation?.combine);
+
   const [decision, decide] = useState<{ id: string; action: 'accept' | 'decline' }>();
   const [seconds, setSeconds] = useState(5);
   useEffect(() => {
@@ -37,13 +46,50 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     const tick = setInterval(() => setSeconds((s) => Math.max(1, s - 1)), 1000);
     const timer = setTimeout(() => {
       decide(undefined);
-      void refresh(decision.action, { id: decision.id });
+      void refresh(decision.action, {
+        id: decision.id, ...(decision.action === 'accept' ? { names: true } : {}),
+      });
     }, 5000);
     return () => {
       clearTimeout(timer);
       clearInterval(tick);
     };
   }, [decision]);
+
+  async function findCopies() {
+    const ticket = ++currentRequest.current;
+    fail('');
+    setBusy(true);
+    try {
+      const { items } = await rpc<Inbox>(uid, 'inbox');
+      if (ticket !== currentRequest.current) return;
+      // Older servers have no shared documents, so each invitation stays separate.
+      const all = groupCopies(invitation!.copiesOf!(items).filter((item) => item.owner && item.doc));
+      const found = all.map((group) => group.filter(isActive)).filter((group) => group.length);
+      setUnused(all.filter((group) => !group.some(isActive)));
+      if (combining && found.length < 2) {
+        // Another device got there first, or the copies are gone.
+        setInvite(null);
+        setInbox({ items });
+        return;
+      }
+      setCopies(found);
+      choose(found.length === 1 ? found[0] : undefined);
+    } catch (e) {
+      if (ticket === currentRequest.current) fail(explain(e));
+    } finally {
+      if (ticket === currentRequest.current) setBusy(false);
+    }
+  }
+
+  async function combined(doc: string) {
+    // Links made by title become lasting ones.
+    for (const item of copies?.flat() ?? []) invite?.onSent?.(item.id);
+    setInvite(null);
+    const items = await refresh();
+    const item = items?.find((share) => share.doc === doc);
+    notify(item ? 'Everyone now shares one copy.' : '');
+  }
 
   async function refresh(action?: string, args?: object) {
     const ticket = ++currentRequest.current;
@@ -63,6 +109,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       if (ticket === currentRequest.current) {
         setInbox(result);
         void reconcileSharedNoteCache(uid, result.items);
+        return result.items;
       }
     } catch (e) {
       if (ticket === currentRequest.current) fail(explain(e));
@@ -75,6 +122,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     const element = dialog.current!;
     element.showModal();
     if (!invitation) void refresh();
+    else if (invitation.copiesOf) void findCopies();
     return () => element.close();
   }, []);
 
@@ -100,8 +148,14 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         </div>
         <p>
           <bdi>@{item.name}</bdi> · {pending ? 'Invited you' : labels[item.state]} ·{' '}
-          {item.access === 'write' ? 'Editor' : 'Viewer'}
+          {roleLabel(item.access)}
         </p>
+        {pending && item.people !== undefined && (
+          <p>
+            {item.people >= 2 && `${item.people} people are on this note. `}
+            Everyone on this note can see your username and picture if you accept.
+          </p>
+        )}
         <div className="cn-row">
           {decision?.id === item.id ? (
             <>
@@ -180,8 +234,106 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     );
   }
 
+  // One card per shared copy, with a row for each person on it.
+  function sharedCard(group: Share[]) {
+    const first = group.find((item) => item.state === 'accepted') ?? group[0];
+    return (
+      <fieldset key={first.doc} className="cn-card" disabled={!!decision}>
+        <div className="cn-row">
+          <h3>{first.title}</h3>
+          {group.some((item) => item.unread) && <strong className="cn-new">New</strong>}
+        </div>
+        <ul className="cn-people">
+          {group.map((item) => {
+            const active = item.state === 'accepted';
+            const run = (action: string, extra = {}) => void refresh(action, { id: item.id, ...extra });
+            return (
+              <li key={item.id} className="cn-row">
+                <span>
+                  <bdi>@{item.name}</bdi> · {labels[item.state]}
+                  {(active || item.state === 'pending') && ' · ' + roleLabel(item.access)}
+                </span>
+                {item.unread && (
+                  <button aria-label={`Mark reply from @${item.name} as read`} onClick={() => run('seen')}>Mark read</button>
+                )}
+                {active && (
+                  <button
+                    aria-label={item.access === 'read' ? `Allow @${item.name} to edit` : `Make @${item.name} a viewer`}
+                    onClick={() => {
+                      if (item.access === 'write' || confirm(`Allow @${item.name} to edit and delete shared lines?`))
+                        run('permission', { access: item.access === 'read' ? 'write' : 'read' });
+                    }}
+                  >
+                    {item.access === 'read' ? 'Allow editing' : 'Make view only'}
+                  </button>
+                )}
+                {(active || item.state === 'pending') ? (
+                  <button
+                    aria-label={active ? `Stop sharing with @${item.name}` : `Cancel invite to @${item.name}`}
+                    onClick={() => confirm(`End access for @${item.name}? Other people keep theirs.`) && run('revoke')}
+                  >
+                    {active ? 'Stop sharing' : 'Cancel invite'}
+                  </button>
+                ) : group.length > 1 && (
+                  <button aria-label={`Remove @${item.name} from this list`} onClick={() => run('delete')}>
+                    Remove from list
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="cn-row">
+          <button className="cn-primary" onClick={() => {
+            notify('');
+            openNote?.(first);
+            for (const item of group) if (item.unread) void rpc(uid, 'seen', { id: item.id }).catch(() => {});
+          }}>Open note</button>
+          <button onClick={() =>
+            confirm('Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.') &&
+            void refresh('delete_all', { id: first.id })
+          }>Delete shared copy</button>
+        </div>
+      </fieldset>
+    );
+  }
+
   const requests = inbox?.items.filter((i) => !i.owner && i.state === 'pending') || [];
   const rest = inbox?.items.filter((i) => i.owner || i.state !== 'pending') || [];
+  const restCards = () => groupCopies(rest).map((group) =>
+    group[0].owner && group[0].doc ? sharedCard(group) : group.map(card));
+  function inviteView(note: Invitation) {
+    if (note.copiesOf && !copies)
+      return error ? <button onClick={() => void findCopies()}>Retry</button> : <p role="status">Checking who has this note…</p>;
+    if (combining && copies)
+      return <Combine uid={uid} copies={copies} source={note.source} done={(doc) => void combined(doc)}
+        recheck={() => void findCopies()} cancel={() => exit()} />;
+    if (copies && copies.length > 1 && !chosen)
+      return (
+        <>
+          <p>This note has {copies.length} separate shared copies. People on one do not see changes in another.</p>
+          <button className="cn-primary" onClick={() => setCombining(true)}>Combine into one copy</button>
+          <p>Or invite someone to just one of them:</p>
+          {copies.map((group) => (
+            <button key={group[0].doc} onClick={() => choose(group)}>Copy with {names(group)}</button>
+          ))}
+        </>
+      );
+    if (copies && !copies.length && unused.length && !chosen && !fresh)
+      return (
+        <>
+          <p>Nobody is on the shared copy of this note any more. Its text may be out of date.</p>
+          <button className="cn-primary" onClick={() => setFresh(true)}>Share my current note</button>
+          {unused.map((group) => (
+            <button key={group[0].doc} onClick={() => choose(group)}>Use the old copy from {names(group)}</button>
+          ))}
+        </>
+      );
+    return (
+      <Invite uid={uid} note={note} joined={chosen} busy={busy} cancel={() => exit()}
+        send={(args) => void refresh('invite', args)} />
+    );
+  }
   return (
     <dialog
       className="cn-panel settings-card"
@@ -200,7 +352,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         ) : (
           <Bell size={20} />
         )}
-        <h2>{invite ? 'Invite to note' : 'Notifications'}</h2>
+        <h2>{!invite ? 'Notifications' : combining ? 'Combine shared copies' : 'Invite to note'}</h2>
         {!invite && (
           <button
             aria-label="Refresh notifications"
@@ -217,13 +369,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {invite ? (
-        <Invite
-          uid={uid}
-          note={invite}
-          busy={busy}
-          cancel={() => exit()}
-          send={(args) => void refresh('invite', args)}
-        />
+        inviteView(invite)
       ) : (
         <fieldset disabled={busy}>
           {busy && <p role="status">Updating…</p>}
@@ -237,7 +383,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
               )}
               <h3>Shared notes &amp; replies</h3>
               {rest.length ? (
-                rest.map(card)
+                restCards()
               ) : (
                 <p>Open a note and choose Invite to send your first invitation.</p>
               )}

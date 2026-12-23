@@ -293,7 +293,7 @@ body[data-active-mode='dark'] .shared-paper.settings-card {
 .paper-people {
   margin: 18px 0 26px;
 }
-.paper-people span {
+.paper-people > :is(span, li) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -306,6 +306,43 @@ body[data-active-mode='dark'] .shared-paper.settings-card {
 }
 .shared-paper .theirs {
   background: var(--theirs);
+}
+.shared-paper .hue-1 {
+  background: rgb(232 153 58 / 0.22);
+}
+.shared-paper .hue-2 {
+  background: rgb(72 149 226 / 0.22);
+}
+.shared-paper .hue-3 {
+  background: rgb(222 104 146 / 0.2);
+}
+.paper-earlier {
+  margin-top: 40px;
+  border-top: 1px solid var(--cn-border);
+  padding-top: 14px;
+}
+.paper-earlier details {
+  margin: 10px 0;
+}
+.cn-people li {
+  padding: 6px 0;
+}
+.cn-people li > span {
+  flex: 1 1 200px;
+}
+.cn-combine input[type='radio'] {
+  width: auto;
+  margin: 0 8px 0 0;
+}
+.cn-text {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.cn-text mark {
+  display: block;
+  color: inherit;
+  background: rgb(232 153 58 / 0.25);
 }
 .paper-line {
   font-size: 1.06rem;
@@ -370,5 +407,5 @@ body[data-active-mode='dark'] .shared-paper.settings-card {
   overflow: auto;
 }
 @media (max-width: 600px) {
-  .paper-people span { font-size: 12px; }
+  .paper-people > :is(span, li) { font-size: 12px; }
 }
