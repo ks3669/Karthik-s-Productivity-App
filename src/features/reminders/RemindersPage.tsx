@@ -47,6 +47,7 @@ import {
 } from '../../domain/reminders/overdue';
 import { parseReminderDraft } from '../../domain/reminders/parseReminder';
 import { formatScheduleSummary, hasActiveSchedule, toIsoDate } from '../../domain/reminders/schedule';
+import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import { ExportMenu } from '../../core/export/ExportMenu';
 import { ThemeToggle } from '../../core/theme/ThemeToggle';
 import { BackButton } from '../../core/ui/BackButton';
@@ -62,6 +63,7 @@ import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { AlertsControls, DesktopAlertsHelp } from './components/AlertsControls';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
 import { ReminderCard } from './components/ReminderCard';
+import { QuickSprint } from './components/QuickSprint';
 import { SchedulePicker } from './components/SchedulePicker';
 import { TwoMinuteIgnition } from './components/TwoMinuteIgnition';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
@@ -159,6 +161,7 @@ export function RemindersPage({
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [dismissedBatchIds, setDismissedBatchIds] = useState<Set<string>>(() => new Set());
   const [ignitionReminderId, setIgnitionReminderId] = useState<string | null>(null);
+  const [sprint, setSprint] = useState<SprintState | null>(null);
   const [subtaskNotice, setSubtaskNotice] = useState<{
     childTitle: string;
     parentTitle: string;
@@ -565,6 +568,7 @@ export function RemindersPage({
               <OverdueTriageBar
                 overdueCount={overdueReminders.length}
                 onMoveAll={handleBulkMoveOverdue}
+                onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
                 undoNotice={triageUndo?.notice ?? null}
                 onUndo={() => {
                   if (triageUndo) {
@@ -1074,6 +1078,15 @@ export function RemindersPage({
                       </button>
                     );
                   })}
+                  {activeFilter === 'batch' && filteredActive.length > 0 && (
+                    <button
+                      type="button"
+                      className="overdue-triage-btn"
+                      onClick={() => setSprint(startSprint(filteredActive.map((r) => r.id)))}
+                    >
+                      Do these now
+                    </button>
+                  )}
                   {activeFilter === 'batch' && (
                     <button
                       type="button"
@@ -1355,6 +1368,23 @@ export function RemindersPage({
               onLaunchPomodoro();
             }}
             onClose={() => setIgnitionReminderId(null)}
+          />
+        )}
+        {sprint && (
+          <QuickSprint
+            key="quick-sprint"
+            sprint={sprint}
+            reminders={activeReminders}
+            onChange={setSprint}
+            onDone={(id) => toggleReminder(id)}
+            onMove={(id, target) => {
+              rescheduleReminders([id], target);
+            }}
+            onKeepGoing={(taskTitle) => {
+              setPendingFocusTask(taskTitle);
+              onLaunchPomodoro();
+            }}
+            onClose={() => setSprint(null)}
           />
         )}
         {pendingDuplicate && (
