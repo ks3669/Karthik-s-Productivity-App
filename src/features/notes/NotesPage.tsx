@@ -148,6 +148,11 @@ export function NotesPage({
           deleted: !notes.some((n) => n.id === originalId),
           open: () => workspace.openOriginal?.(originalId)
         } : undefined}
+        onEnded={() => {
+          setBinOpen(false);
+          setViewMode('list');
+          workspace.endSharing?.(notes.some((n) => n.id === originalId) ? originalId : undefined);
+        }}
         back={() => {
           workspace.openNote();
           setBinOpen(false);

@@ -339,6 +339,9 @@ body[data-active-mode='dark'] .shared-paper.settings-card {
   overflow: auto;
   white-space: pre-wrap;
 }
+.cn-card details + .cn-row {
+  margin-top: 12px;
+}
 .cn-text mark {
   display: block;
   color: inherit;

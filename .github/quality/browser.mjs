@@ -31,6 +31,8 @@ try {
   const trip = ['ann', 'ben'].map(name => ({ id: name, title: 'Trip', name, peer: name, doc: 'doc-' + name,
     source: null, people: 2, owner: true, access: 'write', state: 'accepted', unread: false }));
   const tripText = { 'doc-ann': ['Pack', 'Ann added snacks'], 'doc-ben': ['Pack', 'Ben booked a train'] };
+  // Accounts on the owner's note that were deleted or blocked.
+  let notices = [];
   let invited;
   let paragraphs = ['First paragraph', 'Last paragraph'];
   let revision = 1;
@@ -83,7 +85,16 @@ try {
       const rpc = url.pathname.includes('/rpc/contribution');
       if (rpc) {
         const { action, args } = route.request().postDataJSON();
-        if (action === 'library' || action === 'inbox') return route.fulfill({ json: { items: library, avatars: {} } });
+        if (action === 'library' || action === 'inbox') return route.fulfill({ json: { items: library, avatars: {},
+          ...(args.notices ? { notices } : {}) } });
+        if (action === 'count') return route.fulfill({ json: args.notices ? notices.length : 0 });
+        if (action === 'notice_text') return route.fulfill({ json: tripText['doc-ben'] });
+        if (action === 'notice_done') {
+          notices = notices.filter(item => !args.ids.includes(item.id));
+          return route.fulfill({ json: true });
+        }
+        if (action === 'open' && args.id === 'ben' && !trip.length)
+          return route.fulfill({ status: 400, json: { message: 'unavailable' } });
         const place = trip.find(item => item.id === args.id);
         if (action === 'combine') {
           assert.deepEqual(args, { document: 'doc-ben', revision: 3, source: 'trip', others: { 'doc-ann': 3 } });
@@ -550,6 +561,43 @@ try {
     assert.deepEqual(invited, { document: 'doc-ben', source: 'trip', recipient: 'cat', handle: 'cat', access: 'read' });
     await panel.getByRole('button', { name: 'Close notifications' }).click();
     console.log('Combining copies, people on one copy and joining it passed');
+    // Both people lose their accounts while the owner is reading the shared note.
+    await open('notes');
+    await page.reload();
+    const tripCard = page.locator('.note-library-card').filter({ hasText: 'Trip' });
+    await tripCard.locator('.shared-pair').waitFor();
+    // The page reaches the shared text through the first person on it.
+    trip.reverse();
+    await page.reload();
+    await tripCard.locator('.note-library-title').click();
+    await paper.getByText('Ben booked a train').waitFor();
+    trip.length = 0;
+    notices = [['ann', 'deleted'], ['ben', 'blocked']].map(([name, reason]) => ({ id: 'gone-' + name, share: name,
+      doc: 'doc-ben', title: 'Trip', source: 'trip', name, reason, others: 0, last: true, edited: true, earlier: 1 }));
+    await panel.getByText('Nobody else is on this note, so it is a normal note again.').waitFor({ timeout: 15_000 });
+    await panel.getByText('Read the shared version').click();
+    await panel.getByText('Ben booked a train').waitFor();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gone-${width}.png` });
+    }
+    await panel.getByRole('button', { name: 'Save as a note' }).click();
+    await panel.getByText('Saved to your notes as').waitFor();
+    assert.equal(await panel.getByText('@ann').count(), 0);
+    await panel.getByRole('button', { name: 'Close notifications' }).click();
+    await page.locator('.note-reader-body').getByText('Pack my private list').waitFor();
+    assert.equal(await paper.count(), 0);
+    await page.getByRole('button', { name: 'All Notes' }).click();
+    await tripCard.filter({ hasText: '(shared version)' }).waitFor();
+    assert.equal(await tripCard.count(), 2);
+    assert.equal(await tripCard.locator('.shared-pair, .library-version').count(), 0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gone-after.png` });
+    await page.reload();
+    await tripCard.filter({ hasText: '(shared version)' }).locator('.note-library-title').click();
+    await page.locator('.note-reader-body').getByText('Ben booked a train').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Notifications, 0 unread' }).count() > 0, true);
+    console.log('Deleted and blocked accounts: notice, kept text and a normal note again passed');
     library = [shared];
     console.log('One card per shared note, owner-only original and search in both versions passed');
     await open('settings');

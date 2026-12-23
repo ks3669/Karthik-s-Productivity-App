@@ -1,4 +1,4 @@
-import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
+import { sanitizeRichHtml } from '../security/sanitizeHtml';
 
 // A preview of exactly what will leave the private workspace. Never send raw HTML.
 export function sharedText(html: string) {
