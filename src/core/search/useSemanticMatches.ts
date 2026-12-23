@@ -4,7 +4,9 @@ import type { ReminderItem } from '../../domain/reminders/types';
 import { getE2eeState, isVaultLockedForUser, subscribeE2eeState } from '../crypto/e2eeSession';
 import { isBgeOptedIn } from '../ml/optIn';
 import { getActiveUserScopeId } from '../storage/scope';
-import { findDejaVuMatches, type DejaVuCandidate, type DejaVuMatch } from './similarity';
+import {
+  findDejaVuMatches, SEARCH_MIN_SCORES, SUGGESTION_MIN_SCORE, type DejaVuCandidate, type DejaVuMatch
+} from './similarity';
 import type { SemanticProgress } from './smartSearchPhase';
 
 const empty: DejaVuMatch[] = [];
@@ -102,7 +104,9 @@ export function useSemanticSearch(
   const matches = useMemo(() => {
     if (!ready || !index || vector?.session !== session || vector.term !== term) return empty;
     return findDejaVuMatches(vector.data, index.rows, {
-      minScore: 0.68, limit: workspace ? 16 : 2, queryTitle: term
+      minScore: workspace ? SEARCH_MIN_SCORES : SUGGESTION_MIN_SCORE,
+      limit: workspace ? 16 : 2,
+      queryTitle: term
     });
   }, [index, ready, vector, session, term, workspace]);
 
