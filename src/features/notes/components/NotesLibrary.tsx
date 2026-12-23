@@ -133,7 +133,7 @@ export function NotesLibrary({
             </div>
           )
         ) : (
-          rows.map(({ note, shares }) => {
+          rows.map(({ note, shares, found }) => {
             const avatars = shares.length > 0 && sharing.library && (
               <SharedAvatars items={shares} library={sharing.library} mine={sharing.mine} />
             );
@@ -144,6 +144,11 @@ export function NotesLibrary({
                   <button type="button" className="note-library-card w-full text-left"
                     onClick={() => workspace?.openNote(item)}>
                     <span className="note-library-title block">{item.title}</span>
+                    {found?.hit.excerpt && (
+                      <span className="note-library-summary block">
+                        <HighlightedText text={found.hit.excerpt} terms={found.hit.matchedTerms} />
+                      </span>
+                    )}
                     <span className="note-library-meta">
                       {avatars}
                       <span>Shared with <bdi>@{item.name}</bdi> · {item.owner ? 'Owner' : item.access === 'write' ? 'Editor' : 'Viewer'}</span>
@@ -153,7 +158,10 @@ export function NotesLibrary({
               );
             }
             const open = () => {
-              if (shares.length === 1) workspace?.openNote(shares[0]);
+              if (found) {
+                if (found.share) workspace?.openNote(found.share);
+                else onOpenNote(note.id);
+              } else if (shares.length === 1) workspace?.openNote(shares[0]);
               else onOpenNote(note.id);
             };
             const titleText = note.title.trim() || 'Untitled Note';
@@ -161,7 +169,7 @@ export function NotesLibrary({
             const wordCount = getNoteWordCount(note.html);
             const updatedLabel = formatNoteUpdatedLabel(note.updatedAt);
             const createdLabel = formatMmDdYyyy(note.createdAt ?? note.updatedAt);
-            const searchHit = searchHitsById[note.id];
+            const searchHit = found?.hit ?? searchHitsById[note.id];
             const isHighlighted = highlightedNoteId === note.id;
 
             return (
@@ -242,6 +250,7 @@ export function NotesLibrary({
                     {wordCount} {wordCount === 1 ? 'word' : 'words'}
                   </span>
                   {avatars}
+                  {found && !found.share && <strong>Found in your private original</strong>}
                   {shares.length === 1 && (
                     <button className="library-version" type="button" onClick={(e) => {
                       e.stopPropagation();

@@ -313,6 +313,14 @@ body[data-active-mode='dark'] .shared-paper.settings-card {
   white-space: pre-wrap;
   min-height: 1.86em;
 }
+.paper-version {
+  justify-content: space-between;
+  margin-top: 14px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
 .paper-hint {
   font-size: 13px;
 }
