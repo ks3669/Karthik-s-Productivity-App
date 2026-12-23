@@ -36,8 +36,8 @@ export function useAvatar(uid: string) {
   return saved?.uid === uid ? saved.value : defaultAvatar(uid);
 }
 
-export function AccountAvatar({ uid }: { uid: string }) {
-  return <Avatar value={useAvatar(uid)} size={22} />;
+export function AccountAvatar({ uid, size = 22 }: { uid: string; size?: number }) {
+  return <Avatar value={useAvatar(uid)} size={size} />;
 }
 
 export function Avatar({ value, size }: { value: AvatarValue; size: number }) {
