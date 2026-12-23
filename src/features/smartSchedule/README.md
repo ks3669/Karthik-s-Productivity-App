@@ -2,8 +2,8 @@
 
 Self-contained, plug-and-play module combining:
 1. **Tier 1 — Date/time detection** reuses the reminder parser. Explicit dates take precedence and never require a model download.
-2. **Tier 2 — Opt-in local categories** use the BGE-small-v2 worker after a 220 ms pause. Changing the title clears stale suggestions. Inferred days have a separate schedule button.
-   - The model and tokenizer come from Hugging Face. The app serves the worker and ONNX runtime. CacheStorage is best effort. With storage disabled a reload may require a new download.
+2. **Tier 2 — Opt-in local categories** use the BGE-small worker after a 220 ms pause. Changing the title clears stale suggestions. Inferred days have a separate schedule button.
+   - The app serves the worker, ONNX runtime and a zipped copy of the model that `build/zippedModel.ts` makes during the build. The tokenizer, and the full model if the zipped copy fails, come from Hugging Face. CacheStorage is best effort. With storage disabled a reload may require a new download.
    - A download failure offers a manual retry. Low confidence is distinct from failure. New reminders show optional suggestions. The one-time local sweep can categorize existing reminders. Uncertain items stay uncategorized.
 
 ## Active local model

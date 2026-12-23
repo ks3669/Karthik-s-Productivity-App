@@ -321,6 +321,23 @@ try {
     await page.reload();
     console.log('One-time engine replacement passed');
 
+    // Skipped by the build when the model's home is unreachable. The app then uses
+    // the full file, so report that here without failing.
+    const zipped = await page.evaluate(async () => {
+      const res = await fetch('/assets/bge-small-int8-ea104dac.bin');
+      const packed = new Uint8Array(await res.arrayBuffer());
+      if (packed[0] !== 0x1f || packed[1] !== 0x8b) return null;
+      const model = await new Response(new Response(packed).body
+        .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', model));
+      return { size: packed.length, hash: [...hash].map(b => b.toString(16).padStart(2, '0')).join('') };
+    });
+    if (zipped) {
+      assert(zipped.size < 23e6, 'Unexpected zipped size ' + zipped.size);
+      assert.equal(zipped.hash, 'bf64d05457cb391fa88d045faf5927a15ea36d96228ddf23ea970087afdc1197');
+      console.log('Zipped model unpacks to the original');
+    } else console.warn('This build has no zipped model');
+
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await open('settings');
