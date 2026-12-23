@@ -27,6 +27,11 @@ try {
   const owned = { id: 'owned', title: 'Garden plan', name: 'Pat', peer: 'pat',
     owner: true, access: 'write', state: 'accepted' };
   let library = [shared];
+  // One note sent to two people before they could share a copy.
+  const trip = ['ann', 'ben'].map(name => ({ id: name, title: 'Trip', name, peer: name, doc: 'doc-' + name,
+    source: null, people: 2, owner: true, access: 'write', state: 'accepted', unread: false }));
+  const tripText = { 'doc-ann': ['Pack', 'Ann added snacks'], 'doc-ben': ['Pack', 'Ben booked a train'] };
+  let invited;
   let paragraphs = ['First paragraph', 'Last paragraph'];
   let revision = 1;
   const vaultRows = new Map();
@@ -79,6 +84,23 @@ try {
       if (rpc) {
         const { action, args } = route.request().postDataJSON();
         if (action === 'library' || action === 'inbox') return route.fulfill({ json: { items: library, avatars: {} } });
+        const place = trip.find(item => item.id === args.id);
+        if (action === 'combine') {
+          assert.deepEqual(args, { document: 'doc-ben', revision: 3, source: 'trip', others: { 'doc-ann': 3 } });
+          for (const item of trip) Object.assign(item, { doc: 'doc-ben', people: 3 });
+          return route.fulfill({ json: true });
+        }
+        if (action === 'invite') { invited = args; return route.fulfill({ json: 'cat' }); }
+        if (action === 'search') return route.fulfill({ json: [{ id: 'cat', name: 'cat', email: null, avatar: 3 }] });
+        if (action === 'previous') return route.fulfill({ json: args.copy ? tripText['doc-ann'] :
+          [{ id: 'doc-ann', changed: '2026-01-01T12:00:00Z', names: ['ann'] }] });
+        if (action === 'open' && place) return route.fulfill({ json: { ...place, partial: false, told: true,
+          revision: place.people === 3 ? 4 : 3, earlier: place.people === 3 ? 1 : 0,
+          people: [{ key: 'owner', name: 'Demo', role: 'owner', state: 'accepted', me: true },
+            ...trip.filter(item => item.doc === place.doc).map(item =>
+              ({ key: item.id, name: item.name, role: item.access, state: 'accepted', me: false }))],
+          lines: tripText[place.doc].map((body, id) =>
+            ({ id, body, version: 1, mine: id === 0, by: id === 0 ? 'owner' : place.doc.slice(4) })) } });
         if (action === 'open' && args.id === owned.id) return route.fulfill({ json: { ...owned, revision: 1,
           partial: false, lines: [{ id: 1, body: 'Tomatoes and penguin', mine: true, version: 1 }] } });
         if (action === 'open' || action === 'document') {
@@ -438,6 +460,49 @@ try {
     await paper.getByRole('button', { name: 'All notes' }).click();
     await page.getByRole('searchbox', { name: 'Search notes' }).fill('penguin');
     await card.getByText('penguin').waitFor();
+    // Separate copies become one, nothing is lost and the next person joins it.
+    vaultRows.set('karthik_playground_notes_v1', [{ id: 'trip', title: 'Trip', shareIds: ['ann', 'ben'],
+      html: '<p>Pack my private list</p>', createdAt: 100, updatedAt: 100 }]);
+    library = trip;
+    await open('notes');
+    await page.reload();
+    await page.getByRole('button', { name: 'Combine copies' }).click();
+    const panel = page.getByRole('dialog', { name: 'Notifications' });
+    await panel.getByLabel('Copy with @ben').check();
+    await panel.locator('mark').getByText('Ann added snacks').waitFor();
+    assert.equal(await panel.locator('mark').count(), 1);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    await panel.getByRole('button', { name: 'Combine copies' }).click();
+    await panel.getByText('Everyone now shares one copy.').waitFor();
+    assert.equal(await panel.locator('.cn-card').count(), 1);
+    await panel.getByRole('button', { name: 'Stop sharing with @ann' }).waitFor();
+    await panel.getByRole('button', { name: 'Open note' }).click();
+    await paper.getByText('Ben booked a train').waitFor();
+    assert.equal(await paper.locator('.paper-people li').count(), 3);
+    await paper.getByText('Earlier copies (1)').click();
+    await paper.getByText('Shared with @ann').click();
+    await paper.getByText('Ann added snacks').waitFor();
+    await paper.getByRole('button', { name: 'Edit', exact: true }).click();
+    assert.equal(await paper.locator('.paper-mirror .theirs.hue-2').textContent(), 'Ben booked a train');
+    await page.setViewportSize({ width: 390, height: 850 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await paper.getByRole('button', { name: 'See original version' }).click();
+    await page.getByRole('button', { name: 'Invite' }).click();
+    await panel.getByText('Joins the shared copy with @ann, @ben.').waitFor();
+    await panel.getByText('Preview shared text').click();
+    await panel.locator('pre').getByText('Ben booked a train').waitFor();
+    assert.equal(await panel.getByText('private list').count(), 0);
+    await panel.getByLabel('Who would you like to invite?').fill('cat');
+    await panel.getByRole('button', { name: /@cat/ }).click();
+    await panel.getByRole('button', { name: 'Confirm invite' }).click();
+    await panel.getByText('Invitation sent.').waitFor();
+    assert.deepEqual(invited, { document: 'doc-ben', source: 'trip', recipient: 'cat', handle: 'cat', access: 'read' });
+    await panel.getByRole('button', { name: 'Close notifications' }).click();
+    console.log('Combining copies, people on one copy and joining it passed');
     library = [shared];
     console.log('One card per shared note, owner-only original and search in both versions passed');
     await open('settings');

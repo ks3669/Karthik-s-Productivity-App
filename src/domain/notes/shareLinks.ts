@@ -4,6 +4,7 @@ interface SharedCopy {
   id: string;
   title: string;
   owner: boolean;
+  source?: string | null;
 }
 
 /**
@@ -13,6 +14,7 @@ interface SharedCopy {
  * being mistaken for the original.
  */
 export function createOriginalFinder(notes: NoteItem[], trash: NoteItem[] = []) {
+  const ids = new Set([...notes, ...trash].map((note) => note.id));
   const byShare = new Map<string, string>();
   const byTitle = new Map<string, string | null>();
   for (const note of [...notes, ...trash]) {
@@ -22,5 +24,6 @@ export function createOriginalFinder(notes: NoteItem[], trash: NoteItem[] = []) 
     byTitle.set(title, byTitle.has(title) ? null : note.id);
   }
   return (copy: SharedCopy): string | undefined =>
-    copy.owner ? byShare.get(copy.id) ?? byTitle.get(copy.title) ?? undefined : undefined;
+    copy.owner ? byShare.get(copy.id) ??
+      (copy.source && ids.has(copy.source) ? copy.source : undefined) ?? byTitle.get(copy.title) ?? undefined : undefined;
 }

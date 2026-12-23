@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { Avatar, useAvatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { rpc, type Share } from './api';
+import { names, rpc, type Share } from './api';
 import { reconcileSharedNoteCache } from './sharedSearchCache';
 import { SharedWorkspace } from './workspace';
 
@@ -71,7 +71,10 @@ export function SharedAvatars({ items, library, mine }: {
   mine: ReturnType<typeof useAvatar>;
 }) {
   const peers = [...new Map(items.map(item => [item.peer, item])).values()];
-  const label = 'Shared with ' + peers.map(item => '@' + item.name).join(', ');
+  // A guest sees the owner's picture and how many others there are.
+  const others = items[0].owner ? 0 : (items[0].people ?? 2) - 2;
+  const hidden = Math.max(peers.length - 3, 0) + others;
+  const label = 'Shared with ' + names(peers) + (others > 0 ? ` and ${others} more` : '');
   return (
     <span className="shared-pair" role="img" aria-label={label} title={label}>
       <Avatar size={24} value={mine} />
@@ -79,7 +82,7 @@ export function SharedAvatars({ items, library, mine }: {
         const photo = library.avatars[peer];
         return <Avatar key={peer} size={24} value={validAvatar(photo) ? photo : defaultAvatar(peer)} />;
       })}
-      {peers.length > 3 && <span>+{peers.length - 3}</span>}
+      {hidden > 0 && <span>+{hidden}</span>}
     </span>
   );
 }

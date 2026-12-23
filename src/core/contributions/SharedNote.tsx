@@ -3,7 +3,8 @@ import { ArrowLeft, Pencil } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { explain, mergeSnapshot, rpc, type Share, type Snapshot } from './api';
+import { explain, mergeSnapshot, roleLabel, rpc, type Share, type Snapshot } from './api';
+import { EarlierCopies } from './EarlierCopies';
 import { documentText, mergeDraft, planDocument } from './document';
 import { DocumentEditor } from './DocumentEditor';
 import { removeSharedNoteCache, upsertSharedNoteBodyCache } from './sharedSearchCache';
@@ -37,6 +38,7 @@ export function SharedNote({ uid, share, back, original }: Props) {
   const saved = documentText(doc?.lines ?? []);
   const value = draft ?? saved;
   const dirty = draft !== undefined;
+  const people = doc?.people;
   const plan = edit && doc ? planDocument(doc.lines, value) : undefined;
 
   function update(next: Session) {
@@ -57,6 +59,8 @@ export function SharedNote({ uid, share, back, original }: Props) {
     try {
       const reply = await rpc<Reply>(uid, patch ? 'document' : 'open', {
         id: share.id, revision: base?.revision, lines: patch,
+        // Whose picture is already here. Someone unnamed may get one later.
+        known: base ? base.people?.filter((person) => person.name).map((person) => person.key) : [],
       });
       if (ticket !== sequence.current) return;
       // Do not interrupt an IME candidate selection. Reconcile on the next poll.
@@ -213,7 +217,33 @@ export function SharedNote({ uid, share, back, original }: Props) {
           </p>
         )}
         {!doc && !connection && <p>Opening note…</p>}
-        {doc && (
+        {doc?.told === false && (
+          <aside className="paper-version cn-row" aria-label="Who sees your name">
+            <span>
+              Several people can share this note. After you choose OK, other guests on it see your username and picture.
+            </span>
+            <button onClick={() => {
+              rpc(uid, 'names', { id: share.id }).then(() => sync(), (error) => warn(explain(error)));
+            }}>OK</button>
+          </aside>
+        )}
+        {doc && people && (
+          <ul className="cn-row paper-people" aria-label="People on this note">
+            {people.map((person, index) => (
+              <li key={person.key} className={!edit ? '' : person.me ? 'mine' : 'theirs hue-' + index % 4}>
+                {person.me ? <AccountAvatar uid={uid} /> : (
+                  <Avatar
+                    value={validAvatar(person.avatar) ? person.avatar : defaultAvatar(person.key)}
+                    size={22}
+                  />
+                )}
+                <bdi>{person.name ? '@' + person.name : 'Another guest'}</bdi> · {roleLabel(person.role)}
+                {person.state === 'pending' && ' · Awaiting reply'}
+              </li>
+            ))}
+          </ul>
+        )}
+        {doc && !people && (
           <header className="cn-row paper-people">
             <span className={edit ? 'mine' : ''}>
               <AccountAvatar uid={uid} /> @{user?.username} ·{' '}
@@ -259,6 +289,7 @@ export function SharedNote({ uid, share, back, original }: Props) {
             )}
             <DocumentEditor
               lines={doc.lines}
+              people={people}
               patch={plan?.patch}
               value={value}
               onCompose={active => { composing.current = active; }}
@@ -279,6 +310,9 @@ export function SharedNote({ uid, share, back, original }: Props) {
               </section>
             )}
           </>
+        )}
+        {!!doc?.earlier && (
+          <EarlierCopies uid={uid} share={share.id} count={doc.earlier} owner={share.owner} />
         )}
       </div>
     </article>

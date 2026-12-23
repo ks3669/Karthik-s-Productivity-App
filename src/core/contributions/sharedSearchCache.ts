@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson } from '../storage/scope';
 import type { SearchNote } from '../search/noteCopies';
-import { rpc, type Inbox, type Share } from './api';
+import { groupCopies, rpc, type Inbox, type Share } from './api';
 
 export const SHARED_NOTE_ID_PREFIX = 'shared:';
 export const SHARED_NOTES_UPDATED_EVENT = 'playground:shared-notes-updated';
@@ -97,10 +97,12 @@ export async function reconcileSharedNoteCache(
     const prev = byId.get(share.id);
     // The two lists add different extras. Keep only what search uses, so
     // switching between them never looks like a change.
-    const { id, title, owner, name, access, state } = share;
+    const { id, title, owner, name, access, state, doc, people, source } = share;
+    // After copies are combined this share opens a different text.
+    const moved = !!prev?.doc && prev.doc !== doc;
     return {
-      id, title, owner, name, access, state, unread: false,
-      bodyText: prev?.bodyText ?? '',
+      id, title, owner, name, access, state, unread: false, doc, people, source,
+      bodyText: moved ? '' : prev?.bodyText ?? '',
       updatedAt: prev?.updatedAt ?? Date.now()
     };
   });
@@ -175,13 +177,15 @@ export function sharedEntriesToSearchNotes(
   const notes: SearchNote[] = [];
   const shareById = new Map<string, Share>();
 
-  for (const entry of entries) {
-    if (entry.state !== 'accepted') continue;
+  // People on one shared copy have the same text, so it is one thing to find.
+  for (const group of groupCopies(entries.filter((entry) => entry.state === 'accepted'))) {
+    const entry = group.reduce((best, next) =>
+      next.bodyText && (!best.bodyText || next.updatedAt > best.updatedAt) ? next : best);
     const synthId = `${SHARED_NOTE_ID_PREFIX}${entry.id}`;
     const { bodyText, updatedAt, ...share } = entry;
     shareById.set(synthId, share);
 
-    const ownerTag = share.name ? `@${share.name}` : '';
+    const ownerTag = group.filter(({ name }) => name).map(({ name }) => `@${name}`).join(' ');
 
     notes.push({
       id: synthId,
@@ -189,6 +193,7 @@ export function sharedEntriesToSearchNotes(
       // Empty until the note is opened on this device.
       html: bodyText ? `<p>${escapeHtml(bodyText).replace(/\n+/g, '</p><p>')}</p>` : '',
       people: ownerTag && `Shared with ${ownerTag}`,
+      sharedWith: group.length,
       copyOf: findOriginal?.(share),
       updatedAt,
       createdAt: updatedAt

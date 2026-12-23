@@ -4,6 +4,8 @@ import type { NoteItem } from '../../domain/notes/types';
 export interface SearchNote extends NoteItem {
   /** Searchable text about the other person. Never part of the note's own words. */
   people?: string;
+  /** How many people have this one copy. */
+  sharedWith?: number;
   /** The private original on this account that this shared copy was made from. */
   copyOf?: string;
 }

@@ -29,6 +29,23 @@ describe('one search result per note', () => {
     expect(card.privateOriginal).toBeUndefined();
   });
 
+  it('treats people on one shared copy as one text, found through any of them', () => {
+    const doc = (entry: CachedSharedNote, id: string) => ({ ...entry, doc: id });
+    const shares = [doc(copy('a', ''), 'd'), doc(copy('b', 'penguin'), 'd'), doc(copy('c', ''), 'd')];
+    expect(sharedEntriesToSearchNotes(shares).notes).toHaveLength(1);
+    expect(search('penguin', [original], shares)).toMatchObject([{ id: 'shared:b', copies: 3 }]);
+    expect(search('peerc', [original], shares)).toMatchObject([{ copies: 3 }]);
+    expect(search('penguin', [], shares)).toHaveLength(1);
+  });
+
+  it('knows the original by its reference after a rename, unless that note is gone', () => {
+    const renamed = { ...original, title: 'New name', shareIds: undefined };
+    const item = { id: 'z', title: 'AI concepts', owner: true, source: 'mine' };
+    expect(createOriginalFinder([renamed])(item)).toBe('mine');
+    expect(createOriginalFinder([renamed])({ ...item, owner: false })).toBeUndefined();
+    expect(createOriginalFinder([{ ...renamed, id: 'else' }])(item)).toBeUndefined();
+  });
+
   it('leaves the freed places to other notes', () => {
     const others = [1, 2, 3, 4].map(n => ({ id: 'o' + n, title: 'Other ' + n, html: '<p>health</p>', updatedAt: 1 }));
     const ids = search('health', [original, ...others], [copy('a'), copy('b'), copy('c')]).map(n => n.id);
