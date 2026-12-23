@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarClock, Check, SkipForward, X, Zap } from 'lucide-react';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
@@ -36,10 +37,33 @@ const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
 ];
 
 /**
- * A press this soon after a task comes up was meant for the task before it. The buttons of the
- * next task appear right where the last press was, so a double tap on "Done" would tick two.
+ * A press this soon after a window of the sprint comes up was meant for the one before it. The
+ * new buttons appear right where the last press was, so a double tap on "Done" would tick two
+ * tasks, or land on "Stop sprint" or "Close" and end the sprint.
  */
 const SETTLE_MS = 350;
+
+/** Tells whether a window of the sprint has been up long enough for a press to be meant for it. */
+function useSettled() {
+  const shownAt = useRef(Date.now());
+  return () => {
+    const shownFor = Date.now() - shownAt.current;
+    // A device clock that was set back must not leave the buttons dead.
+    return shownFor >= SETTLE_MS || shownFor < 0;
+  };
+}
+
+/**
+ * Moves the keyboard into a window of the sprint when it comes up. The button that was just
+ * pressed is gone by then, and a screen reader hears which task is up now.
+ */
+function useKeyboardFocus() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return ref;
+}
 
 /** Closes on Escape, like the 2-minute timer does. */
 function useEscape(onClose: () => void) {
@@ -67,25 +91,32 @@ export function QuickSprint({
   onClose
 }: QuickSprintProps) {
   const step = currentSprintStep(sprint, reminders);
-  if (!step) return <SprintEnd sprint={sprint} onClose={onClose} />;
+  const id = step?.reminder.id ?? '';
 
-  const { id } = step.reminder;
-  return (
-    <SprintTask
-      key={id}
-      step={step}
-      onDone={() => {
-        onDone(id);
-        onChange(advanceSprint(sprint, id, 'done'));
-      }}
-      onSkip={() => onChange(advanceSprint(sprint, id, 'skipped'))}
-      onMove={(target) => {
-        onMove(id, target);
-        onChange(advanceSprint(sprint, id, 'moved'));
-      }}
-      onKeepGoing={onKeepGoing}
-      onClose={onClose}
-    />
+  // Drawn at the top of the document, as the note import window is. Inside the page a window
+  // stays below the navigation bar that phones show at the bottom, which then covers the lowest
+  // buttons: here that would be "Stop sprint" and "Close".
+  return createPortal(
+    step ? (
+      <SprintTask
+        key={id}
+        step={step}
+        onDone={() => {
+          onDone(id);
+          onChange(advanceSprint(sprint, id, 'done'));
+        }}
+        onSkip={() => onChange(advanceSprint(sprint, id, 'skipped'))}
+        onMove={(target) => {
+          onMove(id, target);
+          onChange(advanceSprint(sprint, id, 'moved'));
+        }}
+        onKeepGoing={onKeepGoing}
+        onClose={onClose}
+      />
+    ) : (
+      <SprintEnd sprint={sprint} onClose={onClose} />
+    ),
+    document.body
   );
 }
 
@@ -102,9 +133,7 @@ function SprintTask({ step, onDone, onSkip, onMove, onKeepGoing, onClose }: Spri
   // Decided once, when the task comes up, so the screen does not change under the user's hands
   // if the task's time passes while the timer runs.
   const [kind] = useState(() => sprintStepKind(step.reminder));
-  const shownAt = useRef(Date.now());
-  /** Lets an answer through only once the task has been on screen long enough to be seen. */
-  const settled = () => Date.now() - shownAt.current >= SETTLE_MS;
+  const settled = useSettled();
   const done = () => {
     if (settled()) onDone();
   };
@@ -114,29 +143,40 @@ function SprintTask({ step, onDone, onSkip, onMove, onKeepGoing, onClose }: Spri
   const move = (target: OverdueTarget) => {
     if (settled()) onMove(target);
   };
+  const close = () => {
+    if (settled()) onClose();
+  };
+  const keepGoing = onKeepGoing
+    ? (taskTitle: string) => {
+        if (settled()) onKeepGoing(taskTitle);
+      }
+    : undefined;
 
   if (kind === 'decide') {
-    return <SprintDecision step={step} onDone={done} onSkip={skip} onMove={move} onClose={onClose} />;
+    return <SprintDecision step={step} onDone={done} onSkip={skip} onMove={move} onClose={close} />;
   }
   return (
     <TwoMinuteIgnition
       reminder={step.reminder}
       sprint={{ position: step.position, total: step.total, onSkip: skip }}
       onComplete={done}
-      onKeepGoing={onKeepGoing}
-      onClose={onClose}
+      onKeepGoing={keepGoing}
+      onClose={close}
     />
   );
 }
 
 function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTaskProps, 'onKeepGoing'>) {
   const [moving, setMoving] = useState(false);
+  const dialogRef = useKeyboardFocus();
   useEscape(onClose);
   const { reminder, position, total } = step;
 
   return (
     <div
-      className="rem-modal-backdrop"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="rem-modal-backdrop sprint-step"
       role="dialog"
       aria-modal="true"
       aria-label={`Quick sprint, task ${position} of ${total}: ${reminder.title}`}
@@ -196,12 +236,20 @@ function SprintDecision({ step, onDone, onSkip, onMove, onClose }: Omit<SprintTa
   );
 }
 
-function SprintEnd({ sprint, onClose }: { sprint: SprintState; onClose: () => void }) {
+function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose: () => void }) {
+  const dialogRef = useKeyboardFocus();
+  const settled = useSettled();
+  // The last "Done" must not close what it led to before it has been seen.
+  const onClose = () => {
+    if (settled()) closeNow();
+  };
   useEscape(onClose);
 
   return (
     <div
-      className="rem-modal-backdrop"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="rem-modal-backdrop sprint-step"
       role="dialog"
       aria-modal="true"
       aria-label="Quick sprint finished"

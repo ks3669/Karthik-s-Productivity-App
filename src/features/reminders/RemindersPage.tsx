@@ -1372,6 +1372,7 @@ export function RemindersPage({
         )}
         {sprint && (
           <QuickSprint
+            key="quick-sprint"
             sprint={sprint}
             reminders={activeReminders}
             onChange={setSprint}

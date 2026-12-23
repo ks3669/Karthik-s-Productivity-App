@@ -55,13 +55,24 @@ function Harness({ ids, initial }: { ids: string[]; initial: ReminderItem[] }) {
 
 const start = (initial: ReminderItem[], ids = initial.map((item) => item.id)) =>
   act(() => root.render(<Harness ids={ids} initial={initial} />));
+/** Throws the page away and starts a sprint on a new one. */
+const startAfresh = (initial: ReminderItem[], ids = initial.map((item) => item.id)) => {
+  act(() => root.unmount());
+  root = createRoot(host);
+  log = [];
+  start(initial, ids);
+};
 
-const text = () => host.textContent ?? '';
-const dialogName = () => host.querySelector('[role="dialog"]')?.getAttribute('aria-label');
-const buttons = () => Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
+// The sprint is drawn at the top of the document, so the tests look at the whole document and
+// not only inside the page that started it.
+const text = () => document.body.textContent ?? '';
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+const dialogName = () => dialog()?.getAttribute('aria-label');
+const clock = () => document.body.querySelector('.ignition-clock')?.textContent;
+const buttons = () => Array.from(document.body.querySelectorAll('button')).map((b) => b.textContent?.trim());
 /** Presses a button at once, without waiting for the task to settle on screen. */
 const pressAtOnce = (label: string) => {
-  const found = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+  const found = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
   expect(found, `a button called "${label}"`).toBeTruthy();
   act(() => found!.click());
 };
@@ -81,11 +92,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 23, 10, 15));
   log = [];
   host = document.createElement('div');
+  document.body.appendChild(host);
   root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  host.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -131,7 +144,7 @@ describe('a quick sprint', () => {
     expect(text()).toContain('Its time has passed. Is it done, or should it move?');
     expect(text()).toContain('Was due:');
     expect(text()).toContain('8:00 AM');
-    expect(host.querySelector('.ignition-clock')).toBeNull();
+    expect(clock()).toBeUndefined();
     expect(buttons()).toEqual(['Done', 'Move it', 'Skip', 'Stop sprint']);
 
     press('Move it');
@@ -147,7 +160,7 @@ describe('a quick sprint', () => {
 
     // The late task with no time of day gets the timer.
     expect(dialogName()).toBe('Quick sprint, task 2 of 2: Water the plants');
-    expect(host.querySelector('.ignition-clock')?.textContent).toBe('2:00');
+    expect(clock()).toBe('2:00');
     expect(buttons()).toEqual(['Pause', 'Done', 'Skip', 'Keep going (25m)', 'Stop sprint']);
 
     press('Done');
@@ -202,10 +215,65 @@ describe('a quick sprint', () => {
     pressAtOnce('Done');
     expect(log).toEqual(['done a', 'done b']);
     expect(dialogName()).toBe('Quick sprint, task 3 of 3: Call the plumber');
+  });
 
-    // Stopping is always allowed, even at once.
+  it('does not let a double tap stop the sprint, start the long timer or close the end unseen', () => {
+    const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    const outside = () => act(() => dialog()!.click());
+
+    // The windows differ in height, so a second press can land on any button of the next one.
+    start([plants(), ...calls()]);
+    press('Done');
+    expect(dialogName()).toBe('Quick sprint, task 2 of 4: Call the dentist');
     pressAtOnce('Stop sprint');
-    expect(log).toEqual(['done a', 'done b', 'close']);
+    pressAtOnce('Keep going (25m)');
+    outside();
+    escape();
+    expect(log).toEqual(['done p']);
+    expect(dialogName()).toBe('Quick sprint, task 2 of 4: Call the dentist');
+
+    // A moment later each of them is taken as meant.
+    press('Stop sprint');
+    expect(log).toEqual(['done p', 'close']);
+
+    // The same on a question about a late task with a time.
+    startAfresh([plants(), meeting()]);
+    press('Done');
+    expect(dialogName()).toBe('Quick sprint, task 2 of 2: Team meeting');
+    pressAtOnce('Stop sprint');
+    outside();
+    escape();
+    expect(log).toEqual(['done p']);
+
+    // And at the end: the last "Done" does not close what it led to.
+    press('Done');
+    expect(dialogName()).toBe('Quick sprint finished');
+    pressAtOnce('Close');
+    outside();
+    escape();
+    expect(log).toEqual(['done p', 'done m']);
+    expect(text()).toContain('2 done');
+    press('Close');
+    expect(log).toEqual(['done p', 'done m', 'close']);
+  });
+
+  it('closes when the page around the window is pressed, once the window has been seen', () => {
+    start(calls());
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    act(() => dialog()!.click());
+    expect(log).toEqual(['close']);
+
+    startAfresh([meeting()]);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    // A press inside the window is not a press outside it.
+    act(() => document.body.querySelector<HTMLElement>('.rem-modal-card')!.click());
+    expect(log).toEqual([]);
+    act(() => dialog()!.click());
+    expect(log).toEqual(['close']);
   });
 
   it('holds back a double tap on a question too, but lets its choices open at once', () => {
@@ -233,31 +301,78 @@ describe('a quick sprint', () => {
     expect(log).toEqual(['close']);
     expect(text()).toBe('no sprint');
 
-    log = [];
-    start([meeting()]);
-    // The same list was kept by React, so start afresh for a late task with a time.
-    act(() => root.unmount());
-    root = createRoot(host);
-    start([meeting()]);
+    startAfresh([meeting()]);
     press('Stop sprint');
     expect(log).toEqual(['close']);
+    expect(text()).toBe('no sprint');
   });
 
   it('closes on Escape, on a timer step, a question and the end', () => {
-    const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    const escape = () => {
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    };
 
     start(calls());
     escape();
     expect(log).toEqual(['close']);
 
     for (const initial of [[meeting()], []]) {
-      act(() => root.unmount());
-      root = createRoot(host);
-      log = [];
-      start(initial, ['m']);
+      startAfresh(initial, ['m']);
       escape();
       expect(log).toEqual(['close']);
     }
+  });
+
+  it('is drawn at the top of the document, not inside the page that started it', () => {
+    start(calls());
+    expect(dialog()?.parentElement).toBe(document.body);
+    expect(host.contains(dialog())).toBe(false);
+
+    // Every kind of window of the sprint, and nothing is left behind when it closes.
+    startAfresh([meeting()]);
+    expect(dialog()?.parentElement).toBe(document.body);
+    press('Skip');
+    expect(dialogName()).toBe('Quick sprint finished');
+    expect(dialog()?.parentElement).toBe(document.body);
+    press('Close');
+    expect(dialog()).toBeNull();
+    expect(document.body.children).toHaveLength(1);
+
+    // Leaving the page takes the window along.
+    startAfresh(calls());
+    expect(dialog()).not.toBeNull();
+    act(() => root.unmount());
+    expect(dialog()).toBeNull();
+    expect(document.body.children).toHaveLength(1);
+    root = createRoot(host);
+  });
+
+  it('takes the keyboard when each task comes up, and at the end', () => {
+    start([plants(), meeting()]);
+    // The timer.
+    expect(dialogName()).toBe('Quick sprint, task 1 of 2: Water the plants');
+    expect(document.activeElement).toBe(dialog());
+    press('Done');
+    // The question about a late task with a time.
+    expect(dialogName()).toBe('Quick sprint, task 2 of 2: Team meeting');
+    expect(document.activeElement).toBe(dialog());
+    press('Skip');
+    // The end.
+    expect(dialogName()).toBe('Quick sprint finished');
+    expect(document.activeElement).toBe(dialog());
+    expect(dialog()?.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('still answers when the device clock is set back while a task is up', () => {
+    start(calls());
+    // The device corrects its clock by an hour, backwards.
+    vi.setSystemTime(new Date(2026, 11, 23, 9, 15));
+    pressAtOnce('Done');
+    expect(log).toEqual(['done a']);
+    expect(dialogName()).toBe('Quick sprint, task 2 of 3: Call mom back');
   });
 
   it('ends the sprint when the user chooses to keep going on one task', () => {
@@ -268,15 +383,17 @@ describe('a quick sprint', () => {
   });
 
   it('keeps the kind of step it started with while the clock moves on', () => {
-    // Due at 10:16, one minute from now: not late yet, so it gets the timer.
-    const soon = task('s', 'Stand-up', { schedule: { date: '2026-12-23', time: '10:16', repeat: 'none' } });
+    // Due at 10:15, this very minute: not late yet, so it gets the timer.
+    const soon = task('s', 'Stand-up', { schedule: { date: '2026-12-23', time: '10:15', repeat: 'none' } });
     start([soon]);
-    expect(host.querySelector('.ignition-clock')?.textContent).toBe('2:00');
+    expect(clock()).toBe('2:00');
     act(() => {
       vi.advanceTimersByTime(90_000);
     });
-    // Its time has passed in the meantime. The timer stays.
-    expect(host.querySelector('.ignition-clock')?.textContent).toBe('0:30');
+    // It is 10:16 now, so the task has turned late. Something else redraws the page behind.
+    act(() => setList((list) => [...list]));
+    // The timer stays.
+    expect(clock()).toBe('0:30');
     expect(text()).not.toContain('Its time has passed');
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Pause, Play, SkipForward, Timer, X, Zap } from 'lucide-react';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
@@ -43,6 +43,14 @@ export function TwoMinuteIgnition({
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
   const finished = remaining <= 0;
 
+  // As one step of a sprint the timer takes the keyboard when it comes up. The button that was
+  // just pressed belonged to the task before and is gone, and a screen reader hears the new task.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const inSprint = Boolean(sprint);
+  useEffect(() => {
+    if (inSprint) dialogRef.current?.focus();
+  }, [inSprint]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -64,7 +72,9 @@ export function TwoMinuteIgnition({
 
   return (
     <div
-      className="rem-modal-backdrop"
+      ref={dialogRef}
+      tabIndex={sprint ? -1 : undefined}
+      className={sprint ? 'rem-modal-backdrop sprint-step' : 'rem-modal-backdrop'}
       role="dialog"
       aria-modal="true"
       aria-label={

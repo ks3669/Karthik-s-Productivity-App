@@ -132,3 +132,33 @@ it('as one step of a quick sprint, says where it is, leaves Done to the sprint, 
   act(() => button('Stop sprint').click());
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it('takes the keyboard as one step of a sprint, and leaves it alone on its own', () => {
+  // Focus only moves inside a real document.
+  document.body.appendChild(host);
+  try {
+    act(() => {
+      root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
+    });
+    const alone = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(alone.hasAttribute('tabindex')).toBe(false);
+    expect(alone.className).toBe('rem-modal-backdrop');
+    expect(document.activeElement).toBe(document.body);
+
+    act(() => {
+      root.render(
+        <TwoMinuteIgnition
+          reminder={sampleReminder}
+          sprint={{ position: 1, total: 2, onSkip: vi.fn() }}
+          onComplete={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+    });
+    const step = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(step.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(step);
+  } finally {
+    host.remove();
+  }
+});
