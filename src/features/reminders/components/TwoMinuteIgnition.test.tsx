@@ -76,3 +76,89 @@ it('falls back to category starter step when no sub-tasks exist', () => {
   });
   expect(host.textContent).toContain('Open the bill or account page');
 });
+
+it('offers no Skip button on its own', () => {
+  act(() => {
+    root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
+  });
+  const labels = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
+  expect(labels).toEqual(['Pause', 'Done', 'Park it']);
+  expect(host.textContent).toContain('2-Minute Ignition');
+  expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
+    '2-Minute Ignition for File quarterly taxes'
+  );
+});
+
+it('as one step of a quick sprint, says where it is, leaves Done to the sprint, and can Skip', () => {
+  const onComplete = vi.fn();
+  const onSkip = vi.fn();
+  const onClose = vi.fn();
+
+  act(() => {
+    root.render(
+      <TwoMinuteIgnition
+        reminder={sampleReminder}
+        sprint={{ position: 2, total: 3, onSkip }}
+        onComplete={onComplete}
+        onClose={onClose}
+      />
+    );
+  });
+
+  expect(host.textContent).toContain('Quick sprint · 2 of 3');
+  expect(host.textContent).not.toContain('2-Minute Ignition');
+  expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
+    'Quick sprint, task 2 of 3: File quarterly taxes'
+  );
+  const button = (label: string) =>
+    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
+  expect(Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual([
+    'Pause',
+    'Done',
+    'Skip',
+    'Stop sprint'
+  ]);
+
+  // Done ticks the task and stays open: the sprint shows the next task.
+  act(() => button('Done').click());
+  expect(onComplete).toHaveBeenCalledWith('rem-1');
+  expect(onClose).not.toHaveBeenCalled();
+
+  act(() => button('Skip').click());
+  expect(onSkip).toHaveBeenCalledTimes(1);
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+
+  act(() => button('Stop sprint').click());
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('takes the keyboard as one step of a sprint, and leaves it alone on its own', () => {
+  // Focus only moves inside a real document.
+  document.body.appendChild(host);
+  try {
+    act(() => {
+      root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
+    });
+    const alone = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(alone.hasAttribute('tabindex')).toBe(false);
+    expect(alone.className).toBe('rem-modal-backdrop');
+    expect(document.activeElement).toBe(document.body);
+
+    act(() => {
+      root.render(
+        <TwoMinuteIgnition
+          reminder={sampleReminder}
+          sprint={{ position: 1, total: 2, onSkip: vi.fn() }}
+          onComplete={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+    });
+    const step = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(step.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(step);
+  } finally {
+    host.remove();
+  }
+});

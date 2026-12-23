@@ -7,6 +7,7 @@ import { checkAlerts } from './alerts.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkHome } from './home.mjs';
 import { checkNextButton } from './nextButton.mjs';
+import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 
@@ -689,6 +690,7 @@ try {
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
+    await checkSprint(browser, origin);
     await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin)]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

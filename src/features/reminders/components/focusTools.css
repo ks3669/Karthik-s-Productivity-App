@@ -88,6 +88,12 @@
   outline-offset: 2px;
 }
 
+/* A window of a quick sprint takes the keyboard itself when a task comes up. It fills the
+   screen, so a ring around it would only frame the whole page. Its buttons keep their rings. */
+.rem-modal-backdrop.sprint-step:focus {
+  outline: none;
+}
+
 /* Batch Mode & Weekly Mirror capsules (dynamic width + vertical GitHub pink gradient) */
 .rem-pink-capsule {
   --gh-ai-pink: #bf3989;

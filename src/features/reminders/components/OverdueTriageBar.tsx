@@ -10,6 +10,8 @@ export interface TriageUndoNotice {
 interface OverdueTriageBarProps {
   overdueCount: number;
   onMoveAll: (target: OverdueTarget) => void;
+  /** Starts a quick sprint through the late tasks. Every other button on the bar postpones. */
+  onDoNow?: () => void;
   undoNotice?: TriageUndoNotice | null;
   onUndo?: () => void;
   onDismissUndo?: () => void;
@@ -24,6 +26,7 @@ const TARGET_BUTTONS: Array<{ id: OverdueTarget; label: string }> = [
 export function OverdueTriageBar({
   overdueCount,
   onMoveAll,
+  onDoNow,
   undoNotice,
   onUndo,
   onDismissUndo
@@ -72,6 +75,11 @@ export function OverdueTriageBar({
       </span>
 
       <div className="overdue-triage-actions">
+        {onDoNow && (
+          <button type="button" className="overdue-triage-btn" onClick={onDoNow}>
+            Do it now
+          </button>
+        )}
         <span className="overdue-triage-label">Move all to:</span>
         {TARGET_BUTTONS.map((btn) => (
           <button

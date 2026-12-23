@@ -165,6 +165,47 @@ describe('OverdueTriageBar', () => {
     }
   });
 
+  it('offers "Do it now" before the buttons that postpone, only when it has something to start', async () => {
+    const onDoNow = vi.fn();
+    const onMoveAll = vi.fn();
+    const view = await mount(<OverdueTriageBar overdueCount={2} onMoveAll={onMoveAll} onDoNow={onDoNow} />);
+    try {
+      const labels = Array.from(view.container.querySelectorAll('button')).map((b) => b.textContent);
+      expect(labels).toEqual(['Do it now', 'Today', 'Tomorrow', 'This Weekend']);
+      await act(async () => {
+        view.container.querySelector('button')?.click();
+      });
+      expect(onDoNow).toHaveBeenCalledTimes(1);
+      expect(onMoveAll).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+
+    // Without a way to start one, the bar is as it was.
+    const plain = await mount(<OverdueTriageBar overdueCount={2} onMoveAll={onMoveAll} />);
+    try {
+      expect(plain.container.textContent).not.toContain('Do it now');
+    } finally {
+      await plain.unmount();
+    }
+
+    // Nothing is late any more: only the notice about the move is left.
+    const moved = await mount(
+      <OverdueTriageBar
+        overdueCount={0}
+        onMoveAll={onMoveAll}
+        onDoNow={onDoNow}
+        undoNotice={{ count: 2, targetLabel: 'Tomorrow' }}
+        onUndo={vi.fn()}
+      />
+    );
+    try {
+      expect(moved.container.textContent).not.toContain('Do it now');
+    } finally {
+      await moved.unmount();
+    }
+  });
+
   it('shows Undo notice after bulk rescheduling and calls undo/dismiss cleanly', async () => {
     const onUndo = vi.fn();
     const onDismissUndo = vi.fn();
