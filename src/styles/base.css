@@ -54,7 +54,6 @@
     scrollbar-color: color-mix(in srgb, var(--pal-text) 20%, transparent) transparent;
   }
 
-  /* The snow, when it is on, lies behind the page. */
   #root {
     position: relative;
     z-index: 2;

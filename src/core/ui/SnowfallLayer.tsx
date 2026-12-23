@@ -249,11 +249,8 @@ export function SnowfallLayer() {
   if (!settings.snowEffect) return null;
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0"
-      style={{ zIndex: -1, opacity: 0.32 }}
-    />
+    <div className="snow" aria-hidden="true">
+      <canvas ref={canvasRef} />
+    </div>
   );
 }

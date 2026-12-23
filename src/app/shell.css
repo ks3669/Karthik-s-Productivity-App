@@ -191,6 +191,7 @@
 
   /* ---------- Page ---------- */
   .ws-stage {
+    position: relative;
     isolation: isolate;
     display: flex;
     flex: 1;
@@ -277,6 +278,25 @@
   .ws-notice {
     max-width: var(--page-width, 760px);
     margin: 0 auto 16px;
+  }
+
+  /* The snow, when it is on, falls behind the page: in full beside the words, faint behind them. */
+  .snow {
+    --words: calc(var(--page-width) / 2);
+    --faint: color-mix(in srgb, black 35%, transparent);
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0.36;
+    pointer-events: none;
+    mask-image: linear-gradient(
+      to right,
+      black calc(50% - var(--words) - 90px),
+      var(--faint) calc(50% - var(--words) - 10px),
+      var(--faint) calc(50% + var(--words) + 10px),
+      black calc(50% + var(--words) + 90px)
+    );
   }
 
   /* How wide each page is: long lines of words are tiring, a list with dates needs room. */
