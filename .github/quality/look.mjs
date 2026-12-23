@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 // What people notice before they do anything: colours that change under them, boxes that are not
 // next to their words, a page that slides sideways, and letters that land in the wrong place.
 const NOTES = 'karthik_playground_notes_v1';
+const REMINDERS = 'karthik_playground_reminders_v1';
 const SETTINGS = 'karthik_playground_settings_v1';
 const PAGES = ['home', 'reminder', 'notes', 'pomodoro', 'settings', 'about'];
 const lastWeek = Date.UTC(2026, 0, 5);
@@ -90,6 +91,58 @@ async function staysInside(browser, origin, errors) {
   console.log('Every page keeps to the width of the screen passed');
 }
 
+/** What people press often reacts over at least 40 pixels, also where it looks smaller. */
+async function roomForFingers(browser, origin, errors) {
+  const step = (id, completed = false) => ({ id, title: 'Step ' + id, completed, createdAt: lastWeek });
+  const reminder = (id, subReminders = []) => ({
+    id, title: 'Reminder ' + id, tag: 'Home', completed: false, createdAt: lastWeek, subReminders,
+    schedule: { frequency: 'daily', date: '2026-01-05', time: '08:00' }
+  });
+  const context = await openContext(browser, origin, errors, {
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    saved: { [NOTES]: notes, [REMINDERS]: [reminder('one', [step('a', true), step('b'), step('c')]), reminder('two')] }
+  });
+  const page = await context.newPage();
+  const tooSmall = async place => {
+    const small = await page.evaluate(async () => {
+      const found = [];
+      for (const part of document.querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .briefing-point-btn, .ws-mobile-dock button')) {
+        if (part.disabled || !part.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+        part.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const { left, top, width, height } = part.getBoundingClientRect();
+        const reacts = y => {
+          const hit = document.elementFromPoint(left + width / 2, y);
+          return Boolean(hit) && (hit === part || part.contains(hit) || part.contains(hit.closest('label')?.control ?? null));
+        };
+        let from = top + height / 2;
+        let to = from;
+        while (to - from < 40 && reacts(from - 1)) from--;
+        while (to - from < 40 && reacts(to + 1)) to++;
+        if (to - from < 39) found.push(`${part.getAttribute('aria-label') ?? part.textContent.trim()} (${part.className}): ${to - from}`);
+      }
+      return found;
+    });
+    assert.deepEqual(small, [], 'Easy to press: ' + place);
+  };
+  for (const view of PAGES) {
+    await page.goto(`${origin}/#${view}`);
+    await page.locator(`body[data-view="${view}"] .ws-shell`).waitFor();
+    await page.locator('.ws-stage-body > *').first().waitFor();
+    if (view === 'reminder') await page.getByText('Step b').waitFor();
+    if (view === 'notes') await page.locator('.note-library-card').first().waitFor();
+    await tooSmall(view);
+  }
+  await page.goto(origin + '/#notes');
+  await page.locator('.note-library-title').getByText('Packing', { exact: true }).click();
+  await page.locator('.note-reader-body').getByText('First line').waitFor();
+  await tooSmall('reading a note');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await page.locator('.ProseMirror[contenteditable=true]').waitFor();
+  await tooSmall('writing a note');
+  await context.close();
+  console.log('Room for a finger passed');
+}
+
 /** In a checklist the box stands in front of its words, not above them. */
 const boxesBesideWords = page => page.locator('.note-editor li[data-checked]').evaluateAll(rows => rows.map(row => {
   const box = row.querySelector('input').getBoundingClientRect();
@@ -172,6 +225,6 @@ async function writing(browser, origin, errors) {
 
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, writing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, roomForFingers, writing].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }

@@ -480,6 +480,13 @@
     overflow-wrap: anywhere;
   }
 
+  /* Room for a finger between one box and the next. */
+  @media (pointer: coarse) {
+    .note-editor li[data-checked] {
+      padding-block: 6px;
+    }
+  }
+
   @media (max-width: 640px) {
     /* The words run below the date and the button, so two short lines say enough. */
     .note-library-card {

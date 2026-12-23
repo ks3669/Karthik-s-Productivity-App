@@ -288,6 +288,13 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .briefing-point-btn,
+    .home-footer-links :is(a, button) {
+      min-height: 40px;
+    }
+  }
+
   @media (max-width: 640px) {
     .home {
       gap: 24px;

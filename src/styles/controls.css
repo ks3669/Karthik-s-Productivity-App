@@ -218,7 +218,8 @@
     flex: 1;
     min-width: 0;
     border: 0;
-    padding: 0;
+    margin-block: -6px;
+    padding: 8px 0;
     outline: none;
     background: transparent;
     color: inherit;
@@ -712,10 +713,12 @@
       height: 40px;
     }
     .chip {
+      position: relative;
       min-height: 36px;
       padding-inline: 12px;
     }
     .seg > button {
+      position: relative;
       min-height: 36px;
     }
     .field {
@@ -724,18 +727,42 @@
     .menu-item {
       min-height: 44px;
     }
+    .notice {
+      row-gap: 8px;
+    }
+    .notice-actions {
+      margin-block: 0;
+    }
     .notice-actions :is(.btn, .icon-btn) {
+      position: relative;
       min-width: 36px;
       min-height: 36px;
     }
     .tick,
     .note-editor li > label > input {
+      position: relative;
       width: 22px;
       height: 22px;
     }
     .switch {
       width: 44px;
       height: 26px;
+    }
+    /* What reacts is bigger than what you see. */
+    .chip::before,
+    .seg > button::before,
+    .notice-actions :is(.btn, .icon-btn)::before,
+    .tick::before,
+    .switch::before,
+    .note-editor li > label > input::before {
+      content: '';
+      position: absolute;
+      inset: -4px 0;
+    }
+    .tick::before,
+    .switch::before,
+    .note-editor li > label > input::before {
+      inset: -11px;
     }
     .switch::after {
       width: 22px;
