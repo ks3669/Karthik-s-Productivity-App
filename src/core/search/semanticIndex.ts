@@ -1,17 +1,17 @@
 import type { ReminderItem } from '../../domain/reminders/types';
-import type { NoteItem } from '../../domain/notes/types';
 import { embedLocalText, searchRuntimeAvailable } from '../ml/embeddings';
 import { isBgeOptedIn } from '../ml/optIn';
 import { localStore } from '../storage/localStore';
 import { STORAGE_KEYS } from '../storage/keys';
 import { getActiveUserScopeId } from '../storage/scope';
 import { getE2eeState, isVaultLockedForUser } from '../crypto/e2eeSession';
+import type { SearchNote } from './noteCopies';
 import { extractNotePlainSections } from './searchEngine';
 import { buildDejaVuKey, listDejaVuVectors, pruneDejaVuVectors, upsertDejaVuVector } from './dejaVuStore';
 import { hashEmbeddingText, type DejaVuCandidate } from './similarity';
 
 type Passage = Omit<DejaVuCandidate, 'vector'> & { part: number; text: string };
-type Note = Pick<NoteItem, 'id' | 'html' | 'title'>;
+type Note = Pick<SearchNote, 'id' | 'html' | 'title' | 'copyOf'>;
 
 // Bound each inference, including text without spaces. Later paragraphs are
 // independent records so a changed ending doesn't invalidate the whole note.
@@ -35,19 +35,33 @@ export function* candidates(notes: Note[], reminders: ReminderItem[]): Generator
       meta: { completed: rem.completed, postponeCount: rem.postponeCount, completedAt: rem.completedAt }
     };
   }
+  // Read each passage once per note. Shared copies go first, so a match in both
+  // versions points at the shared one and only private-only text stays private.
+  const seen = new Set<string>();
+  const originals = new Set(notes.map(note => note.copyOf).filter(Boolean));
+  function* once(passage: Passage, note: Note) {
+    const group = note.copyOf ?? (originals.has(note.id) ? note.id : undefined);
+    if (group) {
+      const key = JSON.stringify([group, passage.text]);
+      if (seen.has(key)) return;
+      seen.add(key);
+    }
+    yield passage;
+  }
+  const ordered = originals.size ? [...notes.filter(n => n.copyOf), ...notes.filter(n => !n.copyOf)] : notes;
   const tails: { note: Note; parts: Generator<string> }[] = [];
-  for (const note of notes) {
+  for (const note of ordered) {
     if (!note.id) continue;
     const parts = passages(extractNotePlainSections(note.html).bodyText);
     const first = parts.next().value ?? '';
     if (!first && !note.title?.trim()) continue;
-    yield notePassage(note, first, 0);
+    yield* once(notePassage(note, first, 0), note);
     if (first) tails.push({ note, parts });
   }
   // Give every note a first pass before spending time on longer documents.
   for (const { note, parts } of tails) {
     let part = 1;
-    for (const section of parts) yield notePassage(note, section, part++);
+    for (const section of parts) yield* once(notePassage(note, section, part++), note);
   }
 }
 

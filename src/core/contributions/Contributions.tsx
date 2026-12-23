@@ -52,13 +52,17 @@ export function Contributions({
   goNotes?: () => void;
 }) {
   const [page, setPage] = useState<{ uid: string; note: Share }>();
+  const [original, setOriginal] = useState<{ uid: string; id: string }>();
   const photos = useMemo<PhotoCache>(() => new Map(), [uid]);
   const [refresh, bump] = useState(0);
   useEffect(() => {
-    if (!inNotes) setPage(undefined);
+    if (inNotes) return;
+    setPage(undefined);
+    setOriginal(undefined);
   }, [inNotes]);
   useEffect(() => {
     setPage(undefined);
+    setOriginal(undefined);
   }, [uid]);
   function closeCenter() {
     show(undefined);
@@ -68,6 +72,14 @@ export function Contributions({
     if (!uid || !canLeaveSharedNote()) return;
     if (note) goNotes?.();
     setPage(note ? { uid, note } : undefined);
+    setOriginal(undefined);
+    closeCenter();
+  }
+  function openOriginal(id: string) {
+    if (!uid || !canLeaveSharedNote()) return;
+    goNotes?.();
+    setPage(undefined);
+    setOriginal({ uid, id });
     closeCenter();
   }
   const [request, show] = useState<{ uid: string; invitation: Invitation | null }>();
@@ -164,6 +176,8 @@ export function Contributions({
                 uid,
                 page: page?.uid === uid ? page.note : undefined,
                 openNote,
+                openOriginal,
+                original: original?.uid === uid ? original : undefined,
                 refresh: refresh + count,
                 photos,
               }

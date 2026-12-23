@@ -1,9 +1,9 @@
-import type { NoteItem } from '../../domain/notes/types';
 import { isVaultLockedForUser } from '../crypto/e2eeSession';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson } from '../storage/scope';
-import type { Share } from './api';
+import type { SearchNote } from '../search/noteCopies';
+import { rpc, type Inbox, type Share } from './api';
 
 export const SHARED_NOTE_ID_PREFIX = 'shared:';
 export const SHARED_NOTES_UPDATED_EVENT = 'playground:shared-notes-updated';
@@ -55,6 +55,27 @@ export async function readSharedNoteCache(): Promise<CachedSharedNote[]> {
   return Array.isArray(raw) ? raw.filter(isValidEntry) : [];
 }
 
+const REFRESH_EVERY_MS = 10 * 60_000;
+const RETRY_AFTER_MS = 60_000;
+let nextRefresh = { uid: '', at: 0 };
+
+/**
+ * Checks which notes are still shared when someone searches, so a note whose
+ * owner stopped sharing disappears without a visit to Notes. Sends one small
+ * request (names and titles, no note text or pictures) at most every ten minutes.
+ */
+export async function refreshSharedNotesForSearch(): Promise<void> {
+  const uid = getActiveUserScopeId();
+  if (!uid || isVaultLockedForUser(uid) || navigator.onLine === false) return;
+  if (nextRefresh.uid === uid && Date.now() < nextRefresh.at) return;
+  nextRefresh = { uid, at: Date.now() + RETRY_AFTER_MS };
+  try {
+    await reconcileSharedNoteCache(uid, (await rpc<Inbox>(uid, 'inbox')).items);
+  } catch {
+    // Search keeps working from this device. A later search tries again.
+  }
+}
+
 /**
  * Reconciles the local shared-note search cache with the authoritative `library` RPC:
  * - Drops revoked, left, or declined shares immediately so stale private text never lingers.
@@ -66,6 +87,7 @@ export async function reconcileSharedNoteCache(
   items: Share[]
 ): Promise<void> {
   if (!uid || uid !== getActiveUserScopeId() || isVaultLockedForUser(uid)) return;
+  nextRefresh = { uid, at: Date.now() + REFRESH_EVERY_MS };
   const accepted = items.filter((item) => item.state === 'accepted');
   const existing = await readSharedNoteCache();
   if (uid !== getActiveUserScopeId() || isVaultLockedForUser(uid)) return;
@@ -73,8 +95,11 @@ export async function reconcileSharedNoteCache(
   const byId = new Map(existing.map((entry) => [entry.id, entry]));
   const next: CachedSharedNote[] = accepted.map((share) => {
     const prev = byId.get(share.id);
+    // The two lists add different extras. Keep only what search uses, so
+    // switching between them never looks like a change.
+    const { id, title, owner, name, access, state } = share;
     return {
-      ...share,
+      id, title, owner, name, access, state, unread: false,
       bodyText: prev?.bodyText ?? '',
       updatedAt: prev?.updatedAt ?? Date.now()
     };
@@ -140,11 +165,14 @@ export async function removeSharedNoteCache(uid: string, shareId: string): Promi
  * Converts cached accepted shared notes into synthetic `NoteItem` entries so
  * keyword search and on-device semantic indexing handle them through one pipeline.
  */
-export function sharedEntriesToSearchNotes(entries: CachedSharedNote[]): {
-  notes: NoteItem[];
+export function sharedEntriesToSearchNotes(
+  entries: CachedSharedNote[],
+  findOriginal?: (share: Share) => string | undefined
+): {
+  notes: SearchNote[];
   shareById: Map<string, Share>;
 } {
-  const notes: NoteItem[] = [];
+  const notes: SearchNote[] = [];
   const shareById = new Map<string, Share>();
 
   for (const entry of entries) {
@@ -154,15 +182,14 @@ export function sharedEntriesToSearchNotes(entries: CachedSharedNote[]): {
     shareById.set(synthId, share);
 
     const ownerTag = share.name ? `@${share.name}` : '';
-    const htmlParts = [
-      bodyText ? `<p>${escapeHtml(bodyText).replace(/\n+/g, '</p><p>')}</p>` : '',
-      ownerTag ? `<p>Shared with ${escapeHtml(ownerTag)}</p>` : ''
-    ].filter(Boolean);
 
     notes.push({
       id: synthId,
       title: share.title || 'Shared Note',
-      html: htmlParts.join(' '),
+      // Empty until the note is opened on this device.
+      html: bodyText ? `<p>${escapeHtml(bodyText).replace(/\n+/g, '</p><p>')}</p>` : '',
+      people: ownerTag && `Shared with ${ownerTag}`,
+      copyOf: findOriginal?.(share),
       updatedAt,
       createdAt: updatedAt
     });

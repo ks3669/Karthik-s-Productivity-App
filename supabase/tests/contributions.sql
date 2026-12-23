@@ -134,6 +134,14 @@ begin
  assert denied('permission',ref,'read_only');
  assert contribution('open',ref)->>'avatar'='12';
  assert contribution('open',ref)::text not like '%never leak%';
+ -- A guest is told they are not the owner and gets no route to the private original.
+ assert contribution('library')->'items'->0->>'owner'='false';
+ assert contribution('inbox')->'items'->0->>'owner'='false';
+ assert contribution('inbox')::text not like '%never leak%';
+ assert not exists(select from public.playground_kv where user_id=(ids->>0)::uuid);
+ perform set_config('test.uid',ids->>0,true);
+ assert contribution('library')->'items'->0->>'owner'='true';
+ perform set_config('test.uid',ids->>1,true);
  row1:=contribution('open',ref)->'lines'->0;
  edit:=ref||jsonb_build_object('line',row1->'id','version',1,'body','guest');
  perform set_config('test.uid',ids->>0,true);
