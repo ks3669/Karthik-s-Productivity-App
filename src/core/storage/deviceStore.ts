@@ -1,0 +1,251 @@
+import { getDb, STORE_NAME } from './database';
+import { STORAGE_KEYS } from './keys';
+import { listCloudSyncBaseKeys } from './scope';
+import { reportSyncError } from './syncStatus';
+
+/**
+ * Plain storage in this browser. It holds guest work, device settings, and accounts of the
+ * local development server. Accounts with cloud sync use accountStore instead.
+ */
+const DIRTY_SYNC_KEYS_KEY = 'karthik_pg_dirty_keys_v1';
+const PENDING_IDB_KEYS_KEY = 'karthik_pg_pending_idb_v1';
+
+type DirtyKeySeqMap = Record<string, Record<string, number>>;
+
+let dirtyWriteCounter = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+
+export function isCloudSyncableKey(baseKey: string): boolean {
+  return listCloudSyncBaseKeys().includes(baseKey);
+}
+
+function readAllDirtyMaps(): DirtyKeySeqMap {
+  try {
+    const raw = window.localStorage.getItem(DIRTY_SYNC_KEYS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as DirtyKeySeqMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAllDirtyMaps(map: DirtyKeySeqMap): void {
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(DIRTY_SYNC_KEYS_KEY);
+    } else {
+      window.localStorage.setItem(DIRTY_SYNC_KEYS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function getDirtySeqMapForUser(userId: string): Record<string, number> {
+  const all = readAllDirtyMaps();
+  const userMap = all[userId];
+  return userMap && typeof userMap === 'object' ? { ...userMap } : {};
+}
+
+export function markKeyDirty(userId: string, baseKey: string): void {
+  if (!isCloudSyncableKey(baseKey)) return;
+  dirtyWriteCounter += 1;
+  const all = readAllDirtyMaps();
+  const userMap = all[userId] && typeof all[userId] === 'object' ? { ...all[userId] } : {};
+  userMap[baseKey] = dirtyWriteCounter;
+  all[userId] = userMap;
+  writeAllDirtyMaps(all);
+}
+
+export function clearPushedKeysIfUnchanged(userId: string, pushedSeqs: Record<string, number>): void {
+  const keys = Object.keys(pushedSeqs);
+  if (keys.length === 0) return;
+  const all = readAllDirtyMaps();
+  const userMap = all[userId];
+  if (!userMap || typeof userMap !== 'object') return;
+  for (const key of keys) {
+    if (userMap[key] === pushedSeqs[key]) {
+      delete userMap[key];
+    }
+  }
+  if (Object.keys(userMap).length === 0) {
+    delete all[userId];
+  } else {
+    all[userId] = userMap;
+  }
+  writeAllDirtyMaps(all);
+}
+
+// Keep writes in the order they were made.
+let localWrites: Promise<void> = Promise.resolve();
+export const deviceSettled = () => localWrites;
+function serializeWrite(work: () => Promise<void>) {
+  const result = localWrites.then(work);
+  localWrites = result.catch(() => {
+    reportSyncError('Could not save on this device. Check available storage before closing.');
+  });
+  return result;
+}
+
+function readPendingIdbMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(PENDING_IDB_KEYS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePendingIdbMap(map: Record<string, number>): void {
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(PENDING_IDB_KEYS_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_IDB_KEYS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function markPendingIdbKey(scopedKey: string): number {
+  dirtyWriteCounter += 1;
+  const map = readPendingIdbMap();
+  map[scopedKey] = dirtyWriteCounter;
+  writePendingIdbMap(map);
+  return dirtyWriteCounter;
+}
+
+function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
+  const map = readPendingIdbMap();
+  if (map[scopedKey] === undefined) return;
+  if (expectedSeq !== undefined && map[scopedKey] !== expectedSeq) return;
+  delete map[scopedKey];
+  writePendingIdbMap(map);
+}
+
+export async function readDevice(scopedKey: string): Promise<unknown> {
+  // If the previous tab unloaded before an IndexedDB write committed, prefer the
+  // synchronously mirrored localStorage value and finish flushing it to IDB.
+  const seq = readPendingIdbMap()[scopedKey];
+  if (seq !== undefined) {
+    try {
+      const raw = window.localStorage.getItem(scopedKey);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw) as unknown;
+        void getDb()
+          .then((db) => db.put(STORE_NAME, parsed, scopedKey))
+          .then(() => clearPendingIdbKey(scopedKey, seq))
+          .catch(() => {});
+        return parsed;
+      }
+    } catch {
+      // Fall through to IDB read.
+    }
+  }
+
+  try {
+    const db = await getDb();
+    const existing = await db.get(STORE_NAME, scopedKey);
+    if (existing !== undefined) return existing;
+  } catch {
+    // Fallback below.
+  }
+  try {
+    const raw = window.localStorage.getItem(scopedKey);
+    return raw !== null ? (JSON.parse(raw) as unknown) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH];
+
+function isIdbOnlyScopedKey(scopedKey: string): boolean {
+  return IDB_ONLY_SUFFIXES.some(
+    (base) => scopedKey === base || scopedKey.endsWith(`::${base}`)
+  );
+}
+
+export async function writeDevice(scopedKey: string, value: unknown): Promise<void> {
+  let wroteToIdb = false;
+  try {
+    const db = await getDb();
+    await db.put(STORE_NAME, value, scopedKey);
+    wroteToIdb = true;
+  } catch {
+    // Fall through to localStorage fallback.
+  }
+
+  // Keep large Recycle Bin trash payloads out of synchronous 5 MB localStorage when IDB works.
+  if (wroteToIdb && isIdbOnlyScopedKey(scopedKey)) {
+    try {
+      window.localStorage.removeItem(scopedKey);
+    } catch {
+      // Ignore storage errors.
+    }
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(scopedKey, JSON.stringify(value));
+  } catch {
+    if (!wroteToIdb) throw new Error('Device storage is full.');
+  }
+}
+
+/** Saves a value. `accountId` is set for a local development account whose changes need uploading. */
+export async function saveDevice(
+  scoped: string, key: string, value: unknown, accountId: string | null, onSaved: () => void
+): Promise<void> {
+  // Mirror synchronously to localStorage and mark dirty immediately so an instant page
+  // refresh (0ms after clicking Undo / Keep original) never loses the edit.
+  let pendingSeq: number | undefined;
+  if (typeof window !== 'undefined' && !isIdbOnlyScopedKey(scoped)) {
+    try {
+      window.localStorage.setItem(scoped, JSON.stringify(value));
+      pendingSeq = markPendingIdbKey(scoped);
+    } catch {
+      // Ignore quota errors; IDB write below still runs.
+    }
+    if (accountId) markKeyDirty(accountId, key);
+  }
+
+  return serializeWrite(async () => {
+    const existing = await readDevice(scoped);
+    if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(value)) {
+      if (pendingSeq === undefined) return;
+      try {
+        const db = await getDb();
+        const idbVal = await db.get(STORE_NAME, scoped);
+        if (idbVal !== undefined && JSON.stringify(idbVal) === JSON.stringify(value)) {
+          clearPendingIdbKey(scoped, pendingSeq);
+          return;
+        }
+      } catch {
+        // Proceed to writeDevice below.
+      }
+    }
+    await writeDevice(scoped, value);
+    if (pendingSeq !== undefined) clearPendingIdbKey(scoped, pendingSeq);
+    onSaved();
+  });
+}
+
+export async function removeDevice(scoped: string): Promise<void> {
+  clearPendingIdbKey(scoped);
+  await localWrites;
+  try {
+    const db = await getDb();
+    await db.delete(STORE_NAME, scoped);
+  } catch {
+    // Ignore.
+  }
+  try {
+    window.localStorage.removeItem(scoped);
+  } catch {
+    // Ignore.
+  }
+}

@@ -1,4 +1,3 @@
-import { openDB, type IDBPDatabase } from 'idb';
 import {
   getValidSupabaseAccessToken,
   refreshSupabaseSession
@@ -22,175 +21,77 @@ import {
   isE2eeKeyring,
   type E2eeKeyring
 } from '../crypto/e2eeVault';
+import { loadAccountKey } from './accountKey';
+import {
+  accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
+  markAccountLoaded, markUnsent, markUploaded, mergeCloudValue, mergeTabValue, protectAgain, putAccountValue,
+  removeAccountValue, restoreSaved, takeRestored, trashFirst, VAULT_KEYS
+} from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
 import { clearScopeDejaVuVectors } from './dejaVuCleanup';
+import {
+  clearPushedKeysIfUnchanged, deviceSettled, getDirtySeqMapForUser, isCloudSyncableKey,
+  markKeyDirty, readDevice, removeDevice, saveDevice, writeDevice
+} from './deviceStore';
 import { PRIVATE_KEYS, E2EE_KEYRING_KEY, STORAGE_KEYS } from './keys';
+import { finishMoving, moveOldWorkspace, noteAccountUsed } from './leftovers';
 import type { StorageAdapter } from './StorageAdapter';
 import {
+  announceWorkspace,
   getActiveUserScopeId,
+  getPrivateAccountId,
+  onAccountLeft,
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
 import { filterActiveByTombstones, mergeConflictValue, type SyncIdItem } from './syncMerge';
+import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
+import { connectTabs, sendNow, tellOtherTabs, type TabRow } from './workspaceTabs';
 
-const DB_NAME = 'karthik-playground-db';
-const STORE_NAME = 'kv';
-const DB_VERSION = 1;
-const DIRTY_SYNC_KEYS_KEY = 'karthik_pg_dirty_keys_v1';
-const PENDING_IDB_KEYS_KEY = 'karthik_pg_pending_idb_v1';
-const PULL_CURSOR_KEY = 'karthik_pg_pull_cursor_v1';
+export { getSyncStatus, subscribeSyncStatus };
+export type { SyncStatusSnapshot };
 
-export type SyncState = 'idle' | 'syncing' | 'synced' | 'error';
-
-export interface SyncStatusSnapshot {
-  state: SyncState;
-  lastSyncedAt?: number;
-  lastError?: string;
-}
-
-type DirtyKeySeqMap = Record<string, Record<string, number>>;
-
-let dbPromise: Promise<IDBPDatabase> | null = null;
 let syncTimerId: number | null = null;
 let inflightPushPromise: Promise<boolean> | null = null;
 let inflightSyncPromise: Promise<boolean> | null = null;
 let lifecycleHooked = false;
-let dirtyWriteCounter = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-let syncStatus: SyncStatusSnapshot = { state: 'idle' };
-const syncListeners = new Set<(next: SyncStatusSnapshot) => void>();
+let migrationUser: string | null = null;
+const blocked = new Set<string>();
+const pendingImports = new Set<string>();
+/** Newest value of each key from each other tab, until it can be applied. */
+const fromTabs = new Map<string, TabRow>();
+let pulling = 0;
 
-function updateSyncStatus(next: SyncStatusSnapshot): void {
-  syncStatus = next;
-  syncListeners.forEach((fn) => fn(syncStatus));
+// With cloud sync, an account lives in memory. Without it (the local development server),
+// it uses plain browser storage like guest work.
+const unsentKeys = (uid: string) => isCloudSyncConfigured() ? getUnsent(uid) : getDirtySeqMapForUser(uid);
+const hasPendingDirtyKeys = (uid: string) => Object.keys(unsentKeys(uid)).length > 0;
+
+async function readAccount(uid: string, base: string): Promise<unknown> {
+  return isCloudSyncConfigured() ? getAccountValue(uid, base) : readDevice(getScopedStorageKey(base, uid));
 }
 
-export function getSyncStatus(): SyncStatusSnapshot {
-  return syncStatus;
-}
-
-export function subscribeSyncStatus(listener: (next: SyncStatusSnapshot) => void): () => void {
-  syncListeners.add(listener);
-  listener(syncStatus);
-  return () => {
-    syncListeners.delete(listener);
-  };
-}
-
-function isCloudSyncableKey(baseKey: string): boolean {
-  return listCloudSyncBaseKeys().includes(baseKey);
-}
-
-function readAllDirtyMaps(): DirtyKeySeqMap {
-  try {
-    const raw = window.localStorage.getItem(DIRTY_SYNC_KEYS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as DirtyKeySeqMap) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeAllDirtyMaps(map: DirtyKeySeqMap): void {
-  try {
-    if (Object.keys(map).length === 0) {
-      window.localStorage.removeItem(DIRTY_SYNC_KEYS_KEY);
-    } else {
-      window.localStorage.setItem(DIRTY_SYNC_KEYS_KEY, JSON.stringify(map));
-    }
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-function getDirtySeqMapForUser(userId: string): Record<string, number> {
-  const all = readAllDirtyMaps();
-  const userMap = all[userId];
-  return userMap && typeof userMap === 'object' ? { ...userMap } : {};
-}
-
-function markKeyDirty(userId: string, baseKey: string): void {
-  if (!isCloudSyncableKey(baseKey)) return;
-  dirtyWriteCounter += 1;
-  const all = readAllDirtyMaps();
-  const userMap = all[userId] && typeof all[userId] === 'object' ? { ...all[userId] } : {};
-  userMap[baseKey] = dirtyWriteCounter;
-  all[userId] = userMap;
-  writeAllDirtyMaps(all);
-}
-
-function clearPushedKeysIfUnchanged(userId: string, pushedSeqs: Record<string, number>): void {
-  const keys = Object.keys(pushedSeqs);
-  if (keys.length === 0) return;
-  const all = readAllDirtyMaps();
-  const userMap = all[userId];
-  if (!userMap || typeof userMap !== 'object') return;
-  for (const key of keys) {
-    if (userMap[key] === pushedSeqs[key]) {
-      delete userMap[key];
-    }
-  }
-  if (Object.keys(userMap).length === 0) {
-    delete all[userId];
-  } else {
-    all[userId] = userMap;
-  }
-  writeAllDirtyMaps(all);
-}
-
-function hasPendingDirtyKeys(userId: string): boolean {
-  return Object.keys(getDirtySeqMapForUser(userId)).length > 0;
-}
-
-function readAllPullCursors(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(PULL_CURSOR_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
+// How far this tab has read the cloud's changes. Each tab has its own data, so each needs its own mark.
+let pullCursor: { uid: string; at: string } | null = null;
 
 export function getPullCursor(userId: string): string | null {
-  return readAllPullCursors()[userId] || null;
+  return pullCursor?.uid === userId ? pullCursor.at : null;
 }
 
 export function clearPullCursor(userId?: string | null): void {
-  try {
-    if (!userId) {
-      window.localStorage.removeItem(PULL_CURSOR_KEY);
-      return;
-    }
-    const all = readAllPullCursors();
-    delete all[userId];
-    if (Object.keys(all).length === 0) {
-      window.localStorage.removeItem(PULL_CURSOR_KEY);
-    } else {
-      window.localStorage.setItem(PULL_CURSOR_KEY, JSON.stringify(all));
-    }
-  } catch {
-    // Ignore storage errors.
-  }
+  if (!userId || pullCursor?.uid === userId) pullCursor = null;
 }
 
-function updatePullCursor(userId: string, maxIso: string): void {
-  try {
-    const all = readAllPullCursors();
-    const prev = all[userId];
-    if (prev && Date.parse(prev) >= Date.parse(maxIso)) return;
-    all[userId] = maxIso;
-    window.localStorage.setItem(PULL_CURSOR_KEY, JSON.stringify(all));
-  } catch {
-    // Ignore storage errors.
-  }
+function updatePullCursor(uid: string, at: string): void {
+  const previous = getPullCursor(uid);
+  if (!previous || Date.parse(previous) < Date.parse(at)) pullCursor = { uid, at };
 }
 
 function ensureLifecycleFlushHooks(): void {
   if (lifecycleHooked || typeof window === 'undefined') return;
   lifecycleHooked = true;
   const flushNow = () => {
+    sendNow();
     void flushPendingUserSync({ keepalive: true });
   };
   window.addEventListener('pagehide', flushNow);
@@ -199,179 +100,32 @@ function ensureLifecycleFlushHooks(): void {
       flushNow();
     }
   });
-}
-
-function getDb(): Promise<IDBPDatabase> {
-  if (!dbPromise) {
-    dbPromise = openDB(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      }
-    });
-  }
-  return dbPromise;
-}
-
-// Keep asynchronous encryption from reordering saves or racing a device reseal.
-let localWrites = Promise.resolve();
-function serializeWrite(work: () => Promise<void>) {
-  const result = localWrites.then(work);
-  localWrites = result.catch(() => {
-    updateSyncStatus({ state: 'error', lastSyncedAt: syncStatus.lastSyncedAt,
-      lastError: 'Could not save on this device. Check available storage before closing.' });
+  // Only asks when this device could not save the latest change.
+  window.addEventListener('beforeunload', (event) => {
+    if (hasUnprotectedWork()) event.preventDefault();
   });
-  return result;
 }
 
-let migrationUser: string | null = null;
-const blocked = new Set<string>();
-const pendingImports = new Set<string>();
-
-function privateScope(scoped: string) {
-  const [prefix, base] = scoped.split('::');
-  if (!prefix.startsWith('u_') || (!PRIVATE_KEYS.has(base) && base !== STORAGE_KEYS.BRIEFING_CACHE)) return null;
-  return { uid: prefix.slice(2), base };
+if (typeof window !== 'undefined') {
+  connectTabs((uid, from, rows) => {
+    for (const row of rows) fromTabs.set(from + row.key, row);
+    applyTabRows(uid);
+  });
+  onAccountLeft(() => fromTabs.clear());
 }
 
-async function readRawKey(scopedKey: string): Promise<unknown> {
-  const scope = privateScope(scopedKey);
-  if (scope && isVaultLockedForUser(scope.uid)) return undefined;
-  const stored = await readStored(scopedKey);
-  if (!scope || !isE2eeEnvelope(stored)) return stored;
-  const active = getActiveDek(scope.uid);
-  if (!active || active.kid !== stored.kid) throw new Error('Unlock to read this record.');
-  return decryptPayload(active.dek, stored, { aad: buildKeyAad(scope.uid, scope.base) });
-}
-
-function readPendingIdbMap(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem(PENDING_IDB_KEYS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writePendingIdbMap(map: Record<string, number>): void {
-  try {
-    if (Object.keys(map).length === 0) {
-      window.localStorage.removeItem(PENDING_IDB_KEYS_KEY);
-    } else {
-      window.localStorage.setItem(PENDING_IDB_KEYS_KEY, JSON.stringify(map));
-    }
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-function markPendingIdbKey(scopedKey: string): number {
-  dirtyWriteCounter += 1;
-  const map = readPendingIdbMap();
-  map[scopedKey] = dirtyWriteCounter;
-  writePendingIdbMap(map);
-  return dirtyWriteCounter;
-}
-
-function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
-  const map = readPendingIdbMap();
-  if (map[scopedKey] === undefined) return;
-  if (expectedSeq !== undefined && map[scopedKey] !== expectedSeq) return;
-  delete map[scopedKey];
-  writePendingIdbMap(map);
-}
-
-async function readStored(scopedKey: string): Promise<unknown> {
-  const scope = privateScope(scopedKey);
-  const pending = readPendingIdbMap()[scopedKey] !== undefined;
-  const allowPendingLs =
-    pending && !(scope && (isVaultLockedForUser(scope.uid) || getActiveDek(scope.uid) || getCachedKeyring(scope.uid)));
-
-  // If the previous tab unloaded before an unencrypted IndexedDB write committed,
-  // prefer the synchronously mirrored localStorage value and finish flushing it to IDB.
-  if (allowPendingLs) {
-    try {
-      const seq = readPendingIdbMap()[scopedKey];
-      const raw = window.localStorage.getItem(scopedKey);
-      if (raw !== null) {
-        const parsed = JSON.parse(raw) as unknown;
-        void getDb()
-          .then((db) => db.put(STORE_NAME, parsed, scopedKey))
-          .then(() => clearPendingIdbKey(scopedKey, seq))
-          .catch(() => {});
-        return parsed;
-      }
-    } catch {
-      // Fall through to IDB read.
-    }
-  }
-
-  try {
-    const db = await getDb();
-    const existing = await db.get(STORE_NAME, scopedKey);
-    if (existing !== undefined) return existing;
-  } catch {
-    // Fallback below.
-  }
-  try {
-    const raw = window.localStorage.getItem(scopedKey);
-    return raw !== null ? (JSON.parse(raw) as unknown) : undefined;
-  } catch {
-    return undefined;
-  }
+/** Applies changes from other tabs. During a download or vault setup they wait until it ends. */
+function applyTabRows(uid: string): void {
+  if (!fromTabs.size || pulling || migrationUser === uid || !isAccountLoaded() || getActiveUserScopeId() !== uid) return;
+  const locked = isVaultLockedForUser(uid);
+  const rows = [...fromTabs.values()].filter(({ key }) => !locked || !VAULT_KEYS.has(key));
+  fromTabs.clear();
+  if (applyRows(uid, rows, mergeTabValue)) announceWorkspace(uid);
+  if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
 }
 
 const CLOUD_FAST_DEBOUNCE_MS = 50;
 const CLOUD_NOTES_DEBOUNCE_MS = 1500;
-const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH];
-
-function isIdbOnlyScopedKey(scopedKey: string): boolean {
-  return IDB_ONLY_SUFFIXES.some(
-    (base) => scopedKey === base || scopedKey.endsWith(`::${base}`)
-  );
-}
-
-async function writeRawKey(
-  scopedKey: string, value: unknown, pendingKey?: ReturnType<typeof getActiveDek>
-): Promise<void> {
-  const scope = privateScope(scopedKey);
-  const active = scope && (pendingKey ?? getActiveDek(scope.uid));
-  if (scope && !active && isVaultLockedForUser(scope.uid)) throw new Error('Unlock before saving.');
-  if (scope && active) {
-    value = await encryptPayload(active.dek, value, {
-      aad: buildKeyAad(scope.uid, scope.base), kid: active.kid
-    });
-  }
-  let wroteToIdb = false;
-  try {
-    const db = await getDb();
-    await db.put(STORE_NAME, value, scopedKey);
-    wroteToIdb = true;
-  } catch (error) {
-    // Never hide a failed replacement of a previously readable IndexedDB record.
-    if (active && typeof indexedDB !== 'undefined') throw error;
-    // Fall through to localStorage fallback.
-  }
-
-  // Keep large Recycle Bin trash payloads out of synchronous 5 MB localStorage when IDB works.
-  if (wroteToIdb && (active || isIdbOnlyScopedKey(scopedKey))) {
-    try {
-      window.localStorage.removeItem(scopedKey);
-    } catch {
-      // Ignore storage errors.
-    }
-    return;
-  }
-
-  try {
-    window.localStorage.setItem(scopedKey, JSON.stringify(value));
-  } catch {
-    if (!wroteToIdb || active) throw new Error('Device storage is full.');
-  }
-}
 
 function formatSupabaseHttpError(prefix: string, status: number, bodyText: string): string {
   try {
@@ -394,15 +148,11 @@ export async function pushUserWorkspaceToServer(
     if (isCloudSyncConfigured() && (getActiveUserScopeId() !== userId || migrationUser === userId ||
         blocked.has(userId) || !vaultKnown(userId))) return false;
     if (isVaultLockedForUser(userId)) {
-      updateSyncStatus({
-        state: 'error',
-        lastSyncedAt: syncStatus.lastSyncedAt,
-        lastError: 'Vault locked. Unlock to resume encrypted sync.'
-      });
+      reportSyncError('Vault locked. Unlock to resume encrypted sync.');
       return false;
     }
 
-    const dirtySnapshot = getDirtySeqMapForUser(userId);
+    const dirtySnapshot = unsentKeys(userId);
     let targetKeys: string[];
     if (options.onlyKeys) {
       targetKeys = options.onlyKeys.filter(isCloudSyncableKey);
@@ -423,7 +173,7 @@ export async function pushUserWorkspaceToServer(
       if (dirtySnapshot[baseKey] !== undefined) {
         pushedSeqs[baseKey] = dirtySnapshot[baseKey];
       }
-      const val = await readStored(getScopedStorageKey(baseKey, userId));
+      const val = await readAccount(userId, baseKey);
       if (val !== undefined && val !== null) {
         kv[baseKey] = val;
       }
@@ -433,11 +183,7 @@ export async function pushUserWorkspaceToServer(
       const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
       let token = await getValidSupabaseAccessToken();
       if (!supabaseUrl || !supabaseAnonKey || !token) {
-        updateSyncStatus({
-          state: 'error',
-          lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Session expired. Please sign in again to sync.'
-        });
+        reportSyncError('Session expired. Please sign in again to sync.');
         return false;
       }
       const activeDek = getActiveDek(userId);
@@ -447,33 +193,30 @@ export async function pushUserWorkspaceToServer(
       const updatedAtIso = new Date().toISOString();
       try {
         for (const [key, value] of Object.entries(kv)) {
-          // Local ciphertext already uses the account and record name as associated data.
-          if (PRIVATE_KEYS.has(key) && activeDek && (!isE2eeEnvelope(value) || value.kid !== activeDek.kid)) {
-            throw new Error('Verify local encryption before syncing.');
-          }
-          if (isE2eeEnvelope(value) && !activeDek) throw new Error('Missing vault');
+          if (isE2eeEnvelope(value)) throw new Error('Unexpected encrypted record');
           rows.push({
             user_id: userId,
             key,
-            value,
+            value: PRIVATE_KEYS.has(key) && activeDek
+              ? await encryptPayload(activeDek.dek, value, { aad: buildKeyAad(userId, key), kid: activeDek.kid })
+              : value,
             updated_at: updatedAtIso
           });
         }
       } catch (err) {
         console.warn('[Playground Sync] Encryption failed, push aborted:', err);
-        updateSyncStatus({
-          state: 'error',
-          lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Encryption failed. Changes kept locally only.'
-        });
+        reportSyncError('Encryption failed. Changes kept locally only.');
         return false;
       }
+      // Encrypting takes a moment. Stop if the account, vault or lock changed meanwhile.
+      if (getActiveUserScopeId() !== userId || isVaultLockedForUser(userId) || blocked.has(userId) ||
+          getActiveDek(userId)?.kid !== activeDek?.kid) return false;
       if (rows.length === 0) {
-        clearPushedKeysIfUnchanged(userId, pushedSeqs);
+        markUploaded(userId, pushedSeqs);
         return true;
       }
 
-      updateSyncStatus({ state: 'syncing', lastSyncedAt: syncStatus.lastSyncedAt });
+      updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
 
       const sendPush = async (bearer: string) =>
         fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
@@ -500,23 +243,16 @@ export async function pushUserWorkspaceToServer(
         if (!res.ok) {
           const errText = await res.text().catch(() => '');
           console.warn('[Playground Sync] Cloud push failed:', res.status);
-          updateSyncStatus({
-            state: 'error',
-            lastSyncedAt: syncStatus.lastSyncedAt,
-            lastError: formatSupabaseHttpError('Cloud push', res.status, errText)
-          });
+          reportSyncError(formatSupabaseHttpError('Cloud push', res.status, errText));
           return false;
         }
-        clearPushedKeysIfUnchanged(userId, pushedSeqs);
+        markUploaded(userId, pushedSeqs);
+        await finishMoving(userId, Object.keys(pushedSeqs));
         updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
         return true;
       } catch (err) {
         console.warn('[Playground Sync] Cloud push network error:', err);
-        updateSyncStatus({
-          state: 'error',
-          lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Offline. Changes queued locally.'
-        });
+        reportSyncError('Offline. Changes queued locally.');
         return false;
       }
     }
@@ -555,102 +291,51 @@ export async function pushUserWorkspaceToServer(
   return p;
 }
 
-async function applyPulledServerRows(
-  userId: string,
-  rows: Array<{ key?: string; value?: unknown; updated_at?: string }>,
-  options: { mergeDirtyConflicts?: boolean } = {}
-): Promise<{ changedCount: number; maxUpdatedAtIso: string | null }> {
+/** Merges cloud rows, or rows from another tab, into memory. Returns true if anything changed. */
+function applyRows(uid: string, rows: TabRow[], merge = mergeCloudValue): boolean {
   const allowed = new Set(listCloudSyncBaseKeys());
-  const dirtyNow = getDirtySeqMapForUser(userId);
-  let changedCount = 0;
-  let maxUpdatedAtMs = 0;
-  let maxUpdatedAtIso: string | null = null;
-
-  const validRows: Array<{ key: string; value: unknown }> = [];
-  for (const row of rows) {
-    if (row.updated_at) {
-      const ms = Date.parse(row.updated_at);
-      if (Number.isFinite(ms) && ms > maxUpdatedAtMs) {
-        maxUpdatedAtMs = ms;
-        maxUpdatedAtIso = row.updated_at;
-      }
-    }
-    if (row.key && allowed.has(row.key) && row.value !== undefined && row.value !== null) {
-      validRows.push({ key: row.key, value: row.value });
-    }
+  let changed = false;
+  // Trash first, so merging active lists leaves out newly trashed items.
+  for (const { key, value } of rows.filter((row) => allowed.has(row.key)).sort((a, b) => trashFirst(a.key, b.key))) {
+    if (value !== undefined && value !== null && merge(uid, key, value)) changed = true;
   }
-
-  // Process trash keys first so conflict-merging active lists excludes newly trashed IDs.
-  const trashOrder = new Set<string>([STORAGE_KEYS.REMINDERS_TRASH, STORAGE_KEYS.NOTES_TRASH]);
-  validRows.sort((a, b) => Number(trashOrder.has(b.key)) - Number(trashOrder.has(a.key)));
-
-  const readTrashedIds = async (trashKey: string): Promise<Set<string>> => {
-    const val = await readRawKey(getScopedStorageKey(trashKey, userId));
-    const ids = new Set<string>();
-    if (Array.isArray(val)) {
-      for (const item of val) {
-        if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
-          ids.add((item as { id: string }).id);
-        }
-      }
-    }
-    return ids;
-  };
-
-  for (const row of validRows) {
-    const scopedKey = getScopedStorageKey(row.key, userId);
-    const current = await readRawKey(scopedKey);
-    const isDirty = dirtyNow[row.key] !== undefined;
-
-    if (!isDirty) {
-      if (JSON.stringify(current) !== JSON.stringify(row.value)) {
-        await writeRawKey(scopedKey, row.value);
-        changedCount += 1;
-      }
-      continue;
-    }
-
-    if (options.mergeDirtyConflicts) {
-      const trashedIds =
-        row.key === STORAGE_KEYS.REMINDERS
-          ? await readTrashedIds(STORAGE_KEYS.REMINDERS_TRASH)
-          : row.key === STORAGE_KEYS.NOTES
-            ? await readTrashedIds(STORAGE_KEYS.NOTES_TRASH)
-            : undefined;
-      const merged = mergeConflictValue(row.key, current, row.value, trashedIds);
-      if (JSON.stringify(merged) !== JSON.stringify(current)) {
-        await writeRawKey(scopedKey, merged);
-        markKeyDirty(userId, row.key);
-        changedCount += 1;
-      }
-    }
+  // Drop active items that another device deleted permanently.
+  for (const [active, trash] of [
+    [STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH], [STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH]
+  ]) {
+    const items = getAccountValue(uid, active);
+    const trashed = getAccountValue(uid, trash);
+    if (!Array.isArray(items) || !Array.isArray(trashed)) continue;
+    const kept = filterActiveByTombstones<SyncIdItem>(items, trashed);
+    if (kept.length === items.length) continue;
+    putAccountValue(uid, active, kept);
+    if (getUnsent(uid)[active] !== undefined) markUnsent(uid, active);
+    changed = true;
   }
+  return changed;
+}
 
-  // Reconcile active lists against any newer purged tombstones (e.g. Put It Back vs Delete Permanently).
-  const pairs: Array<[string, string]> = [
-    [STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH],
-    [STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH]
-  ];
-  for (const [activeKey, trashKey] of pairs) {
-    const activeScoped = getScopedStorageKey(activeKey, userId);
-    const trashScoped = getScopedStorageKey(trashKey, userId);
-    const activeVal = await readRawKey(activeScoped);
-    const trashVal = await readRawKey(trashScoped);
-    if (Array.isArray(activeVal) && Array.isArray(trashVal)) {
-      const filtered = filterActiveByTombstones<SyncIdItem>(activeVal, trashVal);
-      if (filtered.length !== activeVal.length) {
-        await writeRawKey(activeScoped, filtered);
-        changedCount += 1;
-      }
-    }
-  }
-
-  return { changedCount, maxUpdatedAtIso };
+function newestUpdate(rows: Array<{ updated_at?: string }>): string | null {
+  return rows.reduce<string | null>((newest, { updated_at: at }) =>
+    at && Number.isFinite(Date.parse(at)) && (!newest || Date.parse(at) > Date.parse(newest)) ? at : newest, null);
 }
 
 export async function hydrateUserWorkspaceFromServer(
   userId: string,
-  options: { forceDispatch?: boolean; fullRefresh?: boolean; mergeDirtyConflicts?: boolean } = {}
+  options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
+): Promise<boolean> {
+  pulling += 1;
+  try {
+    return await pullWorkspace(userId, options);
+  } finally {
+    pulling -= 1;
+    applyTabRows(userId);
+  }
+}
+
+async function pullWorkspace(
+  userId: string,
+  options: { forceDispatch?: boolean; fullRefresh?: boolean }
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
@@ -662,11 +347,23 @@ export async function hydrateUserWorkspaceFromServer(
     if (migrationUser === userId || getActiveUserScopeId() !== userId) return false;
     if (isVaultLockedForUser(userId) && getCachedKeyring(userId) && !options.fullRefresh) return false;
     blocked.add(userId);
+    noteAccountUsed(userId);
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
     let token = await getValidSupabaseAccessToken();
-    if (!supabaseUrl || !supabaseAnonKey || !token) return false;
+    if (!supabaseUrl || !supabaseAnonKey || !token) {
+      reportSyncError('Could not reach your account. Check your connection and retry.');
+      return false;
+    }
+    ensureLifecycleFlushHooks();
+    if (!isAccountLoaded()) updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
+    const requestKey = (bearer: string) => loadAccountKey(userId, supabaseUrl, {
+      apikey: supabaseAnonKey, Authorization: `Bearer ${bearer}`
+    });
+    const firstToken = token;
+    const keyRequest = requestKey(firstToken);
 
-    const cursor = options.fullRefresh || !vaultKnown(userId) || isVaultLockedForUser(userId) ? null : getPullCursor(userId);
+    const cursor = options.fullRefresh || !isAccountLoaded() || !vaultKnown(userId) || isVaultLockedForUser(userId)
+      ? null : getPullCursor(userId);
     const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
     // Keep server AI caches out of both full and incremental workspace downloads.
     // Only use a delta after this session has verified the complete workspace.
@@ -696,11 +393,7 @@ export async function hydrateUserWorkspaceFromServer(
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         console.warn('[Playground Sync] Cloud pull failed:', res.status);
-        updateSyncStatus({
-          state: 'error',
-          lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: formatSupabaseHttpError('Cloud pull', res.status, errText)
-        });
+        reportSyncError(formatSupabaseHttpError('Cloud pull', res.status, errText));
         return false;
       }
 
@@ -712,9 +405,8 @@ export async function hydrateUserWorkspaceFromServer(
 
       if (getActiveUserScopeId() !== userId || migrationUser === userId) return false;
       if (!Array.isArray(rows)) throw new Error('Invalid cloud response');
-      const rawRows = rows;
-      const keyringRow = rawRows.find((r) => r.key === E2EE_KEYRING_KEY);
-      const dataRows = rawRows.filter((r) => r.key !== E2EE_KEYRING_KEY);
+      const keyringRow = rows.find((r) => r.key === E2EE_KEYRING_KEY);
+      const dataRows = rows.filter((r) => r.key !== E2EE_KEYRING_KEY);
       const hasEnvelope = dataRows.some((r) => isE2eeEnvelope(r.value));
 
       let activeDek = getActiveDek(userId);
@@ -722,20 +414,12 @@ export async function hydrateUserWorkspaceFromServer(
       if (keyringRow && isE2eeKeyring(keyringRow.value)) {
         const reg = await registerServerKeyring(userId, keyringRow.value);
         if (!reg.unlocked || !reg.dek) {
-          updateSyncStatus({
-            state: 'error',
-            lastSyncedAt: syncStatus.lastSyncedAt,
-            lastError: 'Vault locked. Enter your passphrase or recovery key.'
-          });
+          reportSyncError('Vault locked. Enter your passphrase or recovery key.');
           return false;
         }
         activeDek = { kid: keyringRow.value.kid, dek: reg.dek };
       } else if (isVaultLockedForUser(userId) || (hasEnvelope && !activeDek)) {
-        updateSyncStatus({
-          state: 'error',
-          lastSyncedAt: syncStatus.lastSyncedAt,
-          lastError: 'Vault locked. Enter your passphrase or recovery key.'
-        });
+        reportSyncError('Vault locked. Enter your passphrase or recovery key.');
         return false;
       } else if (!cursor && activeDek) {
         throw new Error('Missing vault');
@@ -743,46 +427,41 @@ export async function hydrateUserWorkspaceFromServer(
         markUserUnencrypted(userId);
       }
 
-      const decodedRows: Array<{ key?: string; value?: unknown; updated_at?: string }> = [];
+      const decodedRows: TabRow[] = [];
       for (const row of dataRows) {
-        if (row.key && activeDek && PRIVATE_KEYS.has(row.key)) {
+        if (!row.key) continue;
+        if (activeDek && PRIVATE_KEYS.has(row.key)) {
           if (!isE2eeEnvelope(row.value) || row.value.kid !== activeDek.kid) throw new Error('Invalid encrypted row');
           const value = await decryptPayload(activeDek.dek, row.value, { aad: buildKeyAad(userId, row.key) });
-          decodedRows.push({ ...row, value });
+          decodedRows.push({ key: row.key, value });
         } else {
           if (isE2eeEnvelope(row.value)) throw new Error('Unexpected encrypted record');
-          decodedRows.push(row);
+          decodedRows.push({ key: row.key, value: row.value });
         }
       }
-      if (getActiveUserScopeId() !== userId || isVaultLockedForUser(userId)) return false;
-      const applied = { changedCount: 0, maxUpdatedAtIso: null as string | null };
-      await serializeWrite(async () => {
-        if (decodedRows.length) Object.assign(applied, await applyPulledServerRows(userId, decodedRows, {
-          mergeDirtyConflicts: options.mergeDirtyConflicts
-        }));
-        if (activeDek && !cursor) await sealDevice(userId);
-      });
-      const { changedCount, maxUpdatedAtIso } = applied;
-      if (getActiveUserScopeId() !== userId || isVaultLockedForUser(userId)) return false;
+      const keyReady = await keyRequest || (token !== firstToken && await requestKey(token));
+      const current = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && migrationUser !== userId;
+      if (!current()) return false;
+      // Put back work this device had not uploaded, then combine it with the cloud copy.
+      if (keyReady && hasUnprotectedWork()) protectAgain(userId);
+      await restoreSaved(userId);
+      if (!cursor) await moveOldWorkspace(userId, new Set(decodedRows.map(({ key }) => key)));
+      if (!current()) return false;
+      const restored = takeRestored();
+      const changed = applyRows(userId, decodedRows) || restored;
       blocked.delete(userId);
-      updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+      markAccountLoaded();
+      if (keyReady) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+      else reportSyncError('Connected, but this browser cannot protect unsent changes yet. Keep this page open until they are saved.');
       if (pendingImports.delete(userId)) await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
-      if (maxUpdatedAtIso) {
-        updatePullCursor(userId, maxUpdatedAtIso);
-      }
-
-      if ((changedCount > 0 || options.forceDispatch) && getActiveUserScopeId() === userId) {
-        window.dispatchEvent(
-          new CustomEvent('playground:storage-scope-changed', {
-            detail: { userId }
-          })
-        );
-      }
-      return changedCount > 0;
+      const newest = newestUpdate(rows);
+      if (newest && getActiveUserScopeId() === userId) updatePullCursor(userId, newest);
+      if (hasPendingDirtyKeys(userId)) scheduleSync(userId);
+      if ((changed || options.forceDispatch) && getActiveUserScopeId() === userId) announceWorkspace(userId);
+      return changed;
     } catch {
       clearPullCursor(userId);
-      updateSyncStatus({ state: 'error', lastSyncedAt: syncStatus.lastSyncedAt,
-        lastError: 'Could not verify or read your workspace. Sync paused. Reconnect and retry.' });
+      reportSyncError('Could not verify or read your workspace. Sync paused. Reconnect and retry.');
       return false;
     }
   }
@@ -795,49 +474,24 @@ export async function hydrateUserWorkspaceFromServer(
 
     const dirtyNow = getDirtySeqMapForUser(userId);
     let changedCount = 0;
+    markAccountLoaded();
     for (const baseKey of listCloudSyncBaseKeys()) {
       if (data.kv[baseKey] !== undefined && dirtyNow[baseKey] === undefined) {
         const scopedKey = getScopedStorageKey(baseKey, userId);
-        const current = await readRawKey(scopedKey);
+        const current = await readDevice(scopedKey);
         if (JSON.stringify(current) !== JSON.stringify(data.kv[baseKey])) {
-          await writeRawKey(scopedKey, data.kv[baseKey]);
+          await writeDevice(scopedKey, data.kv[baseKey]);
           changedCount += 1;
         }
       }
     }
     if ((changedCount > 0 || options.forceDispatch) && getActiveUserScopeId() === userId) {
-      window.dispatchEvent(
-        new CustomEvent('playground:storage-scope-changed', {
-          detail: { userId }
-        })
-      );
+      announceWorkspace(userId);
     }
     return changedCount > 0;
   } catch {
     return false;
   }
-}
-
-async function sealDevice(uid: string, snapshot = new Map<string, unknown>()) {
-  for (const base of [...PRIVATE_KEYS, STORAGE_KEYS.BRIEFING_CACHE]) {
-    const scoped = getScopedStorageKey(base, uid);
-    const stored = await readStored(scoped);
-    const dirty = getDirtySeqMapForUser(uid)[base] !== undefined;
-    if (isE2eeEnvelope(stored) && typeof indexedDB !== 'undefined') {
-      // Remove a legacy plaintext mirror only after confirming IndexedDB holds its replacement.
-      const db = await getDb();
-      if (isE2eeEnvelope(await db.get(STORE_NAME, scoped))) {
-        localStorage.removeItem(scoped);
-        clearPendingIdbKey(scoped);
-      }
-    }
-    if (dirty && snapshot.has(base) && stored != null) {
-      const local = await readRawKey(scoped);
-      await writeRawKey(scoped, mergeConflictValue(base, local, snapshot.get(base)));
-    } else if (snapshot.has(base)) await writeRawKey(scoped, snapshot.get(base));
-    else if (stored != null && !isE2eeEnvelope(stored)) await writeRawKey(scoped, stored);
-  }
-  await clearScopeDejaVuVectors(uid);
 }
 
 export async function enableAccountE2ee(userId: string, staged: StagedVault): Promise<void> {
@@ -846,7 +500,7 @@ export async function enableAccountE2ee(userId: string, staged: StagedVault): Pr
   if (!supabaseUrl || !supabaseAnonKey || !token || getActiveUserScopeId() !== userId) {
     throw new Error('Sign in again before enabling encryption.');
   }
-  await localWrites;
+  await accountSettled();
   const ready = () => getActiveUserScopeId() === userId && !hasPendingDirtyKeys(userId) &&
     !getCachedKeyring(userId) && !isVaultLockedForUser(userId) && !inflightPushPromise && !inflightSyncPromise;
   if (migrationUser || !ready()) throw new Error('Finish syncing changes before enabling encryption.');
@@ -855,21 +509,24 @@ export async function enableAccountE2ee(userId: string, staged: StagedVault): Pr
   try {
     const snapshot = await migrateVault(userId, staged, supabaseUrl, {
       apikey: supabaseAnonKey, Authorization: 'Bearer ' + token
-    }, base => readRawKey(getScopedStorageKey(base, userId)), ready);
+    }, async base => isCloudSyncableKey(base) ? getAccountValue(userId, base) : undefined, ready);
     if (getActiveUserScopeId() !== userId) throw new Error('Account changed. Keep your recovery key.');
     await storeUnlockedDek(userId, staged.keyring, staged.dek);
-    await serializeWrite(() => sealDevice(userId, snapshot));
+    applyRows(userId, [...snapshot].map(([key, value]) => ({ key, value })));
+    protectAgain(userId);
+    await accountSettled();
+    await clearScopeDejaVuVectors(userId);
     clearPullCursor(userId);
     blocked.delete(userId);
-    window.dispatchEvent(new CustomEvent('playground:storage-scope-changed', { detail: { userId } }));
+    announceWorkspace(userId);
     if (!hasPendingDirtyKeys(userId)) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
   } catch (err) {
     clearPullCursor(userId);
-    updateSyncStatus({ state: 'error', lastSyncedAt: syncStatus.lastSyncedAt,
-      lastError: 'Sync paused. Verify your vault by syncing again.' });
+    reportSyncError('Sync paused. Verify your vault by syncing again.');
     throw err;
   } finally {
     migrationUser = null;
+    applyTabRows(userId);
   }
   if (hasPendingDirtyKeys(userId)) await flushPendingUserSync();
 }
@@ -907,7 +564,7 @@ export { clearE2eeSession };
 
 export async function flushPendingUserSync(options: { keepalive?: boolean } = {}): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  await localWrites;
+  if (!isCloudSyncConfigured()) await deviceSettled();
   const hasTimer = syncTimerId !== null;
   if (syncTimerId !== null) {
     window.clearTimeout(syncTimerId);
@@ -917,6 +574,13 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
   if (!uid) return false;
   if (!hasTimer && !hasPendingDirtyKeys(uid)) return true;
   return pushUserWorkspaceToServer(uid, { ...options, onlyDirty: true });
+}
+
+/** Before signing out or locking: uploads, then waits for saves on this device. False if work is still at risk. */
+export async function saveBeforeLeaving(): Promise<boolean> {
+  await flushPendingUserSync();
+  await accountSettled();
+  return !hasUnprotectedWork();
 }
 
 /**
@@ -948,8 +612,7 @@ export async function syncUserWorkspaceNow(
       // only dirty keys so offline edits on two devices never clobber each other.
       const pulled = await hydrateUserWorkspaceFromServer(userId, {
         forceDispatch: options.forceDispatch,
-        fullRefresh: options.fullRefresh,
-        mergeDirtyConflicts: hadDirty
+        fullRefresh: options.fullRefresh
       });
 
       if (getActiveUserScopeId() === userId && hasPendingDirtyKeys(userId) && !blocked.has(userId)) {
@@ -963,21 +626,24 @@ export async function syncUserWorkspaceNow(
   return inflightSyncPromise;
 }
 
+/** Marks a local development account's key for upload. Cloud accounts are marked by accountStore. */
 function scheduleSignedInSync(baseKey: string): void {
   const uid = getActiveUserScopeId();
   if (!uid || typeof window === 'undefined' || !isCloudSyncableKey(baseKey)) return;
   ensureLifecycleFlushHooks();
-  markKeyDirty(uid, baseKey);
-  const desiredDelay =
-    baseKey === STORAGE_KEYS.NOTES ? CLOUD_NOTES_DEBOUNCE_MS : CLOUD_FAST_DEBOUNCE_MS;
+  if (!isCloudSyncConfigured()) markKeyDirty(uid, baseKey);
+  scheduleSync(uid);
+}
+
+function scheduleSync(uid: string): void {
   if (syncTimerId !== null) {
     window.clearTimeout(syncTimerId);
   }
   // If any fast key (e.g. Reminders) is also dirty alongside Notes, sync promptly; otherwise
   // wait 1.5s while typing Notes so rapid pauses don't spam cloud writes.
-  const dirtyKeys = Object.keys(getDirtySeqMapForUser(uid));
+  const dirtyKeys = Object.keys(unsentKeys(uid));
   const hasUrgentKey = dirtyKeys.some((k) => k !== STORAGE_KEYS.NOTES);
-  const delayMs = hasUrgentKey ? CLOUD_FAST_DEBOUNCE_MS : desiredDelay;
+  const delayMs = hasUrgentKey ? CLOUD_FAST_DEBOUNCE_MS : CLOUD_NOTES_DEBOUNCE_MS;
 
   syncTimerId = window.setTimeout(() => {
     syncTimerId = null;
@@ -1013,131 +679,86 @@ export async function migrateGuestWorkspaceToUser(
 
   for (const baseKey of listCloudSyncBaseKeys()) {
     const guestKey = getScopedStorageKey(baseKey, null);
-    const guestVal = await readRawKey(guestKey);
+    const guestVal = await readDevice(guestKey);
     if (guestVal === undefined || guestVal === null) continue;
 
-    const userKey = getScopedStorageKey(baseKey, userId);
-    const existingVal = options.mergeExisting ? await readRawKey(userKey) : undefined;
+    const existingVal = options.mergeExisting ? await readAccount(userId, baseKey) : undefined;
+    let nextVal: unknown = guestVal;
 
     if (options.mergeExisting && existingVal !== undefined && existingVal !== null) {
       if (!mergeableContentKeys.has(baseKey)) {
         continue;
       }
-      const nextVal = mergeConflictValue(baseKey, existingVal, guestVal);
+      nextVal = mergeConflictValue(baseKey, existingVal, guestVal);
       if (JSON.stringify(nextVal) === JSON.stringify(existingVal)) {
         continue;
       }
-      await writeRawKey(userKey, nextVal);
-    } else {
-      await writeRawKey(userKey, guestVal);
     }
-
-    markKeyDirty(userId, baseKey);
+    if (isCloudSyncConfigured()) {
+      if (getActiveUserScopeId() !== userId) throw new Error('Account changed.');
+      changeAccountValue(userId, baseKey, nextVal);
+    } else {
+      await writeDevice(getScopedStorageKey(baseKey, userId), nextVal);
+      markKeyDirty(userId, baseKey);
+    }
     migratedKeys.push(baseKey);
   }
 
   if (migratedKeys.length > 0) {
     if (getActiveUserScopeId() === userId) {
-      window.dispatchEvent(
-        new CustomEvent('playground:storage-scope-changed', {
-          detail: { userId }
-        })
-      );
+      announceWorkspace(userId);
     }
     await pushUserWorkspaceToServer(userId, { onlyKeys: migratedKeys });
   }
 }
 
 /**
- * Local-first IndexedDB storage adapter with per-user namespace isolation,
- * automatic legacy key migration, and per-key cross-browser sync when signed in.
+ * What features use to read and save. Guest work goes to this browser's storage. A signed-in
+ * account's work stays in memory, is saved encrypted until uploaded, and syncs per key.
  */
 export const localStore: StorageAdapter = {
   async get<T>(key: string, fallback: T): Promise<T> {
+    const uid = getPrivateAccountId(key);
+    if (uid) {
+      await accountSettled();
+      if (getPrivateAccountId(key) !== uid || (VAULT_KEYS.has(key) && isVaultLockedForUser(uid))) return fallback;
+      const value = getAccountValue(uid, key);
+      return value === undefined ? fallback : value as T;
+    }
     const scoped = getScopedStorageKey(key);
-    await localWrites;
-    const value = await readRawKey(scoped);
-    const scope = privateScope(scoped);
-    if (scope && isVaultLockedForUser(scope.uid)) return fallback;
+    await deviceSettled();
+    const value = await readDevice(scoped);
     return value === undefined || getScopedStorageKey(key) !== scoped ? fallback : value as T;
   },
 
   async set<T>(key: string, value: T): Promise<void> {
-    const scoped = getScopedStorageKey(key);
-    const uid = getActiveUserScopeId();
-    const active = uid && PRIVATE_KEYS.has(key) ? getActiveDek(uid) : null;
-    if (uid && PRIVATE_KEYS.has(key) && isVaultLockedForUser(uid)) return;
-
-    // For unencrypted records, mirror synchronously to localStorage and mark dirty immediately
-    // so an instant page refresh (0ms after clicking Undo / Keep original) never loses the edit.
-    const canSyncMirror =
-      typeof window !== 'undefined' &&
-      !active &&
-      !(uid && PRIVATE_KEYS.has(key) && Boolean(getCachedKeyring(uid))) &&
-      !isIdbOnlyScopedKey(scoped);
-    let pendingSeq: number | undefined;
-    if (canSyncMirror) {
-      try {
-        window.localStorage.setItem(scoped, JSON.stringify(value));
-        pendingSeq = markPendingIdbKey(scoped);
-      } catch {
-        // Ignore quota errors; IDB write below still runs.
+    const uid = getPrivateAccountId(key);
+    if (uid) {
+      if (value === undefined || (VAULT_KEYS.has(key) && isVaultLockedForUser(uid))) return;
+      // Everything up to here and in changeAccountValue is synchronous on purpose.
+      if (changeAccountValue(uid, key, value)) {
+        tellOtherTabs(key);
+        scheduleSignedInSync(key);
       }
-      if (uid && scoped !== key && isCloudSyncableKey(key)) {
-        markKeyDirty(uid, key);
-      }
+      return accountSettled();
     }
-
-    return serializeWrite(async () => {
-      if (!active) {
-        const existing = await readRawKey(scoped);
-        if (existing !== undefined && JSON.stringify(existing) === JSON.stringify(value)) {
-          if (pendingSeq !== undefined) {
-            try {
-              const db = await getDb();
-              const idbVal = await db.get(STORE_NAME, scoped);
-              if (idbVal !== undefined && JSON.stringify(idbVal) === JSON.stringify(value)) {
-                clearPendingIdbKey(scoped, pendingSeq);
-                return;
-              }
-            } catch {
-              // Proceed to writeRawKey below.
-            }
-          } else {
-            return;
-          }
-        }
-      }
-      await writeRawKey(scoped, value, active);
-      if (pendingSeq !== undefined) {
-        clearPendingIdbKey(scoped, pendingSeq);
-      }
-      if (uid && scoped !== key && isCloudSyncableKey(key)) {
-        if (uid === getActiveUserScopeId()) scheduleSignedInSync(key);
-        else markKeyDirty(uid, key);
-      }
+    const scoped = getScopedStorageKey(key);
+    const localAccount = scoped !== key && isCloudSyncableKey(key) ? getActiveUserScopeId() : null;
+    return saveDevice(scoped, key, value, localAccount, () => {
+      if (!localAccount) return;
+      if (localAccount === getActiveUserScopeId()) scheduleSignedInSync(key);
+      else markKeyDirty(localAccount, key);
     });
   },
 
   async remove(key: string): Promise<void> {
+    const uid = getPrivateAccountId(key);
+    if (uid) {
+      if (!VAULT_KEYS.has(key) || !isVaultLockedForUser(uid)) removeAccountValue(uid, key);
+      return;
+    }
     const scoped = getScopedStorageKey(key);
-    const scope = privateScope(scoped);
-    if (scope && isVaultLockedForUser(scope.uid)) return;
-    clearPendingIdbKey(scoped);
-    await localWrites;
-    try {
-      const db = await getDb();
-      await db.delete(STORE_NAME, scoped);
-    } catch {
-      // Ignore.
-    }
-    try {
-      window.localStorage.removeItem(scoped);
-    } catch {
-      // Ignore.
-    }
-    if (scoped !== key && isCloudSyncableKey(key)) {
-      scheduleSignedInSync(key);
-    }
+    await removeDevice(scoped);
+    if (scoped !== key && isCloudSyncableKey(key)) scheduleSignedInSync(key);
   }
 };

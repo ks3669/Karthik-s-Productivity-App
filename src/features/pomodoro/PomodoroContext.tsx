@@ -11,7 +11,7 @@ import { localBridgeFetch } from '../../core/bridge/localBridge';
 import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { getScopedStorageKey } from '../../core/storage/scope';
+import { getActiveUserScopeId, getLocalStorageJson } from '../../core/storage/scope';
 import { setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
 
@@ -65,9 +65,8 @@ export function formatTime(secs: number): string {
 
 function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomodoroState {
   try {
-    const raw = saved ? JSON.stringify(saved) : window.localStorage.getItem(getScopedStorageKey(POMODORO_STORAGE_KEY));
-    if (!raw) return DEFAULT_PERSISTED;
-    const parsed = JSON.parse(raw) as Partial<PersistedPomodoroState>;
+    const parsed = saved ?? getLocalStorageJson<Partial<PersistedPomodoroState> | null>(POMODORO_STORAGE_KEY, null);
+    if (!parsed) return DEFAULT_PERSISTED;
     const durations: Record<PomodoroMode, number> = {
       focus: Number(parsed.durations?.focus) || 25,
       short: Number(parsed.durations?.short) || 5,
@@ -110,6 +109,16 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
   } catch {
     return DEFAULT_PERSISTED;
   }
+}
+
+/** A running timer's seconds always change, so its deadline is compared instead. */
+function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolean {
+  const essence = (state: PersistedPomodoroState) => JSON.stringify([
+    state.durations.focus, state.durations.short, state.durations.long, state.currentMode, state.isRunning,
+    state.isRunning ? state.endTime : state.remainingSeconds, state.completedFocusSessions,
+    state.soundEnabled, state.autoStart, state.taskLabel
+  ]);
+  return essence(a) === essence(b);
 }
 
 function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string) {
@@ -189,17 +198,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(init.soundEnabled);
   const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>('off');
   const [todayHistory, setTodayHistory] = useState<{ minutes: number; sessions: number }>(() => {
-    try {
-      const raw = window.localStorage.getItem(getScopedStorageKey(POMODORO_HISTORY_KEY));
-      if (raw) {
-        const map = JSON.parse(raw) as DailyHistoryMap;
-        const entry = map[getTodayDateKey()];
-        if (entry) return entry;
-      }
-    } catch {
-      // Ignore.
-    }
-    return { minutes: 0, sessions: 0 };
+    const map = getLocalStorageJson<DailyHistoryMap | null>(POMODORO_HISTORY_KEY, null);
+    return map?.[getTodayDateKey()] ?? { minutes: 0, sessions: 0 };
   });
   const [autoStart, setAutoStartState] = useState<boolean>(init.autoStart);
   const [taskLabel, setTaskLabelState] = useState<string>(init.taskLabel);
@@ -211,7 +211,10 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const endTimeRef = useRef<number | null>(init.endTime);
   const soundEnabledRef = useRef(soundEnabled);
   const autoStartRef = useRef(autoStart);
-  const hasMountedPersistRef = useRef(false);
+  // The state this tab last loaded or saved, and whose it was. Anything else in storage
+  // came from another tab or device.
+  const knownRef = useRef<PersistedPomodoroState>(init);
+  const ownerRef = useRef(getActiveUserScopeId());
 
   soundEnabledRef.current = soundEnabled;
   autoStartRef.current = autoStart;
@@ -221,6 +224,26 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.body.setAttribute('data-mode', currentMode);
   }, [currentMode]);
+
+  const showTimer = useCallback((next: PersistedPomodoroState) => {
+    knownRef.current = next;
+    ownerRef.current = getActiveUserScopeId();
+    endTimeRef.current = next.endTime;
+    setDurations(next.durations);
+    setCurrentMode(next.currentMode);
+    setRemainingSeconds(next.remainingSeconds);
+    setIsRunning(next.isRunning);
+    setCompletedFocusSessions(next.completedFocusSessions);
+    setSoundEnabledState(next.soundEnabled);
+    setAutoStartState(next.autoStart);
+    setTaskLabelState(next.taskLabel);
+  }, []);
+
+  /** The account's timer, if another tab or device changed it since this tab last saw it. */
+  const changedElsewhere = useCallback((saved?: PersistedPomodoroState | null) => {
+    if (!saved?.durations || !ownerRef.current || ownerRef.current !== getActiveUserScopeId()) return null;
+    return sameTimer(saved, knownRef.current) ? null : loadInitialPomodoroState(saved);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -235,19 +258,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       loadHistory();
       const saved = await localStore.get<PersistedPomodoroState | undefined>(POMODORO_STORAGE_KEY, undefined);
       if (!mounted) return;
-      if (!endTimeRef.current) {
-        const next = loadInitialPomodoroState(saved);
-        hasMountedPersistRef.current = false;
-        setDurations(next.durations);
-        setCurrentMode(next.currentMode);
-        setRemainingSeconds(next.remainingSeconds);
-        setIsRunning(next.isRunning);
-        endTimeRef.current = next.endTime;
-        setCompletedFocusSessions(next.completedFocusSessions);
-        setSoundEnabledState(next.soundEnabled);
-        setAutoStartState(next.autoStart);
-        setTaskLabelState(next.taskLabel);
-      }
+      // A timer running here gives way only when the same account's timer changed elsewhere.
+      const next = endTimeRef.current ? changedElsewhere(saved) : loadInitialPomodoroState(saved);
+      if (next) showTimer(next);
     };
     void loadScopedPomodoro();
     window.addEventListener('playground:storage-scope-changed', loadScopedPomodoro);
@@ -255,7 +268,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       mounted = false;
       window.removeEventListener('playground:storage-scope-changed', loadScopedPomodoro);
     };
-  }, []);
+  }, [changedElsewhere, showTimer]);
 
   const cycleAmbientMode = useCallback(() => {
     setAmbientMode((prev) => {
@@ -269,10 +282,6 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   // The deadline restores a running session. Only a stopped timer needs its exact seconds.
   const stoppedSeconds = isRunning ? null : remainingSeconds;
   useEffect(() => {
-    if (!hasMountedPersistRef.current) {
-      hasMountedPersistRef.current = true;
-      return;
-    }
     const snapshot: PersistedPomodoroState = {
       durations,
       currentMode,
@@ -286,6 +295,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       autoStart,
       taskLabel
     };
+    if (sameTimer(snapshot, knownRef.current)) return;
+    knownRef.current = snapshot;
+    ownerRef.current = getActiveUserScopeId();
     void localStore.set(POMODORO_STORAGE_KEY, snapshot);
   }, [
     autoStart,
@@ -428,6 +440,12 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       const nextSeconds = Math.ceil(leftMs / 1000);
       setRemainingSeconds(nextSeconds);
       if (leftMs <= 0) {
+        // Another tab already finished or changed this session, so do not count it twice.
+        const elsewhere = changedElsewhere(getLocalStorageJson(POMODORO_STORAGE_KEY, null));
+        if (elsewhere) {
+          showTimer(elsewhere);
+          return;
+        }
         playCompletionChime(soundEnabledRef.current);
         advanceSession(true);
       } else {
@@ -437,7 +455,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     };
     tick();
     return () => window.clearTimeout(id);
-  }, [advanceSession, isRunning]);
+  }, [advanceSession, changedElsewhere, isRunning, showTimer]);
 
   const statusText = isRunning
     ? currentMode === 'focus'

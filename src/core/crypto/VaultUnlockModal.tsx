@@ -17,18 +17,28 @@ import {
   unlockKeyringWithRecoveryKey
 } from './e2eeVault';
 import { getActiveUserScopeId } from '../storage/scope';
+import { isAccountLoaded, subscribeAccountLoaded } from '../storage/accountStore';
+import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import './e2ee.css';
 
 export function VaultBoundary({ children }: { children: ReactNode }) {
-  const { status, user, signOut, syncNow } = useAuth();
+  const { status, user, syncStatus, signOut, syncNow } = useAuth();
   const snapshot = useSyncExternalStore(subscribeE2eeState, getE2eeState);
+  const loaded = useSyncExternalStore(subscribeAccountLoaded, isAccountLoaded);
   if (status === 'loading') return null;
-  if (!user || !isVaultLockedForUser(user.id)) return <>{children}</>;
-  if (snapshot.userId === user.id && snapshot.status === 'locked') {
+  const locked = Boolean(user && isVaultLockedForUser(user.id));
+  if (!user || (!locked && (loaded || !isCloudSyncConfigured()))) return <>{children}</>;
+  if (locked && snapshot.userId === user.id && snapshot.status === 'locked') {
     return <VaultUnlockModal key={user.id} userId={user.id} />;
   }
+  // Never show an account as empty just because it has not arrived yet.
+  if (!locked && syncStatus.state !== 'error') {
+    return <p role="status" className="py-12 text-center text-sm font-medium opacity-75">Loading your workspace...</p>;
+  }
   return <div role="alert" className="auth-modal-card">
-    <p>Reconnect to verify your vault. Your saved changes are still on this device.</p>
+    <p>{locked
+      ? 'Reconnect to verify your vault. Your saved changes are still on this device.'
+      : 'Your workspace could not be loaded. It is safe online, and changes saved on this device are still here. Check your connection and retry.'}</p>
     <button onClick={() => void syncNow()}>Retry sync</button>
     <button onClick={() => void signOut('local')}>Sign out here</button>
   </div>;

@@ -2,6 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { getActiveDek, isVaultLockedForUser, subscribeE2eeState } from '../../../core/crypto/e2eeSession';
 import { clearScopePersonalMemory } from '../../../core/storage/dejaVuCleanup';
 import { PERSONAL_MEMORY_DB } from '../../../core/storage/keys';
+import { openRows, rowName, sealRow } from '../../../core/storage/sealedRows';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import type {
   CategoryFeedbackAction,
@@ -183,7 +184,7 @@ export async function listPersonalMemories(scopeId: string): Promise<StoredPerso
   if (!promise) return [];
   try {
     const db = await promise;
-    return (await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId)) as StoredPersonalMemory[];
+    return openRows<StoredPersonalMemory>(STORE_NAME, scopeId, await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId));
   } catch {
     return [];
   }
@@ -226,19 +227,17 @@ export async function savePersonalMemoryEntry(
   if (!promise) return;
   try {
     const db = await promise;
-    if (getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
-    await db.put(STORE_NAME, record);
-    const existing = (await db.getAllFromIndex(
-      STORE_NAME,
-      SCOPE_INDEX,
-      scopeId
-    )) as StoredPersonalMemory[];
-    if (existing.length > MAX_ENTRIES_PER_SCOPE) {
+    const row = await sealRow(STORE_NAME, record);
+    if (!row || getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
+    await db.put(STORE_NAME, row);
+    if (await db.countFromIndex(STORE_NAME, SCOPE_INDEX, scopeId) > MAX_ENTRIES_PER_SCOPE) {
+      const existing = await listPersonalMemories(scopeId);
       existing.sort((a, b) => a.updatedAt - b.updatedAt);
       const excess = existing.slice(0, existing.length - MAX_ENTRIES_PER_SCOPE);
+      const names = await Promise.all(excess.map(({ key }) => rowName(STORE_NAME, scopeId, key)));
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      for (const row of excess) {
-        await tx.store.delete(row.key);
+      for (const name of names) {
+        if (name) await tx.store.delete(name);
       }
       await tx.done;
     }

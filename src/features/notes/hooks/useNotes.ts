@@ -179,7 +179,8 @@ export function useNotes() {
         if (!mounted) return;
         const next = Array.isArray(loaded) ? loaded : [];
         setNotes(next);
-        setActiveNoteId(next[0]?.id ?? '');
+        // Stay on the open note when another tab or device changed something.
+        setActiveNoteId((current) => next.some((n) => n.id === current) ? current : next[0]?.id ?? '');
       });
       localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, []).then((loadedTrash) => {
         if (mounted) setTrashedNotes(Array.isArray(loadedTrash) ? loadedTrash : []);

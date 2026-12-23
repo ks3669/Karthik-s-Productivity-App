@@ -2,6 +2,7 @@ import { getActiveDek, isVaultLockedForUser, subscribeE2eeState } from '../crypt
 import { openDB, type IDBPDatabase } from 'idb';
 import { clearScopeDejaVuVectors } from '../storage/dejaVuCleanup';
 import { DEJA_VU_DB } from '../storage/keys';
+import { openRows, rowName, sealRow } from '../storage/sealedRows';
 import { getActiveUserScopeId } from '../storage/scope';
 import type { DejaVuItemKind } from './similarity';
 
@@ -69,7 +70,7 @@ export async function listDejaVuVectors(scopeId: string): Promise<StoredDejaVuVe
     const rows = await db.getAllFromIndex(STORE_NAME, SCOPE_INDEX, scopeId);
     if (scopeId !== (getActiveUserScopeId() || 'guest') ||
         getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return [];
-    return rows;
+    return openRows<StoredDejaVuVector>(STORE_NAME, scopeId, rows);
   } catch {
     return [];
   }
@@ -97,7 +98,9 @@ export async function upsertDejaVuVector(
     const db = await promise;
     if (scopeId !== (getActiveUserScopeId() || 'guest') ||
         getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
-    await db.put(STORE_NAME, record);
+    const row = await sealRow(STORE_NAME, record);
+    if (!row || scopeId !== (getActiveUserScopeId() || 'guest') || getActiveDek(scopeId)) return;
+    await db.put(STORE_NAME, row);
   } catch {
     // Best-effort local index; ignore quota/private-browsing failures.
   }
@@ -113,12 +116,14 @@ export async function pruneDejaVuVectors(scopeId: string, validKeys: Set<string>
   if (!promise) return;
   try {
     const db = await promise;
+    const valid = new Set(await Promise.all([...validKeys].map((key) => rowName(STORE_NAME, scopeId, key))));
+    if (valid.has(null)) return;
     const existing = await db.getAllKeysFromIndex(STORE_NAME, SCOPE_INDEX, scopeId);
     if (scopeId !== (getActiveUserScopeId() || 'guest') ||
         getActiveDek(scopeId) || isVaultLockedForUser(scopeId)) return;
     const tx = db.transaction(STORE_NAME, 'readwrite');
     for (const key of existing) {
-      if (!validKeys.has(String(key))) {
+      if (!valid.has(String(key))) {
         await tx.store.delete(key);
       }
     }

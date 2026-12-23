@@ -1,3 +1,4 @@
+import { WaitingWork } from './WaitingWork';
 import { SnowfallLayer } from '../core/ui/SnowfallLayer';
 import { useSidebar } from '../core/ui/useSidebar';
 import './sidebar.css';
@@ -284,6 +285,7 @@ export function AppShell({
           <AuthBadge className="ws-mobile-auth" />
         </header>
 
+        <WaitingWork />
         <div className="ws-stage-body">{children}</div>
       </div>
 

@@ -84,7 +84,7 @@ export async function executeConfirmedRestore<
   const uid = getActiveUserScopeId();
 
   if (uid) {
-    await hydrateUserWorkspaceFromServer(uid, { forceDispatch: true, mergeDirtyConflicts: true });
+    await hydrateUserWorkspaceFromServer(uid, { forceDispatch: true });
   }
 
   const [freshTrash, freshActive] = await Promise.all([
@@ -187,10 +187,7 @@ export async function executeConfirmedPermanentDelete<
   const preTrashItem = (Array.isArray(preTrash) ? preTrash : []).find((t) => t.id === id);
 
   // Pull fresh remote state first so we catch cross-device Restores within <1s.
-  const pulledOkOrSkipped = await hydrateUserWorkspaceFromServer(uid, {
-    forceDispatch: true,
-    mergeDirtyConflicts: true
-  });
+  const pulledOkOrSkipped = await hydrateUserWorkspaceFromServer(uid, { forceDispatch: true });
 
   const [freshTrash, freshActive] = await Promise.all([
     localStore.get<TTrash[]>(trashKey, []),

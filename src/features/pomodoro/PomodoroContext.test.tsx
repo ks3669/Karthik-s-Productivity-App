@@ -4,12 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
+import { getLocalStorageJson, getScopedStorageKey, setActiveUserScopeId } from '../../core/storage/scope';
 import { PomodoroProvider, usePomodoroContext } from './PomodoroContext';
 
 vi.mock('../../core/storage/localStore', () => ({
   localStore: {
-    get: async () => ({}),
-    set: vi.fn((key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value)))
+    get: async (key: string, fallback: unknown) => getLocalStorageJson(key, fallback),
+    set: vi.fn((key: string, value: unknown) => localStorage.setItem(getScopedStorageKey(key), JSON.stringify(value)))
   }
 }));
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
@@ -34,6 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  setActiveUserScopeId(null);
   localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -69,4 +71,41 @@ it('saves a full focus interval only at start and completion and advances exactl
   expect(timer.currentMode).toBe('short');
   expect(timer.completedFocusSessions).toBe(1);
   expect(writes()).toHaveLength(2);
+});
+
+/** What another tab of the same account does: change storage, then tell this tab. */
+async function fromOtherTab(change: object, tell = true) {
+  const name = getScopedStorageKey(STORAGE_KEYS.POMODORO_STATE);
+  localStorage.setItem(name, JSON.stringify({ ...JSON.parse(localStorage.getItem(name)!), ...change }));
+  if (tell) await act(async () => { window.dispatchEvent(new Event('playground:storage-scope-changed')); });
+}
+
+it('stops when the same account pauses in another tab', async () => {
+  setActiveUserScopeId('synthetic');
+  await mount();
+  act(() => timer.toggleStartPause());
+  await fromOtherTab({ isRunning: false, endTime: null, remainingSeconds: 1200 });
+  expect(timer.isRunning).toBe(false);
+  expect(timer.remainingSeconds).toBe(1200);
+  await act(async () => { vi.advanceTimersByTime(30 * 60000); });
+  expect(timer.completedFocusSessions).toBe(0);
+  expect(writes()).toHaveLength(1);
+});
+
+it('counts a session once when another tab finished it first', async () => {
+  setActiveUserScopeId('synthetic');
+  await mount();
+  act(() => timer.toggleStartPause());
+  await fromOtherTab({ isRunning: false, endTime: null, currentMode: 'short', remainingSeconds: 300, completedFocusSessions: 1 }, false);
+  for (let i = 0; i < 26; i++) await act(async () => { vi.advanceTimersByTime(60000); });
+  expect(timer.currentMode).toBe('short');
+  expect(timer.completedFocusSessions).toBe(1);
+  expect(localStorage.getItem(getScopedStorageKey(STORAGE_KEYS.POMODORO_HISTORY))).toBeNull();
+});
+
+it('still saves the first change after a refresh that changed nothing', async () => {
+  await mount();
+  await act(async () => { window.dispatchEvent(new Event('playground:storage-scope-changed')); });
+  act(() => timer.toggleStartPause());
+  expect(writes()).toHaveLength(1);
 });
