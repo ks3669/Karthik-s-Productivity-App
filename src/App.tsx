@@ -174,7 +174,6 @@ export function App() {
                           key="home"
                           onSelect={(service) => navigateTo(service)}
                           onOpenPalette={() => setPaletteOpen(true)}
-                          onOpenSettings={() => navigateTo('settings')}
                         />
                       )}
                       {view === 'settings' && (
