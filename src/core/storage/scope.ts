@@ -36,10 +36,10 @@ let activeUserId: string | null = (() => {
   }
 })();
 
-const leaveListeners = new Set<() => void>();
+const leaveListeners = new Set<(left: string | null) => void>();
 
 /** Runs whenever the account in this tab changes, before anything reads the new one. */
-export function onAccountLeft(listener: () => void): void {
+export function onAccountLeft(listener: (left: string | null) => void): void {
   leaveListeners.add(listener);
 }
 
@@ -50,9 +50,10 @@ export function getActiveUserScopeId(): string | null {
 export function setActiveUserScopeId(userId: string | null): void {
   const next = userId || null;
   if (activeUserId === next) return;
+  const left = activeUserId;
   activeUserId = next;
   clearMemory();
-  leaveListeners.forEach((listener) => listener());
+  leaveListeners.forEach((listener) => listener(left));
   try {
     if (next) {
       window.localStorage.setItem(ACTIVE_USER_HINT_KEY, next);
@@ -62,11 +63,12 @@ export function setActiveUserScopeId(userId: string | null): void {
   } catch {
     // Ignore storage errors.
   }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('playground:storage-scope-changed', { detail: { userId: next } })
-    );
-  }
+  if (typeof window !== 'undefined') announceWorkspace(next);
+}
+
+/** Tells open pages to read their data again. */
+export function announceWorkspace(userId: string | null): void {
+  window.dispatchEvent(new CustomEvent('playground:storage-scope-changed', { detail: { userId } }));
 }
 
 export function getScopedStorageKey(baseKey: string, userIdOverride?: string | null): string {

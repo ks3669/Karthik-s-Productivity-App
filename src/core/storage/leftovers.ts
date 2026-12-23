@@ -5,7 +5,7 @@ import { browserKeys, isProtected, listSlots, restoreUnsent, SLOT_PREFIX, VAULT_
 import { isCloudSyncConfigured } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
 import { clearAccountVectors } from './dejaVuCleanup';
-import { getActiveUserScopeId, getScopedStorageKey, listAccountBaseKeys, listCloudSyncBaseKeys } from './scope';
+import { getActiveUserScopeId, getScopedStorageKey, listAccountBaseKeys, listCloudSyncBaseKeys, onAccountLeft } from './scope';
 
 // Earlier versions kept every account's workspace in this browser in readable form.
 // This file moves it to the cloud or to encrypted storage, then deletes the readable copy.
@@ -44,12 +44,21 @@ async function readableDbKeys(): Promise<string[]> {
 async function readOld(scoped: string): Promise<unknown> {
   const text = window.localStorage.getItem(scoped);
   // The old version wrote localStorage first, so a pending entry means it is the newer one.
-  if (text !== null && readJson<Record<string, number>>(OLD_PENDING)[scoped] !== undefined) return JSON.parse(text);
+  if (text !== null && readJson<Record<string, number>>(OLD_PENDING)[scoped] !== undefined) return parseOld(text);
   if (typeof indexedDB !== 'undefined') {
     const stored: unknown = await (await getDb()).get(STORE_NAME, scoped);
     if (stored !== undefined) return stored;
   }
-  return text === null ? undefined : JSON.parse(text);
+  return text === null ? undefined : parseOld(text);
+}
+
+/** Text that is not JSON was never readable by the app either, so there is nothing to move. */
+function parseOld(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 async function deleteOld(uid: string, base: string): Promise<void> {
@@ -97,25 +106,34 @@ export async function moveOldWorkspace(uid: string, cloudKeys: Set<string>): Pro
   // The Recycle Bin goes first, so merging does not bring deleted items back.
   bases.sort((a, b) => Number(b.includes('_trash_')) - Number(a.includes('_trash_')));
   for (const base of bases) {
-    const needed = synced.has(base) && (unsent[base] !== undefined || !cloudKeys.has(base));
-    if (needed) {
-      let value = await readOld(getScopedStorageKey(base, uid));
-      if (isE2eeEnvelope(value)) {
-        const vault = getActiveDek(uid);
-        if (vault?.kid !== value.kid) continue; // Already encrypted. It waits for the vault.
-        value = await decryptPayload(vault.dek, value, { aad: buildKeyAad(uid, base) });
-      }
-      if (getActiveUserScopeId() !== uid || (VAULT_KEYS.has(base) && isVaultLockedForUser(uid))) return;
-      if (value !== undefined && value !== null) {
-        restoreUnsent(uid, base, value);
-        if (!isProtected(base)) {
-          waiting.add(getScopedStorageKey(base, uid));
-          continue;
-        }
+    try {
+      if (!(await moveOldCopy(uid, base, synced.has(base) && (unsent[base] !== undefined || !cloudKeys.has(base))))) return;
+    } catch {
+      // One copy that cannot be opened stays for the next start. It must not block the account.
+    }
+  }
+}
+
+/** Returns false when the account or its lock changed and moving has to stop. */
+async function moveOldCopy(uid: string, base: string, needed: boolean): Promise<boolean> {
+  if (needed) {
+    let value = await readOld(getScopedStorageKey(base, uid));
+    if (isE2eeEnvelope(value)) {
+      const vault = getActiveDek(uid);
+      if (vault?.kid !== value.kid) return true; // Already encrypted. It waits for the vault.
+      value = await decryptPayload(vault.dek, value, { aad: buildKeyAad(uid, base) });
+    }
+    if (getActiveUserScopeId() !== uid || (VAULT_KEYS.has(base) && isVaultLockedForUser(uid))) return false;
+    if (value !== undefined && value !== null) {
+      restoreUnsent(uid, base, value);
+      if (!isProtected(base)) {
+        waiting.add(getScopedStorageKey(base, uid));
+        return true;
       }
     }
-    await deleteOld(uid, base);
   }
+  await deleteOld(uid, base);
+  return true;
 }
 
 /** Called after an upload: a readable copy that was kept as a precaution is no longer needed. */
@@ -124,6 +142,20 @@ export async function finishMoving(uid: string, bases: string[]): Promise<void> 
     if (waiting.delete(getScopedStorageKey(base, uid))) await deleteOld(uid, base).catch(() => {});
   }
 }
+
+const NOTE_EVERY_MS = 60 * 60 * 1000;
+/** Remembers that this account is in use here, which restarts its 30 days. */
+export function noteAccountUsed(uid: string, always = false): void {
+  const lastUsed = readJson<Record<string, number>>(LAST_USED);
+  const now = Date.now();
+  if (!always && Math.abs(now - (lastUsed[uid] ?? 0)) < NOTE_EVERY_MS) return;
+  try {
+    writeJson(LAST_USED, { ...lastUsed, [uid]: now });
+  } catch {
+    // Storage is full. The time of the last unsent edit still counts.
+  }
+}
+onAccountLeft((uid) => { if (uid && isCloudSyncConfigured()) noteAccountUsed(uid, true); });
 
 /**
  * Removes what other accounts left in this browser. Uploaded data goes right away. Work that
@@ -144,7 +176,8 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
 
   const next: Record<string, number> = {};
   for (const uid of accounts) {
-    next[uid] = uid === activeUid ? now : Math.min(lastUsed[uid] ?? now, now);
+    const lastEdit = Math.max(0, ...slots.filter((slot) => slot.uid === uid).map(({ stamp }) => stamp));
+    next[uid] = uid === activeUid ? now : Math.min(Math.max(lastUsed[uid] ?? (lastEdit || now), lastEdit), now);
     if (uid === activeUid) continue;
     const expired = now - next[uid] > KEEP_MS;
     const old = [...readable].filter((name) => owner(name) === uid);
@@ -164,6 +197,9 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
       if (inDb) await (await getDb()).delete(STORE_NAME, slot);
     }
   }
+  // Another tab may have used an account while this was running.
+  const latest = readJson<Record<string, number>>(LAST_USED);
+  for (const uid of Object.keys(next)) next[uid] = Math.max(next[uid], Math.min(latest[uid] ?? 0, now));
   writeJson(LAST_USED, next);
   window.localStorage.removeItem(OLD_CURSOR);
   await clearAccountVectors(activeUid);

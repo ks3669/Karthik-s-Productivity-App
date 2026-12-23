@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
 import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
-import { loadAccountKey } from './accountKey';
+import { forgetAccountKey, loadAccountKey } from './accountKey';
 import { openText } from '../crypto/sealedBox';
-import { listSlots, putAccountValue } from './accountStore';
+import { hasUnprotectedWork, listSlots, putAccountValue } from './accountStore';
 import { getScopedStorageKey, setActiveUserScopeId } from './scope';
 import {
   enableAccountE2ee, flushPendingUserSync, getPullCursor, getSyncStatus,
@@ -211,4 +211,16 @@ it('rejects activation if the signed-in account changes during the snapshot', as
   });
   await expect(enableAccountE2ee(uid, vault)).rejects.toThrow();
   expect(cloud.size).toBe(0);
+});
+
+it('keeps an edit that could not be stored when the vault locks, and returns it after unlocking', async () => {
+  await enableAccountE2ee(uid, vault);
+  forgetAccountKey();
+  await localStore.set(K.NOTES, later);
+  await lockVaultForUser(uid);
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+  expect(onDevice()).not.toContain('Later');
+  expect(hasUnprotectedWork()).toBe(true);
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  expect(await localStore.get(K.NOTES, [])).toEqual(later);
 });

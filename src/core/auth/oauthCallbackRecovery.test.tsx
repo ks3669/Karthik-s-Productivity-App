@@ -14,7 +14,7 @@ vi.mock('../storage/dejaVuCleanup', () => ({
 
 vi.mock('../storage/localStore', () => ({
   clearPullCursor: vi.fn(),
-  flushPendingUserSync: vi.fn().mockResolvedValue(undefined),
+  saveBeforeLeaving: vi.fn().mockResolvedValue(true),
   getSyncStatus: () => ({ state: 'idle', lastSyncedAt: null, lastError: null, pending: false }),
   hydrateUserWorkspaceFromServer: (...args: unknown[]) => hydrateMock(...args),
   migrateGuestWorkspaceToUser: (...args: unknown[]) => migrateMock(...args),
@@ -23,7 +23,7 @@ vi.mock('../storage/localStore', () => ({
 }));
 
 vi.mock('../storage/leftovers', () => ({ tidyDevice: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../storage/accountStore', () => ({ hasUnprotectedWork: () => false }));
+vi.mock('../storage/accountStore', () => ({ takeLostWork: () => false }));
 
 vi.mock('../storage/scope', () => ({
   setActiveUserScopeId: (...args: unknown[]) => setScopeMock(...args)

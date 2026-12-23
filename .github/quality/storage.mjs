@@ -206,7 +206,7 @@ export async function checkStorage(browser, origin) {
     online = false;
     await context.setOffline(false);
     await openNotes(page);
-    await page.getByText('Changes made in an account are still saved on this device').waitFor();
+    await page.getByText('Changes from an account are saved on this device').waitFor();
     assert.equal(await page.getByText('whenfull').count(), 0);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/waiting.png` });
     await page.setViewportSize({ width: 390, height: 850 });

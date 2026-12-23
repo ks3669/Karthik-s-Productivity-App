@@ -24,8 +24,8 @@ import {
 import { loadAccountKey } from './accountKey';
 import {
   accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
-  markAccountLoaded, markUnsent, markUploaded, mergeCloudValue, protectAgain, putAccountValue,
-  removeAccountValue, restoreSaved, trashFirst, VAULT_KEYS
+  markAccountLoaded, markUnsent, markUploaded, mergeCloudValue, mergeTabValue, protectAgain, putAccountValue,
+  removeAccountValue, restoreSaved, takeRestored, trashFirst, VAULT_KEYS
 } from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
 import { clearScopeDejaVuVectors } from './dejaVuCleanup';
@@ -34,11 +34,13 @@ import {
   markKeyDirty, readDevice, removeDevice, saveDevice, writeDevice
 } from './deviceStore';
 import { PRIVATE_KEYS, E2EE_KEYRING_KEY, STORAGE_KEYS } from './keys';
-import { finishMoving, moveOldWorkspace } from './leftovers';
+import { finishMoving, moveOldWorkspace, noteAccountUsed } from './leftovers';
 import type { StorageAdapter } from './StorageAdapter';
 import {
+  announceWorkspace,
   getActiveUserScopeId,
   getPrivateAccountId,
+  onAccountLeft,
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
@@ -56,6 +58,9 @@ let lifecycleHooked = false;
 let migrationUser: string | null = null;
 const blocked = new Set<string>();
 const pendingImports = new Set<string>();
+/** Newest value of each key from each other tab, until it can be applied. */
+const fromTabs = new Map<string, TabRow>();
+let pulling = 0;
 
 // With cloud sync, an account lives in memory. Without it (the local development server),
 // it uses plain browser storage like guest work.
@@ -82,10 +87,6 @@ function updatePullCursor(uid: string, at: string): void {
   if (!previous || Date.parse(previous) < Date.parse(at)) pullCursor = { uid, at };
 }
 
-function announce(userId: string): void {
-  window.dispatchEvent(new CustomEvent('playground:storage-scope-changed', { detail: { userId } }));
-}
-
 function ensureLifecycleFlushHooks(): void {
   if (lifecycleHooked || typeof window === 'undefined') return;
   lifecycleHooked = true;
@@ -106,11 +107,21 @@ function ensureLifecycleFlushHooks(): void {
 }
 
 if (typeof window !== 'undefined') {
-  connectTabs((uid, rows) => {
-    if (migrationUser === uid || blocked.has(uid)) return;
-    if (applyRows(uid, rows)) announce(uid);
-    if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
+  connectTabs((uid, from, rows) => {
+    for (const row of rows) fromTabs.set(from + row.key, row);
+    applyTabRows(uid);
   });
+  onAccountLeft(() => fromTabs.clear());
+}
+
+/** Applies changes from other tabs. During a download or vault setup they wait until it ends. */
+function applyTabRows(uid: string): void {
+  if (!fromTabs.size || pulling || migrationUser === uid || !isAccountLoaded() || getActiveUserScopeId() !== uid) return;
+  const locked = isVaultLockedForUser(uid);
+  const rows = [...fromTabs.values()].filter(({ key }) => !locked || !VAULT_KEYS.has(key));
+  fromTabs.clear();
+  if (applyRows(uid, rows, mergeTabValue)) announceWorkspace(uid);
+  if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
 }
 
 const CLOUD_FAST_DEBOUNCE_MS = 50;
@@ -281,12 +292,12 @@ export async function pushUserWorkspaceToServer(
 }
 
 /** Merges cloud rows, or rows from another tab, into memory. Returns true if anything changed. */
-function applyRows(uid: string, rows: TabRow[]): boolean {
+function applyRows(uid: string, rows: TabRow[], merge = mergeCloudValue): boolean {
   const allowed = new Set(listCloudSyncBaseKeys());
   let changed = false;
   // Trash first, so merging active lists leaves out newly trashed items.
   for (const { key, value } of rows.filter((row) => allowed.has(row.key)).sort((a, b) => trashFirst(a.key, b.key))) {
-    if (value !== undefined && value !== null && mergeCloudValue(uid, key, value)) changed = true;
+    if (value !== undefined && value !== null && merge(uid, key, value)) changed = true;
   }
   // Drop active items that another device deleted permanently.
   for (const [active, trash] of [
@@ -313,6 +324,19 @@ export async function hydrateUserWorkspaceFromServer(
   userId: string,
   options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
 ): Promise<boolean> {
+  pulling += 1;
+  try {
+    return await pullWorkspace(userId, options);
+  } finally {
+    pulling -= 1;
+    applyTabRows(userId);
+  }
+}
+
+async function pullWorkspace(
+  userId: string,
+  options: { forceDispatch?: boolean; fullRefresh?: boolean }
+): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
   if (inflightPushPromise) {
@@ -323,6 +347,7 @@ export async function hydrateUserWorkspaceFromServer(
     if (migrationUser === userId || getActiveUserScopeId() !== userId) return false;
     if (isVaultLockedForUser(userId) && getCachedKeyring(userId) && !options.fullRefresh) return false;
     blocked.add(userId);
+    noteAccountUsed(userId);
     const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
     let token = await getValidSupabaseAccessToken();
     if (!supabaseUrl || !supabaseAnonKey || !token) {
@@ -331,9 +356,11 @@ export async function hydrateUserWorkspaceFromServer(
     }
     ensureLifecycleFlushHooks();
     if (!isAccountLoaded()) updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
-    const keyRequest = loadAccountKey(userId, supabaseUrl, {
-      apikey: supabaseAnonKey, Authorization: `Bearer ${token}`
+    const requestKey = (bearer: string) => loadAccountKey(userId, supabaseUrl, {
+      apikey: supabaseAnonKey, Authorization: `Bearer ${bearer}`
     });
+    const firstToken = token;
+    const keyRequest = requestKey(firstToken);
 
     const cursor = options.fullRefresh || !isAccountLoaded() || !vaultKnown(userId) || isVaultLockedForUser(userId)
       ? null : getPullCursor(userId);
@@ -412,17 +439,16 @@ export async function hydrateUserWorkspaceFromServer(
           decodedRows.push({ key: row.key, value: row.value });
         }
       }
-      const keyReady = await keyRequest;
+      const keyReady = await keyRequest || (token !== firstToken && await requestKey(token));
       const current = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && migrationUser !== userId;
       if (!current()) return false;
       // Put back work this device had not uploaded, then combine it with the cloud copy.
-      if (keyReady) {
-        if (hasUnprotectedWork()) protectAgain(userId);
-        await restoreSaved(userId);
-      }
+      if (keyReady && hasUnprotectedWork()) protectAgain(userId);
+      await restoreSaved(userId);
       if (!cursor) await moveOldWorkspace(userId, new Set(decodedRows.map(({ key }) => key)));
       if (!current()) return false;
-      const changed = applyRows(userId, decodedRows);
+      const restored = takeRestored();
+      const changed = applyRows(userId, decodedRows) || restored;
       blocked.delete(userId);
       markAccountLoaded();
       if (keyReady) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
@@ -431,9 +457,10 @@ export async function hydrateUserWorkspaceFromServer(
       const newest = newestUpdate(rows);
       if (newest && getActiveUserScopeId() === userId) updatePullCursor(userId, newest);
       if (hasPendingDirtyKeys(userId)) scheduleSync(userId);
-      if ((changed || options.forceDispatch) && getActiveUserScopeId() === userId) announce(userId);
+      if ((changed || options.forceDispatch) && getActiveUserScopeId() === userId) announceWorkspace(userId);
       return changed;
-    } catch {      clearPullCursor(userId);
+    } catch {
+      clearPullCursor(userId);
       reportSyncError('Could not verify or read your workspace. Sync paused. Reconnect and retry.');
       return false;
     }
@@ -459,11 +486,7 @@ export async function hydrateUserWorkspaceFromServer(
       }
     }
     if ((changedCount > 0 || options.forceDispatch) && getActiveUserScopeId() === userId) {
-      window.dispatchEvent(
-        new CustomEvent('playground:storage-scope-changed', {
-          detail: { userId }
-        })
-      );
+      announceWorkspace(userId);
     }
     return changedCount > 0;
   } catch {
@@ -495,7 +518,7 @@ export async function enableAccountE2ee(userId: string, staged: StagedVault): Pr
     await clearScopeDejaVuVectors(userId);
     clearPullCursor(userId);
     blocked.delete(userId);
-    announce(userId);
+    announceWorkspace(userId);
     if (!hasPendingDirtyKeys(userId)) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
   } catch (err) {
     clearPullCursor(userId);
@@ -503,6 +526,7 @@ export async function enableAccountE2ee(userId: string, staged: StagedVault): Pr
     throw err;
   } finally {
     migrationUser = null;
+    applyTabRows(userId);
   }
   if (hasPendingDirtyKeys(userId)) await flushPendingUserSync();
 }
@@ -550,6 +574,13 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
   if (!uid) return false;
   if (!hasTimer && !hasPendingDirtyKeys(uid)) return true;
   return pushUserWorkspaceToServer(uid, { ...options, onlyDirty: true });
+}
+
+/** Before signing out or locking: uploads, then waits for saves on this device. False if work is still at risk. */
+export async function saveBeforeLeaving(): Promise<boolean> {
+  await flushPendingUserSync();
+  await accountSettled();
+  return !hasUnprotectedWork();
 }
 
 /**
@@ -675,7 +706,7 @@ export async function migrateGuestWorkspaceToUser(
 
   if (migratedKeys.length > 0) {
     if (getActiveUserScopeId() === userId) {
-      announce(userId);
+      announceWorkspace(userId);
     }
     await pushUserWorkspaceToServer(userId, { onlyKeys: migratedKeys });
   }

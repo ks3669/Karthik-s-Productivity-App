@@ -18,12 +18,16 @@ export interface VaultSeal { kid: string; key: Uint8Array; wrapped: E2eeEnvelope
 let seal: VaultSeal | null = null;
 const sealAad = (uid: string) => buildKeyAad(uid, 'unsent-work');
 const listeners = new Set<(state: E2eeStateSnapshot) => void>();
+const lockingListeners = new Set<(uid: string) => void>();
 const marker = 'playground:vault:';
 const lockSignal = 'playground:lock';
 
 function publish(userId: string | null, status: E2eeStatus, next: E2eeKeyring | null, dek: CryptoKey | null) {
   if (key && !dek && state.userId === userId) {
     window.dispatchEvent(new Event('playground:before-vault-lock'));
+  }
+  if (userId && state.userId === userId && status === 'locked' && state.status !== 'locked') {
+    lockingListeners.forEach((listener) => listener(userId));
   }
   ring = next;
   key = dek;
@@ -41,6 +45,8 @@ export function subscribeE2eeState(listener: (next: E2eeStateSnapshot) => void) 
   listener(state);
   return () => { listeners.delete(listener); };
 }
+/** Runs just before a vault locks, after open editors have saved and while its key still works. */
+export function onVaultLocking(listener: (uid: string) => void) { lockingListeners.add(listener); }
 export function getCachedKeyring(uid: string) { return state.userId === uid ? ring : null; }
 export function getActiveDek(uid: string) {
   return state.userId === uid && key && ring ? { kid: ring.kid, dek: key } : null;

@@ -1,12 +1,12 @@
-import { getVaultSeal, isVaultLockedForUser, openVaultSeal, subscribeE2eeState } from '../crypto/e2eeSession';
+import { getVaultSeal, isVaultLockedForUser, onVaultLocking, openVaultSeal, subscribeE2eeState } from '../crypto/e2eeSession';
 import { isE2eeEnvelope } from '../crypto/e2eeVault';
 import { openText, sealText } from '../crypto/sealedBox';
 import { forgetAccountKey, getAccountKey } from './accountKey';
 import { dropMemory, readMemory, writeMemory } from './accountMemory';
 import { getDb, STORE_NAME } from './database';
 import { PRIVATE_KEYS, STORAGE_KEYS } from './keys';
-import { getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
-import { mergeConflictValue } from './syncMerge';
+import { announceWorkspace, getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
+import { itemTimestamp, mergeConflictValue, type SyncIdItem } from './syncMerge';
 import { reportSyncError } from './syncStatus';
 
 /**
@@ -35,6 +35,13 @@ const unprotected = new Set<string>();
 const early = new Set<string>();
 /** Slots kept in IndexedDB because localStorage was full. */
 const oversized = new Set<string>();
+/** Unprotected work set aside, in this tab only, while the vault is locked. */
+const setAside = new Map<string, Sealed>();
+/** Copies left by closed tabs that this tab has loaded but not safely saved itself yet. */
+const adopted = new Map<string, Slot>();
+/** Saved work was loaded and the screen does not know yet. */
+let restored = false;
+let lost = false;
 const loadListeners = new Set<() => void>();
 
 // Keeps larger, asynchronous saves in order.
@@ -81,23 +88,28 @@ function nextStamp(): number {
 
 type Sealed = { json: string } | { kid: string; wrapped: unknown; box: string };
 
+/** Adds the vault's own encryption, for accounts that have an unlocked vault. */
+function sealForVault(uid: string, base: string, json: string): Sealed {
+  const vault = VAULT_KEYS.has(base) ? getVaultSeal(uid) : null;
+  return vault ? { kid: vault.kid, wrapped: vault.wrapped, box: sealText(vault.key, label(uid, base), json) } : { json };
+}
+
 /** Encrypts the current value, or returns null when no key is available. Never falls back to plain text. */
 function sealValue(uid: string, base: string): string | null {
   const key = getAccountKey(uid);
   const json = readMemory(uid, base);
   if (!key || json === undefined) return null;
-  const vault = VAULT_KEYS.has(base) ? getVaultSeal(uid) : null;
-  const content: Sealed = vault
-    ? { kid: vault.kid, wrapped: vault.wrapped, box: sealText(vault.key, label(uid, base), json) }
-    : { json };
-  return sealText(key, label(uid, base), JSON.stringify(content));
+  return sealText(key, label(uid, base), JSON.stringify(sealForVault(uid, base, json)));
 }
 
 /** Returns undefined when the vault that protects the value is locked. */
 async function openValue(uid: string, base: string, box: string): Promise<string | undefined> {
   const key = getAccountKey(uid);
   if (!key || (VAULT_KEYS.has(base) && isVaultLockedForUser(uid))) return undefined;
-  const content = JSON.parse(openText(key, label(uid, base), box)) as Sealed;
+  return openContent(uid, base, JSON.parse(openText(key, label(uid, base), box)) as Sealed);
+}
+
+async function openContent(uid: string, base: string, content: Sealed): Promise<string | undefined> {
   if ('json' in content) return content.json;
   if (!isE2eeEnvelope(content.wrapped)) return undefined;
   const vaultKey = await openVaultSeal(uid, content.kid, content.wrapped);
@@ -119,6 +131,7 @@ function protect(uid: string, base: string, stamp: number): void {
     window.localStorage.setItem(slot, record);
     unprotected.delete(base);
     if (oversized.delete(slot)) enqueue(async () => (await getDb()).delete(STORE_NAME, slot));
+    releaseAdopted();
     return;
   } catch {
     // localStorage is full. IndexedDB has far more room, but saves a moment later.
@@ -129,7 +142,27 @@ function protect(uid: string, base: string, stamp: number): void {
     if (getActiveUserScopeId() !== uid || unsent.get(base) !== stamp) return;
     window.localStorage.removeItem(slot);
     unprotected.delete(base);
+    releaseAdopted();
   }, () => reportSyncError('Could not save on this device. Check available storage before closing.'));
+}
+
+/** Deletes closed tabs' copies once their work is saved by this tab or uploaded. */
+function releaseAdopted(): void {
+  for (const [id, { slot, base, stamp, inDb }] of adopted) {
+    if (unprotected.has(base)) continue;
+    adopted.delete(id);
+    // Browsers without tab locks may still have that tab open, with newer work in the same slot.
+    const same = (raw: unknown) => {
+      try { return (JSON.parse(String(raw)) as { stamp: number }).stamp === stamp; } catch { return false; }
+    };
+    if (!inDb) {
+      if (same(window.localStorage.getItem(slot))) window.localStorage.removeItem(slot);
+    } else enqueue(async () => {
+      const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
+      if (same(await tx.store.get(slot))) await tx.store.delete(slot);
+      await tx.done;
+    });
+  }
 }
 
 function dropSlot(slot: string): void {
@@ -188,7 +221,21 @@ export function getUnsent(uid: string): Record<string, number> {
   return uid === getActiveUserScopeId() ? Object.fromEntries(unsent) : {};
 }
 
-export const hasUnprotectedWork = () => unprotected.size > 0;
+export const hasUnprotectedWork = () => unprotected.size > 0 || setAside.size > 0;
+
+/** True once after the account closed in this tab while some work was not saved anywhere. */
+export function takeLostWork(): boolean {
+  const result = lost;
+  lost = false;
+  return result;
+}
+
+/** True once after saved work was loaded, so the screen can be refreshed. */
+export function takeRestored(): boolean {
+  const result = restored;
+  restored = false;
+  return result;
+}
 
 /** Forgets the saved copy of everything uploaded, unless it changed during the upload. */
 export function markUploaded(uid: string, stamps: Record<string, number>): void {
@@ -199,6 +246,7 @@ export function markUploaded(uid: string, stamps: Record<string, number>): void 
     unprotected.delete(base);
     dropSlot(slotName(uid, base, tab));
   }
+  releaseAdopted();
 }
 
 /** Encrypts again after the key or vault changed. */
@@ -231,6 +279,28 @@ export function mergeCloudValue(uid: string, base: string, remote: unknown): boo
   return true;
 }
 
+/** Applies a change made in another open tab. Returns true if this tab's value changed. */
+export function mergeTabValue(uid: string, base: string, incoming: unknown): boolean {
+  const current = getAccountValue(uid, base);
+  if (unsent.has(base) || current === undefined || !isMergeable(base)) return mergeCloudValue(uid, base, incoming);
+  // The other tab decides which items exist, because it may have deleted or restored some.
+  // It may not have seen the newest version of the others.
+  let next: unknown;
+  if (Array.isArray(incoming) && Array.isArray(current)) {
+    const mine = new Map((current as SyncIdItem[]).map((item) => [item?.id, item]));
+    next = (incoming as SyncIdItem[]).map((item) => {
+      const own = mine.get(item?.id);
+      return own && itemTimestamp(own) > itemTimestamp(item) ? own : item;
+    });
+  } else next = mergeConflictValue(base, incoming, current);
+  if (sameJson(next, incoming)) return mergeCloudValue(uid, base, incoming);
+  const changed = !sameJson(next, current);
+  putAccountValue(uid, base, next);
+  // The other tab uploads its older version, so this one has to follow it.
+  markUnsent(uid, base);
+  return changed;
+}
+
 /** Adds unsent work found on this device to what the tab already has, and marks it for upload. */
 export function restoreUnsent(uid: string, base: string, saved: unknown): void {
   const current = getAccountValue(uid, base);
@@ -243,6 +313,7 @@ export function restoreUnsent(uid: string, base: string, saved: unknown): void {
     else merged = isMergeable(base) ? mergeConflictValue(base, current, saved, ids) : current;
   }
   early.delete(base);
+  if (!sameJson(merged, current)) restored = true;
   putAccountValue(uid, base, merged);
   markUnsent(uid, base);
 }
@@ -307,35 +378,53 @@ export async function listSlots(uid?: string): Promise<Slot[]> {
   return found.sort((a, b) => trashFirst(a.base, b.base) || b.stamp - a.stamp);
 }
 
-/** Loads work that a closed or crashed tab could not upload. */
+/** Loads work that a closed or crashed tab could not upload, and work set aside by a vault lock. */
 export function restoreSaved(uid: string): Promise<unknown> {
   restoring = restoring.then(async () => {
-    if (!getAccountKey(uid) || getActiveUserScopeId() !== uid) return;
-    const slots = await listSlots(uid);
-    if (!slots.length) return;
-    const others = await openTabs();
+    if (getActiveUserScopeId() !== uid) return;
+    // Open everything first. Applying it then happens in one step, so the screen never shows half.
+    const kept: Array<[base: string, content: Sealed, json: string]> = [];
+    for (const [base, content] of setAside) {
+      if (isVaultLockedForUser(uid)) break;
+      const json = await openContent(uid, base, content).catch(() => undefined);
+      if (json !== undefined) kept.push([base, content, json]);
+    }
+    const opened: Array<[Slot, string]> = [];
+    const slots = getAccountKey(uid) ? await listSlots(uid) : [];
+    const others = slots.length ? await openTabs() : new Set<string>();
     others.delete(tab);
-    for (const { slot, base, holder, box, inDb } of slots) {
-      if (others.has(holder) || (holder === tab && unsent.has(base))) continue;
-      let json: string | undefined;
+    for (const saved of slots) {
+      if (others.has(saved.holder)) continue;
       try {
-        json = await openValue(uid, base, box);
+        const json = await openValue(uid, saved.base, saved.box);
+        if (json !== undefined) opened.push([saved, json]);
       } catch {
-        continue; // Damaged, or saved with a key that no longer exists. It expires on its own.
+        // Damaged, or saved with a key that no longer exists. It expires on its own.
       }
-      if (getActiveUserScopeId() !== uid) return;
-      if (json === undefined || (VAULT_KEYS.has(base) && isVaultLockedForUser(uid))) continue;
+    }
+
+    if (getActiveUserScopeId() !== uid) return;
+    const locked = isVaultLockedForUser(uid);
+    for (const [base, content, json] of kept) {
+      if (locked || setAside.get(base) !== content) continue;
+      setAside.delete(base);
+      restoreUnsent(uid, base, JSON.parse(json));
+    }
+    for (const [saved, json] of opened) {
+      const { slot, base, holder, stamp, inDb } = saved;
+      if (locked && VAULT_KEYS.has(base)) continue;
       if (holder === DEVICE) {
         if (readMemory(uid, base) === undefined) writeMemory(uid, base, json);
         continue;
       }
+      const id = [slot, stamp, inDb].join();
+      // Loading the same copy twice would undo newer choices.
+      if (adopted.has(id) || (holder === tab && unsent.has(base))) continue;
+      // This tab's own localStorage slot is overwritten in place, so only others need deleting.
+      if (holder !== tab || inDb) adopted.set(id, saved);
       restoreUnsent(uid, base, JSON.parse(json));
-      // Keep the old copy until this tab has safely saved its own.
-      const mine = slot === slotName(uid, base, tab);
-      if (!isProtected(base) || (mine && (!inDb || oversized.has(slot)))) continue;
-      if (inDb) enqueue(async () => (await getDb()).delete(STORE_NAME, slot));
-      else dropSlot(slot);
     }
+    if (loaded && takeRestored()) announceWorkspace(uid);
   }).catch(() => {});
   return restoring;
 }
@@ -347,23 +436,36 @@ export async function accountSettled(): Promise<void> {
 }
 
 onAccountLeft(() => {
+  lost = hasUnprotectedWork();
   forgetAccountKey();
   unsent.clear();
   unprotected.clear();
+  setAside.clear();
   early.clear();
   oversized.clear();
+  adopted.clear();
+  restored = false;
   setLoaded(false);
+});
+
+onVaultLocking((uid) => {
+  if (uid !== getActiveUserScopeId()) return;
+  for (const base of unprotected) {
+    const json = VAULT_KEYS.has(base) ? readMemory(uid, base) : undefined;
+    if (json !== undefined) setAside.set(base, sealForVault(uid, base, json));
+  }
 });
 
 subscribeE2eeState(({ userId, status }) => {
   if (!userId || userId !== getActiveUserScopeId()) return;
   if (status === 'locked') {
-    // Encrypted copies of unsent work stay on the device and return after unlocking.
+    // Unsent work returns after unlocking: from its encrypted copy, or from what was set aside.
     for (const base of VAULT_KEYS) {
       dropMemory(userId, base);
       unsent.delete(base);
       unprotected.delete(base);
     }
+    for (const [id, { base }] of adopted) if (VAULT_KEYS.has(base)) adopted.delete(id);
     setLoaded(false);
   } else if (status === 'unlocked') {
     void restoreSaved(userId);
