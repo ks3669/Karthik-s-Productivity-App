@@ -1,11 +1,14 @@
 import { NotificationButton } from '../../core/contributions/Contributions';
+import { useState } from 'react';
 import { ArrowRight, BellRing, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
+import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
+import { DoNowCard } from './components/DoNowCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
 
 type HomeCardId = ServiceKey;
@@ -56,6 +59,10 @@ export function HomePage({
 }) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
+  // Read once for both cards: "Do this now" and "Today & Tomorrow" always tell the same story.
+  const { briefing, doNow, isRefreshing, refresh } = useDailyBriefing();
+  // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
+  const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const greeting = user?.username
     ? `Hey ${user.username}! Let's Get Stuff Done`
     : "Hey! Let's Get Stuff Done";
@@ -74,7 +81,8 @@ export function HomePage({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="w-full flex flex-col items-center"
+      ref={setPageArea}
+      className="relative w-full flex flex-col items-center"
       aria-label="Productivity Hub Home"
     >
       <div className="playground-shell">
@@ -90,6 +98,14 @@ export function HomePage({
 
         <UniversalSearchBar onNavigate={onSelect} />
         <NotificationButton placement="home" />
+
+        <DoNowCard
+          suggestions={doNow}
+          day={briefing?.dateKey ?? ''}
+          pageArea={pageArea}
+          prefetchService={prefetchService}
+          onOpenService={onSelect}
+        />
 
         <div className="relative grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {SERVICES.map((service) => (
@@ -123,7 +139,13 @@ export function HomePage({
           ))}
         </div>
 
-        <BriefingCard prefetchService={prefetchService} onOpenService={onSelect} />
+        <BriefingCard
+          briefing={briefing}
+          isRefreshing={isRefreshing}
+          refresh={refresh}
+          prefetchService={prefetchService}
+          onOpenService={onSelect}
+        />
       </div>
 
       <div className="home-footer-row">

@@ -625,3 +625,73 @@ describe('the Home summary tells the truth', () => {
     }
   });
 });
+
+describe('what to do right now comes with the Home summary', () => {
+  /** Wednesday December 23, 2026, a quarter past ten in the morning. */
+  const NOW = new Date(2026, 11, 23, 10, 15);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  function saveReminders(reminders: unknown) {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(reminders));
+  }
+
+  function one(id: string, title: string, date: string | null = null, time: string | null = null) {
+    return {
+      id,
+      title,
+      tag: 'General',
+      completed: false,
+      subReminders: [],
+      schedule: date === null ? null : { date, time, repeat: 'none' }
+    };
+  }
+
+  it('offers an overdue task, the best batch, the next task and then the other overdue task, with the tasks to start', async () => {
+    saveReminders([
+      one('report', 'Write the report', '2026-12-23', '15:00'),
+      one('c1', 'Call the dentist'),
+      one('c2', 'Call mom back'),
+      one('c3', 'Call the plumber'),
+      one('meeting', 'Team meeting', '2026-12-23', '08:00'),
+      one('plants', 'Water the plants', '2026-12-22')
+    ]);
+    const { doNow } = await buildBriefingInput(NOW);
+
+    expect(doNow.map((offer) => [offer.key, offer.title, offer.detail, offer.ids, offer.missed])).toEqual([
+      ['late:plants', 'Water the plants', 'Overdue · yesterday', ['plants'], false],
+      ['batch:ctx:calls', '3 Quick Calls', 'Call the dentist, Call mom back, Call the plumber', ['c1', 'c2', 'c3'], false],
+      ['next:report', 'Write the report', 'Next up today at 3:00 PM', ['report'], false],
+      ['late:meeting', 'Team meeting', 'Overdue · today at 8:00 AM', ['meeting'], true]
+    ]);
+  });
+
+  it('agrees with the list beside it on what is overdue, at the very same moment', async () => {
+    saveReminders([one('meeting', 'Team meeting', '2026-12-23', '10:15')]);
+
+    const before = await buildBriefingInput(new Date(2026, 11, 23, 10, 15));
+    expect(before.localFallback.todayPoints.map((point) => point.late ?? false)).toEqual([false]);
+    expect(before.doNow.map((offer) => [offer.kind, offer.missed])).toEqual([['next', false]]);
+    // The offer stops being true at the same moment the list does.
+    expect(before.goodUntil).toEqual(new Date(2026, 11, 23, 10, 16));
+
+    const after = await buildBriefingInput(before.goodUntil);
+    expect(after.localFallback.todayPoints.map((point) => point.late ?? false)).toEqual([true]);
+    expect(after.doNow.map((offer) => [offer.kind, offer.missed])).toEqual([['late', true]]);
+  });
+
+  it('offers nothing when nothing is saved, or when what is saved is not a list', async () => {
+    expect((await buildBriefingInput(NOW)).doNow).toEqual([]);
+
+    saveReminders({ not: 'a list' });
+    expect((await buildBriefingInput(NOW)).doNow).toEqual([]);
+  });
+
+  it('still offers the rest when a saved reminder is damaged', async () => {
+    saveReminders([null, { id: 'broken', title: 'Broken', completed: false, schedule: { date: 20261223 } }, one('plants', 'Water the plants', '2026-12-22')]);
+    const { doNow } = await buildBriefingInput(NOW);
+    expect(doNow.map((offer) => offer.key)).toEqual(['late:plants']);
+  });
+});

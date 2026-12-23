@@ -1,4 +1,5 @@
 import { planDay, type PlannedTask } from '../../domain/reminders/dayPlan';
+import { suggestDoNow, type DoNowSuggestion } from '../../domain/reminders/doNow';
 import { addDays, startOfDay } from '../../domain/reminders/occurrence';
 import { formatShortDate, formatTime12h, parseIsoDate, toIsoDate } from '../../domain/reminders/schedule';
 import { STORAGE_KEYS } from '../storage/keys';
@@ -162,6 +163,8 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
   localFallback: DailyBriefing;
   /** When the summary stops being true: the next reminder's time passing, or midnight. */
   goodUntil: Date;
+  /** What the "Do this now" card offers, the most pressing first. True for as long as the summary is. */
+  doNow: DoNowSuggestion[];
 }> {
   const [reminders, notes, pomo] = await Promise.all([
     localStore.get<unknown>(REMINDER_STORAGE_KEY, []),
@@ -210,7 +213,13 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
   const dateKey = toIsoDate(today);
   const localFallback = buildDeterministicBriefing(payload, dateKey);
 
-  return { payload, dateKey, localFallback, goodUntil: plan.goodUntil };
+  return {
+    payload,
+    dateKey,
+    localFallback,
+    goodUntil: plan.goodUntil,
+    doNow: suggestDoNow(reminders, now, plan)
+  };
 }
 
 function countOf(count: number, thing: string): string {
