@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { BellRing, FileText, Search, Sparkles, X } from 'lucide-react';
+import { Search, Sparkles, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { HighlightedText } from '../../../core/search/HighlightedText';
@@ -22,13 +22,13 @@ export function UniversalSearchBar({
   const canEnable = phase.kind === 'off' || phase.kind === 'unfinished' || phase.kind === 'error';
   const badge = phase.kind === 'downloading'
     ? `Downloading ${phase.percent}%`
-    : phase.kind === 'starting' ? 'Starting…' : smart ? 'Smart Search' : 'Keyword search';
+    : phase.kind === 'starting' ? 'Starting…' : smart ? 'Smart search' : 'Keyword search';
   const totalCount = results.notes.length + results.reminders.length;
 
   return (
-    <div className="universal-search-wrap" role="search" aria-label="Home search">
-      <div className="universal-search-input-row">
-        <Search size={16} className="universal-search-icon" aria-hidden="true" />
+    <div className="home-search" role="search" aria-label="Home search">
+      <div className="field-box">
+        <Search size={17} className="universal-search-icon" aria-hidden="true" />
         <input
           type="text"
           role="searchbox"
@@ -39,8 +39,8 @@ export function UniversalSearchBar({
               setQuery('');
             }
           }}
-          placeholder={smart ? 'Search by meaning, e.g. "teeth checkup"' : 'Search notes & reminders...'}
-          aria-label={smart ? 'Smart Search across notes and reminders' : 'Search notes and reminders'}
+          placeholder={smart ? 'Search by meaning, e.g. "teeth checkup"' : 'Search notes and reminders'}
+          aria-label={smart ? 'Smart search across notes and reminders' : 'Search notes and reminders'}
           className="universal-search-input"
         />
         {hasQuery ? (
@@ -48,23 +48,24 @@ export function UniversalSearchBar({
             type="button"
             onClick={() => setQuery('')}
             aria-label="Clear search"
-            className="universal-search-clear"
+            title="Clear search"
+            className="icon-btn"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         ) : canEnable ? (
           <button
             type="button"
             onClick={results.enableSmartSearch}
             title={`Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
-            className="universal-search-hint universal-search-enable hidden sm:inline-flex"
+            className="btn btn-ghost universal-search-hint hidden sm:inline-flex"
           >
-            <Sparkles size={11} aria-hidden="true" />
+            <Sparkles size={13} aria-hidden="true" />
             <span>{phase.kind === 'error' ? 'Retry smart search' : 'Turn on smart search'}</span>
           </button>
         ) : (
           <span className="universal-search-hint hidden sm:inline-flex">
-            {smart && <Sparkles size={11} aria-hidden="true" />}
+            {smart && <Sparkles size={13} aria-hidden="true" />}
             <span>{badge}</span>
           </span>
         )}
@@ -73,18 +74,15 @@ export function UniversalSearchBar({
       {hasQuery && (
         <div className="universal-search-results" role="region" aria-label="Search results">
           {totalCount === 0 ? (
-            <div className="universal-search-empty">
+            <div className="empty">
               No matching notes or reminders for &ldquo;{query.trim()}&rdquo;.
             </div>
           ) : (
             <div className="universal-search-columns">
               <div className="universal-search-group">
-                <div className="universal-search-group-head">
-                  <BellRing size={12} aria-hidden="true" />
-                  <span>Reminders ({results.reminders.length})</span>
-                </div>
+                <div className="section-label">Reminders ({results.reminders.length})</div>
                 {results.reminders.length === 0 ? (
-                  <div className="universal-search-group-empty">No matching reminders</div>
+                  <div className="hint">No matching reminders</div>
                 ) : (
                   <ul className="universal-search-list">
                     {results.reminders.map((rem) => (
@@ -98,25 +96,18 @@ export function UniversalSearchBar({
                           }}
                           className="universal-result-btn"
                         >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span
-                              className={`universal-result-title${rem.completed ? ' line-through opacity-60' : ''}`}
-                            >
-                              <HighlightedText text={rem.title} terms={rem.matchedTerms} />
-                            </span>
-                            {rem.tag !== 'General' && (
-                              <span className="rem-tag" data-tag={rem.tag}>
-                                {rem.tag}
-                              </span>
-                            )}
-                          </div>
-                          {(rem.subMatch || rem.scheduleLabel) && (
+                          <span className={`universal-result-title${rem.completed ? ' is-done' : ''}`}>
+                            <HighlightedText text={rem.title} terms={rem.matchedTerms} />
+                          </span>
+                          {(rem.subMatch || rem.scheduleLabel || rem.tag !== 'General') && (
                             <span className="universal-result-sub">
                               {rem.subMatch && (
                                 <HighlightedText text={rem.subMatch} terms={rem.matchedTerms} />
                               )}
                               {rem.subMatch && rem.scheduleLabel ? ' · ' : ''}
                               {rem.scheduleLabel}
+                              {rem.tag !== 'General' &&
+                                `${rem.subMatch || rem.scheduleLabel ? ' · ' : ''}${rem.tag}`}
                             </span>
                           )}
                         </button>
@@ -127,12 +118,9 @@ export function UniversalSearchBar({
               </div>
 
               <div className="universal-search-group">
-                <div className="universal-search-group-head">
-                  <FileText size={12} aria-hidden="true" />
-                  <span>Notes ({results.notes.length})</span>
-                </div>
+                <div className="section-label">Notes ({results.notes.length})</div>
                 {results.notes.length === 0 ? (
-                  <div className="universal-search-group-empty">No matching notes</div>
+                  <div className="hint">No matching notes</div>
                 ) : (
                   <ul className="universal-search-list">
                     {results.notes.map((note) => (
@@ -155,21 +143,19 @@ export function UniversalSearchBar({
                           }}
                           className="universal-result-btn"
                         >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span className="universal-result-title">
-                              <HighlightedText text={note.title} terms={note.matchedTerms} />
+                          <span className="universal-result-title">
+                            <HighlightedText text={note.title} terms={note.matchedTerms} />
+                          </span>
+                          {note.shared && (
+                            <span className="universal-result-sub">
+                              Shared{note.sharedPeer ? ` · @${note.sharedPeer}` : ''}
                             </span>
-                            {note.shared && (
-                              <span className="home-review-pill">
-                                Shared{note.sharedPeer ? ` · @${note.sharedPeer}` : ''}
-                              </span>
-                            )}
-                            {note.privateOriginal && (
-                              <span className="home-review-pill" title="Only you can see this version">
-                                Private original
-                              </span>
-                            )}
-                          </div>
+                          )}
+                          {note.privateOriginal && (
+                            <span className="universal-result-sub" title="Only you can see this version">
+                              Private original
+                            </span>
+                          )}
                           {note.excerpt && (
                             <span className="universal-result-sub">
                               <HighlightedText text={note.excerpt} terms={note.matchedTerms} />

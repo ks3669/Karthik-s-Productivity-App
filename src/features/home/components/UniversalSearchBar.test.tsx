@@ -132,7 +132,7 @@ describe('UniversalSearchBar', () => {
     { name: 'enabled but not downloaded', optedIn: true, runtime: async () => false, smart: false },
     { name: 'enabled but unreadable', optedIn: true, runtime: async () => { throw new Error('blocked'); }, smart: false },
     { name: 'ready', optedIn: true, runtime: async () => true, smart: true }
-  ])('only advertises Smart Search when the on-device model is usable: $name', async (example) => {
+  ])('only advertises Smart search when the on-device model is usable: $name', async (example) => {
     setBgeOptIn(example.optedIn);
     runtime.available.mockImplementation(example.runtime);
     const host = document.createElement('div');
@@ -148,10 +148,10 @@ describe('UniversalSearchBar', () => {
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
     const badge = host.querySelector('.universal-search-hint')!;
     // Without a usable model the badge is the way to turn it on, never a claim that it works.
-    expect(badge.textContent).toBe(example.smart ? 'Smart Search' : 'Turn on smart search');
+    expect(badge.textContent).toBe(example.smart ? 'Smart search' : 'Turn on smart search');
     expect(badge.tagName).toBe(example.smart ? 'SPAN' : 'BUTTON');
     expect(input.placeholder.includes('by meaning')).toBe(example.smart);
-    expect(input.getAttribute('aria-label')).toContain(example.smart ? 'Smart Search' : 'Search notes');
+    expect(input.getAttribute('aria-label')).toContain(example.smart ? 'Smart search' : 'Search notes');
 
     // Turning the feature off updates the open page.
     await act(async () => setBgeOptIn(false));

@@ -1,12 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Zap } from 'lucide-react';
 import { setPendingSprint } from '../../../core/bridge/playgroundBridge';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
 import type { DoNowSuggestion } from '../../../domain/reminders/doNow';
 import { notTodayFor, rememberNotToday, type OneDay } from './notToday';
-import './doNowCard.css';
 
 /**
  * A press this soon after the card changed was meant for what was there before. The card
@@ -136,11 +134,7 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
       )}
       {shown && (
         <section className="do-now-card" aria-label="Do this now">
-          <div className="do-now-head">
-            <Zap size={13} className="do-now-icon" aria-hidden="true" />
-            <span className="do-now-heading">Do this now</span>
-          </div>
-
+          <div className="section-label">Do this now</div>
           <div aria-live="polite" aria-atomic="true">
             <div id={titleId} className="do-now-title">
               {shown.title}
@@ -151,7 +145,7 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
           <div className="do-now-actions">
             <button
               type="button"
-              className="do-now-btn is-main"
+              className="btn btn-primary do-now-btn is-main"
               aria-describedby={titleId}
               onMouseEnter={loadReminders}
               onFocus={loadReminders}
@@ -160,11 +154,11 @@ export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenS
               {shown.missed ? 'Done or move it' : 'Start 2 minutes'}
             </button>
             {suggestions.length > 1 && (
-              <button type="button" className="do-now-btn" onClick={pickAnother}>
+              <button type="button" className="btn btn-ghost do-now-btn" onClick={pickAnother}>
                 Pick another
               </button>
             )}
-            <button type="button" className="do-now-btn" onClick={hideForToday}>
+            <button type="button" className="btn btn-ghost do-now-btn" onClick={hideForToday}>
               Not today
             </button>
           </div>

@@ -682,6 +682,17 @@ describe('what to do right now comes with the Home summary', () => {
     expect(after.doNow.map((offer) => [offer.kind, offer.missed])).toEqual([['late', true]]);
   });
 
+  it('counts what is behind the doors at the bottom of Home, also when some of it is damaged', async () => {
+    saveReminders([one('a', 'Write the report'), { ...one('b', 'Pay rent'), completed: true }, null, { id: 'c' }]);
+    window.localStorage.setItem(
+      STORAGE_KEYS.NOTES,
+      JSON.stringify([{ id: 'n', title: 'Garden', html: '<p>Beans</p>', updatedAt: 1 }])
+    );
+    expect((await buildBriefingInput(NOW)).totals).toEqual({ openReminders: 1, notes: 1 });
+    saveReminders('nonsense');
+    expect((await buildBriefingInput(NOW)).totals.openReminders).toBe(0);
+  });
+
   it('offers nothing when nothing is saved, or when what is saved is not a list', async () => {
     expect((await buildBriefingInput(NOW)).doNow).toEqual([]);
 

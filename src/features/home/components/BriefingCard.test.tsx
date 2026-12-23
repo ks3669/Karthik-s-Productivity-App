@@ -289,6 +289,19 @@ describe('the Today & Tomorrow card on Home', () => {
     expect(nudge()).toBe('Next up: "Lunch" (12:30 PM)');
   });
 
+  it('says which row is a note and not a task', async () => {
+    saveReminders([one('Standup', TODAY, '11:00')]);
+    fake.saved.set(STORAGE_KEYS.NOTES, [
+      { id: 'trip', title: 'Weekend trip', html: '<p>By the lake</p>', createdAt: 1, updatedAt: 1 }
+    ]);
+    await openHome();
+
+    expect(todayRows()).toEqual([
+      ['Standup', '11:00 AM', false],
+      ['Weekend trip', 'Note', false]
+    ]);
+  });
+
   it('keeps the card when a saved reminder is damaged', async () => {
     saveReminders([
       null,

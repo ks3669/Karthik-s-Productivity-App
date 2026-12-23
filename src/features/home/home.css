@@ -1,0 +1,341 @@
+/* Home: the date, one thing to do now, today and tomorrow, and three ways in. */
+@layer components {
+  .home {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .home-date {
+    margin: 0 0 2px;
+    color: var(--pal-text-muted);
+  }
+  .home-greeting {
+    margin: 0;
+    font-size: var(--text-hero);
+    line-height: var(--text-hero--line-height);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  /* ---------- Search ---------- */
+  .home-search .field-box {
+    min-height: 46px;
+  }
+  .universal-search-icon {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .universal-search-hint {
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    padding-inline: 10px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+  .universal-search-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 32px;
+    padding-top: 16px;
+  }
+  .universal-search-list,
+  .briefing-points-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .universal-search-group .hint {
+    padding-block: 6px;
+  }
+  .universal-result-btn {
+    appearance: none;
+    display: block;
+    width: calc(100% + 20px);
+    margin-inline: -10px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .universal-result-btn:hover {
+    background: var(--pal-hover);
+  }
+  .universal-result-title {
+    display: block;
+    font-size: var(--text-row);
+    overflow-wrap: anywhere;
+  }
+  .universal-result-title.is-done {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+  }
+  .universal-result-sub {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+
+  /* ---------- Do this now ---------- */
+  .do-now-card {
+    padding: 18px 20px 20px;
+    border-radius: var(--radius-xl);
+    background: var(--pal-card-alt);
+  }
+  .do-now-title {
+    margin-top: 2px;
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .do-now-detail {
+    margin: 0;
+    color: var(--pal-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .do-now-detail.is-late {
+    color: var(--pal-danger);
+  }
+  .do-now-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .do-now-actions .btn {
+    min-height: 38px;
+    padding-inline: 14px;
+    font-size: var(--text-sm);
+  }
+  /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
+  .do-now-shield {
+    position: absolute;
+    z-index: 50;
+    inset: 0;
+  }
+
+  /* ---------- Today and tomorrow ---------- */
+  .briefing-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .briefing-table {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 40px;
+  }
+  .briefing-col-header {
+    margin-bottom: 6px;
+    font-size: var(--text-row);
+    font-weight: 600;
+  }
+  .briefing-points-list {
+    margin-inline: -10px;
+  }
+  .briefing-point-btn {
+    appearance: none;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .briefing-point-btn:hover {
+    background: var(--pal-hover);
+  }
+  .briefing-point-btn:focus-visible {
+    outline-offset: -2px;
+  }
+  .briefing-point-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .briefing-point-due {
+    flex: none;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .briefing-point-due.is-late {
+    color: var(--pal-danger);
+  }
+  .briefing-card > p {
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .briefing-tools {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ---------- The three ways in ---------- */
+  .home-spaces {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .service-btn {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 12px 16px;
+    border: 1px solid var(--pal-border);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    transition: background-color 0.12s ease;
+  }
+  .service-btn:hover {
+    background: var(--pal-hover);
+  }
+  .service-btn > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .service-card-title {
+    display: block;
+    font-weight: 500;
+  }
+  .service-card-desc {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+
+  /* ---------- Foot ---------- */
+  .home-footer-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding-top: 20px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .home-tip-btn {
+    font-weight: 400;
+  }
+  /* Three equal parts, so the creator stays in the middle whatever the two links say. */
+  .home-footer-links {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 460px;
+  }
+  .home-footer-links :is(a, button) {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    text-decoration: none;
+  }
+  .home-footer-links :is(a, button):hover {
+    color: var(--pal-text);
+  }
+  .home-about-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  /* Keyboard shortcuts only help on computers: a full-size window with a mouse or trackpad. */
+  @media not all and (min-width: 960px) and (hover: hover) and (pointer: fine) {
+    .home-tip-btn {
+      display: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .home {
+      gap: 24px;
+    }
+    .universal-search-columns,
+    .briefing-table,
+    .home-spaces {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .do-now-card {
+      padding: 16px;
+    }
+    /* All three stay on one line on a phone 375 wide. */
+    .do-now-actions {
+      gap: 2px;
+    }
+    .do-now-actions .btn {
+      min-height: 42px;
+      padding-inline: 10px;
+      font-size: var(--text-ui);
+    }
+    .do-now-actions .btn-primary {
+      padding-inline: 13px;
+    }
+    /* One list of three rows, like the settings of a phone. */
+    .home-spaces {
+      gap: 0;
+      border: 1px solid var(--pal-border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .service-btn {
+      min-height: 52px;
+      border: 0;
+      border-radius: 0;
+    }
+    .service-btn + .service-btn {
+      border-top: 1px solid var(--pal-border);
+    }
+    .service-btn:focus-visible {
+      outline-offset: -2px;
+    }
+    .service-btn > span {
+      display: flex;
+      flex: 1;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  }
+}
