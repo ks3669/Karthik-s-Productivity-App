@@ -9,8 +9,8 @@ import { occursOnDate } from '../src/domain/reminders/occurrence';
 /** Every schedule the app's pickers and typing can save. */
 function everySchedule() {
   const schedules = [];
-  const starts = [null, '2025-07-04', '2026-01-29', '2026-01-31', '2026-03-08', '2026-06-15', '2026-11-01',
-    '2026-12-31', '2028-02-29'];
+  const starts = [null, '2025-07-04', '2026-01-29', '2026-01-30', '2026-01-31', '2026-03-08', '2026-06-15',
+    '2026-11-01', '2026-12-31', '2027-02-28', '2028-02-29'];
   for (const date of starts) {
     for (const time of [null, '09:00']) {
       for (const repeat of ['none', 'daily', 'weekdays', 'monthly', 'yearly']) {
@@ -24,6 +24,18 @@ function everySchedule() {
           schedules.push({ date, time, repeat: 'custom', customEvery, customUnit });
         }
       }
+    }
+  }
+  // "Next" can leave a kept day of the month in a schedule. Some of these belong to their date,
+  // some were left behind by a later change of date, and some are damaged.
+  for (const [date, day] of [['2027-02-28', 31], ['2027-02-28', 30], ['2027-02-28', 29], ['2028-02-29', 31],
+    ['2026-04-30', 31], ['2026-06-15', 31], ['2026-01-31', 31]]) {
+    for (const monthDay of [{ day, date }, { day, date: '2026-01-01' }, { day: 28, date }, { day: 45, date },
+      { day: String(day), date }, { day: 30.5, date }, null, 7, 'the 31st', []]) {
+      schedules.push({ date, time: null, repeat: 'monthly', monthDay });
+      schedules.push({ date, time: null, repeat: 'custom', customEvery: 2, customUnit: 'months', monthDay });
+      schedules.push({ date, time: null, repeat: 'yearly', monthDay });
+      schedules.push({ date, time: null, repeat: 'weekly', monthDay });
     }
   }
   return schedules;
@@ -70,4 +82,32 @@ it('they agree at any time of day, not only at midnight', () => {
       }
     }
   }
+});
+
+// The comparison above would still pass if both copies were wrong in the same way, so the
+// helper's own answers are pinned here too.
+it('the Mac helper puts the 31st on the last day of a shorter month, and follows a kept day', () => {
+  const on = (schedule, year, month, day) => doesScheduleOccurOnDate(schedule, new Date(year, month - 1, day));
+  const monthly = { date: '2026-01-31', time: '09:00', repeat: 'monthly' };
+  expect(on(monthly, 2026, 2, 28)).toBe(true);
+  expect(on(monthly, 2026, 2, 27)).toBe(false);
+  expect(on(monthly, 2026, 3, 28)).toBe(false);
+  expect(on(monthly, 2026, 3, 31)).toBe(true);
+  expect(on(monthly, 2026, 4, 30)).toBe(true);
+  expect(on(monthly, 2028, 2, 29)).toBe(true);
+  expect(on(monthly, 2028, 2, 28)).toBe(false);
+
+  const everyTwoMonths = { date: '2026-12-31', time: null, repeat: 'custom', customEvery: 2, customUnit: 'months' };
+  expect(on(everyTwoMonths, 2027, 2, 28)).toBe(true);
+  expect(on(everyTwoMonths, 2027, 3, 31)).toBe(false);
+
+  const kept = { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: { day: 31, date: '2027-02-28' } };
+  expect(on(kept, 2027, 3, 31)).toBe(true);
+  expect(on(kept, 2027, 3, 28)).toBe(false);
+  expect(on({ ...kept, monthDay: { day: 31, date: '2027-01-31' } }, 2027, 3, 28)).toBe(true);
+
+  // A yearly reminder is not moved: February 29 comes round in leap years only.
+  const leapDay = { date: '2028-02-29', time: null, repeat: 'yearly' };
+  expect(on(leapDay, 2029, 2, 28)).toBe(false);
+  expect(on(leapDay, 2032, 2, 29)).toBe(true);
 });

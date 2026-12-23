@@ -293,7 +293,7 @@ export function useReminders() {
       persist((prev) =>
         prev.map((rem) => {
           if (rem.id !== id || !rem.schedule || rem.schedule.repeat === 'none') return rem;
-          const next = computeNextOccurrence(rem.schedule, new Date());
+          const next = computeNextOccurrence(rem.schedule, new Date(), rem.completedAt);
           // No next day to move to: it stays finished, not re-opened on the day it was done for.
           if (!next) return rem;
           return {

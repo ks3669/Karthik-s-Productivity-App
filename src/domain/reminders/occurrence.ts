@@ -64,10 +64,59 @@ function customInterval(schedule: ReminderSchedule): number {
   return Math.max(1, schedule.customEvery || 1);
 }
 
+/** How many days the month that `day` is in has. */
+function daysInMonthOf(day: Date): number {
+  return new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+}
+
+/**
+ * Is `day` the `wanted` day of its month? A month too short to have it (no 31st in April, no
+ * 30th in February) uses its last day instead, so a reminder that repeats by the month never
+ * skips one.
+ */
+function isDayOfMonth(day: Date, wanted: number): boolean {
+  return day.getDate() === Math.min(wanted, daysInMonthOf(day));
+}
+
+/**
+ * The day of the month that a schedule repeating by the month is meant for. That is the day of
+ * its start date, unless "Next" had to put the start date on the last day of a shorter month:
+ * then `monthDay` carries the day it is really meant for. `monthDay` only counts for the very
+ * date it was saved with, so one left behind by a later change of date is ignored.
+ */
+function wantedDayOfMonth(schedule: ReminderSchedule, start: Date): number {
+  const startDay = start.getDate();
+  const kept: unknown = schedule.monthDay;
+  if (typeof kept !== 'object' || kept === null) return startDay;
+
+  const { day, date } = kept as { day?: unknown; date?: unknown };
+  if (typeof day !== 'number' || !Number.isInteger(day) || day <= startDay || day > 31) return startDay;
+  // Only the last day of a month can stand in for a later day.
+  if (date !== schedule.date || startDay !== daysInMonthOf(start)) return startDay;
+  return day;
+}
+
+/** True for the two kinds of repeat that count in months. */
+function repeatsByMonth(schedule: ReminderSchedule): boolean {
+  return (
+    schedule.repeat === 'monthly' ||
+    (schedule.repeat === 'custom' && (schedule.customUnit || 'days') === 'months')
+  );
+}
+
+/** A copy of the schedule without the kept day of the month. */
+function withoutMonthDay(schedule: ReminderSchedule): ReminderSchedule {
+  const copy = { ...schedule };
+  delete copy.monthDay;
+  return copy;
+}
+
 /**
  * Does this schedule fall on this calendar day? The time of day in `day` is ignored.
  *
- * A repeating schedule never falls on a day before its start date.
+ * A repeating schedule never falls on a day before its start date. One that repeats by the month
+ * on the 29th, 30th or 31st falls on the last day of a month that is too short. A yearly one is
+ * not moved: February 29 comes round in leap years only.
  */
 export function occursOnDate(schedule: ReminderSchedule | null | undefined, day: Date): boolean {
   if (!isReadable(schedule) || !isRealDate(day)) return false;
@@ -89,7 +138,7 @@ export function occursOnDate(schedule: ReminderSchedule | null | undefined, day:
       return start ? weekday === start.getDay() : false;
     }
     case 'monthly':
-      return start ? day.getDate() === start.getDate() : day.getDate() === 1;
+      return start ? isDayOfMonth(day, wantedDayOfMonth(schedule, start)) : day.getDate() === 1;
     case 'yearly':
       return start ? day.getMonth() === start.getMonth() && day.getDate() === start.getDate() : false;
     case 'custom': {
@@ -99,7 +148,7 @@ export function occursOnDate(schedule: ReminderSchedule | null | undefined, day:
       if (unit === 'days') return daysBetween(start, day) % every === 0;
       if (unit === 'weeks') return daysBetween(start, day) % (every * 7) === 0;
       if (unit === 'months') {
-        if (day.getDate() !== start.getDate()) return false;
+        if (!isDayOfMonth(day, wantedDayOfMonth(schedule, start))) return false;
         const months =
           (day.getFullYear() - start.getFullYear()) * 12 + (day.getMonth() - start.getMonth());
         return months >= 0 && months % every === 0;
@@ -205,13 +254,41 @@ export function lastOccurrenceBefore(
 
 /**
  * Moves a repeating schedule on to its next day, for the "Next" button on a finished task.
+ *
+ * The new day is always after the saved one and never before today, so a task that fell behind
+ * catches up in one press instead of coming back overdue. The saved date stays the start of the
+ * pattern, so "every 3 days" keeps its rhythm. `completedAt` is when the task was ticked: ticked
+ * today, it has had today's turn and moves past today; ticked on an earlier day, or with no tick
+ * time saved, it can land on today.
+ *
  * A schedule without a usable start date counts from `today`. Gives null when there is no next
  * day to move to: the schedule does not repeat, or its next day is further off than the search
  * looks. The caller then knows to leave the task as it is.
  */
-export function computeNextOccurrence(schedule: ReminderSchedule, today: Date): ReminderSchedule | null {
+export function computeNextOccurrence(
+  schedule: ReminderSchedule,
+  today: Date,
+  completedAt?: number | null
+): ReminderSchedule | null {
   const saved = isReadable(schedule) ? readStartDay(schedule) : null;
-  const start = isRealDate(saved) ? saved : startOfDay(today);
-  const next = nextOccurrenceAfter({ ...schedule, date: toIsoDate(start) }, start);
-  return next ? { ...schedule, date: toIsoDate(next) } : null;
+  const todayStart = startOfDay(today);
+  const start = isRealDate(saved) ? saved : todayStart;
+  const pattern: ReminderSchedule = { ...schedule, date: toIsoDate(start) };
+
+  const tickedToday =
+    typeof completedAt === 'number' && daysBetween(todayStart, new Date(completedAt)) >= 0;
+  const earliest = tickedToday ? todayStart : addDays(todayStart, -1);
+  // The search looks at the days after this one: the later of the saved day and `earliest`.
+  const after = daysBetween(start, earliest) > 0 ? earliest : start;
+  const next = nextOccurrenceAfter(pattern, after);
+  if (!next) return null;
+
+  const date = toIsoDate(next);
+  const moved: ReminderSchedule = { ...withoutMonthDay(schedule), date };
+  if (repeatsByMonth(schedule)) {
+    // Landing on a shorter month's last day must not turn "the 31st" into "the 28th" for good.
+    const wanted = wantedDayOfMonth(pattern, start);
+    if (wanted > next.getDate()) moved.monthDay = { day: wanted, date };
+  }
+  return moved;
 }

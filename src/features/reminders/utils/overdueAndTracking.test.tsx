@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { useReminders } from '../hooks/useReminders';
 import {
@@ -248,8 +248,19 @@ describe('useReminders updatedAt sync-merge safety', () => {
 });
 
 describe('the Next button on a finished repeating reminder', () => {
+  // Wednesday December 23, 2026, a quarter past ten. Only the date is faked: timers run as usual.
+  const NOW = new Date(2026, 11, 23, 10, 15);
+  const earlierToday = new Date(2026, 11, 23, 9, 30).getTime();
+  const threeDaysAgo = new Date(2026, 11, 20, 8, 30).getTime();
+
   beforeEach(() => {
     window.localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   /** Saves one reminder, presses Next on it through the real hook, and gives back what it became. */
@@ -271,22 +282,52 @@ describe('the Next button on a finished repeating reminder', () => {
     }
   }
 
+  const finished = (schedule: ReminderItem['schedule'], completedAt: number | null): ReminderItem =>
+    makeReminder({
+      id: 'repeat',
+      completed: true,
+      completedAt,
+      updatedAt: 100,
+      schedule,
+      subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
+    });
+
   it('re-opens the reminder on its next day, with its sub-tasks unticked', async () => {
-    const after = await pressNext(
-      makeReminder({
-        id: 'daily',
-        completed: true,
-        completedAt: 500,
-        updatedAt: 100,
-        schedule: { date: '2026-12-21', time: '09:00', repeat: 'daily' },
-        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
-      })
-    );
+    const after = await pressNext(finished({ date: '2026-12-23', time: '09:00', repeat: 'daily' }, earlierToday));
 
     expect(after.completed).toBe(false);
-    expect(after.schedule).toEqual({ date: '2026-12-22', time: '09:00', repeat: 'daily' });
+    expect(after.schedule).toEqual({ date: '2026-12-24', time: '09:00', repeat: 'daily' });
     expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: false }]);
     expect(after.updatedAt).toBeGreaterThan(100);
+  });
+
+  it('catches up in one press when the reminder fell behind, and uses the saved tick time', async () => {
+    const behind = { date: '2026-12-01', time: '09:00', repeat: 'daily' } as const;
+    // Ticked three days ago: today's turn has not been done, so it comes back for today.
+    expect((await pressNext(finished(behind, threeDaysAgo))).schedule?.date).toBe('2026-12-23');
+    // Ticked today: today's turn is done, so it moves on to tomorrow.
+    expect((await pressNext(finished(behind, earlierToday))).schedule?.date).toBe('2026-12-24');
+    // No tick time was saved: today's turn is not dropped.
+    expect((await pressNext(finished(behind, null))).schedule?.date).toBe('2026-12-23');
+  });
+
+  it('keeps "the 31st" through a shorter month, in what is really saved', async () => {
+    // Done early, so the saved date is still to come.
+    const february = await pressNext(finished({ date: '2027-01-31', time: null, repeat: 'monthly' }, earlierToday));
+    expect(february.schedule).toEqual({
+      date: '2027-02-28',
+      time: null,
+      repeat: 'monthly',
+      monthDay: { day: 31, date: '2027-02-28' }
+    });
+
+    // What the hook wrote to storage is what the next press reads back.
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) ?? '[]') as ReminderItem[];
+    expect(saved[0].schedule?.monthDay).toEqual({ day: 31, date: '2027-02-28' });
+
+    const march = await pressNext({ ...saved[0], completed: true, completedAt: earlierToday });
+    expect(march.schedule?.date).toBe('2027-03-31');
+    expect(march.schedule && 'monthDay' in march.schedule).toBe(false);
   });
 
   it('leaves the reminder finished when there is no next day to move to', async () => {
@@ -298,16 +339,7 @@ describe('the Next button on a finished repeating reminder', () => {
       customEvery: 101,
       customUnit: 'years'
     } as const;
-    const after = await pressNext(
-      makeReminder({
-        id: 'rare',
-        completed: true,
-        completedAt: 500,
-        updatedAt: 100,
-        schedule,
-        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
-      })
-    );
+    const after = await pressNext(finished(schedule, 500));
 
     // Before, it came back unticked on the very day it had been finished for.
     expect(after.completed).toBe(true);

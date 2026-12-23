@@ -70,6 +70,31 @@ export function formatScheduleSummary(schedule) {
   return parts.join(' · ');
 }
 
+// The three helpers below are a copy of the ones in src/domain/reminders/occurrence.ts.
+// tests/schedulerParity.test.mjs fails if the two ever disagree.
+
+function daysInMonthOf(day) {
+  return new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+}
+
+// A month too short to have the wanted day (no 31st in April) uses its last day instead.
+function isDayOfMonth(day, wanted) {
+  return day.getDate() === Math.min(wanted, daysInMonthOf(day));
+}
+
+// The day of the month a schedule is meant for: the day of its start date, unless the app's
+// "Next" button kept the real day in `monthDay` when it had to save a shorter month's last day.
+function wantedDayOfMonth(schedule, start) {
+  const startDay = start.getDate();
+  const kept = schedule.monthDay;
+  if (typeof kept !== 'object' || kept === null) return startDay;
+
+  const { day, date } = kept;
+  if (typeof day !== 'number' || !Number.isInteger(day) || day <= startDay || day > 31) return startDay;
+  if (date !== schedule.date || startDay !== daysInMonthOf(start)) return startDay;
+  return day;
+}
+
 export function doesScheduleOccurOnDate(schedule, targetDate) {
   const targetIso = toIsoDate(targetDate);
   const anchorDate = schedule.date ? parseIsoDate(schedule.date) : null;
@@ -92,7 +117,9 @@ export function doesScheduleOccurOnDate(schedule, targetDate) {
     return anchorDate ? targetDate.getDay() === anchorDate.getDay() : false;
   }
   if (schedule.repeat === 'monthly') {
-    return anchorDate ? targetDate.getDate() === anchorDate.getDate() : targetDate.getDate() === 1;
+    return anchorDate
+      ? isDayOfMonth(targetDate, wantedDayOfMonth(schedule, anchorDate))
+      : targetDate.getDate() === 1;
   }
   if (schedule.repeat === 'yearly') {
     if (!anchorDate) return false;
@@ -108,7 +135,7 @@ export function doesScheduleOccurOnDate(schedule, targetDate) {
     if (unit === 'days') return diffDays(targetDate, anchorDate) % every === 0;
     if (unit === 'weeks') return diffDays(targetDate, anchorDate) % (every * 7) === 0;
     if (unit === 'months') {
-      if (targetDate.getDate() !== anchorDate.getDate()) return false;
+      if (!isDayOfMonth(targetDate, wantedDayOfMonth(schedule, anchorDate))) return false;
       const monthDiff =
         (targetDate.getFullYear() - anchorDate.getFullYear()) * 12 +
         (targetDate.getMonth() - anchorDate.getMonth());

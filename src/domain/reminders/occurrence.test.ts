@@ -8,8 +8,9 @@ import {
   occursOnDate,
   startOfDay
 } from './occurrence';
+import { applyPostponeToReminder } from './overdue';
 import { toIsoDate } from './schedule';
-import type { ReminderSchedule } from './types';
+import type { ReminderItem, ReminderSchedule } from './types';
 
 /** A local date from "YYYY-MM-DD" and an optional "HH:MM". */
 function at(date: string, time = '00:00'): Date {
@@ -164,10 +165,164 @@ describe('occursOnDate', () => {
     expect(occursOnDate(noStart, at('2026-06-02'))).toBe(false);
   });
 
-  it('skips the shorter months when it repeats monthly on the 31st', () => {
-    const monthly: ReminderSchedule = { date: '2026-01-31', time: null, repeat: 'monthly' };
-    const hits = daysFrom('2026-01-31', '2026-07-31').filter((day) => occursOnDate(monthly, day));
-    expect(hits.map(iso)).toEqual(['2026-01-31', '2026-03-31', '2026-05-31', '2026-07-31']);
+  it('falls on the last day of a shorter month when it repeats monthly on the 29th, 30th or 31st', () => {
+    const hits = (date: string, to: string) =>
+      daysFrom(date, to)
+        .filter((day) => occursOnDate({ date, time: null, repeat: 'monthly' }, day))
+        .map(iso);
+    expect(hits('2026-01-31', '2026-07-31')).toEqual([
+      '2026-01-31',
+      '2026-02-28',
+      '2026-03-31',
+      '2026-04-30',
+      '2026-05-31',
+      '2026-06-30',
+      '2026-07-31'
+    ]);
+    expect(hits('2026-01-30', '2026-04-30')).toEqual(['2026-01-30', '2026-02-28', '2026-03-30', '2026-04-30']);
+    expect(hits('2027-01-29', '2027-03-31')).toEqual(['2027-01-29', '2027-02-28', '2027-03-29']);
+    // 2028 is a leap year. Its February has a 29th, and that is where the 30th and 31st land.
+    expect(hits('2028-01-29', '2028-03-31')).toEqual(['2028-01-29', '2028-02-29', '2028-03-29']);
+    expect(hits('2028-01-31', '2028-03-31')).toEqual(['2028-01-31', '2028-02-29', '2028-03-31']);
+  });
+
+  it('falls on exactly one day of every month, whichever day of the month it starts on', () => {
+    for (let dayOfMonth = 1; dayOfMonth <= 31; dayOfMonth += 1) {
+      const date = `2027-01-${String(dayOfMonth).padStart(2, '0')}`;
+      const monthly: ReminderSchedule = { date, time: null, repeat: 'monthly' };
+      const months = daysFrom(date, '2029-12-31')
+        .filter((day) => occursOnDate(monthly, day))
+        .map((day) => toIsoDate(day).slice(0, 7));
+      // January 2027 to December 2029 is 36 months, one of them a leap February.
+      expect(months.length, date).toBe(36);
+      expect(new Set(months).size, date).toBe(36);
+    }
+  });
+
+  it('does the same for a custom repeat that counts in months', () => {
+    const everyTwoMonths: ReminderSchedule = {
+      date: '2026-12-31',
+      time: null,
+      repeat: 'custom',
+      customEvery: 2,
+      customUnit: 'months'
+    };
+    const hits = daysFrom('2026-12-31', '2027-12-31').filter((day) => occursOnDate(everyTwoMonths, day));
+    expect(hits.map(iso)).toEqual([
+      '2026-12-31',
+      '2027-02-28',
+      '2027-04-30',
+      '2027-06-30',
+      '2027-08-31',
+      '2027-10-31',
+      '2027-12-31'
+    ]);
+  });
+
+  describe('the day of the month that "Next" keeps', () => {
+    const monthlyHits = (schedule: ReminderSchedule, from: string, to: string) =>
+      daysFrom(from, to)
+        .filter((day) => occursOnDate(schedule, day))
+        .map(iso);
+
+    it('is followed while the saved date is still the one it was kept for', () => {
+      const kept: ReminderSchedule = {
+        date: '2027-02-28',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2027-02-28' }
+      };
+      expect(monthlyHits(kept, '2027-02-01', '2027-06-30')).toEqual([
+        '2027-02-28',
+        '2027-03-31',
+        '2027-04-30',
+        '2027-05-31',
+        '2027-06-30'
+      ]);
+      expect(monthlyHits({ ...kept, monthDay: { day: 30, date: '2027-02-28' } }, '2027-02-01', '2027-04-30')).toEqual([
+        '2027-02-28',
+        '2027-03-30',
+        '2027-04-30'
+      ]);
+      const everyTwoMonths: ReminderSchedule = { ...kept, repeat: 'custom', customEvery: 2, customUnit: 'months' };
+      expect(monthlyHits(everyTwoMonths, '2027-02-01', '2027-08-31')).toEqual([
+        '2027-02-28',
+        '2027-04-30',
+        '2027-06-30',
+        '2027-08-31'
+      ]);
+    });
+
+    it('is ignored when it does not belong to the saved date or cannot be used', () => {
+      const plain: ReminderSchedule = { date: '2027-02-28', time: null, repeat: 'monthly' };
+      const the28th = ['2027-02-28', '2027-03-28', '2027-04-28'];
+      expect(monthlyHits(plain, '2027-02-01', '2027-04-30')).toEqual(the28th);
+      const unusable = [
+        { day: 31, date: '2027-01-31' },
+        { day: 31, date: null },
+        { day: 28, date: '2027-02-28' },
+        { day: 27, date: '2027-02-28' },
+        { day: 32, date: '2027-02-28' },
+        { day: 30.5, date: '2027-02-28' },
+        { day: '31', date: '2027-02-28' },
+        { day: Number.NaN, date: '2027-02-28' },
+        { date: '2027-02-28' },
+        31,
+        'the 31st',
+        null,
+        [],
+        {}
+      ];
+      for (const monthDay of unusable) {
+        const schedule = damaged({ ...plain, monthDay });
+        expect(monthlyHits(schedule, '2027-02-01', '2027-04-30'), JSON.stringify(monthDay)).toEqual(the28th);
+      }
+
+      // The saved date is not the last day of its month, so no later day was ever shortened to it.
+      const march: ReminderSchedule = {
+        date: '2027-03-28',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2027-03-28' }
+      };
+      expect(monthlyHits(march, '2027-03-01', '2027-05-31')).toEqual(['2027-03-28', '2027-04-28', '2027-05-28']);
+    });
+
+    it('is never read by a repeat that does not count in months', () => {
+      const monthDay = { day: 31, date: '2027-02-28' };
+      const others: ReminderSchedule[] = [
+        { date: '2027-02-28', time: null, repeat: 'yearly' },
+        { date: '2027-02-28', time: null, repeat: 'weekly' },
+        { date: '2027-02-28', time: null, repeat: 'daily' },
+        { date: '2027-02-28', time: null, repeat: 'none' },
+        { date: '2027-02-28', time: null, repeat: 'custom', customEvery: 1, customUnit: 'years' },
+        { date: '2027-02-28', time: null, repeat: 'custom', customEvery: 10, customUnit: 'days' }
+      ];
+      for (const schedule of others) {
+        expect(monthlyHits({ ...schedule, monthDay }, '2027-02-01', '2029-03-31'), JSON.stringify(schedule)).toEqual(
+          monthlyHits(schedule, '2027-02-01', '2029-03-31')
+        );
+      }
+    });
+
+    it('stops being followed as soon as the reminder is moved to another day', () => {
+      const rent: ReminderItem = {
+        id: 'rent',
+        title: 'Rent',
+        tag: 'General',
+        completed: false,
+        subReminders: [],
+        schedule: { date: '2027-02-28', time: null, repeat: 'monthly', monthDay: { day: 31, date: '2027-02-28' } }
+      };
+      // "Move to tomorrow" knows nothing about the kept day and leaves it lying in the schedule.
+      const moved = applyPostponeToReminder(rent, '2027-03-01', at('2027-02-28', '10:00')).schedule;
+      expect(moved?.monthDay).toEqual({ day: 31, date: '2027-02-28' });
+      expect(monthlyHits(moved as ReminderSchedule, '2027-02-01', '2027-05-31')).toEqual([
+        '2027-03-01',
+        '2027-04-01',
+        '2027-05-01'
+      ]);
+    });
   });
 
   it('repeats on the same day each year, and never without a start date', () => {
@@ -553,9 +708,9 @@ describe('lastOccurrenceBefore', () => {
     expect(iso(lastOccurrenceBefore(daily, at('2026-05-15', '23:59')))).toBe('2026-05-14');
   });
 
-  it('skips the days a repeat skips', () => {
-    // Monthly on the 31st: November has no 31st.
-    expect(last({ date: '2026-01-31', time: null, repeat: 'monthly' }, '2026-12-23')).toBe('2026-10-31');
+  it('follows what each repeat does with a day that a month or a year does not have', () => {
+    // Monthly on the 31st: November has no 31st, so it fell on November 30.
+    expect(last({ date: '2026-01-31', time: null, repeat: 'monthly' }, '2026-12-23')).toBe('2026-11-30');
     // Yearly on February 29: only leap years have one.
     expect(last({ date: '2024-02-29', time: null, repeat: 'yearly' }, '2026-12-23')).toBe('2024-02-29');
     expect(last({ date: '2024-02-29', time: null, repeat: 'yearly' }, '2028-03-01')).toBe('2028-02-29');
@@ -622,17 +777,27 @@ describe('lastOccurrenceBefore', () => {
 });
 
 describe('computeNextOccurrence', () => {
+  // Wednesday December 23, 2026.
   const today = at('2026-12-23', '10:15');
+  /** One press of "Next" today, on a task with no saved tick time. */
   const nextDate = (schedule: ReminderSchedule) => computeNextOccurrence(schedule, today)?.date ?? null;
+  /** One press of "Next" on the very day the task is saved for, ticked that same day. */
+  const step = (schedule: ReminderSchedule) => {
+    const day = at(schedule.date as string, '10:15');
+    return computeNextOccurrence(schedule, day, day.getTime());
+  };
+  const stepDate = (schedule: ReminderSchedule) => step(schedule)?.date ?? null;
+  const withKept = (schedule: ReminderSchedule | null) =>
+    schedule ? `${schedule.date}${schedule.monthDay ? ` (kept ${schedule.monthDay.day})` : ''}` : 'nothing';
 
   it('moves each kind of repeat on to its next day', () => {
     // May 15, 2026 is a Friday.
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'daily' })).toBe('2026-05-16');
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'weekdays' })).toBe('2026-05-18');
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'weekly' })).toBe('2026-05-22');
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'weekly', weeklyDays: [1, 3] })).toBe('2026-05-18');
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'monthly' })).toBe('2026-06-15');
-    expect(nextDate({ date: '2026-05-15', time: null, repeat: 'yearly' })).toBe('2027-05-15');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'daily' })).toBe('2026-05-16');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'weekdays' })).toBe('2026-05-18');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'weekly' })).toBe('2026-05-22');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'weekly', weeklyDays: [1, 3] })).toBe('2026-05-18');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'monthly' })).toBe('2026-06-15');
+    expect(stepDate({ date: '2026-05-15', time: null, repeat: 'yearly' })).toBe('2027-05-15');
   });
 
   it('moves a custom repeat on by its own count', () => {
@@ -643,43 +808,228 @@ describe('computeNextOccurrence', () => {
       customEvery,
       customUnit
     });
-    expect(nextDate(custom(3, 'days'))).toBe('2026-05-18');
-    expect(nextDate(custom(2, 'weeks'))).toBe('2026-05-29');
-    expect(nextDate(custom(4, 'months'))).toBe('2026-09-15');
-    expect(nextDate(custom(5, 'years'))).toBe('2031-05-15');
+    expect(stepDate(custom(3, 'days'))).toBe('2026-05-18');
+    expect(stepDate(custom(2, 'weeks'))).toBe('2026-05-29');
+    expect(stepDate(custom(4, 'months'))).toBe('2026-09-15');
+    expect(stepDate(custom(5, 'years'))).toBe('2031-05-15');
   });
 
-  it('keeps a monthly reminder on its day number instead of sliding into the next month', () => {
-    // The 31st after January is March 31. Plain date sums used to give March 3.
-    expect(nextDate({ date: '2026-01-31', time: null, repeat: 'monthly' })).toBe('2026-03-31');
-    expect(nextDate({ date: '2026-03-31', time: null, repeat: 'monthly' })).toBe('2026-05-31');
-    expect(nextDate({ date: '2027-01-30', time: null, repeat: 'monthly' })).toBe('2027-03-30');
-    expect(nextDate({ date: '2028-01-30', time: null, repeat: 'monthly' })).toBe('2028-03-30');
-    expect(nextDate({ date: '2028-01-29', time: null, repeat: 'monthly' })).toBe('2028-02-29');
-    expect(
-      nextDate({ date: '2026-12-31', time: null, repeat: 'custom', customEvery: 2, customUnit: 'months' })
-    ).toBe('2027-08-31');
-  });
-
-  it('keeps a February 29 reminder on February 29', () => {
-    expect(nextDate({ date: '2028-02-29', time: null, repeat: 'yearly' })).toBe('2032-02-29');
-    expect(
-      nextDate({ date: '2028-02-29', time: null, repeat: 'custom', customEvery: 1, customUnit: 'years' })
-    ).toBe('2032-02-29');
-  });
-
-  it('lands on the same day number next month for every day that all months have', () => {
+  it('lands on the same day number next month for every day that all months have, and keeps nothing', () => {
     for (let month = 0; month < 24; month += 1) {
       for (let dayOfMonth = 1; dayOfMonth <= 28; dayOfMonth += 1) {
         const start = new Date(2026, month, dayOfMonth);
         const expected = new Date(2026, month + 1, dayOfMonth);
-        expect(nextDate({ date: toIsoDate(start), time: null, repeat: 'monthly' })).toBe(toIsoDate(expected));
+        expect(step({ date: toIsoDate(start), time: null, repeat: 'monthly' })).toStrictEqual({
+          date: toIsoDate(expected),
+          time: null,
+          repeat: 'monthly'
+        });
       }
     }
   });
 
+  describe('months that are too short', () => {
+    it('lands on the last day of a shorter month and keeps the day the reminder is meant for', () => {
+      expect(step({ date: '2026-01-31', time: '09:00', repeat: 'monthly' })).toStrictEqual({
+        date: '2026-02-28',
+        time: '09:00',
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2026-02-28' }
+      });
+      expect(withKept(step({ date: '2027-01-30', time: null, repeat: 'monthly' }))).toBe('2027-02-28 (kept 30)');
+      expect(withKept(step({ date: '2027-01-29', time: null, repeat: 'monthly' }))).toBe('2027-02-28 (kept 29)');
+      // 2028 is a leap year: its February has a 29th, and that is where the 30th and 31st land.
+      expect(step({ date: '2028-01-29', time: null, repeat: 'monthly' })).toStrictEqual({
+        date: '2028-02-29',
+        time: null,
+        repeat: 'monthly'
+      });
+      expect(withKept(step({ date: '2028-01-30', time: null, repeat: 'monthly' }))).toBe('2028-02-29 (kept 30)');
+      expect(withKept(step({ date: '2028-01-31', time: null, repeat: 'monthly' }))).toBe('2028-02-29 (kept 31)');
+    });
+
+    it('goes back to the real day as soon as a month has it, and drops what it kept', () => {
+      const february: ReminderSchedule = {
+        date: '2026-02-28',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2026-02-28' }
+      };
+      expect(step(february)).toStrictEqual({ date: '2026-03-31', time: null, repeat: 'monthly' });
+    });
+
+    it('walks "the 31st" through more than a year, one press a month', () => {
+      let schedule: ReminderSchedule = { date: '2026-01-31', time: null, repeat: 'monthly' };
+      const seen: string[] = [];
+      for (let press = 0; press < 13; press += 1) {
+        schedule = step(schedule) as ReminderSchedule;
+        seen.push(withKept(schedule));
+      }
+      expect(seen).toEqual([
+        '2026-02-28 (kept 31)',
+        '2026-03-31',
+        '2026-04-30 (kept 31)',
+        '2026-05-31',
+        '2026-06-30 (kept 31)',
+        '2026-07-31',
+        '2026-08-31',
+        '2026-09-30 (kept 31)',
+        '2026-10-31',
+        '2026-11-30 (kept 31)',
+        '2026-12-31',
+        '2027-01-31',
+        '2027-02-28 (kept 31)'
+      ]);
+    });
+
+    it('does the same for a custom repeat that counts in months', () => {
+      let schedule: ReminderSchedule = {
+        date: '2026-12-31',
+        time: null,
+        repeat: 'custom',
+        customEvery: 2,
+        customUnit: 'months'
+      };
+      const seen: string[] = [];
+      for (let press = 0; press < 4; press += 1) {
+        schedule = step(schedule) as ReminderSchedule;
+        seen.push(withKept(schedule));
+      }
+      expect(seen).toEqual(['2027-02-28 (kept 31)', '2027-04-30 (kept 31)', '2027-06-30 (kept 31)', '2027-08-31']);
+    });
+
+    it('leaves a plain 28th alone, and clears away a kept day that no longer belongs', () => {
+      expect(step({ date: '2027-02-28', time: null, repeat: 'monthly' })).toStrictEqual({
+        date: '2027-03-28',
+        time: null,
+        repeat: 'monthly'
+      });
+      // The date was changed by hand after "Next" had kept the 31st for February 28.
+      const moved: ReminderSchedule = {
+        date: '2027-03-01',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2027-02-28' }
+      };
+      expect(step(moved)).toStrictEqual({ date: '2027-04-01', time: null, repeat: 'monthly' });
+      // Another kind of repeat never keeps one. February 28, 2027 is a Sunday.
+      const weekly: ReminderSchedule = {
+        date: '2027-02-28',
+        time: null,
+        repeat: 'weekly',
+        monthDay: { day: 31, date: '2027-02-28' }
+      };
+      expect(step(weekly)).toStrictEqual({ date: '2027-03-07', time: null, repeat: 'weekly' });
+    });
+
+    it('keeps a February 29 reminder that repeats by the year on February 29', () => {
+      expect(step({ date: '2028-02-29', time: null, repeat: 'yearly' })).toStrictEqual({
+        date: '2032-02-29',
+        time: null,
+        repeat: 'yearly'
+      });
+      expect(
+        stepDate({ date: '2028-02-29', time: null, repeat: 'custom', customEvery: 1, customUnit: 'years' })
+      ).toBe('2032-02-29');
+    });
+  });
+
+  describe('a reminder that fell behind', () => {
+    it('catches up in one press instead of coming back overdue', () => {
+      expect(nextDate({ date: '2026-12-01', time: '08:00', repeat: 'daily' })).toBe('2026-12-23');
+      expect(nextDate({ date: '2026-12-01', time: null, repeat: 'weekdays' })).toBe('2026-12-23');
+      // Mondays, saved for November 2: the next Monday is December 28.
+      expect(nextDate({ date: '2026-11-02', time: null, repeat: 'weekly' })).toBe('2026-12-28');
+      // Yearly on March 10, saved for 2025.
+      expect(nextDate({ date: '2025-03-10', time: null, repeat: 'yearly' })).toBe('2027-03-10');
+      // Monthly on the 15th, saved for May.
+      expect(nextDate({ date: '2026-05-15', time: null, repeat: 'monthly' })).toBe('2027-01-15');
+    });
+
+    it('keeps the rhythm of the saved date', () => {
+      const every = (
+        date: string,
+        customEvery: number,
+        customUnit: ReminderSchedule['customUnit']
+      ): ReminderSchedule => ({ date, time: null, repeat: 'custom', customEvery, customUnit });
+      // Every 3 days from December 1: 1, 4, 7, 10, 13, 16, 19, 22, 25.
+      expect(nextDate(every('2026-12-01', 3, 'days'))).toBe('2026-12-25');
+      // Every 3 days from December 2: 2, 5, 8, 11, 14, 17, 20, 23. Today is one of its days.
+      expect(nextDate(every('2026-12-02', 3, 'days'))).toBe('2026-12-23');
+      // Every 2 weeks from Friday November 6: November 20, December 4, December 18, January 1.
+      expect(nextDate(every('2026-11-06', 2, 'weeks'))).toBe('2027-01-01');
+      // Every 2 months from May 15: July, September, November, January.
+      expect(nextDate(every('2026-05-15', 2, 'months'))).toBe('2027-01-15');
+    });
+
+    it('moves past today when the task was ticked today, and lands on today when it was ticked earlier', () => {
+      const daily: ReminderSchedule = { date: '2026-12-01', time: '08:00', repeat: 'daily' };
+      const press = (tickedAt: Date) => computeNextOccurrence(daily, today, tickedAt.getTime())?.date;
+      expect(press(at('2026-12-23', '00:00'))).toBe('2026-12-24');
+      expect(press(at('2026-12-23', '08:30'))).toBe('2026-12-24');
+      expect(press(at('2026-12-23', '23:59'))).toBe('2026-12-24');
+      expect(press(at('2026-12-22', '23:59'))).toBe('2026-12-23');
+      expect(press(at('2026-12-01', '08:30'))).toBe('2026-12-23');
+      // A tick time from a day still to come (a clock that was wrong) counts as today.
+      expect(press(at('2026-12-25', '08:00'))).toBe('2026-12-24');
+    });
+
+    it('does not drop today when the tick time is missing or cannot be read', () => {
+      const daily: ReminderSchedule = { date: '2026-12-01', time: '08:00', repeat: 'daily' };
+      for (const tickedAt of [undefined, null, Number.NaN, Infinity, '2026-12-23', {}]) {
+        const next = computeNextOccurrence(daily, today, tickedAt as number | null | undefined);
+        expect(next?.date, String(tickedAt)).toBe('2026-12-23');
+      }
+    });
+
+    it('always moves on from the saved day, whatever the tick time says', () => {
+      // Saved for today: the day after, never the same day again.
+      expect(nextDate({ date: '2026-12-23', time: null, repeat: 'daily' })).toBe('2026-12-24');
+      // Saved for a later day, because it was done early: the turn after that one.
+      const monday: ReminderSchedule = { date: '2026-12-28', time: null, repeat: 'weekly' };
+      expect(nextDate(monday)).toBe('2027-01-04');
+      expect(computeNextOccurrence(monday, today, today.getTime())?.date).toBe('2027-01-04');
+      expect(computeNextOccurrence(monday, today, at('2026-12-01').getTime())?.date).toBe('2027-01-04');
+    });
+
+    it('lands on today only when today is one of its days', () => {
+      // Today is a Wednesday. December 2 was a Wednesday and November 30 a Monday.
+      const wednesdays: ReminderSchedule = { date: '2026-12-02', time: null, repeat: 'weekly' };
+      const mondays: ReminderSchedule = { date: '2026-11-30', time: null, repeat: 'weekly' };
+      const tickedEarlier = at('2026-12-16', '09:00').getTime();
+      const tickedToday = at('2026-12-23', '09:00').getTime();
+      expect(computeNextOccurrence(wednesdays, today, tickedEarlier)?.date).toBe('2026-12-23');
+      expect(computeNextOccurrence(wednesdays, today, tickedToday)?.date).toBe('2026-12-30');
+      expect(computeNextOccurrence(mondays, today, tickedEarlier)?.date).toBe('2026-12-28');
+      expect(computeNextOccurrence(mondays, today, tickedToday)?.date).toBe('2026-12-28');
+    });
+
+    it('catches up onto a shorter month, keeps the day, and follows a kept day while catching up', () => {
+      const rent: ReminderSchedule = { date: '2026-10-31', time: null, repeat: 'monthly' };
+      expect(computeNextOccurrence(rent, at('2027-02-10', '09:00'))).toStrictEqual({
+        date: '2027-02-28',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2027-02-28' }
+      });
+      const kept: ReminderSchedule = {
+        date: '2027-02-28',
+        time: null,
+        repeat: 'monthly',
+        monthDay: { day: 31, date: '2027-02-28' }
+      };
+      // Left alone until May, it goes on to May 31 and not to May 28.
+      expect(computeNextOccurrence(kept, at('2027-05-10', '09:00'))).toStrictEqual({
+        date: '2027-05-31',
+        time: null,
+        repeat: 'monthly'
+      });
+      // On the last day of April it lands on that day, and April 30 now stands in for the 31st.
+      expect(withKept(computeNextOccurrence(kept, at('2027-04-30', '09:00')))).toBe('2027-04-30 (kept 31)');
+    });
+  });
+
   it('counts from today when there is no start date', () => {
-    // Today is Wednesday December 23, 2026.
     expect(nextDate({ date: null, time: null, repeat: 'daily' })).toBe('2026-12-24');
     expect(nextDate({ date: null, time: null, repeat: 'weekly' })).toBe('2026-12-30');
     expect(nextDate({ date: null, time: null, repeat: 'weekly', weeklyDays: [5] })).toBe('2026-12-25');
@@ -695,6 +1045,9 @@ describe('computeNextOccurrence', () => {
       const next = computeNextOccurrence(damaged({ date, time: '08:00', repeat: 'daily' }), today);
       expect(next?.date, String(date)).toBe('2026-12-24');
     }
+    // A kept day of the month belonged to that unreadable date. It is not carried over.
+    const kept = damaged({ date: 'garbage', time: null, repeat: 'monthly', monthDay: { day: 31, date: 'garbage' } });
+    expect(computeNextOccurrence(kept, today)).toStrictEqual({ date: '2027-01-23', time: null, repeat: 'monthly' });
   });
 
   it('keeps everything else about the schedule and leaves the one it was given alone', () => {
@@ -707,13 +1060,24 @@ describe('computeNextOccurrence', () => {
       customUnit: 'days'
     };
     const copy = structuredClone(schedule);
-    expect(computeNextOccurrence(schedule, today)).toEqual({ ...schedule, date: '2026-05-18' });
+    expect(step(schedule)).toEqual({ ...schedule, date: '2026-05-18' });
     expect(schedule).toEqual(copy);
+
+    const kept: ReminderSchedule = {
+      date: '2026-02-28',
+      time: null,
+      repeat: 'monthly',
+      monthDay: { day: 31, date: '2026-02-28' }
+    };
+    const keptCopy = structuredClone(kept);
+    step(kept);
+    expect(kept).toStrictEqual(keptCopy);
   });
 
   it('gives nothing back when there is no next day to move to', () => {
     const once: ReminderSchedule = { date: '2026-05-15', time: null, repeat: 'none' };
     expect(computeNextOccurrence(once, today)).toBeNull();
+    expect(step(once)).toBeNull();
     const noChosenDay = damaged({ date: '2026-05-15', time: null, repeat: 'weekly', weeklyDays: [9] });
     expect(computeNextOccurrence(noChosenDay, today)).toBeNull();
   });
@@ -727,8 +1091,15 @@ describe('computeNextOccurrence', () => {
       customUnit: 'years'
     });
     // The search looks 100 years ahead. A day 100 years on is found, one 101 years on is not.
-    expect(nextDate(everyYears(100))).toBe('2126-01-28');
-    expect(computeNextOccurrence(everyYears(101), today)).toBeNull();
+    expect(stepDate(everyYears(100))).toBe('2126-01-28');
+    expect(step(everyYears(101))).toBeNull();
+  });
+
+  it('does not throw when the clock itself cannot be read', () => {
+    const broken = new Date(Number.NaN);
+    expect(computeNextOccurrence({ date: null, time: null, repeat: 'daily' }, broken)).toBeNull();
+    // With a readable saved date it still moves one turn on from that date.
+    expect(computeNextOccurrence({ date: '2026-05-15', time: null, repeat: 'daily' }, broken)?.date).toBe('2026-05-16');
   });
 });
 

@@ -272,8 +272,8 @@ describe('planDay: repeating reminders', () => {
     expect(Object.fromEntries(plan.earlier.map((task) => [task.reminder.title, task.day]))).toEqual({
       'Weekday check-in': '2026-12-25',
       'Tuesdays and Thursdays': '2026-12-24',
-      // November has no 31st, so October's was the last.
-      Rent: '2026-10-31',
+      // November has no 31st, so it fell on November 30.
+      Rent: '2026-11-30',
       Birthday: '2026-03-08',
       'Every third day': '2026-12-24'
     });
