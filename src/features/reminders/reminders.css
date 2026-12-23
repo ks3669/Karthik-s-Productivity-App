@@ -720,6 +720,14 @@
       margin-block: -4px;
       padding-block: 4px;
     }
+    .rem-picked-clear {
+      position: relative;
+    }
+    .rem-picked-clear::before {
+      content: '';
+      position: absolute;
+      inset: -10px;
+    }
     .sub-item {
       padding-block: 9px;
     }
@@ -812,11 +820,17 @@
       align-self: center;
       margin: 0;
     }
+    /* No room for words: a dot for each of the first two, and how many more there are. */
     .cal-month .cal-items {
       flex-direction: row;
+      align-items: center;
       gap: 3px;
+      font-size: var(--text-2xs);
     }
-    .cal-month :is(.cal-item-text, .cal-more) {
+    .cal-month .cal-item > .dot {
+      margin-top: 0;
+    }
+    .cal-month :is(.cal-item-text, .cal-more > span) {
       display: none;
     }
   }

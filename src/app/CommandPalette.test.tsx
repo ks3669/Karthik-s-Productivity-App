@@ -12,6 +12,14 @@ const onNavigate = vi.fn();
 const onClose = vi.fn();
 const field = () => host.querySelector<HTMLInputElement>('.cmd-input')!;
 const lines = () => [...host.querySelectorAll('.cmd-item')];
+const names = () => lines().map((line) => line.querySelector('.cmd-label')?.textContent);
+/** Another note arrives while the window is open. */
+const save = (note: object) =>
+  act(async () => {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES)!);
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([...saved, note]));
+    window.dispatchEvent(new CustomEvent('playground:notes-updated'));
+  });
 const chosen = () => lines().findIndex((line) => line.classList.contains('is-active'));
 const key = (name: string) =>
   act(async () => field().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
@@ -46,9 +54,7 @@ afterEach(async () => {
 });
 
 it('starts with a short list of places', () => {
-  expect(lines().map((line) => line.querySelector('.cmd-label')?.textContent)).toEqual([
-    'Reminders', 'Notes', 'Focus Timer', 'Home', 'Settings'
-  ]);
+  expect(names()).toEqual(['Reminders', 'Notes', 'Focus Timer', 'Home', 'Settings']);
 });
 
 it('moves with the arrow keys, around the ends too, and Enter opens the marked line', async () => {
@@ -72,6 +78,25 @@ it('starts at the top again when another word is typed, with a place called by i
   expect(chosen()).toBe(0);
   await key('Enter');
   expect(onNavigate).toHaveBeenCalledExactlyOnceWith('settings');
+});
+
+it('puts what was found before anything that changes a setting or opens another page', async () => {
+  await save({ id: 'trip', title: 'About the trip', html: '<p>Two nights</p>', createdAt: 2, updatedAt: 2 });
+  await type('about');
+  await vi.waitFor(() => expect(names()[0]).toBe('About the trip'));
+  expect(names()[1]).toBe('About the creator');
+  await key('Enter');
+  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('notes');
+});
+
+it('keeps the chosen line when more is found a moment later', async () => {
+  await type('router');
+  await vi.waitFor(() => expect(names()[0]).toBe('Router'));
+  await key('ArrowUp');
+  expect(names()[chosen()]).toContain('Start Focus Timer');
+  await save({ id: 'second', title: 'Router password', html: '<p>On the box</p>', createdAt: 3, updatedAt: 3 });
+  await vi.waitFor(() => expect(names()).toContain('Router password'));
+  expect(names()[chosen()]).toContain('Start Focus Timer');
 });
 
 it('offers to add what was typed as a reminder', async () => {

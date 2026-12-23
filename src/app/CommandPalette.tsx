@@ -69,8 +69,8 @@ function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
-  /** Which line the arrow keys are on. Enter runs it. */
-  const [at, setAt] = useState(0);
+  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
+  const [picked, setPicked] = useState<string | null>(null);
   const themeCtx = useOptionalAppTheme();
   const sharedWorkspace = useContext(SharedWorkspace);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -239,10 +239,11 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       });
 
       const results = [...reminderMatches, ...noteMatches];
-      // A place that is called by its name comes before a note that only mentions the word.
-      const named = filtered.filter((action) => action.label.toLowerCase().startsWith(q)).length;
-      filtered.sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)));
-      filtered.splice(named, 0, ...results.filter(hit => !hit.related));
+      // A page called by its name comes before a note that only mentions the word. Anything that
+      // changes a setting comes after them, so Enter never does that by surprise.
+      const named = places.filter((place) => place.label.toLowerCase().startsWith(q));
+      const others = filtered.filter((action) => !named.includes(action));
+      filtered.splice(0, filtered.length, ...named, ...results.filter(hit => !hit.related), ...others);
       filtered.push(...results.filter(hit => hit.related));
 
       filtered.push(
@@ -274,9 +275,10 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     return filtered;
   }, [onClose, onNavigate, activeSearch, hits, themeCtx, trimmed]);
 
-  // Another word means another list, so the arrow keys start at its top again.
-  useEffect(() => setAt(0), [trimmed, open]);
-  const current = Math.min(at, actions.length - 1);
+  // Another word means another list, so the arrow keys start at its top again. Results that come in
+  // later move the lines, but never the choice.
+  useEffect(() => setPicked(null), [trimmed, open]);
+  const current = Math.max(0, actions.findIndex((action) => action.id === picked));
 
   const onInputKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Enter' && actions[current]) {
@@ -286,7 +288,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const next = (current + (e.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length;
-    setAt(next);
+    setPicked(actions[next].id);
     cardRef.current?.querySelectorAll('.cmd-item')[next]?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -334,8 +336,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
                   key={action.id}
                   type="button"
                   onClick={() => void action.run()}
-                  onPointerMove={() => setAt(index)}
-                  onFocus={() => setAt(index)}
+                  onPointerMove={() => setPicked(action.id)}
+                  onFocus={() => setPicked(action.id)}
                   className={`menu-item cmd-item${index === current ? ' is-active' : ''}`}
                 >
                   {action.id.startsWith('quick-') ? <Plus size={16} aria-hidden="true" /> : <ActionIcon kind={action.icon} />}

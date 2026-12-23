@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Bell, NotebookPen, Timer } from 'lucide-react';
 import { m } from 'motion/react';
-import type { WorkspaceTotals } from '../../core/ai/buildBriefingContext';
 import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import { NotificationButton } from '../../core/contributions/Contributions';
@@ -16,16 +15,12 @@ import './home.css';
 
 const SERVICE_ICONS = { reminder: Bell, notes: NotebookPen, pomodoro: Timer } as const;
 
-/** What is behind each of the three doors right now, or what it is for while that is not known. */
-function aboutService(id: ServiceKey, totals: WorkspaceTotals | null, toReview: number, timeLeft?: string): string {
+/** What waits behind each of the three doors, or what it is for while nothing does. */
+function aboutService(id: ServiceKey, openReminders: number, toReview: number, timeLeft?: string): string {
   if (id === 'pomodoro') return timeLeft ? `${timeLeft} left` : 'Work in short blocks';
-  if (id === 'reminder') {
-    if (toReview > 0) return `${toReview} to review`;
-    if (!totals) return 'Tasks with alerts';
-    return totals.openReminders ? `${totals.openReminders} open` : 'Nothing open';
-  }
-  if (!totals) return 'Write and find';
-  return totals.notes === 1 ? '1 note' : totals.notes ? `${totals.notes} notes` : 'No notes yet';
+  if (id === 'notes') return 'Write and find';
+  if (toReview > 0) return `${toReview} to review`;
+  return openReminders ? `${openReminders} open` : 'Tasks with alerts';
 }
 
 export function HomePage({
@@ -43,7 +38,7 @@ export function HomePage({
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
   // Read once for both cards: "Do this now" and "Today & Tomorrow" always tell the same story.
-  const { briefing, doNow, totals, isRefreshing, refresh } = useDailyBriefing();
+  const { briefing, doNow, openReminders, isRefreshing, refresh } = useDailyBriefing();
   // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const greeting = user?.username
@@ -107,7 +102,7 @@ export function HomePage({
               <span>
                 <span className="service-card-title">{WORKSPACE_SERVICE_LABELS[id]}</span>
                 <span className="service-card-desc tabular-nums">
-                  {aboutService(id, totals, toReview, timeLeft)}
+                  {aboutService(id, openReminders, toReview, timeLeft)}
                 </span>
               </span>
             </button>

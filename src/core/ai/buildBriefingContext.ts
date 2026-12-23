@@ -91,12 +91,6 @@ export interface DailyBriefing {
   generatedAt: number;
 }
 
-/** How much there is, for the three ways in at the bottom of Home. */
-export interface WorkspaceTotals {
-  openReminders: number;
-  notes: number;
-}
-
 function extractNoteHighlight(note: RawNote): CompactNoteHighlight | null {
   const title = (note.title || '').trim() || 'Untitled Note';
   if (!note.html && !note.title.trim()) return null;
@@ -171,7 +165,7 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
   goodUntil: Date;
   /** What the "Do this now" card offers, the most pressing first. True for as long as the summary is. */
   doNow: DoNowSuggestion[];
-  totals: WorkspaceTotals;
+  openReminders: number;
 }> {
   const [reminders, notes, pomo] = await Promise.all([
     localStore.get<unknown>(REMINDER_STORAGE_KEY, []),
@@ -226,7 +220,7 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
     localFallback,
     goodUntil: plan.goodUntil,
     doNow: suggestDoNow(reminders, now, plan),
-    totals: { openReminders: countOpen(reminders), notes: sortedNotes.length }
+    openReminders: countOpen(reminders)
   };
 }
 

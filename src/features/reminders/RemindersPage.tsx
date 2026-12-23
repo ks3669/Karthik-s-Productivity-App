@@ -50,6 +50,7 @@ import {
 } from './components/DuplicateConflictModal';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { AlertsControls, DesktopAlertsHelp } from './components/AlertsControls';
 import { useReminderAlerts } from './components/ReminderAlertsContext';
@@ -209,6 +210,7 @@ export function RemindersPage({
   const [semanticVectors, setSemanticVectors] = useState<Map<string, Float32Array>>(() => new Map());
   const sweepingScopeRef = useRef<string | null>(null);
   const lastSuggestedCatRef = useRef<{ title: string; category: ReminderCategory } | null>(null);
+  const draftField = useRef<HTMLInputElement>(null);
   const draftFeedbackRef = useRef<ReminderItem['categoryFeedback']>(null);
   const remindersRef = useRef(reminders);
   useEffect(() => {
@@ -662,6 +664,7 @@ export function RemindersPage({
             transition={{ duration: 0.12 }}
             className="reminders"
           >
+            <ScrollPlace name="list" />
             <PageHeader title="Reminders">
               {!alertsEnabled && (
                 <button
@@ -712,9 +715,13 @@ export function RemindersPage({
                 onSubmit={(e) => {
                   e.preventDefault();
                   submitDraft();
+                  // The Add button leaves with the words, so the keyboard goes on in the field. On a
+                  // phone that would bring back the letters on the screen.
+                  if (!window.matchMedia?.('(pointer: coarse)').matches) draftField.current?.focus();
                 }}
               >
                 <input
+                  ref={draftField}
                   type="text"
                   maxLength={140}
                   value={draftTitle}

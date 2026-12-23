@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOptionalAuth } from '../auth/AuthContext';
 import { getActiveUserScopeId } from '../storage/scope';
 import type { DoNowSuggestion } from '../../domain/reminders/doNow';
-import { buildBriefingInput, type DailyBriefing, type WorkspaceTotals } from './buildBriefingContext';
+import { buildBriefingInput, type DailyBriefing } from './buildBriefingContext';
 
 const DATA_CHANGE_DEBOUNCE_MS = 2000;
 /** How often the open card checks whether the clock has passed the moment its summary stops being true. */
@@ -13,7 +13,7 @@ export function useDailyBriefing() {
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   /** What to offer on the "Do this now" card. It is loaded, cleared and refreshed with the summary. */
   const [doNow, setDoNow] = useState<DoNowSuggestion[]>([]);
-  const [totals, setTotals] = useState<WorkspaceTotals | null>(null);
+  const [openReminders, setOpenReminders] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const requestSeqRef = useRef(0);
   /** The moment the summary on screen stops being true, or null while there is none to trust. */
@@ -25,19 +25,19 @@ export function useDailyBriefing() {
     const current = () => requestSeqRef.current === request && getActiveUserScopeId() === scope;
     setIsRefreshing(true);
     try {
-      const { localFallback, goodUntil, doNow: offers, totals: counted } = await buildBriefingInput();
+      const { localFallback, goodUntil, doNow: offers, openReminders: open } = await buildBriefingInput();
       if (current()) {
         goodUntilRef.current = goodUntil.getTime();
         setBriefing(localFallback);
         setDoNow(offers);
-        setTotals(counted);
+        setOpenReminders(open);
       }
     } catch {
       if (current()) {
         goodUntilRef.current = null;
         setBriefing(null);
         setDoNow([]);
-        setTotals(null);
+        setOpenReminders(0);
       }
     } finally {
       if (current()) setIsRefreshing(false);
@@ -51,7 +51,7 @@ export function useDailyBriefing() {
     const onScopeChange = () => {
       setBriefing(null);
       setDoNow([]);
-      setTotals(null);
+      setOpenReminders(0);
       if (changeTimerId !== null) {
         window.clearTimeout(changeTimerId);
         changeTimerId = null;
@@ -111,7 +111,7 @@ export function useDailyBriefing() {
   return {
     briefing,
     doNow,
-    totals,
+    openReminders,
     isRefreshing,
     refresh: () => void loadBriefing()
   };

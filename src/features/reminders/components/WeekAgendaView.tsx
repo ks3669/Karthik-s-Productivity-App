@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { occursOnDate } from '../../../domain/reminders/occurrence';
-import { formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
+import { formatScheduleSummary, formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
 import {
   CALENDAR_WEEKDAYS,
   buildCalendarMonthGrid,
@@ -148,12 +148,12 @@ export function WeekAgendaView({
     setSelectedIso(null);
   };
 
-  /** The first few reminders of a day. On a phone the month has room for dots only. */
+  /** The first few reminders of a day. On a phone the month has room for dots and a number only. */
   const dayItems = (day: CalendarDayBucket, limit: number) =>
     day.items.length > 0 && (
       <ul className="cal-items">
         {day.items.slice(0, limit).map((rem) => (
-          <li key={`${day.iso}-${rem.id}`} className="cal-item" title={rem.title}>
+          <li key={`${day.iso}-${rem.id}`} className="cal-item" title={`${rem.title} · ${formatScheduleSummary(rem.schedule)}`}>
             <span className="dot" data-kind={rem.category ?? rem.tag} aria-hidden="true" />
             <span className="cal-item-text">
               {rem.schedule?.time && (
@@ -163,7 +163,12 @@ export function WeekAgendaView({
             </span>
           </li>
         ))}
-        {day.items.length > limit && <li className="cal-more">+{day.items.length - limit} more</li>}
+        {day.items.length > limit && (
+          <li className="cal-more">
+            +{day.items.length - limit}
+            <span> more</span>
+          </li>
+        )}
       </ul>
     );
 
@@ -299,6 +304,12 @@ export function WeekAgendaView({
                 className="chip chip-fill"
               >
                 <span className="truncate">{rem.title}</span>
+                {rem.tag !== 'General' && (
+                  <span className="rem-tag">
+                    <span className="dot" data-kind={rem.tag} aria-hidden="true" />
+                    {rem.tag}
+                  </span>
+                )}
               </button>
             ))}
           </div>
