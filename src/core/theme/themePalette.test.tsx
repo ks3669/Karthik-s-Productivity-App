@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
-import { setActiveUserScopeId } from '../storage/scope';
+import { getLocalStorageJson, setActiveUserScopeId } from '../storage/scope';
 import {
   THEME_PALETTE_OPTIONS,
   ThemeProvider,
@@ -60,6 +60,7 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     document.body.innerHTML = '';
   });
 
@@ -86,7 +87,11 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     }
   });
 
-  it('applies palette & mode attributes on document.body and persists per-user settings', async () => {
+  it.each(['off', 'on'])('applies palette & mode attributes on document.body and persists per-user settings with cloud sync %s', async (cloud) => {
+    if (cloud === 'on') {
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'mock');
+    }
     setActiveUserScopeId('user_theme_1');
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -119,9 +124,10 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
 
     expect(document.body.getAttribute('data-theme-palette')).toBe('matcha');
     expect(document.body.getAttribute('data-active-mode')).toBe('dark');
-    expect(
-      window.localStorage.getItem(`u_user_theme_1::${STORAGE_KEYS.ACCOUNT_SETTINGS}`)
-    ).toContain('"palette":"matcha"');
+    expect(getLocalStorageJson(STORAGE_KEYS.ACCOUNT_SETTINGS, null)).toMatchObject({ palette: 'matcha' });
+    const readable = window.localStorage.getItem(`u_user_theme_1::${STORAGE_KEYS.ACCOUNT_SETTINGS}`);
+    if (cloud === 'on') expect(readable).toBeNull();
+    else expect(readable).toContain('"palette":"matcha"');
 
     await act(async () => {
       root.unmount();
