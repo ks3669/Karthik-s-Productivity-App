@@ -542,7 +542,7 @@ export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderIt
       if (!note) continue;
       const group = groupOf(note);
       if (!group) {
-        cards.push({ note, hit });
+        cards.push({ note, hit, ...((note.sharedWith ?? 1) > 1 ? { copies: note.sharedWith } : {}) });
         continue;
       }
       if (done.has(group)) continue;
@@ -552,7 +552,7 @@ export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderIt
         ({ id: copy.id, hit: byId.get(copy.id), read: !!copy.html })));
       if (!choice) continue;
       cards.push({
-        note: noteById.get(choice.copyId ?? group)!, hit: choice.hit, copies: copies.length,
+        note: noteById.get(choice.copyId ?? group)!, hit: choice.hit, copies: copies.reduce((total, copy) => total + (copy.sharedWith ?? 1), 0),
         ...(choice.copyId ? {} : { privateOriginal: true })
       });
     }

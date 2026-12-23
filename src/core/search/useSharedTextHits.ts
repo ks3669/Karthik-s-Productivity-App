@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   readSharedNoteCache, SHARED_NOTES_UPDATED_EVENT, sharedEntriesToSearchNotes, type CachedSharedNote
 } from '../contributions/sharedSearchCache';
+import { groupCopies } from '../contributions/api';
 import { createNotesSearchIndex, type NoteSearchHit } from './searchEngine';
 import { useSearchScope } from './useSemanticMatches';
 
@@ -38,14 +39,17 @@ export function useSharedTextHits(query: string): Map<string, SharedTextHit> {
   const source = useMemo(() => {
     if (!active || !entries?.length) return null;
     const { notes, shareById } = sharedEntriesToSearchNotes(entries);
-    return { notes, shareById, index: createNotesSearchIndex(notes) };
+    const groups = new Map(groupCopies(entries).flatMap((group) => group.map(({ id }) => [id, group])));
+    return { notes, shareById, groups, index: createNotesSearchIndex(notes) };
   }, [active, entries]);
   return useMemo(() => {
     const result = new Map<string, SharedTextHit>();
     if (!source) return result;
     const hits = new Map(source.index.search(query).map((hit) => [hit.id, hit]));
     for (const note of source.notes) {
-      result.set(source.shareById.get(note.id)!.id, { read: !!note.html, hit: hits.get(note.id) });
+      // Everyone on one shared copy finds the same text.
+      for (const { id } of source.groups.get(source.shareById.get(note.id)!.id)!)
+        result.set(id, { read: !!note.html, hit: hits.get(note.id) });
     }
     return result;
   }, [source, query]);

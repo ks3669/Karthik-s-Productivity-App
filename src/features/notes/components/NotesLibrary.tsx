@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import { groupCopies, names } from '../../../core/contributions/api';
 import { SharedAvatars, type useSharedLibrary } from '../../../core/contributions/sharedLibrary';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { FileText, FileUp, Pin, Plus, Search, Trash2, X } from 'lucide-react';
@@ -26,6 +27,7 @@ interface NotesLibraryProps {
   onNewBlankNote: () => void;
   onOpenImport: () => void;
   onOpenNote: (id: string) => void;
+  onCombine?: (id: string) => void;
   onTogglePin: (id: string) => void;
   onRequestDeleteNote: (id: string) => void;
 }
@@ -40,6 +42,7 @@ export function NotesLibrary({
   onNewBlankNote,
   onOpenImport,
   onOpenNote,
+  onCombine,
   onTogglePin,
   onRequestDeleteNote
 }: NotesLibraryProps) {
@@ -151,17 +154,18 @@ export function NotesLibrary({
                     )}
                     <span className="note-library-meta">
                       {avatars}
-                      <span>Shared with <bdi>@{item.name}</bdi> · {item.owner ? 'Owner' : item.access === 'write' ? 'Editor' : 'Viewer'}</span>
+                      <span>Shared with <bdi>{names(shares)}</bdi> · {item.owner ? 'Owner' : item.access === 'write' ? 'Editor' : 'Viewer'}</span>
                     </span>
                   </button>
                 </div>
               );
             }
+            const copies = groupCopies(shares);
             const open = () => {
               if (found) {
                 if (found.share) workspace?.openNote(found.share);
                 else onOpenNote(note.id);
-              } else if (shares.length === 1) workspace?.openNote(shares[0]);
+              } else if (copies.length === 1) workspace?.openNote(shares[0]);
               else onOpenNote(note.id);
             };
             const titleText = note.title.trim() || 'Untitled Note';
@@ -251,18 +255,24 @@ export function NotesLibrary({
                   </span>
                   {avatars}
                   {found && !found.share && <strong>Found in your private original</strong>}
-                  {shares.length === 1 && (
+                  {copies.length === 1 && (
                     <button className="library-version" type="button" onClick={(e) => {
                       e.stopPropagation();
                       onOpenNote(note.id);
                     }}>Private original</button>
                   )}
-                  {shares.length > 1 && shares.map((share, index) => (
-                    <button key={share.id} type="button" className="library-version" onClick={(e) => {
+                  {copies.length > 1 && copies.map((group, index) => (
+                    <button key={group[0].id} type="button" className="library-version" onClick={(e) => {
                       e.stopPropagation();
-                      workspace?.openNote(share);
-                    }}>Open @{share.name} · {index + 1}</button>
+                      workspace?.openNote(group[0]);
+                    }}>Open {names(group)} · {index + 1}</button>
                   ))}
+                  {copies.length > 1 && onCombine && shares.every((share) => share.doc) && (
+                    <button type="button" className="library-version" onClick={(e) => {
+                      e.stopPropagation();
+                      onCombine(note.id);
+                    }}>Combine copies</button>
+                  )}
                 </div>
               </div>
             );

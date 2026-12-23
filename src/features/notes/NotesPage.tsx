@@ -1,3 +1,4 @@
+import { inviteEvent, type Invitation, type Share } from '../../core/contributions/api';
 import { SharedWorkspace } from '../../core/contributions/workspace';
 import { SharedNote } from '../../core/contributions/SharedNote';
 import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
@@ -156,6 +157,18 @@ export function NotesPage({
     );
   }
 
+  // The owner's shares that came from one of their own notes.
+  const sharesOf = (id: string) => (items: Share[]) => {
+    const find = createOriginalFinder(notes, trashedNotes);
+    return items.filter((item) => find(item) === id);
+  };
+  const combineCopies = (id: string) => {
+    const detail: Invitation = {
+      title: '', summary: '', lines: [], combine: true, source: id,
+      copiesOf: sharesOf(id), onSent: (share) => linkShare(id, share)
+    };
+    window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
+  };
   const total = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
   const isEditorExpanded = !binOpen && viewMode === 'edit';
 
@@ -248,6 +261,7 @@ export function NotesPage({
                   onNewBlankNote={handleNewBlankNote}
                   onOpenImport={() => setImportOpen(true)}
                   onOpenNote={handleOpenNote}
+                  onCombine={combineCopies}
                   onTogglePin={togglePinNote}
                   onRequestDeleteNote={(id) => setPendingDeleteId(id)}
                 />
@@ -256,6 +270,7 @@ export function NotesPage({
               {viewMode === 'read' && activeNote && (
                 <NoteReader
                   onShared={(id) => linkShare(activeNote.id, id)}
+                  copiesOf={sharesOf(activeNote.id)}
                   note={activeNote}
                   onBackToList={() => setViewMode('list')}
                   onStartEdit={() => {

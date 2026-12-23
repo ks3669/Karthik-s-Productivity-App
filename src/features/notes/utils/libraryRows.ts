@@ -1,4 +1,5 @@
 import type { SharedItem } from '../../../core/contributions/sharedLibrary';
+import { groupCopies } from '../../../core/contributions/api';
 import { chooseCopy } from '../../../core/search/noteCopies';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
 import type { SharedTextHit } from '../../../core/search/useSharedTextHits';
@@ -18,14 +19,15 @@ export function libraryRows(notes: NoteItem[], items: SharedItem[], trash: NoteI
   const findOriginal = createOriginalFinder(notes, trash);
   const rows = new Map<string, LibraryRow>();
   for (const note of notes) rows.set(note.id, { note, shares: [] });
-  const separate: LibraryRow[] = [];
+  const alone: SharedItem[] = [];
   for (const item of items) {
     if (item.state !== 'accepted') continue;
     const source = findOriginal(item);
     const row = source && rows.get(source);
     if (row) row.shares.push(item);
-    else separate.push({ shares: [item] });
+    else alone.push(item);
   }
+  const separate: LibraryRow[] = groupCopies(alone).map(shares => ({ shares }));
   return { rows, separate };
 }
 

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { Line } from './api';
+import type { Line, Person } from './api';
 
 interface Props {
   lines: Line[];
+  people?: Person[];
   patch?: (number | string)[];
   value: string;
   onChange: (text: string) => void;
@@ -11,7 +12,7 @@ interface Props {
 
 // Native textarea for selection, clipboard, mobile keyboards and undo.
 // Only the translucent backgrounds are painted by the non-interactive mirror.
-export function DocumentEditor({ lines, patch, value, onChange, onCompose }: Props) {
+export function DocumentEditor({ lines, people, patch, value, onChange, onCompose }: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   const previous = useRef(value);
   const selection = useRef([0, 0]);
@@ -34,7 +35,8 @@ export function DocumentEditor({ lines, patch, value, onChange, onCompose }: Pro
         {value.split('\n').map((body, index) => {
           const source = patch?.[index];
           const mine = typeof source !== 'number' || lines[source - 1].mine;
-          return <div key={index}><span className={mine ? 'mine' : 'theirs'}>{body || ' '}</span></div>;
+          const writer = mine ? -1 : people?.findIndex(({ key }) => key === lines[source - 1].by) ?? -1;
+          return <div key={index}><span className={mine ? 'mine' : 'theirs' + (writer < 0 ? '' : ' hue-' + writer % 4)}>{body || ' '}</span></div>;
         })}
       </div>
       <textarea

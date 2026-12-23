@@ -10,8 +10,9 @@ db() { psql -X -qAt -h "$dir" -v ON_ERROR_STOP=1 -d postgres "$@"; }
 db -f supabase/tests/contributions.sql
 owner=$(db -c "select owner_id from contributions.shares limit 1")
 guest=$(db -c "select guest_id from contributions.shares limit 1")
-share=$(db -c "insert into contributions.shares(owner_id,guest_id,title,mode,state) values('$owner','$guest','Race','write','accepted') returning id")
-line=$(db -c "insert into contributions.lines(share_id,body,author) values('$share','Start','$owner') returning ordinal")
+doc=$(db -c "insert into contributions.documents(owner_id,title) values('$owner','Race') returning id")
+share=$(db -c "insert into contributions.shares(owner_id,guest_id,document_id,mode,state) values('$owner','$guest','$doc','write','accepted') returning id")
+line=$(db -c "insert into contributions.lines(document_id,body,author) values('$doc','Start','$owner') returning ordinal")
 write_line() {
   db -c "begin; set role authenticated; set test.uid='$1';
     select public.contribution('edit',jsonb_build_object('id','$share','line',$line,'version',1,'body','$2'));
@@ -26,7 +27,7 @@ if wait "$a"; then wins=$((wins+1)); fi
 if wait "$b"; then wins=$((wins+1)); fi
 test "$wins" = 1
 grep -q stale_line "$dir/first" "$dir/second"
-test "$(db -c "select version from contributions.lines where share_id='$share'")" = 2
+test "$(db -c "select version from contributions.lines where document_id='$doc'")" = 2
 echo 'Concurrent update passed. One commit and one stale draft.'
 
 # Only one writer can save a batch against a given document revision.
@@ -43,8 +44,8 @@ wait "$a"
 wait "$b"
 test "$(cat "$dir/doc-a" "$dir/doc-b" | grep -cx true)" = 1
 test "$(cat "$dir/doc-a" "$dir/doc-b" | grep -cx false)" = 1
-test "$(db -c "select revision from contributions.shares where id='$share'")" = 3
-test "$(db -c "select count(*) from contributions.lines where share_id='$share'")" = 2
+test "$(db -c "select revision from contributions.documents where id='$doc'")" = 3
+test "$(db -c "select count(*) from contributions.lines where document_id='$doc'")" = 2
 echo 'Concurrent document save passed. One batch committed and one received the latest version.'
 
 # Both sessions attempt to claim the same handle with distinct email addresses.
@@ -83,3 +84,4 @@ if db -c "begin; set role authenticated; set test.uid='$vault_user';
 wait "$setup"
 grep -q 'Encrypted workspace required' "$dir/legacy"
 echo 'Concurrent setup blocked the legacy plaintext write.'
+bash supabase/tests/run-shared-copy.sh "$dir"

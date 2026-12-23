@@ -1,5 +1,5 @@
 import { useAuth } from '../../../core/auth/AuthContext';
-import { inviteEvent } from '../../../core/contributions/api';
+import { inviteEvent, type Invitation } from '../../../core/contributions/api';
 import { sharedText } from '../utils/sharedText';
 import { useEffect, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -13,6 +13,7 @@ import { LinkedRemindersStrip } from './LinkedRemindersStrip';
 interface NoteReaderProps {
   note: NoteItem;
   onShared: (shareId: string) => void;
+  copiesOf: Invitation['copiesOf'];
   onBackToList: () => void;
   onStartEdit: () => void;
   onTogglePin: (id: string) => void;
@@ -23,6 +24,7 @@ interface NoteReaderProps {
 export function NoteReader({
   note,
   onShared,
+  copiesOf,
   onBackToList,
   onStartEdit,
   onTogglePin,
@@ -78,7 +80,7 @@ export function NoteReader({
           {status === 'authenticated' && user?.provider === 'supabase' && (
             <button type="button" className="note-focus-icon-pill" onClick={() =>
               window.dispatchEvent(new CustomEvent(inviteEvent, {
-                detail: { onSent: onShared, title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
+                detail: { onSent: onShared, source: note.id, copiesOf, title: titleText.slice(0, 160), summary: summarizeNoteOneSentence({ title: titleText, html: normalizedHtml }), lines: sharedText(normalizedHtml) }
               }))}>
               <UserPlus size={14} /> Invite
             </button>
