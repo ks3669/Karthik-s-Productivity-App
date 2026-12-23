@@ -1,6 +1,6 @@
 import type { SmartSearchPhase } from './smartSearchPhase';
 
-export const SMART_SEARCH_SIZE = 'about 41 MB, one time';
+export const SMART_SEARCH_SIZE = 'about 38 MB, one time';
 
 function describe(phase: SmartSearchPhase): { text: string; detail?: string; action?: string } | null {
   switch (phase.kind) {

@@ -1,6 +1,6 @@
 import { subscribeE2eeState } from '../crypto/e2eeSession';
 import workerUrl from './bgeWebWorker?worker&url';
-import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url';
+import { ENGINE_CACHE, wasmUrl } from './engineCache';
 import { isBgeOptedIn, setBgeOptIn } from './optIn';
 
 export { isBgeOptedIn, setBgeOptIn };
@@ -212,7 +212,7 @@ export async function searchRuntimeAvailable(): Promise<boolean> {
   if (worker && currentState.status === 'ready') return true;
   if (!navigator.serviceWorker?.controller || typeof caches === 'undefined') return false;
   try {
-    const runtime = await caches.open('local-inference-v1');
+    const runtime = await caches.open(ENGINE_CACHE);
     const model = await caches.open('smart-schedule-bge-v1');
     const base = 'https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/main/';
     // The small worker script (~125 KB) is renamed by app updates and simply loads

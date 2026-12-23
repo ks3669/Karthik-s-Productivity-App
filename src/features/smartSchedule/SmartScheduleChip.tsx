@@ -135,7 +135,7 @@ export function SmartScheduleChip({
 
         {(status === 'needs-opt-in' || (status === 'ready' && canEnable && !currentCategory)) && (
           <button type="button" className="smart-sched-apply-btn" onClick={enableModel}>
-            Enable smart categories (32 MB)
+            Enable smart categories (38 MB)
           </button>
         )}
 
