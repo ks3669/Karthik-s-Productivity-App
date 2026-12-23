@@ -53,6 +53,12 @@ async function openReminders(page, origin) {
   await page.getByLabel('New primary reminder').waitFor();
 }
 
+/** The alert switches are behind the dots of the page. Pressing anything else closes them again. */
+async function openMenu(page) {
+  const dots = page.getByRole('button', { name: 'More', exact: true });
+  if (await dots.getAttribute('aria-expanded') === 'false') await dots.click();
+}
+
 async function addReminder(page, text, title) {
   const input = page.getByLabel('New primary reminder');
   await input.fill(text);
@@ -76,9 +82,10 @@ export async function checkAlerts(browser, origin) {
   const summary = page.locator('.alert-toast-summary');
   const cards = page.locator('.alert-toast-card:not(.alert-toast-summary)');
   const card = title => cards.filter({ hasText: title });
-  const testAlert = page.getByRole('button', { name: 'Test Alert', exact: true });
-  const alertsOn = page.getByRole('button', { name: 'Alerts On', exact: true });
-  const alertsMuted = page.getByRole('button', { name: 'Alerts Muted', exact: true });
+  const testAlert = page.getByRole('button', { name: 'Test alert', exact: true });
+  const alertsOn = page.getByRole('button', { name: 'Alerts on', exact: true });
+  const alertsMuted = page.getByRole('button', { name: 'Alerts muted', exact: true });
+  await openMenu(page);
   assert.equal(await alertsOn.getAttribute('aria-pressed'), 'true');
 
   // A card follows the person to other pages, and View brings them back to Reminders.
@@ -93,6 +100,7 @@ export async function checkAlerts(browser, origin) {
 
   // More alerts than fit are counted instead of dropped. A card lies over the button once it
   // shows, so the button is pressed from the keyboard.
+  await openMenu(page);
   for (let shown = 1; shown <= 6; shown++) {
     await testAlert.press('Enter');
     if (shown > 1) await summary.getByText(shown + ' reminders due').waitFor();
@@ -155,12 +163,14 @@ export async function checkAlerts(browser, origin) {
   console.log('Alerts at the due time, after snooze and after being closed passed');
 
   // Muted means silent. Turning alerts back on shows what was missed.
+  await openMenu(page);
   await alertsOn.click();
   assert.equal(await alertsMuted.getAttribute('aria-pressed'), 'false');
   await addReminder(page, 'Quiet task today at 12:30pm', 'Quiet task');
   await page.clock.fastForward('31:00');
   await staysQuiet(page, cards, 'Muted alerts stay silent');
   await page.reload();
+  await openMenu(page);
   await alertsMuted.waitFor();
   await alertsMuted.click();
   await card('Quiet task').waitFor();
@@ -169,7 +179,8 @@ export async function checkAlerts(browser, origin) {
   await stack.waitFor({ state: 'detached' });
 
   // The blocked button explains what to do.
-  const blocked = page.getByRole('button', { name: 'Desktop Alerts Blocked', exact: true });
+  const blocked = page.getByRole('button', { name: 'Desktop alerts blocked', exact: true });
+  await openMenu(page);
   assert.equal(await blocked.getAttribute('aria-expanded'), 'false');
   await blocked.click();
   await page.getByRole('note').getByText(/You still get alerts here in the app/).waitFor();
@@ -187,12 +198,13 @@ export async function checkAlerts(browser, origin) {
 
   // A browser that was never asked: the app asks only on a click, then sends desktop alerts too.
   const asked = await openWorkspace(browser, origin, errors, 'default');
-  const desktopButtons = asked.page.getByRole('button', { name: /Desktop Alerts/ });
-  assert.deepEqual(await desktopButtons.allInnerTexts(), ['Enable Desktop Alerts']);
+  const desktopButtons = asked.page.getByRole('button', { name: /desktop alerts/i });
+  await openMenu(asked.page);
+  assert.deepEqual(await desktopButtons.allInnerTexts(), ['Enable desktop alerts']);
   assert.equal(await asked.page.evaluate(() => Notification.permission), 'default');
   await desktopButtons.click();
   await desktopButtons.waitFor({ state: 'detached' });
-  await asked.page.getByRole('button', { name: 'Alerts On', exact: true }).waitFor();
+  await asked.page.getByRole('button', { name: 'Alerts on', exact: true }).waitFor();
   await addReminder(asked.page, 'Stand-up today at 9:30am', 'Stand-up');
   await asked.page.clock.fastForward('05:10');
   await asked.page.locator('.alert-toast-card').filter({ hasText: 'Stand-up' }).waitFor();

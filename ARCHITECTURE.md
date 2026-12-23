@@ -19,7 +19,7 @@ and other environmental inputs explicitly where practical. For example, Notes, G
 voice use the same reminder parser with a reference date. Search reads the same note and
 reminder types as the editors.
 
-Home receives prefetchService from App. Keep lazy page imports in the application layer
+Home receives prefetchService and the running timer's time from App. Keep lazy page imports in the application layer
 so importing a shared hook does not pull the page into the startup bundle. The two
 cross-feature entry points are gmail/useEmailReview and pomodoro/provider. Review a new
 entry point for cycles and bundle impact before adding it to the architecture test.
@@ -27,6 +27,24 @@ entry point for cycles and bundle impact before adding it to the architecture te
 Keep server credentials and privileged operations in api/ and the server-side modules
 under local-notifier/. The browser calls these through HTTP. Import rules do not enforce
 authorization. Check access on the server and in database policies.
+
+## Look and feel
+
+The look is calm on purpose: one strong button per view, plain rows instead of boxes, and colour
+only where it means something (a category, late, delete). What is used rarely sits in a More menu.
+
+- `src/styles/tokens.css` is the only place with colours, letter sizes, weights, corners and
+  shadows. The ten looks (five palettes, light and dark) are there. To change a look, change a token.
+- `src/styles/controls.css` holds the shared pieces: buttons, menus, fields, dialogs, rows. Use them
+  and `src/core/ui` (`PageHeader`, `MoreMenu`, `Dialog`, `Notice`, `RowActions`) before writing new ones.
+- What only one area needs is in one CSS file next to its components, inside `@layer components`.
+  A class name has one home.
+- Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
+
+`.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,
+a class with two homes, and text too faint to read in any of the ten looks. `.github/quality/look.mjs`
+opens the built site and stops a flash of the wrong colours, sideways scrolling, and notes whose text
+or cursor changes by itself.
 
 ## Verification
 

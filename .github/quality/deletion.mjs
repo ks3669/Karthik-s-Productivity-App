@@ -100,7 +100,7 @@ async function openDevice(browser, origin, server, signedInAs) {
   device.open = async view => {
     const page = await context.newPage();
     await page.goto(`${origin}/#${view}`);
-    await page.locator('.ws-shell, .auth-modal-card').first().waitFor();
+    await page.locator('.ws-shell, .vault-unlock-card, .gate [role=alert]').first().waitFor();
     return page;
   };
   return device;
@@ -126,7 +126,7 @@ async function deleteForever(page, name = 'ann') {
   await press(page, 'Delete forever');
 }
 const profile = page => page.locator('.settings-card').first();
-const isGuest = page => page.getByText('Guest Session', { exact: true }).waitFor();
+const isGuest = page => page.getByText('Guest session', { exact: true }).waitFor();
 const deleted = page => page.getByText('Your account was deleted, together with everything in it.').waitFor();
 const closedHere = page => page.getByText('This account was deleted, so it was closed on this device.').waitFor();
 async function nothingLeft(page) {
@@ -278,7 +278,7 @@ async function onOtherDevices(browser, origin) {
   const [page, idle, typing, closing] = await Promise.all(devices.map(device => device.open('settings')));
   // The last device is closed with an unsent change and opened again after the deletion.
   server.uploads = false;
-  await closing.getByRole('button', { name: /^Chime:/ }).click();
+  await closing.getByRole('switch', { name: 'Chime' }).click();
   await until(async () => (await closing.evaluate(readDevice)).includes('karthik_pg_sealed_v1::' + ids.ann), 'unsent work is saved');
   await closing.close();
   server.uploads = true;
@@ -289,7 +289,7 @@ async function onOtherDevices(browser, origin) {
   await idle.evaluate(() => window.dispatchEvent(new Event('focus')));
   // This one saves a setting instead, which the server can no longer accept.
   await typing.evaluate(() => { window.dispatchEvent(new Event('blur')); });
-  await typing.getByRole('button', { name: /^Chime:/ }).click();
+  await typing.getByRole('switch', { name: 'Chime' }).click();
   for (const [device, tab] of [[devices[1], idle], [devices[2], typing]]) {
     await closedHere(tab);
     await isGuest(tab);
@@ -315,7 +315,7 @@ async function withLockedVault(browser, origin) {
     value: { __e2ee_keyring: 1, kid: 'demo', createdAt: 1, passphrase: slot, recovery: slot } }]]);
   const device = await openDevice(browser, origin, server, 'ann');
   const page = await device.open('home');
-  await page.getByText('Unlock Encrypted Vault').waitFor();
+  await page.getByText('Unlock your private vault').waitFor();
   await page.setViewportSize({ width: 360, height: 740 });
   await press(page, 'Delete my account…');
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2', 'the keyboard position was lost');
@@ -337,7 +337,7 @@ async function withLockedVault(browser, origin) {
   server.chosen = null;
   await press(page, 'Continue with Google');
   await page.getByText('Sign-in was canceled. Nothing was deleted.').waitFor();
-  await page.getByText('Unlock Encrypted Vault').waitFor();
+  await page.getByText('Unlock your private vault').waitFor();
   await confirmWithPassword(page);
   await deleteForever(page);
   await deleted(page);

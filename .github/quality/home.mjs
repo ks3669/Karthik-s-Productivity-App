@@ -214,6 +214,16 @@ async function aFullDay(browser, origin) {
   }
   console.log('Home card on phone, tablet and desktop passed');
 
+  // "Today" in Reminders is the same day as on Home.
+  await page.goto(origin + '/#reminder');
+  await page.getByRole('tab', { name: 'Today' }).click();
+  await page.getByLabel('Toggle reminder: Someday list', { exact: true }).waitFor({ state: 'detached' });
+  const filtered = await page.getByLabel(/^Toggle reminder: /).evaluateAll(all => all
+    .filter(one => !one.closest('.completed-drawer')).map(one => one.getAttribute('aria-label').slice(17)));
+  await openHome(page, origin);
+  assert.deepEqual(filtered.sort(), (await today(page)).map(line => line.split(' | ')[0])
+    .filter(title => title !== '3 reminders with no date').sort(), 'The Today filter lists what Home lists');
+
   // A row opens its reminder. Ticking it there takes it off Home.
   await row(page, 'Call the bank').click();
   const tick = page.getByLabel('Toggle reminder: Call the bank', { exact: true });
