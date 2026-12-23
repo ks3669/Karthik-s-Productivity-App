@@ -57,19 +57,29 @@ export function hashEmbeddingText(text: string): string {
 }
 
 /**
- * Ranks local semantic matches above `minScore`, skipping exact same title/IDs.
+ * How alike a search and an item must be before the item is shown. Notes cover
+ * several topics, so a right answer scores lower. Short reminders score higher
+ * by chance, so they need a stricter limit. Lower values add unrelated results
+ * quickly in workspaces with hundreds of items.
+ */
+export const SEARCH_MIN_SCORES: Readonly<Record<DejaVuItemKind, number>> = { note: 0.64, reminder: 0.67 };
+/** Suggestions nobody asked for, shown while writing a reminder, stay stricter. */
+export const SUGGESTION_MIN_SCORE = 0.68;
+
+/**
+ * Ranks local semantic matches at or above `minScore`, skipping exact same title/IDs.
  */
 export function findDejaVuMatches(
   queryVector: ArrayLike<number>,
   candidates: DejaVuCandidate[],
   options: {
-    minScore?: number;
+    minScore?: number | Readonly<Record<DejaVuItemKind, number>>;
     limit?: number;
     excludeIds?: Set<string>;
     queryTitle?: string;
   } = {}
 ): DejaVuMatch[] {
-  const minScore = options.minScore ?? 0.68;
+  const minScore = options.minScore ?? SUGGESTION_MIN_SCORE;
   const limit = options.limit ?? 2;
   const excludeIds = options.excludeIds;
   const queryTitleLower = (options.queryTitle || '').trim().toLowerCase();
@@ -79,7 +89,7 @@ export function findDejaVuMatches(
     if (excludeIds?.has(item.itemId)) continue;
     if (queryTitleLower && item.title.trim().toLowerCase() === queryTitleLower) continue;
     const score = cosineSimilarity(queryVector, item.vector);
-    if (score >= minScore) {
+    if (score >= (typeof minScore === 'number' ? minScore : minScore[item.kind])) {
       matches.push({
         kind: item.kind,
         itemId: item.itemId,

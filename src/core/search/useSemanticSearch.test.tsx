@@ -24,8 +24,8 @@ const row: DejaVuCandidate = { kind: 'reminder', itemId: 'd', title: 'Dentist', 
 let root: Root;
 let latest: ReturnType<typeof useSemanticSearch>;
 
-function Probe({ query, revision = 0 }: { query: string; revision?: number }) {
-  latest = useSemanticSearch(query, reminders, notes, true, revision);
+function Probe({ query, revision = 0, composing = false }: { query: string; revision?: number; composing?: boolean }) {
+  latest = useSemanticSearch(query, reminders, composing ? undefined : notes, true, revision);
   return null;
 }
 const reminders: [] = [];
@@ -85,4 +85,22 @@ it.each([
   await show('teeth', 1);
   await wait();
   expect(latest.progress.status).toBe('ready');
+});
+
+it('finds looser matches in search than in suggestions while writing a reminder', async () => {
+  const at = (score: number) => [score, Math.sqrt(1 - score * score)];
+  const rows: DejaVuCandidate[] = [
+    { kind: 'note', itemId: 'n', title: 'Pension', vector: at(0.65) },
+    { kind: 'reminder', itemId: 'r', title: 'Mow lawn', vector: at(0.65) }
+  ];
+  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish(rows, 2); return true; });
+  await show('retirement');
+  await wait();
+  await wait();
+  expect(latest.matches.map(m => m.title)).toEqual(['Pension']);
+  await act(async () => root.render(<Probe query="retirement" composing />));
+  await wait();
+  await wait();
+  expect(latest.progress.status).toBe('ready');
+  expect(latest.matches).toEqual([]);
 });
