@@ -49,6 +49,13 @@ const plenty = () => [
   reminder('Monday only', { date: TODAY, time: '08:30', repeat: 'weekly', weeklyDays: [1] })
 ];
 
+/**
+ * More today than the list has room for. They are written just before the page opens at half
+ * past six in the evening, so the eight that have passed ring no catch-up alert.
+ */
+const crowded = () => [11, 12, 13, 14, 15, 16, 17, 18, 19].map(hour =>
+  reminder(`At ${hour}`, once(TODAY, `${hour}:00`), { createdAt: at(18, 25).getTime() }));
+
 /** Things that are not reminders at all, and reminders whose schedule cannot be read. */
 const damaged = () => [
   null,
@@ -115,6 +122,9 @@ const today = page => read(page, 'left');
 const tomorrow = page => read(page, 'right');
 const nudge = page => page.locator('.briefing-card > p');
 const row = (page, title) => page.locator('.briefing-point-btn').filter({ hasText: title }).first();
+/** A row in the Today column only. The same title can also stand under Tomorrow, and that must not count. */
+const todayRow = (page, title) =>
+  page.locator('.briefing-col-left .briefing-point-btn').filter({ hasText: title }).first();
 
 /** Waits until the card and everything it sits inside is fully drawn, so a page nobody could see cannot pass. */
 const canBeSeen = page => page.waitForFunction(() => {
@@ -213,7 +223,7 @@ async function aFullDay(browser, origin) {
 
   // Home stays open and lunch time passes. Nobody presses refresh.
   await page.clock.fastForward('03:06:00');
-  await row(page, 'Team lunch').getByText('Overdue · 12:30 PM').waitFor();
+  await todayRow(page, 'Team lunch').getByText('Overdue · 12:30 PM').waitFor();
   assert.deepEqual((await today(page)).slice(3, 7), [
     'Vitamins | Overdue · 8:00 AM | late',
     'Stand-up | Overdue · 9:00 AM | late',
@@ -223,9 +233,11 @@ async function aFullDay(browser, origin) {
   await nudge(page).getByText('Any time today: "Water plants"').waitFor();
 
   // Still open at midnight: today's leftovers become overdue and tomorrow becomes today.
+  // The dentist is under Tomorrow until then, so the check below can only pass once the day has turned.
+  assert.equal(await todayRow(page, 'Dentist').count(), 0, 'Before midnight the dentist is not under Today');
   await page.clock.fastForward('11:35:00');
-  await row(page, 'Dentist').getByText('2:30 PM').waitFor();
-  await row(page, 'Team lunch').getByText('Overdue · Dec 23').waitFor();
+  await todayRow(page, 'Dentist').getByText('2:30 PM').waitFor();
+  await todayRow(page, 'Team lunch').getByText('Overdue · Dec 23').waitFor();
   await nudge(page).getByText('Next up: "Vitamins" (8:00 AM)').waitFor();
   console.log('Home updating by itself when a time passes and at midnight passed');
 
@@ -258,6 +270,31 @@ async function theNextMorning(browser, origin, saved) {
   await shot(page, 'home-next-morning');
   console.log('Home the next morning: late from earlier days, counted and in order passed');
 
+  return { context, errors, left };
+}
+
+/** A day with more reminders than the list has room for: the one still ahead is not the one left out. */
+async function aCrowdedDay(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, crowded(), at(18, 30));
+  const rows = await today(page);
+  assert.equal(rows.length, 9, 'Eight reminders and the count of the rest');
+  assert.deepEqual(rows.slice(-3), [
+    'At 17 | Overdue · 5:00 PM | late',
+    'At 19 | 7:00 PM | on time',
+    '+1 more today'
+  ]);
+  assert.equal(await nudge(page).innerText(), 'Next up: "At 19" (7:00 PM)');
+  await canBeSeen(page);
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await fitsAt(page, width);
+    await todayRow(page, 'At 19').scrollIntoViewIfNeeded();
+    const box = await todayRow(page, 'At 19').boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height,
+      `"At 19" can be reached at ${width}`);
+  }
+  await shot(page, 'home-crowded');
+  console.log('Home on a crowded day: the reminder still ahead stays in the list passed');
   return { context, errors, left };
 }
 
@@ -295,5 +332,6 @@ export async function checkHome(browser, origin) {
   };
   const saved = await run('a full day', () => aFullDay(browser, origin));
   await run('the next morning', () => theNextMorning(browser, origin, saved));
+  await run('a crowded day', () => aCrowdedDay(browser, origin));
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
 }

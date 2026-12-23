@@ -246,3 +246,74 @@ describe('useReminders updatedAt sync-merge safety', () => {
     }
   });
 });
+
+describe('the Next button on a finished repeating reminder', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  /** Saves one reminder, presses Next on it through the real hook, and gives back what it became. */
+  async function pressNext(saved: ReminderItem) {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([saved]));
+
+    let api!: ReturnType<typeof useReminders>;
+    function Harness() {
+      api = useReminders();
+      return null;
+    }
+
+    const view = await mount(<Harness />);
+    try {
+      await act(async () => api.advanceRecurringReminder(saved.id));
+      return api.reminders.find((r) => r.id === saved.id)!;
+    } finally {
+      await view.unmount();
+    }
+  }
+
+  it('re-opens the reminder on its next day, with its sub-tasks unticked', async () => {
+    const after = await pressNext(
+      makeReminder({
+        id: 'daily',
+        completed: true,
+        completedAt: 500,
+        updatedAt: 100,
+        schedule: { date: '2026-12-21', time: '09:00', repeat: 'daily' },
+        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
+      })
+    );
+
+    expect(after.completed).toBe(false);
+    expect(after.schedule).toEqual({ date: '2026-12-22', time: '09:00', repeat: 'daily' });
+    expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: false }]);
+    expect(after.updatedAt).toBeGreaterThan(100);
+  });
+
+  it('leaves the reminder finished when there is no next day to move to', async () => {
+    // Every 101 years: the next day is further off than the search for one looks.
+    const schedule = {
+      date: '2026-01-28',
+      time: null,
+      repeat: 'custom',
+      customEvery: 101,
+      customUnit: 'years'
+    } as const;
+    const after = await pressNext(
+      makeReminder({
+        id: 'rare',
+        completed: true,
+        completedAt: 500,
+        updatedAt: 100,
+        schedule,
+        subReminders: [{ id: 'sub-1', title: 'Check inbox', completed: true }]
+      })
+    );
+
+    // Before, it came back unticked on the very day it had been finished for.
+    expect(after.completed).toBe(true);
+    expect(after.completedAt).toBe(500);
+    expect(after.schedule).toEqual(schedule);
+    expect(after.subReminders).toEqual([{ id: 'sub-1', title: 'Check inbox', completed: true }]);
+    expect(after.updatedAt).toBe(100);
+  });
+});

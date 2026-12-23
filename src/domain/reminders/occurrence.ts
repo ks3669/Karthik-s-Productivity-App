@@ -205,12 +205,13 @@ export function lastOccurrenceBefore(
 
 /**
  * Moves a repeating schedule on to its next day, for the "Next" button on a finished task.
- * A schedule without a usable start date counts from `today`. When there is no next day the
- * schedule comes back unchanged.
+ * A schedule without a usable start date counts from `today`. Gives null when there is no next
+ * day to move to: the schedule does not repeat, or its next day is further off than the search
+ * looks. The caller then knows to leave the task as it is.
  */
-export function computeNextOccurrence(schedule: ReminderSchedule, today: Date): ReminderSchedule {
+export function computeNextOccurrence(schedule: ReminderSchedule, today: Date): ReminderSchedule | null {
   const saved = isReadable(schedule) ? readStartDay(schedule) : null;
   const start = isRealDate(saved) ? saved : startOfDay(today);
   const next = nextOccurrenceAfter({ ...schedule, date: toIsoDate(start) }, start);
-  return next ? { ...schedule, date: toIsoDate(next) } : schedule;
+  return next ? { ...schedule, date: toIsoDate(next) } : null;
 }

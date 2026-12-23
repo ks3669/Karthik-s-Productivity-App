@@ -73,8 +73,11 @@ export interface BriefingContextPayload {
   dueTomorrow: CompactDueReminder[];
   /** Open reminders that no day is set for. */
   unscheduledActiveCount: number;
-  /** The next reminder today whose time has not passed, or null when nothing is ahead. */
-  nextUpId: string | null;
+  /**
+   * Where in `dueToday` the next reminder whose time has not passed sits, or null when nothing
+   * is ahead. It is a place in the list and not an id, because damaged data can repeat an id.
+   */
+  nextUpIndex: number | null;
   notes: CompactNoteHighlight[];
 }
 
@@ -169,6 +172,7 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const plan = planDay(reminders, now);
+  const nextUpAt = plan.nextUp ? plan.today.indexOf(plan.nextUp) : -1;
 
   const sortedNotes = Array.isArray(notes)
     ? [...notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
@@ -199,7 +203,7 @@ export async function buildBriefingInput(now: Date = new Date()): Promise<{
     dueToday: plan.today.map((task) => toDueReminder(task, today)),
     dueTomorrow: plan.tomorrow.map((task) => toDueReminder(task, today)),
     unscheduledActiveCount: plan.undatedCount,
-    nextUpId: plan.nextUp ? plan.nextUp.reminder.id : null,
+    nextUpIndex: nextUpAt >= 0 ? nextUpAt : null,
     notes: noteHighlights
   };
 
@@ -226,19 +230,39 @@ function buildReminderPoint(r: CompactDueReminder, prefix: string): BriefingPoin
   };
 }
 
-/**
- * The line under the card. "Next up" only ever names a reminder whose time is still ahead.
- */
-function buildNudge(payload: BriefingContextPayload): string {
-  const urgent = [...payload.overdue, ...payload.dueToday].find((r) => r.tag === 'Urgent');
-  if (urgent) return `Priority first: "${urgent.title}"`;
+/** The one reminder the line under the card names, and why it names it. */
+interface NamedReminder {
+  why: 'priority' | 'next' | 'anyTime';
+  reminder: CompactDueReminder;
+}
 
-  const nextUp = payload.dueToday.find((r) => r.id === payload.nextUpId);
-  if (nextUp) return `Next up: "${nextUp.title}"${nextUp.time ? ` (${nextUp.time})` : ''}`;
+/**
+ * Picks the reminder the line under the card names, if it names one. "Next up" is only ever a
+ * reminder whose time is still ahead. The reminder handed back is the very one in the payload's
+ * lists, so the rows can find it again without going by its id.
+ */
+function pickNamedReminder(payload: BriefingContextPayload): NamedReminder | null {
+  const urgent = [...payload.overdue, ...payload.dueToday].find((r) => r.tag === 'Urgent');
+  if (urgent) return { why: 'priority', reminder: urgent };
+
+  const nextUp = payload.nextUpIndex === null ? undefined : payload.dueToday[payload.nextUpIndex];
+  if (nextUp) return { why: 'next', reminder: nextUp };
 
   // Nothing with a time is ahead. A reminder without a time can still be done today.
   const anyTime = payload.dueToday.find((r) => !r.late);
-  if (anyTime) return `Any time today: "${anyTime.title}"`;
+  if (anyTime) return { why: 'anyTime', reminder: anyTime };
+
+  return null;
+}
+
+/** The line under the card. */
+function buildNudge(payload: BriefingContextPayload, named: NamedReminder | null): string {
+  if (named?.why === 'priority') return `Priority first: "${named.reminder.title}"`;
+  if (named?.why === 'next') {
+    const { title, time } = named.reminder;
+    return `Next up: "${title}"${time ? ` (${time})` : ''}`;
+  }
+  if (named?.why === 'anyTime') return `Any time today: "${named.reminder.title}"`;
 
   const lateCount = payload.overdue.length + payload.dueToday.length;
   if (lateCount > 0) {
@@ -248,26 +272,62 @@ function buildNudge(payload: BriefingContextPayload): string {
   return 'Click any point above to jump right in.';
 }
 
+/**
+ * Cuts a list of reminders down to `max` rows, taken from its start or from its end. The
+ * reminder the line under the card names is never cut: it takes the place of the kept row
+ * nearest the cut, which also leaves the rows in their order.
+ */
+function keepRows(
+  rows: CompactDueReminder[],
+  max: number,
+  from: 'start' | 'end',
+  mustShow: CompactDueReminder | undefined
+): CompactDueReminder[] {
+  if (rows.length <= max) return rows;
+  const kept = from === 'start' ? rows.slice(0, max) : rows.slice(-max);
+  if (!mustShow || !rows.includes(mustShow) || kept.includes(mustShow)) return kept;
+  return from === 'start' ? [...kept.slice(0, -1), mustShow] : [mustShow, ...kept.slice(1)];
+}
+
+/**
+ * The card draws its rows by their ids, so no two rows of a column may share one. Saved
+ * reminders can repeat an id when data is damaged, and a saved id could also look like one of
+ * the card's own rows. A second row with the same id gets a number added to it.
+ */
+function withUniqueIds(points: BriefingPoint[]): BriefingPoint[] {
+  const used = new Set<string>();
+  return points.map((point) => {
+    let id = point.id;
+    for (let copy = 2; used.has(id); copy += 1) id = `${point.id}_${copy}`;
+    used.add(id);
+    return id === point.id ? point : { ...point, id };
+  });
+}
+
 export function buildDeterministicBriefing(
   payload: BriefingContextPayload,
   dateKey = toIsoDate(new Date())
 ): DailyBriefing {
   const todayPoints: BriefingPoint[] = [];
+  const named = pickNamedReminder(payload);
 
   // Late reminders come first, oldest first. Only the newest few are named.
-  const olderOverdue = payload.overdue.length - MAX_OVERDUE_ROWS;
-  if (olderOverdue > 0) {
+  const overdueRows = keepRows(payload.overdue, MAX_OVERDUE_ROWS, 'end', named?.reminder);
+  const hiddenOverdue = payload.overdue.length - overdueRows.length;
+  if (hiddenOverdue > 0) {
+    // The hidden ones are the oldest, unless the named reminder was kept in from among them.
+    const hiddenAreOldest = overdueRows[0] === payload.overdue[hiddenOverdue];
     todayPoints.push({
       id: 'today_overdue_older',
-      label: countOf(olderOverdue, 'older overdue reminder'),
+      label: countOf(hiddenOverdue, hiddenAreOldest ? 'older overdue reminder' : 'more overdue reminder'),
       targetView: 'reminder'
     });
   }
-  payload.overdue.slice(-MAX_OVERDUE_ROWS).forEach((r) => {
+  overdueRows.forEach((r) => {
     todayPoints.push(buildReminderPoint(r, 'late'));
   });
 
-  payload.dueToday.slice(0, MAX_DAY_ROWS).forEach((r) => {
+  keepRows(payload.dueToday, MAX_DAY_ROWS, 'start', named?.reminder).forEach((r) => {
     todayPoints.push(buildReminderPoint(r, 'today'));
   });
   if (payload.dueToday.length > MAX_DAY_ROWS) {
@@ -348,9 +408,9 @@ export function buildDeterministicBriefing(
 
   return {
     dateKey,
-    todayPoints,
-    tomorrowPoints,
-    nudge: buildNudge(payload),
+    todayPoints: withUniqueIds(todayPoints),
+    tomorrowPoints: withUniqueIds(tomorrowPoints),
+    nudge: buildNudge(payload, named),
     source: 'local',
     generatedAt: Date.now()
   };
