@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Pause, Play, Timer, X, Zap } from 'lucide-react';
+import { Check, Pause, Play, SkipForward, Timer, X, Zap } from 'lucide-react';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import './focusTools.css';
@@ -11,6 +11,11 @@ interface TwoMinuteIgnitionProps {
   onComplete: (id: string) => void;
   onKeepGoing?: (taskTitle: string) => void;
   onClose: () => void;
+  /**
+   * Set when the timer is one step of a quick sprint. "Done" then leaves the timer to whoever
+   * runs the sprint, which shows the next task, and "Skip" moves on without ticking this one.
+   */
+  sprint?: { position: number; total: number; onSkip: () => void };
 }
 
 function formatClock(totalSeconds: number): string {
@@ -28,7 +33,8 @@ export function TwoMinuteIgnition({
   reminder,
   onComplete,
   onKeepGoing,
-  onClose
+  onClose,
+  sprint
 }: TwoMinuteIgnitionProps) {
   const [remaining, setRemaining] = useState(IGNITION_SECONDS);
   const [running, setRunning] = useState(true);
@@ -61,7 +67,11 @@ export function TwoMinuteIgnition({
       className="rem-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`2-Minute Ignition for ${reminder.title}`}
+      aria-label={
+        sprint
+          ? `Quick sprint, task ${sprint.position} of ${sprint.total}: ${reminder.title}`
+          : `2-Minute Ignition for ${reminder.title}`
+      }
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -69,7 +79,7 @@ export function TwoMinuteIgnition({
       <div className="rem-modal-card ignition-card">
         <div className="ignition-kicker">
           <Zap size={12} aria-hidden="true" />
-          <span>2-Minute Ignition</span>
+          <span>{sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}</span>
         </div>
 
         <h2 className="ignition-title">{reminder.title}</h2>
@@ -104,12 +114,18 @@ export function TwoMinuteIgnition({
             className="ignition-btn"
             onClick={() => {
               onComplete(reminder.id);
-              onClose();
+              if (!sprint) onClose();
             }}
           >
             <Check size={13} aria-hidden="true" />
             <span>Done</span>
           </button>
+          {sprint && (
+            <button type="button" className="ignition-btn" onClick={sprint.onSkip}>
+              <SkipForward size={13} aria-hidden="true" />
+              <span>Skip</span>
+            </button>
+          )}
           {onKeepGoing && (
             <button
               type="button"
@@ -125,7 +141,7 @@ export function TwoMinuteIgnition({
           )}
           <button type="button" className="ignition-btn is-ghost" onClick={onClose}>
             <X size={13} aria-hidden="true" />
-            <span>Park it</span>
+            <span>{sprint ? 'Stop sprint' : 'Park it'}</span>
           </button>
         </div>
       </div>
