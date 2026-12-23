@@ -218,6 +218,46 @@ describe('the Home summary tells the truth', () => {
     expect(summary.tomorrow).toEqual([['Nothing scheduled yet. Click to plan tomorrow', null, null]]);
   });
 
+  it('marks a missed repeating reminder with the day it was last due, not the day it began', async () => {
+    saveReminders([
+      // Every Monday since November 2, never ticked. Monday December 21 was the last one.
+      { ...one({ title: 'Weekly review' }), schedule: { date: '2026-11-02', time: '10:00', repeat: 'weekly' } },
+      one({ title: 'Renew passport', date: '2026-12-19' }),
+      one({ title: 'Send invoice', date: '2026-12-22', time: '17:00' })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([
+      ['Renew passport', 'Overdue · Dec 19', true],
+      ['Weekly review', 'Overdue · Dec 21', true],
+      ['Send invoice', 'Overdue · Dec 22', true]
+    ]);
+  });
+
+  it('does not call a repeating reminder overdue before it has come due even once', async () => {
+    saveReminders([
+      // Saved today, a Wednesday, at nine, but set to repeat on Mondays. Its first day is next Monday.
+      {
+        ...one({ title: 'Monday only' }),
+        schedule: { date: TODAY, time: '09:00', repeat: 'weekly', weeklyDays: [1] }
+      },
+      one({ title: 'Lunch', date: TODAY, time: '12:30' })
+    ]);
+    const summary = await summaryAt(NOW);
+
+    expect(summary.today).toEqual([['Lunch', '12:30 PM', false]]);
+    expect(summary.payload.overdue).toEqual([]);
+    expect(summary.payload.unscheduledActiveCount).toBe(0);
+    expect(summary.nudge).toBe('Next up: "Lunch" (12:30 PM)');
+
+    // On its first day it shows like any other reminder. By then Lunch is left over from last week.
+    const monday = await summaryAt(new Date(2026, 11, 28, 10, 15));
+    expect(monday.today).toEqual([
+      ['Lunch', 'Overdue · Dec 23', true],
+      ['Monday only', 'Overdue · 9:00 AM', true]
+    ]);
+  });
+
   it('names the three newest left-over reminders and counts the older ones', async () => {
     const leftOver = ['2026-12-10', '2026-12-12', '2026-12-15', '2026-12-18', '2026-12-21'].map((date) =>
       one({ title: `From ${date}`, date })

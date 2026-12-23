@@ -15,7 +15,7 @@ import { parseIsoDate, toIsoDate } from './schedule';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAY_NUMBERS = [0, 1, 2, 3, 4, 5, 6];
-/** How far ahead the search for a next day looks: 100 years. */
+/** How far the search for a next or an earlier day looks: 100 years. */
 const SEARCH_LIMIT_DAYS = 36_525;
 
 /** The same calendar day with the time of day removed. */
@@ -171,6 +171,33 @@ export function nextOccurrenceAfter(
   const from = isRealDate(start) && daysBetween(after, start) > 0 ? addDays(start, -1) : startOfDay(after);
   for (let step = 1; step <= SEARCH_LIMIT_DAYS; step += 1) {
     const day = addDays(from, step);
+    if (occursOnDate(schedule, day)) return day;
+  }
+  return null;
+}
+
+/**
+ * The most recent day before `before` that the schedule fell on, or null when it has not fallen
+ * on any day yet. It asks `occursOnDate` about one day at a time, so the two always agree.
+ */
+export function lastOccurrenceBefore(
+  schedule: ReminderSchedule | null | undefined,
+  before: Date
+): Date | null {
+  if (!schedule || !fallsOnSomeDay(schedule) || !isRealDate(before)) return null;
+
+  const start = readStartDay(schedule);
+  if (schedule.repeat === 'none') {
+    return start && daysBetween(start, before) > 0 ? start : null;
+  }
+
+  // Nothing falls before the start date, so the search stops there.
+  const daysToSearch = isRealDate(start)
+    ? Math.min(daysBetween(start, before), SEARCH_LIMIT_DAYS)
+    : SEARCH_LIMIT_DAYS;
+  const from = startOfDay(before);
+  for (let step = 1; step <= daysToSearch; step += 1) {
+    const day = addDays(from, -step);
     if (occursOnDate(schedule, day)) return day;
   }
   return null;

@@ -1,12 +1,12 @@
 import type { ReminderItem } from './types';
-import { addDays, fallsOnSomeDay, occursOnDate, startOfDay } from './occurrence';
+import { addDays, fallsOnSomeDay, lastOccurrenceBefore, occursOnDate, startOfDay } from './occurrence';
 import { isReminderOverdue, parseTimeMinutes } from './overdue';
 import { toIsoDate } from './schedule';
 
 /** One open task placed on a day. */
 export interface PlannedTask {
   reminder: ReminderItem;
-  /** The day it is due, as YYYY-MM-DD. */
+  /** The day it is due, as YYYY-MM-DD. For a task from an earlier day: the last day it was due. */
   day: string;
   /** Minutes after midnight (540 is 9:00 AM), or null when the task has no time. */
   minutes: number | null;
@@ -57,8 +57,11 @@ function byDayThenTime(a: PlannedTask, b: PlannedTask): number {
  * - A reminder is due today when its schedule falls on today. One with no day of its own that
  *   is tagged Today or Urgent also counts as today's.
  * - A reminder due today is late once its time has passed. Without a time it is never late today.
- * - A reminder that the Reminders page calls overdue, and that is not due today, is late from
- *   an earlier day.
+ * - A reminder that is not due today is late from an earlier day when the Reminders page calls
+ *   it overdue and its schedule really fell on a day before today. The day given is the most
+ *   recent one: for a repeating reminder, the day it was last missed, not the day it began.
+ * - The shared rule for which days a schedule falls on has the last word. A repeating reminder
+ *   that has not come due even once is not late, whatever its saved start date says.
  */
 export function planDay(reminders: unknown, now: Date): DayPlan {
   const today = startOfDay(now);
@@ -86,11 +89,15 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
 
       if (occursOnDate(schedule, today)) {
         dueToday.push(todays());
-      } else if (schedule && isReminderOverdue(reminder, now)) {
-        earlier.push({ reminder, day: String(schedule.date), minutes, late: true });
-      } else if (!fallsOnSomeDay(schedule)) {
-        if (reminder.tag === 'Today' || reminder.tag === 'Urgent') dueToday.push(todays());
-        else undatedCount += 1;
+      } else {
+        const lastDue =
+          schedule && isReminderOverdue(reminder, now) ? lastOccurrenceBefore(schedule, today) : null;
+        if (lastDue) {
+          earlier.push({ reminder, day: toIsoDate(lastDue), minutes, late: true });
+        } else if (!fallsOnSomeDay(schedule)) {
+          if (reminder.tag === 'Today' || reminder.tag === 'Urgent') dueToday.push(todays());
+          else undatedCount += 1;
+        }
       }
 
       if (occursOnDate(schedule, tomorrow)) {

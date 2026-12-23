@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planDay, type PlannedTask } from './dayPlan';
-import { fallsOnSomeDay } from './occurrence';
+import { addDays, fallsOnSomeDay, occursOnDate, startOfDay } from './occurrence';
 import { isReminderOverdue } from './overdue';
+import { toIsoDate } from './schedule';
 import type { ReminderItem, ReminderSchedule } from './types';
 
 /** A local date from "YYYY-MM-DD" and an optional "HH:MM". */
@@ -239,32 +240,103 @@ describe('planDay: repeating reminders', () => {
     expect(saturday.today).toEqual([]);
     expect(saturday.tomorrow).toEqual([]);
     expect(saturday.undatedCount).toBe(0);
+    // Without a start date nothing says when they began, so nothing can have been missed.
+    expect(saturday.earlier).toEqual([]);
   });
 
-  it('lists a repeat under earlier days when its saved day has passed and it is not due today', () => {
-    // Saved on Monday December 14, repeating on Mondays. Today is a Wednesday.
+  it('lists a missed repeat under earlier days with the day it was last due, not the day it began', () => {
+    // Began on Monday November 2 and repeats every week. Never ticked. Today is Wednesday
+    // December 23, so the day it was last due is Monday December 21.
     const plan = planDay(
-      [reminder('Monday report', repeating('weekly', { date: '2026-12-14', time: '09:00', weeklyDays: [1] }))],
+      [reminder('Monday report', repeating('weekly', { date: '2026-11-02', time: '09:00' }))],
       NOW
     );
     expect(titles(plan.earlier)).toEqual(['Monday report']);
-    expect(plan.earlier[0]).toMatchObject({ day: '2026-12-14', late: true });
+    expect(plan.earlier[0]).toMatchObject({ day: '2026-12-21', minutes: 540, late: true });
     expect(plan.today).toEqual([]);
   });
 
-  it('follows the Reminders page for a weekly reminder saved on a day it does not repeat on', () => {
-    // Saved on Wednesday December 23 at nine, but set to repeat on Mondays and Fridays.
+  it('gives the day last due for every kind of repeat', () => {
+    // Saturday December 26, 2026. None of these falls on it.
+    const plan = planDay(
+      [
+        reminder('Weekday check-in', repeating('weekdays', { date: '2026-12-01', time: '09:30' })),
+        reminder('Tuesdays and Thursdays', repeating('weekly', { date: '2026-12-01', weeklyDays: [2, 4] })),
+        reminder('Rent', repeating('monthly', { date: '2026-01-31' })),
+        reminder('Birthday', repeating('yearly', { date: '2020-03-08' })),
+        reminder('Every third day', repeating('custom', { date: '2026-12-18', customEvery: 3, customUnit: 'days' }))
+      ],
+      at('2026-12-26', '10:15')
+    );
+    expect(plan.today).toEqual([]);
+    expect(Object.fromEntries(plan.earlier.map((task) => [task.reminder.title, task.day]))).toEqual({
+      'Weekday check-in': '2026-12-25',
+      'Tuesdays and Thursdays': '2026-12-24',
+      // November has no 31st, so October's was the last.
+      Rent: '2026-10-31',
+      Birthday: '2026-03-08',
+      'Every third day': '2026-12-24'
+    });
+    expect(plan.earlier.every((task) => task.late)).toBe(true);
+  });
+
+  it('orders missed repeats by the day they were last due, so a recent miss is not buried', () => {
+    const plan = planDay(
+      [
+        // Mondays since January. Last due on Monday December 21.
+        reminder('Old habit', repeating('weekly', { date: '2026-01-05' })),
+        reminder('Last Friday', once('2026-12-18')),
+        reminder('Yesterday', once('2026-12-22'))
+      ],
+      NOW
+    );
+    expect(plan.earlier.map((task) => [task.reminder.title, task.day])).toEqual([
+      ['Last Friday', '2026-12-18'],
+      ['Old habit', '2026-12-21'],
+      ['Yesterday', '2026-12-22']
+    ]);
+  });
+
+  it('does not call a repeat late before it has come due even once', () => {
+    // Saved on Wednesday December 23 at nine, but set to repeat on Mondays and Fridays, so its
+    // first day is Friday. The Reminders page calls it overdue from 9:01 on Wednesday, yet no
+    // alert has rung and no calendar shows it. The shared rule has the last word.
     const odd = reminder('Odd one', repeating('weekly', { date: '2026-12-23', time: '09:00', weeklyDays: [1, 5] }));
-
-    const before = planDay([odd], at('2026-12-23', '08:00'));
-    expect(before.today).toEqual([]);
-    expect(before.earlier).toEqual([]);
-    expect(before.undatedCount).toBe(0);
-
-    const after = planDay([odd], at('2026-12-23', '10:15'));
     expect(isReminderOverdue(odd, at('2026-12-23', '10:15'))).toBe(true);
-    expect(titles(after.earlier)).toEqual(['Odd one']);
-    expect(after.earlier[0]).toMatchObject({ day: '2026-12-23', minutes: 540, late: true });
+    expect(isReminderOverdue(odd, at('2026-12-24', '10:15'))).toBe(true);
+
+    for (const moment of [at('2026-12-23', '08:00'), at('2026-12-23', '10:15'), at('2026-12-24', '10:15')]) {
+      const plan = planDay([odd], moment);
+      expect(plan.earlier, moment.toString()).toEqual([]);
+      expect(plan.today, moment.toString()).toEqual([]);
+      expect(plan.undatedCount, moment.toString()).toBe(0);
+      expect(plan.nextUp, moment.toString()).toBeNull();
+    }
+    expect(titles(planDay([odd], at('2026-12-24', '10:15')).tomorrow)).toEqual(['Odd one']);
+
+    // Friday is its first day. From then on it is like any other reminder.
+    const friday = planDay([odd], at('2026-12-25', '10:15'));
+    expect(titles(friday.today)).toEqual(['Odd one']);
+    expect(friday.today[0]).toMatchObject({ day: '2026-12-25', minutes: 540, late: true });
+    expect(friday.earlier).toEqual([]);
+
+    const saturday = planDay([odd], at('2026-12-26', '10:15'));
+    expect(saturday.today).toEqual([]);
+    expect(saturday.earlier[0]).toMatchObject({ day: '2026-12-25', late: true });
+  });
+
+  it('does not call a repeat late when its start day is past but its first day is still ahead', () => {
+    // Saved on Wednesday December 16, repeating on Mondays. Friday December 18 is before its first Monday.
+    const mondays = reminder('Mondays', repeating('weekly', { date: '2026-12-16', weeklyDays: [1] }));
+    expect(isReminderOverdue(mondays, at('2026-12-18', '10:15'))).toBe(true);
+
+    const friday = planDay([mondays], at('2026-12-18', '10:15'));
+    expect(friday.earlier).toEqual([]);
+    expect(friday.today).toEqual([]);
+    expect(friday.undatedCount).toBe(0);
+
+    expect(titles(planDay([mondays], at('2026-12-21', '10:15')).today)).toEqual(['Mondays']);
+    expect(planDay([mondays], at('2026-12-22', '10:15')).earlier[0]).toMatchObject({ day: '2026-12-21', late: true });
   });
 });
 
@@ -506,15 +578,42 @@ describe('planDay: nothing is lost or shown twice', () => {
     }
   });
 
-  it('shows everything the Reminders page calls overdue, with what is left from earlier days marked late', () => {
+  /** Counting back one day at a time from yesterday to the start date: the last day a schedule fell on. */
+  function lastDueByCounting(schedule: ReminderSchedule | null | undefined, today: Date): string | null {
+    if (!schedule?.date) return null;
+    for (let day = addDays(today, -1); toIsoDate(day) >= schedule.date; day = addDays(day, -1)) {
+      if (occursOnDate(schedule, day)) return toIsoDate(day);
+    }
+    return null;
+  }
+
+  it('shows everything the Reminders page calls overdue, once it has really come due', () => {
     for (const now of moments) {
       const plan = planDay(everyReminder, now);
-      const shown = new Map([...plan.earlier, ...plan.today].map((task) => [task.reminder.id, task]));
+      const today = startOfDay(now);
+      const shown = new Set([...plan.earlier, ...plan.today].map((task) => task.reminder.id));
       for (const item of everyReminder) {
         if (!isReminderOverdue(item, now)) continue;
-        expect(shown.has(item.id), `${item.id} at ${now.toString()}`).toBe(true);
+        // The one exception is a repeat whose first day is still ahead: it has never been due.
+        const hasComeDue = occursOnDate(item.schedule, today) || lastDueByCounting(item.schedule, today) !== null;
+        expect(shown.has(item.id), `${item.id} at ${now.toString()}`).toBe(hasComeDue);
       }
-      expect(plan.earlier.every((task) => task.late && isReminderOverdue(task.reminder, now))).toBe(true);
+    }
+  });
+
+  it('marks what is left from earlier days late, with the last day it was due', () => {
+    for (const now of moments) {
+      const plan = planDay(everyReminder, now);
+      const today = startOfDay(now);
+      expect(plan.earlier.length, now.toString()).toBeGreaterThan(0);
+      for (const task of plan.earlier) {
+        const label = `${task.reminder.id} at ${now.toString()}`;
+        expect(task.late, label).toBe(true);
+        expect(isReminderOverdue(task.reminder, now), label).toBe(true);
+        expect(occursOnDate(task.reminder.schedule, today), label).toBe(false);
+        expect(task.day < toIsoDate(today), label).toBe(true);
+        expect(task.day, label).toBe(lastDueByCounting(task.reminder.schedule, today));
+      }
     }
   });
 

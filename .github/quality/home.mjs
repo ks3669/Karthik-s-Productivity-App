@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 // reminders and its own clock.
 //
 // Jumping that clock leaves it ahead of the browser's own animation clock, so animations that
-// start after a jump never end here. The rows of the card do not animate, so they are read
-// straight after a jump. Moving between pages does animate, so that is done before the first
-// jump, and a new day is also checked on a page loaded afresh.
+// start after a jump never end here: a page opened after one stays faded out. The rows of the
+// card do not animate, so they are read straight after a jump. Moving between pages does
+// animate, so that is done before the first jump, and the next morning gets a workspace of its
+// own, started from what the day before left saved.
 
 /** A moment on Wednesday December 23, 2026, or on another day of that month. The device is set to UTC. */
 const at = (hour, minute, day = 23) => new Date(Date.UTC(2026, 11, day, hour, minute));
@@ -41,7 +42,11 @@ const plenty = () => [
   reminder('Renew passport', once('2026-12-19')),
   reminder('Team lunch', once(TODAY, '12:30')),
   reminder('Read that book'),
-  reminder('Time but no day', { date: null, time: '16:00', repeat: 'none' })
+  reminder('Time but no day', { date: null, time: '16:00', repeat: 'none' }),
+  // Every Monday since November 2 and never ticked: last due on Monday December 21.
+  reminder('Weekly review', { date: '2026-11-02', time: '10:00', repeat: 'weekly' }),
+  // Saved today, a Wednesday, but set to repeat on Mondays: it has not come due yet, so Home leaves it out.
+  reminder('Monday only', { date: TODAY, time: '08:30', repeat: 'weekly', weeklyDays: [1] })
 ];
 
 /** Things that are not reminders at all, and reminders whose schedule cannot be read. */
@@ -111,8 +116,20 @@ const tomorrow = page => read(page, 'right');
 const nudge = page => page.locator('.briefing-card > p');
 const row = (page, title) => page.locator('.briefing-point-btn').filter({ hasText: title }).first();
 
+/** Waits until the card and everything it sits inside is fully drawn, so a page nobody could see cannot pass. */
+const canBeSeen = page => page.waitForFunction(() => {
+  let part = document.querySelector('.briefing-card');
+  if (!part) return false;
+  for (; part; part = part.parentElement) {
+    const style = getComputedStyle(part);
+    if (style.opacity !== '1' || style.visibility !== 'visible' || style.display === 'none') return false;
+  }
+  return true;
+});
+
 const shot = async (page, name) => {
   if (!process.env.SHOTS) return;
+  await page.locator('.briefing-points-list').evaluateAll(lists => lists.forEach(list => { list.scrollTop = 0; }));
   await page.locator('.briefing-card').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
@@ -142,6 +159,7 @@ async function aFullDay(browser, origin) {
   // 9:25 in the morning. Late ones first, oldest first. Then today by time. Then no time.
   assert.deepEqual(await today(page), [
     'Renew passport | Overdue · Dec 19 | late',
+    'Weekly review | Overdue · Dec 21 | late',
     'Send invoice | Overdue · Dec 22 | late',
     'Vitamins | Overdue · 8:00 AM | late',
     'Stand-up | Overdue · 9:00 AM | late',
@@ -158,6 +176,8 @@ async function aFullDay(browser, origin) {
   ]);
   assert.equal(await nudge(page).innerText(), 'Next up: "Team lunch" (12:30 PM)');
   assert.equal(await page.locator('.briefing-card').getByText('Already done').count(), 0, 'A finished reminder is not listed');
+  assert.equal(await page.locator('.briefing-card').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
+  await canBeSeen(page);
   console.log('Home: today in time order with times, late marks, no-date count and what is next passed');
 
   // The late mark is a different colour as well as a word.
@@ -194,7 +214,7 @@ async function aFullDay(browser, origin) {
   // Home stays open and lunch time passes. Nobody presses refresh.
   await page.clock.fastForward('03:06:00');
   await row(page, 'Team lunch').getByText('Overdue · 12:30 PM').waitFor();
-  assert.deepEqual((await today(page)).slice(2, 6), [
+  assert.deepEqual((await today(page)).slice(3, 7), [
     'Vitamins | Overdue · 8:00 AM | late',
     'Stand-up | Overdue · 9:00 AM | late',
     'Team lunch | Overdue · 12:30 PM | late',
@@ -209,12 +229,16 @@ async function aFullDay(browser, origin) {
   await nudge(page).getByText('Next up: "Vitamins" (8:00 AM)').waitFor();
   console.log('Home updating by itself when a time passes and at midnight passed');
 
-  // The next morning, on a page loaded afresh. Only the three newest late ones are named.
-  await page.goto('about:blank');
-  await page.clock.setSystemTime(at(7, 30, 24));
-  await openHome(page, origin);
+  // What this day leaves saved on the device is what the next morning starts from.
+  const saved = JSON.parse(await page.evaluate(key => localStorage.getItem(key), REMINDERS));
+  return { context, errors, left, saved };
+}
+
+/** The next morning, opened afresh. Only the three newest late ones are named and the rest are counted. */
+async function theNextMorning(browser, origin, saved) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, saved, at(7, 30, 24));
   assert.deepEqual(await today(page), [
-    '2 older overdue reminders',
+    '3 older overdue reminders',
     'Stand-up | Overdue · Dec 23 | late',
     'Team lunch | Overdue · Dec 23 | late',
     'Buy milk | Overdue · Dec 23 | late',
@@ -226,6 +250,7 @@ async function aFullDay(browser, origin) {
   ]);
   assert.deepEqual(await tomorrow(page), ['Vitamins | 8:00 AM | on time']);
   assert.equal(await nudge(page).innerText(), 'Next up: "Vitamins" (8:00 AM)');
+  await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await fitsAt(page, width);
@@ -246,6 +271,7 @@ async function withDamagedReminders(browser, origin) {
     '1 reminder with no date'
   ]);
   assert.equal(await nudge(page).innerText(), 'Next up: "Team lunch" (12:30 PM)');
+  await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await fitsAt(page, width);
@@ -257,15 +283,17 @@ async function withDamagedReminders(browser, origin) {
 export async function checkHome(browser, origin) {
   const run = async (name, check) => {
     try {
-      const { context, errors, left } = await check(browser, origin);
+      const { context, errors, left, saved } = await check();
       await context.close();
       assert.deepEqual(errors, []);
       assert.deepEqual(left, [], 'Home sent nothing off this device');
+      return saved;
     } catch (error) {
       error.message = `Home, ${name}: ${error.message}`;
       throw error;
     }
   };
-  await run('a full day', aFullDay);
-  await run('damaged reminders', withDamagedReminders);
+  const saved = await run('a full day', () => aFullDay(browser, origin));
+  await run('the next morning', () => theNextMorning(browser, origin, saved));
+  await run('damaged reminders', () => withDamagedReminders(browser, origin));
 }

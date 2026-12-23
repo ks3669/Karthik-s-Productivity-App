@@ -3,6 +3,7 @@ import {
   addDays,
   computeNextOccurrence,
   fallsOnSomeDay,
+  lastOccurrenceBefore,
   nextOccurrenceAfter,
   occursOnDate,
   startOfDay
@@ -493,6 +494,129 @@ describe('nextOccurrenceAfter', () => {
       expect(iso(nextOccurrenceAfter(daily, at('2026-03-08', '03:30')))).toBe('2026-03-09');
       expect(iso(nextOccurrenceAfter(daily, at('2026-10-31', '23:30')))).toBe('2026-11-01');
       expect(iso(nextOccurrenceAfter(daily, at('2026-11-01', '01:30')))).toBe('2026-11-02');
+    });
+  });
+});
+
+describe('lastOccurrenceBefore', () => {
+  const last = (schedule: ReminderSchedule, before: string) => iso(lastOccurrenceBefore(schedule, at(before)));
+
+  it('finds the last day for each kind of repeat', () => {
+    // May 15, 2026 is a Friday. May 18 is the Monday after.
+    expect(last({ date: null, time: null, repeat: 'daily' }, '2026-05-15')).toBe('2026-05-14');
+    expect(last({ date: null, time: null, repeat: 'weekdays' }, '2026-05-18')).toBe('2026-05-15');
+    expect(last({ date: null, time: null, repeat: 'weekly', weeklyDays: [0, 3] }, '2026-05-15')).toBe('2026-05-13');
+    expect(last({ date: '2026-05-01', time: null, repeat: 'weekly' }, '2026-05-15')).toBe('2026-05-08');
+    expect(last({ date: '2026-01-15', time: null, repeat: 'monthly' }, '2026-05-15')).toBe('2026-04-15');
+    expect(last({ date: '2025-11-20', time: null, repeat: 'yearly' }, '2026-05-15')).toBe('2025-11-20');
+    expect(
+      last({ date: '2026-05-01', time: null, repeat: 'custom', customEvery: 3, customUnit: 'days' }, '2026-05-15')
+    ).toBe('2026-05-13');
+  });
+
+  it('gives the day a repeat was last due, not the day it began', () => {
+    // Began on Monday November 2, 2026 and repeats every week. Asked on Wednesday December 23.
+    expect(last({ date: '2026-11-02', time: '09:00', repeat: 'weekly' }, '2026-12-23')).toBe('2026-12-21');
+    // Weekdays since the start of the month. Asked on Saturday December 26: Friday was the last.
+    expect(last({ date: '2026-12-01', time: null, repeat: 'weekdays' }, '2026-12-26')).toBe('2026-12-25');
+  });
+
+  it('gives nothing until the schedule has fallen on a day', () => {
+    const daily: ReminderSchedule = { date: '2026-06-10', time: null, repeat: 'daily' };
+    expect(last(daily, '2026-06-01')).toBeNull();
+    // The start day is not before itself.
+    expect(last(daily, '2026-06-10')).toBeNull();
+    expect(last(daily, '2026-06-11')).toBe('2026-06-10');
+
+    // Starts Wednesday June 10, 2026 but repeats on Mondays, so its first day is June 15.
+    const mondays: ReminderSchedule = { date: '2026-06-10', time: null, repeat: 'weekly', weeklyDays: [1] };
+    expect(last(mondays, '2026-06-10')).toBeNull();
+    expect(last(mondays, '2026-06-12')).toBeNull();
+    expect(last(mondays, '2026-06-15')).toBeNull();
+    expect(last(mondays, '2026-06-16')).toBe('2026-06-15');
+    expect(last(mondays, '2026-06-22')).toBe('2026-06-15');
+    expect(last(mondays, '2026-06-23')).toBe('2026-06-22');
+  });
+
+  it('gives a one-off reminder its own day once that has passed, and nothing before', () => {
+    const once: ReminderSchedule = { date: '2026-06-10', time: null, repeat: 'none' };
+    expect(last(once, '2026-06-09')).toBeNull();
+    expect(last(once, '2026-06-10')).toBeNull();
+    expect(lastOccurrenceBefore(once, at('2026-06-10', '23:59'))).toBeNull();
+    expect(last(once, '2026-06-11')).toBe('2026-06-10');
+    expect(last(once, '2030-01-01')).toBe('2026-06-10');
+  });
+
+  it('ignores the time of day it is asked at', () => {
+    const daily: ReminderSchedule = { date: null, time: null, repeat: 'daily' };
+    expect(iso(lastOccurrenceBefore(daily, at('2026-05-15', '00:00')))).toBe('2026-05-14');
+    expect(iso(lastOccurrenceBefore(daily, at('2026-05-15', '23:59')))).toBe('2026-05-14');
+  });
+
+  it('skips the days a repeat skips', () => {
+    // Monthly on the 31st: November has no 31st.
+    expect(last({ date: '2026-01-31', time: null, repeat: 'monthly' }, '2026-12-23')).toBe('2026-10-31');
+    // Yearly on February 29: only leap years have one.
+    expect(last({ date: '2024-02-29', time: null, repeat: 'yearly' }, '2026-12-23')).toBe('2024-02-29');
+    expect(last({ date: '2024-02-29', time: null, repeat: 'yearly' }, '2028-03-01')).toBe('2028-02-29');
+  });
+
+  it('gives nothing for a schedule with no day, damaged data or a broken clock', () => {
+    const daily: ReminderSchedule = { date: null, time: null, repeat: 'daily' };
+    expect(lastOccurrenceBefore(null, at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore(undefined, at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore(damaged('daily'), at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore(damaged({ date: 20260510, time: null, repeat: 'none' }), at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore({ date: null, time: null, repeat: 'yearly' }, at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore({ date: '2026-02-30', time: null, repeat: 'none' }, at('2026-05-15'))).toBeNull();
+    expect(lastOccurrenceBefore(daily, new Date(Number.NaN))).toBeNull();
+  });
+
+  it('never looks further back than the start date, or than 100 years', () => {
+    const rare: ReminderSchedule = {
+      date: '1950-01-01',
+      time: null,
+      repeat: 'custom',
+      customEvery: 200,
+      customUnit: 'years'
+    };
+    // Its only day so far is its first one.
+    expect(last(rare, '2026-01-01')).toBe('1950-01-01');
+    expect(last({ ...rare, date: '1900-01-01' }, '2026-01-01')).toBeNull();
+  });
+
+  it('agrees with a day-by-day search, and always lands on a day the schedule falls on', () => {
+    // Starts a year before any date asked about, so a schedule with no start date has a day in reach.
+    const newestFirst = daysFrom('2025-01-01', '2031-01-01').reverse();
+    for (const schedule of everyKindOfSchedule()) {
+      for (const before of ['2026-01-01', '2026-01-31', '2026-06-15', '2028-02-29', '2028-03-01', '2030-12-31']) {
+        const beforeDay = at(before);
+        const found = newestFirst.find((day) => day < beforeDay && occursOnDate(schedule, day));
+        const label = `${JSON.stringify(schedule)} before ${before}`;
+        expect(iso(lastOccurrenceBefore(schedule, beforeDay)), label).toBe(iso(found ?? null));
+      }
+    }
+  });
+
+  it('finds again the day that nextOccurrenceAfter found', () => {
+    for (const schedule of everyKindOfSchedule()) {
+      for (const from of ['2025-12-31', '2026-06-15', '2028-02-29']) {
+        const next = nextOccurrenceAfter(schedule, at(from));
+        if (!next) continue;
+        const label = `${JSON.stringify(schedule)} from ${from}`;
+        expect(iso(lastOccurrenceBefore(schedule, addDays(next, 1))), label).toBe(iso(next));
+      }
+    }
+  });
+
+  it('steps one calendar day at a time across a clock change', () => {
+    inTimeZone('America/New_York', () => {
+      expect(new Date(2026, 6, 1, 12).getTimezoneOffset()).toBe(240);
+      const daily: ReminderSchedule = { date: null, time: null, repeat: 'daily' };
+      expect(iso(lastOccurrenceBefore(daily, at('2026-03-09', '00:30')))).toBe('2026-03-08');
+      expect(iso(lastOccurrenceBefore(daily, at('2026-03-08', '03:30')))).toBe('2026-03-07');
+      expect(iso(lastOccurrenceBefore(daily, at('2026-11-02', '00:30')))).toBe('2026-11-01');
+      expect(iso(lastOccurrenceBefore(daily, at('2026-11-01', '01:30')))).toBe('2026-10-31');
     });
   });
 });
