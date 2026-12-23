@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Check, SkipForward, X, Zap } from 'lucide-react';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
@@ -34,6 +34,12 @@ const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
   { id: 'tomorrow', label: 'Tomorrow' },
   { id: 'weekend', label: 'This Weekend' }
 ];
+
+/**
+ * A press this soon after a task comes up was meant for the task before it. The buttons of the
+ * next task appear right where the last press was, so a double tap on "Done" would tick two.
+ */
+const SETTLE_MS = 350;
 
 /** Closes on Escape, like the 2-minute timer does. */
 function useEscape(onClose: () => void) {
@@ -96,15 +102,27 @@ function SprintTask({ step, onDone, onSkip, onMove, onKeepGoing, onClose }: Spri
   // Decided once, when the task comes up, so the screen does not change under the user's hands
   // if the task's time passes while the timer runs.
   const [kind] = useState(() => sprintStepKind(step.reminder));
+  const shownAt = useRef(Date.now());
+  /** Lets an answer through only once the task has been on screen long enough to be seen. */
+  const settled = () => Date.now() - shownAt.current >= SETTLE_MS;
+  const done = () => {
+    if (settled()) onDone();
+  };
+  const skip = () => {
+    if (settled()) onSkip();
+  };
+  const move = (target: OverdueTarget) => {
+    if (settled()) onMove(target);
+  };
 
   if (kind === 'decide') {
-    return <SprintDecision step={step} onDone={onDone} onSkip={onSkip} onMove={onMove} onClose={onClose} />;
+    return <SprintDecision step={step} onDone={done} onSkip={skip} onMove={move} onClose={onClose} />;
   }
   return (
     <TwoMinuteIgnition
       reminder={step.reminder}
-      sprint={{ position: step.position, total: step.total, onSkip }}
-      onComplete={onDone}
+      sprint={{ position: step.position, total: step.total, onSkip: skip }}
+      onComplete={done}
       onKeepGoing={onKeepGoing}
       onClose={onClose}
     />
