@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkDeletion } from './deletion.mjs';
+import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkSprint } from './sprint.mjs';
@@ -691,6 +692,7 @@ try {
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
     await checkSprint(browser, origin);
+    await checkDoNow(browser, origin);
     await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin)]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

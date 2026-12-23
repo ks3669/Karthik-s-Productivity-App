@@ -1,18 +1,22 @@
 import { RefreshCw, Sparkles } from 'lucide-react';
-import type { BriefingPoint } from '../../../core/ai/buildBriefingContext';
-import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
+import type { BriefingPoint, DailyBriefing } from '../../../core/ai/buildBriefingContext';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
 
 export function BriefingCard({
+  briefing,
+  isRefreshing,
+  refresh,
   prefetchService,
   onOpenService
 }: {
+  /** The summary Home loaded, or null while there is none to show. */
+  briefing: DailyBriefing | null;
+  isRefreshing: boolean;
+  refresh: () => void;
   prefetchService: (service: ServiceKey) => void;
   onOpenService: (service: ServiceKey) => void;
 }) {
-  const { briefing, isRefreshing, refresh } = useDailyBriefing();
-
   if (!briefing) return null;
 
   const handlePointClick = (pt: BriefingPoint) => {

@@ -26,6 +26,7 @@ vi.mock('../../../core/ai/buildBriefingContext', async (importOriginal) => {
 });
 
 import { buildBriefingInput } from '../../../core/ai/buildBriefingContext';
+import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
 import { consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { BriefingCard } from './BriefingCard';
 
@@ -78,12 +79,26 @@ async function announce(target: EventTarget, name: string) {
 const onOpenService = vi.fn();
 let root: Root | null = null;
 
+/** Home loads the summary once and hands it to the card. The card is drawn here the same way. */
+function CardOnHome() {
+  const { briefing, isRefreshing, refresh } = useDailyBriefing();
+  return (
+    <BriefingCard
+      briefing={briefing}
+      isRefreshing={isRefreshing}
+      refresh={refresh}
+      prefetchService={() => {}}
+      onOpenService={onOpenService}
+    />
+  );
+}
+
 async function openHome() {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(<BriefingCard prefetchService={() => {}} onOpenService={onOpenService} />);
+    root!.render(<CardOnHome />);
   });
   await settle();
 }

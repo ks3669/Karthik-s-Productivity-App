@@ -202,7 +202,12 @@ async function aFullDay(browser, origin) {
     for (const title of ['Renew passport', '3 reminders with no date', 'Pack bag']) {
       await row(page, title).scrollIntoViewIfNeeded();
       const box = await row(page, title).boundingBox();
-      assert(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height,
+      // Compared in whole pixels. Rows sit on fractions of a pixel and the browser scrolls in
+      // whole pixels, so a row brought into view can stay a fraction of a pixel over an edge
+      // (its bottom at 900.08 in a window of 900, with the wider font of GitHub's machines).
+      // Less than one pixel over an edge counts as reached. One pixel or more does not.
+      assert(box && Math.ceil(box.x) >= 0 && Math.floor(box.x + box.width) <= width &&
+        Math.ceil(box.y) >= 0 && Math.floor(box.y + box.height) <= height,
         `"${title}" can be reached at ${width}`);
     }
     await shot(page, 'home-' + width);

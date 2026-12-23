@@ -33,7 +33,7 @@ export interface DayPlan {
 const MINUTES_IN_DAY = 24 * 60;
 
 /** Saved data can be damaged, so only entries that look like an unfinished reminder count. */
-function isOpenReminder(value: unknown): value is ReminderItem {
+export function isOpenReminder(value: unknown): value is ReminderItem {
   return (
     typeof value === 'object' &&
     value !== null &&
