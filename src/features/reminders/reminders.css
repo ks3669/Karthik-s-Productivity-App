@@ -211,6 +211,8 @@
   }
   /* A mouse that pulls or a finger that rests here picks the row up, so it must not mark words. */
   .reminders .is-movable > .row-line {
+    /* Safari knows only the first of the two. Without it a finger that rests marks the words. */
+    -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
   }

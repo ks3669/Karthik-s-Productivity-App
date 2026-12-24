@@ -70,6 +70,7 @@
 .is-carrying,
 .is-carrying * {
   cursor: grabbing;
+  -webkit-user-select: none;
   user-select: none;
 }
 .is-carrying .hover-row::after,
