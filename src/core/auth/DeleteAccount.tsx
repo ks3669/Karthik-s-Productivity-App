@@ -71,7 +71,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
   }
 
   const download = (format: 'json' | 'md') => run(async () => {
-    const name = await runExport('all', format).catch(() => {
+    const { name } = await runExport('all', format).catch(() => {
       throw new Error('The backup could not be made. Nothing was deleted. Try again.');
     });
     setBackup(`Downloaded ${name}. Check that you can open it.`);

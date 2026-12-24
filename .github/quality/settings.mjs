@@ -21,8 +21,7 @@ const LOOK = [
   'Made on this device: Privacy Policy'
 ];
 const DATA = ['Dictation language: Voice dictation language', '# Your data',
-  'Backup: Download everything as PDF, Download everything as Word, Download everything as CSV, Download everything as Markdown, Download everything as JSON',
-  'Home summary: Clear'];
+  'Backup: Download everything as PDF, Download everything as Word, Download everything as CSV, Download everything as Markdown, Download everything as JSON'];
 const GUEST_ROWS = ['# Guest session: Sign in or sign up', ...LOOK, ...DATA, '# Clear guest workspace: Clear data', 'Your guest number: guest_…'];
 const ACCOUNT_ROWS = ['# @ann: Change profile picture, Sign out everywhere', 'Sync: Sync now', 'This browser: Sign out here',
   'Private vault · Off: Turn on vault', 'Password: Send reset email', ...LOOK, 'Smart Search: Smart Search', ...DATA,
@@ -126,9 +125,19 @@ async function guest(browser, origin) {
     await toast(`Downloaded ${file.suggestedFilename()}`);
     if (kind === 'JSON') assert.match(await readFile(await file.path(), 'utf8'), /Garden plan[^]*Water the plants|Water the plants[^]*Garden plan/);
   }
-  await press('Clear');
-  await button('Cleared').waitFor();
-  assert.equal(await stored(SUMMARY), null, 'the old summary is gone');
+  // A PDF has no Tamil letters. Whoever clears the data after such a backup has to know that, so it stays to be read.
+  await page.goto(`${origin}/#reminder`);
+  await page.getByLabel('New primary reminder').fill('Call அம்மா');
+  await page.getByLabel('New primary reminder').press('Enter');
+  await page.locator('.row-title').getByText('Call அம்மா').waitFor();
+  await page.goto(`${origin}/#settings`);
+  const backup = row('Backup').getByRole('status');
+  await Promise.all([page.waitForEvent('download'), press('Download everything as PDF')]);
+  await toast('Downloaded, but a PDF cannot show everything here');
+  await backup.getByText('Downloaded, but a PDF has no signs like “அ” or “ம்”. Word and Markdown have it all.').waitFor();
+  const [whole] = await Promise.all([page.waitForEvent('download'), press('Download everything as Markdown')]);
+  await backup.getByText('Download all your notes and reminders in one file.').waitFor();
+  assert.match(await readFile(await whole.path(), 'utf8'), /Call அம்மா/);
 
   // Clearing is asked about. Only the answer deletes, and only what the words say.
   await press('Clear data');
@@ -138,6 +147,7 @@ async function guest(browser, origin) {
   await press('Clear data');
   await page.getByRole('group', { name: 'This cannot be undone.' }).getByRole('button', { name: 'Delete reminders and notes' }).click();
   await toast('Your reminders and notes here are deleted');
+  assert.equal(await stored(SUMMARY), null, 'the old summary is gone');
   await hasKeyboard(button('Clear data'));
   await until(async () => await minutes.inputValue() === '25', 'the timer is set back');
   for (const [key, title] of [[NOTES, 'Garden plan'], [REMINDERS, 'Water the plants']])

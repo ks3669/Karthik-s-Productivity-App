@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../core/auth/AuthContext';
 import { EXPORT_FORMATS } from '../../core/export/ExportChoices';
+import { notInPdf } from '../../core/export/pdfLetters';
 import { runExport } from '../../core/export/runExport';
 import type { ExportFormat } from '../../core/export/types';
 import { STORAGE_KEYS } from '../../core/storage/keys';
@@ -14,22 +15,18 @@ const BACKUP_FORMATS: typeof EXPORT_FORMATS = [...EXPORT_FORMATS, { id: 'json', 
 export function DataGroup() {
   const { status, user } = useAuth();
   const say = useSay();
-  const [cleared, setCleared] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [backupAnswer, setBackupAnswer] = useState<Answer | null>(null);
   const uid = status === 'authenticated' ? user?.id : undefined;
-
-  const handleClearAiCache = async () => {
-    await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
-    setCleared(true);
-    window.setTimeout(() => setCleared(false), 3000);
-  };
 
   const handleFullBackup = async (format: ExportFormat) => {
     setIsSaving(true);
     setBackupAnswer(null);
     try {
-      say(`Downloaded ${await runExport('all', format)}`);
+      const { name, missing } = await runExport('all', format);
+      say(missing.length ? 'Downloaded, but a PDF cannot show everything here' : `Downloaded ${name}`);
+      // Whoever clears the data after the backup has to know this, so it stays to be read.
+      if (missing.length) setBackupAnswer({ words: notInPdf(missing) });
     } catch {
       setBackupAnswer({ words: 'The file could not be made. Please try again.', failed: true });
     } finally {
@@ -57,11 +54,6 @@ export function DataGroup() {
             {label}
           </button>
         ))}
-      </SettingRow>
-      <SettingRow name="Home summary" hint="Forgets the saved summary, so Home makes a new one.">
-        <button type="button" onClick={() => void handleClearAiCache()} className="btn">
-          {cleared ? 'Cleared' : 'Clear'}
-        </button>
       </SettingRow>
       {/* With another account it starts anew, so an old answer is not taken for a new one. */}
       {uid && <ReloadFromCloud key={uid} uid={uid} />}
