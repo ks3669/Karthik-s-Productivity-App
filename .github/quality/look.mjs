@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 // next to their words, a page that slides sideways, and letters that land in the wrong place.
 const NOTES = 'karthik_playground_notes_v1';
 const REMINDERS = 'karthik_playground_reminders_v1';
+const BIN = 'karthik_playground_reminders_trash_v1';
 const SETTINGS = 'karthik_playground_settings_v1';
 const PAGES = ['home', 'reminder', 'notes', 'pomodoro', 'settings', 'about'];
 const lastWeek = Date.UTC(2026, 0, 5);
@@ -159,7 +160,10 @@ async function roomForFingers(browser, origin, errors) {
   });
   const context = await openContext(browser, origin, errors, {
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
-    saved: { [NOTES]: notes, [REMINDERS]: [reminder('one', [step('a', true), step('b'), step('c')]), reminder('two')] }
+    saved: {
+      [NOTES]: notes, [REMINDERS]: [reminder('one', [step('a', true), step('b'), step('c')]), reminder('two')],
+      [BIN]: [{ ...reminder('three'), deletedAt: lastWeek }]
+    }
   });
   const page = await context.newPage();
   const tooSmall = async (place, within = 'body') => {
@@ -210,8 +214,20 @@ async function roomForFingers(browser, origin, errors) {
   await page.locator('.ProseMirror[contenteditable=true]').waitFor();
   await tooSmall('writing a note');
 
-  // A menu opens inside the screen, also next to its left edge.
+  // The bin: one press puts back, and only what cannot be taken back is asked first.
   await page.goto(origin + '/#reminder');
+  await page.locator('.bin-open-btn').tap();
+  const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
+  await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
+  await gone.getByText('This cannot be taken back.').waitFor();
+  await tooSmall('the Recycle Bin');
+  await gone.getByRole('button', { name: 'Keep it' }).tap();
+  await gone.getByRole('button', { name: 'Put it back' }).tap();
+  await gone.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Back to Reminders' }).tap();
+  await page.locator('.row-title').getByText('Reminder three', { exact: true }).waitFor();
+
+  // A menu opens inside the screen, also next to its left edge.
   const field = page.getByLabel('New primary reminder');
   await field.fill('Call Sam tomorrow 6pm');
   await page.getByRole('button', { name: 'Priority: General' }).tap();
