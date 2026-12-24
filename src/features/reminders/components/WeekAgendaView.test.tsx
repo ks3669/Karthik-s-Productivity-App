@@ -145,6 +145,12 @@ describe('the calendar as a week', () => {
     expect(all('[aria-label="repeats"]')).toHaveLength(7);
   });
 
+  it('can be asked where a reminder is, on each of its days', () => {
+    show([daily('Water the plants', '08:00'), reminder('Call mom')]);
+    const words = all('[data-reminder-id]').map((one) => [one.dataset.reminderId, one.textContent?.trim().replace(/\s+/g, ' ')]);
+    expect(words).toEqual([['Call mom', 'Call mom'], ...Array(7).fill(['Water the plants', '8 AM Water the plants'])]);
+  });
+
   it('says in a hint what cannot be seen, and nothing where all of it can', () => {
     show([
       reminder('Return the books', '2026-12-21', { postponeCount: 3 }),
@@ -334,9 +340,12 @@ describe('what has no day', () => {
     expect(opened()?.[0]).toBe('Reminders for any day');
   });
 
-  it('is not there when everything has its day', () => {
+  it('keeps its place when nothing waits, because something can be put there', () => {
     show([reminder('Read', '2026-12-24')]);
-    expect(box.querySelector('[aria-label="Unscheduled reminders"]')).toBeNull();
+    const waiting = box.querySelector('[aria-label="Unscheduled reminders"]')!;
+    expect(all('li', waiting)).toEqual([]);
+    press(button('Any day, 0 without a date'));
+    expect(opened()).toEqual(['Reminders for any day', 'Everything has its day.']);
   });
 
   it('is never cut without a word', () => {
