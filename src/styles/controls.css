@@ -68,7 +68,7 @@
     color: var(--pal-danger);
   }
   .btn-danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--pal-danger) 14%, var(--pal-danger-soft));
+    background: color-mix(in srgb, var(--pal-danger) 8%, var(--pal-danger-soft));
   }
 
   .btn-lg {
@@ -690,8 +690,30 @@
     padding: 3px 9px;
   }
   /* On the quiet fill of the line itself a filled button needs its own shade. */
-  .notice-actions .btn:not(.btn-ghost, .btn-primary) {
+  .notice:not(.is-bare) .notice-actions .btn:not(.btn-ghost, .btn-primary) {
     background: var(--pal-press);
+  }
+  /* Only words: they stand right below the words of the line above, and the stars below its sign.
+     The answers stand at the end of the last line, or below it when there is no room left. */
+  .notice.is-bare {
+    display: flow-root;
+    padding: 3px 0 3px var(--step);
+    background: none;
+    line-height: 1.5rem;
+  }
+  .notice.is-bare > .notice-text {
+    display: inline;
+  }
+  .notice.is-bare > .notice-text > .ai:first-child > .ai-stars {
+    margin-inline: calc(var(--step) * -1) calc(var(--step) - 1.44em);
+  }
+  .notice.is-bare > .notice-actions {
+    float: inline-end;
+    margin: -2px -7px -2px 10px;
+  }
+  .notice.is-bare > .notice-actions :is(.btn, .icon-btn) {
+    min-height: 28px;
+    height: 28px;
   }
 
   .empty {
@@ -842,6 +864,9 @@
       content: '';
       position: absolute;
       inset: -4px 0;
+    }
+    .notice.is-bare > .notice-actions :is(.btn, .icon-btn)::before {
+      inset: -8px 0;
     }
     .tick::before,
     .switch::before,

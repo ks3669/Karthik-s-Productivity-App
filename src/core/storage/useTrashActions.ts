@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { ListKey } from './keys';
 import {
   executeConfirmedPermanentDelete,
   executeConfirmedRestore,
@@ -11,7 +12,7 @@ interface UseTrashActionsOptions<
   TActive extends ActiveLikeItem,
   TTrash extends TrashLikeItem
 > {
-  activeKey: string;
+  activeKey: ListKey;
   trashKey: string;
   toActiveItem: (trashed: TTrash, restoredAt: number) => TActive;
 }

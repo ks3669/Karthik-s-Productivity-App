@@ -2,9 +2,9 @@ import { useRef, type ReactNode } from 'react';
 import { CalendarClock, Mic, Plus, Square, X } from 'lucide-react';
 import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
+import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import { scheduleWords } from '../../../domain/reminders/inWords';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem } from '../../../domain/reminders/types';
-import { useCloseOutside } from '../hooks/useCloseOutside';
 import { useNarrow } from '../hooks/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
 import { getDesktopAlertsState } from '../utils/alertPlan';
@@ -134,7 +134,7 @@ export function AddReminder({
         </Unfold>
       </form>
 
-      {(draft.category || draft.sourceNote) && (
+      <Unfold open={Boolean(draft.category || draft.sourceNote)} className="rem-taken">
         <div className="rem-picked">
           {draft.category && (
             <span className="tag">
@@ -166,9 +166,12 @@ export function AddReminder({
             </span>
           )}
         </div>
-      )}
+      </Unfold>
 
-      {children}
+      {/* After an answer the letters go on in the line, and Enter adds it. */}
+      <div className="rem-offer" onClick={() => hasKeyboard() && field.current?.focus()}>
+        {children}
+      </div>
 
       {voice.error && (
         <Notice error onClose={voice.clearError}>

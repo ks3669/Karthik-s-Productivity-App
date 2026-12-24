@@ -25,7 +25,7 @@ const cursorBehind = (words: string) =>
   });
 /** Another tab saved these notes. */
 async function changedElsewhere(notes: NoteItem[], signal = 'playground:notes-updated') {
-  await act(() => localStore.set(STORAGE_KEYS.NOTES, notes));
+  await act(() => localStore.change(STORAGE_KEYS.NOTES, { items: stored() }, { items: notes }));
   await act(async () => void window.dispatchEvent(new CustomEvent(signal, { detail: { external: true } })));
   await wait();
 }

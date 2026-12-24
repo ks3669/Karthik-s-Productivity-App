@@ -1,19 +1,11 @@
 import { useState, type RefObject } from 'react';
 import { Plus } from 'lucide-react';
+import { titleFrom } from '../../../domain/notes/title';
 
 interface WriteNoteProps {
   /** What is typed here. The page keeps it, so it is still there after another note was opened. */
   typed: RefObject<{ words: string }>;
   onStart: (title: string) => void;
-}
-
-/**
- * The words as a title. The first letter becomes a capital one, but only in a plain word: "iPhone"
- * and a link stay as they are.
- */
-export function titleFrom(words: string): string {
-  const title = words.replace(/\s+/g, ' ').trim();
-  return /^\p{Ll}[\p{Ll}'’-]*[,.:;!?]?( |$)/u.test(title) ? title.charAt(0).toUpperCase() + title.slice(1) : title;
 }
 
 /** The white line: Enter starts a note with these words as its title. Without words it starts an empty one. */

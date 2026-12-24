@@ -3,10 +3,10 @@ import type { useSharedLibrary } from '../../../core/contributions/sharedLibrary
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
 import { Notice } from '../../../core/ui/Notice';
-import { useKeptRow } from '../hooks/useKeptRow';
+import { SettlingList } from '../../../core/ui/SettlingList';
+import { titleFrom } from '../../../domain/notes/title';
 import type { LibraryRow } from '../utils/libraryRows';
 import { OwnRow, SharedRow } from './NoteRow';
-import { titleFrom } from './WriteNote';
 
 interface NotesLibraryProps {
   rows: LibraryRow[];
@@ -45,7 +45,6 @@ export function NotesLibrary({
   onDeleteNote
 }: NotesLibraryProps) {
   const workspace = useContext(SharedWorkspace);
-  const list = useKeptRow(rows.map(keyOf).join());
   const searching = searchQuery.trim();
 
   const nothing = () => {
@@ -115,7 +114,7 @@ export function NotesLibrary({
       {rows.length === 0 ? (
         nothing()
       ) : (
-        <div ref={list} className="rows notes-list" role="list" aria-label="Saved notes">
+        <SettlingList order={rows.map(keyOf).join()} className="notes-list" role="list" aria-label="Saved notes">
           {rows.map((row) =>
             row.note ? (
               <OwnRow
@@ -135,7 +134,7 @@ export function NotesLibrary({
               <SharedRow key={keyOf(row)} row={row} sharing={sharing} />
             )
           )}
-        </div>
+        </SettlingList>
       )}
     </>
   );

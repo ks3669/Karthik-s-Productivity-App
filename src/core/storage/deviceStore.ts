@@ -79,15 +79,19 @@ export function clearPushedKeysIfUnchanged(userId: string, pushedSeqs: Record<st
 // Keep writes in the order they were made.
 let localWrites: Promise<void> = Promise.resolve();
 export const deviceSettled = () => localWrites;
-function serializeWrite(work: () => Promise<void>) {
+export function serializeWrite<T>(work: () => Promise<T>): Promise<T> {
   const result = localWrites.then(work);
-  localWrites = result.catch(() => {
+  localWrites = result.then(() => {}, () => {
     reportSyncError('Could not save on this device. Check available storage before closing.');
   });
   return result;
 }
 
-function readPendingIdbMap(): Record<string, number> {
+/**
+ * Names whose value in localStorage is newer than the one in the database. The number tells one
+ * save from the next.
+ */
+export function readPendingIdbMap(): Record<string, number> {
   try {
     const raw = window.localStorage.getItem(PENDING_IDB_KEYS_KEY);
     if (!raw) return {};
@@ -110,7 +114,7 @@ function writePendingIdbMap(map: Record<string, number>): void {
   }
 }
 
-function markPendingIdbKey(scopedKey: string): number {
+export function markPendingIdbKey(scopedKey: string): number {
   dirtyWriteCounter += 1;
   const map = readPendingIdbMap();
   map[scopedKey] = dirtyWriteCounter;
@@ -118,7 +122,7 @@ function markPendingIdbKey(scopedKey: string): number {
   return dirtyWriteCounter;
 }
 
-function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
+export function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
   const map = readPendingIdbMap();
   if (map[scopedKey] === undefined) return;
   if (expectedSeq !== undefined && map[scopedKey] !== expectedSeq) return;
@@ -127,20 +131,13 @@ function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
 }
 
 export async function readDevice(scopedKey: string): Promise<unknown> {
-  // If the previous tab unloaded before an IndexedDB write committed, prefer the
-  // synchronously mirrored localStorage value and finish flushing it to IDB.
-  const seq = readPendingIdbMap()[scopedKey];
-  if (seq !== undefined) {
+  // The tab that saved this was closed, or has not finished saving, so the copy in localStorage
+  // is the newest. It is only read here. Putting it in the database from this tab could undo a
+  // save that another tab makes at the same moment.
+  if (readPendingIdbMap()[scopedKey] !== undefined) {
     try {
       const raw = window.localStorage.getItem(scopedKey);
-      if (raw !== null) {
-        const parsed = JSON.parse(raw) as unknown;
-        void getDb()
-          .then((db) => db.put(STORE_NAME, parsed, scopedKey))
-          .then(() => clearPendingIdbKey(scopedKey, seq))
-          .catch(() => {});
-        return parsed;
-      }
+      if (raw !== null) return JSON.parse(raw) as unknown;
     } catch {
       // Fall through to IDB read.
     }
@@ -203,12 +200,15 @@ export async function saveDevice(
   // Mirror synchronously to localStorage and mark dirty immediately so an instant page
   // refresh (0ms after clicking Undo / Keep original) never loses the edit.
   let pendingSeq: number | undefined;
+  let olderSeq: number | undefined;
   if (typeof window !== 'undefined' && !isIdbOnlyScopedKey(scoped)) {
     try {
       window.localStorage.setItem(scoped, JSON.stringify(value));
       pendingSeq = markPendingIdbKey(scoped);
     } catch {
-      // Ignore quota errors; IDB write below still runs.
+      // No room for a copy. The database still gets it below. After that, an older copy that a
+      // closed tab left behind must not count as the newest any more.
+      olderSeq = readPendingIdbMap()[scoped];
     }
     if (accountId) markKeyDirty(accountId, key);
   }
@@ -229,7 +229,8 @@ export async function saveDevice(
       }
     }
     await writeDevice(scoped, value);
-    if (pendingSeq !== undefined) clearPendingIdbKey(scoped, pendingSeq);
+    const seq = pendingSeq ?? olderSeq;
+    if (seq !== undefined) clearPendingIdbKey(scoped, seq);
     onSaved();
   });
 }

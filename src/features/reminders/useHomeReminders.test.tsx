@@ -166,7 +166,7 @@ describe('the reminders on Home', () => {
 
   it('says it when words could not be saved, and saves nothing', async () => {
     await open([reminder('a')]);
-    vi.spyOn(localStore, 'set').mockRejectedValue(new Error('no room'));
+    vi.spyOn(localStore, 'change').mockRejectedValue(new Error('no room'));
     let isSaved: boolean | undefined;
     await act(async () => { isSaved = await home.add('Buy stamps'); });
     expect(isSaved).toBe(false);
@@ -178,7 +178,7 @@ describe('the reminders on Home', () => {
 
   it('says it too when the words never came to the list, although nobody complained', async () => {
     await open([reminder('a')]);
-    vi.spyOn(localStore, 'set').mockResolvedValue(undefined);
+    vi.spyOn(localStore, 'change').mockResolvedValue(undefined);
     let isSaved: boolean | undefined;
     await act(async () => { isSaved = await home.add('Buy stamps'); });
     expect(isSaved).toBe(false);
