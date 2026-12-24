@@ -1,8 +1,12 @@
-import { Dialog } from '../../../core/ui/Dialog';
+import { useEffect, useId, useRef } from 'react';
+import { Copy } from 'lucide-react';
+import { Unfold } from '../../../core/ui/Unfold';
+import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import type { DuplicateConflictReason } from '../../../domain/reminders/dedupe';
-import { formatScheduleSummary } from '../../../domain/reminders/schedule';
+import { inSentence, scheduleWords } from '../../../domain/reminders/inWords';
+import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from '../../../domain/reminders/types';
-import './moments.css';
+import './doubles.css';
 
 export interface PendingDuplicateConflict {
   existing: ReminderItem;
@@ -15,8 +19,14 @@ export interface PendingDuplicateConflict {
   };
 }
 
-interface DuplicateConflictModalProps {
-  conflict: PendingDuplicateConflict;
+interface DuplicateQuestionProps {
+  /** Null as long as there is nothing to ask. */
+  conflict: PendingDuplicateConflict | null;
+  /** What stands in the white line now. */
+  line: string;
+  now: Date;
+  /** It opens. What lies over its place has to go. */
+  onAsk: () => void;
   onKeepExisting: () => void;
   onUseIncoming: () => void;
   onKeepBoth: () => void;
@@ -24,67 +34,95 @@ interface DuplicateConflictModalProps {
 }
 
 const REASONS: Record<DuplicateConflictReason, string> = {
-  'conflicting-time': 'The same reminder is already there with a different time.',
-  'conflicting-future-dates': 'The same reminder is already there on another upcoming date.',
-  'conflicting-repeat': 'The same reminder is already there with a different repeat.'
+  'conflicting-time': 'at another time',
+  'conflicting-future-dates': 'on another day',
+  'conflicting-repeat': 'but it repeats differently'
 };
 
-function Option({
-  label,
-  title,
-  schedule,
-  note,
-  onChoose
-}: {
-  label: string;
-  title: string;
-  schedule: ReminderSchedule | null;
-  note?: string | false;
-  onChoose: () => void;
-}) {
+/**
+ * Asked right below the white line when a new reminder has the same words as one in the list but
+ * says something else. Until there is an answer nothing changes, and the words stay in the line.
+ */
+export function DuplicateQuestion({ conflict, line, now, onAsk, onCancel, ...answers }: DuplicateQuestionProps) {
+  const isAsking = conflict !== null;
+  const box = useRef<HTMLDivElement>(null);
+  // It can still be read while it closes.
+  const last = useRef(conflict);
+  if (conflict) last.current = conflict;
+
+  useEffect(() => {
+    if (!isAsking) return;
+    onAsk();
+    box.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, [isAsking]);
+
+  // An answer empties the line. Whoever has gone on writing in it must not lose that.
+  const askedFor = useRef(line);
+  useEffect(() => {
+    if (!isAsking) askedFor.current = line;
+    else if (line !== askedFor.current) onCancel();
+  }, [isAsking, line]);
+
+  // Another press on "Add" asks the same question again, so it stays.
+  useCloseOutside(isAsking, (part) => part === box.current || part.matches('.go'), () => onCancel());
+
   return (
-    <button type="button" className="dup-option" onClick={onChoose}>
-      <span className="section-label">{label}</span>
-      <span className="dup-title">{title}</span>
-      <span>{formatScheduleSummary(schedule) || 'No date'}</span>
-      {note && <span className="hint">{note}</span>}
-    </button>
+    <Unfold open={isAsking} className="doubles">
+      <div
+        ref={box}
+        onKeyDown={(event) => {
+          // The key that asked may still be held down. It must not answer as well.
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
+      >
+        {last.current && <Question conflict={last.current} now={now} onCancel={onCancel} {...answers} />}
+      </div>
+    </Unfold>
   );
 }
 
-/** Asked when a new reminder has the same words as one in the list but says something else. */
-export function DuplicateConflictModal({
-  conflict: { existing, incoming, reason },
-  onKeepExisting,
-  onUseIncoming,
-  onKeepBoth,
-  onCancel
-}: DuplicateConflictModalProps) {
+/** When it comes next, with its time and how often, as the list says it. */
+function whenOf(reminder: ReminderItem, now: Date): string {
+  const day = inOneList(groupByDay([reminder], now))[0]?.day ?? null;
+  return inSentence(scheduleWords(reminder.schedule && { ...reminder.schedule, date: day }, now)) || 'any day';
+}
+
+type QuestionProps = Omit<DuplicateQuestionProps, 'conflict' | 'line' | 'onAsk'> & { conflict: PendingDuplicateConflict };
+
+function Question({ conflict, now, onKeepExisting, onUseIncoming, onKeepBoth, onCancel }: QuestionProps) {
+  const id = useId();
+  const { existing, incoming, reason } = conflict;
   const steps = existing.subReminders.length;
   return (
-    <Dialog title="Which one do you want?" closeLabel="Cancel" onClose={onCancel}>
-      <p className="dialog-text">{REASONS[reason]}</p>
-      <div className="dup-options">
-        <Option
-          label="Keep the one you have"
-          title={existing.title}
-          schedule={existing.schedule ?? null}
-          note={steps > 0 && `${steps} ${steps === 1 ? 'step' : 'steps'}`}
-          onChoose={onKeepExisting}
-        />
-        <Option
-          label="Use the new one"
-          title={incoming.title}
-          schedule={incoming.schedule}
-          note={steps > 0 && 'Keeps the steps'}
-          onChoose={onUseIncoming}
-        />
-      </div>
-      <div className="dialog-actions">
-        <button type="button" className="btn btn-ghost" onClick={onKeepBoth}>
-          Keep both
+    <div className="row-line" role="group" aria-labelledby={id}>
+      <Copy className="doubles-sign" size={16} aria-hidden="true" />
+      <div className="row-words">
+        <p id={id}>
+          “{existing.title}” is in your list already, {REASONS[reason]}. Which one do you want?
+        </p>
+        <button type="button" className="doubles-answer" onClick={onKeepExisting}>
+          <span>Keep the one you have</span>{' '}
+          <small>
+            {whenOf(existing, now)}
+            {steps > 0 && ` · ${steps} ${steps === 1 ? 'step' : 'steps'}`}
+          </small>
         </button>
+        <button type="button" className="doubles-answer" onClick={onUseIncoming}>
+          <span>Use the new one</span>{' '}
+          <small>
+            {whenOf({ ...existing, schedule: incoming.schedule }, now)}
+            {steps > 0 && ' · keeps the steps'}
+          </small>
+        </button>
+        <div className="words">
+          <button type="button" className="word" onClick={onKeepBoth}>
+            Keep both
+          </button>
+          <button type="button" className="word" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
       </div>
-    </Dialog>
+    </div>
   );
 }
