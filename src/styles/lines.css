@@ -242,6 +242,11 @@
     font-size: var(--text-ui);
     font-variant-numeric: tabular-nums;
   }
+  .hit .is-done {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
 
   /* ---------- Rows ----------
      The same everywhere: a circle, the words, and right behind them all that belongs to them.
@@ -778,9 +783,10 @@
 /* Fingers need more room than a mouse pointer. */
 @media (pointer: coarse) {
   @layer components {
+    /* As tall with buttons in it as without, so it does not jump from page to page. */
     .pill {
-      min-height: 48px;
-      border-radius: 24px;
+      min-height: 50px;
+      border-radius: 25px;
     }
     .pill > input {
       height: 38px;

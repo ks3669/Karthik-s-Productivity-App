@@ -183,6 +183,13 @@ it('Notice is read out, and what closes it has a name', async () => {
   expect(close).toHaveBeenCalledOnce();
 });
 
+it('an X shows one plain word, and a screen reader hears what it closes', async () => {
+  await show(<Notice onClose={() => {}} closeLabel="Dismiss focus log prompt">How did it go?</Notice>);
+  expect(button('Dismiss focus log prompt')?.dataset.tooltip).toBe('Dismiss');
+  await show(<Notice onClose={() => {}} closeLabel="Not now">Turn on alerts?</Notice>);
+  expect(button('Not now')?.dataset.tooltip).toBe('Not now');
+});
+
 it('RowActions offers the same actions to a mouse and behind one button on touch screens', async () => {
   const run = vi.fn();
   // Pressing a row can open it. Its own buttons do not.

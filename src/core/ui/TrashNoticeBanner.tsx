@@ -31,7 +31,7 @@ export function TrashNoticeBanner({
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-danger"
               disabled={pending}
               onClick={() => onForceDelete(notice.itemId)}
             >

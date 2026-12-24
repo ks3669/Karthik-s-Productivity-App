@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RecycleBinPanel } from './RecycleBinPanel';
+import { TrashNoticeBanner } from './TrashNoticeBanner';
 
 let host: HTMLElement;
 let root: Root;
@@ -67,8 +68,8 @@ it('asks before something is gone for good, in the row it is about', async () =>
   await show([garden, soup]);
   await press(button('Delete permanently: Garden'));
   expect(deleteForGood).not.toHaveBeenCalled();
-  expect(row('Garden').textContent).toContain('This cannot be taken back.');
-  expect(row('Soup').textContent).not.toContain('This cannot be taken back.');
+  expect(row('Garden').textContent).toContain('This cannot be undone.');
+  expect(row('Soup').textContent).not.toContain('This cannot be undone.');
 
   await press(button('Keep it'));
   expect(button('Keep it')).toBeUndefined();
@@ -115,4 +116,17 @@ it('Escape takes the question away, and nothing can be pressed twice', async () 
   await show([garden], ['garden']);
   expect(button('Deleting…')?.disabled).toBe(true);
   expect(button('Put it back: Garden')?.disabled).toBe(true);
+});
+
+it('offers to keep it first when it was just put back on another device', async () => {
+  const notice = { type: 'warning' as const, itemId: 'soup', title: 'Soup', canForceDelete: true, message: 'Keep it, or delete it everywhere?' };
+  const keep = vi.fn();
+  await act(async () => root.render(<TrashNoticeBanner notice={notice} onDismiss={keep} onForceDelete={deleteForGood} />));
+  expect([...host.querySelectorAll('button')].map((el) => el.getAttribute('aria-label') ?? el.textContent))
+    .toEqual(['Keep it', 'Delete everywhere', 'Dismiss notice']);
+  await press(button('Keep it'));
+  expect(keep).toHaveBeenCalledOnce();
+  expect(deleteForGood).not.toHaveBeenCalled();
+  await press(button('Delete everywhere'));
+  expect(deleteForGood.mock.calls).toEqual([['soup']]);
 });
