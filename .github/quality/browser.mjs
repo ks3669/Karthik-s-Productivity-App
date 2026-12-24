@@ -25,6 +25,16 @@ const server = await preview({ configFile: false, preview: { host: '127.0.0.1', 
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 const errors = [];
 let browser;
+/**
+ * Runs walks side by side, but only a few at once. Each one opens several pages of its own, and with
+ * all of them together a page on a small machine needs longer to load than a walk waits for it.
+ */
+async function sideBySide(walks, most = 3) {
+  const waiting = [...walks];
+  await Promise.all(Array.from({ length: most }, async () => {
+    while (waiting.length) await waiting.shift()(browser, origin);
+  }));
+}
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE });
   const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -705,18 +715,9 @@ try {
     await checkNextButton(browser, origin);
     await checkSprint(browser, origin);
     await checkDoNow(browser, origin);
-    await Promise.all([
-      checkDeletion(browser, origin),
-      checkSearchIndex(browser, origin),
-      checkServerSearch(browser, origin),
-      checkLook(browser, origin),
-      checkNotes(browser, origin),
-      checkOpenNote(browser, origin),
-      checkWhen(browser, origin),
-      checkCarry(browser, origin),
-      checkCalendar(browser, origin),
-      checkReminders(browser, origin),
-      checkTimer(browser, origin)
+    await sideBySide([
+      checkLook, checkTimer, checkCarry, checkCalendar, checkOpenNote, checkWhen,
+      checkServerSearch, checkDeletion, checkNotes, checkReminders, checkSearchIndex
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
