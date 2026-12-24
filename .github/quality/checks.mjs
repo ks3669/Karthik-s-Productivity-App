@@ -24,15 +24,17 @@ assert.equal(classClashes([['features/a/a.css', '.row { top: 0 }'], ['features/b
 assert.equal(classClashes([['features/a/a.css', '.btn { top: 0 }'], ['styles/controls.css', '.btn { top: 0 }']]).length, 1);
 assert.deepEqual(classClashes([['features/a/a.css', '.a .btn { top: 0 }'], ['styles/controls.css', '.btn, .a li { top: 0 }']]), []);
 assert.equal(Math.round(contrast('#000000', '#ffffff')), 21);
-const tokens = readFileSync('src/styles/tokens.css', 'utf8');
-assert.deepEqual(faintWords(tokens), []);
+const [tokens, controls] = ['tokens', 'controls'].map(name => readFileSync(`src/styles/${name}.css`, 'utf8'));
+assert.deepEqual(faintWords(tokens, controls), []);
 for (const name of ['pal-text-muted', 'pal-accent', 'late', 'ai', 'area-2']) {
   const paler = tokens.replace(new RegExp(`--${name}: #\\w+;`), `--${name}: #a9a79f;`);
   assert.notEqual(paler, tokens);
-  assert(faintWords(paler).some(problem => problem.includes(name + ' on')), `${name} that is too light is found`);
+  assert(faintWords(paler, controls).some(problem => problem.includes(name + ' on')), `${name} that is too light is found`);
 }
 const menu = tokens.indexOf('.ws-sidebar {');
-assert(menu > 0 && faintWords(tokens.slice(0, menu) + tokens.slice(menu).replace('#b7d2dd', '#2d5668')).length, 'faint words in the left menu are found');
+assert(menu > 0 && faintWords(tokens.slice(0, menu) + tokens.slice(menu).replace('#b7d2dd', '#2d5668'), controls).length, 'faint words in the left menu are found');
+const redder = controls.replace('var(--pal-danger) 8%', 'var(--pal-danger) 14%');
+assert(redder !== controls && faintWords(tokens, redder).some(problem => problem.startsWith('classic light: pal-danger')), 'faint words under the mouse are found');
 assert.equal(unknownNames([['a.css', '.a { --here: 1px; top: var(--here); left: var(--gone); right: var(--gone, 0); width: var(--set) }']], ["style={{ '--set': 1 }}"]).length, 1);
 checkStyle();
 if (process.env.PR_NUMBER) report();

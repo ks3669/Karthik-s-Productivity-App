@@ -68,5 +68,6 @@ export async function tearDown() {
   await act(async () => root.unmount());
   document.body.innerHTML = '';
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 }
