@@ -140,28 +140,30 @@ function Find({ item, now, isEditing, onEditing, onEdit, onAdd, onDismiss }: Fin
                 {tag}
               </span>
             )}
-            <button
-              type="button"
-              className="btn plain is-strong"
-              aria-label={`Add reminder: ${title}`}
-              aria-describedby={why ? whyId : undefined}
-              onClick={onAdd}
-            >
-              Add
-            </button>
-            <RowActions
-              label={`More for: ${title}`}
-              actions={[
-                {
-                  icon: Pencil,
-                  label: 'Change it',
-                  name: `Change it before adding: ${title}`,
-                  run: () => onEditing(!isEditing),
-                  expanded: isEditing
-                },
-                { icon: X, label: 'Dismiss', name: `Dismiss: ${title}`, run: onDismiss }
-              ]}
-            />
+            <span className="finds-do">
+              <button
+                type="button"
+                className="btn plain is-strong"
+                aria-label={`Add reminder: ${title}`}
+                aria-describedby={why ? whyId : undefined}
+                onClick={onAdd}
+              >
+                Add
+              </button>
+              <RowActions
+                label={`More for: ${title}`}
+                actions={[
+                  {
+                    icon: Pencil,
+                    label: 'Change it',
+                    name: `Change it before adding: ${title}`,
+                    run: () => onEditing(!isEditing),
+                    expanded: isEditing
+                  },
+                  { icon: X, label: 'Dismiss', name: `Dismiss: ${title}`, run: onDismiss }
+                ]}
+              />
+            </span>
           </span>
           {why && (
             <p id={whyId} className="hint">
@@ -180,6 +182,13 @@ function Find({ item, now, isEditing, onEditing, onEdit, onAdd, onDismiss }: Fin
 /** Every letter counts at once, and the line above shows it. So "Done" only closes the fields. */
 function Fields({ item, onEdit, onDone }: Pick<FindProps, 'item' | 'onEdit'> & { onDone: () => void }) {
   const first = useRef<HTMLInputElement>(null);
+  // What is written stays, also while the letter before is still being saved. So all of it is passed on each time.
+  const [written, setWritten] = useState<Required<Change>>({ title: item.title, date: item.date, time: item.time, tag: item.tag });
+  const write = (change: Change) => {
+    const next = { ...written, ...change };
+    setWritten(next);
+    onEdit(next);
+  };
   // With a finger it is left alone, or the letters would come up on the screen and cover the rest.
   useEffect(() => {
     if (!window.matchMedia?.('(pointer: coarse)').matches) first.current?.focus({ preventScroll: true });
@@ -197,34 +206,39 @@ function Fields({ item, onEdit, onDone }: Pick<FindProps, 'item' | 'onEdit'> & {
       onKeyDown={(event) => {
         if (event.key === 'Escape') onDone();
       }}
+      onFocus={(event) => {
+        // From the month to the day inside a date is no way in from outside. Remembered as one, the
+        // keyboard would go back to that part of the field when it closes, and be lost.
+        if (event.relatedTarget && !document.contains(event.relatedTarget)) event.stopPropagation();
+      }}
     >
       <input
         ref={first}
         type="text"
         maxLength={120}
-        value={item.title}
+        value={written.title}
         aria-label="Title"
-        onChange={(event) => onEdit({ title: event.target.value })}
+        onChange={(event) => write({ title: event.target.value })}
         className="field"
       />
       <input
         type="date"
-        value={item.date || ''}
+        value={written.date || ''}
         aria-label="Date"
-        onChange={(event) => onEdit({ date: event.target.value || null })}
+        onChange={(event) => write({ date: event.target.value || null })}
         className="field"
       />
       <input
         type="time"
-        value={item.time || ''}
+        value={written.time || ''}
         aria-label="Time"
-        onChange={(event) => onEdit({ time: event.target.value || null })}
+        onChange={(event) => write({ time: event.target.value || null })}
         className="field"
       />
       <select
-        value={item.tag}
+        value={written.tag}
         aria-label="Tag"
-        onChange={(event) => onEdit({ tag: event.target.value as ReminderTag })}
+        onChange={(event) => write({ tag: event.target.value as ReminderTag })}
         className="field"
       >
         <option value="General">General</option>

@@ -142,6 +142,10 @@ async function finds(browser, origin) {
     'Meet the teacher tomorrow, 5:30 PM Add Names a day and a time', 'Return the books any day Today Add', 'Order new filters any day Add'
   ]);
   assert.equal(await findsOf(page).locator('.ai, .ai-stars').count(), 0, 'none of our models has found them');
+  await press('Calendar');
+  await page.getByLabel('Current Week Calendar').waitFor();
+  assert.equal(await rows.count(), 4, 'they stand above the calendar too');
+  await press('List');
 
   // It opens in place. Every letter counts at once and is still there after the page was loaded again.
   await button('Change it before adding: Meet the teacher').press('Enter');

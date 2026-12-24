@@ -153,13 +153,16 @@ it('changes one at a time in place, and every change counts at once', async () =
   change('Date', '');
   change('Time', '');
   change('Tag', 'General');
-  expect(did.onEdit.mock.calls).toEqual([
-    ['Pay the invoice', { title: 'Pay the plumber' }],
-    ['Pay the invoice', { date: '2026-12-30' }],
-    ['Pay the invoice', { date: null }],
-    ['Pay the invoice', { time: null }],
-    ['Pay the invoice', { tag: 'General' }]
+  // All that is written is passed on each time, so a slow save of the letter before can not take anything back.
+  const saved = { title: 'Pay the plumber', date: '2026-12-29' as string | null, time: '09:00' as string | null, tag: 'Urgent' };
+  expect(did.onEdit.mock.calls.map(([id, all]) => [id, all])).toEqual([
+    ['Pay the invoice', saved],
+    ['Pay the invoice', { ...saved, date: '2026-12-30' }],
+    ['Pay the invoice', { ...saved, date: null }],
+    ['Pay the invoice', { ...saved, date: null, time: null }],
+    ['Pay the invoice', { ...saved, date: null, time: null, tag: 'General' }]
   ]);
+  expect(field('Title').value).toBe('Pay the plumber');
   await press('Change it before adding: Meet Lena');
   expect(box.querySelectorAll('.unfold.is-on')).toHaveLength(1);
   expect(field('Title').value).toBe('Meet Lena');
