@@ -378,6 +378,14 @@ describe('one row', () => {
     expect(onEditPrimaryTitle).not.toHaveBeenCalled();
   });
 
+  it('has a space between its words and what stands behind them, for copying and for a screen reader', () => {
+    show([reminder('Invoice', '2026-12-22')]);
+    expect(box.querySelector('.row-words')?.textContent).toMatch(/^Invoice since yesterday/);
+    const completed = [reminder('Walk', null, { completed: true, completedAt: NOW.getTime() - 3_600_000 })];
+    show([], { completed, completedOpen: true });
+    expect(box.querySelector('.completed-drawer .row-words')?.textContent).toMatch(/^Walk done today/);
+  });
+
   it('says how often it was moved, and how far its steps are', () => {
     const steps = [true, false].map((completed, index) => ({ id: `s${index}`, title: `Step ${index}`, completed }));
     show([reminder('Slides', '2026-12-23', { postponeCount: 2, subReminders: steps })]);

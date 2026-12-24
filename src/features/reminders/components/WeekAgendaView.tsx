@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Unfold } from '../../../core/ui/Unfold';
+import type { OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { useCarryInCalendar, type CalendarCarrying } from '../carry/useCarryInCalendar';
 import { useNarrow } from '../hooks/useNarrow';
 import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { OpenedDay, type RenderReminder } from './OpenedDay';
+import { SettlingCalendar } from './SettlingCalendar';
 import { ANY_DAY, daysOnShow, fillDays, monthOnShow, withoutDay, type CalendarView } from './calendarModel';
 import { monthTitle, weekTitle } from './calendarWords';
-import { isStill } from './when/opened';
 import './calendar.css';
 
 interface WeekAgendaViewProps {
@@ -20,6 +22,10 @@ interface WeekAgendaViewProps {
   onLight?: (id: string) => void;
   /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
   onAddOn?: (day: string | null) => void;
+  /** What happens when a reminder is carried to another day. Left out where nothing can be moved. */
+  carrying?: CalendarCarrying;
+  /** The order somebody gave what has no time. */
+  ownOrder?: OwnOrder;
   renderReminderCard: RenderReminder;
 }
 
@@ -30,6 +36,9 @@ interface Opened {
 }
 
 const VIEWS: Array<[CalendarView, string]> = [['week', 'Week'], ['month', 'Month']];
+/** Beside the days, while something is in the hand: hold it there, and the calendar turns. */
+const SIDES = [[-1, 'is-left', ChevronLeft], [1, 'is-right', ChevronRight]] as const;
+const NO_ORDER: OwnOrder = {};
 
 /** All reminders in a week or a month. A day opens below it, with everything that can be done in the list. */
 export function WeekAgendaView({
@@ -39,6 +48,8 @@ export function WeekAgendaView({
   onChangeWeekOffset,
   onLight,
   onAddOn,
+  carrying,
+  ownOrder = NO_ORDER,
   renderReminderCard
 }: WeekAgendaViewProps) {
   const isNarrow = useNarrow();
@@ -48,10 +59,15 @@ export function WeekAgendaView({
   const offset = view === 'week' ? weekOffset : monthOffset;
 
   const days = useMemo(
-    () => fillDays(daysOnShow(view, offset, now), reminders, now),
-    [view, offset, reminders, now]
+    () => fillDays(daysOnShow(view, offset, now), reminders, now, ownOrder),
+    [view, offset, reminders, now, ownOrder]
   );
-  const anyDay = useMemo(() => withoutDay(reminders), [reminders]);
+  const anyDay = useMemo(() => withoutDay(reminders, ownOrder), [reminders, ownOrder]);
+
+  const shell = useRef<HTMLDivElement>(null);
+  const turnTo = view === 'week' ? onChangeWeekOffset : setMonthOffset;
+  const onTurn = (way: number) => turnTo(offset + way);
+  const carry = useCarryInCalendar(shell, { reminders, ownOrder, now, carrying, onTurn });
 
   const open = useMemo(() => {
     if (opened?.key === ANY_DAY) return { key: ANY_DAY, date: null, items: anyDay, isOver: false };
@@ -67,7 +83,6 @@ export function WeekAgendaView({
     if (opened && !open) setOpened(null);
   }, [opened, open]);
 
-  const shell = useRef<HTMLDivElement>(null);
   const close = () => {
     // The keyboard goes back to the day, and not to what happened to be in front of the open part.
     shell.current?.querySelector<HTMLElement>('.cal-any-name[aria-pressed="true"], .cal-num[aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -79,14 +94,12 @@ export function WeekAgendaView({
     if (by && !isAgain) onLight?.(by);
   };
 
-  const turnTo = view === 'week' ? onChangeWeekOffset : setMonthOffset;
-  const frame = useSoftTurn(view, offset);
   const [first, last] = [days[0].date, days[days.length - 1].date];
 
   return (
     <div
       ref={shell}
-      className="cal-shell"
+      className={`cal-shell${carry.inHand ? ' cal-carrying' : ''}`}
       role="group"
       aria-label={view === 'week' ? 'Current Week Calendar' : 'Month Calendar'}
     >
@@ -126,7 +139,7 @@ export function WeekAgendaView({
               className="icon-btn"
               aria-label={`${word} ${view}`}
               title={`${word} ${view}`}
-              onClick={() => turnTo(offset + by)}
+              onClick={() => onTurn(by)}
             >
               <Sign size={16} aria-hidden="true" />
             </button>
@@ -134,7 +147,7 @@ export function WeekAgendaView({
         </div>
       </div>
 
-      {anyDay.length > 0 && (
+      <SettlingCalendar calendar={shell} view={view} offset={offset} days={days} anyDay={anyDay} inHand={carry.inHand}>
         <section className="cal-any" aria-label="Unscheduled reminders">
           <button
             type="button"
@@ -146,6 +159,9 @@ export function WeekAgendaView({
             Any day
           </button>
           <CalendarEntries
+            {...carry}
+            day={null}
+            slot={-1}
             items={anyDay}
             most={isNarrow ? 8 : 16}
             now={now}
@@ -153,21 +169,27 @@ export function WeekAgendaView({
             onMore={() => press(ANY_DAY)}
           />
         </section>
-      )}
 
-      <div ref={frame} className="cal-in">
-        <div key={view} className={`cal-${view}`}>
-          <CalendarDays
-            view={view}
-            days={days}
-            month={monthOnShow(offset, now)}
-            now={now}
-            openDay={opened?.key ?? null}
-            onDay={(iso) => press(iso)}
-            onEntry={press}
-          />
+        <div className="cal-in">
+          <div key={view} className={`cal-${view}`}>
+            <CalendarDays
+              {...carry}
+              view={view}
+              days={days}
+              month={monthOnShow(offset, now)}
+              now={now}
+              openDay={opened?.key ?? null}
+              onDay={(iso) => press(iso)}
+              onEntry={press}
+            />
+          </div>
+          {SIDES.map(([way, place, Sign]) => (
+            <i key={place} className={`cal-edge ${place}${carry.side === way ? ' is-on' : ''}`} aria-hidden="true">
+              <Sign size={18} />
+            </i>
+          ))}
         </div>
-      </div>
+      </SettlingCalendar>
 
       <Unfold open={open !== null} className="cal-opened">
         {drawn && (
@@ -183,29 +205,4 @@ export function WeekAgendaView({
       </Unfold>
     </div>
   );
-}
-
-/** Other days come softly from the side they are on, and what is below glides to its new place. */
-function useSoftTurn(view: CalendarView, offset: number) {
-  const frame = useRef<HTMLDivElement>(null);
-  const before = useRef({ view, offset, height: 0 });
-  useLayoutEffect(() => {
-    const box = frame.current!;
-    const was = before.current;
-    const moving = box.getAnimations?.() ?? [];
-    const isSameView = was.view === view;
-    const isTurned = !isSameView || was.offset !== offset;
-    if (!isTurned && moving.length > 0) return;
-    // Turned again on the way, it goes on from where it is.
-    const from = moving.length > 0 ? box.offsetHeight : was.height;
-    for (const movement of moving) movement.cancel();
-    const height = box.offsetHeight;
-    before.current = { view, offset, height };
-    if (!isTurned || !box.animate || isStill()) return;
-    const soft = { duration: 260, easing: 'cubic-bezier(0.3, 0.6, 0.25, 1)' };
-    const x = isSameView ? Math.sign(offset - was.offset) * 14 : 0;
-    box.firstElementChild!.animate({ opacity: [0, 1], transform: [`translateX(${x}px)`, 'none'] }, soft);
-    box.animate({ height: [`${from}px`, `${height}px`], overflow: ['clip', 'clip'] }, soft);
-  });
-  return frame;
 }

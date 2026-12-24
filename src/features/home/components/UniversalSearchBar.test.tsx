@@ -2,11 +2,13 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { consumeNoteToOpen, consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { setBgeOptIn } from '../../../core/ml/optIn';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
+import { localStore } from '../../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import type { AppView } from '../../../core/theme/ThemeContext';
+import { theWord } from '../../../core/ui/useSay';
 import { UniversalSearchBar } from './UniversalSearchBar';
 
 const runtime = vi.hoisted(() => ({
@@ -55,7 +57,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]');
@@ -67,7 +69,7 @@ describe('UniversalSearchBar', () => {
 
     const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.universal-result-btn'));
     expect(buttons.some((b) => b.textContent?.includes('Plan your daily workflow'))).toBe(true);
-    expect(buttons.some((b) => b.textContent?.includes('Sub-task: Run a 25m sprint in Focus Timer'))).toBe(
+    expect(buttons.some((b) => b.textContent?.includes('Step: Run a 25m sprint in Focus Timer'))).toBe(
       true
     );
 
@@ -106,7 +108,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
@@ -153,7 +155,7 @@ describe('UniversalSearchBar', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
@@ -179,7 +181,7 @@ describe('UniversalSearchBar', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />));
     await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
     const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
     expect(action()!.textContent).toBe('Turn on smart search');
@@ -227,7 +229,7 @@ describe('the white line, with the keyboard and for adding', () => {
     onNavigate.mockReset();
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={onAdd} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} />));
     await act(async () => input().focus());
   });
 
@@ -242,14 +244,16 @@ describe('the white line, with the keyboard and for adding', () => {
 
   it('goes through all lines with the arrow keys, round and round, and Enter opens the lit one', async () => {
     await type('call');
-    expect(lines()).toHaveLength(3);
-    expect(lines()[2]).toBe('Remind me: Call');
+    expect(lines()).toHaveLength(4);
+    expect(lines().slice(2)).toEqual(['Remind me: Call', 'Start a note: Call']);
     const seen = [lit()];
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       await key('ArrowDown');
       seen.push(lit());
     }
     expect(seen).toEqual([...lines(), lines()[0]]);
+    await key('ArrowUp');
+    expect(lit()).toBe('Start a note: Call');
     await key('ArrowUp');
     expect(lit()).toBe('Remind me: Call');
     // A screen reader hears which one it is, and when.
@@ -339,7 +343,70 @@ describe('the white line, with the keyboard and for adding', () => {
     await act(async () => elsewhere.focus());
     expect([isOpen(), input().value]).toEqual([false, 'call']);
     await act(async () => input().focus());
-    expect([isOpen(), lines().length]).toEqual([true, 3]);
+    expect([isOpen(), lines().length]).toEqual([true, 4]);
     elsewhere.remove();
+  });
+
+  describe('starting a note', () => {
+    const savedNotes = () => localStore.get<Array<{ id: string; title: string }>>(STORAGE_KEYS.NOTES, []);
+    /** The last line is one step up from the first. */
+    const choose = async (words: string) => {
+      await type(words);
+      await key('ArrowUp');
+      expect(lit()).toMatch(/^Start a note: /);
+    };
+    const passTime = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      consumeNoteToOpen(() => true);
+      theWord.clear();
+    });
+
+    it('saves one with the words as its title, once, and goes to Notes, where it opens', async () => {
+      await choose('call the plumber');
+      await key('Enter');
+      await key('Enter');
+      await passTime();
+      const notes = await savedNotes();
+      expect(notes.map(({ title }) => title)).toEqual(['Call the plumber']);
+      expect(onNavigate.mock.calls).toEqual([['notes']]);
+      expect(consumeNoteToOpen(() => true)).toEqual({ id: notes[0].id, isWriting: true });
+      expect(onAdd).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the storage refuses it', () => Promise.reject(new Error('The storage is full.'))],
+      ['nothing was kept', () => Promise.resolve()]
+    ])('keeps the words when %s, says so, and tries again', async (_, change) => {
+      const storage = vi.spyOn(localStore, 'change').mockImplementation(change);
+      await choose('call the plumber');
+      await key('Enter');
+      await passTime();
+      expect([input().value, isOpen(), lit()]).toEqual(['call the plumber', true, 'Start a note: Call the plumber']);
+      expect(theWord.now()?.words).toBe('That was not saved. Your words are still here');
+      expect(onNavigate).not.toHaveBeenCalled();
+      storage.mockRestore();
+      await key('Enter');
+      await passTime();
+      expect(onNavigate.mock.calls).toEqual([['notes']]);
+    });
+
+    it('does not call somebody back who went to another page while it was being saved', async () => {
+      let save = () => {};
+      const { change } = localStore;
+      vi.spyOn(localStore, 'change').mockImplementation(async (...what) => {
+        await new Promise<void>((done) => { save = done; });
+        return change.apply(localStore, what);
+      });
+      await choose('call the plumber');
+      await key('Enter');
+      await passTime();
+      await act(async () => root.unmount());
+      save();
+      await passTime();
+      expect((await savedNotes()).map(({ title }) => title)).toEqual(['Call the plumber']);
+      expect(onNavigate).not.toHaveBeenCalled();
+    });
   });
 });

@@ -198,7 +198,7 @@ export function Contributions({
         {children}
       </SharedWorkspace.Provider>
       {visible && request && (
-        <Suspense fallback={<span role="status">Opening…</span>}>
+        <Suspense fallback={<span role="status" className="cn-opening">Opening…</span>}>
           <Center
             key={uid}
             uid={uid}

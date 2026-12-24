@@ -14,6 +14,7 @@ import type { NoteItem } from '../../../domain/notes/types';
 import { useAboveKeyboard } from '../hooks/useAboveKeyboard';
 import { useDictation } from '../hooks/useDictation';
 import { useNoteEditor } from '../hooks/useNoteEditor';
+import { useSavedReminders } from '../hooks/useSavedReminders';
 import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
 import { selectedWordsOrLine, startWriting } from '../utils/noteEditor';
 import { changedLabel, createdLabel, getNoteWordCount, noteExcerpt, noteName, wordsLabel } from '../utils/noteSummary';
@@ -21,6 +22,7 @@ import { hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/
 import type { Bin } from './BinItem';
 import { DiagramDialog } from './DiagramDialog';
 import { DocToolbar } from './DocToolbar';
+import { LineBells } from './LineBells';
 import { LinkedReminders } from './LinkedReminders';
 import { NoteMenu } from './NoteMenu';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
@@ -71,6 +73,7 @@ export function OpenNote({
   const [isFolded, setFolded] = useState(false);
   const [diagramOpen, setDiagramOpen] = useState(false);
   const [related, setRelated] = useState<RelatedNoteHit[]>([]);
+  const reminders = useSavedReminders();
   const title = noteName(note);
 
   const editor = useNoteEditor({ html: note.html || '', isWriting, onChange: (html) => onChange({ html }) });
@@ -208,6 +211,15 @@ export function OpenNote({
           hidden={!isWriting && words === 0}
           className={`note-body fade-in${isFolded ? ' outline-collapsed' : ''}`}
         />
+        {editor && reminders && (
+          <LineBells
+            editor={editor}
+            isWriting={isWriting}
+            noteId={note.id}
+            noteTitle={note.title || 'Untitled Note'}
+            reminders={reminders}
+          />
+        )}
         {(voice.listening || voice.error) && (
           <div className="note-voice">
             <Notice onClose={voice.error ? voice.clearError : undefined}>
@@ -227,6 +239,7 @@ export function OpenNote({
           noteId={note.id}
           noteTitle={note.title || 'Untitled Note'}
           noteHtml={text}
+          reminders={reminders}
           onOpenReminders={onOpenReminders}
         />
         {related.length > 0 && <RelatedNotesPanel hits={related} onOpenNote={onOpenNote} onPoint={highlight} />}

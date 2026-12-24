@@ -5,10 +5,12 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkCalendar } from './calendar.mjs';
+import { checkCalendarCarry } from './calendarCarry.mjs';
 import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
+import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNotes } from './notes.mjs';
@@ -21,6 +23,7 @@ import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkSettings } from './settings.mjs';
+import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
@@ -729,7 +732,8 @@ try {
     await checkDoNow(browser, origin);
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkServerSearch, checkDeletion, checkNotes, checkReminders, checkRepeats, checkReview, checkSearchIndex
+      checkLineBells, checkServerSearch, checkSharing, checkDeletion, checkNotes, checkReminders, checkRepeats,
+      checkReview, checkSearchIndex, checkCalendarCarry
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

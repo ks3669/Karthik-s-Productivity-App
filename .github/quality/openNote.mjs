@@ -46,8 +46,9 @@ export async function checkOpenNote(browser, origin) {
   console.log('One open note: one sheet to read and to write, the tools, the keyboard of a phone, changes from another tab and its menu passed');
 }
 
-async function openNotes(browser, origin, screen) {
-  const guest = await openGuest(browser, origin, screen, saved());
+/** Opens Notes for a guest, with the tools to read a note and to write in it. */
+export async function openNotes(browser, origin, screen, notes = saved()) {
+  const guest = await openGuest(browser, origin, screen, notes);
   const { page } = guest;
   const press = (name, options) => page.getByRole('button', { name, exact: true, ...options }).click();
   return {
@@ -91,7 +92,10 @@ const places = page => page.evaluate(() => {
     .map(part => {
       const range = document.createRange();
       range.selectNodeContents(part);
-      return `${part.textContent.slice(0, 12) || 'box'} ${at(part.matches('input') ? part : range)}`;
+      // The bell behind a line is not a word. On phones it goes while somebody writes.
+      const bell = part.querySelector(':scope > .line-remind');
+      if (bell) range.setEndBefore(bell);
+      return `${range.toString().slice(0, 12) || 'box'} ${at(part.matches('input') ? part : range)}`;
     });
   const title = document.querySelector('.note-title');
   const { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight, color } = getComputedStyle(title.querySelector('textarea') ?? title);

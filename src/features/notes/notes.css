@@ -105,6 +105,8 @@
     .notes-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* While the list keeps its height, its lines must not share the room that is left. */
+      align-content: start;
       gap: 0 88px;
     }
     .notes-list > .row:nth-child(2)::before {
@@ -128,8 +130,13 @@
       display: none;
       opacity: 1;
     }
+    /* On a line of its own, or there is nothing left of the first words of the text. */
+    .note-library-card:has(.row-more [aria-expanded='true']) .note-line {
+      flex-wrap: wrap;
+    }
     .note-library-card:has(.row-more [aria-expanded='true']) .note-facts {
       display: inline;
+      flex-basis: 100%;
     }
   }
   @media (hover: hover) and (max-width: 700px) {
@@ -154,6 +161,12 @@
     }
   }
   @media (max-width: 700px) {
+    .library-filter {
+      margin-inline-start: -11px;
+    }
+    .library-filter > .chip {
+      padding-inline: 11px;
+    }
     .note-count:has(~ .find:is(:focus-within, .has-words)) {
       display: none;
     }
