@@ -59,10 +59,16 @@ export function hashEmbeddingText(text: string): string {
 /**
  * How alike a search and an item must be before the item is shown. Notes cover
  * several topics, so a right answer scores lower. Short reminders score higher
- * by chance, so they need a stricter limit. Lower values add unrelated results
- * quickly in workspaces with hundreds of items.
+ * by chance, so they need a stricter limit. Lower values add unrelated results,
+ * which searchAccuracy.test.ts counts.
  */
-export const SEARCH_MIN_SCORES: Readonly<Record<DejaVuItemKind, number>> = { note: 0.64, reminder: 0.67 };
+export const SEARCH_LIMITS = {
+  minScore: { note: 0.58, reminder: 0.61 },
+  /** An item this much less alike than the best one of its kind is left out. */
+  maxGap: 0.08,
+  /** Search cuts notes and reminders to size itself, so neither crowds out the other. */
+  limit: Infinity
+};
 /** Suggestions nobody asked for, shown while writing a reminder, stay stricter. */
 export const SUGGESTION_MIN_SCORE = 0.68;
 
@@ -74,12 +80,14 @@ export function findDejaVuMatches(
   candidates: DejaVuCandidate[],
   options: {
     minScore?: number | Readonly<Record<DejaVuItemKind, number>>;
+    maxGap?: number;
     limit?: number;
     excludeIds?: Set<string>;
     queryTitle?: string;
   } = {}
 ): DejaVuMatch[] {
   const minScore = options.minScore ?? SUGGESTION_MIN_SCORE;
+  const maxGap = options.maxGap ?? Infinity;
   const limit = options.limit ?? 2;
   const excludeIds = options.excludeIds;
   const queryTitleLower = (options.queryTitle || '').trim().toLowerCase();
@@ -102,8 +110,12 @@ export function findDejaVuMatches(
   }
 
   matches.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+  // The closest of its kind sets the bar, but a finished reminder never hides an open one.
+  const closest = (item: DejaVuMatch) => matches.find((other) =>
+    other.kind === item.kind && (item.meta?.completed || !other.meta?.completed))!;
   const unique = new Map<string, DejaVuMatch>();
   for (const match of matches) {
+    if (match.score < closest(match).score - maxGap) continue;
     const key = match.kind + ':' + match.itemId;
     if (!unique.has(key)) unique.set(key, match);
     if (unique.size >= limit) break;

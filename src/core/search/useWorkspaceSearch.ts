@@ -120,13 +120,13 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
   // The instant snapshot can be partial. Reading it would discard saved work for
   // every note still loading, so wait for the complete workspace.
   const complete = data !== emptyData && snapshot.loaded;
-  const { matches, progress } = useSemanticSearch(
+  const { matches, readAll, progress } = useSemanticSearch(
     query, data.reminders, data.notes, complete && semanticMode === 'hybrid', revision
   );
   const phase = useMemo(() => smartSearchPhase(semanticMode, model, progress), [semanticMode, model, progress]);
 
   const merged = useMemo(() => {
-    const raw = search && matches.length ? search.enrich(keywords, matches, limit) : keywords;
+    const raw = search && matches.length ? search.enrich(keywords, matches, limit, readAll) : keywords;
     if (data.sharedById.size === 0) return raw;
     return {
       reminders: raw.reminders,
@@ -137,7 +137,7 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
         return { ...hit, shared: true, sharedPeer: share.name + (others > 0 ? ` +${others}` : '') };
       })
     };
-  }, [search, keywords, matches, limit, data.sharedById]);
+  }, [search, keywords, matches, readAll, limit, data.sharedById]);
 
   return {
     ...merged,

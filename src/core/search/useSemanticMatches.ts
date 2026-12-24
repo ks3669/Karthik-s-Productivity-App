@@ -5,7 +5,7 @@ import { getE2eeState, isVaultLockedForUser, subscribeE2eeState } from '../crypt
 import { isBgeOptedIn } from '../ml/optIn';
 import { getActiveUserScopeId } from '../storage/scope';
 import {
-  findDejaVuMatches, SEARCH_MIN_SCORES, SUGGESTION_MIN_SCORE, type DejaVuCandidate, type DejaVuMatch
+  findDejaVuMatches, SEARCH_LIMITS, SUGGESTION_MIN_SCORE, type DejaVuCandidate, type DejaVuMatch
 } from './similarity';
 import type { SemanticProgress } from './smartSearchPhase';
 
@@ -41,7 +41,7 @@ export function useSemanticMatches(query: string, reminders: ReminderItem[], not
 // Changing `revision` starts over, for example after the model was repaired.
 export function useSemanticSearch(
   query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true, revision = 0
-): { matches: DejaVuMatch[]; progress: SemanticProgress } {
+): { matches: DejaVuMatch[]; readAll: boolean; progress: SemanticProgress } {
   const context = useSearchScope();
   const visible = useSyncExternalStore(subscribe, available);
   const workspace = !!notes;
@@ -56,7 +56,8 @@ export function useSemanticSearch(
     [active, notes, reminders, context, revision]
   );
   const [index, setIndex] = useState<{
-    session: typeof session; rows: DejaVuCandidate[]; total: number; status: 'reading' | 'ready' | 'failed';
+    session: typeof session; rows: DejaVuCandidate[]; total: number; whole: boolean;
+    status: 'reading' | 'ready' | 'failed';
   }>();
   const [vector, setVector] = useState<{ session: typeof session; term: string; data: number[] }>();
 
@@ -69,8 +70,8 @@ export function useSemanticSearch(
       void import('./semanticIndex').then(async ({ buildSemanticIndex, loadLocalNotes }) => {
         const source = notes ?? await loadLocalNotes();
         if (signal.aborted) return;
-        const complete = await buildSemanticIndex(source, reminders, workspace, signal, (rows, total) => {
-          if (!signal.aborted) setIndex({ session, rows, total, status: 'reading' });
+        const complete = await buildSemanticIndex(source, reminders, workspace, signal, (rows, total, whole) => {
+          if (!signal.aborted) setIndex({ session, rows, total, whole, status: 'reading' });
         });
         finish(complete ? 'ready' : 'failed');
       }).catch(() => finish('failed')); // Keyword search stays available.
@@ -80,7 +81,7 @@ export function useSemanticSearch(
       if (signal.aborted) return;
       setIndex(prev => prev?.session === session
         ? { ...prev, status }
-        : { session, rows: [], total: 0, status });
+        : { session, rows: [], total: 0, whole: true, status });
     }
     return () => { controller.abort(); clearTimeout(timer); };
   }, [active, session, notes, reminders, workspace]);
@@ -104,16 +105,16 @@ export function useSemanticSearch(
   const matches = useMemo(() => {
     if (!ready || !index || vector?.session !== session || vector.term !== term) return empty;
     return findDejaVuMatches(vector.data, index.rows, {
-      minScore: workspace ? SEARCH_MIN_SCORES : SUGGESTION_MIN_SCORE,
-      limit: workspace ? 16 : 2,
+      ...(workspace ? SEARCH_LIMITS : { minScore: SUGGESTION_MIN_SCORE, limit: 2 }),
       queryTitle: term
     });
   }, [index, ready, vector, session, term, workspace]);
 
+  const readAll = ready && index.status === 'ready' && index.whole && index.rows.length === index.total;
   const progress = useMemo<SemanticProgress>(() => {
     if (!active) return idleProgress;
     if (!ready || !index) return { status: 'reading', done: 0, total: 0 };
     return { status: index.status, done: index.rows.length, total: index.total };
   }, [active, ready, index]);
-  return { matches, progress };
+  return { matches, readAll, progress };
 }

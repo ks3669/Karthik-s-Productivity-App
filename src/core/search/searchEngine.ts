@@ -1,5 +1,5 @@
 import type { DejaVuMatch } from './similarity';
-import MiniSearch from 'minisearch';
+import MiniSearch, { type SearchResult } from 'minisearch';
 import type { ReminderItem } from '../../domain/reminders/types';
 import { formatScheduleSummary } from '../../domain/reminders/schedule';
 import { chooseCopy, type SearchNote } from './noteCopies';
@@ -176,9 +176,50 @@ interface IndexedNoteDoc {
   createdAt: number;
 }
 
-export interface NoteSearchHit {
+/** How well the searched words were found. No flag means all of them, in a spelling further off. */
+export interface WordFit {
   /** The searched words appear as typed, not just in a near spelling. */
   exact?: boolean;
+  /** Every word appears as typed or one slip away, so this was probably a typing mistake. */
+  typo?: boolean;
+  /** Only some of the searched words were found. */
+  partial?: boolean;
+  /** Some were found where the model never looks: a sub-task, a linked note's title, a person's name. */
+  unread?: boolean;
+}
+
+const fitOf = ({ exact, typo, partial, unread }: WordFit): WordFit => ({ exact, typo, partial, unread });
+
+/**
+ * One slip is a letter left out, added, wrong or swapped with its neighbour. Short words
+ * and first letters are not forgiven: "bank" is rarely a mistake for "tank".
+ */
+export function isOneSlipAway(typed: string, word: string): boolean {
+  if (typed.length < 4 || typed[0] !== word[0]) return false;
+  let start = 1;
+  while (start < typed.length && typed[start] === word[start]) start++;
+  let typedEnd = typed.length;
+  let wordEnd = word.length;
+  while (typedEnd > start && wordEnd > start && typed[typedEnd - 1] === word[wordEnd - 1]) {
+    typedEnd--;
+    wordEnd--;
+  }
+  const was = typed.slice(start, typedEnd);
+  const meant = word.slice(start, wordEnd);
+  return (was.length < 2 && meant.length < 2) || (meant.length === 2 && was === meant[1] + meant[0]);
+}
+
+function wordFit(result: SearchResult, partial: boolean, unreadFields: string[]): WordFit {
+  if (partial) {
+    return { partial, unread: Object.values(result.match).some((fields) => fields.some((f) => unreadFields.includes(f))) };
+  }
+  return {
+    typo: result.queryTerms.every((typed) =>
+      result.terms.some((word) => word.startsWith(typed) || isOneSlipAway(typed, word)))
+  };
+}
+
+export interface NoteSearchHit extends WordFit {
   id: string;
   score: number;
   matchedTerms: string[];
@@ -247,8 +288,8 @@ export function createNotesSearchIndex(notes: SearchNote[]): NotesSearchIndex {
 
     const qLower = q.toLowerCase();
     const queryWords = qLower.split(/\s+/).filter(Boolean);
-    const hitMap = new Map<string, {
-      id: string; score: number; matchedTerms: string[]; body: string; exact?: boolean;
+    const hitMap = new Map<string, WordFit & {
+      id: string; score: number; matchedTerms: string[]; body: string;
     }>();
 
     // Exact & mid-word substring matching (handles 1-char queries, punctuation, hyphens, partial words)
@@ -270,7 +311,8 @@ export function createNotesSearchIndex(notes: SearchNote[]): NotesSearchIndex {
     if (q.length >= 2) {
       try {
         let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
-        if (results.length === 0) {
+        const partial = results.length === 0;
+        if (partial) {
           results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
         }
         for (const res of results) {
@@ -282,7 +324,7 @@ export function createNotesSearchIndex(notes: SearchNote[]): NotesSearchIndex {
             prev.score = Math.max(prev.score, res.score + 4);
             prev.matchedTerms = Array.from(new Set([...prev.matchedTerms, ...terms]));
           } else {
-            hitMap.set(id, { id, score: res.score, matchedTerms: terms, body });
+            hitMap.set(id, { id, score: res.score, matchedTerms: terms, body, ...wordFit(res, partial, ['people']) });
           }
         }
       } catch {
@@ -295,7 +337,7 @@ export function createNotesSearchIndex(notes: SearchNote[]): NotesSearchIndex {
       .map((hit) => ({
         id: hit.id,
         score: hit.score,
-        exact: hit.exact,
+        ...fitOf(hit),
         matchedTerms: hit.matchedTerms,
         excerpt: buildMatchedExcerpt(hit.body, hit.matchedTerms, 150)
       }));
@@ -358,7 +400,7 @@ interface IndexedReminderDoc {
   haystack: string;
 }
 
-export interface ReminderSearchHit {
+export interface ReminderSearchHit extends WordFit {
   id: string;
   score: number;
   matchedTerms: string[];
@@ -425,7 +467,8 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
         hitMap.set(doc.id, {
           id: doc.id,
           score: fullMatch && doc.title.toLowerCase().includes(qLower) ? 10 : 5,
-          matchedTerms: queryWords
+          matchedTerms: queryWords,
+          exact: true
         });
       }
     }
@@ -434,7 +477,8 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
     if (q.length >= 2) {
       try {
         let results = mini.search(q, { combineWith: 'AND', prefix: true, fuzzy: 0.22 });
-        if (results.length === 0) {
+        const partial = results.length === 0;
+        if (partial) {
           results = mini.search(q, { combineWith: 'OR', prefix: true, fuzzy: 0.22 });
         }
         for (const r of results) {
@@ -445,7 +489,7 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
             prev.score = Math.max(prev.score, r.score + 4);
             prev.matchedTerms = Array.from(new Set([...prev.matchedTerms, ...terms]));
           } else {
-            hitMap.set(id, { id, score: r.score, matchedTerms: terms });
+            hitMap.set(id, { id, score: r.score, matchedTerms: terms, ...wordFit(r, partial, ['subText', 'noteTitle']) });
           }
         }
       } catch {
@@ -464,7 +508,7 @@ export function createRemindersSearchIndex(reminders: ReminderItem[]): Reminders
   return { searchIds, search };
 }
 
-export interface UniversalNoteHit {
+export interface UniversalNoteHit extends WordFit {
   related?: boolean;
   shared?: boolean;
   sharedPeer?: string;
@@ -480,7 +524,7 @@ export interface UniversalNoteHit {
   score: number;
 }
 
-export interface UniversalReminderHit {
+export interface UniversalReminderHit extends WordFit {
   related?: boolean;
   id: string;
   title: string;
@@ -514,6 +558,32 @@ function findReminderSecondaryMatch(rem: ReminderItem, terms: string[]): string 
     }
   }
   return undefined;
+}
+
+/**
+ * Puts one group of results in order once the model has found items by meaning.
+ * Items with every searched word, as typed or one slip away, stay on top, so a late
+ * answer never moves them. Closeness in meaning comes next, because sharing a few
+ * words with a long search says little. An item that shares only some words is left
+ * out if the model read it (`readAll`) and still did not find it close.
+ */
+function orderByMeaning<H extends WordFit & { id: string; score: number; completed?: boolean }>(
+  words: H[], related: H[], limit: number, readAll: boolean, keyOf = (id: string) => id
+): H[] {
+  const sure = [...words.filter((hit) => hit.exact), ...words.filter((hit) => hit.typo)];
+  const shown = new Set(sure.map((hit) => keyOf(hit.id)));
+  // Finished reminders come after open ones, as in word search.
+  const close = related.filter((hit) => !shown.has(keyOf(hit.id)))
+    .sort((a, b) => Number(!!a.completed) - Number(!!b.completed) || b.score - a.score);
+  close.forEach((hit) => shown.add(keyOf(hit.id)));
+  const rest = words.filter((hit) => !shown.has(keyOf(hit.id)));
+  return [
+    ...sure,
+    ...close,
+    ...rest.filter((hit) => !hit.partial),
+    ...rest.filter((hit) => hit.partial && (hit.unread || !readAll))
+    // Word results can fill the group. One related result still fits underneath.
+  ].slice(0, Math.max(limit, sure.length + 1));
 }
 
 /**
@@ -579,6 +649,7 @@ export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderIt
         matchedTerms: hit.matchedTerms,
         updatedAt: note.updatedAt,
         score: hit.score,
+        ...fitOf(hit),
         copies,
         privateOriginal
       }));
@@ -596,7 +667,8 @@ export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderIt
           scheduleLabel: formatScheduleSummary(rem.schedule),
           subMatch: findReminderSecondaryMatch(rem, hit.matchedTerms),
           matchedTerms: hit.matchedTerms,
-          score: hit.score
+          score: hit.score,
+          ...fitOf(hit)
         };
       })
       .filter((v): v is UniversalReminderHit => Boolean(v))
@@ -606,41 +678,31 @@ export function createWorkspaceSearch(notes: SearchNote[], reminders: ReminderIt
     return { notes: noteHits, reminders: reminderHits };
   };
 
-  // Append only. A late semantic match must never displace an exact result.
-  function enrich(hits: ReturnType<typeof search>, matches: DejaVuMatch[], limit: number) {
-    // When fuzzy hits fill a group, allow one related result underneath
-    // rather than moving the existing click targets during typing.
-    const noteLimit = Math.max(limit, hits.notes.length + 1);
-    const reminderLimit = Math.max(limit, hits.reminders.length + 1);
-    const notes = hits.notes.slice();
-    const reminders = hits.reminders.slice();
-    // Any version already listed stands for the whole note.
-    const shown = new Set<string>();
-    const identity = (id: string) => {
+  // Adds what the model found by meaning. `readAll` says that it has read every note and reminder.
+  function enrich(hits: ReturnType<typeof search>, matches: DejaVuMatch[], limit: number, readAll = false) {
+    // Any version of a shared note stands for the whole note.
+    const noteKey = (id: string) => {
       const note = noteById.get(id);
       return (note && groupOf(note)) ?? id;
     };
-    for (const hit of notes) shown.add(identity(hit.id));
-    const related = matches.filter(({ kind }) => kind === 'note').map((match) => ({ ...match, id: match.itemId }));
-    for (const { note, hit: { score, snippet }, copies, privateOriginal } of oneCardPerNote(related)) {
-      if (notes.length >= noteLimit) break;
-      if (shown.has(identity(note.id))) continue;
-      notes.push({
+    const noteMatches = matches.filter(({ kind }) => kind === 'note').map((match) => ({ ...match, id: match.itemId }));
+    const relatedNotes = oneCardPerNote(noteMatches)
+      .map(({ note, hit: { score, snippet }, copies, privateOriginal }): UniversalNoteHit => ({
         id: note.id, title: note.title.trim() || 'Untitled Note', updatedAt: note.updatedAt, copies, privateOriginal,
         related: true, matchedTerms: [], score, excerpt: snippet ? 'Related · ' + snippet : 'Related by meaning'
-      });
-    }
-    for (const { kind, itemId, score } of matches) {
-      if (kind !== 'reminder') continue;
-      const rem = reminderById.get(itemId);
-      if (!rem || reminders.length >= reminderLimit || reminders.some(hit => hit.id === itemId)) continue;
-      reminders.push({
+      }));
+    const relatedReminders = matches.flatMap(({ kind, itemId, score }): UniversalReminderHit[] => {
+      const rem = kind === 'reminder' ? reminderById.get(itemId) : undefined;
+      return rem ? [{
         id: rem.id, title: rem.title, completed: rem.completed, tag: rem.tag,
         related: true, matchedTerms: [], score, scheduleLabel: formatScheduleSummary(rem.schedule),
         subMatch: 'Related by meaning'
-      });
-    }
-    return { notes, reminders };
+      }] : [];
+    });
+    return {
+      notes: orderByMeaning(hits.notes, relatedNotes, limit, readAll, noteKey),
+      reminders: orderByMeaning(hits.reminders, relatedReminders, limit, readAll)
+    };
   }
   return Object.assign(search, { enrich });
 }
