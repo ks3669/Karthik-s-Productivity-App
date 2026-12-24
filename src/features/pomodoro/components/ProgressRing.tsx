@@ -1,36 +1,38 @@
-const RADIUS = 120;
-const LENGTH = 2 * Math.PI * RADIUS;
+import { timeInWords } from '../tasks';
 
 interface ProgressRingProps {
   totalSeconds: number;
   remainingSeconds: number;
   formattedTime: string;
   statusText: string;
+  isRunning: boolean;
 }
 
-/** The clock, inside a ring that gets shorter as the time runs out. */
-export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, statusText }: ProgressRingProps) {
+/** The dial: the clock, inside a ring that gets shorter as the time runs out. */
+export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, statusText, isRunning }: ProgressRingProps) {
   const left = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
 
   return (
-    <div className="timer-ring">
-      <svg viewBox="0 0 248 248" aria-hidden="true">
-        <circle className="is-track" cx="124" cy="124" r={RADIUS} />
+    <div className="timer-dial">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle className="is-track" cx="50" cy="50" r="48" />
         <circle
           className="is-left"
-          cx="124"
-          cy="124"
-          r={RADIUS}
-          strokeDasharray={LENGTH}
-          strokeDashoffset={LENGTH * (1 - left)}
+          cx="50"
+          cy="50"
+          r="48"
+          pathLength={100}
+          strokeDasharray={100}
+          strokeDashoffset={100 * (1 - left)}
         />
       </svg>
       <div>
         <div id="timerDisplay" role="timer" className="timer-clock">
           {formattedTime}
         </div>
-        <div id="timerStatus" role="status" className="hint">
+        <div id="timerStatus" role="status" className="timer-status">
           {statusText}
+          <span className="sr-only">, {timeInWords(remainingSeconds, { total: totalSeconds, isRunning })}</span>
         </div>
       </div>
     </div>

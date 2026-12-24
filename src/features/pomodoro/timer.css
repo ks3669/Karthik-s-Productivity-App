@@ -1,113 +1,228 @@
-/* Focus Timer: one clock and one button to press. Breaks have their own calm colour. */
+/* Focus Timer: the white line for what you are doing, one clock and one button to press. Everything
+   else is small and stays out of the way. Breaks have their own calm colour. */
 @layer components {
   .timer {
-    --ring: var(--pal-accent);
+    --ring-colour: var(--pal-accent);
+    --gap: 22px;
+    /* The screen without its frame: the edges of the phone, the bar, the five buttons and the air. */
+    --high: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 158px);
+    /* The clock leaves room for the white line, the buttons and the rounds, so nobody has to scroll. */
+    --rest: calc(126px + 2 * var(--gap) + var(--switch, 0px) + var(--below, 0px) + var(--keys, 0px));
+    --dial: min(16.5rem, 70vw, max(10.5rem, var(--high) - var(--rest)));
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 28px;
-    padding-top: clamp(0px, 6dvh, 56px);
   }
   .timer[data-mode='short'] {
-    --ring: var(--hue-green);
+    --ring-colour: var(--hue-green);
   }
   .timer[data-mode='long'] {
-    --ring: var(--hue-blue);
+    --ring-colour: var(--hue-blue);
+  }
+  /* This look has no colours. The word in the clock says that it is a break. */
+  body[data-theme-palette='monochrome'] .timer {
+    --ring-colour: var(--pal-accent);
   }
 
-  .timer-card {
+  /* The clock rests a little above the middle of the screen. Its place is worked out from the top, so
+     the question after a round comes in below it, and what is above it stays where it is. */
+  .timer-room {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 28px;
-    width: 100%;
-    max-width: 360px;
-    border-radius: var(--radius-xl);
+    padding-top: max(16px, (var(--high) - 240px - var(--switch, 0px) - var(--dial)) / 2);
+  }
+  .timer-side {
+    display: contents;
   }
 
-  .timer-ring {
+  /* The switch stands in the bar, and on a phone, where the bar has no room for it, above the clock. */
+  .timer-modes {
+    display: none;
+    margin-bottom: var(--gap);
+  }
+  @media (max-width: 700px) {
+    .timer {
+      --switch: calc(42px + var(--gap));
+      /* On a small phone the clock gets smaller while reminders that are due come in below, or the
+         question after a round. So they never cover the button. */
+      --below: var(--alerts-high, 0px);
+    }
+    .timer:has(.timer-done) {
+      --below: calc(54px + var(--gap) + var(--alerts-high, 0px));
+    }
+    .timer-modes {
+      display: inline-flex;
+    }
+    .timer-modes-above {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) and (max-height: 620px) {
+    .timer {
+      --gap: 12px;
+    }
+  }
+
+  .timer-place {
+    border-radius: 50%;
+  }
+  .timer-dial {
     position: relative;
     display: grid;
     place-items: center;
-    width: min(264px, 74vw);
+    width: var(--dial);
     aspect-ratio: 1;
+    transition: width var(--out) var(--soft);
   }
-  .timer-ring > svg {
+  .timer-dial > svg {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     transform: rotate(-90deg);
     fill: none;
-    stroke-width: 5;
+    stroke-width: 1.7;
   }
-  .timer-ring .is-track {
-    stroke: var(--pal-card-alt);
+  .timer-dial .is-track {
+    stroke: var(--tint);
   }
-  .timer-ring .is-left {
-    stroke: var(--ring);
+  /* It lights up while the clock runs. */
+  .timer-dial .is-left {
+    stroke: var(--ring-colour);
     stroke-linecap: round;
-    transition: stroke-dashoffset 0.9s linear, stroke 0.3s ease, opacity 0.3s ease;
+    opacity: 0.4;
+    transition: stroke-dashoffset 0.9s linear, stroke var(--out) var(--soft), opacity var(--out) var(--soft);
   }
-  /* The ring lights up when the clock runs. */
-  .timer:not([data-running='true']) .is-left {
-    opacity: 0.35;
+  .timer[data-running='true'] .is-left {
+    opacity: 1;
   }
-  .timer-ring > div {
+  .timer-dial > div {
     text-align: center;
   }
   .timer-clock {
     font-size: var(--text-clock);
-    line-height: 4rem;
+    line-height: var(--text-clock--line-height);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
   }
+  .timer-status {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
 
+  /* The main button stands exactly below the clock, whatever the words beside it are. */
   .timer-buttons {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     gap: 6px;
+    margin-top: var(--gap);
+  }
+  .timer-buttons > .btn {
+    min-height: 42px;
+    padding-inline: 18px;
+    font-size: var(--text-sm);
+  }
+  .timer-buttons > .btn:first-child {
+    justify-self: end;
+  }
+  .timer-buttons > .btn:last-child {
+    justify-self: start;
   }
   .timer-buttons > .btn-primary {
-    min-width: 116px;
-  }
-
-  .timer-task {
-    width: 100%;
-    min-height: 40px;
-    border: 0;
-    border-bottom: 1px solid var(--pal-border);
-    background: transparent;
-    color: var(--pal-text);
-    font: inherit;
-    font-size: var(--text-row);
-    text-align: center;
-    outline: none;
-    transition: border-color 0.12s ease;
-  }
-  .timer-task:focus {
-    border-bottom-color: var(--pal-accent);
+    min-width: 124px;
   }
 
   .timer-today {
     display: flex;
     align-items: center;
     gap: 10px;
+    margin: var(--gap) 0 0;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
   }
   .timer-rounds {
     display: flex;
+    flex: none;
     gap: 5px;
   }
   .timer-rounds > i {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--pal-press);
+    background: color-mix(in srgb, var(--pal-text) 16%, transparent);
+    transition: background-color var(--out) var(--soft);
   }
   .timer-rounds > .is-done {
     background: var(--pal-accent);
+  }
+
+  /* The question after a round, always in one row. */
+  .timer-done {
+    max-width: 26rem;
+    margin-top: var(--gap);
+    animation: fade-in var(--in) var(--soft);
+  }
+  .timer-done > :first-child {
+    flex-basis: auto;
+  }
+
+  /* At the end of the page, and only where there is a keyboard. */
+  .timer-keys {
+    display: none;
+  }
+  @media (hover: hover) {
+    .timer {
+      --keys: 40px;
+      min-height: var(--high);
+    }
+    .timer-keys {
+      display: block;
+      margin: auto 0 0;
+      padding-top: 20px;
+      color: var(--pal-text-muted);
+      font-size: var(--text-xs);
+      text-align: center;
+    }
+  }
+
+  /* A phone that lies on its side, or a window with big letters: the clock and its buttons stand side by
+     side, so that nobody has to scroll to start. */
+  @media (max-height: 560px) and (min-width: 540px) {
+    .timer {
+      --dial: clamp(10.5rem, var(--high) - 64px - var(--keys, 0px), 16.5rem);
+    }
+    .timer-modes {
+      display: none;
+    }
+    .timer-modes-above {
+      display: inline-flex;
+    }
+    .timer-room {
+      flex-direction: row;
+      justify-content: center;
+      gap: 40px;
+      padding-top: 14px;
+    }
+    .timer-side {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .timer-buttons {
+      margin-top: 0;
+    }
+  }
+
+  /* On a wide screen other pages open like a diary. This one has a single thing to look at, and it stands
+     in the middle. The name of the page and what is in the bar stay where they are on every page. */
+  @container stage (min-width: 1560px) {
+    .timer.spread.page {
+      display: flex;
+      justify-self: center;
+      max-width: 57.5rem;
+    }
   }
 
   /* The few settings, behind one button. */
@@ -120,17 +235,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    min-height: 38px;
+    min-height: 42px;
     font-size: var(--text-sm);
   }
   .timer-option > .field {
     width: 76px;
     padding-inline-end: 6px;
-  }
-
-  @media (hover: none) {
-    .timer-keys {
-      display: none;
-    }
   }
 }
