@@ -111,6 +111,22 @@ it('does not take away a note that another tab deletes while somebody is typing 
   expect(page.bin).toEqual([]);
 });
 
+it('leaves the storage alone while the tab is hidden, and is up to date once somebody looks at it', async () => {
+  const other = await otherTab();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  const read = vi.spyOn(localStore, 'get');
+  await other.change(KEY, { items: [one, two] }, { items: [{ ...one, title: 'Written elsewhere', updatedAt: 5 }, two] });
+  await act(async () => announceList(KEY));
+  await wait(20);
+  expect(read).not.toHaveBeenCalled();
+  // What is done here meanwhile does not undo what the other tab did.
+  await act(async () => { await page.change(edit('2', { pinned: true, updatedAt: 6 })); });
+  hidden.mockReturnValue(false);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await wait();
+  expect(page.items).toMatchObject([{ title: 'Written elsewhere' }, { title: 'Two', pinned: true }]);
+});
+
 it('reads again when the tab comes to the front, in case it missed something', async () => {
   localStorage.setItem(KEY, JSON.stringify([{ ...one, title: 'Changed while asleep', updatedAt: 5 }, two]));
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });

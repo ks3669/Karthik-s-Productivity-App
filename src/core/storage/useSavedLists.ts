@@ -81,10 +81,11 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
       }
     };
 
+    // A hidden tab waits until somebody looks at it. It would read everything for each key typed elsewhere.
     const onUpdate = (event: Event) => {
-      if ((event as CustomEvent<{ external?: boolean }>).detail?.external) void load();
+      if (!document.hidden && (event as CustomEvent<{ external?: boolean }>).detail?.external) void load();
     };
-    // For a tab that slept, and for browsers in which tabs cannot send each other messages.
+    // For a tab that was hidden or slept, and for browsers in which tabs cannot send each other messages.
     const onVisible = () => {
       if (document.visibilityState === 'visible') void load();
     };
