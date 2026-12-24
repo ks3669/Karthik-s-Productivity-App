@@ -200,6 +200,31 @@ describe('Avoidance Radar in ReminderCard', () => {
     act(() => root.unmount());
   });
 
+  it('adds no empty step, and does not bring back old words the next time', () => {
+    const onAddSub = vi.fn();
+    const { container, root, draw } = renderCard(often(), { onAddSub });
+    const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Tiny 2-minute first step"]')!;
+    const write = (words: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    press(container, 'Tiny 2-min step');
+    press(container, 'Add step');
+    write('   ');
+    press(container, 'Add step');
+    expect(onAddSub).not.toHaveBeenCalled();
+    expect(offer(container)).not.toBeNull();
+
+    write('Find the letter');
+    press(container, 'Use: Open the bill or account page');
+    expect(onAddSub).toHaveBeenCalledExactlyOnceWith('r9', 'Open the bill or account page');
+    draw(often({ postponeCount: 4 }));
+    press(container, 'Tiny 2-min step');
+    expect(field().value).toBe('');
+    act(() => root.unmount());
+  });
+
   it('allows removing an auto-applied category in one click', () => {
     const onClearCategory = vi.fn();
     const { container, root } = renderCard(

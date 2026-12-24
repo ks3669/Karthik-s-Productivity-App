@@ -32,6 +32,31 @@
   .late-place:not(.is-on) {
     margin-top: -8px;
   }
+  /* The days stay with their words. Where all of it is too long for one line, they get the next. */
+  .late-days {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: inherit;
+  }
+  @media (max-width: 560px) {
+    .late .words {
+      gap: 0;
+      margin-inline-start: -7px;
+    }
+    .late .word {
+      padding-inline: 7px;
+    }
+    .late .or {
+      padding-inline-start: 7px;
+    }
+  }
+  /* On the smallest phones that would leave one day alone in a line. */
+  @media (max-width: 374px) {
+    .late-days {
+      display: contents;
+    }
+  }
 
   /* ---------- Often moved ---------- */
   /* Below the words of its row, in quiet grey. The answers follow the words directly. */
@@ -42,13 +67,20 @@
     margin-bottom: 8px;
   }
   .often-moved .notice.is-bare {
+    display: flex;
+    flex-wrap: wrap;
     padding-inline-start: 0;
     color: var(--pal-text-muted);
   }
+  .often-moved .notice-text {
+    flex: none;
+    margin-inline-end: 14px;
+  }
   .often-moved .notice.is-bare > .notice-actions {
-    display: inline-flex;
-    float: none;
-    margin-inline-start: 2px;
+    margin-inline-start: -9px;
+  }
+  .often-moved .avoidance-step-form {
+    margin-top: 6px;
   }
 
   /* ---------- Weekly mirror ---------- */

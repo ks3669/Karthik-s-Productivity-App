@@ -52,12 +52,14 @@ export function LateOnes({ count, onDoNow, onMoveAll }: LateOnesProps) {
             <button type="button" className="word" onClick={answer(onDoNow)}>
               Do it now
             </button>
-            <span className="or">or move {said === 1 ? 'it' : 'all'} to</span>
-            {DAYS.map(({ target, label }) => (
-              <button key={target} type="button" className="word" onClick={answer(() => onMoveAll(target))}>
-                {label}
-              </button>
-            ))}
+            <div className="late-days">
+              <span className="or">or move {said === 1 ? 'it' : 'all'} to</span>
+              {DAYS.map(({ target, label }) => (
+                <button key={target} type="button" className="word" onClick={answer(() => onMoveAll(target))}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </Unfold>
       </div>
