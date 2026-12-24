@@ -531,6 +531,20 @@ async function pressing(browser, origin, errors) {
   await page.waitForTimeout(300);
   assert.equal(await page.locator('.note-library-card').count(), inList, 'Pinning a note does not open it');
 
+  // F6 takes the keyboard into the quiet line, past all the rows between, and back to where it was.
+  await button('Delete note: Note 4').press('Enter');
+  await page.locator('.said').getByText('Moved to the Recycle Bin: Note 4').waitFor();
+  const before = await page.evaluateHandle(() => document.activeElement);
+  const onUndo = () => button('Undo', page.locator('.said')).evaluate(undo => undo === document.activeElement && undo.matches(':focus-visible'));
+  await page.keyboard.press('F6');
+  assert(await onUndo(), 'F6 goes into the quiet line, and one can see it');
+  await page.keyboard.press('F6');
+  assert(await before.evaluate(part => part === document.activeElement), 'A second F6 goes back');
+  await page.keyboard.press('F6');
+  await page.keyboard.press('Enter');
+  await row('Note 4').waitFor();
+  assert(await before.evaluate(part => part === document.activeElement), 'The keyboard is back where it was after Undo');
+
   // A note opens at its top, and the list is found again where it was left.
   await row('Note 25').scrollIntoViewIfNeeded();
   const place = await scrolled();
