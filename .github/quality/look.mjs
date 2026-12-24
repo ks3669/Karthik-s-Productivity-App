@@ -232,7 +232,7 @@ async function roomForFingers(browser, origin, errors) {
   const tooSmall = async (place, within = 'body') => {
     const small = await page.evaluate(within => {
       const found = [];
-      for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .briefing-point-btn, .ws-mobile-dock button')) {
+      for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .days .row-words, .ws-mobile-dock button')) {
         if (part.disabled || !part.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
         part.scrollIntoView({ block: 'center', behavior: 'instant' });
         const { left, top, width, height } = part.getBoundingClientRect();

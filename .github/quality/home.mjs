@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 
-// Home's "Today & Tomorrow" card must tell the truth about the day: today in time order with
-// the times shown, late reminders marked, "Next up" only for something still ahead, and the
-// count of reminders with no date always there. Each workspace here is a guest with made-up
-// reminders and its own clock.
+// "Today" and "Tomorrow" on Home must tell the truth about the day: today in time order with
+// the times shown, late reminders marked, "Next at" only for something still ahead, and what has
+// no day always there. The one on the start card is not listed again, so the two are read together.
+// Each workspace here is a guest with made-up reminders and its own clock.
 //
 // Jumping that clock leaves it ahead of the browser's own animation clock, so animations that
-// start after a jump never end here: a page opened after one stays faded out. The rows of the
-// card do not animate, so they are read straight after a jump. Moving between pages does
+// start after a jump never end here: a page opened after one stays faded out. The words of the
+// lines are there at once, so they are read straight after a jump. Moving between pages does
 // animate, so that is done before the first jump, and the next morning gets a workspace of its
 // own, started from what the day before left saved.
 
@@ -107,28 +107,30 @@ async function openWorkspace(browser, origin, reminders, time) {
 
 async function openHome(page, origin) {
   await page.goto(origin + '/#home');
-  await page.locator('.briefing-card').waitFor();
+  await page.locator('.days').waitFor();
 }
 
-/** What a column of the card shows: each row's title, the text beside it, and whether that text is marked late. */
-const read = (page, column) => page.locator(`.briefing-col-${column} .briefing-point-btn`).evaluateAll(rows =>
+/** What a day shows: each row's title, the text beside it, and whether that text is marked late. */
+const read = (page, day) => page.getByRole('list', { name: day, exact: true }).locator('.row-words').evaluateAll(rows =>
   rows.map(row => {
-    const due = row.querySelector('.briefing-point-due');
-    const line = [row.querySelector('.briefing-point-label').textContent];
+    const due = row.querySelector('.row-when');
+    const line = [row.querySelector('.row-title').textContent];
     if (due) line.push(due.textContent, due.classList.contains('is-late') ? 'late' : 'on time');
     return line.join(' | ');
   }));
-const today = page => read(page, 'left');
-const tomorrow = page => read(page, 'right');
-const nudge = page => page.locator('.briefing-card > p');
-const row = (page, title) => page.locator('.briefing-point-btn').filter({ hasText: title }).first();
-/** A row in the Today column only. The same title can also stand under Tomorrow, and that must not count. */
+const today = page => read(page, 'Today');
+const tomorrow = page => read(page, 'Tomorrow');
+/** The one reminder on the start card, which stands above the list and not in it. */
+const onCard = page => page.locator('.do-now-title');
+const said = page => page.locator('.day-said');
+const row = (page, title) => page.locator('.days .row-words').filter({ hasText: title }).first();
+/** A row under Today only. The same title can also stand under Tomorrow, and that must not count. */
 const todayRow = (page, title) =>
-  page.locator('.briefing-col-left .briefing-point-btn').filter({ hasText: title }).first();
+  page.getByRole('list', { name: 'Today', exact: true }).locator('.row-words').filter({ hasText: title }).first();
 
-/** Waits until the card and everything it sits inside is fully drawn, so a page nobody could see cannot pass. */
+/** Waits until the days and everything they sit inside are fully drawn, so a page nobody could see cannot pass. */
 const canBeSeen = page => page.waitForFunction(() => {
-  let part = document.querySelector('.briefing-card');
+  let part = document.querySelector('.days');
   if (!part) return false;
   for (; part; part = part.parentElement) {
     const style = getComputedStyle(part);
@@ -139,59 +141,66 @@ const canBeSeen = page => page.waitForFunction(() => {
 
 const shot = async (page, name) => {
   if (!process.env.SHOTS) return;
-  await page.locator('.briefing-points-list').evaluateAll(lists => lists.forEach(list => { list.scrollTop = 0; }));
-  await page.locator('.briefing-card').scrollIntoViewIfNeeded();
+  await page.locator('.days').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 
-/** The card fits the screen and every row keeps both its title and the text beside it in view. */
+/** Both days fit the screen and every row keeps both its title and the text behind it in view. */
 async function fitsAt(page, width) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     'No sideways scroll at ' + width);
-  const problems = await page.locator('.briefing-point-btn').evaluateAll(rows => rows.flatMap(row => {
-    const card = row.closest('.briefing-col').getBoundingClientRect();
-    const label = row.querySelector('.briefing-point-label').getBoundingClientRect();
-    const due = row.querySelector('.briefing-point-due')?.getBoundingClientRect();
+  const problems = await page.locator('.days .row-words').evaluateAll(rows => rows.flatMap(row => {
+    const day = row.closest('.day').getBoundingClientRect();
+    // The words flow like a sentence, so a long title has a box for each of its lines.
+    const label = [...row.querySelector('.row-title').getClientRects()];
+    const due = [...row.querySelector('.row-when')?.getClientRects() ?? []];
+    const room = row.getBoundingClientRect().width;
     const title = row.textContent;
+    const isCut = box => box.left < day.left - 0.5 || box.right > day.right + 0.5;
+    const over = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 6 && b.top < a.bottom - 6;
     const found = [];
-    if (label.width < 60) found.push('title squeezed to ' + Math.round(label.width) + 'px: ' + title);
-    if (due && (due.left < card.left || due.right > card.right + 0.5)) found.push('time cut off: ' + title);
-    if (due && due.left < label.right - 0.5) found.push('time over the title: ' + title);
+    if (room < 60) found.push('title squeezed to ' + Math.round(room) + 'px: ' + title);
+    if (label.some(isCut)) found.push('title cut off: ' + title);
+    if (due.some(isCut)) found.push('time cut off: ' + title);
+    if (due.some(box => label.some(line => over(box, line)))) found.push('time over the title: ' + title);
     return found;
   }));
   assert.deepEqual(problems, [], 'Rows fit at ' + width);
 }
 
-/** A full day: order, times, late marks, the no-date count, what is next, and the clock moving on. */
+/** A full day: order, times, late marks, what has no day, what is next, a tick, and the clock moving on. */
 async function aFullDay(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, plenty(), at(9, 25));
 
-  // 9:25 in the morning. Late ones first, oldest first. Then today by time. Then no time.
+  // 9:25 in the morning. Late ones first, oldest first. Then today by time. Then no time, then no day.
+  // The oldest late one is on the start card.
+  assert.equal(await onCard(page).innerText(), 'Renew passport');
+  assert.equal(await page.locator('.do-now-detail').innerText(), 'Since Dec 19');
   assert.deepEqual(await today(page), [
-    'Renew passport | Overdue · Dec 19 | late',
-    'Weekly review | Overdue · Dec 21 | late',
-    'Send invoice | Overdue · Dec 22 | late',
-    'Vitamins | Overdue · 8:00 AM | late',
-    'Stand-up | Overdue · 9:00 AM | late',
+    'Weekly review | since Dec 21 | late',
+    'Send invoice | since yesterday | late',
+    'Vitamins | since 8:00 AM | late',
+    'Stand-up | since 9:00 AM | late',
     'Team lunch | 12:30 PM | on time',
     'Call the bank | 3:00 PM | on time',
     'Water plants',
     'Buy milk',
-    '3 reminders with no date'
+    'Someday list | any day | on time',
+    '2 more for any day'
   ]);
   assert.deepEqual(await tomorrow(page), [
     'Vitamins | 8:00 AM | on time',
     'Dentist | 2:30 PM | on time',
     'Pack bag'
   ]);
-  assert.equal(await nudge(page).innerText(), 'Next up: "Team lunch" (12:30 PM)');
-  assert.equal(await page.locator('.briefing-card').getByText('Already done').count(), 0, 'A finished reminder is not listed');
-  assert.equal(await page.locator('.briefing-card').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
+  assert.equal(await said(page).innerText(), 'Next at 12:30 PM: Team lunch');
+  assert.equal(await page.locator('.days').getByText('Already done').count(), 0, 'A finished reminder is not listed');
+  assert.equal(await page.locator('.home').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
   await canBeSeen(page);
-  console.log('Home: today in time order with times, late marks, no-date count and what is next passed');
+  console.log('Home: today in time order with times, late marks, what has no day and what is next passed');
 
   // The late mark is a different colour as well as a word.
-  const colours = await page.evaluate(() => ['.briefing-point-due.is-late', '.briefing-point-due:not(.is-late)']
+  const colours = await page.evaluate(() => ['.days .row-when.is-late', '.days .row-when:not(.is-late)']
     .map(selector => getComputedStyle(document.querySelector(selector)).color));
   assert.notEqual(colours[0], colours[1], 'Late text has its own colour');
 
@@ -199,7 +208,7 @@ async function aFullDay(browser, origin) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await fitsAt(page, width);
-    for (const title of ['Renew passport', '3 reminders with no date', 'Pack bag']) {
+    for (const title of ['Weekly review', '2 more for any day', 'Pack bag']) {
       await row(page, title).scrollIntoViewIfNeeded();
       const box = await row(page, title).boundingBox();
       // Compared in whole pixels. Rows sit on fractions of a pixel and the browser scrolls in
@@ -212,7 +221,7 @@ async function aFullDay(browser, origin) {
     }
     await shot(page, 'home-' + width);
   }
-  console.log('Home card on phone, tablet and desktop passed');
+  console.log('Home: both days on phone, tablet and desktop passed');
 
   // "Today" in Reminders is the same day as on Home.
   await page.goto(origin + '/#reminder');
@@ -221,8 +230,24 @@ async function aFullDay(browser, origin) {
   const filtered = await page.getByLabel(/^Toggle reminder: /).evaluateAll(all => all
     .filter(one => !one.closest('.completed-drawer')).map(one => one.getAttribute('aria-label').slice(17)));
   await openHome(page, origin);
-  assert.deepEqual(filtered.sort(), (await today(page)).map(line => line.split(' | ')[0])
-    .filter(title => title !== '3 reminders with no date').sort(), 'The Today filter lists what Home lists');
+  assert.deepEqual(filtered.sort(), [await onCard(page).innerText(), ...(await today(page))
+    .filter(line => !line.includes('any day')).map(line => line.split(' | ')[0])].sort(), 'The Today filter lists what Home lists');
+
+  // A tick right on Home: it can be seen, it is saved, the line goes, and "Undo" brings it back to its place.
+  const isDone = title => page.evaluate(([key, wanted]) => JSON.parse(localStorage.getItem(key))
+    .find(saved => saved && saved.title === wanted).completed, [REMINDERS, title]);
+  const before = await today(page);
+  await page.locator('.days').getByLabel('Toggle reminder: Water plants', { exact: true }).click();
+  const word = page.getByRole('status').filter({ hasText: 'Done: Water plants' });
+  await word.waitFor();
+  await todayRow(page, 'Water plants').waitFor({ state: 'detached' });
+  assert.equal(await isDone('Water plants'), true, 'A tick on Home is saved');
+  assert.deepEqual(await today(page), before.filter(line => line !== 'Water plants'), 'Nothing else in the list moves');
+  await word.getByRole('button', { name: 'Undo', exact: true }).click();
+  await todayRow(page, 'Water plants').waitFor();
+  assert.equal(await isDone('Water plants'), false, '"Undo" takes the tick back');
+  assert.deepEqual(await today(page), before, 'and brings the line back to its place');
+  console.log('Home: a tick right in the list, and "Undo", passed');
 
   // A row opens its reminder. Ticking it there takes it off Home.
   await row(page, 'Call the bank').click();
@@ -232,28 +257,28 @@ async function aFullDay(browser, origin) {
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))
     .some(saved => saved && saved.title === 'Call the bank' && saved.completed), REMINDERS);
   await openHome(page, origin);
-  assert.equal(await page.locator('.briefing-card').getByText('Call the bank').count(), 0, 'A ticked reminder leaves Home');
-  assert.equal(await nudge(page).innerText(), 'Next up: "Team lunch" (12:30 PM)');
-  console.log('Home: a row opens its reminder and a ticked reminder leaves the card passed');
+  assert.equal(await page.locator('.home').getByText('Call the bank').count(), 0, 'A ticked reminder leaves Home');
+  assert.equal(await said(page).innerText(), 'Next at 12:30 PM: Team lunch');
+  console.log('Home: a row opens its reminder and a ticked reminder leaves the list passed');
 
   // Home stays open and lunch time passes. Nobody presses refresh.
   await page.clock.fastForward('03:06:00');
-  await todayRow(page, 'Team lunch').getByText('Overdue · 12:30 PM').waitFor();
-  assert.deepEqual((await today(page)).slice(3, 7), [
-    'Vitamins | Overdue · 8:00 AM | late',
-    'Stand-up | Overdue · 9:00 AM | late',
-    'Team lunch | Overdue · 12:30 PM | late',
+  await todayRow(page, 'Team lunch').getByText('since 12:30 PM').waitFor();
+  assert.deepEqual((await today(page)).slice(2, 6), [
+    'Vitamins | since 8:00 AM | late',
+    'Stand-up | since 9:00 AM | late',
+    'Team lunch | since 12:30 PM | late',
     'Water plants'
   ]);
-  await nudge(page).getByText('Any time today: "Water plants"').waitFor();
+  await said(page).getByText('Any time today: Water plants').waitFor();
 
-  // Still open at midnight: today's leftovers become overdue and tomorrow becomes today.
+  // Still open at midnight: today's leftovers become late and tomorrow becomes today.
   // The dentist is under Tomorrow until then, so the check below can only pass once the day has turned.
   assert.equal(await todayRow(page, 'Dentist').count(), 0, 'Before midnight the dentist is not under Today');
   await page.clock.fastForward('11:35:00');
   await todayRow(page, 'Dentist').getByText('2:30 PM').waitFor();
-  await todayRow(page, 'Team lunch').getByText('Overdue · Dec 23').waitFor();
-  await nudge(page).getByText('Next up: "Vitamins" (8:00 AM)').waitFor();
+  await todayRow(page, 'Team lunch').getByText('since yesterday').waitFor();
+  await said(page).getByText('Next at 8:00 AM: Vitamins').waitFor();
   console.log('Home updating by itself when a time passes and at midnight passed');
 
   // What this day leaves saved on the device is what the next morning starts from.
@@ -264,19 +289,21 @@ async function aFullDay(browser, origin) {
 /** The next morning, opened afresh. Only the three newest late ones are named and the rest are counted. */
 async function theNextMorning(browser, origin, saved) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, saved, at(7, 30, 24));
+  assert.equal(await onCard(page).innerText(), 'Renew passport');
   assert.deepEqual(await today(page), [
-    '3 older overdue reminders',
-    'Stand-up | Overdue · Dec 23 | late',
-    'Team lunch | Overdue · Dec 23 | late',
-    'Buy milk | Overdue · Dec 23 | late',
+    'Stand-up | since yesterday | late',
+    'Team lunch | since yesterday | late',
+    'Buy milk | since yesterday | late',
+    '2 more from before',
     'Vitamins | 8:00 AM | on time',
     'Dentist | 2:30 PM | on time',
     'Water plants',
     'Pack bag',
-    '3 reminders with no date'
+    'Someday list | any day | on time',
+    '2 more for any day'
   ]);
   assert.deepEqual(await tomorrow(page), ['Vitamins | 8:00 AM | on time']);
-  assert.equal(await nudge(page).innerText(), 'Next up: "Vitamins" (8:00 AM)');
+  assert.equal(await said(page).innerText(), 'Next at 8:00 AM: Vitamins');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -291,14 +318,15 @@ async function theNextMorning(browser, origin, saved) {
 /** A day with more reminders than the list has room for: the one still ahead is not the one left out. */
 async function aCrowdedDay(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, crowded(), at(18, 30));
-  const rows = await today(page);
-  assert.equal(rows.length, 9, 'Eight reminders and the count of the rest');
-  assert.deepEqual(rows.slice(-3), [
-    'At 17 | Overdue · 5:00 PM | late',
+  const rows = [await onCard(page).innerText(), ...await today(page)];
+  assert.equal(rows.length, 9, 'Eight reminders, one of them on the card, and the count of the rest');
+  assert.deepEqual([rows[0], ...rows.slice(-3)], [
+    'At 11',
+    'At 17 | since 5:00 PM | late',
     'At 19 | 7:00 PM | on time',
-    '+1 more today'
+    '1 more today'
   ]);
-  assert.equal(await nudge(page).innerText(), 'Next up: "At 19" (7:00 PM)');
+  assert.equal(await said(page).innerText(), 'Next at 7:00 PM: At 19');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -313,16 +341,17 @@ async function aCrowdedDay(browser, origin) {
   return { context, errors, left };
 }
 
-/** Saved reminders that are damaged do not take the card away, and the good ones still show. */
+/** Saved reminders that are damaged do not take the days away, and the good ones still show. */
 async function withDamagedReminders(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, damaged(), at(9, 25));
   assert.deepEqual(await today(page), [
     'Team lunch | 12:30 PM | on time',
     'Number for a date',
     'Time that is not a time',
-    '1 reminder with no date'
+    'Broken schedule | any day | on time'
   ]);
-  assert.equal(await nudge(page).innerText(), 'Next up: "Team lunch" (12:30 PM)');
+  // The first line is what comes next, so no sentence says it a second time.
+  assert.equal(await said(page).count(), 0);
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
