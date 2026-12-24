@@ -66,6 +66,30 @@ describe('one open note', () => {
     expect(stored()[0].html).toContain('<p>Tea First</p>');
   });
 
+  it('never takes away a letter that comes right after the one before was saved, not even for a moment', async () => {
+    await open([note('1', 'Trip', { html: '<p>Te</p>', updatedAt: 5 })]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    // From here on nothing waits for the page, just like when somebody types.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    const { editor } = text();
+    const seen: string[] = [];
+    editor.on('transaction', () => seen.push(editor.getText()));
+    const next = new Promise<void>((done) => {
+      new MutationObserver((_changes, observer) => {
+        observer.disconnect();
+        editor.commands.insertContent('!');
+        done();
+      }).observe(document.querySelector('.note-meta')!, { subtree: true, characterData: true, childList: true });
+    });
+    editor.commands.insertContent('a');
+    await next;
+    await new Promise((done) => setTimeout(done, 50));
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    expect(stored()[0].html).toBe('<p>Tea!</p>');
+    expect(seen.filter((now, at) => now !== seen[at - 1])).toEqual(['Tea', 'Tea!']);
+  });
+
   it('says that a note is empty, and lets somebody write in it at once', async () => {
     await open([note('1', ' ', { html: '' })]);
     await press(row('Untitled Note'));

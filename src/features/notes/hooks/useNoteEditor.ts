@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorView } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
 import { endOfWords, moveInList, showText } from '../utils/noteEditor';
@@ -83,8 +83,9 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   }, [editor, isWriting]);
 
   // The note was changed somewhere else. This must not run for what was just typed here, or every
-  // letter would be put in twice and move the cursor.
-  useEffect(() => {
+  // letter would be put in twice and move the cursor. So it looks right when the page changes: a moment
+  // later the next letter can be there already, and the text that was saved before it would take it away.
+  useLayoutEffect(() => {
     if (!editor || html === known.current) return;
     known.current = html;
     showText(editor, normalizeLegacyNoteHtml(html));
