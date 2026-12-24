@@ -354,7 +354,7 @@
     }
     /* When it has to go to a second line, its sign begins where the heading begins. */
     .reminders .grp > .rem-day-parts {
-      margin-inline-start: -4px;
+      margin-inline-start: -12px;
     }
     .rem-long {
       display: none;
