@@ -215,14 +215,21 @@ export function ThemeProvider({
 
   // Before the page is painted, so nothing is shown in the wrong colours first.
   useLayoutEffect(() => {
+    document.body.setAttribute('data-view', activeView);
+  }, [activeView]);
+  useLayoutEffect(() => {
     const body = document.body;
-    body.setAttribute('data-view', activeView);
+    // Day and night change at once, everywhere. Without this each part would fade in its own time.
+    body.classList.add('is-switching');
     body.setAttribute('data-theme-palette', effectivePalette);
     body.setAttribute('data-active-mode', mode);
     // The bar of a phone's browser takes the colour of the page.
     const page = getComputedStyle(body).getPropertyValue('--pal-bg').trim();
     if (page) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
-  }, [activeView, effectivePalette, mode]);
+    // Asking for a size lets the browser take over the new colours now, while nothing may fade.
+    void body.offsetHeight;
+    body.classList.remove('is-switching');
+  }, [effectivePalette, mode]);
 
   const updateAccountSettings = useCallback(
     (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => {

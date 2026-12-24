@@ -7,6 +7,7 @@ import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
+import { arriveOnPage, leavePage } from './core/ui/glide';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
@@ -86,6 +87,7 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+      leavePage();
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
         if (cur === target) return prev;
@@ -99,6 +101,7 @@ export function App() {
 
   const goBack = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index <= 0) return prev;
       const nextIndex = prev.index - 1;
@@ -109,6 +112,7 @@ export function App() {
 
   const goForward = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index >= prev.stack.length - 1) return prev;
       const nextIndex = prev.index + 1;
@@ -140,7 +144,10 @@ export function App() {
     return prefetchAllIdle();
   }, []);
 
-  useLayoutEffect(scrollPageToTop, [view]);
+  useLayoutEffect(() => {
+    scrollPageToTop();
+    arriveOnPage();
+  }, [view]);
 
   // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {

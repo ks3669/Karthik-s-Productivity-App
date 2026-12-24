@@ -257,6 +257,7 @@
   }
 
   .page-bar {
+    animation: fade-in 0.18s 0.07s ease-out backwards;
     display: flex;
     align-items: center;
     justify-content: space-between;
