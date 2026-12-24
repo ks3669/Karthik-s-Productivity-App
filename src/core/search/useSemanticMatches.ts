@@ -4,8 +4,9 @@ import type { ReminderItem } from '../../domain/reminders/types';
 import { getE2eeState, isVaultLockedForUser, subscribeE2eeState } from '../crypto/e2eeSession';
 import { isBgeOptedIn } from '../ml/optIn';
 import { getActiveUserScopeId } from '../storage/scope';
+import { readOnServer, SERVER_SEARCH_LIMITS, wakeServer } from './serverSearch';
 import {
-  findDejaVuMatches, SEARCH_MIN_SCORES, SUGGESTION_MIN_SCORE, type DejaVuCandidate, type DejaVuMatch
+  findDejaVuMatches, SEARCH_LIMITS, SUGGESTION_MIN_SCORE, type DejaVuCandidate, type DejaVuMatch
 } from './similarity';
 import type { SemanticProgress } from './smartSearchPhase';
 
@@ -28,9 +29,7 @@ export function useSearchScope() {
   return useMemo(() => ({ scope, vault, locked: !!scope && isVaultLockedForUser(scope) }), [scope, vault]);
 }
 
-function available() {
-  return !document.hidden && isBgeOptedIn();
-}
+const available = (server?: string | null) => !document.hidden && (!!server || isBgeOptedIn());
 
 export function useSemanticMatches(query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true) {
   return useSemanticSearch(query, reminders, notes, enabled).matches;
@@ -39,11 +38,13 @@ export function useSemanticMatches(query: string, reminders: ReminderItem[], not
 // An absent notes argument means reminder composition, where the note library
 // is loaded lazily. Home and the palette already have an authorized snapshot.
 // Changing `revision` starts over, for example after the model was repaired.
+// `server` is the account that lets our own server read. Otherwise it all happens on this device.
 export function useSemanticSearch(
-  query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true, revision = 0
-): { matches: DejaVuMatch[]; progress: SemanticProgress } {
+  query: string, reminders: ReminderItem[], notes?: NoteItem[], enabled = true, revision = 0,
+  server: string | null = null
+): { matches: DejaVuMatch[]; answered: boolean; readAll: boolean; progress: SemanticProgress } {
   const context = useSearchScope();
-  const visible = useSyncExternalStore(subscribe, available);
+  const visible = useSyncExternalStore(subscribe, () => available(server));
   const workspace = !!notes;
   const term = query.trim().slice(0, 360);
   const eligible = term.length >= (workspace ? 3 : 5) && /[a-z]/i.test(term);
@@ -52,68 +53,94 @@ export function useSemanticSearch(
   const readAhead = workspace && context.vault.status !== 'unlocked';
   const active = enabled && visible && !context.locked && (!workspace || readAhead || eligible);
   const session = useMemo(
-    () => ({ active, notes, reminders, context, revision }),
-    [active, notes, reminders, context, revision]
+    () => ({ active, notes, reminders, context, revision, server }),
+    [active, notes, reminders, context, revision, server]
   );
   const [index, setIndex] = useState<{
-    session: typeof session; rows: DejaVuCandidate[]; total: number; status: 'reading' | 'ready' | 'failed';
+    session: typeof session; rows: DejaVuCandidate[]; total: number; whole: boolean;
+    status: 'reading' | 'ready' | 'failed';
   }>();
-  const [vector, setVector] = useState<{ session: typeof session; term: string; data: number[] }>();
+  // `data` is null when our server could not read the search.
+  const [vector, setVector] = useState<{ session: typeof session; term: string; data: ArrayLike<number> | null }>();
 
   useEffect(() => {
     setIndex(undefined);
     if (!active) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const publish = (rows: DejaVuCandidate[], total: number, whole: boolean) => {
+      if (!signal.aborted) setIndex({ session, rows, total, whole, status: 'reading' });
+    };
     const timer = setTimeout(() => {
-      void import('./semanticIndex').then(async ({ buildSemanticIndex, loadLocalNotes }) => {
-        const source = notes ?? await loadLocalNotes();
-        if (signal.aborted) return;
-        const complete = await buildSemanticIndex(source, reminders, workspace, signal, (rows, total) => {
-          if (!signal.aborted) setIndex({ session, rows, total, status: 'reading' });
+      const build = server && notes
+        ? import('./serverIndex').then(({ buildServerIndex }) =>
+          buildServerIndex(server, notes, reminders, signal, publish))
+        : import('./semanticIndex').then(async ({ buildSemanticIndex, loadLocalNotes }) => {
+          const source = notes ?? await loadLocalNotes();
+          return !signal.aborted && buildSemanticIndex(source, reminders, workspace, signal, publish);
         });
-        finish(complete ? 'ready' : 'failed');
-      }).catch(() => finish('failed')); // Keyword search stays available.
+      void build.then((complete) => finish(complete ? 'ready' : 'failed'))
+        .catch(() => finish('failed')); // Keyword search stays available.
     }, workspace ? 320 : 900);
     // Keep whatever was read, so a late failure never removes earlier matches.
     function finish(status: 'ready' | 'failed') {
       if (signal.aborted) return;
       setIndex(prev => prev?.session === session
         ? { ...prev, status }
-        : { session, rows: [], total: 0, status });
+        : { session, rows: [], total: 0, whole: true, status });
     }
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [active, session, notes, reminders, workspace]);
+  }, [active, session, notes, reminders, workspace, server]);
+
+  const typing = active && !!term;
+  useEffect(() => {
+    if (server && typing) wakeServer(server);
+  }, [server, typing]);
 
   const ready = index?.session === session;
   useEffect(() => {
     setVector(undefined);
     if (!ready || !eligible) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = setTimeout(() => {
-      void import('../ml/embeddings').then(async ({ embedLocalText, searchRuntimeAvailable }) => {
-        if (workspace && !await searchRuntimeAvailable()) return;
-        if (cancelled || !available()) return;
-        const data = await embedLocalText(term);
-        if (!cancelled && data) setVector({ session, term, data });
+      const read = server
+        ? readOnServer(server, [term], signal).then((codes) => codes?.[0] ?? null, () => null)
+        : import('../ml/embeddings').then(async ({ embedLocalText, searchRuntimeAvailable }) => {
+          if (workspace && !await searchRuntimeAvailable()) return;
+          if (signal.aborted || !available()) return;
+          return await embedLocalText(term) ?? undefined;
+        });
+      void read.then((data) => {
+        if (!signal.aborted && data !== undefined) setVector({ session, term, data });
       }).catch(() => { /* Optional enrichment only. */ });
     }, 320);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [ready, eligible, session, term, workspace]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [ready, eligible, session, term, workspace, server]);
 
+  const answer = vector?.session === session && vector.term === term ? vector.data : undefined;
+  // After a break our server has to start the model first, which takes a few seconds.
+  const waiting = !!server && ready && eligible && answer === undefined;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), 1000);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [waiting, term]);
   const matches = useMemo(() => {
-    if (!ready || !index || vector?.session !== session || vector.term !== term) return empty;
-    return findDejaVuMatches(vector.data, index.rows, {
-      minScore: workspace ? SEARCH_MIN_SCORES : SUGGESTION_MIN_SCORE,
-      limit: workspace ? 16 : 2,
+    if (!ready || !index || !answer) return empty;
+    return findDejaVuMatches(answer, index.rows, {
+      ...(server ? SERVER_SEARCH_LIMITS : workspace ? SEARCH_LIMITS : { minScore: SUGGESTION_MIN_SCORE, limit: 2 }),
       queryTitle: term
     });
-  }, [index, ready, vector, session, term, workspace]);
+  }, [index, ready, answer, term, workspace, server]);
 
+  const readAll = ready && index.status === 'ready' && index.whole && index.rows.length === index.total;
   const progress = useMemo<SemanticProgress>(() => {
     if (!active) return idleProgress;
     if (!ready || !index) return { status: 'reading', done: 0, total: 0 };
-    return { status: index.status, done: index.rows.length, total: index.total };
-  }, [active, ready, index]);
-  return { matches, progress };
+    const status = answer === null ? 'failed' : slow && index.status === 'ready' ? 'looking' : index.status;
+    return { status, done: index.rows.length, total: index.total };
+  }, [active, ready, index, answer, slow]);
+  return { matches, answered: !!answer, readAll, progress };
 }

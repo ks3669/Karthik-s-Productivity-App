@@ -11,6 +11,7 @@ import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
+import { checkServerSearch } from './serverSearch.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
@@ -88,6 +89,8 @@ try {
       }
       if (url.pathname.endsWith('/rpc/account_device_key'))
         return route.fulfill({ json: Buffer.alloc(32, 7).toString('base64') });
+      // A database without smart search, so that search works as it did before. serverSearch.mjs has it.
+      if (url.pathname.includes('/rpc/smart_search_')) return route.fulfill({ status: 404, json: {} });
       if (url.pathname.endsWith('/playground_kv') && route.request().method() === 'GET') {
         if (heldPull) await heldPull();
         return route.fulfill({ json: [...vaultRows].map(([key, value]) =>
@@ -698,7 +701,12 @@ try {
     await checkNextButton(browser, origin);
     await checkSprint(browser, origin);
     await checkDoNow(browser, origin);
-    await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin), checkLook(browser, origin)]);
+    await Promise.all([
+      checkDeletion(browser, origin),
+      checkSearchIndex(browser, origin),
+      checkServerSearch(browser, origin),
+      checkLook(browser, origin)
+    ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');

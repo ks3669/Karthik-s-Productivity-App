@@ -68,10 +68,15 @@ async function openDevice(browser, origin, server, signedInAs) {
       device.cookie = server.start(ids[server.chosen]);
       return json(server.answer(device.cookie));
     }
+    if (url.pathname === '/api/search-model') {
+      const codes = Buffer.alloc(request.postDataJSON().texts.length * 768, 1).toString('base64');
+      return json({ state: 'on', model: 'gte-base-1', codes });
+    }
     if (url.hostname !== 'mock.supabase.co') return json({ available: false });
     const token = JSON.parse(Buffer.from((request.headers().authorization ?? '').split('.')[1] ?? 'e30', 'base64url'));
     const user = server.users.get(token.sub);
     if (url.pathname === '/auth/v1/user') return user ? json({ id: token.sub }) : json({ code: 'user_not_found' }, 403);
+    if (url.pathname.includes('/rpc/smart_search_')) return json(url.pathname.endsWith('codes') ? [] : 'on');
     if (url.pathname.endsWith('/rpc/account_device_key'))
       return user ? json(Buffer.alloc(32, 5).toString('base64')) : json({ code: 'P0001', message: 'account_unavailable' }, 400);
     if (url.pathname.endsWith('/rpc/delete_my_account')) {
@@ -149,6 +154,11 @@ async function withPassword(browser, origin) {
   await page.close();
   device.cookie = server.start(ids.ann);
   server.sessions.get(device.cookie).fresh = false;
+
+  // Smart search has read this account's notes, so its codes have to go too.
+  page = await device.open('home');
+  await until(async () => (await page.evaluate(readDevice)).includes('karthik_pg_search_codes_v1:'), 'the notes are read for search');
+  await page.close();
 
   page = await device.open('settings');
   await press(page, 'Delete my account…');

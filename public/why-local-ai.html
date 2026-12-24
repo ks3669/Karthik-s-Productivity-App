@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Why On-Device AI | Productivity Hub</title>
+    <title>Why Our Own AI | Productivity Hub</title>
     <meta
       name="description"
-      content="Why Productivity Hub keeps notes, reminders, and intelligence on your device instead of sending them to cloud AI APIs, with direct links to official provider policies."
+      content="Why Productivity Hub sends no notes or reminders to AI companies: its AI runs on your device or on our own server. With direct links to official provider policies."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/reading.css" />
@@ -19,15 +19,16 @@
         <a href="/privacy.html">Privacy Policy</a>
       </nav>
 
-      <h1>Why We Don&rsquo;t Send Your Workspace to Cloud AI</h1>
+      <h1>Why We Don&rsquo;t Send Your Workspace to AI Companies</h1>
       <p class="updated">
         Quotes verified directly from official provider pages on December 22, 2026 &middot; Productivity Hub
       </p>
 
       <div class="callout">
-        <strong>AI processing happens in your browser.</strong> Productivity Hub uses your device
-        to suggest categories and find related items. When you sign in, your notes and reminders
-        also sync to Supabase so you can use them on other devices.
+        <strong>No AI company sees your workspace.</strong> Productivity Hub uses your device
+        to suggest categories and find related items. Smart Search, if you turn it on, runs on our
+        own server. When you sign in, your notes and reminders also sync to Supabase so you can use
+        them on other devices.
       </div>
 
       <h2>1. Why Major AI Providers Have Human-Review Policies</h2>
@@ -239,6 +240,11 @@
             <tr>
               <td><strong>Smart Categories &amp; Déjà Vu</strong></td>
               <td>Optional on-device model downloaded once from this site, with small supporting files (and a backup copy) from Hugging Face (which sees normal connection info like your IP address). All text predictions stay inside your browser.</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td><strong>Smart Search</strong></td>
+              <td>Optional, for signed-in accounts without a vault. Once you say yes, our own server (hosted by Vercel) reads the words in your notes and reminders, and what you type into the main search. A model that we run ourselves turns them into numbers that stand for their meaning, and keeps no text. The numbers are saved in your account at Supabase, and deleted when you turn Smart Search off, turn on the vault, or delete your account.</td>
               <td>No</td>
             </tr>
             <tr>

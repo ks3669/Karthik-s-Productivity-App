@@ -112,7 +112,7 @@ export function HomePage({
             <img src="/karthik-creator.webp" alt="" aria-hidden="true" className="home-about-avatar" />
             <span>About the creator</span>
           </button>
-          <a href="/why-local-ai.html" className="home-privacy-link">On-device AI</a>
+          <a href="/why-local-ai.html" className="home-privacy-link">Our own AI</a>
         </div>
       </footer>
     </section>

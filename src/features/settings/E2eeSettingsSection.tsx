@@ -188,7 +188,10 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
             {MIN_VAULT_PASSPHRASE_LENGTH} or more characters. It is separate from your login password, and
             you need it after every refresh and in every new tab.
           </p>
-          <p className="hint">Sync all your devices first, and close older versions of the app.</p>
+          <p className="hint">
+            Sync all your devices first, and close older versions of the app. With the vault on, Smart
+            Search works only on this device.
+          </p>
           <input
             type="password"
             required

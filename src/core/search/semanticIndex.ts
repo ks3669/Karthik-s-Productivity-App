@@ -10,12 +10,14 @@ import { extractNotePlainSections } from './searchEngine';
 import { buildDejaVuKey, listDejaVuVectors, pruneDejaVuVectors, upsertDejaVuVector } from './dejaVuStore';
 import { hashEmbeddingText, type DejaVuCandidate } from './similarity';
 
-type Passage = Omit<DejaVuCandidate, 'vector'> & { part: number; text: string };
-type Note = Pick<SearchNote, 'id' | 'html' | 'title' | 'copyOf'>;
+export type Passage = Omit<DejaVuCandidate, 'vector'> & { part: number; text: string };
+export type ReadableNote = Pick<SearchNote, 'id' | 'html' | 'title' | 'copyOf'>;
+type Note = ReadableNote;
 
 // Bound each inference, including text without spaces. Later paragraphs are
 // independent records so a changed ending doesn't invalidate the whole note.
-function* passages(body: string) {
+function* passages(html: string): Generator<string> {
+  const body = extractNotePlainSections(html).bodyText;
   for (let start = 0; start < body.length;) {
     let end = Math.min(start + 360, body.length);
     if (end < body.length) {
@@ -27,7 +29,9 @@ function* passages(body: string) {
   }
 }
 
-export function* candidates(notes: Note[], reminders: ReminderItem[]): Generator<Passage> {
+export function* candidates(
+  notes: Note[], reminders: ReminderItem[], cut: (html: string) => Generator<string> = passages
+): Generator<Passage> {
   for (const rem of reminders) {
     if (!rem.id || !rem.title?.trim()) continue;
     yield {
@@ -52,7 +56,7 @@ export function* candidates(notes: Note[], reminders: ReminderItem[]): Generator
   const tails: { note: Note; parts: Generator<string> }[] = [];
   for (const note of ordered) {
     if (!note.id) continue;
-    const parts = passages(extractNotePlainSections(note.html).bodyText);
+    const parts = cut(note.html);
     const first = parts.next().value ?? '';
     if (!first && !note.title?.trim()) continue;
     yield* once(notePassage(note, first, 0), note);
@@ -73,7 +77,7 @@ function notePassage(note: Note, section: string, part: number): Passage {
   };
 }
 
-function idle() {
+export function idle() {
   return new Promise<void>(resolve => {
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => resolve());
     else window.setTimeout(resolve, 32);
@@ -82,10 +86,11 @@ function idle() {
 
 // Build once per active search session, independently of individual keystrokes.
 // Resolves true once everything within this device's limit was read, so callers
-// can tell a finished index from one that stopped early.
+// can tell a finished index from one that stopped early. `whole` is false when
+// that limit leaves something out.
 export async function buildSemanticIndex(
   notes: Note[], reminders: ReminderItem[], workspace: boolean, signal: AbortSignal,
-  publish: (rows: DejaVuCandidate[], total: number) => void
+  publish: (rows: DejaVuCandidate[], total: number, whole: boolean) => void
 ): Promise<boolean> {
   const scope = getActiveUserScopeId() || 'guest';
   const vault = getE2eeState();
@@ -100,8 +105,12 @@ export async function buildSemanticIndex(
   const queue: (Passage & { textHash: string })[] = [];
   const compact = window.matchMedia?.('(max-width: 800px)').matches || navigator.hardwareConcurrency <= 4;
   const budget = compact ? 1024 : 4096;
+  let whole = true;
   for (const item of candidates(notes, reminders)) {
-    if (valid.size >= budget) break;
+    if (valid.size >= budget) {
+      whole = false;
+      break;
+    }
     if (valid.size % 24 === 0) {
       await idle();
       if (!active()) return false;
@@ -117,7 +126,7 @@ export async function buildSemanticIndex(
   }
   if (!active()) return false;
   const total = rows.length + queue.length;
-  if (total) publish(rows.slice(), total);
+  if (total) publish(rows.slice(), total, whole);
   if (existing.some(row => !valid.has(row.key))) await pruneDejaVuVectors(scope, valid);
 
   const batchSize = compact ? 3 : 8;
@@ -135,7 +144,7 @@ export async function buildSemanticIndex(
     }
     if (!active()) return false;
     if (i === 0 || (i + 1) % batchSize === 0 || i === queue.length - 1) {
-      publish(rows.slice(), total);
+      publish(rows.slice(), total, whole);
       if (i < queue.length - 1) await new Promise(resolve => setTimeout(resolve, compact ? 400 : 100));
     }
   }

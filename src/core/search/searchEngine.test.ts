@@ -7,6 +7,7 @@ import {
   extractNotePlainSections,
   formatDateMmDdYyyy,
   createWorkspaceSearch,
+  isOneSlipAway,
   splitTextByMatchedTerms
 } from './searchEngine';
 
@@ -122,5 +123,58 @@ describe('Stage 1 fuzzy search engine & 10-note dataset', () => {
     ])('sprint');
     expect(subMatched.reminders[0]?.id).toBe('starter_rem_1');
     expect(subMatched.reminders[0]?.subMatch).toBe('Sub-task: Run a 25m sprint in Focus Timer');
+  });
+});
+
+it.each([
+  ['aniversary', 'anniversary', true], // left out
+  ['calenndar', 'calendar', true], // added
+  ['insurence', 'insurance', true], // wrong
+  ['podcsat', 'podcast', true], // swapped
+  ['quarrel', 'quarter', false], // two slips
+  ['fomr', 'forums', false],
+  ['tank', 'bank', false], // another first letter
+  ['cot', 'cat', false] // too short to tell
+])('tells a typing mistake from another word: %s, %s', (typed, word, expected) => {
+  expect(isOneSlipAway(typed, word)).toBe(expected);
+});
+
+describe('order once the model has found items by meaning', () => {
+  const reminder = (id: string, title: string, more: Partial<ReminderItem> = {}): ReminderItem =>
+    ({ id, title, tag: 'Today', completed: false, subReminders: [], schedule: null, ...more });
+  const items = [
+    reminder('passport', 'Check passport'),
+    reminder('dentist', 'Dentist appointment'),
+    reminder('quarter', 'Quarter two review'),
+    reminder('sam', 'Make up with Sam')
+  ];
+  const order = (query: string, found: Record<string, number>, reminders = items, readAll = true) => {
+    const run = createWorkspaceSearch([], reminders);
+    const matches = Object.entries(found).map(([itemId, score]) => ({ kind: 'reminder' as const, itemId, title: '', score }));
+    return run.enrich(run(query, 5), matches, 5, readAll).reminders.map((hit) => hit.id);
+  };
+
+  it('puts what fits the search above what only shares a word, and drops the latter once everything was read', () => {
+    expect(createWorkspaceSearch([], items)('check teeth').reminders.map((hit) => hit.id)).toEqual(['passport']);
+    expect(order('check teeth', { dentist: 0.7 }, items, false)).toEqual(['dentist', 'passport']);
+    expect(order('check teeth', { dentist: 0.7 })).toEqual(['dentist']);
+    expect(order('check teeth', { dentist: 0.7, passport: 0.65 })).toEqual(['dentist', 'passport']);
+  });
+
+  it('keeps an item whose shared word is in a sub-task, which the model does not read', () => {
+    const trip = reminder('trip', 'Trip to Spain', { subReminders: [{ id: 's', title: 'Check in online', completed: false }] });
+    expect(order('check teeth', { dentist: 0.7 }, [...items, trip])).toEqual(['dentist', 'trip']);
+  });
+
+  it('never moves items that have every word, as typed or with one typing mistake', () => {
+    expect(order('dentist', { sam: 0.9 })).toEqual(['dentist', 'sam']);
+    expect(order('dentsit', { sam: 0.9 })).toEqual(['dentist', 'sam']);
+    // "Quarter" is two slips away from "quarrel", so it is probably another word.
+    expect(order('quarrel', { sam: 0.65 })).toEqual(['sam', 'quarter']);
+  });
+
+  it('lists finished reminders after open ones', () => {
+    const done = reminder('done', 'Dentist check-up', { completed: true });
+    expect(order('teeth', { done: 0.8, dentist: 0.7 }, [done, ...items])).toEqual(['dentist', 'done']);
   });
 });

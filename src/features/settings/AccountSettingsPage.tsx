@@ -13,6 +13,7 @@ import { PageHeader } from '../../core/ui/PageHeader';
 import { usePomodoroContext } from '../pomodoro/provider';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
 import { SettingRow, SettingSwitch } from './SettingRow';
+import { SmartSearchSetting } from './SmartSearchSetting';
 import { ThemePicker } from './ThemePicker';
 import './settings.css';
 
@@ -254,6 +255,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
             </>
           }
         />
+        <SmartSearchSetting />
         <SettingRow name="Dictation language" hint="Needs a browser that can listen on this device.">
           <select
             aria-label="Voice dictation language"
