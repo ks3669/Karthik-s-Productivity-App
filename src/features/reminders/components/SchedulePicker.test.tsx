@@ -16,6 +16,15 @@ const kept: ReminderSchedule = {
   monthDay: { day: 31, date: '2027-02-28' }
 };
 const once = (date: string, time: string | null = null): ReminderSchedule => ({ date, time, repeat: 'none' });
+const item = (id: string, schedule: ReminderSchedule | null, more: Partial<ReminderItem> = {}): ReminderItem => ({
+  id,
+  title: id,
+  tag: 'General',
+  completed: false,
+  subReminders: [],
+  schedule,
+  ...more
+});
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -56,7 +65,7 @@ const show = (value: ReminderSchedule | null, opensWith?: 'calendar', reminders?
     )
   );
 /** The same, but what is chosen really counts, as on the page. */
-function Live({ start, opensWith }: { start: ReminderSchedule | null; opensWith?: 'calendar' }) {
+function Live({ start, opensWith, others }: { start: ReminderSchedule | null; opensWith?: 'calendar'; others?: ReminderItem[] }) {
   const [value, setValue] = useState(start);
   return (
     <SchedulePicker
@@ -71,19 +80,22 @@ function Live({ start, opensWith }: { start: ReminderSchedule | null; opensWith?
       }}
       onClose={onClose}
       opensWith={opensWith}
+      // In the line to add one it is not there yet.
+      reminders={others && (opensWith ? others : [item('this', value), ...others])}
+      reminderId={opensWith ? undefined : 'this'}
     />
   );
 }
-const live = (start: ReminderSchedule | null, opensWith?: 'calendar') =>
-  act(async () => root.render(<Live key={JSON.stringify(start)} start={start} opensWith={opensWith} />));
+const live = (start: ReminderSchedule | null, opensWith?: 'calendar', others?: ReminderItem[]) =>
+  act(async () => root.render(<Live key={JSON.stringify(start)} start={start} opensWith={opensWith} others={others} />));
 const press = async (target: Element | null | undefined) => {
   expect(target).toBeTruthy();
   await act(async () => (target as HTMLElement).click());
 };
 const buttonNamed = (text: string) =>
   [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === text);
-const words = () => [...container.querySelectorAll('.when-words > button')].map((word) => word.textContent);
-const lit = () => container.querySelector('.when-words > [aria-pressed="true"]')?.textContent;
+const words = () => [...container.querySelectorAll('.when-words > button')].map((word) => word.textContent?.trim());
+const lit = () => container.querySelector('.when-words > [aria-pressed="true"]')?.textContent?.trim();
 const calendar = () => container.querySelector('[role="grid"]');
 const dayCell = (day: string) => container.querySelector<HTMLElement>(`[data-date="${day}"]`)!;
 const chosenDays = () => [...container.querySelectorAll('[aria-selected="true"]')].map((day) => day.getAttribute('data-date'));
@@ -215,19 +227,19 @@ describe('the calendar behind "Choose a date"', () => {
   });
 
   it('begins with this week, and says every day in full with how much is on it', async () => {
-    const at = (id: string, schedule: ReminderSchedule) =>
-      ({ id, title: id, tag: 'General', completed: false, subReminders: [], schedule }) as ReminderItem;
     await show(once('2026-12-24'), 'calendar', [
-      at('this', once('2026-12-24')),
-      at('a', once('2026-12-25')),
-      at('b', once('2026-12-25')),
-      at('plants', { date: '2026-12-26', time: null, repeat: 'daily' }),
-      at('late', once('2026-12-22'))
+      item('this', once('2026-12-24')),
+      item('a', once('2026-12-25')),
+      item('b', once('2026-12-25')),
+      item('plants', { date: '2026-12-26', time: null, repeat: 'daily' }),
+      item('late', once('2026-12-22'))
     ]);
     const first = container.querySelector('[data-date]')!;
     expect(first.getAttribute('data-date')).toBe('2026-12-20');
     expect(container.querySelectorAll('[data-date]')).toHaveLength(42);
     const name = (day: string) => dayCell(day).getAttribute('aria-label');
+    // What is late still wants to be done, so it counts for today as it does in the list.
+    expect(name('2026-12-23')).toBe('Wednesday, December 23, 1 thing there');
     expect(name('2026-12-24')).toBe('Thursday, December 24, nothing there yet');
     expect(name('2026-12-25')).toBe('Friday, December 25, 2 things there');
     expect(name('2026-12-26')).toBe('Saturday, December 26, only the daily ones');
@@ -341,6 +353,110 @@ describe('the calendar behind "Choose a date"', () => {
     // It was missed on Monday, so that is where it stands.
     expect(chosenDays()).toEqual(['2026-12-21']);
     expect(ringed.slice(0, 3)).toEqual(['2026-12-24', '2026-12-28', '2026-12-31']);
+  });
+});
+
+describe('what the app says by itself', () => {
+  /** So many things on a day. */
+  const several = (count: number, day: string, time: string | null = null) =>
+    Array.from({ length: count }, (_, index) => item(`${day}-${time}-${index}`, once(day, time)));
+  /** Three were finished on every day of the last week. */
+  const week = Array.from({ length: 21 }, (_, index) =>
+    item(`done-${index}`, null, { completed: true, completedAt: new Date(2026, 11, 22 - (index % 7), 12).getTime() })
+  );
+  const light = () => container.querySelector<HTMLElement>('.when-words > .ai-near');
+  const said = () => [...container.querySelectorAll('.ai')].map((hint) => hint.textContent);
+  const isPink = () => light()!.querySelector('.is-told') === null;
+  const tip = () => container.querySelector<HTMLElement>('.when-tip');
+
+  it('is which near day has less on it than usual, behind the word of that day', async () => {
+    await live(null, undefined, [...week, ...several(3, '2026-12-23'), ...several(2, '2026-12-24')]);
+    expect(said()).toEqual(['only 2 things']);
+    expect(light()!.textContent).toBe('Tomorrow only 2 things');
+    // Its name stays the day, and the rest comes after it.
+    expect(light()!.getAttribute('aria-label')).toBe('Tomorrow');
+    expect(document.getElementById(light()!.getAttribute('aria-describedby')!)?.textContent).toBe('only 2 things');
+    expect(light()!.title).toBe('Counted from your reminders. You usually finish about 3 in a day.');
+    await press(light());
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(saved()).toMatchObject(once('2026-12-24'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // While this closes nothing changes its colour any more.
+    expect(isPink()).toBe(true);
+  });
+
+  it('gives a day a word when it has none, in its place, and keeps it there with the calendar', async () => {
+    await live(once('2026-12-21'), undefined, [...several(4, '2026-12-23'), ...several(2, '2026-12-24')]);
+    const all = ['Today', 'Tomorrow', 'Friday nothing yet', 'Saturday', 'Monday', 'Any day'];
+    expect(words()).toEqual([...all, 'Choose a date']);
+    expect(light()!.title).toBe('Friday, December 25. Counted from your reminders.');
+    await press(buttonNamed('Choose a date'));
+    expect(words()).toEqual(all);
+  });
+
+  it('is one thing at a time: first the day, then the first time of it with nothing else near', async () => {
+    await live(null, undefined, [...several(1, '2026-12-23'), ...several(1, '2026-12-24', '09:30')]);
+    await press(buttonNamed('Choose a date'));
+    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    await press(dayCell('2026-12-24'));
+    expect([said(), isPink()]).toEqual([['only 1 thing', 'nothing else at 1 PM'], false]);
+    // Without a day it is the question again.
+    await press(dayCell('2026-12-24'));
+    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    await press(buttonNamed('Tomorrow'));
+    tip()!.focus();
+    await press(tip());
+    expect(saved()).toMatchObject(once('2026-12-24', '13:00'));
+    // It has said what it had to say, and the keyboard goes on with the time.
+    expect(tip()).toBeNull();
+    expect(focused()).toBe('1 PM');
+  });
+
+  it('is never two pink things, also when a late one stays on its day', async () => {
+    await live(once('2026-12-23', '08:00'), undefined, several(1, '2026-12-23', '13:00'));
+    await press(buttonNamed('Choose a date'));
+    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    await press(light());
+    expect(saved()).toEqual(once('2026-12-23'));
+    expect([said(), isPink()]).toEqual([['only 1 thing', 'nothing else at 6 PM'], false]);
+  });
+
+  it('is nothing for what has its day or comes again and again, and nothing without a reason', async () => {
+    const others = [...several(1, '2026-12-23'), ...several(1, '2026-12-24', '09:00')];
+    for (const value of [once('2026-12-24'), { date: '2026-12-21', time: null, repeat: 'daily' } as ReminderSchedule]) {
+      await live(value, undefined, others);
+      await press(buttonNamed('Choose a date'));
+      expect(said()).toEqual([]);
+    }
+    // All near days are alike, and all times of the chosen day are free.
+    await live(null, undefined, []);
+    await press(buttonNamed('Choose a date'));
+    await press(dayCell('2026-12-25'));
+    expect(said()).toEqual([]);
+    // Without the other reminders there is nothing to count.
+    await live(once('2026-12-20'));
+    expect(said()).toEqual([]);
+  });
+
+  it('is only about the time in the line to add a reminder', async () => {
+    await live(null, 'calendar', [...several(1, '2026-12-23'), ...several(1, '2026-12-24', '09:00')]);
+    expect(said()).toEqual([]);
+    await press(dayCell('2026-12-24'));
+    expect(said()).toEqual(['nothing else at 1 PM']);
+    await press(tip());
+    expect(saved()).toMatchObject(once('2026-12-24', '13:00'));
+    expect(said()).toEqual([]);
+  });
+
+  it('begins anew when it is left open over night, so that "Today" is never yesterday', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 23, 50));
+    await live(null, undefined, several(1, '2026-12-23'));
+    expect(words()).toEqual(['Today', 'Tomorrow nothing yet', 'Saturday', 'Monday', 'Choose a date']);
+    vi.setSystemTime(new Date(2026, 11, 24, 7));
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(words()).toEqual(['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
+    await press(buttonNamed('Tomorrow'));
+    expect(saved()).toMatchObject(once('2026-12-25'));
   });
 });
 

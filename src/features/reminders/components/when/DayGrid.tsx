@@ -77,8 +77,8 @@ export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGrid
 
   const weeks = useMemo(() => weeksOf(page, parseIsoDate(today)), [page, today]);
   const load = useMemo(
-    () => (reminders ? loadOfDays(reminders, weeks.flat(), reminderId) : null),
-    [reminders, reminderId, weeks]
+    () => (reminders ? loadOfDays(reminders, weeks.flat(), now, reminderId) : null),
+    [reminders, reminderId, weeks, now]
   );
   // The keyboard comes in at one day and goes on from there with the arrows.
   const entry = [reached, chosen, today].find((day) => day && isOnPage(day, page, now)) ?? weeks[0][0];
