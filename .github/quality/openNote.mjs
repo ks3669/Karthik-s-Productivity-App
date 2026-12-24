@@ -268,7 +268,8 @@ async function withTheTools(browser, origin) {
   await said.getByRole('button', { name: 'Undo' }).waitFor();
   await putCursor('Water the tomatoes');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('Harvest');
+  await page.keyboard.type('Harvest', { delay: 30 });
+  await isSaved(page);
   await press('Move in');
   assert.match((await stored('Garden')).html, /Water the tomatoes<\/p><ul><li><p>Harvest/);
   for (let steps = 0; steps < 6 && (await sheet.innerText()).includes('Harvest'); steps++) await page.keyboard.press('ControlOrMeta+z');
@@ -324,7 +325,8 @@ async function changedElsewhere(browser, origin) {
   await page.evaluate(() => dispatchEvent(new CustomEvent('playground:notes-updated', { detail: { external: true } })));
   await sheet.getByText('Three', { exact: true }).waitFor({ state: 'attached' });
   assert(Math.abs((await cursor()).top - before.top) <= 1, 'The line somebody writes in stays where it is');
-  await page.keyboard.type(', still here');
+  await page.keyboard.type(', still here', { delay: 30 });
+  await isSaved(page);
   assert.match((await stored('Long')).html, /^<p>One<\/p><p>Two<\/p><p>Three<\/p><p>Line 0 .*<p>Line 25 of a long note about the garden, still here<\/p>/);
   await done();
 }
