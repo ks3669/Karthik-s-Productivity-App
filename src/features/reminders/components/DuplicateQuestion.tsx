@@ -113,7 +113,7 @@ function Question({ conflict, now, onKeepExisting, onUseIncoming, onKeepBoth, on
   const steps = existing.subReminders.length;
   return (
     <div className="row-line" role="group" aria-labelledby={id}>
-      <Copy className="doubles-sign" size={16} aria-hidden="true" />
+      <Copy className="row-sign" size={16} aria-hidden="true" />
       <div className="row-words">
         <p id={id}>
           “{existing.title}” is in your list already, {REASONS[reason]}. Which one do you want?

@@ -31,10 +31,6 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  svg.week-sign {
-    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
-    color: var(--pal-text-muted);
-  }
   .week-none {
     color: var(--pal-text-muted);
   }

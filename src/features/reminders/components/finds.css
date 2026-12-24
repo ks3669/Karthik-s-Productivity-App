@@ -1,12 +1,6 @@
 /* What an earlier version found in email: one more group of the list, with a letter where the other
    rows have their circles. */
 @layer components {
-  .finds-sign {
-    flex: none;
-    width: 18px;
-    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
-    color: var(--pal-text-muted);
-  }
   /* A word to press in the line of the others, and what else can be done right behind it, also on a
      phone. Together they are not higher than that line. */
   .finds-do {

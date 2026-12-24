@@ -129,7 +129,7 @@ function Find({ item, now, isEditing, onEditing, onEdit, onAdd, onDismiss }: Fin
   return (
     <div ref={row} className="row" role="listitem" tabIndex={-1}>
       <div className="row-line hover-row">
-        <Mail className="finds-sign" size={16} aria-hidden="true" />
+        <Mail className="row-sign" size={16} aria-hidden="true" />
         <div className="row-words">
           <span className="row-title">{title}</span>{' '}
           <span className="row-info">
@@ -205,11 +205,6 @@ function Fields({ item, onEdit, onDone }: Pick<FindProps, 'item' | 'onEdit'> & {
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') onDone();
-      }}
-      onFocus={(event) => {
-        // From the month to the day inside a date is no way in from outside. Remembered as one, the
-        // keyboard would go back to that part of the field when it closes, and be lost.
-        if (event.relatedTarget && !document.contains(event.relatedTarget)) event.stopPropagation();
       }}
     >
       <input

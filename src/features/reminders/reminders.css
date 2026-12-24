@@ -353,6 +353,15 @@
 
   /* Room for a finger between one box and the next. */
   @media (pointer: coarse) {
+    /* The name of a category reacts up into the room above it, not down into its first reminder. */
+    .reminders .grp > h2 > button {
+      position: relative;
+    }
+    .reminders .grp > h2 > button::before {
+      content: '';
+      position: absolute;
+      inset: -12px 0 0;
+    }
     .rem-picked-clear {
       position: relative;
     }

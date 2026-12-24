@@ -1,11 +1,5 @@
 /* A new reminder with the words of one in the list: the question opens right below the white line. */
 @layer components {
-  .doubles-sign {
-    flex: none;
-    width: 18px;
-    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
-    color: var(--pal-text-muted);
-  }
   /* What can be chosen, and right behind it when that would be. The words line up with the question. */
   .doubles-answer {
     appearance: none;
