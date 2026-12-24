@@ -12,6 +12,7 @@ import { checkHome } from './home.mjs';
 import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNotes } from './notes.mjs';
+import { checkOpenNote } from './openNote.mjs';
 import { checkReminders } from './reminders.mjs';
 import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
@@ -709,6 +710,7 @@ try {
       checkServerSearch(browser, origin),
       checkLook(browser, origin),
       checkNotes(browser, origin),
+      checkOpenNote(browser, origin),
       checkWhen(browser, origin),
       checkCarry(browser, origin),
       checkCalendar(browser, origin),

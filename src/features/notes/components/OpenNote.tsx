@@ -1,0 +1,240 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { EditorContent } from '@tiptap/react';
+import { UserPlus } from 'lucide-react';
+import { useAuth } from '../../../core/auth/AuthContext';
+import { createReminderFromText } from '../../../core/bridge/playgroundBridge';
+import { inviteEvent, type Invitation } from '../../../core/contributions/api';
+import { sharedText } from '../../../core/contributions/sharedText';
+import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
+import { Notice } from '../../../core/ui/Notice';
+import { PageHeader } from '../../../core/ui/PageHeader';
+import { ScrollPlace } from '../../../core/ui/ScrollPlace';
+import { useSay } from '../../../core/ui/useSay';
+import type { NoteItem } from '../../../domain/notes/types';
+import { useAboveKeyboard } from '../hooks/useAboveKeyboard';
+import { useDictation } from '../hooks/useDictation';
+import { useNoteEditor } from '../hooks/useNoteEditor';
+import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
+import { selectedWordsOrLine, startWriting } from '../utils/noteEditor';
+import { changedLabel, createdLabel, getNoteWordCount, noteExcerpt, noteName, wordsLabel } from '../utils/noteSummary';
+import { hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+import { DiagramDialog } from './DiagramDialog';
+import { DocToolbar } from './DocToolbar';
+import { LinkedReminders } from './LinkedReminders';
+import { NoteMenu } from './NoteMenu';
+import { RelatedNotesPanel } from './RelatedNotesPanel';
+
+interface OpenNoteProps {
+  /** Give it `key={note.id}`: another note is another sheet of paper. */
+  note: NoteItem;
+  isWriting: boolean;
+  /** Nothing is written yet, so there is nothing to pin, download or delete. */
+  isDraft: boolean;
+  savedLabel: string;
+  searchIndex: NotesSearchIndex;
+  copiesOf: Invitation['copiesOf'];
+  onShared: (shareId: string) => void;
+  onChange: (patch: Partial<Pick<NoteItem, 'title' | 'html'>>) => void;
+  onWrite: () => void;
+  onDone: () => void;
+  onBack: () => void;
+  onPin: () => void;
+  onDelete: () => void;
+  onOpenNote: (id: string) => void;
+  onOpenReminders: () => void;
+}
+
+/** One note, to read and to write. Both are the same sheet, so pressing "Edit" moves no word. */
+export function OpenNote({
+  note,
+  isWriting,
+  isDraft,
+  savedLabel,
+  searchIndex,
+  copiesOf,
+  onShared,
+  onChange,
+  onWrite,
+  onDone,
+  onBack,
+  onPin,
+  onDelete,
+  onOpenNote,
+  onOpenReminders
+}: OpenNoteProps) {
+  const { user, status } = useAuth();
+  const say = useSay();
+  const titleField = useRef<HTMLTextAreaElement>(null);
+  const [isFolded, setFolded] = useState(false);
+  const [diagramOpen, setDiagramOpen] = useState(false);
+  const [related, setRelated] = useState<RelatedNoteHit[]>([]);
+  const title = noteName(note);
+
+  const editor = useNoteEditor({ html: note.html || '', isWriting, onChange: (html) => onChange({ html }) });
+  const voice = useDictation(editor, isWriting);
+  useAboveKeyboard(isWriting, () => {
+    if (editor?.view.hasFocus()) editor.commands.scrollIntoView();
+  });
+
+  // Counting and looking through a long note may come a moment after the letter that was typed.
+  const text = useDeferredValue(note.html || '');
+  const words = useMemo(() => getNoteWordCount(text), [text]);
+  const canFold = useMemo(() => hasNestedOutline(text), [text]);
+
+  // A new note starts with its title. In one that has a title, the text is what changes.
+  useEffect(() => {
+    if (!editor || !isWriting) return;
+    if (note.title.trim()) startWriting(editor);
+    else titleField.current?.focus({ preventScroll: true });
+  }, [editor, isWriting]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const timer = window.setTimeout(
+      () => setRelated(searchIndex.findRelated(note.id, note.title, editor.getText(), 3)),
+      250
+    );
+    return () => window.clearTimeout(timer);
+  }, [editor, text, note.id, note.title, searchIndex]);
+
+  const highlight = (terms: string[]) => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
+  };
+
+  const remind = async () => {
+    if (!editor) return;
+    const from = { noteId: note.id, noteTitle: note.title || 'Untitled Note' };
+    if (await createReminderFromText(selectedWordsOrLine(editor), from)) {
+      say('Added to Reminders', { also: { label: 'Open', run: onOpenReminders } });
+    } else {
+      say('Put the cursor on a line first');
+    }
+  };
+
+  const invite = () => {
+    const html = normalizeLegacyNoteHtml(note.html || '');
+    const detail: Invitation = {
+      onSent: onShared,
+      source: note.id,
+      copiesOf,
+      title: title.slice(0, 160),
+      summary: noteExcerpt(html),
+      lines: sharedText(html)
+    };
+    window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
+  };
+
+  return (
+    <div className="note-leaf">
+      <ScrollPlace name={note.id} />
+      <PageHeader back={{ label: 'Notes', onClick: onBack }}>
+        <DocToolbar
+          editor={editor}
+          isOn={isWriting}
+          canDiagram={words > 0}
+          isDictating={voice.listening}
+          canDictate={voice.supported}
+          onRemind={() => void remind()}
+          onDictate={voice.toggle}
+          onDiagram={() => setDiagramOpen(true)}
+        />
+        {isWriting && savedLabel && <span className="note-saved">{savedLabel}</span>}
+        {!isWriting && status === 'authenticated' && user?.provider === 'supabase' && (
+          <button type="button" className="btn btn-ghost" onClick={invite}>
+            <UserPlus size={16} aria-hidden="true" />
+            Invite
+          </button>
+        )}
+        <button
+          type="button"
+          className={`btn note-edit${isWriting ? ' btn-primary' : ''}`}
+          aria-label={isWriting ? undefined : 'Edit note'}
+          onClick={isWriting ? onDone : onWrite}
+        >
+          {isWriting ? 'Done' : 'Edit'}
+        </button>
+        {isDraft ? (
+          <span className="icon-btn note-no-menu" />
+        ) : (
+          <NoteMenu
+            note={note}
+            canFold={canFold}
+            isFolded={isFolded}
+            onFold={() => setFolded(!isFolded)}
+            onPin={onPin}
+            onDelete={onDelete}
+          />
+        )}
+      </PageHeader>
+
+      <article className={isWriting ? 'note-sheet' : 'note-sheet note-reader-body'}>
+        {isWriting ? (
+          <div className="note-title note-title-edit" data-title={note.title}>
+            <textarea
+              ref={titleField}
+              rows={1}
+              value={note.title}
+              onChange={(event) => onChange({ title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                editor?.commands.focus('start');
+              }}
+              placeholder="Title"
+              aria-label="Note title"
+            />
+          </div>
+        ) : (
+          <h1 className="note-title">{title}</h1>
+        )}
+        <p className="note-meta fade-in">
+          {changedLabel(note.updatedAt)} · {createdLabel(note.createdAt ?? note.updatedAt)} · {wordsLabel(words)}
+        </p>
+
+        {!isWriting && words === 0 && (
+          <p className="note-body note-blank fade-in">
+            This note is empty.
+            <button type="button" className="link-btn" onClick={onWrite}>
+              Write in this note
+            </button>
+          </p>
+        )}
+        <EditorContent
+          editor={editor}
+          hidden={!isWriting && words === 0}
+          className={`note-body fade-in${isFolded ? ' outline-collapsed' : ''}`}
+        />
+        {(voice.listening || voice.error) && (
+          <div className="note-voice">
+            <Notice onClose={voice.error ? voice.clearError : undefined}>
+              {voice.error ||
+                (voice.interimText ? (
+                  <span className="note-heard">{voice.interimText}</span>
+                ) : (
+                  'Listening… say “new line” or “bullet point” to start one'
+                ))}
+            </Notice>
+          </div>
+        )}
+      </article>
+
+      <div className="note-after fade-in">
+        <LinkedReminders
+          noteId={note.id}
+          noteTitle={note.title || 'Untitled Note'}
+          noteHtml={text}
+          onOpenReminders={onOpenReminders}
+        />
+        {related.length > 0 && <RelatedNotesPanel hits={related} onOpenNote={onOpenNote} onPoint={highlight} />}
+      </div>
+
+      {diagramOpen && (
+        <DiagramDialog
+          title={note.title}
+          html={editor ? storedHtml(editor) : note.html}
+          onClose={() => setDiagramOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

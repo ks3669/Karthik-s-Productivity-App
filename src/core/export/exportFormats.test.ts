@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { parseNoteHtmlToLines } from './collectExportData';
+import { STORAGE_KEYS } from '../storage/keys';
+import { collectExportBundle, parseNoteHtmlToLines } from './collectExportData';
 import { generateMarkdownString } from './exportMarkdown';
 import type { ExportBundle } from './types';
 
@@ -61,5 +62,17 @@ describe('export parsing and Markdown generation', () => {
     expect(md).toContain('### Roadmap');
     expect(md).toContain('  1.1. Verify TipTap');
     expect(md).toContain('- [ ] Push release');
+  });
+
+  it('never puts other notes into the download of one note', async () => {
+    const note = (id: string) => ({ id, title: `Note ${id}`, html: `<p>Words of ${id}</p>`, createdAt: 1, updatedAt: 1 });
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([note('a'), note('b')]));
+    const titles = async (scope: 'note-single' | 'notes-all', id?: string) =>
+      (await collectExportBundle(scope, id)).notes?.map(({ title }) => title);
+    expect(await titles('note-single', 'b')).toEqual(['Note b']);
+    expect(await titles('note-single', 'gone')).toEqual([]);
+    // It is not known which one. That once gave all of them.
+    expect(await titles('note-single')).toEqual([]);
+    expect(await titles('notes-all')).toEqual(['Note a', 'Note b']);
   });
 });

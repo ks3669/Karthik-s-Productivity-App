@@ -1,73 +1,18 @@
 // @vitest-environment jsdom
-import type { Editor } from '@tiptap/react';
-import { act, type ContextType } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
-import { SharedWorkspace } from '../../core/contributions/workspace';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { getLocalStorageJson, setActiveUserScopeId } from '../../core/storage/scope';
-import { Said } from '../../core/ui/Said';
-import type { NoteItem } from '../../domain/notes/types';
-import { NotesPage } from './NotesPage';
+import { button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
 
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 
-const note = (id: string, title: string, more: Partial<NoteItem> = {}): NoteItem => ({
-  id, title, html: `<p>Text of ${title}</p>`, createdAt: Date.now(), updatedAt: Date.now(), ...more
-});
-let host: HTMLElement;
-let root: Root;
+const storedTitles = () => stored().map(({ title }) => title);
 
-const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-const titles = () => all('.note-library-title').map((el) => el.textContent);
-const row = (title: string) => all('.note-library-card').find((el) => el.textContent?.includes(title))!;
-const button = (name: string) =>
-  all('button').find((el) => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === name)!;
-const press = (el: Element | undefined) => act(async () => (el as HTMLElement).click());
-const wait = (ms = 20) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
-const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
-const type = (input: HTMLInputElement, value: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-const said = () => document.querySelector('.said')?.textContent ?? '';
-const stored = () => getLocalStorageJson<NoteItem[]>(STORAGE_KEYS.NOTES, []).map(({ title }) => title);
-const noteTitle = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Note title"]');
-
-async function open(notes: NoteItem[], workspace: ContextType<typeof SharedWorkspace> = null) {
-  localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
-  await act(async () =>
-    root.render(
-      <SharedWorkspace.Provider value={workspace}>
-        <NotesPage onOpenReminders={vi.fn()} />
-        <Said />
-      </SharedWorkspace.Provider>
-    )
-  );
-  await wait();
-}
-
-beforeEach(() => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  localStorage.clear();
-  localStorage.setItem('karthik_playground_seed10_v1', 'done');
-  setActiveUserScopeId(null);
-  // Nothing has a size here, so whatever is asked for gets scrolled to first.
-  Element.prototype.scrollIntoView = () => void window.dispatchEvent(new Event('scrollend'));
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  document.body.innerHTML = '';
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+beforeEach(setUp);
+afterEach(tearDown);
 
 describe('the list', () => {
   it('shows a note with its text, when it was made and how long it is, and opens it with a press', async () => {
@@ -96,7 +41,7 @@ describe('the list', () => {
     await type(field('Write a note'), 'call   the landlord ');
     await act(async () => field('Write a note').form!.requestSubmit());
     expect(noteTitle()?.value).toBe('Call the landlord');
-    expect(stored()).toEqual(['Call the landlord', 'Trip']);
+    expect(storedTitles()).toEqual(['Call the landlord', 'Trip']);
     await press(button('Back to Notes'));
     expect(titles()).toEqual(['Call the landlord', 'Trip']);
     expect(field('Write a note').value).toBe('');
@@ -108,7 +53,7 @@ describe('the list', () => {
     expect(noteTitle()?.value).toBe('');
     await press(button('Back to Notes'));
     expect(titles()).toEqual(['Trip']);
-    expect(stored()).toEqual(['Trip']);
+    expect(storedTitles()).toEqual(['Trip']);
   });
 
   it('keeps what is typed in the white line while another note is read', async () => {
@@ -279,21 +224,5 @@ describe('a note that was asked for elsewhere', () => {
     await press(row('Trip'));
     await find('gone');
     expect(button('Edit note')).toBeTruthy();
-  });
-});
-
-describe('writing', () => {
-  it('saves words that are typed before the editor says that it is ready, and nothing when a note is only opened', async () => {
-    const before = [note('1', 'Trip', { html: '<p>First</p><ul><li><p>One</p></li></ul>', updatedAt: 5 })];
-    await open(before);
-    await press(row('Trip').querySelector('.note-library-title')!);
-    // The clock stands still, so the editor's own "I am ready" does not come.
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
-    await press(button('Edit note'));
-    const saved = () => getLocalStorageJson<NoteItem[]>(STORAGE_KEYS.NOTES, []);
-    expect(saved()).toEqual(before);
-    const { editor } = document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor };
-    await act(async () => void editor.commands.insertContentAt(1, 'Tea '));
-    expect(saved()[0].html).toContain('<p>Tea First</p>');
   });
 });
