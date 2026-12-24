@@ -41,4 +41,8 @@
   .week-most {
     margin-top: 8px;
   }
+  /* On a narrow phone they take two lines, and a finger must not hit the wrong one. */
+  .week-most > .words {
+    row-gap: 6px;
+  }
 }

@@ -60,8 +60,8 @@ it('says every number of the week in kind words', () => {
   expect(firstTry).toBe('2done on the first try');
   expect(afterMoving).toBe('1moved first, then done');
   expect(when).toBe('Evenings (5–9 PM) are when you move things most');
-  expect(waiting).toContain('2still waitingmoved 3 times or more');
-  expect(waiting).toContain('Call the insurancemoved most often, 5 times so far');
+  expect(waiting).toContain('2still waiting moved 3 times or more');
+  expect(waiting).toContain('Call the insurance moved most often, 5 times so far');
   // Nothing here is a fault, and nothing here was decided by a model.
   expect(box.textContent).not.toMatch(/overdue|postpone|resched|stuck|late\b|fail/i);
   expect(box.querySelector('.ai, .ai-stars')).toBeNull();
@@ -82,11 +82,13 @@ it('keeps a number that is zero, but quietly, and leaves out a time it does not 
   expect(lines().map(words)).toEqual([
     '0done on the first try',
     '0moved first, then done',
-    expect.stringMatching(/^1still waitingmoved 3 times or moreTidy the cellarmoved 3 times so far/)
+    expect.stringMatching(/^1still waiting moved 3 times or moreTidy the cellar moved 3 times so far/)
   ]);
-  expect([...box.querySelectorAll('.week-none')]).toHaveLength(2);
+  const quiet = () => lines().map((line) => line.parentElement!.classList.contains('week-none'));
+  expect(quiet()).toEqual([true, true, false]);
   show([done('Water the plants')]);
-  expect(lines().map(words)).toEqual(['1done on the first try', '0moved first, then done', '0still waitingmoved 3 times or more']);
+  expect(quiet()).toEqual([false, true, true]);
+  expect(lines().map(words)).toEqual(['1done on the first try', '0moved first, then done', '0still waiting moved 3 times or more']);
   expect(box.querySelector('li:last-child .week-most, li:last-child button')).toBeNull();
 });
 

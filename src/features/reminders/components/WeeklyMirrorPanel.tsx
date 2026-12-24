@@ -90,11 +90,11 @@ function Numbers({
         <div className="row-line hover-row">
           <span className="week-sign">{stuckActiveCount}</span>
           <div className="row-words">
-            <span className="row-title">still waiting</span>
+            <span className="row-title">still waiting</span>{' '}
             <span className="row-info">moved 3 times or more</span>
             {mostMoved && (
               <div className="week-most">
-                <span className="row-title">{mostMoved.title}</span>
+                <span className="row-title">{mostMoved.title}</span>{' '}
                 <span className="row-info">
                   moved {stuckActiveCount > 1 && 'most often, '}
                   {mostMoved.postponeCount} times so far
