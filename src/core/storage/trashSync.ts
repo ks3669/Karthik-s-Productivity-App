@@ -140,6 +140,8 @@ export async function executeConfirmedRestore<
     { items: activeList, bin: trashList },
     { items: nextActive, bin: nextTrash }
   );
+  // The open page shows it now. The server may take long, or not answer at all.
+  notifyScopeUpdated(uid);
 
   if (uid) {
     const pushed = await pushUserWorkspaceToServer(uid, { onlyKeys: [trashKey, activeKey] });
@@ -156,7 +158,6 @@ export async function executeConfirmedRestore<
     }
   }
 
-  notifyScopeUpdated(uid);
   return { status: 'ok' };
 }
 
