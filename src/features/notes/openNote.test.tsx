@@ -41,7 +41,7 @@ describe('one open note', () => {
     const sheet = text();
     const facts = document.querySelector('.note-meta')?.textContent;
     expect(document.querySelector('h1.note-title')?.textContent).toBe('Trip');
-    expect(facts).toMatch(/^Changed .+ · Created .+ · 2 words$/);
+    expect(facts).toMatch(/^Changed .+ · Created .+ · 2\u00a0words$/);
     expect([isWriting(), sheet.getAttribute('aria-label')]).toEqual([false, 'Note contents']);
 
     await press(button('Edit note'));

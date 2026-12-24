@@ -1,5 +1,5 @@
 import { titleFrom } from '../../domain/notes/title';
-import type { RepeatFrequency } from '../../domain/reminders/types';
+import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
@@ -216,6 +216,31 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
   return tasks;
 }
 
+/** A line of a checklist as a reminder: its title is what the line says without the day and the time in it. */
+function taskOf(line: string) {
+  const { title, tag, ...when } = parseSpokenReminder(line);
+  return {
+    title: (title || line).slice(0, 140).trim(),
+    ...when,
+    tag: (tag === 'General' ? 'Today' : tag) as 'General' | 'Today' | 'Urgent'
+  };
+}
+
+/**
+ * Finds the open reminder that a line of this note has already. One with the same name counts, wherever
+ * it came from, but the one that was made from this note comes first.
+ */
+export function openReminders(noteId: string, reminders: readonly ReminderItem[]) {
+  const byTitle = new Map<string, ReminderItem>();
+  for (const reminder of reminders) {
+    if (reminder.completed) continue;
+    const title = reminder.title.trim().toLowerCase();
+    const known = byTitle.get(title);
+    if (!known || (reminder.sourceNoteId === noteId && known.sourceNoteId !== noteId)) byTitle.set(title, reminder);
+  }
+  return (line: string) => byTitle.get(taskOf(line).title.toLowerCase());
+}
+
 /** The unticked checklist items of a note that have no reminder yet. */
 export function checklistWithoutReminders(
   noteId: string,
@@ -230,14 +255,7 @@ export function checklistWithoutReminders(
       .map((reminder) => reminder.title.trim().toLowerCase())
   );
   return extractUncheckedChecklistTasks(noteHtml)
-    .map((raw) => {
-      const { title, tag, ...when } = parseSpokenReminder(raw);
-      return {
-        title: (title || raw).slice(0, 140),
-        ...when,
-        tag: (tag === 'General' ? 'Today' : tag) as 'General' | 'Today' | 'Urgent'
-      };
-    })
+    .map(taskOf)
     .filter((item) => item.title && !known.has(item.title.toLowerCase()));
 }
 

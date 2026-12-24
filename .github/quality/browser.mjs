@@ -10,6 +10,7 @@ import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
+import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNotes } from './notes.mjs';
@@ -730,8 +731,8 @@ try {
     await checkDoNow(browser, origin);
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkServerSearch, checkDeletion, checkNotes, checkReminders, checkRepeats, checkReview, checkSearchIndex,
-      checkCalendarCarry
+      checkLineBells, checkServerSearch, checkDeletion, checkNotes, checkReminders, checkRepeats, checkReview,
+      checkSearchIndex, checkCalendarCarry
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
