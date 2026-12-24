@@ -39,7 +39,7 @@ const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
 /**
  * A press this soon after buttons of the sprint come up was meant for the ones before them. New
  * buttons appear right where the last press was, so a double tap on "Done" would tick two tasks
- * or land on "Stop sprint" or "Close", and a double tap on "Move it" would pick a day.
+ * or press "Close" before the end was seen, and a double tap on "Move it" would pick a day.
  */
 const SETTLE_MS = 350;
 
@@ -68,7 +68,7 @@ type Settle = ReturnType<typeof useSettle>;
  * Where the sprint's windows are drawn: in the app's own layer, outside the page.
  *
  * Inside the page a window stays below the navigation bar that phones show at the bottom, and
- * the bar then covers the lowest buttons ("Stop sprint", "Close"). On the document itself it
+ * the bar then covers the lowest buttons ("Done", "Close"). On the document itself it
  * would lie over everything in the app, also over an alert that comes due while the sprint is
  * up. In the app's layer it sits between the two: above the bar and below the alert cards.
  */
