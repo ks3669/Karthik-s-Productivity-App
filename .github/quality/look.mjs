@@ -260,13 +260,10 @@ async function roomForFingers(browser, origin, errors) {
   await page.locator('.note-library-card').first().waitFor();
   const inList = await page.locator('.note-library-card').count();
   await page.getByRole('button', { name: 'More for: Packing' }).tap();
+  await page.getByRole('group', { name: 'More for: Packing' }).getByRole('button', { name: 'Pin to top' }).waitFor();
   await page.waitForTimeout(300);
-  await page.locator('.menu').getByRole('button', { name: 'Pin to top' }).waitFor();
-  assert(await page.locator('.menu .menu-item').last().evaluate(item => {
-    const { left, top, width, height } = item.getBoundingClientRect();
-    return item.contains(document.elementFromPoint(left + width / 2, top + height / 2));
-  }), 'The menu of a note lies over the notes below it');
-  assert.equal(await page.locator('.note-library-card').count(), inList, 'The menu of a note does not open the note');
+  await tooSmall('what can be done with a note');
+  assert.equal(await page.locator('.note-library-card').count(), inList, 'Asking for more does not open the note');
   await page.keyboard.press('Escape');
   await page.locator('.note-library-title').getByText('Packing', { exact: true }).click();
   await page.locator('.note-reader-body').getByText('First line').waitFor();
@@ -437,6 +434,28 @@ async function writing(browser, origin, errors) {
   console.log('Writing in place, unchanged when only opened, checklists and ticking while reading passed');
 }
 
+/** On a phone the editor brings up the keyboard in the middle of its own step. That must not stop it. */
+async function writingOnPhones(browser, origin, errors) {
+  for (const device of ['iPhone; CPU iPhone OS 26_1 like Mac OS X', 'Linux; Android 16; Pixel 9']) {
+    const context = await openContext(browser, origin, errors, {
+      userAgent: `Mozilla/5.0 (${device})`, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, saved: { [NOTES]: notes }
+    });
+    const page = await context.newPage();
+    await page.goto(origin + '/#notes');
+    for (const { title } of notes) {
+      await page.locator('.note-library-title').getByText(title, { exact: true }).tap();
+      await page.getByRole('button', { name: 'Edit note' }).tap();
+      await page.locator('.ProseMirror[contenteditable=true] p').first().tap({ position: { x: 1, y: 8 } });
+      await page.keyboard.type('Oh, ');
+      await page.getByRole('button', { name: 'Done', exact: true }).tap();
+      await page.locator('.note-reader-body').getByText('Oh, First line').waitFor();
+      await page.getByRole('button', { name: 'Back to Notes' }).tap();
+    }
+    await context.close();
+  }
+  console.log('Writing on phones passed');
+}
+
 /** One press does one thing, and nothing else moves. */
 async function pressing(browser, origin, errors) {
   const many = Array.from({ length: 30 }, (_, index) => note('Note ' + index, '<p>First line</p>'.repeat(60)));
@@ -566,6 +585,6 @@ async function pressing(browser, origin, errors) {
 
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, pressing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, writingOnPhones, pressing].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }

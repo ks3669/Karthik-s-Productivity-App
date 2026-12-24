@@ -146,6 +146,9 @@ export function DocEditor({
 
   // A new note starts with its title. In one that has a title, the text is what changes.
   useEffect(() => {
+    // After a list the editor adds an empty last line with its first step. On iPhones and Android that step
+    // would come in the middle of `focus`, and the app would stop with an error. So it is taken before.
+    editor?.view.dispatch(editor.state.tr);
     if (note.title.trim()) editor?.commands.focus('start', { scrollIntoView: false });
     else titleRef.current?.focus();
   }, [editor]);

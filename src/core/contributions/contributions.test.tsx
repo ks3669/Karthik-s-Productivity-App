@@ -31,8 +31,8 @@ function Library({ query = '', notes = [], open = vi.fn() }: {
   const library = libraryRows(notes, sharing.library?.items ?? []);
   return <NotesLibrary rows={visibleRows(library, notes, query, shared)}
     sharing={sharing} sharedOnly={shared} onFilter={filter} searchQuery={query}
-    onOpenNote={open} onTogglePin={vi.fn()} onRequestDeleteNote={vi.fn()}
-    onNewNote={vi.fn()} onOpenImport={vi.fn()} onSearchChange={vi.fn()} />;
+    onOpenNote={open} onTogglePin={vi.fn()} onDeleteNote={vi.fn()}
+    onNewNote={vi.fn()} onOpenImport={vi.fn()} />;
 }
 
 const share: Share = {
