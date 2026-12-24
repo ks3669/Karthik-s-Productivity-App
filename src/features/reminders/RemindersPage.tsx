@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
+import { Ai } from '../../core/ui/Ai';
 import { Notice } from '../../core/ui/Notice';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
@@ -374,9 +375,13 @@ export function RemindersPage({
             />
             {sweepNotice && (
               <Notice onClose={dismissSweepNotice}>
-                {sweepNotice.appliedCount > 0
-                  ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'} into categories`
-                  : 'Category sweep finished'}
+                {sweepNotice.appliedCount > 0 ? (
+                  <Ai>
+                    Sorted {sweepNotice.appliedCount} reminder{sweepNotice.appliedCount === 1 ? '' : 's'} into categories
+                  </Ai>
+                ) : (
+                  'Category sweep finished'
+                )}
                 {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
               </Notice>
             )}

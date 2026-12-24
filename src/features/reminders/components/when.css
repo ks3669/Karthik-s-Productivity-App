@@ -14,17 +14,11 @@
     align-items: center;
     gap: 7px;
   }
-  /* What was found out about a day stands behind its word, in the same button. */
+  /* What was counted for a day stands behind its word, in the same button. */
   .when-room {
     margin-inline-start: 5px;
-  }
-  :is(.when-room, .when-tip) > .ai {
+    color: var(--pal-text-muted);
     font-weight: 400;
-  }
-  /* There is a day now. The next hint is about its time, so this one steps back. */
-  .when-room.is-told {
-    --ai: var(--pal-text-muted);
-    --ai-light: var(--pal-text-muted);
   }
   .when-words > .when-done {
     margin-inline: auto -12px;
@@ -248,7 +242,12 @@
   }
   .when-tip {
     margin-block: -4px;
+    color: var(--pal-text-muted);
+    font-weight: 400;
     animation: when-tip 0.28s var(--soft);
+  }
+  .when-tip:is(:hover, :focus-visible) {
+    color: var(--pal-text);
   }
   @keyframes when-tip {
     from {

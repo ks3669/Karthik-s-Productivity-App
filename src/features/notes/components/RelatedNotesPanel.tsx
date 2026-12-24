@@ -1,6 +1,5 @@
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import type { RelatedNoteHit } from '../../../core/search/searchEngine';
-import { Ai } from '../../../core/ui/Ai';
 
 interface RelatedNotesPanelProps {
   hits: RelatedNoteHit[];
@@ -9,13 +8,11 @@ interface RelatedNotesPanelProps {
   onPoint: (words: string[]) => void;
 }
 
-/** Other notes about the same thing. Pointing at one shows in the text why it is here. */
+/** Other notes that share words with this one. Pointing at one shows in the text why it is here. */
 export function RelatedNotesPanel({ hits, onOpenNote, onPoint }: RelatedNotesPanelProps) {
   return (
-    <aside className="note-after-part ai-near fade-in" aria-label="Related notes">
-      <h2 className="section-label">
-        <Ai>Related notes</Ai>
-      </h2>
+    <aside className="note-after-part fade-in" aria-label="Related notes">
+      <h2 className="section-label">Related notes</h2>
       {hits.map((hit) => (
         <button
           key={hit.id}

@@ -273,11 +273,11 @@ describe('RowActions in a row of the new list', () => {
 it('Ai marks words with three stars, each a clear step smaller than the one before', async () => {
   await show(
     <>
-      <Ai>looks important</Ai>
-      <Ai>nothing planned yet</Ai>
+      <Ai>Related by meaning</Ai>
+      <Ai>Errands</Ai>
     </>
   );
-  expect([...host.querySelectorAll('.ai')].map((el) => el.textContent)).toEqual(['looks important', 'nothing planned yet']);
+  expect([...host.querySelectorAll('.ai')].map((el) => el.textContent)).toEqual(['Related by meaning', 'Errands']);
   const stars = host.querySelector('svg')!;
   expect(stars.getAttribute('aria-hidden')).toBe('true');
   const widths = [...stars.querySelectorAll('path')].map((path) => {

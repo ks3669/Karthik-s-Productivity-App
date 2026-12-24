@@ -35,6 +35,9 @@
   .start-top > :first-child {
     margin-inline-end: auto;
   }
+  .start-name {
+    color: var(--pal-text-muted);
+  }
   .start-main {
     display: flex;
     flex-wrap: wrap;

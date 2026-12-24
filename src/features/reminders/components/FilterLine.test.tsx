@@ -91,6 +91,17 @@ describe('the line of filters', () => {
     expect(box.querySelector('.menu')).toBeNull();
   });
 
+  it('has the stars only on a group that the model found by meaning', () => {
+    const starred = (within: string) =>
+      [...box.querySelectorAll(`${within} button`)].filter((one) => one.querySelector('.ai-stars')).map((one) => one.textContent);
+    show({ batches: GROUPS });
+    expect(box.querySelector('.ai-stars')).toBeNull();
+    show({ batches: [group('Similar: Visa', 2, 'semantic'), ...GROUPS, group('Similar: Garden', 3, 'semantic')] });
+    expect(starred('[role=region]')).toEqual(['2 Similar: Visa']);
+    press('4 more');
+    expect(starred('.menu')).toEqual(['Similar: Garden3']);
+  });
+
   it('shows the chosen group in the line, wherever it was, and lets go of it with a second press', () => {
     const { showFilter } = show({ batches: GROUPS, filter: 'batch', selectedBatchId: 'Finance' });
     expect(words('[role=region]')).toEqual(['6 Quick Calls', '5 Bank & Bills', '9 Finance', '1 more', '']);

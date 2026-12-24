@@ -44,6 +44,10 @@ it('offers Add as sub-task only for active matching reminders and invokes handle
     );
   });
 
+  // The model on this device found all three, so each says so.
+  expect([...host.querySelectorAll('.ai')].map((one) => one.textContent)).toEqual(['Similar task:', 'Done before:', 'Related note:']);
+  expect(host.querySelector('.notice-text')?.textContent).toBe('Similar task: File taxes');
+
   const subButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
     b.textContent?.includes('Add as sub-task')
   );

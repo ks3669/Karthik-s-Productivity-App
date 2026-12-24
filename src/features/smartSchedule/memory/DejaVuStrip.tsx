@@ -1,3 +1,4 @@
+import { Ai } from '../../../core/ui/Ai';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useDejaVuMatches } from './useDejaVuMatches';
 
@@ -43,7 +44,7 @@ export function DejaVuStrip({
         return (
           <div key={`${match.kind}:${match.itemId}`} className="dejavu-row">
             <span className="notice-text">
-              <span className="count">{hint}: </span>
+              <Ai>{hint}:</Ai>{' '}
               {match.title}
             </span>
             <div className="notice-actions">

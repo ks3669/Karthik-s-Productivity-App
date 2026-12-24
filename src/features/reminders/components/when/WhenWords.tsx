@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { Ai } from '../../../../core/ui/Ai';
 import { daysToOffer, placeOf, quickDays, withDay } from '../../../../domain/reminders/choosing';
 import type { LightDay } from '../../../../domain/reminders/hints';
 import { dayName, dayTitle } from '../../../../domain/reminders/inWords';
@@ -17,14 +16,12 @@ interface WhenWordsProps {
   onPickDate?: () => void;
   /** The near day with less on it than usual. That is said right behind its word. */
   light?: LightDay | null;
-  /** There is a day now, so what was said about one steps back. */
-  isTold?: boolean;
   /** What else stands at the end of the line. */
   children?: ReactNode;
 }
 
 /** The days that can be said in one word, in one line: "Today, Tomorrow, Saturday, Monday, Any day". */
-export function WhenWords({ value, now, onChoose, onPickDate, light, isTold, children }: WhenWordsProps) {
+export function WhenWords({ value, now, onChoose, onPickDate, light, children }: WhenWordsProps) {
   const line = useRef<HTMLDivElement>(null);
   const hint = useId();
   const isAlone = Boolean(onPickDate);
@@ -55,7 +52,7 @@ export function WhenWords({ value, now, onChoose, onPickDate, light, isTold, chi
           <button
             key={day}
             type="button"
-            className={`word${said ? ' ai-near' : ''}`}
+            className="word"
             // Which Monday it is may be worth a look. What "Today" means is clear.
             title={[date.startsWith(name) && date, said?.why].filter(Boolean).join('. ') || undefined}
             // Its name is the day. What was found out about it comes after that.
@@ -66,8 +63,8 @@ export function WhenWords({ value, now, onChoose, onPickDate, light, isTold, chi
           >
             {name}{' '}
             {said && (
-              <span id={hint} className={`when-room${isTold ? ' is-told' : ''}`}>
-                <Ai>{said.words}</Ai>
+              <span id={hint} className="when-room">
+                {said.words}
               </span>
             )}
           </button>

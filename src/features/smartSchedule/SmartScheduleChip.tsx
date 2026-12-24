@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Ai } from '../../core/ui/Ai';
 import { Notice } from '../../core/ui/Notice';
 import {
   REMINDER_CATEGORY_LABELS,
@@ -56,11 +57,16 @@ export function SmartScheduleChip({
     return null;
   }
 
-  const parts: string[] = [];
-  if (canApplySchedule && suggestion?.displayLabel) parts.push(suggestion.displayLabel);
-  if (canApplyCategory && suggestion?.category) {
-    parts.push(REMINDER_CATEGORY_LABELS[suggestion.category]);
-  }
+  // The day is read from the words by fixed rules. The category always comes from a model.
+  const day = canApplySchedule ? suggestion?.displayLabel : null;
+  const category = canApplyCategory && suggestion?.category ? REMINDER_CATEGORY_LABELS[suggestion.category] : null;
+  const parts = (
+    <>
+      {day}
+      {day && category && ' · '}
+      {category && <Ai>{category}</Ai>}
+    </>
+  );
 
   const sourceBadge = suggestion?.personalized
     ? 'Learned locally'
@@ -77,7 +83,7 @@ export function SmartScheduleChip({
       {label}
     </button>
   );
-  const found = status === 'ready' && suggestion && parts.length > 0;
+  const found = status === 'ready' && suggestion && Boolean(day || category);
 
   return (
     <Notice
@@ -107,13 +113,17 @@ export function SmartScheduleChip({
       {found && (
         <>
           {canApplySchedule && suggestion.cleanedTitle
-            ? <>Will save as: &ldquo;{suggestion.cleanedTitle}&rdquo; · {parts.join(' · ')}</>
-            : <>Suggested: {parts.join(' · ')}</>}
+            ? <>Will save as: &ldquo;{suggestion.cleanedTitle}&rdquo; · {parts}</>
+            : <>Suggested: {parts}</>}
           {sourceBadge && <span className="count"> · {sourceBadge}</span>}
         </>
       )}
       {status === 'ready' && dynamicHint && <span className="count"> {dynamicHint}</span>}
-      {status === 'needs-opt-in' && 'Smart categories run privately on your device'}
+      {status === 'needs-opt-in' && (
+        <>
+          <Ai>Smart categories</Ai> run privately on your device
+        </>
+      )}
       {status === 'downloading' &&
         (downloadProgress >= 99
           ? 'Preparing on-device model…'

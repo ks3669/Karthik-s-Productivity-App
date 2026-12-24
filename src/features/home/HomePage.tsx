@@ -3,7 +3,6 @@ import { useAuth } from '../../core/auth/AuthContext';
 import { setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { NotificationButton } from '../../core/contributions/Contributions';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
-import { Ai } from '../../core/ui/Ai';
 import { SEARCH_KEYS } from '../../core/ui/searchKeys';
 import { isOpenReminder } from '../../domain/reminders/dayPlan';
 import { toIsoDate } from '../../domain/reminders/schedule';
@@ -94,13 +93,7 @@ export function HomePage({ reminders, timer, prefetchService, onSelect, onOpenPa
             <img src="/karthik-creator.webp" alt="" aria-hidden="true" className="home-about-avatar" />
             <span>About the creator</span>
           </button>
-          <a
-            href="/why-local-ai.html"
-            className="home-privacy-link"
-            title="This page is put together here, on your device. Nothing is sent anywhere."
-          >
-            <Ai>On-device AI</Ai>
-          </a>
+          <a href="/why-local-ai.html" className="home-privacy-link">Why our own AI</a>
         </div>
       </footer>
     </section>

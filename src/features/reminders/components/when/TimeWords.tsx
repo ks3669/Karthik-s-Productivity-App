@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Ai } from '../../../../core/ui/Ai';
 import { QUICK_TIMES, isOver, placeOf, repeats, withTime } from '../../../../domain/reminders/choosing';
 import { clockTime } from '../../../../domain/reminders/inWords';
 import { parseTimeMinutes } from '../../../../domain/reminders/overdue';
@@ -35,7 +34,7 @@ export function TimeWords({ value, now, onChange, free }: TimeWordsProps) {
         {free && (
           <button
             type="button"
-            className="word when-tip ai-near"
+            className="word when-tip"
             title={`Choose ${inWords(free, true)}`}
             onClick={() => {
               flushSync(() => choose(free));
@@ -43,7 +42,7 @@ export function TimeWords({ value, now, onChange, free }: TimeWordsProps) {
               words.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
             }}
           >
-            <Ai>nothing else at {inWords(free, true)}</Ai>
+            nothing else at {inWords(free, true)}
           </button>
         )}
       </div>

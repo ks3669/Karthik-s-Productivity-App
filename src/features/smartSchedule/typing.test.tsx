@@ -76,6 +76,19 @@ it('shows a live stripped-title preview for explicit date and time phrases', asy
   expect(host.textContent).toContain('Tomorrow · 3:00 PM');
 });
 
+const starred = () => [...host.querySelectorAll('.ai')].map((one) => one.textContent);
+it('has the stars on what a model decided: the category, and never the day, which fixed rules read', async () => {
+  vi.setSystemTime(new Date(2026, 11, 22, 10, 0));
+  vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
+  type('Return the parcel tomorrow 3pm');
+  // The rules answer at once, the model a moment later.
+  expect(host.textContent).toContain('Tomorrow · 3:00 PM');
+  expect(starred()).toEqual([]);
+  await settle();
+  expect(host.textContent).toContain('Tomorrow · 3:00 PM · Errands');
+  expect(starred()).toEqual(['Errands']);
+});
+
 it('stays silent when a generic reminder only has a confident ML day prediction', async () => {
   vi.mocked(predictLocalSchedule).mockResolvedValue({
     category: { label: 'errands', confident: false, confidence: 0.45 },
@@ -127,6 +140,7 @@ it('overrides V2 category with Learned locally badge from personal memory', asyn
   expect(host.textContent).toContain('Health');
   expect(host.textContent).toContain('Learned locally');
   expect(host.textContent).not.toContain('Errands');
+  expect(starred()).toEqual(['Health']);
 });
 
 it('suppresses rejected category suggestions from personal memory', async () => {

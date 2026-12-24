@@ -289,7 +289,7 @@ async function withCalendar(browser, origin, screen) {
   await done();
 }
 
-/** What the app says by itself: only what it has counted, in pink, one thing at a time. */
+/** What the app says by itself: only what it has counted, in quiet grey. The pink stars are for our models. */
 async function withHints(browser, origin, screen) {
   const { page, row, time, word, picker, day, press, closed, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
   const isPhone = screen.name === 'phone';
@@ -298,14 +298,14 @@ async function withHints(browser, origin, screen) {
 
   // One press does what it says.
   await time('invoice').click();
-  await word('Today').locator('.ai').getByText('only 1 thing', { exact: true }).waitFor();
+  await word('Today').locator('.when-room').getByText('only 1 thing', { exact: true }).waitFor();
   await word('Today').click();
   await closed();
   await isSavedAs('invoice', once('2026-12-23', '17:00'));
   await undo();
   await isSavedAs('invoice', once('2026-12-22', '17:00'));
 
-  // First it is about the day. Once there is one it is about the time, and the other words step back.
+  // First it is about the day. Once there is one it is about the time as well.
   const passport = row('passport');
   await passport.scrollIntoViewIfNeeded();
   if (isPhone) {
@@ -315,13 +315,10 @@ async function withHints(browser, origin, screen) {
     await passport.hover();
     await passport.getByRole('button', { name: 'Schedule reminder: Renew my passport' }).click();
   }
-  const friday = word('Friday').locator('.ai');
-  const pink = await colour(friday);
+  const friday = word('Friday').locator('.when-room');
   await word('Choose a date').click();
   await picker.getByRole('button', { name: 'Done' }).waitFor();
   const muted = await colour(picker.getByRole('heading', { name: 'Time', exact: true }));
-  assert.notEqual(pink, muted);
-  assert.equal(await colour(friday), pink, `${screen.name}: with the calendar it is the same question`);
   await page.waitForTimeout(700);
   const anyTime = picker.getByRole('button', { name: 'Any time' });
   await atRest(anyTime);
@@ -336,7 +333,8 @@ async function withHints(browser, origin, screen) {
   await tip.getByText('nothing else at 9 AM', { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await atRest(anyTime);
-  assert.deepEqual([await colour(tip.locator('.ai')), await colour(friday)], [pink, muted], `${screen.name}: one hint at a time`);
+  assert.deepEqual([await colour(tip), await colour(friday)], [muted, muted], `${screen.name}: both are quiet`);
+  assert.equal(await picker.locator('.ai-stars').count(), 0, 'counting is not a model');
   assert.deepEqual(await placeOfTimes(), before, `${screen.name}: nothing moves when it comes`);
   if (isPhone) {
     const high = await tip.evaluate(one => one.offsetHeight - 2 * parseFloat(getComputedStyle(one, '::before').top));
@@ -359,7 +357,7 @@ async function withHints(browser, origin, screen) {
   await isSavedAs('dentist', once('2026-12-28', '15:00'));
   await press('Any time');
   await isSavedAs('dentist', once('2026-12-28'));
-  assert.equal(await picker.locator('.ai').count(), 0);
+  assert.equal(await picker.locator('.when-room, .when-tip').count(), 0);
   await done();
 }
 

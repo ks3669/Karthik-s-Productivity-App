@@ -476,7 +476,7 @@ try {
     // Previously bookmarked import links must resolve to the home page.
     await open('gmail');
     await page.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
-    await page.getByRole('link', { name: 'On-device AI', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Why our own AI', exact: true }).waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');
     const wide = page.viewportSize();

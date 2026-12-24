@@ -33,8 +33,9 @@
     gap: 2px;
     margin-inline-start: auto;
   }
-  .rem-together > .ai {
+  .rem-together-name {
     padding-inline-end: 4px;
+    color: var(--pal-text-muted);
     font-size: var(--text-ui);
     white-space: nowrap;
   }

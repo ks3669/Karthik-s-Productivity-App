@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } 
 import { X } from 'lucide-react';
 import { setPendingFocusTask } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
-import { Ai } from '../../../core/ui/Ai';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { daysToOffer } from '../../../domain/reminders/choosing';
 import { dayName, whenInFull } from '../../../domain/reminders/inWords';
@@ -79,7 +78,7 @@ export function DoNowCard({ card, reminders, pageArea, prefetchService, onOpenSe
         isQuestion={offer.missed}
         top={
           <>
-            <Ai>A good place to start</Ai>
+            <span className="start-name">A good place to start</span>
             {card.hasOthers && (
               <button key="another" type="button" className="btn plain" onClick={press(card.pickAnother)}>
                 Pick another

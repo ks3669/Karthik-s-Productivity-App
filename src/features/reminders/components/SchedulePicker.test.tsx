@@ -364,9 +364,8 @@ describe('what the app says by itself', () => {
   const week = Array.from({ length: 21 }, (_, index) =>
     item(`done-${index}`, null, { completed: true, completedAt: new Date(2026, 11, 22 - (index % 7), 12).getTime() })
   );
-  const light = () => container.querySelector<HTMLElement>('.when-words > .ai-near');
-  const said = () => [...container.querySelectorAll('.ai')].map((hint) => hint.textContent);
-  const isPink = () => light()!.querySelector('.is-told') === null;
+  const light = () => container.querySelector('.when-words .when-room')?.closest('button') ?? null;
+  const said = () => [...container.querySelectorAll('.when-room, .when-tip')].map((hint) => hint.textContent);
   const tip = () => container.querySelector<HTMLElement>('.when-tip');
 
   it('is which near day has less on it than usual, behind the word of that day', async () => {
@@ -381,8 +380,8 @@ describe('what the app says by itself', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(saved()).toMatchObject(once('2026-12-24'));
     expect(onClose).toHaveBeenCalledTimes(1);
-    // While this closes nothing changes its colour any more.
-    expect(isPink()).toBe(true);
+    // It is only counted. The stars are for what one of our models decided.
+    expect(container.querySelector('.ai, .ai-stars')).toBeNull();
   });
 
   it('gives a day a word when it has none, in its place, and keeps it there with the calendar', async () => {
@@ -394,15 +393,16 @@ describe('what the app says by itself', () => {
     expect(words()).toEqual(all);
   });
 
-  it('is one thing at a time: first the day, then the first time of it with nothing else near', async () => {
+  it('is first about the day, then about the first time of it with nothing else near', async () => {
     await live(null, undefined, [...several(1, '2026-12-23'), ...several(1, '2026-12-24', '09:30')]);
     await press(buttonNamed('Choose a date'));
-    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    expect(said()).toEqual(['only 1 thing']);
     await press(dayCell('2026-12-24'));
-    expect([said(), isPink()]).toEqual([['only 1 thing', 'nothing else at 1 PM'], false]);
+    expect(said()).toEqual(['only 1 thing', 'nothing else at 1 PM']);
+    expect(container.querySelector('.ai, .ai-stars')).toBeNull();
     // Without a day it is the question again.
     await press(dayCell('2026-12-24'));
-    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    expect(said()).toEqual(['only 1 thing']);
     await press(buttonNamed('Tomorrow'));
     tip()!.focus();
     await press(tip());
@@ -412,13 +412,13 @@ describe('what the app says by itself', () => {
     expect(focused()).toBe('1 PM');
   });
 
-  it('is never two pink things, also when a late one stays on its day', async () => {
+  it('keeps what it said about the day, also when a late one stays on its day', async () => {
     await live(once('2026-12-23', '08:00'), undefined, several(1, '2026-12-23', '13:00'));
     await press(buttonNamed('Choose a date'));
-    expect([said(), isPink()]).toEqual([['only 1 thing'], true]);
+    expect(said()).toEqual(['only 1 thing']);
     await press(light());
     expect(saved()).toEqual(once('2026-12-23'));
-    expect([said(), isPink()]).toEqual([['only 1 thing', 'nothing else at 6 PM'], false]);
+    expect(said()).toEqual(['only 1 thing', 'nothing else at 6 PM']);
   });
 
   it('is nothing for what has its day or comes again and again, and nothing without a reason', async () => {

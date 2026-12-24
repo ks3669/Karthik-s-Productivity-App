@@ -630,7 +630,7 @@
     white-space: nowrap;
   }
 
-  /* ---------- What the app offers by itself: pink words with three small stars ---------- */
+  /* ---------- What one of our models decided: pink words with three small stars ---------- */
   .ai {
     color: var(--ai);
     font-weight: 500;

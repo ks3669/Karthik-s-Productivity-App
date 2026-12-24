@@ -63,6 +63,26 @@ it('keeps feature internals and app wiring out of lower layers', () => {
   expect(allowed('app/prefetch.ts', '../features/notes')).toBe(true);
 });
 
+// Whoever sees them believes that a model did it, so a rule, a list of words or counting has no stars.
+it('keeps the pink stars for what one of our models decided', () => {
+  const users = ts.sys.readDirectory('src', ['.tsx'])
+    .filter((path) => !/\.test\.tsx$/.test(path) && imports(path, readFileSync(path, 'utf8')).some((from) => from.endsWith('/ui/Ai')));
+  expect(users.sort()).toEqual([
+    // Search by meaning: our model on our server, or the small one on the device.
+    'src/app/CommandPalette.tsx',
+    'src/features/home/components/FoundPanel.tsx',
+    'src/features/home/components/UniversalSearchBar.tsx',
+    // The categories it gave to older reminders.
+    'src/features/reminders/RemindersPage.tsx',
+    // Only the group that was found by meaning.
+    'src/features/reminders/components/Together.tsx',
+    // The category while typing, also the one learned from corrections.
+    'src/features/smartSchedule/SmartScheduleChip.tsx',
+    // Something similar is already there.
+    'src/features/smartSchedule/memory/DejaVuStrip.tsx'
+  ]);
+});
+
 it('enforces the architecture across browser source files', () => {
   const violations = [];
   const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);

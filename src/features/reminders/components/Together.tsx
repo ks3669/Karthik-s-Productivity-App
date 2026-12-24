@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { Ai } from '../../../core/ui/Ai';
+import { Stars } from '../../../core/ui/Ai';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import type { BatchCluster } from '../../../domain/reminders/batchMode';
 import type { ReminderFilters } from '../hooks/useReminderFilters';
@@ -16,7 +16,10 @@ const REASONS: Record<BatchCluster['kind'], string> = {
   semantic: 'Grouped by meaning, on this device'
 };
 
-/** What goes well together, found on this device. Pressing a group shows only that one. */
+/**
+ * What goes well together, found on this device. Pressing a group shows only that one. Most groups
+ * share a word or a category. Only the one the model found by meaning has the stars.
+ */
 export function Together({ filters }: { filters: ReminderFilters }) {
   const { batches, selectedBatchId } = filters;
   const isNarrow = useNarrow();
@@ -51,18 +54,19 @@ export function Together({ filters }: { filters: ReminderFilters }) {
 
   return (
     <div className="rem-together" role="region" aria-label="Batch mode suggestions" ref={box}>
-      <Ai>Do together</Ai>
+      <span className="rem-together-name">Do together</span>
       {inLine.map(({ id, kind, count, label }) => {
         const isChosen = selectedBatchId === id;
         return (
           <button
             key={id}
             type="button"
-            className={`chip${isChosen ? ' is-active' : ''}`}
+            className={`chip${isChosen ? ' is-active' : ''}${kind === 'semantic' ? ' ai-near' : ''}`}
             aria-pressed={isChosen}
             title={REASONS[kind]}
             onClick={() => (isChosen ? filters.showFilter('all') : filters.showBatch(id))}
           >
+            {kind === 'semantic' && <Stars />}
             {count} {label}
           </button>
         );
@@ -85,7 +89,10 @@ export function Together({ filters }: { filters: ReminderFilters }) {
                   close();
                 }}
               >
-                <span>{label}</span>
+                <span>
+                  {kind === 'semantic' && <Stars />}
+                  {label}
+                </span>
                 <span className="count ms-auto">{count}</span>
               </button>
             ))

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
-import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
 import {
@@ -376,7 +375,7 @@ function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: W
         </button>
       )}
       {isOpen && moved && <span className="tag">moved {postponeCount} times so far</span>}
-      {mayMatter && <Ai>looks important</Ai>}
+      {mayMatter && <span className="tag">looks important</span>}
     </>
   );
 }

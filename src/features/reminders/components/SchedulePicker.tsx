@@ -128,7 +128,6 @@ function Picker({
             onChoose={wantsCalendar ? save : answer}
             onPickDate={wantsCalendar ? undefined : () => setWantsCalendar(true)}
             light={opened.light}
-            isTold={wantsCalendar && hasDay}
           >
             {wantsCalendar && isDoneOnTop && done}
           </WhenWords>
