@@ -7,7 +7,7 @@
     /* The screen without its frame: the edges of the phone, the bar, the five buttons and the air. */
     --high: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 158px);
     /* The clock leaves room for the white line, the buttons and the rounds, so nobody has to scroll. */
-    --rest: calc(126px + 2 * var(--gap) + var(--switch, 0px) + var(--below, 0px) + var(--keys, 0px));
+    --rest: calc(132px + 2 * var(--gap) + var(--switch, 0px) + var(--below, 0px) + var(--keys, 0px));
     --dial: min(16.5rem, 70vw, max(10.5rem, var(--high) - var(--rest)));
     display: flex;
     flex-direction: column;
@@ -132,6 +132,11 @@
   .timer-buttons > .btn-primary {
     min-width: 124px;
   }
+  @media (pointer: coarse) {
+    .timer-buttons > .btn {
+      min-height: 46px;
+    }
+  }
 
   .timer-today {
     display: flex;
@@ -189,7 +194,7 @@
 
   /* A phone that lies on its side, or a window with big letters: the clock and its buttons stand side by
      side, so that nobody has to scroll to start. */
-  @media (max-height: 560px) and (min-width: 540px) {
+  @media (max-height: 560px) and (min-width: 600px) {
     .timer {
       --dial: clamp(10.5rem, var(--high) - 64px - var(--keys, 0px), 16.5rem);
     }
