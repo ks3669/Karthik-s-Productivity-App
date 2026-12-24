@@ -4,6 +4,7 @@
   .bin {
     --step: 0px;
     --row-pad: 11px;
+    outline: none;
   }
   /* The name, and behind it when it was deleted and what you can do. The rest is one quiet line below. */
   .recycle-words {

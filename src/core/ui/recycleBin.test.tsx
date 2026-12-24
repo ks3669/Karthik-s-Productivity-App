@@ -79,6 +79,32 @@ it('asks before something is gone for good, in the row it is about', async () =>
   expect(deleteForGood.mock.calls).toEqual([['garden']]);
 });
 
+it('keeps the place of the keyboard: in the bin, and on the next line when one is gone', async () => {
+  const pressWithKeyboard = async (name: string) => {
+    button(name)!.focus();
+    await press(button(name));
+  };
+  await show([garden, soup]);
+  expect(document.activeElement).toBe(host.querySelector('.bin'));
+
+  await pressWithKeyboard('Put it back: Garden');
+  await show([soup]);
+  expect(document.activeElement).toBe(row('Soup'));
+
+  await press(button('Delete permanently: Soup'));
+  await pressWithKeyboard('Delete permanently');
+  await show([]);
+  expect(document.activeElement).toBe(host.querySelector('.bin'));
+});
+
+it('leaves the keyboard alone when it is somewhere else by then', async () => {
+  await show([garden, soup]);
+  await press(button('Put it back: Garden'));
+  button('Delete permanently: Soup')!.focus();
+  await show([soup]);
+  expect(document.activeElement).toBe(button('Delete permanently: Soup'));
+});
+
 it('Escape takes the question away, and nothing can be pressed twice', async () => {
   await show([garden]);
   await press(button('Delete permanently: Garden'));

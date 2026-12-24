@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { clockTime, dayName, inSentence } from '../../domain/reminders/inWords';
@@ -55,9 +55,38 @@ export function RecycleBinPanel<T extends DeletedItem>({
 }: RecycleBinPanelProps<T>) {
   const notes = service === 'notes';
   const [asking, setAsking] = useState<string | null>(null);
+  const bin = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ id: string; line: Element; next: Element | null } | null>(null);
+
+  const press = (id: string, button: Element) => {
+    const line = button.closest('.recycle-item')!;
+    pressed.current = { id, line, next: line.nextElementSibling ?? line.previousElementSibling };
+  };
+
+  // What was pressed to come here is gone, so the keyboard begins in the bin and not at the top of the app.
+  useEffect(() => {
+    if (document.activeElement === document.body) bin.current?.focus({ preventScroll: true });
+  }, []);
+
+  // The same when a line is gone: the next one has the keyboard. Not a button of it, or Space would press that.
+  useEffect(() => {
+    const gone = pressed.current;
+    if (!gone || items.some((item) => item.id === gone.id)) return;
+    pressed.current = null;
+    const at = document.activeElement;
+    if (at && at !== document.body && !gone.line.contains(at)) return;
+    const next = gone.next?.isConnected ? gone.next : bin.current;
+    if (next instanceof HTMLElement) next.focus({ preventScroll: true });
+  }, [items]);
 
   return (
-    <div className="bin fade-in" aria-label={notes ? 'Notes Recycle Bin' : 'Recycle Bin'}>
+    <div
+      ref={bin}
+      tabIndex={-1}
+      role="region"
+      aria-label={notes ? 'Notes Recycle Bin' : 'Recycle Bin'}
+      className="bin fade-in"
+    >
       <ScrollPlace name="bin" />
       <PageHeader title="Recycle Bin" back={{ label: notes ? 'Notes' : 'Reminders', onClick: onBack }} />
 
@@ -77,11 +106,12 @@ export function RecycleBinPanel<T extends DeletedItem>({
           <AnimatePresence initial={false}>
             {items.map((item) => {
               const pending = Boolean(pendingIds?.has(item.id));
-              const name = item.title.trim() || 'Untitled Note';
+              const name = item.title.trim() || (notes ? 'Untitled Note' : 'this reminder');
               const asked = asking === item.id;
               return (
                 <m.div
                   key={item.id}
+                  tabIndex={-1}
                   layout="position"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -101,7 +131,10 @@ export function RecycleBinPanel<T extends DeletedItem>({
                           className="btn plain is-strong"
                           disabled={pending}
                           aria-label={`Put it back: ${name}`}
-                          onClick={() => onRestore(item.id)}
+                          onClick={(event) => {
+                            press(item.id, event.currentTarget);
+                            onRestore(item.id);
+                          }}
                         >
                           Put it back
                         </button>
@@ -126,7 +159,10 @@ export function RecycleBinPanel<T extends DeletedItem>({
                         type="button"
                         className="btn btn-danger"
                         disabled={pending}
-                        onClick={() => onDeletePermanently(item.id)}
+                        onClick={(event) => {
+                          press(item.id, event.currentTarget);
+                          onDeletePermanently(item.id);
+                        }}
                       >
                         {pending ? 'Deleting…' : 'Delete permanently'}
                       </button>

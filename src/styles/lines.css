@@ -440,6 +440,14 @@
       transition-delay: 0.08s;
     }
   }
+  /* A row can hold the place of the keyboard when the one before it has gone. It is lit instead of framed. */
+  .row:focus {
+    outline: none;
+  }
+  .row:focus-visible > .hover-row::after {
+    --shade: color-mix(in srgb, var(--pal-accent) 16%, transparent);
+    opacity: 1;
+  }
   @media (hover: none) {
     .row-actions {
       display: none;
