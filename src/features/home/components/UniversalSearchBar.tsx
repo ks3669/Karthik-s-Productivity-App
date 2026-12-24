@@ -1,26 +1,30 @@
 import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
-import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { setPendingHighlightTarget, startNote } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import { SMART_SEARCH_SIZE, SmartSearchStatus } from '../../../core/search/SmartSearchStatus';
 import type { SmartSearchPhase } from '../../../core/search/smartSearchPhase';
 import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import { Ai, Stars } from '../../../core/ui/Ai';
-import { foundLines, type FoundLine } from '../foundLines';
+import { useSay } from '../../../core/ui/useSay';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import { foundLines, needsDone, type FoundLine } from '../foundLines';
 import { FoundButton, FoundPanel } from './FoundPanel';
 
 /** With a finger the letters on the screen go away, or they would cover the line that says it was added. */
 const isTouched = () => window.matchMedia?.('(pointer: coarse)').matches;
 
 interface UniversalSearchBarProps {
+  /** The saved ones, to say when something that was found is due. */
+  reminders: readonly ReminderItem[];
   onNavigate: (view: AppView) => void;
   /** Saves what was typed as a reminder and says so. False when that did not work. */
   onAdd: (words: string) => Promise<boolean>;
 }
 
 /** The white line on Home: the one place to find something or to add it. What fits falls open below. */
-export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProps) {
+export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: UniversalSearchBarProps) {
   const [query, setQuery] = useState('');
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
@@ -29,11 +33,14 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
   const answered = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   const sharedWorkspace = useContext(SharedWorkspace);
+  const say = useSay();
   const results = useWorkspaceSearch(query, 5);
   const words = query.trim();
-  const { reminders, notes, add, addFirst } = foundLines(words, results, new Date());
+  const { reminders, notes, add, addFirst, write } = foundLines(words, results, new Date(), saved);
   const nothingFound = reminders.length + notes.length === 0;
-  const lines = [...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : [])];
+  const lines = [
+    ...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : []), ...(write ? [write] : [])
+  ];
   // Matching by meaning is opt-in, so only promise it once this device can do it.
   const smart = results.searchMode === 'hybrid';
 
@@ -70,10 +77,22 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
     onNavigate('notes');
   };
 
+  /** The note opens on its page, ready to write in. */
+  const startWriting = async () => {
+    if (await startNote(words).then(Boolean, () => false)) {
+      // Somebody who went to another page meanwhile is not called back.
+      if (field.current) onNavigate('notes');
+      return;
+    }
+    answered.current = false;
+    say('That was not saved. Your words are still here');
+  };
+
   /** A double press, or Enter held down, does it once. What was typed stays when it could not be saved. */
   const run = async (line: FoundLine) => {
     if (answered.current) return;
     answered.current = true;
+    if (line.kind === 'write') return startWriting();
     if (line.kind !== 'add') return openHit(line);
     const isSaved = await onAdd(words);
     // Somebody may have typed on in the meantime.
@@ -133,7 +152,7 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
           value={query}
           onChange={(event) => type(event.target.value)}
           placeholder={smart ? 'Find by meaning, or add anything' : 'Find or add anything'}
-          aria-label={`${smart ? 'Smart search across' : 'Search'} notes and reminders, or add a reminder`}
+          aria-label={`${smart ? 'Smart search across' : 'Search'} notes and reminders, or add one`}
           className="universal-search-input"
         />
         {words ? (
@@ -164,6 +183,7 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
             {notes.map(drawLine)}
           </div>
           {add && !addFirst && drawLine(add)}
+          {write && drawLine(write)}
           {words.length >= 3 && (
             <SmartSearchStatus
               phase={results.phase} onEnable={results.enableSmartSearch} onDecline={results.declineSmartSearch}
@@ -173,7 +193,7 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
       </div>
       {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
       <span className="sr-only" role="status">
-        {open && words && chosen && [chosen.title, chosen.side].filter(Boolean).join(', ')}
+        {open && words && chosen && [chosen.title, needsDone(chosen) && 'Done', chosen.side].filter(Boolean).join(', ')}
       </span>
     </div>
   );

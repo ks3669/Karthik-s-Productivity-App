@@ -16,6 +16,7 @@ const at = (hour, minute, day = 23) => new Date(Date.UTC(2026, 11, day, hour, mi
 const TODAY = '2026-12-23';
 const TOMORROW = '2026-12-24';
 const REMINDERS = 'karthik_playground_reminders_v1';
+const NOTES = 'karthik_playground_notes_v1';
 const SIZES = [[390, 844], [768, 1024], [1440, 900]];
 
 let made = 0;
@@ -68,12 +69,34 @@ const damaged = () => [
   reminder('Team lunch', once(TODAY, '12:30'))
 ];
 
-/** Runs in the page before the app starts. Saves the made-up reminders once, as a guest's own. */
-function saveAsGuest([key, reminders]) {
+/** For the doors: one that is urgent and late, one still ahead, and one that is done and does not count. */
+const few = () => [
+  reminder('Send invoice', once('2026-12-22', '17:00'), { tag: 'Urgent' }),
+  reminder('Team lunch', once(TODAY, '12:30')),
+  reminder('Already done', once(TODAY, '10:00'), { completed: true, completedAt: at(9, 0).getTime() })
+];
+const TRIP = 'Weekend trip to the lake with everybody from the old team';
+const toTick = (words, isDone) => `<li data-type="taskItem" data-checked="${isDone}"><label><input type="checkbox"` +
+  `${isDone ? ' checked="checked"' : ''}><span></span></label><div><p>${words}</p></div></li>`;
+/** The garden was changed last, but in the trip something is still to be ticked. */
+const twoNotes = () => [
+  { id: 'note-garden', title: 'Garden', html: '<p>Plant the bulbs.</p>', createdAt: at(8, 0).getTime(), updatedAt: at(9, 10).getTime() },
+  { id: 'note-trip', title: TRIP, createdAt: at(8, 0).getTime(), updatedAt: at(9, 0).getTime(),
+    html: `<ul data-type="taskList">${toTick('Warm jacket', true)}${toTick('Charger', false)}</ul>` }
+];
+/** A round with 12 minutes and 34 seconds left. Every number is another one, so none can stand in for another. */
+const runningTimer = () => ({
+  durations: { focus: 40, short: 7, long: 20 }, currentMode: 'focus', remainingSeconds: 754, isRunning: true,
+  endTime: at(9, 25).getTime() + 754_000, completedFocusSessions: 3, soundEnabled: false, autoStart: false, taskLabel: 'Write the report'
+});
+
+/** Runs in the page before the app starts. Saves the made-up things once, as a guest's own. */
+function saveAsGuest([key, reminders, others]) {
   try {
     if (localStorage.getItem('home-journey-saved')) return;
     localStorage.setItem(key, JSON.stringify(reminders));
     localStorage.setItem('karthik_playground_notes_v1', '[]');
+    for (const [name, value] of Object.entries(others)) localStorage.setItem(name, JSON.stringify(value));
     localStorage.setItem('karthik_playground_seed10_v1', 'done');
     localStorage.setItem('home-journey-saved', '1');
   } catch {
@@ -81,13 +104,13 @@ function saveAsGuest([key, reminders]) {
   }
 }
 
-async function openWorkspace(browser, origin, reminders, time) {
+async function openWorkspace(browser, origin, reminders, time, others = {}) {
   const errors = [];
   const left = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC' });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
-  await context.addInitScript(saveAsGuest, [REMINDERS, reminders]);
+  await context.addInitScript(saveAsGuest, [REMINDERS, reminders, others]);
   // Keep all traffic on the local static server, and note anything that tries to leave it.
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -144,6 +167,11 @@ const shot = async (page, name) => {
   await page.locator('.days').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
+
+/** Waits until this note is open on its page, with the keyboard in its text. */
+const writingIn = (page, title) => page.waitForFunction(wanted =>
+  document.querySelector('[aria-label="Note title"]')?.value === wanted &&
+  document.activeElement?.getAttribute('aria-label') === 'Note body', title);
 
 /** Both days fit the screen and every row keeps both its title and the text behind it in view. */
 async function fitsAt(page, width) {
@@ -362,6 +390,134 @@ async function withDamagedReminders(browser, origin) {
   return { context, errors, left };
 }
 
+/** The three doors: what is true behind each one, that they lead there, and that they fit on every screen. */
+async function theDoors(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25), {
+    [NOTES]: twoNotes(),
+    karthik_playground_pomodoro_v1: runningTimer(),
+    karthik_playground_pomo_history_v1: { '2026-12-22': { minutes: 95, sessions: 4 }, [TODAY]: { minutes: 35, sessions: 1 } }
+  });
+  const says = () => page.locator('.door').evaluateAll(all => all.map(one =>
+    ['.door-name', '.door-words'].map(part => one.querySelector(part).textContent).join(' | ')));
+  // The sidebar has buttons with the same words.
+  const door = name => page.locator('.doors').getByRole('button', { name });
+  const timeLeft = page.locator('.door[data-target="pomodoro"] .door-words');
+
+  const [reminders, note, timer] = await says();
+  assert.deepEqual([reminders, note], ['All reminders | 2 open', TRIP + ' | Next: Charger']);
+  assert.match(timer, /^Focus Timer \| 12:[23]\d left$/);
+  await page.waitForFunction(before => document.querySelector('.door[data-target="pomodoro"] .door-words').textContent !== before,
+    await timeLeft.innerText());
+  assert.match(await timeLeft.innerText(), /^12:[23]\d left$/, 'The time on the door goes on by itself');
+
+  await canBeSeen(page);
+  for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
+    const boxes = await page.locator('.door').evaluateAll(all => all.map(one => {
+      const box = part => { const { left, right, top, bottom } = part.getBoundingClientRect(); return { left, right, top, bottom }; };
+      return { ...box(one), picture: box(one.querySelector('i')), words: ['.door-name', '.door-words'].map(part => box(one.querySelector(part))) };
+    }));
+    const where = `at ${width}: ${JSON.stringify(boxes)}`;
+    assert(boxes.every(one => one.bottom - one.top >= 44 && one.left >= 0 && one.right <= width), 'Every door is big enough and on the screen ' + where);
+    assert(boxes.every(({ words: [name, about], ...one }) => [name, about].every(line => line.left >= one.picture.right && line.right <= one.right &&
+      line.top >= one.top && line.bottom <= one.bottom && line.bottom - line.top < 30) && about.top >= name.bottom - 1),
+      'The name and its line stand beside the picture, each on one line ' + where);
+    const [first, second, third] = boxes;
+    if (width < 700) assert(second.top >= first.bottom - 1 && third.top >= second.bottom - 1, 'On a phone they stand one below the other ' + where);
+    else assert(first.top === second.top && second.top === third.top && second.left >= first.right && third.left >= second.right, 'They stand side by side ' + where);
+
+    // "Urgent" on the start card stands behind the time, or below it. There it begins where the time begins.
+    const [time, urgent] = await page.locator('.do-now-detail > *').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().toJSON()));
+    assert(urgent.left >= time.right || urgent.top >= time.bottom - 1 && Math.abs(urgent.left - time.left) < 1, `"Urgent" stands in line at ${width}`);
+    // The same for the days it can move to: a word that wraps begins under the first word.
+    const words = await page.locator('.start-move > *').evaluateAll(parts => parts.map(part => {
+      const range = document.createRange();
+      range.selectNodeContents(part);
+      return range.getBoundingClientRect().toJSON();
+    }));
+    assert(words.every((word, i) => i === 0 || word.left >= words[i - 1].right || Math.abs(word.left - words[0].left) < 1),
+      `The days stand in line at ${width}: ${words.map(word => Math.round(word.left)).join(', ')}`);
+    await shot(page, 'home-doors-' + width);
+  }
+  console.log('Home: what the three doors say, and their place from phone to wide screen passed');
+
+  await door(/^All reminders/).click();
+  await page.getByLabel('Toggle reminder: Team lunch', { exact: true }).waitFor();
+  await page.goBack();
+  // With the keyboard: the door of a note opens exactly this one, although another one was changed later. What was
+  // next in it is ticked right there.
+  await door(/^Notes: Weekend trip/).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: TRIP, exact: true }).waitFor();
+  await page.getByLabel('Note contents', { exact: true }).getByRole('checkbox').last().click();
+  await page.waitForFunction(key => !JSON.parse(localStorage.getItem(key)).find(({ id }) => id === 'note-trip').html.includes('data-checked="false"'), NOTES);
+  await page.goBack();
+  // Now nothing is left to tick, so the same note opens ready to write in.
+  await door(TRIP + ' Carry on writing').click();
+  await writingIn(page, TRIP);
+  await page.goBack();
+  await door(/^Notes: Weekend trip/).waitFor();
+  // Another tab deletes it, and the news of that has not come yet when the door is pressed. The door leads to the
+  // list then, and never to an empty page.
+  await page.evaluate(() => window.addEventListener('playground:notes-updated', news => news.stopImmediatePropagation(), true));
+  const other = await context.newPage();
+  await other.goto(origin + '/#notes');
+  await other.getByRole('button', { name: 'Delete note: ' + TRIP, exact: true }).press('Enter');
+  await other.waitForFunction(key => JSON.parse(localStorage.getItem(key)).length === 1, NOTES);
+  await other.close();
+  await door(/^Notes: Weekend trip/).click();
+  await page.getByRole('list', { name: 'Saved notes', exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.note-library-card .row-title').allInnerTexts(), ['Garden'], 'The list shows what is still there');
+  await page.goBack();
+  await door('Garden Carry on writing').waitFor();
+  await door(/^Focus Timer/).click();
+  await page.getByRole('timer').getByText(/^1[12]:\d\d$/).waitFor();
+  await page.goBack();
+
+  // The round ends while Home is open: its 40 minutes come to the 35 of this morning, and nothing of yesterday.
+  await timeLeft.waitFor();
+  await page.clock.fastForward('13:00');
+  await timeLeft.getByText('75 minutes today', { exact: true }).waitFor();
+  console.log('Home: each door leads to its page, and says when a round is done passed');
+  return { context, errors, left };
+}
+
+/** What the white line finds says its day like a person. A note started there opens, and what is written is saved. */
+async function aStartedNote(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  await field.fill('invoice');
+  assert.equal(await page.locator('.universal-result-btn', { hasText: 'Send invoice' }).locator('small').innerText(),
+    'Yesterday, 5:00 PM, Urgent');
+  const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
+  await field.fill('lunch  with the plumber');
+  await offer.waitFor();
+  assert.deepEqual((await page.locator('.universal-result-btn .found-title').allInnerTexts()).slice(-2),
+    ['Remind me: Lunch with the plumber', 'Start a note: Lunch with the plumber'], 'It is always the last line');
+  for (const [width, height] of [[320, 640], ...SIZES]) {
+    await page.setViewportSize({ width, height });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
+    await offer.scrollIntoViewIfNeeded();
+    const box = await offer.boundingBox();
+    assert(box.height >= 32 && box.x >= 0 && box.x + box.width <= width && Math.floor(box.y + box.height) <= height, `The line can be reached at ${width}`);
+    await shot(page, 'home-write-' + width);
+  }
+  // One step up from the first line is the last one.
+  await field.press('ArrowUp');
+  await field.press('Enter');
+  await writingIn(page, 'Lunch with the plumber');
+  await page.keyboard.type('Ask about the tap.');
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].html.includes('Ask about the tap.'), NOTES);
+  const saved = await page.evaluate(keys => keys.map(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title)), [NOTES, REMINDERS]);
+  assert.deepEqual(saved, [['Lunch with the plumber'], few().map(({ title }) => title)], 'It is one note, and no reminder');
+  await page.goBack();
+  await page.locator('.doors').getByRole('button', { name: 'Lunch with the plumber Carry on writing' }).waitFor();
+  assert.equal(await field.inputValue(), '', 'The field is empty again');
+  console.log('Home: a note started in the field below the greeting passed');
+  return { context, errors, left };
+}
+
 export async function checkHome(browser, origin) {
   const run = async (name, check) => {
     try {
@@ -379,4 +535,6 @@ export async function checkHome(browser, origin) {
   await run('the next morning', () => theNextMorning(browser, origin, saved));
   await run('a crowded day', () => aCrowdedDay(browser, origin));
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
+  await run('the doors', () => theDoors(browser, origin));
+  await run('a started note', () => aStartedNote(browser, origin));
 }
