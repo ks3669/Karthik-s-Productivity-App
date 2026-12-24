@@ -427,6 +427,26 @@ it('reports a save that failed everywhere, and saves that work with the next cha
   expect(items[1]).toMatchObject({ completed: true });
 });
 
+// Without a database, that version kept both lists in localStorage, and left no marks.
+describe.each(['works again', 'works again, but the tab is closed at once', 'still fails'])('lists from the version before this one, when the database %s', (when) => {
+  const names = (lists: Lists) => [ids(lists.items), ids(lists.bin)];
+  it.each([
+    { what: 'put back', move: putBack('three'), after: [['three', 'one', 'two'], []] },
+    { what: 'deleted', move: discard('one'), after: [['two'], ['one', 'three']] },
+    { what: 'deleted for good', move: deleteForGood('three'), after: [['one', 'two'], []] }
+  ])('have an item that was $what in the right place, and nowhere else', async ({ move, after }) => {
+    localStorage.setItem(K.NOTES, JSON.stringify([item('one'), item('two')]));
+    localStorage.setItem(K.NOTES_TRASH, JSON.stringify([item('three', { deletedAt: 5 })]));
+    disk.state.works = when !== 'still fails';
+    const change = (await openPage(K.NOTES)).change(move);
+    await (when.endsWith('at once') ? closeDuring(change) : change);
+    expect(names(await saved(K.NOTES))).toEqual(after);
+    disk.state.works = true;
+    await (await openPage(K.NOTES)).change(add('new'));
+    expect(names(await saved(K.NOTES))).toEqual([['new', ...after[0]], after[1]]);
+  });
+});
+
 it('follows what other tabs delete and put back while the database fails', async () => {
   const [a, b] = [await openPage(), await openPage()];
   await a.change(() => ({ items: [item('newest', { updatedAt: 10 }), item('one')], bin: [item('two', { deletedAt: 2 })] }));

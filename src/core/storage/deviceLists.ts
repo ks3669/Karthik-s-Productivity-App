@@ -44,7 +44,9 @@ export function changeList(names: ListNames, before: ListState, after: ListState
   const next = mergeChange(before, after, copies);
   for (const part of PARTS) {
     // While the database fails the bin has a copy there as well, and the two always belong together.
-    const isKept = part === 'items' || readPendingIdbMap()[names.bin] !== undefined;
+    // The version before this one left that copy without a mark. Beside a new list, an old bin
+    // would still have an item that was put back.
+    const isKept = part === 'items' || readCopy(names.bin) !== undefined;
     const list = next[part];
     if (isKept && list && list !== copies[part] && writeCopy(names[part], list)) {
       ownMarks.set(names[part], markPendingIdbKey(names[part]));
