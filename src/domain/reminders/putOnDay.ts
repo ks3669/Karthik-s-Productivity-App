@@ -1,8 +1,8 @@
 import { WEEKDAY_NAMES } from './calendarPages';
 import { placeOf, repeats, weekdaysOf, withDay } from './choosing';
-import type { ListedReminder } from './listGroups';
+import { groupByDay, inOneList, type ListedReminder } from './listGroups';
 import { addDays, occursOnDate } from './occurrence';
-import { parseTimeMinutes } from './overdue';
+import { dayKey } from './ownOrder';
 import type { PutDown, Refused } from './putDown';
 import { parseIsoDate, toIsoDate } from './schedule';
 import type { ReminderSchedule } from './types';
@@ -101,19 +101,24 @@ function whyNot(schedule: ReminderSchedule, from: Date, to: Date): string | null
  * What becomes of a reminder that somebody takes from its day in the calendar and puts on the day `to`
  * (YYYY-MM-DD), or on "Any day" (null). It keeps its time and how often it comes. It changes nothing.
  */
-export function putOnDay({ reminder, day: from }: ListedReminder, to: string | null, now: Date): PutDown | Refused {
+export function putOnDay(
+  { reminder, day: from }: Pick<ListedReminder, 'reminder' | 'day'>,
+  to: string | null,
+  now: Date
+): PutDown | Refused {
   const { schedule } = reminder;
   const today = toIsoDate(now);
-  const becomes = (next?: ReminderSchedule | null): PutDown => {
-    const isTimed = parseTimeMinutes((next === undefined ? schedule : next)?.time) !== null;
-    const key = to === null ? 'anyDay' : isTimed ? null : to === today ? 'today' : (`day:${to}` as const);
-    return { change: next === undefined ? {} : { schedule: next }, key, words: '' };
+  const becomes = (change: PutDown['change']): PutDown => {
+    const [is] = inOneList(groupByDay([{ ...reminder, ...change }], now));
+    // A place among the others can only be given where it really stands, and where the clock has nothing to say.
+    const isFree = is?.day === to && (to === null || (to >= today && is.minutes === null));
+    return { change, key: isFree ? dayKey(is) : null, words: '' };
   };
 
-  if (to === from) return becomes();
-  if (to === null) return becomes(null);
+  if (to === from) return becomes({});
+  if (to === null) return becomes({ schedule: null });
   if (to < today) return { refuses: 'That day is over, so it stays where it was' };
-  if (!schedule || from === null || !repeats(schedule)) return becomes(withDay(schedule, to, now));
+  if (!schedule || from === null || !repeats(schedule)) return becomes({ schedule: withDay(schedule, to, now) });
   const refuses = whyNot(schedule, parseIsoDate(from), parseIsoDate(to));
-  return refuses ? { refuses } : becomes(moveRhythm(schedule, parseIsoDate(from), parseIsoDate(to), now));
+  return refuses ? { refuses } : becomes({ schedule: moveRhythm(schedule, parseIsoDate(from), parseIsoDate(to), now) });
 }

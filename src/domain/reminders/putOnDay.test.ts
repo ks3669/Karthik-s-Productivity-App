@@ -85,17 +85,24 @@ describe('where nothing changes', () => {
 });
 
 describe('the group whose order it goes into', () => {
+  const keyOf = (schedule: ReminderSchedule | null, to: string | null, from: string | null = null) => {
+    const down = put(schedule, from, to);
+    return 'refuses' in down ? down.refuses : down.key;
+  };
+
   it('is the one of its day, and none where the clock decides', () => {
-    const keyOf = (schedule: ReminderSchedule | null, to: string | null) => {
-      const down = put(schedule, null, to);
-      return 'refuses' in down ? down.refuses : down.key;
-    };
     expect(keyOf(null, TODAY)).toBe('today');
     expect(keyOf(null, '2026-12-28')).toBe('day:2026-12-28');
     expect(keyOf(once(null, '18:00'), '2026-12-28')).toBeNull();
     expect(keyOf(once(null, '18:00'), null)).toBe('anyDay');
     // Its time is over today, so there it has none any more.
     expect(keyOf(once(null, '09:00'), TODAY)).toBe('today');
+  });
+
+  it('is none for a turn of a rhythm that comes first on another day, and on a day that is over', () => {
+    expect(keyOf(WEEKLY, '2027-01-02', '2027-01-01')).toBeNull();
+    expect(keyOf(WEEKLY, '2026-12-26', '2026-12-25')).toBe('day:2026-12-26');
+    expect(keyOf(once('2026-12-21'), '2026-12-21', '2026-12-21')).toBeNull();
   });
 });
 
