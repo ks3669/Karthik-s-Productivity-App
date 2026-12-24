@@ -126,7 +126,9 @@ const measure = () => {
   const bell = document.createElement('button');
   bell.className = 'icon-btn';
   if (innerWidth < 960 && !end.children.length) end.append(bell);
-  const line = all('.page-bar-start > *, .page-actions > *, .ws-bar-end > *');
+  // While somebody writes on a phone, the tools of the note stand at the bottom and not in this line.
+  const bar = document.querySelector('.ws-bar').getBoundingClientRect();
+  const line = all('.page-bar-start > *, .page-actions > *, .ws-bar-end > *').filter(({ top }) => top < bar.bottom);
   const seen = {
     wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...all('.ws-bar button').map(({ right }) => right - innerWidth)),
     cut: title ? title.scrollWidth - Math.ceil(place(title).width) : 0,
