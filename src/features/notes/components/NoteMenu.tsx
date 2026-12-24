@@ -3,6 +3,7 @@ import { ExportChoices } from '../../../core/export/ExportChoices';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import type { NoteItem } from '../../../domain/notes/types';
 import { noteName } from '../utils/noteSummary';
+import { BinItem, type Bin } from './BinItem';
 
 interface NoteMenuProps {
   note: NoteItem;
@@ -12,10 +13,11 @@ interface NoteMenuProps {
   onFold: () => void;
   onPin: () => void;
   onDelete: () => void;
+  bin: Bin;
 }
 
 /** What can be done with an open note, besides writing in it. */
-export function NoteMenu({ note, canFold, isFolded, onFold, onPin, onDelete }: NoteMenuProps) {
+export function NoteMenu({ note, canFold, isFolded, onFold, onPin, onDelete, bin }: NoteMenuProps) {
   const title = noteName(note);
   return (
     <MoreMenu label="More">
@@ -48,6 +50,8 @@ export function NoteMenu({ note, canFold, isFolded, onFold, onPin, onDelete }: N
               <Trash2 size={16} aria-hidden="true" />
               <span>Delete</span>
             </button>
+            <div className="menu-line" />
+            <BinItem bin={bin} close={close} />
           </>
         );
       }}

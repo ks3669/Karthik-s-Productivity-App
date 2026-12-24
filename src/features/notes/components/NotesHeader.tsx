@@ -3,6 +3,7 @@ import { ExportChoices } from '../../../core/export/ExportChoices';
 import { FindBox } from '../../../core/ui/FindBox';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { PageHeader } from '../../../core/ui/PageHeader';
+import { BinItem, type Bin } from './BinItem';
 
 interface NotesHeaderProps {
   /** How many notes the list shows now. */
@@ -12,10 +13,11 @@ interface NotesHeaderProps {
   onQuery: (query: string) => void;
   canDownload: boolean;
   onImport: () => void;
+  bin: Bin;
 }
 
 /** The top line of the list: the title, how many notes there are, finding one, and the menu of the page. */
-export function NotesHeader({ count, canSearch, query, onQuery, canDownload, onImport }: NotesHeaderProps) {
+export function NotesHeader({ count, canSearch, query, onQuery, canDownload, onImport, bin }: NotesHeaderProps) {
   return (
     <PageHeader title="Notes">
       {count > 0 && (
@@ -44,6 +46,8 @@ export function NotesHeader({ count, canSearch, query, onQuery, canDownload, onI
                 <ExportChoices label="Download all notes" scope="notes-all" onDone={close} />
               </>
             )}
+            <div className="menu-line" />
+            <BinItem bin={bin} close={close} />
           </>
         )}
       </MoreMenu>

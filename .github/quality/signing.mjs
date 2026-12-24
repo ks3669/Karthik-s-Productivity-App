@@ -226,7 +226,7 @@ async function signUp(browser, origin) {
 /** Somebody who came with Google has no name yet. There is no way around this window except signing out. */
 async function chooseName(browser, origin) {
   const { page, server, dialog, named, choose, refused, gone, hasKeyboard, done } =
-    await openWindow(browser, origin, DESKTOP, true, '/#home', '');
+    await openWindow(browser, origin, DESKTOP, true, '/#home', { username: '' });
   await named('Choose your username');
   await dialog.getByText('People you share notes with see this name.').waitFor();
   const name = dialog.getByRole('textbox', { name: /^Username/ });

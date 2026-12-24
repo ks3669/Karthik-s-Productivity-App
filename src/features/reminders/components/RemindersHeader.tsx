@@ -16,7 +16,7 @@ const LAYOUTS = [
 
 /**
  * The top line: the title, how many there are, finding, list or calendar, and the menu of the page
- * with alerts, the weekly mirror, the Recycle Bin and downloads.
+ * with alerts, "Your week", the Recycle Bin and downloads.
  */
 export function RemindersHeader({
   filters,
@@ -104,7 +104,7 @@ export function RemindersHeader({
               }}
             >
               <Rows3 size={16} aria-hidden="true" />
-              <span>Weekly Mirror</span>
+              <span>Your week</span>
             </button>
             <button
               type="button"
