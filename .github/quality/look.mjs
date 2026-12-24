@@ -362,6 +362,34 @@ async function pressing(browser, origin, errors) {
   await button('Close sidebar').press('Enter');
   await page.waitForTimeout(100);
   assert.equal(await focused(), 'Open sidebar', 'The keyboard is back where it was');
+
+  // Of two quick presses the second one counts. This asks for the second page in the very moment the
+  // one before has left. On a slow device that happens by chance, and then an old page once stayed
+  // on the screen until the app was loaded again.
+  await page.evaluate(() => { location.hash = 'about'; });
+  await page.locator('.page.about').waitFor();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise(resolve => {
+    const go = view => {
+      history.replaceState(null, '', '#' + view);
+      dispatchEvent(new HashChangeEvent('hashchange'));
+    };
+    const before = document.querySelector('.page.about');
+    let leaving = false;
+    const look = () => {
+      const moving = before.isConnected && before.getAnimations().length > 0;
+      if (!before.isConnected || (leaving && !moving)) {
+        go('reminder');
+        return resolve();
+      }
+      leaving = moving;
+      requestAnimationFrame(look);
+    };
+    go('notes');
+    requestAnimationFrame(look);
+  }));
+  await page.locator('.page[aria-label="Reminder"]').waitFor();
+  assert.equal(await page.locator('.ws-stage-body .page').count(), 1, 'Only one page is on the screen');
   await context.close();
   console.log('One press does one thing passed');
 }

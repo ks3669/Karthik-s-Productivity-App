@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { m } from 'motion/react';
 import { useAuth } from '../../core/auth/AuthContext';
 import { PageHeader } from '../../core/ui/PageHeader';
 import './about.css';
@@ -12,14 +11,7 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
   }, []);
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="page about"
-      aria-label="About the creator"
-    >
+    <section className="page about" aria-label="About the creator">
       <PageHeader title="About" back={{ label: 'Home', onClick: onBackHome }} />
 
       <div className="about-who">
@@ -58,6 +50,6 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
           </button>
         )}
       </div>
-    </m.section>
+    </section>
   );
 }

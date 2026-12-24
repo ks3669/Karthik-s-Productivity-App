@@ -20,6 +20,7 @@ import {
 
 vi.mock('motion/react', () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+  useIsPresent: () => true,
   m: {
     div: ({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) => (
       <div {...rest}>{children}</div>

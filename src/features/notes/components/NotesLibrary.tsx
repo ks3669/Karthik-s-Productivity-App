@@ -1,6 +1,5 @@
 import { useContext, type ReactNode } from 'react';
 import { Pin, PinOff, Search, Trash2, X } from 'lucide-react';
-import { m } from 'motion/react';
 import { groupCopies, names, roleLabel } from '../../../core/contributions/api';
 import { SharedAvatars, type useSharedLibrary } from '../../../core/contributions/sharedLibrary';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
@@ -212,13 +211,7 @@ export function NotesLibrary({
   };
 
   return (
-    <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.12 }}
-      className="notes"
-    >
+    <div className="notes">
       <div className="notes-find">
         <div className="field-box">
           <Search size={17} aria-hidden="true" />
@@ -273,6 +266,6 @@ export function NotesLibrary({
           {rows.map((row) => (row.note ? ownRow(row.note, row) : sharedRow(row)))}
         </div>
       )}
-    </m.div>
+    </div>
   );
 }

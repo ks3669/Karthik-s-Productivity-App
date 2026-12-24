@@ -18,6 +18,7 @@ assert.equal(cssProblems('.a { color: #fff; font-size: 0.78rem; font-weight: 700
 assert.equal(cssProblems('.a { background: linear-gradient(rgb(0 0 0 / 0.1), transparent) }').length, 1);
 assert.deepEqual(cssProblems('@media (max-width: 640px) { .a:hover { color: var(--pal-text); font-size: var(--text-sm); font-weight: 600 } } /* #fff */'), []);
 assert.equal(codeProblems('<p className="text-[0.78rem] font-bold bg-slate-900/40" style={{ color: \'#fff\' }} />').length, 4);
+assert.equal(codeProblems('<AnimatePresence mode="wait">').length, 1);
 assert.deepEqual(codeProblems('<a href="#notes" className="text-muted rounded-lg font-medium flex-1" data-id="#1" />'), []);
 assert.equal(classClashes([['features/a/a.css', '.row { top: 0 }'], ['features/b/b.css', '.b, .row:hover { top: 0 }']]).length, 1);
 assert.equal(classClashes([['features/a/a.css', '.btn { top: 0 }'], ['styles/controls.css', '.btn { top: 0 }']]).length, 1);

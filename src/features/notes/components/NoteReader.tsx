@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { ChevronsDownUp, ChevronsUpDown, Pin, PinOff, Trash2, UserPlus } from 'lucide-react';
-import { m } from 'motion/react';
 import { useAuth } from '../../../core/auth/AuthContext';
 import { inviteEvent, type Invitation } from '../../../core/contributions/api';
 import { sharedText } from '../../../core/contributions/sharedText';
@@ -95,12 +94,7 @@ export function NoteReader({
     );
 
   return (
-    <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.12 }}
-    >
+    <div className="fade-in">
       <ScrollPlace name={note.id} />
       <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
         {status === 'authenticated' && user?.provider === 'supabase' && (
@@ -183,6 +177,6 @@ export function NoteReader({
       <div className="note-after">
         <LinkedReminders noteId={note.id} noteTitle={title} noteHtml={html} onOpenReminders={onOpenReminders} />
       </div>
-    </m.div>
+    </div>
   );
 }

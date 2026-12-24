@@ -43,14 +43,7 @@ export function RecycleBinPanel<T extends DeletedItem>({
 }: RecycleBinPanelProps<T>) {
   const notes = service === 'notes';
   return (
-    <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.12 }}
-      className="bin"
-      aria-label={notes ? 'Notes Recycle Bin' : 'Recycle Bin'}
-    >
+    <div className="bin fade-in" aria-label={notes ? 'Notes Recycle Bin' : 'Recycle Bin'}>
       <ScrollPlace name="bin" />
       <PageHeader title="Recycle Bin" back={{ label: notes ? 'Notes' : 'Reminders', onClick: onBack }} />
 
@@ -100,6 +93,6 @@ export function RecycleBinPanel<T extends DeletedItem>({
           })}
         </AnimatePresence>
       )}
-    </m.div>
+    </div>
   );
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Bell, NotebookPen, Timer } from 'lucide-react';
-import { m } from 'motion/react';
 import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import { NotificationButton } from '../../core/contributions/Contributions';
@@ -52,15 +51,7 @@ export function HomePage({
   const toReview = status === 'authenticated' ? reviewState.items.length : 0;
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      ref={setPageArea}
-      className="page home"
-      aria-label="Productivity Hub Home"
-    >
+    <section ref={setPageArea} className="page home" aria-label="Productivity Hub Home">
       <header>
         <p className="home-date">{todayLabel}</p>
         <h1 className="home-greeting">{greeting}</h1>
@@ -124,6 +115,6 @@ export function HomePage({
           <a href="/why-local-ai.html" className="home-privacy-link">On-device AI</a>
         </div>
       </footer>
-    </m.section>
+    </section>
   );
 }

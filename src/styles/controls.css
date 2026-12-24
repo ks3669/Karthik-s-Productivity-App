@@ -393,6 +393,11 @@
       transform: translateY(-3px);
     }
   }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
 
   /* ---------- Windows ---------- */
   .dialog-backdrop {
@@ -476,6 +481,12 @@
     width: 100%;
     max-width: var(--page-width, 760px);
     margin-inline: auto;
+  }
+  /* A page, or a part that takes the place of another, comes in softly. What was there is gone at
+     once: nobody waits for it, and it can never stay behind on the screen. */
+  .page,
+  .fade-in {
+    animation: fade-in 0.13s ease-out;
   }
 
   /* The name of a group of rows. */

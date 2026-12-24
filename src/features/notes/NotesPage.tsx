@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, Upload } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
 import { inviteEvent, type Invitation, type Share } from '../../core/contributions/api';
 import { SharedNote } from '../../core/contributions/SharedNote';
@@ -163,129 +163,113 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   const pendingDeleteNote = notes.find((n) => n.id === pendingDeleteId);
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="page"
-      aria-label="Notes"
-    >
-      <AnimatePresence mode="wait">
-        {binOpen ? (
-          <RecycleBinPanel
-            service="notes"
-            renderPreview={(item, deletedAt) => <NoteTrashPreview item={item} deletedAt={deletedAt} />}
-            key="bin"
-            items={trashedNotes}
-            pendingIds={pendingTrashIds}
-            notice={trashNotice}
-            onDismissNotice={dismissTrashNotice}
-            onRestore={(id) => void restoreNoteFromTrash(id)}
-            onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
-            onBack={() => {
-              dismissTrashNotice();
-              setBinOpen(false);
-            }}
-          />
-        ) : view === 'edit' && activeNote ? (
-          <DocEditor
-            key={`edit:${activeNote.id}`}
-            note={activeNote}
-            savedLabel={savedLabel}
-            searchIndex={notesSearchIndex}
-            onUpdate={updateNote}
-            onOpenRelatedNote={openNote}
-            onOpenReminders={onOpenReminders}
-            onCreateReminder={(text) =>
-              createReminderFromText(text, {
-                noteId: activeNote.id,
-                noteTitle: activeNote.title || 'Untitled Note'
-              })
-            }
-            onBackToList={backToList}
-            // Finished writing: show the note as it reads. There is nothing to read in an empty one.
-            onDone={isDraftActive ? backToList : () => setViewMode('read')}
-          />
-        ) : view === 'read' && activeNote ? (
-          <NoteReader
-            key={`read:${activeNote.id}`}
-            note={activeNote}
-            onShared={(id) => linkShare(activeNote.id, id)}
-            copiesOf={sharesOf(activeNote.id)}
-            onBackToList={() => setViewMode('list')}
-            onStartEdit={() => setViewMode('edit')}
-            onTick={(html) => updateNote(activeNote.id, { html })}
+    <section className="page" aria-label="Notes">
+      {binOpen ? (
+        <RecycleBinPanel
+          service="notes"
+          renderPreview={(item, deletedAt) => <NoteTrashPreview item={item} deletedAt={deletedAt} />}
+          key="bin"
+          items={trashedNotes}
+          pendingIds={pendingTrashIds}
+          notice={trashNotice}
+          onDismissNotice={dismissTrashNotice}
+          onRestore={(id) => void restoreNoteFromTrash(id)}
+          onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
+          onBack={() => {
+            dismissTrashNotice();
+            setBinOpen(false);
+          }}
+        />
+      ) : view === 'edit' && activeNote ? (
+        <DocEditor
+          key={`edit:${activeNote.id}`}
+          note={activeNote}
+          savedLabel={savedLabel}
+          searchIndex={notesSearchIndex}
+          onUpdate={updateNote}
+          onOpenRelatedNote={openNote}
+          onOpenReminders={onOpenReminders}
+          onCreateReminder={(text) =>
+            createReminderFromText(text, {
+              noteId: activeNote.id,
+              noteTitle: activeNote.title || 'Untitled Note'
+            })
+          }
+          onBackToList={backToList}
+          // Finished writing: show the note as it reads. There is nothing to read in an empty one.
+          onDone={isDraftActive ? backToList : () => setViewMode('read')}
+        />
+      ) : view === 'read' && activeNote ? (
+        <NoteReader
+          key={`read:${activeNote.id}`}
+          note={activeNote}
+          onShared={(id) => linkShare(activeNote.id, id)}
+          copiesOf={sharesOf(activeNote.id)}
+          onBackToList={() => setViewMode('list')}
+          onStartEdit={() => setViewMode('edit')}
+          onTick={(html) => updateNote(activeNote.id, { html })}
+          onTogglePin={togglePinNote}
+          onRequestDeleteNote={setPendingDeleteId}
+          onOpenReminders={onOpenReminders}
+        />
+      ) : (
+        <div key="list" className="notes fade-in">
+          <ScrollPlace name="list" />
+          <PageHeader title="Notes">
+            <button type="button" className="btn btn-primary" aria-label="New note" onClick={newNote}>
+              <Plus size={16} aria-hidden="true" />
+              <span className="note-new-label">New note</span>
+            </button>
+            <MoreMenu label="More">
+              {(close) => (
+                <>
+                  <button
+                    type="button"
+                    className="menu-item notes-library-import-btn"
+                    onClick={() => {
+                      close();
+                      setImportOpen(true);
+                    }}
+                  >
+                    <Upload size={16} aria-hidden="true" />
+                    <span>Import a document</span>
+                  </button>
+                  {notes.length > 0 && (
+                    <>
+                      <div className="menu-line" />
+                      <ExportChoices label="Download all notes" scope="notes-all" onDone={close} />
+                    </>
+                  )}
+                </>
+              )}
+            </MoreMenu>
+          </PageHeader>
+
+          <NotesLibrary
+            rows={rows}
+            sharing={sharing}
+            sharedOnly={sharedOnly}
+            onFilter={setSharedOnly}
+            searchHitsById={searchHitsById}
+            searchQuery={searchQuery}
+            highlightedNoteId={highlightedNoteId}
+            onStopHighlight={clearHighlight}
+            onSearchChange={setSearchQuery}
+            onNewNote={newNote}
+            onOpenImport={() => setImportOpen(true)}
+            onOpenNote={openNote}
+            onCombine={combineCopies}
             onTogglePin={togglePinNote}
             onRequestDeleteNote={setPendingDeleteId}
-            onOpenReminders={onOpenReminders}
           />
-        ) : (
-          <m.div
-            key="list"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.12 }}
-            className="notes"
-          >
-            <ScrollPlace name="list" />
-            <PageHeader title="Notes">
-              <button type="button" className="btn btn-primary" aria-label="New note" onClick={newNote}>
-                <Plus size={16} aria-hidden="true" />
-                <span className="note-new-label">New note</span>
-              </button>
-              <MoreMenu label="More">
-                {(close) => (
-                  <>
-                    <button
-                      type="button"
-                      className="menu-item notes-library-import-btn"
-                      onClick={() => {
-                        close();
-                        setImportOpen(true);
-                      }}
-                    >
-                      <Upload size={16} aria-hidden="true" />
-                      <span>Import a document</span>
-                    </button>
-                    {notes.length > 0 && (
-                      <>
-                        <div className="menu-line" />
-                        <ExportChoices label="Download all notes" scope="notes-all" onDone={close} />
-                      </>
-                    )}
-                  </>
-                )}
-              </MoreMenu>
-            </PageHeader>
 
-            <NotesLibrary
-              rows={rows}
-              sharing={sharing}
-              sharedOnly={sharedOnly}
-              onFilter={setSharedOnly}
-              searchHitsById={searchHitsById}
-              searchQuery={searchQuery}
-              highlightedNoteId={highlightedNoteId}
-              onStopHighlight={clearHighlight}
-              onSearchChange={setSearchQuery}
-              onNewNote={newNote}
-              onOpenImport={() => setImportOpen(true)}
-              onOpenNote={openNote}
-              onCombine={combineCopies}
-              onTogglePin={togglePinNote}
-              onRequestDeleteNote={setPendingDeleteId}
-            />
-
-            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
-              <Trash2 size={15} aria-hidden="true" />
-              Recycle Bin
-              {trashedNotes.length > 0 && <span className="count">{trashedNotes.length}</span>}
-            </button>
-          </m.div>
-        )}
-      </AnimatePresence>
+          <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+            <Trash2 size={15} aria-hidden="true" />
+            Recycle Bin
+            {trashedNotes.length > 0 && <span className="count">{trashedNotes.length}</span>}
+          </button>
+        </div>
+      )}
 
       <Overlay>
         <AnimatePresence>
@@ -316,6 +300,6 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           )}
         </AnimatePresence>
       </Overlay>
-    </m.section>
+    </section>
   );
 }

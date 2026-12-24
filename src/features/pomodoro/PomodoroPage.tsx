@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CloudRain, SlidersHorizontal, Waves } from 'lucide-react';
-import { m, useIsPresent } from 'motion/react';
 import { appendFocusLogToNotes } from '../../core/bridge/playgroundBridge';
 import { MoreMenu } from '../../core/ui/MoreMenu';
 import { Notice } from '../../core/ui/Notice';
@@ -87,7 +86,6 @@ function TimerOptions() {
 }
 
 export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
-  const isPresent = useIsPresent();
   const [sprintLogged, setSprintLogged] = useState(false);
   const pomo = usePomodoroContext();
   const { highlightedId: highlightedPomo, clearHighlight } = useScrollAndHighlight(
@@ -106,10 +104,9 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
     }
   }, [pomo.lastCompletedSprint]);
 
-  // While this page fades out, the next one has already named the browser tab.
   useEffect(() => {
-    if (isPresent) document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
-  }, [isPresent, pomo.currentMode, pomo.formattedTime]);
+    document.title = `${pomo.formattedTime} | ${MODE_LABELS[pomo.currentMode]} · Focus Timer`;
+  }, [pomo.currentMode, pomo.formattedTime]);
 
   const onButton = useKeyboardOnButton();
   useEffect(() => {
@@ -130,11 +127,7 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
   const cyclePos = pomo.completedFocusSessions % 4;
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
+    <section
       className="page timer"
       data-mode={pomo.currentMode}
       data-running={pomo.isRunning}
@@ -256,6 +249,6 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
       <p className="hint timer-keys">
         <kbd className="kbd">Space</kbd> start or pause · <kbd className="kbd">R</kbd> reset
       </p>
-    </m.section>
+    </section>
   );
 }

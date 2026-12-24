@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellOff, CalendarClock, CalendarDays, List, Mic, Rows3, Square, Trash2, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { createRemindersSearchIndex } from '../../core/search/searchEngine';
@@ -630,506 +630,490 @@ export function RemindersPage({
   const hasDraft = Boolean(draftTitle.trim()) || draftHasSched;
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="page"
-      aria-label="Reminder"
-    >
-      <AnimatePresence mode="wait">
-        {binOpen ? (
-          <RecycleBinPanel
-            service="reminder"
-            renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
-            key="bin"
-            items={trashedReminders}
-            pendingIds={pendingTrashIds}
-            notice={trashNotice}
-            onDismissNotice={dismissTrashNotice}
-            onRestore={(id) => void restoreFromTrash(id)}
-            onDeletePermanently={(id, forcePurge) => void deletePermanently(id, forcePurge)}
-            onBack={() => {
-              dismissTrashNotice();
-              setBinOpen(false);
-            }}
-          />
-        ) : (
-          <m.div
-            key="workspace"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.12 }}
-            className="reminders"
-          >
-            <ScrollPlace name="list" />
-            <PageHeader title="Reminders">
-              {!alertsEnabled && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={toggleAlertsMuted}
-                  aria-label="Turn alerts back on"
-                  title="Alerts are muted. Turn them back on"
-                >
-                  <BellOff size={17} aria-hidden="true" />
-                </button>
+    <section className="page" aria-label="Reminder">
+      {binOpen ? (
+        <RecycleBinPanel
+          service="reminder"
+          renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
+          key="bin"
+          items={trashedReminders}
+          pendingIds={pendingTrashIds}
+          notice={trashNotice}
+          onDismissNotice={dismissTrashNotice}
+          onRestore={(id) => void restoreFromTrash(id)}
+          onDeletePermanently={(id, forcePurge) => void deletePermanently(id, forcePurge)}
+          onBack={() => {
+            dismissTrashNotice();
+            setBinOpen(false);
+          }}
+        />
+      ) : (
+        <div key="workspace" className="reminders fade-in">
+          <ScrollPlace name="list" />
+          <PageHeader title="Reminders">
+            {!alertsEnabled && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={toggleAlertsMuted}
+                aria-label="Turn alerts back on"
+                title="Alerts are muted. Turn them back on"
+              >
+                <BellOff size={17} aria-hidden="true" />
+              </button>
+            )}
+            <MoreMenu label="More">
+              {(close) => (
+                <>
+                  <AlertsControls
+                    sampleReminder={activeReminders[0]}
+                    helpOpen={desktopAlertsHelpOpen}
+                    onToggleHelp={() => setDesktopAlertsHelpOpen((open) => !open)}
+                  />
+                  {desktopAlertsHelpOpen && (
+                    <DesktopAlertsHelp onClose={() => setDesktopAlertsHelpOpen(false)} />
+                  )}
+                  <div className="menu-line" />
+                  <button
+                    type="button"
+                    className="menu-item"
+                    aria-pressed={mirrorOpen}
+                    onClick={() => {
+                      setMirrorOpen((open) => !open);
+                      close();
+                    }}
+                  >
+                    <Rows3 size={16} aria-hidden="true" />
+                    <span>Weekly Mirror</span>
+                  </button>
+                  <div className="menu-line" />
+                  <ExportChoices label="Download all reminders" scope="reminders" onDone={close} />
+                </>
               )}
-              <MoreMenu label="More">
-                {(close) => (
-                  <>
-                    <AlertsControls
-                      sampleReminder={activeReminders[0]}
-                      helpOpen={desktopAlertsHelpOpen}
-                      onToggleHelp={() => setDesktopAlertsHelpOpen((open) => !open)}
-                    />
-                    {desktopAlertsHelpOpen && (
-                      <DesktopAlertsHelp onClose={() => setDesktopAlertsHelpOpen(false)} />
-                    )}
-                    <div className="menu-line" />
+            </MoreMenu>
+          </PageHeader>
+
+          <div className="rem-top">
+            <form
+              className="field-box reminder-composer"
+              data-filled={hasDraft}
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitDraft();
+                // The Add button leaves with the words, so the keyboard goes on in the field. On a
+                // phone that would bring back the letters on the screen.
+                if (!window.matchMedia?.('(pointer: coarse)').matches) draftField.current?.focus();
+              }}
+            >
+              <input
+                ref={draftField}
+                type="text"
+                maxLength={140}
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                placeholder={
+                  voice.listening ? 'Listening…' : 'Add a reminder, like “Call the dentist tomorrow 3pm”'
+                }
+                aria-label="New primary reminder"
+              />
+
+              <button
+                type="button"
+                onClick={() => voice.toggle()}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
+                title={
+                  !voice.supported
+                    ? 'On-device dictation unavailable in this browser'
+                    : voice.listening
+                      ? 'Stop listening'
+                      : 'Dictate a reminder on this device'
+                }
+                className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
+              >
+                {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+              </button>
+
+              <button
+                type="button"
+                aria-expanded={composerSchedOpen}
+                aria-label="Schedule reminder date, time and repeat"
+                title="Date, time and repeat"
+                onClick={() => setComposerSchedOpen((v) => !v)}
+                className={`composer-sched-btn ${draftHasSched ? 'chip is-active' : 'icon-btn'}`}
+              >
+                <CalendarClock size={draftHasSched ? 15 : 17} aria-hidden="true" />
+                {draftHasSched && <span className="truncate">{draftSchedSummary}</span>}
+              </button>
+
+              {/* How important it is, and the button to save: only once there is something to save. */}
+              {hasDraft && (
+                <>
+                  <TagDropdown value={draftTag} onChange={setDraftTag} />
+                  <button type="submit" className="btn btn-primary">
+                    Add
+                  </button>
+                </>
+              )}
+            </form>
+
+            {(draftCategory || draftSourceNote) && (
+              <div className="rem-picked">
+                {draftCategory && (
+                  <span className="chip chip-fill">
+                    <span className="dot" data-kind={draftCategory} aria-hidden="true" />
+                    {REMINDER_CATEGORY_LABELS[draftCategory]}
                     <button
                       type="button"
-                      className="menu-item"
-                      aria-pressed={mirrorOpen}
+                      className="rem-picked-clear"
                       onClick={() => {
-                        setMirrorOpen((open) => !open);
-                        close();
+                        setDraftCategory(null);
+                        draftFeedbackRef.current = null;
                       }}
+                      aria-label="Clear selected category"
                     >
-                      <Rows3 size={16} aria-hidden="true" />
-                      <span>Weekly Mirror</span>
+                      <X size={13} aria-hidden="true" />
                     </button>
-                    <div className="menu-line" />
-                    <ExportChoices label="Download all reminders" scope="reminders" onDone={close} />
-                  </>
+                  </span>
                 )}
-              </MoreMenu>
-            </PageHeader>
+                {draftSourceNote && (
+                  <span className="chip chip-fill">
+                    <span className="truncate">Linked: {draftSourceNote.noteTitle}</span>
+                    <button
+                      type="button"
+                      className="rem-picked-clear"
+                      onClick={() => setDraftSourceNote(null)}
+                      aria-label="Clear linked note"
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
 
-            <div className="rem-top">
-              <form
-                className="field-box reminder-composer"
-                data-filled={hasDraft}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submitDraft();
-                  // The Add button leaves with the words, so the keyboard goes on in the field. On a
-                  // phone that would bring back the letters on the screen.
-                  if (!window.matchMedia?.('(pointer: coarse)').matches) draftField.current?.focus();
-                }}
-              >
-                <input
-                  ref={draftField}
-                  type="text"
-                  maxLength={140}
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  placeholder={
-                    voice.listening ? 'Listening…' : 'Add a reminder, like “Call the dentist tomorrow 3pm”'
-                  }
-                  aria-label="New primary reminder"
+            <AnimatePresence>
+              {composerSchedOpen && (
+                <SchedulePicker
+                  value={draftSchedule}
+                  onChange={(next) => setDraftSchedule(next)}
+                  onClear={() => setDraftSchedule(null)}
+                  onClose={() => setComposerSchedOpen(false)}
                 />
-
-                <button
-                  type="button"
-                  onClick={() => voice.toggle()}
-                  aria-pressed={voice.listening}
-                  aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
-                  title={
-                    !voice.supported
-                      ? 'On-device dictation unavailable in this browser'
-                      : voice.listening
-                        ? 'Stop listening'
-                        : 'Dictate a reminder on this device'
-                  }
-                  className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
-                >
-                  {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
-                </button>
-
-                <button
-                  type="button"
-                  aria-expanded={composerSchedOpen}
-                  aria-label="Schedule reminder date, time and repeat"
-                  title="Date, time and repeat"
-                  onClick={() => setComposerSchedOpen((v) => !v)}
-                  className={`composer-sched-btn ${draftHasSched ? 'chip is-active' : 'icon-btn'}`}
-                >
-                  <CalendarClock size={draftHasSched ? 15 : 17} aria-hidden="true" />
-                  {draftHasSched && <span className="truncate">{draftSchedSummary}</span>}
-                </button>
-
-                {/* How important it is, and the button to save: only once there is something to save. */}
-                {hasDraft && (
-                  <>
-                    <TagDropdown value={draftTag} onChange={setDraftTag} />
-                    <button type="submit" className="btn btn-primary">
-                      Add
-                    </button>
-                  </>
-                )}
-              </form>
-
-              {(draftCategory || draftSourceNote) && (
-                <div className="rem-picked">
-                  {draftCategory && (
-                    <span className="chip chip-fill">
-                      <span className="dot" data-kind={draftCategory} aria-hidden="true" />
-                      {REMINDER_CATEGORY_LABELS[draftCategory]}
-                      <button
-                        type="button"
-                        className="rem-picked-clear"
-                        onClick={() => {
-                          setDraftCategory(null);
-                          draftFeedbackRef.current = null;
-                        }}
-                        aria-label="Clear selected category"
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {draftSourceNote && (
-                    <span className="chip chip-fill">
-                      <span className="truncate">Linked: {draftSourceNote.noteTitle}</span>
-                      <button
-                        type="button"
-                        className="rem-picked-clear"
-                        onClick={() => setDraftSourceNote(null)}
-                        aria-label="Clear linked note"
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                </div>
               )}
+            </AnimatePresence>
 
-              <AnimatePresence>
-                {composerSchedOpen && (
-                  <SchedulePicker
-                    value={draftSchedule}
-                    onChange={(next) => setDraftSchedule(next)}
-                    onClear={() => setDraftSchedule(null)}
-                    onClose={() => setComposerSchedOpen(false)}
-                  />
-                )}
-              </AnimatePresence>
-
-              <SmartScheduleChip
-                title={draftTitle}
-                currentSchedule={draftSchedule}
-                currentCategory={draftCategory}
-                getCategoryHint={(cat) => getCategoryAvoidanceHint(reminders, cat)?.message ?? null}
-                onApply={(next) => {
-                  if (next.schedule !== undefined) {
-                    setDraftSchedule(next.schedule);
-                    setComposerSchedOpen(false);
-                  }
-                  if (next.category !== undefined) {
-                    setDraftCategory(next.category);
-                    if (next.category) {
-                      const nowMs = Date.now();
-                      draftFeedbackRef.current = { s: 'applied', c: next.category, t: nowMs };
-                      lastSuggestedCatRef.current = null;
-                      void recordPersonalCategoryFeedback({
-                        title: draftTitle,
-                        category: next.category,
-                        action: 'applied',
-                        updatedAt: nowMs
-                      });
-                    }
-                  }
-                }}
-                onDismissSuggestion={(category) => {
-                  lastSuggestedCatRef.current = null;
-                  if (category) {
+            <SmartScheduleChip
+              title={draftTitle}
+              currentSchedule={draftSchedule}
+              currentCategory={draftCategory}
+              getCategoryHint={(cat) => getCategoryAvoidanceHint(reminders, cat)?.message ?? null}
+              onApply={(next) => {
+                if (next.schedule !== undefined) {
+                  setDraftSchedule(next.schedule);
+                  setComposerSchedOpen(false);
+                }
+                if (next.category !== undefined) {
+                  setDraftCategory(next.category);
+                  if (next.category) {
+                    const nowMs = Date.now();
+                    draftFeedbackRef.current = { s: 'applied', c: next.category, t: nowMs };
+                    lastSuggestedCatRef.current = null;
                     void recordPersonalCategoryFeedback({
                       title: draftTitle,
-                      category,
-                      action: 'dismissed'
+                      category: next.category,
+                      action: 'applied',
+                      updatedAt: nowMs
                     });
                   }
-                }}
-                onSuggestedCategoryChange={(category) => {
-                  const cleanTitle = draftTitle.trim();
-                  lastSuggestedCatRef.current =
-                    category && cleanTitle ? { title: cleanTitle, category } : null;
-                }}
-              />
-              <DejaVuStrip
-                query={draftTitle}
-                reminders={reminders}
-                linkedNoteId={draftSourceNote?.noteId ?? null}
-                onOpenNote={onOpenNote}
-                onLinkNote={(note) => setDraftSourceNote(note)}
-                onAddAsSubtask={(parentId, parentTitle) => {
-                  const cleanTitle = draftTitle.trim();
-                  if (!cleanTitle) return;
-                  if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
-                  addSubReminder(parentId, cleanTitle);
-                  resetComposer();
-                  setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
-                }}
-              />
+                }
+              }}
+              onDismissSuggestion={(category) => {
+                lastSuggestedCatRef.current = null;
+                if (category) {
+                  void recordPersonalCategoryFeedback({
+                    title: draftTitle,
+                    category,
+                    action: 'dismissed'
+                  });
+                }
+              }}
+              onSuggestedCategoryChange={(category) => {
+                const cleanTitle = draftTitle.trim();
+                lastSuggestedCatRef.current =
+                  category && cleanTitle ? { title: cleanTitle, category } : null;
+              }}
+            />
+            <DejaVuStrip
+              query={draftTitle}
+              reminders={reminders}
+              linkedNoteId={draftSourceNote?.noteId ?? null}
+              onOpenNote={onOpenNote}
+              onLinkNote={(note) => setDraftSourceNote(note)}
+              onAddAsSubtask={(parentId, parentTitle) => {
+                const cleanTitle = draftTitle.trim();
+                if (!cleanTitle) return;
+                if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
+                addSubReminder(parentId, cleanTitle);
+                resetComposer();
+                setSubtaskNotice({ childTitle: cleanTitle, parentTitle });
+              }}
+            />
 
-              {dupNotice && (
-                <Notice onClose={() => setDupNotice(null)} closeLabel="Dismiss duplicate notice">
-                  {dupNotice}
-                </Notice>
-              )}
-              {autoParseNotice && (
-                <Notice
-                  onClose={() => setAutoParseNotice(null)}
-                  closeLabel="Dismiss schedule confirmation"
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => {
-                          restoreOriginalReminder(autoParseNotice.id, autoParseNotice.rawTitle);
-                          setAutoParseNotice(null);
-                        }}
-                      >
-                        Keep original
-                      </button>
-                      {alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask' && (
-                        <button type="button" className="btn btn-ghost" onClick={() => void enableAlerts()}>
-                          Enable desktop alerts
-                        </button>
-                      )}
-                    </>
-                  }
-                >
-                  Saved &ldquo;{autoParseNotice.savedTitle}&rdquo;
-                  {autoParseNotice.schedSummary && ` for ${autoParseNotice.schedSummary}`}
-                </Notice>
-              )}
-              {subtaskNotice && (
-                <Notice onClose={() => setSubtaskNotice(null)} closeLabel="Dismiss sub-task confirmation">
-                  Added &ldquo;{subtaskNotice.childTitle}&rdquo; as a sub-task under &ldquo;
-                  {subtaskNotice.parentTitle}&rdquo;
-                </Notice>
-              )}
-              {(voice.listening || voice.error) && (
-                <Notice
-                  error={Boolean(voice.error)}
-                  onClose={voice.error ? voice.clearError : undefined}
-                >
-                  {voice.error ||
-                    (voice.interimText
-                      ? `Hearing: “${voice.interimText}”`
-                      : 'Listening… say the task and when, like “Pay the bill tomorrow 7pm”')}
-                </Notice>
-              )}
-
-              <OverdueTriageBar
-                overdueCount={overdueReminders.length}
-                onMoveAll={handleBulkMoveOverdue}
-                onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
-                undoNotice={triageUndo?.notice ?? null}
-                onUndo={() => {
-                  if (triageUndo) {
-                    undoReschedule(triageUndo.snapshot);
-                    setTriageUndo(null);
-                  }
-                }}
-                onDismissUndo={() => setTriageUndo(null)}
-              />
-
-              {sweepNotice && (
-                <Notice onClose={() => setSweepNotice(null)}>
-                  {sweepNotice.appliedCount > 0
-                    ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'} into categories`
-                    : 'Category sweep finished'}
-                  {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
-                </Notice>
-              )}
-            </div>
-
-            {mirrorOpen && (
-              <WeeklyMirrorPanel
-                stats={weeklyMirror}
-                onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
-                onShrink={(rem, stepTitle) => {
-                  addSubReminder(rem.id, stepTitle);
-                }}
-                onLetGo={(id) => setPendingDeleteId(id)}
-                onClose={() => setMirrorOpen(false)}
-              />
+            {dupNotice && (
+              <Notice onClose={() => setDupNotice(null)} closeLabel="Dismiss duplicate notice">
+                {dupNotice}
+              </Notice>
             )}
-
-            {isAuthenticated && reviewState.items.length > 0 && (
-              <ImportReview
-                items={reviewState.items}
-                onEdit={(id, patch) => void updateCandidate(id, patch)}
-                onAdd={(id) => void approveCandidate(id)}
-                onAddAll={() => void approveAllCandidates()}
-                onDismiss={(id) => void dismissCandidate(id)}
-                onDismissAll={() => void clearReviewQueue()}
-              />
-            )}
-
-            <div className="rem-toolbar">
-              <div className="rem-filters" role="tablist" aria-label="Filter reminders">
-                {FILTERS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeFilter === tab.id}
-                    onClick={() => {
-                      setActiveFilter(tab.id);
-                      setSelectedBatchId(null);
-                    }}
-                    className={`chip${activeFilter === tab.id ? ' is-active' : ''}`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-                {energyMatches && energyMatches.matchedIds.size > 0 && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeFilter === 'energy'}
-                    title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
-                    onClick={() => {
-                      setActiveFilter('energy');
-                      setSelectedBatchId(null);
-                    }}
-                    className={`chip${activeFilter === 'energy' ? ' is-active' : ''}`}
-                  >
-                    Match my energy
-                  </button>
-                )}
-              </div>
-              {(reminders.length > 0 || searchQuery.length > 0) && (
-                <input
-                  type="text"
-                  role="searchbox"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search reminders"
-                  className="field rem-search"
-                />
-              )}
-
-              <div className="seg" role="group" aria-label="Reminders layout">
-                <button
-                  type="button"
-                  aria-pressed={displayMode === 'list'}
-                  aria-label="List"
-                  title="List"
-                  onClick={() => setDisplayMode('list')}
-                >
-                  <List size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={displayMode === 'agenda'}
-                  aria-label="Calendar"
-                  title="Calendar"
-                  onClick={() => setDisplayMode('agenda')}
-                >
-                  <CalendarDays size={16} aria-hidden="true" />
-                </button>
-              </div>
-
-              {visibleBatchClusters.length > 0 && (
-                <div className="rem-batches" role="region" aria-label="Batch mode suggestions">
-                  <span>Do together</span>
-                  {visibleBatchClusters.map((cluster) => {
-                    const isActive = activeFilter === 'batch' && selectedBatchId === cluster.id;
-                    return (
-                      <button
-                        key={cluster.id}
-                        type="button"
-                        className="chip"
-                        aria-pressed={isActive}
-                        title={BATCH_REASONS[cluster.kind] ?? 'Grouped by place or action'}
-                        onClick={() => {
-                          if (isActive) {
-                            leaveBatch();
-                          } else {
-                            setSelectedBatchId(cluster.id);
-                            setActiveFilter('batch');
-                          }
-                        }}
-                      >
-                        {cluster.count} {cluster.label}
-                      </button>
-                    );
-                  })}
-                  {activeFilter === 'batch' && filteredActive.length > 0 && (
+            {autoParseNotice && (
+              <Notice
+                onClose={() => setAutoParseNotice(null)}
+                closeLabel="Dismiss schedule confirmation"
+                actions={
+                  <>
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => setSprint(startSprint(filteredActive.map((r) => r.id)))}
+                      onClick={() => {
+                        restoreOriginalReminder(autoParseNotice.id, autoParseNotice.rawTitle);
+                        setAutoParseNotice(null);
+                      }}
                     >
-                      Do these now
+                      Keep original
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Dismiss"
-                    aria-label="Dismiss batch suggestions"
-                    onClick={() => {
-                      if (activeFilter === 'batch') leaveBatch();
-                      setDismissedBatchIds((prev) => {
-                        const next = new Set(prev);
-                        for (const c of visibleBatchClusters) next.add(c.id);
-                        return next;
-                      });
-                    }}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {activeFilter === 'energy' && energyMatches && (
-              <Notice
-                actions={
-                  <button type="button" className="btn btn-ghost" onClick={() => setActiveFilter('all')}>
-                    Show all
-                  </button>
+                    {alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask' && (
+                      <button type="button" className="btn btn-ghost" onClick={() => void enableAlerts()}>
+                        Enable desktop alerts
+                      </button>
+                    )}
+                  </>
                 }
               >
-                Your {energyMatches.windowLabel} sweet spot: {energyMatches.topLabels.join(' & ')} (based on{' '}
-                {energyMatches.sampleCount} completed tasks)
+                Saved &ldquo;{autoParseNotice.savedTitle}&rdquo;
+                {autoParseNotice.schedSummary && ` for ${autoParseNotice.schedSummary}`}
+              </Notice>
+            )}
+            {subtaskNotice && (
+              <Notice onClose={() => setSubtaskNotice(null)} closeLabel="Dismiss sub-task confirmation">
+                Added &ldquo;{subtaskNotice.childTitle}&rdquo; as a sub-task under &ldquo;
+                {subtaskNotice.parentTitle}&rdquo;
+              </Notice>
+            )}
+            {(voice.listening || voice.error) && (
+              <Notice
+                error={Boolean(voice.error)}
+                onClose={voice.error ? voice.clearError : undefined}
+              >
+                {voice.error ||
+                  (voice.interimText
+                    ? `Hearing: “${voice.interimText}”`
+                    : 'Listening… say the task and when, like “Pay the bill tomorrow 7pm”')}
               </Notice>
             )}
 
-            <ReminderResults
-              displayMode={displayMode}
-              weekOffset={weekOffset}
-              onChangeWeekOffset={setWeekOffset}
-              onSelectReminder={(id) => {
-                setPendingHighlightTarget('reminder', id);
-                setDisplayMode('list');
+            <OverdueTriageBar
+              overdueCount={overdueReminders.length}
+              onMoveAll={handleBulkMoveOverdue}
+              onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
+              undoNotice={triageUndo?.notice ?? null}
+              onUndo={() => {
+                if (triageUndo) {
+                  undoReschedule(triageUndo.snapshot);
+                  setTriageUndo(null);
+                }
               }}
-              filteredActive={filteredActive}
-              filteredCompleted={filteredCompleted}
-              hasActive={activeReminders.length > 0}
-              showCompleted={showCompleted}
-              onToggleCompleted={() => setShowCompleted((v) => !v)}
-              renderCard={renderCard}
+              onDismissUndo={() => setTriageUndo(null)}
             />
 
-            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
-              <Trash2 size={15} aria-hidden="true" />
-              Recycle Bin
-              {trashedReminders.length > 0 && <span className="count">{trashedReminders.length}</span>}
-            </button>
-          </m.div>
-        )}
-      </AnimatePresence>
+            {sweepNotice && (
+              <Notice onClose={() => setSweepNotice(null)}>
+                {sweepNotice.appliedCount > 0
+                  ? `Sorted ${sweepNotice.appliedCount} reminder${sweepNotice.appliedCount === 1 ? '' : 's'} into categories`
+                  : 'Category sweep finished'}
+                {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
+              </Notice>
+            )}
+          </div>
+
+          {mirrorOpen && (
+            <WeeklyMirrorPanel
+              stats={weeklyMirror}
+              onStartIgnition={(rem) => setIgnitionReminderId(rem.id)}
+              onShrink={(rem, stepTitle) => {
+                addSubReminder(rem.id, stepTitle);
+              }}
+              onLetGo={(id) => setPendingDeleteId(id)}
+              onClose={() => setMirrorOpen(false)}
+            />
+          )}
+
+          {isAuthenticated && reviewState.items.length > 0 && (
+            <ImportReview
+              items={reviewState.items}
+              onEdit={(id, patch) => void updateCandidate(id, patch)}
+              onAdd={(id) => void approveCandidate(id)}
+              onAddAll={() => void approveAllCandidates()}
+              onDismiss={(id) => void dismissCandidate(id)}
+              onDismissAll={() => void clearReviewQueue()}
+            />
+          )}
+
+          <div className="rem-toolbar">
+            <div className="rem-filters" role="tablist" aria-label="Filter reminders">
+              {FILTERS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeFilter === tab.id}
+                  onClick={() => {
+                    setActiveFilter(tab.id);
+                    setSelectedBatchId(null);
+                  }}
+                  className={`chip${activeFilter === tab.id ? ' is-active' : ''}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              {energyMatches && energyMatches.matchedIds.size > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeFilter === 'energy'}
+                  title={`Your ${energyMatches.windowLabel} sweet spot: ${energyMatches.topLabels.join(' & ')}`}
+                  onClick={() => {
+                    setActiveFilter('energy');
+                    setSelectedBatchId(null);
+                  }}
+                  className={`chip${activeFilter === 'energy' ? ' is-active' : ''}`}
+                >
+                  Match my energy
+                </button>
+              )}
+            </div>
+            {(reminders.length > 0 || searchQuery.length > 0) && (
+              <input
+                type="text"
+                role="searchbox"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search"
+                aria-label="Search reminders"
+                className="field rem-search"
+              />
+            )}
+
+            <div className="seg" role="group" aria-label="Reminders layout">
+              <button
+                type="button"
+                aria-pressed={displayMode === 'list'}
+                aria-label="List"
+                title="List"
+                onClick={() => setDisplayMode('list')}
+              >
+                <List size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-pressed={displayMode === 'agenda'}
+                aria-label="Calendar"
+                title="Calendar"
+                onClick={() => setDisplayMode('agenda')}
+              >
+                <CalendarDays size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            {visibleBatchClusters.length > 0 && (
+              <div className="rem-batches" role="region" aria-label="Batch mode suggestions">
+                <span>Do together</span>
+                {visibleBatchClusters.map((cluster) => {
+                  const isActive = activeFilter === 'batch' && selectedBatchId === cluster.id;
+                  return (
+                    <button
+                      key={cluster.id}
+                      type="button"
+                      className="chip"
+                      aria-pressed={isActive}
+                      title={BATCH_REASONS[cluster.kind] ?? 'Grouped by place or action'}
+                      onClick={() => {
+                        if (isActive) {
+                          leaveBatch();
+                        } else {
+                          setSelectedBatchId(cluster.id);
+                          setActiveFilter('batch');
+                        }
+                      }}
+                    >
+                      {cluster.count} {cluster.label}
+                    </button>
+                  );
+                })}
+                {activeFilter === 'batch' && filteredActive.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setSprint(startSprint(filteredActive.map((r) => r.id)))}
+                  >
+                    Do these now
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="Dismiss"
+                  aria-label="Dismiss batch suggestions"
+                  onClick={() => {
+                    if (activeFilter === 'batch') leaveBatch();
+                    setDismissedBatchIds((prev) => {
+                      const next = new Set(prev);
+                      for (const c of visibleBatchClusters) next.add(c.id);
+                      return next;
+                    });
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {activeFilter === 'energy' && energyMatches && (
+            <Notice
+              actions={
+                <button type="button" className="btn btn-ghost" onClick={() => setActiveFilter('all')}>
+                  Show all
+                </button>
+              }
+            >
+              Your {energyMatches.windowLabel} sweet spot: {energyMatches.topLabels.join(' & ')} (based on{' '}
+              {energyMatches.sampleCount} completed tasks)
+            </Notice>
+          )}
+
+          <ReminderResults
+            displayMode={displayMode}
+            weekOffset={weekOffset}
+            onChangeWeekOffset={setWeekOffset}
+            onSelectReminder={(id) => {
+              setPendingHighlightTarget('reminder', id);
+              setDisplayMode('list');
+            }}
+            filteredActive={filteredActive}
+            filteredCompleted={filteredCompleted}
+            hasActive={activeReminders.length > 0}
+            showCompleted={showCompleted}
+            onToggleCompleted={() => setShowCompleted((v) => !v)}
+            renderCard={renderCard}
+          />
+
+          <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+            <Trash2 size={15} aria-hidden="true" />
+            Recycle Bin
+            {trashedReminders.length > 0 && <span className="count">{trashedReminders.length}</span>}
+          </button>
+        </div>
+      )}
 
       <Overlay>
         <AnimatePresence>
@@ -1214,6 +1198,6 @@ export function RemindersPage({
           )}
         </AnimatePresence>
       </Overlay>
-    </m.section>
+    </section>
   );
 }

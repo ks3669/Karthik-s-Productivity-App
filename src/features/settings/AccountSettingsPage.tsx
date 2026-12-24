@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { m } from 'motion/react';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
 import { useAuth } from '../../core/auth/AuthContext';
 import { DeleteAccount } from '../../core/auth/DeleteAccount';
@@ -107,14 +106,7 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
         : 'Syncs by itself when you are online';
 
   return (
-    <m.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="page settings"
-      aria-label="Settings"
-    >
+    <section className="page settings" aria-label="Settings">
       <PageHeader title="Settings" />
 
       <section className="settings-card">
@@ -325,6 +317,6 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
           <DeleteAccount key={user.id} />
         </div>
       )}
-    </m.section>
+    </section>
   );
 }

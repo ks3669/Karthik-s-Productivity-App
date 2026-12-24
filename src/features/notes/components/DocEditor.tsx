@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TextSelection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import { m } from 'motion/react';
 import type { NotesSearchIndex, RelatedNoteHit } from '../../../core/search/searchEngine';
 import { Notice } from '../../../core/ui/Notice';
 import { PageHeader } from '../../../core/ui/PageHeader';
@@ -209,12 +208,7 @@ export function DocEditor({
   };
 
   return (
-    <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.12 }}
-    >
+    <div className="fade-in">
       <ScrollPlace name={note.id} />
       <PageHeader back={{ label: 'Notes', onClick: onBackToList }}>
         {reminded ? (
@@ -295,6 +289,6 @@ export function DocEditor({
           onClose={() => setDiagramOpen(false)}
         />
       )}
-    </m.div>
+    </div>
   );
 }

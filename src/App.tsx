@@ -1,6 +1,6 @@
 import { canLeaveSharedNote } from './core/contributions/workspace';
-import { lazy, Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
+import { LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
@@ -140,6 +140,8 @@ export function App() {
     return prefetchAllIdle();
   }, []);
 
+  useLayoutEffect(scrollPageToTop, [view]);
+
   // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {
     if (view === 'home') document.title = 'Productivity Hub';
@@ -173,44 +175,34 @@ export function App() {
                   onSearch={() => setPaletteOpen(true)}
                 >
                   <Suspense fallback={<ViewFallback />}>
-                    <AnimatePresence mode="wait" onExitComplete={scrollPageToTop}>
-                      {view === 'home' && (
-                        <HomeWithTimer
-                          prefetchService={prefetchService}
-                          key="home"
-                          onSelect={(service) => navigateTo(service)}
-                          onOpenPalette={() => setPaletteOpen(true)}
-                        />
-                      )}
-                      {view === 'settings' && (
-                        <AccountSettingsPage
-                          key="settings"
-                          onBackHome={() => navigateTo('home')}
-                        />
-                      )}
-                      {view === 'about' && (
-                        <AboutPage key="about" onBackHome={() => navigateTo('home')} />
-                      )}
-                      {view === 'pomodoro' && (
-                        <PomodoroPage
-                          key="pomodoro"
-                          onOpenNotes={() => navigateTo('notes')}
-                        />
-                      )}
-                      {view === 'reminder' && (
-                        <RemindersPage
-                          key="reminder"
-                          onLaunchPomodoro={() => navigateTo('pomodoro')}
-                          onOpenNote={(noteId) => {
-                            setPendingHighlightTarget('notes', noteId);
-                            navigateTo('notes');
-                          }}
-                        />
-                      )}
-                      {view === 'notes' && (
-                        <NotesPage key="notes" onOpenReminders={() => navigateTo('reminder')} />
-                      )}
-                    </AnimatePresence>
+                    {view === 'home' && (
+                      <HomeWithTimer
+                        prefetchService={prefetchService}
+                        onSelect={(service) => navigateTo(service)}
+                        onOpenPalette={() => setPaletteOpen(true)}
+                      />
+                    )}
+                    {view === 'settings' && (
+                      <AccountSettingsPage onBackHome={() => navigateTo('home')} />
+                    )}
+                    {view === 'about' && (
+                      <AboutPage onBackHome={() => navigateTo('home')} />
+                    )}
+                    {view === 'pomodoro' && (
+                      <PomodoroPage onOpenNotes={() => navigateTo('notes')} />
+                    )}
+                    {view === 'reminder' && (
+                      <RemindersPage
+                        onLaunchPomodoro={() => navigateTo('pomodoro')}
+                        onOpenNote={(noteId) => {
+                          setPendingHighlightTarget('notes', noteId);
+                          navigateTo('notes');
+                        }}
+                      />
+                    )}
+                    {view === 'notes' && (
+                      <NotesPage onOpenReminders={() => navigateTo('reminder')} />
+                    )}
                   </Suspense>
                 </AppShell>
               </ErrorBoundary>

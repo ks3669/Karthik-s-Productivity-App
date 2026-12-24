@@ -47,6 +47,9 @@ export function codeProblems(code, file = '') {
   for (const [utility] of code.matchAll(/(?<=["'`\s:])(font-(thin|light|bold|extrabold|black)|text-(lg|[2-9]xl|white|black)|rounded-[2-4]xl|shadow-(sm|md|lg|xl|2xl|inner)|(bg|text|border|ring|from|via|to)-[a-z]+-\d{2,3})(?=["'`\s/])/g))
     problems.push('switched off, does nothing: ' + utility);
   if (/\b(fontSize|fontWeight)\s*:/.test(code)) problems.push('letter size or weight inside a component');
+  // It holds the new page back until the old one has faded away. After two quick presses the old one
+  // sometimes never went, and stayed on the screen under the name of another page. Use .fade-in.
+  if (/mode=(["'])wait\1/.test(code)) problems.push('mode="wait" can leave an old page on the screen');
   if (!OWN_COLOURS.some(place => file.startsWith(place)))
     for (const [, colour] of code.matchAll(/["'`](#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([^"'`]*)["'`]/gi)) problems.push('raw colour: ' + colour);
   return problems;

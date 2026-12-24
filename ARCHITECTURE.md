@@ -39,12 +39,15 @@ only where it means something (a category, late, delete). What is used rarely si
   and `src/core/ui` (`PageHeader`, `MoreMenu`, `Dialog`, `Notice`, `RowActions`) before writing new ones.
 - What only one area needs is in one CSS file next to its components, inside `@layer components`.
   A class name has one home.
+- A page, or a list or note that takes the place of another, comes in with `.fade-in` and puts a
+  `ScrollPlace` inside. It never waits for the old one to fade away: that could leave the old one on
+  the screen for good.
 - Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
 
 `.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,
 a class with two homes, and text too faint to read in any of the ten looks. `.github/quality/look.mjs`
-opens the built site and stops a flash of the wrong colours, sideways scrolling, and notes whose text
-or cursor changes by itself.
+opens the built site and stops a flash of the wrong colours, sideways scrolling, notes whose text or
+cursor changes by itself, places too small for a finger, and a press that does more than it should.
 
 ## Verification
 
