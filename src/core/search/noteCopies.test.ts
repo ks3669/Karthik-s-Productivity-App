@@ -93,6 +93,9 @@ describe('smart search with shared copies', () => {
     expect(run.enrich(none, [match('mine'), match('shared:b')], 5).notes).toMatchObject([{ id: 'shared:b', related: true }]);
     expect(run.enrich(none, [match('mine')], 5).notes).toMatchObject([{ id: 'mine', privateOriginal: true }]);
     expect(run.enrich(run('health', 5), [match('mine'), match('shared:b')], 5).notes).toHaveLength(1);
+    // Only one of these words is in the note, and the two answers are about different versions of it.
+    expect(run('health zebra', 5).notes).toMatchObject([{ id: 'shared:a', partial: true }]);
+    expect(run.enrich(run('health zebra', 5), [match('mine')], 5).notes).toMatchObject([{ id: 'mine', related: true }]);
   });
 
   it('reads identical text once, and still reads what only the original says', () => {
