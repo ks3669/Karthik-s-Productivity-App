@@ -1,15 +1,35 @@
 import {
   cleanConversationalNoiseLine,
   cleanReminderTitle,
-  detectDateAndTag
+  detectDateAndTag,
+  parseReminderDraft
 } from '../../domain/reminders/parseReminder';
+import { toIsoDate } from '../../domain/reminders/schedule';
+import type { ReminderSchedule, RepeatFrequency } from '../../domain/reminders/types';
 
 export interface ParsedSpokenReminder {
   title: string;
   date: string | null;
   time: string | null;
   tag: 'General' | 'Today' | 'Urgent';
+  /** Only there when it comes again, as in "every Monday" or "daily". */
+  repeat?: Exclude<RepeatFrequency, 'none'>;
+  /** The weekdays it comes on, 0 (Sun) to 6 (Sat), when they were named. */
+  weeklyDays?: number[];
 }
+
+/** When it will come, to say so before it is saved. Without a day or a rhythm it counts for today. */
+export function heardSchedule({ date, time, repeat, weeklyDays }: ParsedSpokenReminder, now: Date): ReminderSchedule {
+  return {
+    date: date ?? (repeat ? null : toIsoDate(now)),
+    time,
+    repeat: repeat ?? 'none',
+    ...(weeklyDays && { weeklyDays })
+  };
+}
+
+/** Whether the words also said when, so that they are more than a name. */
+export const saysWhen = ({ date, time, repeat }: ParsedSpokenReminder) => Boolean(date || time || repeat);
 
 function normalizeSpokenCommon(raw: string): string {
   return (
@@ -81,10 +101,21 @@ export function parseSpokenReminder(
     ? strippedTag.charAt(0).toUpperCase() + strippedTag.slice(1)
     : noiseTrimmed;
 
-  return {
+  const once = {
     title: cleanedTitle.slice(0, 140),
     date: meta.date,
     time: meta.time,
     tag: meta.tag
+  };
+
+  // The words for how often it comes are not in the title any more, so they have to be kept here.
+  // It is read like a line typed on the Reminders page, so both start on the same day.
+  const { schedule } = parseReminderDraft(noiseTrimmed, refDate);
+  if (!schedule || schedule.repeat === 'none') return once;
+  return {
+    ...once,
+    date: schedule.date,
+    repeat: schedule.repeat,
+    ...(schedule.weeklyDays && { weeklyDays: schedule.weeklyDays })
   };
 }

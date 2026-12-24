@@ -41,7 +41,7 @@ function deletedWhen(timestamp: number): ReactNode {
   );
 }
 
-/** What was deleted waits here. One press puts it back. Only what cannot be taken back is asked twice. */
+/** What was deleted waits here. One press puts it back. Only what cannot be undone is asked twice. */
 export function RecycleBinPanel<T extends DeletedItem>({
   service,
   renderPreview,
@@ -154,7 +154,7 @@ export function RecycleBinPanel<T extends DeletedItem>({
                   </div>
                   <Unfold open={asked}>
                     <div className="recycle-ask" role="group" aria-label={`Delete permanently: ${name}`}>
-                      <span>This cannot be taken back.</span>
+                      <span>This cannot be undone.</span>
                       <button
                         type="button"
                         className="btn btn-danger"
