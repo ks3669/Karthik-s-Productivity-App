@@ -94,8 +94,8 @@ const press = async (target: Element | null | undefined) => {
 };
 const buttonNamed = (text: string) =>
   [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === text);
-const words = () => [...container.querySelectorAll('.when-words > button')].map((word) => word.textContent);
-const lit = () => container.querySelector('.when-words > [aria-pressed="true"]')?.textContent;
+const words = () => [...container.querySelectorAll('.when-words > button')].map((word) => word.textContent?.trim());
+const lit = () => container.querySelector('.when-words > [aria-pressed="true"]')?.textContent?.trim();
 const calendar = () => container.querySelector('[role="grid"]');
 const dayCell = (day: string) => container.querySelector<HTMLElement>(`[data-date="${day}"]`)!;
 const chosenDays = () => [...container.querySelectorAll('[aria-selected="true"]')].map((day) => day.getAttribute('data-date'));
@@ -372,7 +372,7 @@ describe('what the app says by itself', () => {
   it('is which near day has less on it than usual, behind the word of that day', async () => {
     await live(null, undefined, [...week, ...several(3, '2026-12-23'), ...several(2, '2026-12-24')]);
     expect(said()).toEqual(['only 2 things']);
-    expect(light()!.textContent).toBe('Tomorrowonly 2 things');
+    expect(light()!.textContent).toBe('Tomorrow only 2 things');
     // Its name stays the day, and the rest comes after it.
     expect(light()!.getAttribute('aria-label')).toBe('Tomorrow');
     expect(document.getElementById(light()!.getAttribute('aria-describedby')!)?.textContent).toBe('only 2 things');
@@ -387,7 +387,7 @@ describe('what the app says by itself', () => {
 
   it('gives a day a word when it has none, in its place, and keeps it there with the calendar', async () => {
     await live(once('2026-12-21'), undefined, [...several(4, '2026-12-23'), ...several(2, '2026-12-24')]);
-    const all = ['Today', 'Tomorrow', 'Fridaynothing yet', 'Saturday', 'Monday', 'Any day'];
+    const all = ['Today', 'Tomorrow', 'Friday nothing yet', 'Saturday', 'Monday', 'Any day'];
     expect(words()).toEqual([...all, 'Choose a date']);
     expect(light()!.title).toBe('Friday, December 25. Counted from your reminders.');
     await press(buttonNamed('Choose a date'));
@@ -451,10 +451,10 @@ describe('what the app says by itself', () => {
   it('begins anew when it is left open over night, so that "Today" is never yesterday', async () => {
     vi.setSystemTime(new Date(2026, 11, 23, 23, 50));
     await live(null, undefined, several(1, '2026-12-23'));
-    expect(words()).toEqual(['Today', 'Tomorrownothing yet', 'Saturday', 'Monday', 'Choose a date']);
+    expect(words()).toEqual(['Today', 'Tomorrow nothing yet', 'Saturday', 'Monday', 'Choose a date']);
     vi.setSystemTime(new Date(2026, 11, 24, 7));
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
-    expect(words()).toEqual(['Todayonly 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
+    expect(words()).toEqual(['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
     await press(buttonNamed('Tomorrow'));
     expect(saved()).toMatchObject(once('2026-12-25'));
   });

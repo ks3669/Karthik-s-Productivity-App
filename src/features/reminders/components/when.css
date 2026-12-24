@@ -16,7 +16,7 @@
   }
   /* What was found out about a day stands behind its word, in the same button. */
   .when-room {
-    margin-inline-start: 9px;
+    margin-inline-start: 5px;
   }
   :is(.when-room, .when-tip) > .ai {
     font-weight: 400;

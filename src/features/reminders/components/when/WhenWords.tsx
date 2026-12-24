@@ -64,7 +64,7 @@ export function WhenWords({ value, now, onChoose, onPickDate, light, isTold, chi
             aria-pressed={isAlone ? undefined : day === itsDay}
             onClick={() => onChoose(withDay(value, day, now))}
           >
-            {name}
+            {name}{' '}
             {said && (
               <span id={hint} className={`when-room${isTold ? ' is-told' : ''}`}>
                 <Ai>{said.words}</Ai>
