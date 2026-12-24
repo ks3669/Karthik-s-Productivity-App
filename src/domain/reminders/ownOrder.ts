@@ -92,7 +92,7 @@ export function hasOwnOrder(groups: ListGroups, own: OwnOrder): boolean {
 }
 
 /** Takes one out and puts it where another one stands, exactly as `reorderActiveReminders` does. */
-function putWhere(reminders: readonly ReminderItem[], id: string, targetId: string): ReminderItem[] {
+export function putWhere(reminders: readonly ReminderItem[], id: string, targetId: string): ReminderItem[] {
   const next = [...reminders];
   const from = next.findIndex((one) => one.id === id);
   const to = next.findIndex((one) => one.id === targetId);

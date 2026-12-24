@@ -117,7 +117,7 @@ export async function checkNextButton(browser, origin) {
   const composer = page.getByLabel('New primary reminder');
   await composer.fill('Rent');
   await composer.press('Enter');
-  await page.getByText(/Kept existing .Rent. \(Feb 28, 2027 · Monthly\)\./).waitFor();
+  await page.getByText(/Kept existing .Rent. \(Feb 28, monthly\)$/).waitFor();
   await isSavedAs('next-rent', '2027-02-28', 31, rentSavedAt);
   assert.equal(await page.getByLabel('Toggle reminder: Rent', { exact: true }).count(), 1, 'Typing Rent again adds no second card');
 
