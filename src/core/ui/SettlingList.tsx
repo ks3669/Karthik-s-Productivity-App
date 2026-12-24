@@ -1,10 +1,13 @@
 import { Component, createRef, type ReactNode } from 'react';
-import { keepFocus, placesIn, settle, whereFocusIs, type Places } from './settling';
+import { keepFocus, placesIn, settle, whereFocusIs, type Focus, type Places } from './settling';
 
 interface SettlingListProps {
   /** What the list shows, in its order. It only moves when this changes, not with every letter typed. */
   order: string;
   className?: string;
+  /** What it is for a screen reader, for example a `list`, and how it is called. */
+  role?: string;
+  'aria-label'?: string;
   much?: 'few' | 'many';
   /** What is carried now and where it would land. The list also moves whenever that is another one. */
   inHand?: object | null;
@@ -13,7 +16,7 @@ interface SettlingListProps {
 
 interface Snapshot {
   places: Places | null;
-  focus: number;
+  focus: Focus | null;
 }
 
 /**
@@ -35,9 +38,9 @@ export class SettlingList extends Component<SettlingListProps> {
   }
 
   render() {
-    const { className = '', much, children } = this.props;
+    const { className = '', role, 'aria-label': label, much, children } = this.props;
     return (
-      <div ref={this.box} className={`rows ${className}`} data-much={much}>
+      <div ref={this.box} className={`rows ${className}`} role={role} aria-label={label} data-much={much}>
         {children}
       </div>
     );
