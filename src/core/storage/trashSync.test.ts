@@ -183,6 +183,83 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     expect(notesAfter).toEqual([]);
   });
 
+  it.each(['answers late', 'cannot be reached'])('tells the open page at once what was put back when the server %s', async (server) => {
+    setupSignedInSession();
+    let pushStarted = () => {};
+    const pushing = new Promise<void>((resolve) => { pushStarted = resolve; });
+    let answerPush = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(USER_ID)}`)) {
+        const at = new Date().toISOString();
+        return new Response(
+          JSON.stringify([
+            {
+              key: STORAGE_KEYS.NOTES_TRASH,
+              value: [{ id: 'n4', title: 'Trip', html: '<p>x</p>', updatedAt: 500, deletedAt: 1000 }],
+              updated_at: at
+            },
+            { key: STORAGE_KEYS.NOTES, value: [], updated_at: at }
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
+        const answered = new Promise<void>((resolve) => { answerPush = resolve; });
+        pushStarted();
+        await answered;
+        if (server === 'cannot be reached') throw new TypeError('Failed to fetch');
+        return new Response(null, { status: 201 });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    // An open page reads its lists again when it hears of a change. What it holds is saved next.
+    let onThePage: string[] = [];
+    const reload = async () => {
+      onThePage = (await localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, [])).map((note) => note.id);
+    };
+    window.addEventListener('playground:storage-scope-changed', reload);
+
+    const restoring = executeConfirmedRestore<NoteItem, TrashedNoteItem>({
+      id: 'n4',
+      activeKey: STORAGE_KEYS.NOTES,
+      trashKey: STORAGE_KEYS.NOTES_TRASH,
+      toActiveItem: (t, ts) => ({ id: t.id, title: t.title, html: t.html, updatedAt: ts })
+    });
+    await pushing;
+    expect(onThePage).toEqual(['n4']);
+
+    answerPush();
+    expect((await restoring).status).toBe(server === 'answers late' ? 'ok' : 'error');
+    expect(onThePage).toEqual(['n4']);
+    window.removeEventListener('playground:storage-scope-changed', reload);
+  });
+
+  it('keeps a note that is deleted while a permanent delete waits for the server and fails', async () => {
+    setupSignedInSession();
+    const old = { id: 'n4', title: 'Trip', html: '<p>x</p>', updatedAt: 500, deletedAt: 1000 };
+    const open: NoteItem = { id: 'n5', title: 'Open note', html: '<p>y</p>', createdAt: 1, updatedAt: 600 };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (!String(input).includes('on_conflict')) {
+        const updated_at = new Date().toISOString();
+        return Response.json([
+          { key: STORAGE_KEYS.NOTES_TRASH, value: [old], updated_at }, { key: STORAGE_KEYS.NOTES, value: [open], updated_at }
+        ]);
+      }
+      // Meanwhile somebody goes on working: the open note goes to the bin.
+      const [items, bin] = [await localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []), await localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, [])];
+      await localStore.change(STORAGE_KEYS.NOTES, { items, bin }, { items: [], bin: [{ ...open, deletedAt: Date.now() }, ...bin] });
+      return new Response(null, { status: 503 });
+    });
+
+    const { status } = await executeConfirmedPermanentDelete<NoteItem, TrashedNoteItem>({
+      id: 'n4', activeKey: STORAGE_KEYS.NOTES, trashKey: STORAGE_KEYS.NOTES_TRASH
+    });
+    expect(status).toBe('error');
+    const bin = await localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, []);
+    expect(bin.map(({ title, purged }) => [title, purged])).toEqual([['Open note', undefined], ['Trip', undefined]]);
+  });
+
   it('reconciles active lists against tombstones by timestamp', () => {
     const tombstones = [{ id: 'a', deletedAt: 100, purged: true, purgedAt: 500 }];
     expect(filterActiveByTombstones([{ id: 'a', updatedAt: 400 }], tombstones)).toEqual([]);
