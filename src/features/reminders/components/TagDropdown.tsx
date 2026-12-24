@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, Flag } from 'lucide-react';
 import type { ReminderTag } from '../../../domain/reminders/types';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 
@@ -9,17 +9,21 @@ interface TagDropdownProps {
   onChange: (next: ReminderTag) => void;
 }
 
+/** How important a new one is: a quiet sign, or the word once it is more than usual. */
 export function TagDropdown({ value, onChange }: TagDropdownProps) {
   return (
     <MoreMenu
       label={`Priority: ${value}`}
-      className="btn btn-ghost"
+      className={value === 'General' ? 'icon-btn' : 'btn plain'}
       icon={
-        <>
-          <span className="dot" data-kind={value} aria-hidden="true" />
-          <span>{value}</span>
-          <ChevronDown size={13} aria-hidden="true" />
-        </>
+        value === 'General' ? (
+          <Flag size={16} aria-hidden="true" />
+        ) : (
+          <span className="tag">
+            <i className="dot" data-kind={value} aria-hidden="true" />
+            {value}
+          </span>
+        )
       }
     >
       {(close) =>

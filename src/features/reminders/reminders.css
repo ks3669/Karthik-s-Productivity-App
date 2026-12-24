@@ -12,34 +12,33 @@
   }
 
   /* ---------- Adding one ---------- */
-  .reminder-composer {
-    gap: 4px;
-    padding-inline-end: 6px;
-  }
-  .reminder-composer > input {
-    text-overflow: ellipsis;
-  }
-  .composer-sched-btn {
-    max-width: 260px;
-  }
-  .reminder-composer > .btn-primary {
-    margin-inline-start: 4px;
-  }
   .voice-mic-icon-btn[aria-pressed='true'] {
-    background: var(--pal-danger-soft);
-    color: var(--pal-danger);
+    background: var(--pal-accent-soft);
+    color: var(--pal-accent);
   }
   .voice-mic-icon-btn.is-unsupported {
     opacity: 0.5;
   }
+  /* How important it is takes the place of the microphone while somebody types. */
+  .reminder-composer > .menu-wrap > .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .reminder-composer > .menu-wrap + .icon-btn {
+    margin-inline-start: -12px;
+  }
+  /* What was chosen for it, right below the words. */
   .rem-picked {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 2px 14px;
+    padding-inline-start: var(--step);
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
   }
-  .rem-picked .chip {
+  .rem-picked > .tag {
     max-width: 100%;
-    padding-inline-end: 4px;
+    min-width: 0;
   }
   .rem-picked-clear,
   .rem-cat-clear-btn {
@@ -266,21 +265,14 @@
       position: absolute;
       inset: -10px;
     }
+    .reminder-composer > .menu-wrap > .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
   }
 
   /* ---------- Phones ---------- */
   @media (max-width: 760px) {
-    /* Typing first. When, how important and Add come below once there are words. */
-    .reminder-composer[data-filled='true'] {
-      flex-wrap: wrap;
-    }
-    .reminder-composer[data-filled='true'] > input {
-      flex: 1 0 calc(100% - 52px);
-    }
-    .reminder-composer > .btn-primary {
-      margin-inline-start: auto;
-    }
-
     .rem-filters {
       flex-basis: 100%;
     }

@@ -204,7 +204,12 @@ export function RemindersPage({
     scopeId,
     saved.applyCategoriesBatch
   );
-  const draft = useReminderDraft(saved, recordPersonalCategoryFeedback);
+  const draft = useReminderDraft(saved, {
+    say,
+    light,
+    changes,
+    learnCategory: recordPersonalCategoryFeedback
+  });
   const filters = useReminderFilters({
     reminders,
     activeReminders: useMemo(() => placed.filter((one) => !one.completed), [placed]),
@@ -385,7 +390,7 @@ export function RemindersPage({
           />
 
           <div className="rem-top">
-            <AddReminder draft={draft}>
+            <AddReminder draft={draft} now={now}>
               <SmartScheduleChip
                 title={draft.title}
                 currentSchedule={draft.schedule}

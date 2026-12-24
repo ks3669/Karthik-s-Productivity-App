@@ -1,118 +1,147 @@
-import { useRef, type ReactNode } from 'react';
-import { CalendarClock, Mic, Square, X } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { CalendarClock, Mic, Plus, Square, X } from 'lucide-react';
 import { Notice } from '../../../core/ui/Notice';
-import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { Unfold } from '../../../core/ui/Unfold';
+import { scheduleWords } from '../../../domain/reminders/inWords';
 import { REMINDER_CATEGORY_LABELS } from '../../../domain/reminders/types';
+import { useNarrow } from '../hooks/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
 import { getDesktopAlertsState } from '../utils/alertPlan';
 import { useReminderAlerts } from './ReminderAlertsContext';
 import { SchedulePicker } from './SchedulePicker';
 import { TagDropdown } from './TagDropdown';
 
-/** The line to add a reminder, with what was chosen for it, what is suggested, and what came of it. */
+/** With a finger the field is left alone, or the letters would come up on the screen again. */
+const hasKeyboard = () => !window.matchMedia?.('(pointer: coarse)').matches;
+
+/**
+ * The white line to add a reminder. While somebody types, it says quietly what it understood. The
+ * calendar opens in the line itself, and what is suggested for the words stands right below it.
+ */
 export function AddReminder({
   draft,
+  now,
   children
 }: {
   draft: ReminderDraft;
-  /** What is suggested for the words while they are typed. */
+  now: Date;
   children?: ReactNode;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const { voice } = draft;
-  const hasSchedule = hasActiveSchedule(draft.schedule);
-  const hasDraft = Boolean(draft.title.trim()) || hasSchedule;
+  const isNarrow = useNarrow();
+  const hasWords = draft.title.trim() !== '';
+  const when = scheduleWords(draft.when, now);
+
+  // The microphone goes once there are words. When it had the keyboard, that goes on in the field.
+  const wasListening = useRef(false);
+  useEffect(() => {
+    if (wasListening.current && !voice.listening && document.activeElement === document.body && hasKeyboard()) {
+      field.current?.focus();
+    }
+    wasListening.current = voice.listening;
+  }, [voice.listening]);
 
   return (
     <>
       <form
-        className="field-box reminder-composer"
-        data-filled={hasDraft}
-        onSubmit={(e) => {
-          e.preventDefault();
+        className={`pill reminder-composer${hasWords ? ' has-words' : ''}${draft.scheduleOpen ? ' is-open' : ''}`}
+        onSubmit={(event) => {
+          event.preventDefault();
           draft.submit();
-          // The Add button leaves with the words, so the keyboard goes on in the field. On a
-          // phone that would bring back the letters on the screen.
-          if (!window.matchMedia?.('(pointer: coarse)').matches) field.current?.focus();
+          if (hasKeyboard()) field.current?.focus();
         }}
       >
+        <Plus size={18} aria-hidden="true" />
         <input
           ref={field}
           type="text"
           maxLength={140}
+          autoComplete="off"
+          enterKeyHint="done"
           value={draft.title}
-          onChange={(e) => draft.setTitle(e.target.value)}
+          onChange={(event) => draft.setTitle(event.target.value)}
           placeholder={
-            voice.listening ? 'Listening…' : 'Add a reminder, like “Call the dentist tomorrow 3pm”'
+            voice.listening
+              ? 'Listening… like “Pay the bill tomorrow 7pm”'
+              : isNarrow
+                ? 'Add a reminder'
+                : 'Add a reminder, like “Call the dentist tomorrow 3pm”'
           }
           aria-label="New primary reminder"
         />
+        <span className={`understood${when ? ' is-on' : ''}`} aria-live="polite">
+          {when}
+        </span>
 
-        <button
-          type="button"
-          onClick={() => voice.toggle()}
-          aria-pressed={voice.listening}
-          aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
-          title={
-            !voice.supported
-              ? 'On-device dictation unavailable in this browser'
-              : voice.listening
-                ? 'Stop listening'
-                : 'Dictate a reminder on this device'
-          }
-          className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
-        >
-          {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
-        </button>
-
+        {(!hasWords || voice.listening) && (
+          <button
+            type="button"
+            onClick={() => voice.toggle()}
+            aria-pressed={voice.listening}
+            aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
+            title={
+              !voice.supported
+                ? 'On-device dictation unavailable in this browser'
+                : voice.listening
+                  ? 'Stop listening'
+                  : 'Say it, on this device'
+            }
+            className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
+          >
+            {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+          </button>
+        )}
+        {hasWords && <TagDropdown value={draft.tag} onChange={draft.setTag} />}
         <button
           type="button"
           aria-expanded={draft.scheduleOpen}
           aria-label="Schedule reminder date, time and repeat"
-          title="Date, time and repeat"
-          onClick={() => draft.setScheduleOpen((v) => !v)}
-          className={`composer-sched-btn ${hasSchedule ? 'chip is-active' : 'icon-btn'}`}
+          title="Choose a date and a time"
+          onClick={() => draft.setScheduleOpen((open) => !open)}
+          className="icon-btn"
         >
-          <CalendarClock size={hasSchedule ? 15 : 17} aria-hidden="true" />
-          {hasSchedule && <span className="truncate">{formatScheduleSummary(draft.schedule)}</span>}
+          <CalendarClock size={17} aria-hidden="true" />
         </button>
-
-        {/* How important it is, and the button to save: only once there is something to save. */}
-        {hasDraft && (
-          <>
-            <TagDropdown value={draft.tag} onChange={draft.setTag} />
-            <button type="submit" className="btn btn-primary">
-              Add
-            </button>
-          </>
-        )}
+        <button type="submit" className="btn btn-primary go">
+          Add
+        </button>
+        <Unfold open={draft.scheduleOpen}>
+          <SchedulePicker
+            value={draft.when}
+            onChange={draft.setSchedule}
+            onClear={() => draft.setSchedule(null)}
+            onClose={() => draft.setScheduleOpen(false)}
+          />
+        </Unfold>
       </form>
 
       {(draft.category || draft.sourceNote) && (
         <div className="rem-picked">
           {draft.category && (
-            <span className="chip chip-fill">
-              <span className="dot" data-kind={draft.category} aria-hidden="true" />
+            <span className="tag">
+              <i className="dot" data-kind={draft.category} aria-hidden="true" />
               {REMINDER_CATEGORY_LABELS[draft.category]}
               <button
                 type="button"
                 className="rem-picked-clear"
                 onClick={draft.clearCategory}
                 aria-label="Clear selected category"
+                title="Clear selected category"
               >
                 <X size={13} aria-hidden="true" />
               </button>
             </span>
           )}
           {draft.sourceNote && (
-            <span className="chip chip-fill">
+            <span className="tag">
               <span className="truncate">Linked: {draft.sourceNote.noteTitle}</span>
               <button
                 type="button"
                 className="rem-picked-clear"
                 onClick={() => draft.setSourceNote(null)}
                 aria-label="Clear linked note"
+                title="Clear linked note"
               >
                 <X size={13} aria-hidden="true" />
               </button>
@@ -121,73 +150,40 @@ export function AddReminder({
         </div>
       )}
 
-      <AnimatePresence>
-        {draft.scheduleOpen && (
-          <SchedulePicker
-            value={draft.schedule}
-            onChange={(next) => draft.setSchedule(next)}
-            onClear={() => draft.setSchedule(null)}
-            onClose={() => draft.setScheduleOpen(false)}
-          />
-        )}
-      </AnimatePresence>
-
       {children}
 
-      <AddNotices draft={draft} />
+      {voice.error && (
+        <Notice error onClose={voice.clearError}>
+          {voice.error}
+        </Notice>
+      )}
+      {draft.offersAlerts && <AlertsOffer onClose={draft.dismissAlertsOffer} />}
     </>
   );
 }
 
-/** What became of the words that were just added, or are just being spoken. */
-function AddNotices({ draft }: { draft: ReminderDraft }) {
+/** Right after a reminder with a day was added: this computer can say when it is time. */
+function AlertsOffer({ onClose }: { onClose: () => void }) {
   const { permission, alertsEnabled, macBridgeConnected, enableAlerts } = useReminderAlerts();
-  const { voice, duplicateNotice, parsedNotice, stepNotice } = draft;
-  const canAskForDesktopAlerts =
-    alertsEnabled && getDesktopAlertsState(permission, macBridgeConnected) === 'ask';
-
+  if (!alertsEnabled || getDesktopAlertsState(permission, macBridgeConnected) !== 'ask') return null;
   return (
-    <>
-      {duplicateNotice && (
-        <Notice onClose={draft.dismissDuplicateNotice} closeLabel="Dismiss duplicate notice">
-          {duplicateNotice}
-        </Notice>
-      )}
-      {parsedNotice && (
-        <Notice
-          onClose={draft.dismissParsedNotice}
-          closeLabel="Dismiss schedule confirmation"
-          actions={
-            <>
-              <button type="button" className="btn" onClick={draft.keepOriginalWords}>
-                Keep original
-              </button>
-              {canAskForDesktopAlerts && (
-                <button type="button" className="btn btn-ghost" onClick={() => void enableAlerts()}>
-                  Enable desktop alerts
-                </button>
-              )}
-            </>
-          }
+    <Notice
+      onClose={onClose}
+      closeLabel="Not now"
+      actions={
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            void enableAlerts();
+            onClose();
+          }}
         >
-          Saved &ldquo;{parsedNotice.savedTitle}&rdquo;
-          {parsedNotice.schedSummary && ` for ${parsedNotice.schedSummary}`}
-        </Notice>
-      )}
-      {stepNotice && (
-        <Notice onClose={draft.dismissStepNotice} closeLabel="Dismiss sub-task confirmation">
-          Added &ldquo;{stepNotice.childTitle}&rdquo; as a sub-task under &ldquo;
-          {stepNotice.parentTitle}&rdquo;
-        </Notice>
-      )}
-      {(voice.listening || voice.error) && (
-        <Notice error={Boolean(voice.error)} onClose={voice.error ? voice.clearError : undefined}>
-          {voice.error ||
-            (voice.interimText
-              ? `Hearing: “${voice.interimText}”`
-              : 'Listening… say the task and when, like “Pay the bill tomorrow 7pm”')}
-        </Notice>
-      )}
-    </>
+          Enable desktop alerts
+        </button>
+      }
+    >
+      Should this computer tell you when it is time?
+    </Notice>
   );
 }
