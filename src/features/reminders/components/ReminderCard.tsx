@@ -212,7 +212,7 @@ export function ReminderCard({
             keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
             onEditing={setEditing}
-          />
+          />{' '}
           <span className="row-info">
             <When
               reminder={reminder}
