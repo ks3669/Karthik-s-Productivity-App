@@ -26,6 +26,9 @@ const saved = () => [
 ];
 const [WEEKEND] = saved().map(({ title }) => title);
 
+/** One change is saved. When several come at once, this can be true while older ones are still being written. */
+const isSaved = page => page.waitForFunction(() => !localStorage.getItem('karthik_pg_pending_idb_v1'));
+
 const COMPUTER = { viewport: { width: 1440, height: 900 } };
 const TABLET = { viewport: { width: 834, height: 1112 }, hasTouch: true, isMobile: true };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -311,8 +314,10 @@ async function changedElsewhere(browser, origin) {
   await other.getByRole('button', { name: 'Edit note' }).click();
   await other.locator('.ProseMirror p').first().click({ position: { x: 1, y: 10 } });
   for (const words of ['One', 'Two', 'Three']) {
-    await other.keyboard.type(words);
+    await other.keyboard.insertText(words);
+    await isSaved(other);
     await other.keyboard.press('Enter');
+    await isSaved(other);
   }
   await other.close();
   // Tabs of an account tell each other by themselves. A guest's page is told here.

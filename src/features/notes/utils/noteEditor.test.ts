@@ -45,14 +45,12 @@ describe('a text that was changed somewhere else', () => {
     '<p>One</p><pre><code>two</code></pre><blockquote><p>Three</p></blockquote>'
   ];
 
-  it('is shown exactly as it is, whatever stood there before', () => {
-    const plain = TEXTS.map((text) => storedHtml(write(text)));
+  it.each(TEXTS)('"%s" is shown exactly as it is, whatever stood there before', (after) => {
+    const plain = storedHtml(write(after));
     for (const before of TEXTS) {
-      TEXTS.forEach((after, at) => {
-        const editor = write(before);
-        showText(editor, after);
-        expect(storedHtml(editor), `${before} -> ${after}`).toBe(plain[at]);
-      });
+      const editor = write(before);
+      showText(editor, after);
+      expect(storedHtml(editor), `${before} -> ${after}`).toBe(plain);
     }
   });
 
