@@ -21,14 +21,14 @@ export function Together({ filters }: { filters: ReminderFilters }) {
   const { batches, selectedBatchId } = filters;
   const isNarrow = useNarrow();
   const box = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(IN_LINE);
+  const [room, setRoom] = useState({ groups: IN_LINE });
 
-  // Takes one group out of the line until all of it fits, and tries again when the width changes.
+  // Takes one group out of the line until all of it fits, and begins again when the width changes.
   useLayoutEffect(() => {
     const line = box.current;
     const before = line?.previousElementSibling as HTMLElement | null;
-    if (!line || !before || isNarrow) return;
-    if (room > 0 && line.offsetTop > before.offsetTop + before.offsetHeight) setRoom(room - 1);
+    if (!line || !before || isNarrow || room.groups === 0) return;
+    if (line.offsetTop > before.offsetTop + before.offsetHeight) setRoom({ groups: room.groups - 1 });
   }, [room, isNarrow, batches, selectedBatchId]);
   useLayoutEffect(() => {
     const around = box.current?.parentElement;
@@ -37,7 +37,7 @@ export function Together({ filters }: { filters: ReminderFilters }) {
     const watch = new ResizeObserver(() => {
       if (around.clientWidth === width) return;
       width = around.clientWidth;
-      setRoom(IN_LINE);
+      setRoom({ groups: IN_LINE });
     });
     watch.observe(around);
     return () => watch.disconnect();
@@ -46,7 +46,7 @@ export function Together({ filters }: { filters: ReminderFilters }) {
   // A place or something to do says more than a category, which the Sort button shows as well.
   const ordered = [...batches].sort((a, b) => Number(a.kind === 'category') - Number(b.kind === 'category'));
   // On a phone the line is pushed sideways, so there all of them have room.
-  const inLine = ordered.filter(({ id }, index) => isNarrow || index < room || id === selectedBatchId);
+  const inLine = ordered.filter(({ id }, index) => isNarrow || index < room.groups || id === selectedBatchId);
   const others = ordered.filter((batch) => !inLine.includes(batch));
 
   return (
