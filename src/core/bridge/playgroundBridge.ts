@@ -9,6 +9,7 @@ const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
 
 let pendingFocusTask: string | null = null;
 let pendingHighlightTarget: { view: 'pomodoro' | 'reminder' | 'notes'; id?: string } | null = null;
+const highlightListeners = new Set<() => void>();
 
 export function setPendingFocusTask(task: string): void {
   pendingFocusTask = task.trim();
@@ -25,6 +26,13 @@ export function setPendingHighlightTarget(
   id?: string
 ): void {
   pendingHighlightTarget = { view, id };
+  highlightListeners.forEach((tell) => tell());
+}
+
+/** Tells a page that is already open when something is asked for. Returns how to stop. */
+export function onPendingHighlightTarget(listener: () => void): () => void {
+  highlightListeners.add(listener);
+  return () => highlightListeners.delete(listener);
 }
 
 export function consumePendingHighlightTarget(

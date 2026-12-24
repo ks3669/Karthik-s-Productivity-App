@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { consumePendingHighlightTarget } from '../bridge/playgroundBridge';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { consumePendingHighlightTarget, onPendingHighlightTarget } from '../bridge/playgroundBridge';
 
 const HOVER_GRACE_MS = 600;
 const ELEMENT_WAIT_INTERVAL_MS = 50;
@@ -29,10 +29,21 @@ export function useScrollAndHighlight(
   selectorBuilder: (targetId?: string) => string,
   readyCount: number
 ): { highlightedId: string | null; clearHighlight: () => void } {
-  const pendingRef = useRef<{ id?: string } | null | undefined>(undefined);
-  if (pendingRef.current === undefined) {
-    pendingRef.current = consumePendingHighlightTarget(view);
-  }
+  const pendingRef = useRef<{ id?: string } | null>(null);
+  const [asked, setAsked] = useState(0);
+
+  // Read when the page stands, never while it is being drawn: React may throw a drawing away and
+  // start again, and the target would be gone with it. A page that is already open listens for more.
+  useLayoutEffect(() => {
+    const take = () => {
+      const target = consumePendingHighlightTarget(view);
+      if (!target) return;
+      pendingRef.current = target;
+      setAsked((n) => n + 1);
+    };
+    take();
+    return onPendingHighlightTarget(take);
+  }, [view]);
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const selectorBuilderRef = useRef(selectorBuilder);
@@ -148,7 +159,7 @@ export function useScrollAndHighlight(
         scrollTarget.removeEventListener('scrollend', scrollListener);
       }
     };
-  }, [readyCount, view]);
+  }, [asked, readyCount, view]);
 
   return { highlightedId, clearHighlight: () => clearHighlight(false) };
 }
