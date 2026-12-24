@@ -56,6 +56,12 @@ async function openTab(me: number) {
     },
     /** What this tab makes of the lists it gets from the server. */
     download: ({ items, bin }: Lists) => lists.keepRecentChanges('ann', [{ key: K.NOTES, value: items }, { key: K.NOTES_TRASH, value: bin }])[0].value as Note[],
+    /** Takes over what is in the cloud, as `localStore.ts` does it. */
+    look({ items, bin }: Lists) {
+      const rows = structuredClone([{ key: K.NOTES, value: items }, { key: K.NOTES_TRASH, value: bin }]);
+      lists.keepRecentChanges('ann', rows).forEach(({ key, value }) => memory.set(key, value));
+      lists.uploadTogether('ann', K.NOTES);
+    },
     /** Uploads the lists that this tab has to, over what is in the cloud. Returns how many. */
     upload(cloud: Lists): number {
       const { items, bin } = structuredClone(current());
@@ -271,6 +277,51 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
         .toEqual([[part, newest.html]]);
       expect(lists).toEqual(front.lists());
     }
+  });
+});
+
+describe('a phone that saves its old lists over a note that a tab just deleted', () => {
+  const third = { ...start[1], id: 'n3' };
+  const lists = { items: [...start, third], bin: [] };
+  const discard = ({ items: [note, ...items], bin }: Lists) => ({ items, bin: [{ ...note, deletedAt: 60 }, ...bin] });
+  const write = edit('n2', { html: '<p>Other, and more</p>', updatedAt: 90 });
+  const placesIn = ({ items, bin }: Lists) => [items, bin].map((list) => list.map(({ id }) => id).sort());
+  let one: Tab, two: Tab, cloud: Lists;
+  beforeEach(() => {
+    [one, two] = tabs;
+    [one, two].forEach((tab) => tab.begin(lists));
+    cloud = structuredClone(lists);
+    one.change(discard);
+    one.upload(cloud);
+    hearEverything([one, two]);
+    // The phone deletes something too, and uploads its list and its bin. Both are without the first change.
+    cloud = { items: [...start], bin: [{ ...third, deletedAt: 70 }] };
+  });
+
+  it.each<[string, () => void]>([
+    ['the other tab', () => { two.look(cloud); two.change(write); }],
+    ['the other tab, just before it hears from the server', () => { two.change(write); two.look(cloud); }],
+    ['the tab that deleted the note', () => { one.look(cloud); one.change(write); }],
+    ['the tab that deleted the note, after the other tab was in front', () => { two.look(cloud); one.look(cloud); one.change(write); }]
+  ])('leaves the note in the bin when somebody writes in %s', (_name, act) => {
+    act();
+    [one, two].forEach((tab) => tab.upload(cloud));
+    hearEverything([one, two]);
+    [one, two].forEach((tab) => tab.upload(cloud));
+    for (const saved of [cloud, one.lists(), two.lists()]) expect(placesIn(saved)).toEqual([['n2'], ['n1', 'n3']]);
+  });
+
+  it('uploads nothing until somebody changes something, so two devices never go on forever', () => {
+    [one, two, one, two].forEach((tab) => tab.look(cloud));
+    expect([one, two].map((tab) => tab.upload(cloud))).toEqual([0, 0]);
+  });
+
+  it('uploads only what was changed once the server has everything', () => {
+    two.look(cloud);
+    cloud = structuredClone(two.lists());
+    two.look(cloud);
+    two.change(write);
+    expect(two.upload(cloud)).toBe(1);
   });
 });
 

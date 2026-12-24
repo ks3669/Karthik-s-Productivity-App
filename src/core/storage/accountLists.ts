@@ -19,9 +19,15 @@ const changedElsewhere = new Map<ListKey, number[]>();
 // Somebody can set the first clock back, and the second one can stand still while the computer sleeps.
 const clocks = () => [Date.now(), performance.now()];
 const isRecent = (then?: number[]) => then !== undefined && clocks().every((now, index) => now - then[index] < UPLOADED_AFTER_MS);
+/**
+ * Lists of which the server has an older version than this tab, because another device saved its old
+ * list over what a tab here just changed. An item that moved is still in its old place there.
+ */
+const olderOnServer = new Set<string>();
 onAccountLeft(() => {
   changedHere.clear();
   changedElsewhere.clear();
+  olderOnServer.clear();
 });
 
 const nameOf = (key: ListKey, part: keyof ListState) => (part === 'bin' ? BIN_OF[key] : key);
@@ -44,6 +50,7 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
     changedHere.set(key, clocks());
     // The other tabs always hear both. An item that is not in the list any more may be in the bin.
     tellLists(key);
+    uploadTogether(uid, key);
   }
   return { lists, keys };
 }
@@ -67,7 +74,8 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
   const lists = mergeChange(known, mergeChange(told, mine, known), mergeChange(before, after, known));
   const isAnswer = ![...sent.values()].some(({ was }) => was);
   let changed = false;
-  let knowsMore = false;
+  let isUploading = false;
+  const better: string[] = [];
   for (const part of PARTS) {
     const name = nameOf(key, part);
     const list = lists[part];
@@ -77,16 +85,30 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     // The other tab uploads its own list, if it changed something in it. Whatever this tab knows
     // better has to follow it. And an upload of this tab that is still on its way may arrive last,
     // without what is new here.
-    const better = !sameItems(list, after[part] ?? mine[part] ?? []);
+    const isBetter = !sameItems(list, after[part] ?? mine[part] ?? []);
     const isUploaded = isAnswer || sent.get(name)?.was;
-    const mustUpload = isUploaded ? better : !sameItems(list, known[part] ?? []);
+    const mustUpload = isUploaded ? isBetter : !sameItems(list, known[part] ?? []);
     if (mustUpload || (isNew && getUnsent(uid)[name] !== undefined)) markUnsent(uid, name);
     changed ||= isNew;
-    knowsMore ||= better;
+    if (isBetter) better.push(name);
+    isUploading ||= mustUpload;
   }
+  // For the same reason as in `uploadTogether`: the other tab may not know where an item went.
+  if (isUploading) better.forEach((name) => markUnsent(uid, name));
+  uploadTogether(uid, key, !isAnswer);
   // Only a change gets an answer. An answer gets none, so two tabs never go on forever.
-  if (knowsMore && !isAnswer) tellLists(key);
+  if (better.length && !isAnswer) tellLists(key);
   return changed;
+}
+
+/**
+ * When a list or its bin goes to the server, the other one goes along if the server has an older
+ * version of it. Otherwise an item that moved from one to the other could end up in neither.
+ */
+export function uploadTogether(uid: string, key: ListKey, isUploading = false): void {
+  const names = PARTS.map((part) => nameOf(key, part));
+  if (!isUploading && names.every((name) => getUnsent(uid)[name] === undefined)) return;
+  for (const name of names) if (olderOnServer.delete(name)) markUnsent(uid, name);
 }
 
 /** For a tab that was just opened: work it cannot have from the server yet. */
@@ -108,10 +130,15 @@ export function tellLists(key: ListKey): void {
 export function keepRecentChanges(uid: string, rows: TabRow[]): TabRow[] {
   const values = new Map(rows.map((row) => [row.key, row.value]));
   for (const key of LIST_KEYS) {
-    const [items, bin] = [toList(values.get(key)), toList(values.get(BIN_OF[key]))];
-    if ((!items && !bin) || !isRecent(changedElsewhere.get(key))) continue;
-    const lists = addNewer({ items, bin }, readLists(uid, key), 'other');
-    for (const part of PARTS) if (lists[part]) values.set(nameOf(key, part), lists[part]);
+    const loaded: ListState = { items: toList(values.get(key)), bin: toList(values.get(BIN_OF[key])) };
+    for (const part of PARTS) if (loaded[part]) olderOnServer.delete(nameOf(key, part));
+    if ((!loaded.items && !loaded.bin) || !isRecent(changedElsewhere.get(key))) continue;
+    const lists = addNewer(loaded, readLists(uid, key), 'other');
+    for (const part of PARTS) {
+      const [name, list, old] = [nameOf(key, part), lists[part], loaded[part]];
+      if (list) values.set(name, list);
+      if (list && old && !sameItems(list, old)) olderOnServer.add(name);
+    }
   }
   return [...values].map(([key, value]) => ({ key, value }));
 }

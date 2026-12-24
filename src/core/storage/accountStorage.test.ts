@@ -608,6 +608,21 @@ it('does not bring back what the other tab just deleted when a download still ha
   expect([titles(items), titles(bin)]).toEqual([['Other'], ['Deleted']]);
 });
 
+it('uploads the bin together with words typed here, when a phone saved its older bin just before', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2'), note('Deleted on my phone', 1, 'n3')]);
+  const [a, b] = await openTwo();
+  await changeNotes(a, discard('n1', 10));
+  await a.flushPendingUserSync();
+  await wait();
+  // The phone has not heard of that yet. It saves its whole list and its whole bin.
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2')])
+    .set(K.NOTES_TRASH, [{ ...note('Deleted on my phone', 1, 'n3'), deletedAt: 20 }]);
+  await changeNotes(b, change('n2', { title: 'Typed here', updatedAt: 30 }));
+  await b.syncUserWorkspaceNow(ANN);
+  const [items, bin] = [K.NOTES, K.NOTES_TRASH].map((key) => titles(cloud.get(ANN)!.get(key)));
+  expect([items, bin.sort()]).toEqual([['Typed here'], ['Deleted', 'Deleted on my phone']]);
+});
+
 it('keeps both changes when the first upload arrives last', async () => {
   cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
   const [a, b] = await openTwo();

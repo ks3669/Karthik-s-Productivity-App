@@ -29,7 +29,7 @@ import {
   removeAccountValue, restoreSaved, takeRestored, trashFirst, VAULT_KEYS
 } from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
-import { changeAccountList, keepRecentChanges, mergeTabList, tellLists, tellRecentChanges } from './accountLists';
+import { changeAccountList, keepRecentChanges, mergeTabList, tellLists, tellRecentChanges, uploadTogether } from './accountLists';
 import { clearScopeDejaVuVectors } from './dejaVuCleanup';
 import { changeList, forgetUnsaved, readSaved } from './deviceLists';
 import {
@@ -476,6 +476,7 @@ async function pullWorkspace(
       if (!current()) return false;
       const restored = takeRestored();
       const changed = applyRows(userId, keepRecentChanges(userId, decodedRows)) || restored;
+      LIST_KEYS.forEach((key) => uploadTogether(userId, key));
       blocked.delete(userId);
       markAccountLoaded();
       if (!cursor) askOtherTabs(userId);
