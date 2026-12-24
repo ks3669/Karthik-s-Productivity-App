@@ -139,9 +139,9 @@ async function walk(browser, origin, screen) {
     await openGuest(browser, origin, screen, saved());
 
   // 1. A batch: choose it, then "Do these now".
-  assert.equal(await batches.getByRole('button', { name: 'Do these now' }).count(), 0, 'No sprint button before a batch is chosen');
+  assert.equal(await page.getByRole('button', { name: 'Do these now' }).count(), 0, 'No sprint button before a batch is chosen');
   await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
-  await batches.getByRole('button', { name: 'Do these now', exact: true }).click();
+  await page.getByRole('button', { name: 'Do these now', exact: true }).click();
 
   // The lowest button can be pressed, and stopping changes nothing.
   await step(1, 3, 'Call the dentist').locator('.ignition-clock').waitFor();
@@ -150,7 +150,7 @@ async function walk(browser, origin, screen) {
   assert.equal((await stored('sprint-dentist')).completed, false, `${screen.name}: stopping the sprint ticked nothing`);
 
   // The window is drawn outside the page, so it must not stay behind when the page is left.
-  await batches.getByRole('button', { name: 'Do these now', exact: true }).click();
+  await page.getByRole('button', { name: 'Do these now', exact: true }).click();
   await step(1, 3, 'Call the dentist').waitFor();
   await page.evaluate(() => { window.location.hash = '#about'; });
   await step(1, 3, 'Call the dentist').waitFor({ state: 'detached' });
@@ -161,7 +161,7 @@ async function walk(browser, origin, screen) {
   await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
 
   // Started from the keyboard this time: the keyboard goes into the sprint's window with it.
-  await batches.getByRole('button', { name: 'Do these now', exact: true }).focus();
+  await page.getByRole('button', { name: 'Do these now', exact: true }).focus();
   await page.keyboard.press('Enter');
   await step(1, 3, 'Call the dentist').locator('.ignition-clock').waitFor();
   assert.equal(await keyboardIsIn(), 'Quick sprint, task 1 of 3: Call the dentist', `${screen.name}: the keyboard is in the first task`);
@@ -247,7 +247,7 @@ async function alertsStayInReach(browser, origin, screen) {
 
   // 1. The 2-minute timer is up when "Stand-up" comes due at 10:17.
   await batches.getByRole('button', { name: '2 Quick Calls', exact: true }).click();
-  await batches.getByRole('button', { name: 'Do these now', exact: true }).click();
+  await page.getByRole('button', { name: 'Do these now', exact: true }).click();
   const timer = step(1, 2, 'Call the dentist');
   await timer.locator('.ignition-clock').waitFor();
   await page.clock.fastForward('02:10');

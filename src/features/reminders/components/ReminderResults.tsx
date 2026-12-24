@@ -2,10 +2,17 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
 import { pressable } from '../../../core/ui/pressable';
 import { dayTitle, onDay, type SaidAbove } from '../../../domain/reminders/inWords';
-import { foldLater, groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
+import {
+  foldLater,
+  groupByCategory,
+  groupByDay,
+  inOneList,
+  type ListedReminder
+} from '../../../domain/reminders/listGroups';
 import { toIsoDate } from '../../../domain/reminders/schedule';
-import type { ReminderItem } from '../../../domain/reminders/types';
+import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { SettlingList } from './SettlingList';
+import { categoryLabel } from './SortMenu';
 import { WeekAgendaView } from './WeekAgendaView';
 
 export type ReminderDisplayMode = 'list' | 'agenda';
@@ -16,8 +23,14 @@ export type RenderRow = (
   reminder: ReminderItem,
   mode: CardMode,
   place?: ListedReminder,
-  above?: SaidAbove
+  above?: SaidAbove | 'category'
 ) => ReactNode;
+
+/**
+ * How the list is put together: by day, by category, or one line after the other, as for a search
+ * and for most filters. Such a list can have a heading of its own.
+ */
+export type ListLayout = 'days' | 'categories' | 'flat';
 
 interface ReminderResultsProps {
   displayMode: ReminderDisplayMode;
@@ -27,12 +40,16 @@ interface ReminderResultsProps {
   now: Date;
   active: ReminderItem[];
   completed: ReminderItem[];
-  /** One line after the other without headings, for a search and for most filters. */
-  flat: boolean;
+  layout: ListLayout;
+  /** Stands above a flat list and says what it shows. */
+  heading?: ReactNode;
+  onShowCategory: (category: ReminderCategory | null) => void;
   /** Says "Today" also on a day without anything to do. */
   alwaysToday: boolean;
   /** What is typed in the search. */
   query: string;
+  /** Makes a reminder of the words nothing was found for. */
+  onAddQuery: () => void;
   /** All open ones, also those that are not shown: a short list breathes, a long one is closer together. */
   openCount: number;
   /** These are not folded away. */
@@ -51,9 +68,12 @@ export function ReminderResults({
   now,
   active,
   completed,
-  flat,
+  layout,
+  heading,
+  onShowCategory,
   alwaysToday,
   query,
+  onAddQuery,
   openCount,
   keep,
   completedOpen,
@@ -74,13 +94,25 @@ export function ReminderResults({
           renderReminderCard={(reminder) => renderRow(reminder, 'agenda')}
         />
       ) : active.length === 0 && !(alwaysToday && openCount > 0) ? (
-        <p className="empty">
-          {query.trim() ? `No reminder with “${query.trim()}” yet.` : 'Nothing here. Enjoy the quiet.'}
-        </p>
-      ) : flat ? (
+        <div className="empty rem-empty">
+          <p>{query.trim() ? `No reminder with “${query.trim()}” yet.` : 'Nothing here. Enjoy the quiet.'}</p>
+          {query.trim() && (
+            <button type="button" className="btn" onClick={onAddQuery}>
+              Add it
+            </button>
+          )}
+        </div>
+      ) : layout === 'flat' ? (
         <SettlingList order={orderOf(inOneList(groups))} much={much}>
+          {heading && (
+            <div className="grp" key="heading">
+              {heading}
+            </div>
+          )}
           {inOneList(groups).map((place) => renderRow(place.reminder, 'active', place))}
         </SettlingList>
+      ) : layout === 'categories' ? (
+        <CategoryGroups groups={groups} much={much} onShowCategory={onShowCategory} renderRow={renderRow} />
       ) : (
         <DayGroups groups={groups} now={now} alwaysToday={alwaysToday} much={much} keep={keep} renderRow={renderRow} />
       )}
@@ -101,6 +133,33 @@ export function ReminderResults({
 /** What moves the lines of a list: who is in it, in which order, and with how many steps. */
 const orderOf = (items: ListedReminder[]) =>
   items.map(({ reminder }) => `${reminder.id}:${reminder.subReminders.length}`).join();
+
+interface CategoryGroupsProps {
+  groups: ReturnType<typeof groupByDay>;
+  much?: 'few' | 'many';
+  onShowCategory: (category: ReminderCategory | null) => void;
+  renderRow: RenderRow;
+}
+
+/** One group for each category that has something in it. Its heading shows only this one. */
+function CategoryGroups({ groups, much, onShowCategory, renderRow }: CategoryGroupsProps) {
+  const filled = groupByCategory(inOneList(groups)).filter(({ items }) => items.length > 0);
+  return (
+    <SettlingList order={filled.map(({ category, items }) => `${category}:${orderOf(items)}`).join(';')} much={much}>
+      {filled.flatMap(({ category, items }) => [
+        <div className="grp" key={`category-${category}`}>
+          <h2>
+            <button type="button" title="Show only these" onClick={() => onShowCategory(category)}>
+              {category && <i className="dot" data-kind={category} aria-hidden="true" />}
+              {categoryLabel(category)}
+            </button>
+          </h2>
+        </div>,
+        ...items.map((place) => renderRow(place.reminder, 'active', place, 'category'))
+      ])}
+    </SettlingList>
+  );
+}
 
 interface DayGroupsProps {
   groups: ReturnType<typeof groupByDay>;

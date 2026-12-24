@@ -108,16 +108,19 @@ export function inOneList({ today, anyDay, later }: ListGroups): ListedReminder[
   return [...today, ...anyDay, ...later];
 }
 
+/** Its category, or null when it has none that the app knows. */
+export function categoryOf(reminder: ReminderItem): ReminderCategory | null {
+  return CATEGORY_ORDER.find((category) => category === reminder.category) ?? null;
+}
+
 /**
  * The same reminders by category, in the order they came in. Every category is there, also the
  * empty ones, so their numbers can be shown. A category the app does not know counts as none.
  */
 export function groupByCategory(listed: readonly ListedReminder[]): CategoryGroup[] {
-  const categoryOf = ({ reminder }: ListedReminder) =>
-    CATEGORY_ORDER.find((category) => category === reminder.category) ?? null;
   return [...CATEGORY_ORDER, null].map((category) => ({
     category,
-    items: listed.filter((item) => categoryOf(item) === category)
+    items: listed.filter((item) => categoryOf(item.reminder) === category)
   }));
 }
 

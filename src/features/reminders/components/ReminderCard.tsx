@@ -25,7 +25,9 @@ interface ReminderCardProps {
   /** Where it stands in the list. A completed one stands nowhere. */
   place?: ListedReminder;
   /** What the heading above says already, so that the row does not say it again. */
-  above?: SaidAbove;
+  above?: SaidAbove | 'category';
+  /** The list shows only this category now. */
+  isCategoryAlone?: boolean;
   /** It was just ticked and is still there for a moment, so that the tick can be seen. */
   isTicking?: boolean;
   /** It was just taken back from the Recycle Bin and is not quite there yet: to be seen, not to be pressed. */
@@ -48,6 +50,8 @@ interface ReminderCardProps {
   onCloseSchedule: () => void;
   onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
   onClearCategory?: (id: string) => void;
+  /** Shows only its category, or everything again. */
+  onPressCategory?: (id: string) => void;
   onAdvanceRecurring: (id: string) => void;
   onAddSub: (parentId: string, title: string) => void;
   onEditSubTitle?: (parentId: string, subId: string, nextTitle: string) => void;
@@ -64,6 +68,7 @@ export function ReminderCard({
   now,
   place,
   above,
+  isCategoryAlone = false,
   isTicking = false,
   isOnItsWay = false,
   isHighlighted = false,
@@ -83,6 +88,7 @@ export function ReminderCard({
   onCloseSchedule,
   onUpdateSchedule,
   onClearCategory,
+  onPressCategory,
   onAdvanceRecurring,
   onAddSub,
   onEditSubTitle,
@@ -205,7 +211,7 @@ export function ReminderCard({
               reminder={reminder}
               now={now}
               place={place}
-              above={above}
+              above={above === 'category' ? undefined : above}
               postponeCount={postponeCount}
               onPress={() => onToggleSchedule(id)}
             />
@@ -215,10 +221,17 @@ export function ReminderCard({
                 {tag}
               </span>
             )}
-            {category && (
-              <span className="tag rem-tag">
-                <i className="dot" data-kind={category} aria-hidden="true" />
-                {REMINDER_CATEGORY_LABELS[category]}
+            {category && above !== 'category' && (
+              <span className="rem-tag">
+                <button
+                  type="button"
+                  className="tag"
+                  title={isCategoryAlone ? 'Show everything again' : `Show only ${REMINDER_CATEGORY_LABELS[category]}`}
+                  onClick={() => onPressCategory?.(id)}
+                >
+                  <i className="dot" data-kind={category} aria-hidden="true" />
+                  <span>{REMINDER_CATEGORY_LABELS[category]}</span>
+                </button>
                 {clearCategory && (
                   <button
                     type="button"

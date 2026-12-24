@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../../core/voice/voiceCleaner';
 import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
@@ -12,6 +12,7 @@ import type {
   ReminderTag
 } from '../../../domain/reminders/types';
 import type { PendingDuplicateConflict } from '../components/DuplicateConflictModal';
+import type { ReminderChanges } from './useReminderChanges';
 import type { useReminders } from './useReminders';
 
 export interface SourceNote {
@@ -28,8 +29,17 @@ type WaitingDuplicate = PendingDuplicateConflict & {
 
 type SavedReminders = Pick<
   ReturnType<typeof useReminders>,
-  'reminders' | 'addReminder' | 'mergeDuplicateReminder' | 'restoreOriginalReminder' | 'addSubReminder'
+  'reminders' | 'addReminder' | 'mergeDuplicateReminder' | 'restoreOriginalReminder'
 >;
+
+/** What becomes of a new reminder is said in the quiet line at the bottom. */
+interface DraftOptions {
+  say: (words: string) => void;
+  /** Lights up rows, so that the eye finds them. */
+  light: (ids: string[]) => void;
+  changes: ReminderChanges;
+  learnCategory: LearnCategory;
+}
 
 /** Tells the model on this device what became of a category, so that it guesses better. */
 type LearnCategory = (choice: {
@@ -41,39 +51,30 @@ type LearnCategory = (choice: {
 
 export type ReminderDraft = ReturnType<typeof useReminderDraft>;
 
-/** Something to say that goes away by itself after `stays` milliseconds. */
-function useShortNotice<T>(stays: number) {
-  const [notice, setNotice] = useState<T | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    const timerId = window.setTimeout(() => setNotice(null), stays);
-    return () => window.clearTimeout(timerId);
-  }, [notice, stays]);
-  return [notice, setNotice] as const;
-}
+/** How long the page offers alerts on this computer after a reminder with a day was added. */
+const OFFER_MS = 8000;
 
 /**
- * The reminder that is being written in the line on top of the page: its words, what was chosen
- * for it, and what there is to say once it is added.
+ * The reminder that is being written in the line on top of the page: its words, what they mean, and
+ * what was chosen for it.
  */
-export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCategory) {
-  const { reminders, addReminder, mergeDuplicateReminder, restoreOriginalReminder, addSubReminder } = saved;
+export function useReminderDraft(saved: SavedReminders, { say, light, changes, learnCategory }: DraftOptions) {
+  const { reminders, addReminder, mergeDuplicateReminder, restoreOriginalReminder } = saved;
   const [title, setTitle] = useState('');
-  const [tag, setTag] = useState<ReminderTag>('General');
+  /** Null as long as nobody chose one. Then the words decide: "urgent" makes it urgent. */
+  const [tag, setTag] = useState<ReminderTag | null>(null);
   const [category, setCategory] = useState<ReminderCategory | null>(null);
   const [sourceNote, setSourceNote] = useState<SourceNote | null>(null);
   const [schedule, setSchedule] = useState<ReminderSchedule | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const [duplicate, setDuplicate] = useState<WaitingDuplicate | null>(null);
-  const [duplicateNotice, setDuplicateNotice] = useShortNotice<string>(6000);
-  const [stepNotice, setStepNotice] = useShortNotice<{ childTitle: string; parentTitle: string }>(5000);
-  const [parsedNotice, setParsedNotice] = useShortNotice<{
-    id: string;
-    rawTitle: string;
-    savedTitle: string;
-    schedSummary: string;
-  }>(8000);
+  const [offersAlerts, setOffersAlerts] = useState(false);
+  useEffect(() => {
+    if (!offersAlerts) return;
+    const timerId = window.setTimeout(() => setOffersAlerts(false), OFFER_MS);
+    return () => window.clearTimeout(timerId);
+  }, [offersAlerts]);
 
   const lastSuggestedCategory = useRef<{ title: string; category: ReminderCategory } | null>(null);
   const categoryFeedback = useRef<ReminderItem['categoryFeedback']>(null);
@@ -105,20 +106,27 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
     categoryFeedback.current = null;
     lastSuggestedCategory.current = null;
     setTitle('');
-    setTag('General');
+    setTag(null);
     setCategory(null);
     setSourceNote(null);
     setSchedule(null);
     setScheduleOpen(false);
   };
 
-  const submit = () => {
-    const cleanTitle = title.trim();
+  /** What the words mean. A day chosen in the calendar counts instead of the words. */
+  const meant = useMemo(
+    () => (title.trim() && !schedule ? parseReminderDraft(title) : null),
+    [title, schedule]
+  );
+
+  /** Adds what is in the line, or other words, for example the ones nothing was found for. */
+  const submit = (words: string = title) => {
+    const cleanTitle = words.trim();
     if (!cleanTitle) return;
     const parsed = !schedule ? parseReminderDraft(cleanTitle) : null;
     const finalTitle = parsed ? parsed.title : cleanTitle;
     const finalSchedule = schedule ?? parsed?.schedule ?? null;
-    const finalTag = tag !== 'General' ? tag : (parsed?.tag ?? tag);
+    const finalTag = tag ?? parsed?.tag ?? 'General';
     let feedback = categoryFeedback.current ?? null;
     const suggested = lastSuggestedCategory.current;
     // Record soft `ignored` signal when a category suggestion was visible
@@ -162,41 +170,40 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
         sourceNote,
         categoryFeedback: feedback
       });
-      setParsedNotice(null);
       const when = formatScheduleSummary(decision.nextSchedule);
       if (decision.reason === 'same-schedule') {
-        setDuplicateNotice(`“${decision.existing.title}” is already in your list.`);
+        say(`“${decision.existing.title}” is already in your list.`);
       } else if (decision.reason === 'newer-date') {
-        setDuplicateNotice(`Updated “${decision.existing.title}” from an older date to ${when}.`);
+        say(`Updated “${decision.existing.title}” from an older date to ${when}.`);
       } else if (decision.reason === 'more-info') {
-        setDuplicateNotice(`Updated existing “${decision.existing.title}” to ${when}.`);
+        say(`Updated existing “${decision.existing.title}” to ${when}.`);
       } else {
-        setDuplicateNotice(`Kept existing “${decision.existing.title}”${when ? ` (${when})` : ''}.`);
+        say(`Kept existing “${decision.existing.title}”${when ? ` (${when})` : ''}.`);
       }
+      light([decision.existing.id]);
       reset();
       return;
     }
 
-    setDuplicateNotice(null);
-    const createdId = addReminder(finalTitle, finalTag, finalSchedule, category, sourceNote, feedback);
-    if (createdId && parsed?.schedule && parsed.didStrip) {
-      setParsedNotice({
-        id: createdId,
-        rawTitle: parsed.rawTitle,
-        savedTitle: finalTitle,
-        schedSummary: formatScheduleSummary(parsed.schedule)
-      });
-    } else {
-      setParsedNotice(null);
+    const id = addReminder(finalTitle, finalTag, finalSchedule, category, sourceNote, feedback);
+    const readFromWords = Boolean(parsed?.schedule && parsed.didStrip);
+    if (id) {
+      changes.added(
+        { id, title: finalTitle, tag: finalTag, completed: false, schedule: finalSchedule, subReminders: [] },
+        // Puts the words back as they were typed, with the day and time still in them.
+        parsed && readFromWords
+          ? {
+              label: 'Keep original',
+              run: () => {
+                restoreOriginalReminder(id, parsed.rawTitle);
+                say('Kept the way you typed it');
+              }
+            }
+          : undefined
+      );
     }
+    setOffersAlerts(readFromWords);
     reset();
-  };
-
-  /** Puts the words back as they were typed, with the day and time still in them. */
-  const keepOriginalWords = () => {
-    if (!parsedNotice) return;
-    restoreOriginalReminder(parsedNotice.id, parsedNotice.rawTitle);
-    setParsedNotice(null);
   };
 
   const clearCategory = () => {
@@ -246,13 +253,13 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
     if (!reminders.some((r) => r.id === parentId && !r.completed)) return;
-    addSubReminder(parentId, cleanTitle);
+    changes.addStep(parentId, parentTitle, cleanTitle);
     reset();
-    setStepNotice({ childTitle: cleanTitle, parentTitle });
   };
 
-  const settleDuplicate = (notice: string) => {
-    setDuplicateNotice(notice);
+  const settleDuplicate = (words: string) => {
+    say(words);
+    if (duplicate) light([duplicate.existing.id]);
     setDuplicate(null);
     reset();
   };
@@ -293,7 +300,7 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
   return {
     title,
     setTitle,
-    tag,
+    tag: tag ?? meant?.tag ?? 'General',
     setTag,
     category,
     clearCategory,
@@ -301,6 +308,8 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
     setSourceNote,
     schedule,
     setSchedule,
+    /** The day and time it gets: the chosen one, or what the words say. */
+    when: schedule ?? meant?.schedule ?? null,
     scheduleOpen,
     setScheduleOpen,
     voice,
@@ -311,12 +320,7 @@ export function useReminderDraft(saved: SavedReminders, learnCategory: LearnCate
     addAsStep,
     duplicate,
     answerDuplicate,
-    duplicateNotice,
-    dismissDuplicateNotice: () => setDuplicateNotice(null),
-    parsedNotice,
-    dismissParsedNotice: () => setParsedNotice(null),
-    keepOriginalWords,
-    stepNotice,
-    dismissStepNotice: () => setStepNotice(null)
+    offersAlerts,
+    dismissAlertsOffer: () => setOffersAlerts(false)
   };
 }
