@@ -183,9 +183,9 @@ async function staysInside(browser, origin, errors, phone = false) {
   await page.getByRole('button', { name: 'Alerts on' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
-  // With a finger the buttons are wider. One of the phones is held sideways.
+  // With a finger the buttons are wider. One of the phones is held sideways, and the last one is a tablet.
   for (const [width, height] of phone
-    ? [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932]]
+    ? [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932], [820, 1180]]
     : [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
     const starts = new Set();
@@ -198,14 +198,18 @@ async function staysInside(browser, origin, errors, phone = false) {
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
-      // Settings and About are narrower, so on a tablet they stand a little further in.
-      if (width < 700 || width >= 960) starts.add(Math.round(first));
+      starts.add(Math.round(first));
       if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
 
-    // Cmd+K, with more lines than fit: the panel stays on the screen, and on a phone above its keyboard.
+    // Cmd+K names the places to go to. Where there is little room, what they are about gives way.
     await page.keyboard.press('Control+k');
+    await page.locator('.is-place').nth(4).waitFor();
+    assert.deepEqual(await page.locator('.is-place > .cmd-label').evaluateAll(names =>
+      names.filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent)), [], `The name of a place is whole at ${width}`);
+
+    // With more lines than fit, the panel stays on the screen, and on a phone above its keyboard.
     await page.locator('.cmd-input').fill('the');
     await page.locator('.cmd-item').nth(4).waitFor();
     await still(page);
@@ -219,7 +223,7 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
 
     // On a phone a window fills the width at the bottom, also one that is narrower on a computer.
-    if (!phone) continue;
+    if (!phone || width > 700) continue;
     await page.goto(origin + '/#reminder');
     await page.getByRole('button', { name: 'More for: Open 11' }).tap();
     await page.getByRole('button', { name: '2 minutes' }).tap();
