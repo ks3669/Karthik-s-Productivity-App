@@ -229,6 +229,29 @@ describe('RowActions in a row of the new list', () => {
     expect(document.activeElement).toBe(button('More for: Rent'));
   });
 
+  it('keeps the keyboard on a sign that says something else after it was pressed', async () => {
+    function Note() {
+      const [pinned, setPinned] = useState(false);
+      const word = pinned ? 'Unpin' : 'Pin';
+      return (
+        <RowActions
+          label="More for: Milk"
+          actions={[
+            { id: 'pin', icon: pinned ? Trash2 : Bell, label: word, name: `${word} note: Milk`, run: () => setPinned(!pinned) },
+            { icon: Trash2, label: 'Delete', name: 'Delete note: Milk', run: () => run('delete') }
+          ]}
+        />
+      );
+    }
+    await show(<Note />);
+    button('Pin note: Milk')!.focus();
+    await press(document.activeElement);
+    expect(document.activeElement).toBe(button('Unpin note: Milk'));
+    await press(document.activeElement);
+    expect(document.activeElement).toBe(button('Pin note: Milk'));
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('shows the name of a sign above it where there is no room behind it', async () => {
     const signs = host.querySelector<HTMLElement>('.row-actions')!;
     const at = (right: number, event: Event) => act(async () => {

@@ -3,6 +3,9 @@ import type { LucideIcon } from 'lucide-react';
 import { MoreMenu } from './MoreMenu';
 
 export interface RowAction {
+  /** For one whose words change when it is pressed, as "Pin" and "Unpin": the button stays the same one
+      then, and the keyboard stays on it. */
+  id?: string;
   icon: LucideIcon;
   /** Two or three words, as shown next to the sign and in the menu. */
   label: string;
@@ -41,9 +44,9 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
   return (
     <>
       <span className={`row-actions${tight ? ' is-tight' : ''}`} onClick={stay} onPointerOver={measure} onFocus={measure}>
-        {signs.map(({ icon: Icon, label: text, name, run, expanded }) => (
+        {signs.map(({ id, icon: Icon, label: text, name, run, expanded }) => (
           <button
-            key={text}
+            key={id ?? text}
             type="button"
             className="icon-btn"
             data-name={text}
@@ -58,9 +61,9 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
       <span className="row-more" onClick={stay}>
         <MoreMenu label={label} within=".row-words">
           {(close, inPlace) =>
-            actions.map(({ icon: Icon, label: text, run, danger }) => (
+            actions.map(({ id, icon: Icon, label: text, run, danger }) => (
               <button
-                key={text}
+                key={id ?? text}
                 type="button"
                 className={inPlace ? 'word' : `menu-item${danger ? ' is-danger' : ''}`}
                 onClick={() => {
