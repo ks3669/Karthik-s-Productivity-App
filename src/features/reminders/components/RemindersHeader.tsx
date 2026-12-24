@@ -47,8 +47,8 @@ export function RemindersHeader({
   return (
     <PageHeader title="Reminders">
       {activeCount + doneCount > 0 && (
-        <span className="rem-numbers">
-          {activeCount} active<span className="rem-long"> · {doneCount} done</span>
+        <span className={`rem-numbers${activeCount > 99 ? ' is-long' : ''}`}>
+          {activeCount} active{doneCount > 0 && <span className="rem-long"> · {doneCount} done</span>}
         </span>
       )}
       {filters.canSearch && (
@@ -71,7 +71,7 @@ export function RemindersHeader({
       {!alertsEnabled && (
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn rem-muted"
           onClick={toggleAlertsMuted}
           aria-label="Turn alerts back on"
           title="Alerts are muted. Turn them back on"

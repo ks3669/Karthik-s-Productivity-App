@@ -1,5 +1,5 @@
-import { useState, type DragEvent } from 'react';
-import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
+import { useRef, useState, type DragEvent } from 'react';
+import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -13,7 +13,14 @@ import {
 } from '../../../domain/reminders/inWords';
 import { looksImportant, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
-import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
+import {
+  REMINDER_CATEGORY_LABELS,
+  type ReminderCategory,
+  type ReminderItem,
+  type ReminderSchedule
+} from '../../../domain/reminders/types';
+import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
+import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
 import { Rename } from './Rename';
 import { SchedulePicker } from './SchedulePicker';
@@ -36,6 +43,7 @@ interface ReminderCardProps {
   onStopHighlight?: () => void;
   isSubComposerOpen: boolean;
   isScheduleOpen: boolean;
+  isCategoryOpen?: boolean;
   draggableEnabled?: boolean;
   onDragStartCard?: (id: string) => void;
   /** The one that is being dragged can stand here. */
@@ -50,6 +58,8 @@ interface ReminderCardProps {
   onCloseSchedule: () => void;
   onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
   onClearCategory?: (id: string) => void;
+  onToggleCategory?: (id: string) => void;
+  onChooseCategory?: (id: string, category: ReminderCategory | null) => void;
   /** Shows only its category, or everything again. */
   onPressCategory?: (id: string) => void;
   onAdvanceRecurring: (id: string) => void;
@@ -75,6 +85,7 @@ export function ReminderCard({
   onStopHighlight,
   isSubComposerOpen,
   isScheduleOpen,
+  isCategoryOpen = false,
   draggableEnabled = false,
   onDragStartCard,
   canDropHere = false,
@@ -88,6 +99,8 @@ export function ReminderCard({
   onCloseSchedule,
   onUpdateSchedule,
   onClearCategory,
+  onToggleCategory,
+  onChooseCategory,
   onPressCategory,
   onAdvanceRecurring,
   onAddSub,
@@ -100,6 +113,8 @@ export function ReminderCard({
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  useSeenWhenOpen(row, isScheduleOpen || isCategoryOpen || isSubComposerOpen);
 
   const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
   const steps = reminder.subReminders;
@@ -137,6 +152,15 @@ export function ReminderCard({
       name: `Add a step to: ${title}`,
       run: () => onToggleSubComposer(id)
     });
+    if (onToggleCategory) {
+      actions.push({
+        icon: Tag,
+        label: 'Category',
+        name: `Choose a category for: ${title}`,
+        run: () => onToggleCategory(id),
+        expanded: isCategoryOpen
+      });
+    }
   }
   const clearCategory = category && onClearCategory ? () => onClearCategory(id) : null;
   if (clearCategory) {
@@ -158,9 +182,10 @@ export function ReminderCard({
 
   return (
     <div
+      ref={row}
       data-reminder-id={id}
       inert={isOnItsWay}
-      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen}
+      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen && !isCategoryOpen}
       onDragStart={(event: DragEvent) => {
         if (!canDrag) return;
         event.dataTransfer.effectAllowed = 'move';
@@ -213,6 +238,7 @@ export function ReminderCard({
               place={place}
               above={above === 'category' ? undefined : above}
               postponeCount={postponeCount}
+              isOpen={isScheduleOpen}
               onPress={() => onToggleSchedule(id)}
             />
             {tag && tag !== 'General' && (
@@ -276,12 +302,22 @@ export function ReminderCard({
         </div>
       </div>
 
-      <Unfold open={isScheduleOpen} className="rem-under">
+      <Unfold open={isScheduleOpen} className="rem-under is-wide">
         <SchedulePicker
           value={schedule ?? null}
           onChange={(next) => onUpdateSchedule(id, next)}
           onClear={() => onUpdateSchedule(id, null)}
           onClose={onCloseSchedule}
+        />
+      </Unfold>
+      <Unfold open={isCategoryOpen && !completed} className="rem-under">
+        <CategoryChoice
+          title={title}
+          value={category ?? null}
+          onChoose={(next) => {
+            onToggleCategory?.(id);
+            onChooseCategory?.(id, next);
+          }}
         />
       </Unfold>
 
@@ -311,11 +347,16 @@ interface WhenProps {
   place?: ListedReminder;
   above?: SaidAbove;
   postponeCount: number;
+  /** Its calendar is open. */
+  isOpen: boolean;
   onPress: () => void;
 }
 
-/** When it is, right behind the title, and the way to change it. */
-function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps) {
+/**
+ * When it is, right behind the title, and the way to change it. A late one says its time and how
+ * often it was moved once it is pressed. With a mouse the hint says it too, but a phone has no hints.
+ */
+function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: WhenProps) {
   const { completed, schedule } = reminder;
   const change = 'Edit reminder schedule';
 
@@ -334,7 +375,7 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
     );
   }
 
-  const words = whenInLine(place, now, above);
+  const words = isOpen && place.late ? inSentence(whenInFull(place, now)) : whenInLine(place, now, above);
   const mayMatter = place.day === null && looksImportant(reminder);
   const moved = postponeCount >= 2 ? `. Moved ${postponeCount} times so far` : '';
   return (
@@ -349,6 +390,7 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
           {words || 'pick a day'}
         </button>
       )}
+      {isOpen && moved && <span className="tag">moved {postponeCount} times so far</span>}
       {mayMatter && <Ai>looks important</Ai>}
     </>
   );

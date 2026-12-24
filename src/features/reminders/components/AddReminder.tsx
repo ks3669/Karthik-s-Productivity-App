@@ -4,6 +4,7 @@ import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
 import { scheduleWords } from '../../../domain/reminders/inWords';
 import { REMINDER_CATEGORY_LABELS } from '../../../domain/reminders/types';
+import { useCloseOutside } from '../hooks/useCloseOutside';
 import { useNarrow } from '../hooks/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
 import { getDesktopAlertsState } from '../utils/alertPlan';
@@ -27,11 +28,21 @@ export function AddReminder({
   now: Date;
   children?: ReactNode;
 }) {
+  const line = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const { voice } = draft;
   const isNarrow = useNarrow();
   const hasWords = draft.title.trim() !== '';
   const when = scheduleWords(draft.when, now);
+
+  useCloseOutside(
+    draft.scheduleOpen,
+    (part) => part === line.current,
+    ({ byKey }) => {
+      draft.setScheduleOpen(false);
+      if (byKey) field.current?.focus();
+    }
+  );
 
   // The microphone goes once there are words. When it had the keyboard, that goes on in the field.
   const wasListening = useRef(false);
@@ -45,6 +56,7 @@ export function AddReminder({
   return (
     <>
       <form
+        ref={line}
         className={`pill reminder-composer${hasWords ? ' has-words' : ''}${draft.scheduleOpen ? ' is-open' : ''}`}
         onSubmit={(event) => {
           event.preventDefault();
