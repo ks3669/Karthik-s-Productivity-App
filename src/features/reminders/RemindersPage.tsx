@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -47,7 +47,6 @@ import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
 import { useOwnOrder } from './hooks/useOwnOrder';
-import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
@@ -118,11 +117,6 @@ export function RemindersPage({
   const [ignitionId, setIgnitionId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
 
-  // A sprint asked for on Home ("Do this now") starts here once its tasks are on the page.
-  usePendingSprint(
-    activeReminders,
-    useCallback((ids: string[]) => setSprint(startSprint(ids)), [])
-  );
   const { sweepNotice, dismissSweepNotice, modelReadyTick } = useCategorySweep(
     categoryModel,
     reminders,
