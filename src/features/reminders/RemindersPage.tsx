@@ -192,6 +192,7 @@ export function RemindersPage({
   const [dragged, setDragged] = useState<ListedReminder | null>(null);
   const [openStepsId, setOpenStepsId] = useState<string | null>(null);
   const [openScheduleId, setOpenScheduleId] = useState<string | null>(null);
+  const [openCategoryId, setOpenCategoryId] = useState<string | null>(null);
 
   const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
@@ -303,6 +304,12 @@ export function RemindersPage({
     page.current?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
   };
 
+  const setCategory = (reminder: ReminderItem, category: ReminderCategory | null) => {
+    changes.setCategory(reminder, category);
+    // By category it goes to another group now, and the eye has to find it again.
+    if (layout === 'categories') light([reminder.id]);
+  };
+
   const tick = (reminder: ReminderItem) => {
     if (reminder.completed) letGo(reminder.id);
     else hold(reminder, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TICK_MS);
@@ -365,6 +372,7 @@ export function RemindersPage({
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && openStepsId === rem.id}
         isScheduleOpen={openScheduleId === rem.id}
+        isCategoryOpen={openCategoryId === rem.id}
         onTogglePrimary={() => tick(rem)}
         onDeletePrimary={() => remove(rem)}
         onToggleSubComposer={(id) => setOpenStepsId((cur) => (cur === id ? null : id))}
@@ -372,7 +380,9 @@ export function RemindersPage({
         onToggleSchedule={() => toggleSchedule(rem)}
         onCloseSchedule={closeSchedule}
         onUpdateSchedule={saved.updateReminderSchedule}
-        onClearCategory={() => changes.setCategory(rem, null)}
+        onClearCategory={() => setCategory(rem, null)}
+        onToggleCategory={(id) => setOpenCategoryId((cur) => (cur === id ? null : id))}
+        onChooseCategory={(_, category) => setCategory(rem, category)}
         onAdvanceRecurring={changes.bringBack}
         onAddSub={saved.addSubReminder}
         onEditSubTitle={completed ? undefined : saved.editSubReminderTitle}

@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
+import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -13,7 +13,13 @@ import {
 } from '../../../domain/reminders/inWords';
 import { looksImportant, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
-import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
+import {
+  REMINDER_CATEGORY_LABELS,
+  type ReminderCategory,
+  type ReminderItem,
+  type ReminderSchedule
+} from '../../../domain/reminders/types';
+import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
 import { Rename } from './Rename';
 import { SchedulePicker } from './SchedulePicker';
@@ -36,6 +42,7 @@ interface ReminderCardProps {
   onStopHighlight?: () => void;
   isSubComposerOpen: boolean;
   isScheduleOpen: boolean;
+  isCategoryOpen?: boolean;
   draggableEnabled?: boolean;
   onDragStartCard?: (id: string) => void;
   /** The one that is being dragged can stand here. */
@@ -50,6 +57,8 @@ interface ReminderCardProps {
   onCloseSchedule: () => void;
   onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
   onClearCategory?: (id: string) => void;
+  onToggleCategory?: (id: string) => void;
+  onChooseCategory?: (id: string, category: ReminderCategory | null) => void;
   /** Shows only its category, or everything again. */
   onPressCategory?: (id: string) => void;
   onAdvanceRecurring: (id: string) => void;
@@ -75,6 +84,7 @@ export function ReminderCard({
   onStopHighlight,
   isSubComposerOpen,
   isScheduleOpen,
+  isCategoryOpen = false,
   draggableEnabled = false,
   onDragStartCard,
   canDropHere = false,
@@ -88,6 +98,8 @@ export function ReminderCard({
   onCloseSchedule,
   onUpdateSchedule,
   onClearCategory,
+  onToggleCategory,
+  onChooseCategory,
   onPressCategory,
   onAdvanceRecurring,
   onAddSub,
@@ -137,6 +149,15 @@ export function ReminderCard({
       name: `Add a step to: ${title}`,
       run: () => onToggleSubComposer(id)
     });
+    if (onToggleCategory) {
+      actions.push({
+        icon: Tag,
+        label: 'Category',
+        name: `Choose a category for: ${title}`,
+        run: () => onToggleCategory(id),
+        expanded: isCategoryOpen
+      });
+    }
   }
   const clearCategory = category && onClearCategory ? () => onClearCategory(id) : null;
   if (clearCategory) {
@@ -160,7 +181,7 @@ export function ReminderCard({
     <div
       data-reminder-id={id}
       inert={isOnItsWay}
-      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen}
+      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen && !isCategoryOpen}
       onDragStart={(event: DragEvent) => {
         if (!canDrag) return;
         event.dataTransfer.effectAllowed = 'move';
@@ -282,6 +303,17 @@ export function ReminderCard({
           onChange={(next) => onUpdateSchedule(id, next)}
           onClear={() => onUpdateSchedule(id, null)}
           onClose={onCloseSchedule}
+        />
+      </Unfold>
+      <Unfold open={isCategoryOpen && !completed} className="rem-under">
+        <CategoryChoice
+          title={title}
+          value={category ?? null}
+          onChoose={(next) => {
+            onToggleCategory?.(id);
+            onChooseCategory?.(id, next);
+          }}
+          onClose={() => onToggleCategory?.(id)}
         />
       </Unfold>
 
