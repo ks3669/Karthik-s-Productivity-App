@@ -206,8 +206,13 @@ export function OpenNote({
         />
         {(voice.listening || voice.error) && (
           <div className="note-voice">
-            <Notice error={Boolean(voice.error)} onClose={voice.error ? voice.clearError : undefined}>
-              <span>{voice.error || voice.interimText || 'Listening… say “new line” or “bullet point” to start one'}</span>
+            <Notice onClose={voice.error ? voice.clearError : undefined}>
+              {voice.error ||
+                (voice.interimText ? (
+                  <span className="note-heard">{voice.interimText}</span>
+                ) : (
+                  'Listening… say “new line” or “bullet point” to start one'
+                ))}
             </Notice>
           </div>
         )}

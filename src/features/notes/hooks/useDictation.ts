@@ -4,6 +4,9 @@ import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
 import { markdownToTipTapHtml } from '../utils/noteImporter';
 
+/** The line with the words that are heard covers this much of the page at its bottom, also in two lines. */
+const HEARD = 76;
+
 /** Writes what somebody says into the note, where the cursor is. It listens only while they write. */
 export function useDictation(editor: Editor | null, isWriting: boolean) {
   const voice = useSpeechToText({
@@ -11,17 +14,26 @@ export function useDictation(editor: Editor | null, isWriting: boolean) {
     onFinal: (spoken) => {
       const cleaned = cleanSpokenNoteText(spoken);
       if (!editor || editor.isDestroyed || !cleaned) return;
-      if (cleaned.includes('\n')) {
-        editor.chain().focus().insertContent(markdownToTipTapHtml(cleaned)).run();
-        return;
-      }
+      const write = (words: string) => editor.chain().focus().insertContent(words).scrollIntoView().run();
+      if (cleaned.includes('\n')) return write(markdownToTipTapHtml(cleaned));
       const { $from } = editor.state.selection;
       const before = $from.parent.textBetween(0, $from.parentOffset, undefined, ' ');
-      editor.chain().focus().insertContent(`${/\S$/.test(before) ? ' ' : ''}${cleaned}`).run();
+      write(`${/\S$/.test(before) ? ' ' : ''}${cleaned}`);
     }
   });
 
-  const { stop, clearError } = voice;
+  const { listening, stop, clearError } = voice;
+  // The cursor stays above that line, or the new words would be written behind it.
+  useEffect(() => {
+    if (!editor || !listening) return;
+    const above = { top: 5, right: 5, bottom: HEARD, left: 5 };
+    editor.view.setProps({ scrollMargin: above, scrollThreshold: above });
+    editor.commands.scrollIntoView();
+    return () => {
+      if (!editor.isDestroyed) editor.view.setProps({ scrollMargin: 5, scrollThreshold: 0 });
+    };
+  }, [editor, listening]);
+
   useEffect(() => {
     if (isWriting) return;
     stop();

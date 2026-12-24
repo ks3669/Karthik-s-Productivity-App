@@ -40,12 +40,12 @@ export async function checkNotes(browser, origin) {
 }
 
 /** Opens Notes for a guest, and gives the tools every walk uses. */
-async function openGuest(browser, origin, screen) {
+export async function openGuest(browser, origin, screen, notes = saved()) {
   const errors = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', ...screen });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
-  await context.addInitScript(saveAsGuest, [NOTES, saved()]);
+  await context.addInitScript(saveAsGuest, [NOTES, notes]);
   // Keep all traffic on the local static server, and note anything that tries to leave it.
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -58,7 +58,7 @@ async function openGuest(browser, origin, screen) {
   const page = await context.newPage();
   await page.goto(origin + '/#notes');
   const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });
-  await row('Chapter 0').waitFor();
+  await row(notes[0].title).waitFor();
   return {
     page,
     row,

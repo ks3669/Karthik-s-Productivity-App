@@ -199,15 +199,17 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.locator('.dialog').waitFor({ state: 'detached' });
   }
 
-  // Longer words beside "Done" go on in a second line. They do not run into the way back.
+  // What is said while somebody writes stands above the tools, and nothing lies over the way back.
   if (phone) {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto(origin + '/#notes');
     await page.locator('.note-library-title').getByText('Plain', { exact: true }).tap();
     await page.getByRole('button', { name: 'Edit note' }).tap();
     await page.getByRole('button', { name: 'Remind', exact: true }).tap();
-    await page.locator('.page-actions').getByText('Added to Reminders').waitFor();
+    await page.locator('.said').getByText('Added to Reminders').waitFor();
     assert.equal((await page.evaluate(measure)).over, 0, 'Nothing lies over the way back from a note');
+    const [words, tools] = await Promise.all(['.said', '.doc-toolbar'].map(part => page.locator(part).boundingBox()));
+    assert(words.x >= 0 && words.x + words.width <= 320 && words.y + words.height <= tools.y, 'What is said can be read whole above the tools');
   }
   await context.close();
   console.log(`Every page keeps to the width of the screen passed${phone ? ' on phones' : ''}`);

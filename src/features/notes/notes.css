@@ -179,8 +179,9 @@
     color: var(--pal-text-muted);
   }
   /* Its words change, but not its size. */
+  /* "Edit" and "Done" take the same room. */
   .note-edit {
-    min-width: 62px;
+    min-width: 66px;
   }
   /* An empty note has nothing to pin or delete. The place for ⋯ is kept, so nothing moves with the first letter. */
   .note-no-menu {
@@ -408,11 +409,11 @@
   }
 
   /* What the app heard, on one line that stays in sight. It lies in the empty space below the text, so
-     nothing moves. Of a long sentence the last words show. */
+     nothing moves, and of a long note in the space that the page keeps free at its bottom. */
   .note-voice {
     position: sticky;
     z-index: 4;
-    bottom: 10px;
+    bottom: -62px;
     height: 40px;
     margin-bottom: -40px;
   }
@@ -421,13 +422,19 @@
     right: 0;
     bottom: 0;
     left: 0;
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
   }
-  .note-voice > .notice:not(.is-error) > .notice-text {
+  /* A long sentence hangs out on the left, so its last words show. */
+  .note-voice .notice-text:has(> .note-heard) {
     display: flex;
     flex-direction: row-reverse;
-    justify-content: safe flex-end;
     overflow: hidden;
     white-space: nowrap;
+  }
+  .note-heard {
+    flex: none;
+    margin-inline-end: auto;
   }
 
   /* ---------- What belongs to the note ----------
@@ -661,6 +668,9 @@
       justify-content: safe center;
       border-top: 1px solid var(--pal-border);
       background: var(--pal-bg);
+    }
+    .note-voice {
+      bottom: -24px;
     }
     .doc-toolbar > .icon-btn {
       width: 40px;

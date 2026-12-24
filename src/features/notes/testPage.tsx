@@ -57,6 +57,8 @@ export function setUp() {
   setActiveUserScopeId(null);
   // Nothing has a size here, so whatever is asked for gets scrolled to first.
   Element.prototype.scrollIntoView = () => void window.dispatchEvent(new Event('scrollend'));
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
