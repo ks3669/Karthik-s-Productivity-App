@@ -199,6 +199,7 @@ export function OwnRow({
             label={`More for: ${title}`}
             actions={[
               {
+                id: 'pin',
                 icon: note.pinned ? PinOff : Pin,
                 label: note.pinned ? 'Unpin' : 'Pin to top',
                 name: `${note.pinned ? 'Unpin' : 'Pin'} note: ${title}`,

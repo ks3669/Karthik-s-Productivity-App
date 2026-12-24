@@ -160,7 +160,7 @@ describe('deleting and putting back', () => {
     pin.focus();
     await press(pin);
     expect(titles()).toEqual(['Soup', 'Trip']);
-    expect(document.activeElement).toBe(row('Trip'));
+    expect(document.activeElement).toBe(button('Pin note: Trip'));
   });
 });
 
