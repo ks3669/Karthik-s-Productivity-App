@@ -25,31 +25,33 @@
     display: none;
   }
   .cmd-panel {
-    display: flex;
-    flex-direction: column;
     max-height: calc(var(--to) - var(--from-top) - 58px);
-    padding: 0;
-  }
-  .cmd-list {
-    min-height: 0;
-    padding: 8px;
-    border-radius: inherit;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: 8px;
   }
   /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
   .cmd-item:hover:not(.is-active) {
     background: none;
   }
+  /* A long title gives way first, so the time can be read. */
   .cmd-item > small {
-    flex: 0 1 auto;
+    max-width: 62%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* What smart search has to say stands below the words, as quietly as the times. */
   .cmd-panel > .smart-search-status {
-    flex: none;
-    margin: 0 8px 8px;
+    padding: 10px 12px 6px 39px;
+    background: none;
+    color: var(--pal-text-muted);
+  }
+  .cmd-panel .smart-search-status-btn {
+    color: inherit;
+  }
+  .cmd-panel .smart-search-status > button:nth-of-type(1) {
+    color: var(--ai);
   }
 
   /* On a phone the lower part belongs to the keyboard, so all of it stays above. */

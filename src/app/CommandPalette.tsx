@@ -316,32 +316,30 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
             </div>
 
             <div className={`panel cmd-panel${actions.length > 0 ? ' is-on' : ''}`}>
-              <div className="cmd-list">
-                {actions.map((action, index) => (
-                  <button
-                    key={action.id}
-                    type="button"
-                    onClick={() => void answer(action)}
-                    onPointerMove={() => setPicked(action.id)}
-                    onFocus={() => setPicked(action.id)}
-                    className={`hit cmd-item${index === current ? ' is-active' : ''}`}
-                  >
-                    <action.icon size={17} aria-hidden="true" />
-                    <span className="cmd-label">
-                      <HighlightedText text={action.label} terms={action.found} />
-                    </span>{' '}
-                    <small>
-                      {action.kind && <span className="sr-only">{action.kind}, </span>}
-                      {action.related ? <Ai>{action.hint}</Ai> : action.hint}
-                    </small>
-                  </button>
-                ))}
-                {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
-                <span className="sr-only" role="status">
-                  {chosen?.label}
-                  {chosen?.id === 'quick-rem' && `, ${chosen.hint}`}
-                </span>
-              </div>
+              {actions.map((action, index) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => void answer(action)}
+                  onPointerMove={() => setPicked(action.id)}
+                  onFocus={() => setPicked(action.id)}
+                  className={`hit cmd-item${index === current ? ' is-active' : ''}`}
+                >
+                  <action.icon size={17} aria-hidden="true" />
+                  <span className="cmd-label">
+                    <HighlightedText text={action.label} terms={action.found} />
+                  </span>{' '}
+                  <small>
+                    {action.kind && <span className="sr-only">{action.kind}, </span>}
+                    {action.related ? <Ai>{action.hint}</Ai> : action.hint}
+                  </small>
+                </button>
+              ))}
+              {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
+              <span className="sr-only" role="status">
+                {chosen?.label}
+                {chosen?.id === 'quick-rem' && `, ${chosen.hint}`}
+              </span>
               {trimmed.length >= 3 && (
                 <SmartSearchStatus
                   phase={hits.phase} onEnable={hits.enableSmartSearch} onDecline={hits.declineSmartSearch}
