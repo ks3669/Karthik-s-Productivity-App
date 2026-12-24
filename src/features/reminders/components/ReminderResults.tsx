@@ -20,7 +20,8 @@ interface ReminderResultsProps {
   displayMode: ReminderDisplayMode;
   weekOffset: number;
   onChangeWeekOffset: (offset: number) => void;
-  onSelectReminder: (id: string) => void;
+  /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
+  onAddOn: (day: string | null) => void;
   now: Date;
   active: ReminderItem[];
   completed: ReminderItem[];
@@ -60,7 +61,7 @@ export function ReminderResults({
   displayMode,
   weekOffset,
   onChangeWeekOffset,
-  onSelectReminder,
+  onAddOn,
   now,
   active,
   completed,
@@ -105,10 +106,14 @@ export function ReminderResults({
           {heading && <div className="grp">{heading}</div>}
           <WeekAgendaView
             reminders={active}
+            now={now}
             weekOffset={weekOffset}
             onChangeWeekOffset={onChangeWeekOffset}
-            onSelectReminder={onSelectReminder}
-            renderReminderCard={(reminder) => renderRow(reminder, 'agenda')}
+            onLight={carrying.show}
+            onAddOn={onAddOn}
+            renderReminderCard={(reminder, place) =>
+              renderRow(reminder, 'agenda', place, place.day ? 'thisDay' : 'anyDay')
+            }
           />
         </div>
       ) : active.length === 0 && layout !== 'parts' && !(alwaysToday && openCount > 0) ? (

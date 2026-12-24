@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Unfold } from '../../../core/ui/Unfold';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useNarrow } from '../hooks/useNarrow';
-import { useNow } from '../hooks/useNow';
 import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { OpenedDay, type RenderReminder } from './OpenedDay';
 import { ANY_DAY, daysOnShow, fillDays, monthOnShow, withoutDay, type CalendarView } from './calendarModel';
@@ -13,8 +12,7 @@ import './calendar.css';
 
 interface WeekAgendaViewProps {
   reminders: readonly ReminderItem[];
-  /** The clock of the page. Without it the calendar has one of its own. */
-  now?: Date;
+  now: Date;
   /** 0 is the week of today. The page keeps it, so it is still there after a look at the list. */
   weekOffset: number;
   onChangeWeekOffset: (next: number) => void;
@@ -23,8 +21,6 @@ interface WeekAgendaViewProps {
   /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
   onAddOn?: (day: string | null) => void;
   renderReminderCard: RenderReminder;
-  /** Not used any more: what has no day opens right here, as every day does. */
-  onSelectReminder?: (id: string) => void;
 }
 
 /** What is open below the calendar: a day or `ANY_DAY`, and the reminder that was pressed for it. */
@@ -38,15 +34,13 @@ const VIEWS: Array<[CalendarView, string]> = [['week', 'Week'], ['month', 'Month
 /** All reminders in a week or a month. A day opens below it, with everything that can be done in the list. */
 export function WeekAgendaView({
   reminders,
-  now: clock,
+  now,
   weekOffset,
   onChangeWeekOffset,
   onLight,
   onAddOn,
   renderReminderCard
 }: WeekAgendaViewProps) {
-  const ownClock = useNow();
-  const now = clock ?? ownClock;
   const isNarrow = useNarrow();
   const [view, setView] = useState<CalendarView>('week');
   const [monthOffset, setMonthOffset] = useState(0);

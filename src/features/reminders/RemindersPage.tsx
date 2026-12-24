@@ -12,6 +12,7 @@ import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { useTwoPages } from '../../core/ui/useTwoPages';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
+import { createEmptySchedule } from '../../domain/reminders/schedule';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
@@ -223,6 +224,15 @@ export function RemindersPage({
     changes.tick(reminder);
   };
 
+  /** Begins a new reminder for a day that was pressed in the calendar. */
+  const addOn = (day: string | null) => {
+    draft.setSchedule(day ? { ...createEmptySchedule(), date: day } : null);
+    const line = page.current?.querySelector<HTMLElement>('.reminder-composer > input');
+    line?.focus({ preventScroll: true });
+    const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    line?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
+  };
+
   const remove = (reminder: ReminderItem) => {
     below.leave(reminder);
     changes.remove(reminder);
@@ -251,7 +261,7 @@ export function RemindersPage({
         isOnItsWay={onItsWay.has(rem.id)}
         isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
         onStopHighlight={clearHighlight}
-        canMove={Boolean(place) && filters.canMove && !rem.completed}
+        canMove={Boolean(place) && mode === 'active' && filters.canMove && !rem.completed}
         isInHand={isInHand}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && open === 'step'}
@@ -410,10 +420,7 @@ export function RemindersPage({
             displayMode={displayMode}
             weekOffset={weekOffset}
             onChangeWeekOffset={setWeekOffset}
-            onSelectReminder={(id) => {
-              setPendingHighlightTarget('reminder', id);
-              setDisplayMode('list');
-            }}
+            onAddOn={addOn}
             now={now}
             active={filters.active}
             completed={filters.completed}
