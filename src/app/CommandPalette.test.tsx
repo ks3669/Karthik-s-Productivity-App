@@ -175,11 +175,18 @@ it('says when a related one is, and that it was found by its meaning', async () 
   const checkup = {
     id: 'teeth', title: 'Dentist', tag: 'General' as const, completed: false, scheduleLabel: 'Tomorrow · 3:00 PM', matchedTerms: [], score: 1, related: true
   };
-  const spy = vi.spyOn(workspaceSearch, 'useWorkspaceSearch').mockImplementation((...given) => ({ ...search(...given), reminders: [checkup] }));
+  const spy = vi.spyOn(workspaceSearch, 'useWorkspaceSearch').mockImplementation((...given) => ({
+    ...search(...given),
+    reminders: [checkup, { ...checkup, id: 'gums', title: 'Gums', completed: true }]
+  }));
   await type('toothache');
   await vi.waitFor(() => expect(names()).toContain('Dentist'));
   const line = lines().find((el) => el.textContent?.includes('Dentist'))!;
   expect([...line.querySelectorAll('small')].map((el) => el.textContent?.trim())).toEqual(['Tomorrow, 3:00 PM', 'Related reminder']);
   expect(line.querySelector('.ai')?.textContent).toBe('Related reminder');
+  // It is struck through for the eyes. Somebody who hears the page is told as well.
+  const done = lines().find((el) => el.textContent?.includes('Gums'))!;
+  expect(done.querySelector('.is-done')?.textContent).toBe('Gums');
+  expect(done.querySelector('small:last-of-type')?.textContent).toBe('Done, Related reminder');
   spy.mockRestore();
 });

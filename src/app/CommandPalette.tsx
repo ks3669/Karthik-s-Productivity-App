@@ -165,7 +165,11 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         related: rem.related,
         partial: rem.partial,
         isDone: rem.completed,
-        ...(rem.related ? { when, hint: 'Related reminder' } : when ? { kind, hint: when } : { hint: kind }),
+        ...(rem.related
+          ? { when, kind: rem.completed ? 'Done' : undefined, hint: 'Related reminder' }
+          : when
+            ? { kind, hint: when }
+            : { hint: kind }),
         icon: WORKSPACE_SERVICE_ICONS.reminder,
         run: () => {
           setPendingHighlightTarget('reminder', rem.id);
