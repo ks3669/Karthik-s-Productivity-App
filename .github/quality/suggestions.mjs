@@ -167,7 +167,8 @@ async function oneAtATime(browser, origin, screen) {
   await look();
   await press('Dismiss suggestion');
   await line.locator('.notice').waitFor({ state: 'detached' });
-  assert.equal(await line.evaluate(one => one.getBoundingClientRect().height), 0, 'Nothing is left, so it takes no room');
+  // Nothing is left, so it takes no room. Closing takes a frame, also with reduced motion.
+  await page.waitForFunction(() => document.querySelector('.suggestion').getBoundingClientRect().height === 0);
   await field.press('End');
   await field.pressSequentially(' soon');
   await page.waitForTimeout(900);
@@ -182,7 +183,8 @@ async function oneAtATime(browser, origin, screen) {
   // The next one stands in the same place, and a double click must not answer that one too.
   await line.getByRole('button', { name: 'Apply', exact: true }).dblclick();
   await picked.getByText('Errands', { exact: true }).waitFor();
-  await says(`Similar task: ${INVOICE} snoozed 2×`);
+  await says(`Similar task: ${INVOICE} · moved a few times`);
+  assert.doesNotMatch(await line.innerText(), /\d/, 'Nobody counts how often');
   assert.equal(await field.evaluate(one => one === document.activeElement), true, 'The letters go on in the line');
   await field.press('Enter');
   await line.locator('.notice').waitFor({ state: 'detached' });
@@ -285,7 +287,7 @@ async function nothingCovered(browser, origin, screen) {
 }
 
 async function turningOn(browser, origin, screen) {
-  const { page, field, line, says, press, done } = await openGuest(browser, origin, screen, false);
+  const { page, field, line, says, press, look, done } = await openGuest(browser, origin, screen, false);
   await field.fill('Return the parcel tomorrow 3pm');
   await says('Smart categories run privately on your device');
   await isTidy(line, 'The offer to turn it on');
@@ -295,6 +297,7 @@ async function turningOn(browser, origin, screen) {
   await says('Smart categories couldn’t load.');
   await isTidy(line, 'After it failed');
   await page.evaluate(() => { window.modelFails = false; });
+  await look();
   await press('Retry');
   await says('Errands might fit');
   await done();

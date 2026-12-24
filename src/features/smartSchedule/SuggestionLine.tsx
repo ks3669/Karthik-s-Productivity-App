@@ -104,14 +104,14 @@ export function SuggestionLine({
     const { itemId, title: name } = match;
     const isNote = match.kind === 'note';
     const isDone = !isNote && Boolean(match.meta?.completed);
-    const moved = isNote ? 0 : (match.meta?.postponeCount ?? 0);
+    const isOftenMoved = !isNote && (match.meta?.postponeCount ?? 0) >= 2;
     return {
       key: `${match.kind}:${itemId}`,
       words: (
         <>
           <Ai>{isNote ? 'Related note:' : isDone ? 'Done before:' : 'Similar task:'}</Ai>{' '}
           <span title={name}>{name.length > LONGEST ? `${name.slice(0, LONGEST).trimEnd()}…` : name}</span>
-          {moved >= 2 && <span className="count"> snoozed {moved}×</span>}
+          {isOftenMoved && <span className="count"> · moved a few times</span>}
         </>
       ),
       answers: isNote ? (

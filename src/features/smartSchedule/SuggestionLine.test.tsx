@@ -39,6 +39,8 @@ const say = (matches: DejaVuMatch[], category: ReminderCategory | null = null, m
   });
 };
 const words = () => host.querySelector('.notice-text')?.textContent ?? '';
+/** What has the pink stars. */
+const starred = () => [...host.querySelectorAll('.ai')].map((one) => one.textContent);
 const buttons = () => [...host.querySelectorAll('button')].map((button) => button.ariaLabel ?? button.textContent);
 const press = (name: string) =>
   act(() => [...host.querySelectorAll('button')].find((button) => (button.ariaLabel ?? button.textContent) === name)!.click());
@@ -71,16 +73,26 @@ it('offers one thing at a time, and the next one only after that one was closed'
   say([TAXES, DONE, NOTE, INVOICE], 'finance');
   show();
   // The close ones can save a double. One that is hardly alike or finished waits behind the category.
-  const all = ['Similar task: File taxes', 'Related note: Tax checklist', 'Finance might fit', 'Done before: Old tax return', 'Similar task: Send the invoice snoozed 2×'];
+  const all = ['Similar task: File taxes', 'Related note: Tax checklist', 'Finance might fit', 'Done before: Old tax return', 'Similar task: Send the invoice · moved a few times'];
   const pink = ['Similar task:', 'Related note:', 'Finance', 'Done before:', 'Similar task:'];
   all.forEach((one, at) => {
     expect(words()).toBe(one);
-    expect([...host.querySelectorAll('.ai')].map((part) => part.textContent)).toEqual([pink[at]]);
+    expect(starred()).toEqual([pink[at]]);
     close();
     look();
   });
   expect(words()).toBe('');
   expect(props.onDismissCategory).toHaveBeenCalledExactlyOnceWith('finance');
+});
+
+it('says that one was moved often, and never how often', () => {
+  const said = [1, 2, 7].map((postponeCount) => {
+    say([reminder(`r-${postponeCount}`, 'Send the invoice', 0.8, { postponeCount })]);
+    show();
+    return words();
+  });
+  const often = 'Similar task: Send the invoice · moved a few times';
+  expect(said).toEqual(['Similar task: Send the invoice', often, often]);
 });
 
 it('adds the words as a step only to an open one', () => {
@@ -229,7 +241,7 @@ it('can be turned on, says how far it is, and can be tried again', () => {
   expect(enableModel).toHaveBeenCalledTimes(1);
   say([], null, { status: 'downloading', downloadProgress: 45 });
   show();
-  expect(words()).toBe('Downloading smart categories… 45%');
+  expect([words(), starred()]).toEqual(['Downloading smart categories… 45%', []]);
   // Between the download and the first answer nothing is said, but the place stays open for it.
   say([], null, { status: 'idle' });
   show();
@@ -239,7 +251,7 @@ it('can be turned on, says how far it is, and can be tried again', () => {
   expect(words()).toBe('Almost ready…');
   say([], null, { status: 'model-error', enableModel });
   show();
-  expect(words()).toBe('Smart categories couldn’t load.');
+  expect([words(), starred()]).toEqual(['Smart categories couldn’t load.', []]);
   look();
   press('Retry');
   expect(enableModel).toHaveBeenCalledTimes(2);

@@ -6,6 +6,7 @@ import { SuggestionLine } from './SuggestionLine';
 import { enableLocalMl, predictLocalSchedule } from './registry';
 import { getCachedLocalEmbedding } from './engines/bgeEngine';
 import { listPersonalMemories } from './memory/personalMemory';
+import type { useDejaVuMatches } from './memory/useDejaVuMatches';
 import type { LocalSchedulePrediction } from './types';
 
 vi.mock('./registry', () => ({
@@ -19,9 +20,8 @@ vi.mock('./engines/bgeEngine', () => ({
   getCachedLocalEmbedding: vi.fn(() => null)
 }));
 
-vi.mock('./memory/useDejaVuMatches', () => ({
-  useDejaVuMatches: () => ({ matches: [], answered: true })
-}));
+let alike: ReturnType<typeof useDejaVuMatches>;
+vi.mock('./memory/useDejaVuMatches', () => ({ useDejaVuMatches: () => alike }));
 
 vi.mock('./memory/personalMemory', async () => {
   const actual = await vi.importActual<typeof import('./memory/personalMemory')>('./memory/personalMemory');
@@ -48,6 +48,7 @@ const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(250); }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
+  alike = { matches: [], answered: true };
   vi.mocked(getCachedLocalEmbedding).mockReturnValue(null);
   vi.mocked(listPersonalMemories).mockResolvedValue([]);
   host = document.createElement('div');
@@ -81,6 +82,21 @@ it('says nothing about words that are gone, not even for a moment', async () => 
   expect(host.textContent).toContain('Errands');
   type('');
   expect(host.textContent).toBe('');
+});
+
+it('gives the similar ones their chance again after each letter, although the category stays', async () => {
+  vi.mocked(predictLocalSchedule).mockResolvedValue(prediction);
+  type('Buy groceries');
+  // Somebody stops to think, and then types on.
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(host.textContent).toContain('Errands might fit');
+  alike = { matches: [], answered: false };
+  type('Buy groceries today');
+  await settle();
+  expect(host.textContent).toBe('');
+  alike = { matches: [{ kind: 'reminder', itemId: 'r1', title: 'Get food', score: 0.9 }], answered: true };
+  type('Buy groceries today');
+  expect(host.textContent).toContain('Similar task: Get food');
 });
 
 it('leaves the day to the line to add, which says it at once', async () => {
