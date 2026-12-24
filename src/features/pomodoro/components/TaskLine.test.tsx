@@ -100,6 +100,24 @@ it('keeps the own words with Enter or Escape', async () => {
   }
 });
 
+it('keeps the own words on Enter, also when the mouse lies over a reminder', async () => {
+  const moveOver = (index: number) =>
+    act(async () => void host.querySelectorAll('[role="option"]')[index].dispatchEvent(new MouseEvent('pointermove', { bubbles: true })));
+  await show();
+  await enter();
+  await type('o');
+  await moveOver(1);
+  expect(marked()).toBeUndefined();
+  await key('Enter');
+  expect(field().value).toBe('o');
+
+  // Once the arrows are in the list there is one mark, and the mouse takes it along.
+  await enter();
+  await key('ArrowDown');
+  await moveOver(2);
+  expect(marked()).toBe('Write to Mia');
+});
+
 it('looks for typed words, but not for those that stood there already', async () => {
   await show('Photos');
   await enter();

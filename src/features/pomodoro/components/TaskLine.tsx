@@ -94,7 +94,8 @@ export function TaskLine({ task, onTask }: { task: string; onTask: (words: strin
             aria-selected={index === at}
             tabIndex={-1}
             className="hit"
-            onPointerMove={() => setAt(index)}
+            // Enter keeps the typed words. It must not choose what the mouse only happens to lie over.
+            onPointerMove={() => at >= 0 && setAt(index)}
             onClick={() => choose(line)}
           >
             <Circle size={16} aria-hidden="true" />

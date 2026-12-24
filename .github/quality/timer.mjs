@@ -366,6 +366,10 @@ async function smallScreens(browser, origin) {
     await isInReach(line, 'the line is in sight');
     assert.equal(await page.locator('.timer-keys').isVisible(), width === 720, `${at}: the keys are told where there are keys`);
     await isInReach(button('Toggle ambient focus soundscape'), 'the sound is in sight');
+    const touch = width === 720 ? 'click' : 'tap';
+    await line[touch]();
+    await page.getByRole('option', { name: 'Buy milk' })[touch]();
+    assert.equal(await line.inputValue(), 'Buy milk', `${at}: a reminder can be chosen with a finger too`);
     await settings(async menu => {
       await menu.waitFor();
       await atRest();
