@@ -99,6 +99,11 @@ function fillUp(full: string) {
   });
 }
 
+it('can fill up the storage that the app uses, on every version of Node', () => {
+  expect(Object.getPrototypeOf(localStorage)).toBe(Storage.prototype);
+  expect(Object.getPrototypeOf(sessionStorage)).toBe(Storage.prototype);
+});
+
 /** How often an open page is told to read a list again. */
 function countNews(key: ListKey = K.REMINDERS) {
   const heard = vi.fn();
