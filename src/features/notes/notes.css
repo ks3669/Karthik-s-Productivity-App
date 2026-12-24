@@ -1,75 +1,65 @@
-/* Notes: a list of plain rows, and one sheet of paper to read or write on. */
+/* Notes: a list of quiet lines, and one sheet of paper to read or write on. */
 @layer components {
-  .notes {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+  /* ---------- The list ----------
+     The rows themselves are in `lines.css`. A note has no circle, so its words begin on the first line. */
+  .notes-list {
+    --step: 0px;
+    --row-pad: 11px;
+    margin-top: 12px;
   }
-
-  /* ---------- Finding one ---------- */
-  .notes-find {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .notes-page > .drawer {
+    margin-top: 14px;
   }
-  .notes-find .field-box > svg {
-    flex: none;
-    color: var(--pal-text-muted);
+  /* The sign that starts a note stands where it stands in every white line, and is a button here. */
+  .note-start > .icon-btn {
+    margin-inline: -8px;
+  }
+  .note-start:has(> input:focus) > .icon-btn {
+    color: var(--pal-accent);
   }
   .library-filter {
     display: flex;
     gap: 2px;
-    margin-inline-start: -10px;
+    margin: 12px 0 0 -14px;
+  }
+  .library-filter > .chip {
+    min-height: 32px;
+    padding: 4px 14px;
+  }
+  .library-failed {
+    margin-top: 12px;
+  }
+  .note-count {
+    margin-inline-end: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
-  /* ---------- The rows ---------- */
-  .notes-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
   .note-library-card {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
-    margin-inline: -10px;
-    padding: 9px 10px;
     cursor: pointer;
   }
-  .note-library-words {
-    flex: 1;
-    min-width: 0;
-  }
-  .note-library-title,
-  .note-linked-title {
-    appearance: none;
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    overflow-wrap: anywhere;
-  }
   .note-library-title {
-    font-size: var(--text-row);
-    line-height: 1.4375rem;
     font-weight: 500;
   }
   .note-library-pin {
     display: inline;
-    margin-inline-start: 6px;
-    vertical-align: -1px;
+    margin-inline-start: 7px;
     color: var(--pal-text-muted);
+    vertical-align: -1px;
   }
-  .note-library-summary {
-    margin: 0;
-    overflow: hidden;
+  .note-line {
+    display: flex;
+    gap: 0 18px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
     line-height: 1.25rem;
+  }
+  .note-library-summary {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -77,38 +67,95 @@
   .note-library-summary.is-excerpt {
     white-space: normal;
   }
-  .note-library-date {
+  /* When it was made and how long it is. That is seldom asked, so it only shows with the mouse or the
+     keyboard on the note. Its room is kept free, so nothing moves. */
+  .note-facts {
     flex: none;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.4375rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.16s var(--soft);
   }
-  .note-library-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 14px;
-    margin-top: 5px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.5rem;
+  .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
+    opacity: 1;
   }
-  .library-version {
-    color: inherit;
-    font-weight: 400;
+  .note-none {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
   }
-  .library-version:hover {
-    color: var(--pal-text);
+  .note-none > p {
+    margin: 0;
   }
-  /* With a mouse the date makes room for what can be done with the note. */
-  .note-library-card > .row-actions {
-    position: absolute;
-    top: 9px;
-    right: 6px;
+
+  /* Two pages side by side: the notes go from the left one to the right one and back, line by line. */
+  @container stage (min-width: 1560px) {
+    .notes-page.spread.page {
+      display: block;
+    }
+    .notes-page > .note-start {
+      width: calc((100% - 88px) / 2 + 2 * var(--hang));
+    }
+    .notes-page > .library-filter {
+      position: absolute;
+      top: 7px;
+      left: calc(50% + 44px);
+      margin-top: 0;
+    }
+    .notes-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 88px;
+    }
+    .notes-list > .row:nth-child(2)::before {
+      display: none;
+    }
+    .notes-page:has(> .notes-list > :nth-child(2))::after {
+      content: '';
+      position: absolute;
+      top: 78px;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: var(--hair);
+      pointer-events: none;
+    }
   }
-  @media (hover: hover) {
-    .note-library-card:is(:hover, :has(> .row-actions:focus-within)) > .note-library-date {
-      opacity: 0;
+
+  /* A finger or a narrow page: there is no room to keep free. It comes when the note is asked for more. */
+  @media (hover: none), (max-width: 700px) {
+    .note-facts {
+      display: none;
+      opacity: 1;
+    }
+    .note-library-card:has(.row-more [aria-expanded='true']) .note-facts {
+      display: inline;
+    }
+  }
+  @media (hover: hover) and (max-width: 700px) {
+    .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
+      display: inline;
+    }
+  }
+  @media (pointer: coarse) {
+    .note-start > .icon-btn {
+      margin-inline: -11px;
+    }
+  }
+  /* The line of text goes on below ⋯, which stands at the end of the title. */
+  @media (hover: none) and (max-width: 700px) {
+    .note-library-card:has(.row-more) .note-line {
+      margin-inline-end: -36px;
+    }
+  }
+  @media (max-width: 379px) {
+    .note-count {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) {
+    .note-count:has(~ .find:is(:focus-within, .has-words)) {
+      display: none;
     }
   }
 
@@ -337,8 +384,17 @@
     padding: 5px 10px;
   }
   .note-linked-title {
+    appearance: none;
     min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
     line-height: 1.375rem;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
   .note-linked.is-done .note-linked-title {
     color: var(--pal-text-muted);
@@ -488,36 +544,6 @@
   }
 
   @media (max-width: 640px) {
-    /* The words run below the date and the button, so two short lines say enough. */
-    .note-library-card {
-      display: grid;
-      grid-template-columns: 1fr auto auto;
-      gap: 0 8px;
-    }
-    .note-library-words {
-      display: contents;
-    }
-    .note-library-summary,
-    .note-library-meta {
-      grid-column: 1 / -1;
-    }
-    .note-library-title {
-      grid-area: 1 / 1;
-      justify-self: start;
-    }
-    .note-library-date {
-      grid-area: 1 / 2;
-    }
-    .note-library-card > .row-more {
-      grid-area: 1 / 3;
-    }
-    .note-library-summary:not(.is-excerpt) {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      white-space: normal;
-    }
-    .note-new-label,
     .note-word-count {
       display: none;
     }
