@@ -252,6 +252,8 @@ async function roomForFingers(browser, origin, errors) {
   const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
   await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
   await gone.getByText('This cannot be taken back.').waitFor();
+  // The question opens softly, and only then its buttons have their full height.
+  await page.waitForTimeout(300);
   await tooSmall('the Recycle Bin');
   await gone.getByRole('button', { name: 'Keep it' }).tap();
   await gone.getByRole('button', { name: 'Put it back' }).tap();

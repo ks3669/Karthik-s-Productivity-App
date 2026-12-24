@@ -307,7 +307,7 @@
     .page-bar .find:is(:focus-within, .has-words) {
       margin-inline-start: calc(var(--hang) * -1);
     }
-    /* All that stands in the line shares its room, and the name of the page is the last to give way. */
+    /* All that stands in the line shares one room, with small gaps. Only the name could become shorter. */
     .page-bar {
       gap: 4px;
     }
@@ -319,23 +319,6 @@
     }
     .page-actions > * {
       flex: none;
-    }
-    /* How many there are goes first, and as a whole: without room for them the words fall onto a second
-       line that nobody sees. A screen reader still has them. */
-    .page-actions > .rem-numbers {
-      display: flex;
-      flex: 0 99999999 auto;
-      flex-wrap: wrap;
-      gap: 0 6px;
-      min-width: 0;
-      height: var(--text-ui--line-height);
-      margin: 0;
-      overflow: hidden;
-    }
-    .page-actions > .rem-numbers::before,
-    .page-actions > .rem-numbers::after {
-      content: '';
-      height: 100%;
     }
   }
 
