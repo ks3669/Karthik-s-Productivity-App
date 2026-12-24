@@ -278,9 +278,11 @@
     .settings-line.is-wide > .settings-name {
       grid-column: 1 / -1;
     }
+    /* If it needs two lines, a finger needs room between them. */
     .settings-line.is-wide > .settings-control {
       grid-area: auto / 1 / auto / -1;
       justify-content: flex-start;
+      row-gap: 10px;
       margin-top: 10px;
     }
     /* A long name or address needs the whole line, so the button goes below it. */

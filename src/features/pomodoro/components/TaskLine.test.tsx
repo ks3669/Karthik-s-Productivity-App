@@ -55,6 +55,18 @@ it('opens the reminders when somebody goes into the line, and not before', async
   expect(host.querySelector('[role="listbox"]')!.id).toBe(field().getAttribute('aria-controls'));
 });
 
+it('gives only what is late the honey colour of late things', async () => {
+  const day = (date: string) => ({ date, time: null, repeat: 'none' });
+  store.get.mockResolvedValue([
+    { ...reminder('Send the invoice'), schedule: day('2020-01-02') },
+    { ...reminder('Sort the photos') }
+  ]);
+  await show();
+  await enter();
+  expect(lines()).toEqual(['Send the invoice', 'Sort the photos']);
+  expect([...host.querySelectorAll('.is-late')].map((when) => when.textContent)).toEqual(['since Jan 2, 2020']);
+});
+
 it('takes a reminder over with one press, and the keyboard is free for the clock again', async () => {
   await show();
   await enter();
