@@ -458,7 +458,9 @@ async function theDoors(browser, origin) {
   await writingIn(page, TRIP);
   await page.goBack();
   await door(/^Notes: Weekend trip/).waitFor();
-  // Another tab deletes it while Home still names it. The door leads to the list, and never to an empty page.
+  // Another tab deletes it, and the news of that has not come yet when the door is pressed. The door leads to the
+  // list then, and never to an empty page.
+  await page.evaluate(() => window.addEventListener('playground:notes-updated', news => news.stopImmediatePropagation(), true));
   const other = await context.newPage();
   await other.goto(origin + '/#notes');
   await other.getByRole('button', { name: 'Delete note: ' + TRIP, exact: true }).press('Enter');

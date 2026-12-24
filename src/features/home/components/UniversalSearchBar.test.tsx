@@ -378,8 +378,8 @@ describe('the white line, with the keyboard and for adding', () => {
     it.each([
       ['the storage refuses it', () => Promise.reject(new Error('The storage is full.'))],
       ['nothing was kept', () => Promise.resolve()]
-    ])('keeps the words when %s, says so, and tries again', async (_, set) => {
-      const storage = vi.spyOn(localStore, 'set').mockImplementation(set);
+    ])('keeps the words when %s, says so, and tries again', async (_, change) => {
+      const storage = vi.spyOn(localStore, 'change').mockImplementation(change);
       await choose('call the plumber');
       await key('Enter');
       await passTime();
@@ -394,10 +394,10 @@ describe('the white line, with the keyboard and for adding', () => {
 
     it('does not call somebody back who went to another page while it was being saved', async () => {
       let save = () => {};
-      const { set } = localStore;
-      vi.spyOn(localStore, 'set').mockImplementation(async (...what) => {
+      const { change } = localStore;
+      vi.spyOn(localStore, 'change').mockImplementation(async (...what) => {
         await new Promise<void>((done) => { save = done; });
-        return set.apply(localStore, what);
+        return change.apply(localStore, what);
       });
       await choose('call the plumber');
       await key('Enter');
