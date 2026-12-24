@@ -132,8 +132,10 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     ['nothing saved', true, {}],
     ['nothing saved, device in light', false, {}],
     ['a guest who chose', true, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', homeMode: 'light' } }],
-    ['a guest from before Velvet', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'monochrome', homeMode: 'system' } }],
-    ['a guest who only changed the voice', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { voiceLang: 'en-IN' } }],
+    // Every setting is saved together with the look. So whoever changed only the voice before Velvet came
+    // has the look of that time saved like a choice, and keeps it.
+    ['a guest who changed the voice before Velvet', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'monochrome', homeMode: 'system', voiceLang: 'en-IN' } }],
+    ['settings without a look', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { voiceLang: 'en-IN' } }],
     ['an account', false, { karthik_playground_look_v1: { palette: 'lavender', homeMode: 'dark' } }],
     ['damaged settings', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'neon', homeMode: 7 } }]
   ])('paints the first moment like the app does: %s', async (who, dark, saved) => {
@@ -152,8 +154,8 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     expect(look()).toEqual(first);
     if (who === 'an account') expect(first).toEqual(['lavender', 'dark']);
     if (who === 'a guest who chose') expect(first).toEqual(['matcha', 'light']);
-    if (who === 'a guest from before Velvet') expect(first).toEqual(['monochrome', 'light']);
-    if (who === 'a guest who only changed the voice') expect(first).toEqual(['velvet', 'light']);
+    if (who === 'a guest who changed the voice before Velvet') expect(first).toEqual(['monochrome', 'light']);
+    if (who === 'settings without a look') expect(first).toEqual(['velvet', 'light']);
     if (who.startsWith('nothing saved')) expect(first).toEqual(['velvet', dark ? 'dark' : 'light']);
     if (who === 'damaged settings') expect(first).toEqual(['velvet', 'light']);
     await act(async () => root.unmount());
