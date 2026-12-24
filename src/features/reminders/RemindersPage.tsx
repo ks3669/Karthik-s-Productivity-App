@@ -13,6 +13,7 @@ import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { useTwoPages } from '../../core/ui/useTwoPages';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
+import { getOverdueReminders } from '../../domain/reminders/overdue';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
@@ -34,7 +35,7 @@ import { AddReminder } from './components/AddReminder';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
-import { OverdueTriageBar } from './components/OverdueTriageBar';
+import { LateOnes } from './components/LateOnes';
 import { ReminderCard } from './components/ReminderCard';
 import { ReminderResults, type ListLayout, type ReminderDisplayMode } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
@@ -45,7 +46,6 @@ import type { RenderRow } from './components/listLayouts';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
-import { useOverdueTogether } from './hooks/useOverdueTogether';
 import { useOwnOrder } from './hooks/useOwnOrder';
 import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
@@ -180,7 +180,7 @@ export function RemindersPage({
       : 'Reminders · Productivity Hub';
   }, [binOpen]);
 
-  const late = useOverdueTogether(activeReminders, saved);
+  const late = useMemo(() => getOverdueReminders(activeReminders, now), [activeReminders, now]);
   const isSearching = filters.searchQuery.trim() !== '';
   useEffect(() => {
     if (!isSearching) setFoundOpen(true);
@@ -369,13 +369,10 @@ export function RemindersPage({
           </div>
 
           <div className="rem-between">
-            <OverdueTriageBar
-              overdueCount={late.overdueIds.length}
-              onMoveAll={late.moveAll}
-              onDoNow={() => setSprint(startSprint(late.overdueIds))}
-              undoNotice={late.movedNotice}
-              onUndo={late.undoMoved}
-              onDismissUndo={late.dismissMoved}
+            <LateOnes
+              count={late.length}
+              onDoNow={() => setSprint(startSprint(late.map(({ id }) => id)))}
+              onMoveAll={(target) => changes.moveTogether(late, target)}
             />
             {sweepNotice && (
               <Notice bare onClose={dismissSweepNotice}>
@@ -392,11 +389,13 @@ export function RemindersPage({
             {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
               <ImportReview
                 items={emailFinds.reviewState.items}
-                onEdit={(id, patch) => void emailFinds.updateCandidate(id, patch)}
-                onAdd={(id) => void emailFinds.approveCandidate(id)}
-                onAddAll={() => void emailFinds.approveAllCandidates()}
-                onDismiss={(id) => void emailFinds.dismissCandidate(id)}
-                onDismissAll={() => void emailFinds.clearReviewQueue()}
+                now={now}
+                say={say}
+                onEdit={(id, change) => void emailFinds.updateCandidate(id, change)}
+                onAdd={emailFinds.approveCandidate}
+                onAddAll={emailFinds.approveAllCandidates}
+                onDismiss={emailFinds.dismissCandidate}
+                onDismissAll={emailFinds.clearReviewQueue}
               />
             )}
           </div>

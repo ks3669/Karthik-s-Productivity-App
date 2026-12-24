@@ -721,6 +721,15 @@
     min-height: 28px;
     height: 28px;
   }
+  /* With nothing to press but the cross, that one always stays next to the words. */
+  .notice.is-bare:not(:has(.notice-actions > .btn)) {
+    display: flex;
+    align-items: flex-start;
+  }
+  .notice.is-bare:not(:has(.notice-actions > .btn)) > .notice-text {
+    flex: 1;
+    min-width: 0;
+  }
 
   .empty {
     padding: 40px 16px;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getBatchClusters, getBestBatchCluster } from './batchMode';
 import { buildWeeklyMirror } from './weeklyMirror';
-import type { ReminderItem } from './types';
+import type { ReminderCategory, ReminderItem } from './types';
 
 function makeRem(overrides: Partial<ReminderItem> & { id: string; title: string }): ReminderItem {
   return {
@@ -21,6 +21,17 @@ describe('Batch Mode (batchMode.ts)', () => {
         makeRem({ id: '3', title: 'Old task', category: 'work', completed: true })
       ])
     ).toBeNull();
+  });
+
+  it('keeps going with a category this version does not know, which another device can have saved', () => {
+    const unknown = 'garden' as ReminderCategory;
+    const clusters = getBatchClusters([
+      makeRem({ id: '1', title: 'Mow the lawn', category: unknown }),
+      makeRem({ id: '2', title: 'Water roses', category: unknown }),
+      makeRem({ id: '3', title: 'Pay electric', category: 'finance' }),
+      makeRem({ id: '4', title: 'Review budget', category: 'finance' })
+    ]);
+    expect(clusters.map(({ label, count }) => [label, count])).toEqual([['Finance', 2], ['garden', 2]]);
   });
 
   it('prefers specific place/context clusters on ties over broad categories', () => {
