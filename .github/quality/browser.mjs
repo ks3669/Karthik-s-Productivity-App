@@ -23,6 +23,7 @@ import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkSettings } from './settings.mjs';
+import { checkSharedNote } from './sharedNote.mjs';
 import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
@@ -585,7 +586,7 @@ try {
     await panel.getByRole('button', { name: 'Open note' }).click();
     await paper.getByText('Ben booked a train').waitFor();
     assert.equal(await paper.locator('.paper-people li').count(), 3);
-    await paper.getByText('Earlier copies (1)').click();
+    await paper.getByText('Earlier copies 1').click();
     await paper.getByText('Shared with @ann').click();
     await paper.getByText('Ann added snacks').waitFor();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -732,8 +733,8 @@ try {
     await checkDoNow(browser, origin);
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkLineBells, checkServerSearch, checkSharing, checkDeletion, checkNotes, checkReminders, checkRepeats,
-      checkReview, checkSearchIndex, checkCalendarCarry
+      checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

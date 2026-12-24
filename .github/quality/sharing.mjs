@@ -3,19 +3,22 @@ import { sharedWorld, signIn } from './sharedWorld.mjs';
 
 const SOUP = ['Fry onions slowly', 'Add red lentils', '', 'Taste before serving'];
 const soup = { id: 'soup', title: 'Lentil soup', html: SOUP.map(line => `<p>${line}</p>`).join(''), createdAt: 1, updatedAt: 2 };
-const phone = width => ({ viewport: { width, height: 720 }, isMobile: true, hasTouch: true });
+export const phone = width => ({ viewport: { width, height: 720 }, isMobile: true, hasTouch: true });
 
 /** One person at a computer or a phone, with the window about shared notes. */
-async function sit(browser, origin, world, who, { start = 'notes', notes = [], ...screen } = {}) {
+export async function sit(browser, origin, world, who, { start = 'notes', notes = [], ...screen } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'en-US', ...screen });
   context.setDefaultTimeout(12000);
   await signIn(context, origin, world, who, { karthik_playground_notes_v1: notes });
   const page = await context.newPage();
   const faults = [];
+  let expected;
   page.on('pageerror', error => faults.push(error.message));
   page.on('dialog', question => {
-    faults.push('Asked in a window of the browser: ' + question.message());
-    return question.dismiss();
+    const isYes = question.message() === expected?.words && expected.isYes;
+    if (question.message() !== expected?.words) faults.push('Asked in a window of the browser: ' + question.message());
+    expected = undefined;
+    return isYes ? question.accept() : question.dismiss();
   });
   await page.goto(origin + '/#' + start);
   await page.locator('.ws-shell').waitFor();
@@ -27,6 +30,11 @@ async function sit(browser, origin, world, who, { start = 'notes', notes = [], .
   const question = words => panel.getByRole('group', { name: words, exact: true });
   return {
     page, panel, bell, button, line, question,
+    /** The next question may come in a window of the browser, with these words. Did it come? */
+    willBeAsked(words, isYes) {
+      expected = { words, isYes };
+      return () => expected === undefined;
+    },
     async open() {
       await bell.click();
       await panel.getByRole('heading', { name: /Shared notes/ }).waitFor();
@@ -53,7 +61,7 @@ async function sit(browser, origin, world, who, { start = 'notes', notes = [], .
 }
 
 /** What one person asked the server for, without the many times a list is only looked at. */
-const sent = (world, who) => world.asked.filter(call => call.who === who && !/^(inbox|count|library|open|search)$/.test(call.action))
+export const sent = (world, who) => world.asked.filter(call => call.who === who && !/^(inbox|count|library|open|search)$/.test(call.action))
   .map(({ action, args }) => ({ action, args }));
 
 /** Mia invites Sam, who answers. Each of them sees only what is meant for them, and every change waits for its yes. */
@@ -88,7 +96,7 @@ async function inviting(browser, origin) {
   const [share] = world.shares.keys();
   const sam = await sit(browser, origin, world, 'sam', { start: 'home' });
   await sam.page.getByRole('button', { name: /New about your shared notes/ }).click();
-  await sam.panel.getByText('Note invites (1)').waitFor();
+  await sam.panel.getByText('Note invites 1').waitFor();
   await sam.panel.getByText('@mia · Invited you · Editor').waitFor();
   await sam.panel.getByText('Everyone on this note can see your username and picture if you accept.').waitFor();
   assert.equal(await sam.panel.getByRole('button', { name: /Open note/ }).count(), 0);
