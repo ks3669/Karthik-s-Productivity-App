@@ -237,6 +237,7 @@ export function RemindersPage({
         key={rem.id}
         reminder={rem}
         now={now}
+        reminders={reminders}
         place={placeNow}
         above={isMoved && above !== 'category' ? undefined : above}
         isCategoryAlone={filters.filter === 'category'}
@@ -323,7 +324,7 @@ export function RemindersPage({
           />
 
           <div className="rem-top">
-            <AddReminder draft={draft} now={now}>
+            <AddReminder draft={draft} now={now} reminders={reminders}>
               <SmartScheduleChip
                 title={draft.title}
                 currentSchedule={draft.schedule}

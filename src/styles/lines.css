@@ -588,7 +588,8 @@
     white-space: nowrap;
     transition: background-color 0.16s var(--soft);
   }
-  .word:hover:not(:disabled) {
+  /* What is chosen stays lit under the mouse, or a press would seem to do nothing. */
+  .word:hover:not(:disabled, [aria-pressed='true'], [aria-checked='true']) {
     background: var(--pal-hover);
   }
   .word:is([aria-pressed='true'], [aria-checked='true']) {

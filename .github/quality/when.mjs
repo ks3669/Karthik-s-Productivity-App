@@ -277,6 +277,8 @@ async function addWithCalendar(browser, origin, screen) {
 
   await field.fill('Buy a gift');
   await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).click();
+  // How much is on a day already is counted on the device.
+  assert.equal(await day('2026-12-24').getAttribute('aria-label'), 'Thursday, December 24, 9 things there');
   await day('2026-12-28').click();
   await understood('Monday');
   assert.equal(await word('Monday').count(), 0, 'a day in words can be typed here');
