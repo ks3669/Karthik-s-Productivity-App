@@ -124,6 +124,8 @@ export function useReminderFilters({
       return true;
     });
   }, [filter, category, completedReminders, matchedSearchIds, now]);
+  /** The search finds something, but only outside of what the filter lets through. */
+  const isElsewhere = Boolean(matchedSearchIds?.size) && active.length + completed.length === 0;
 
   /** How many open ones each category has. Null counts the ones without. */
   const categoryCounts = useMemo(() => {
@@ -185,6 +187,7 @@ export function useReminderFilters({
     dismissBatches,
     active,
     completed,
+    isElsewhere,
     /** Only where the list stands in groups. A search and the other filters show one long list by the clock. */
     canMove: ['all', 'today', 'scheduled', 'category'].includes(filter) && !searchQuery.trim()
   };

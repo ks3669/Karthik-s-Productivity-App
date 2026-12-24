@@ -15,9 +15,11 @@ export function ListHeading({
     return (
       <>
         <h2>{batch.label}</h2>
-        <button type="button" className="btn plain is-strong" onClick={() => onDoTogether(active.map(({ id }) => id))}>
-          Do these now
-        </button>
+        {active.length > 0 && (
+          <button type="button" className="btn plain is-strong" onClick={() => onDoTogether(active.map(({ id }) => id))}>
+            Do these now
+          </button>
+        )}
       </>
     );
   }

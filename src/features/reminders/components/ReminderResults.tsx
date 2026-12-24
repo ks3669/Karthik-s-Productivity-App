@@ -27,7 +27,7 @@ interface ReminderResultsProps {
   layout: ListLayout;
   /** Wins over the clock in the groups by day and by category, but not in one long list. */
   ownOrder: OwnOrder;
-  /** Stands above a list that is one line after the other, and says what it shows. */
+  /** Says what a list shows that the app put together, and what can be done with it. */
   heading?: ReactNode;
   onShowCategory: (category: ReminderCategory | null) => void;
   /** Says "Today" also on a day without anything to do, and offers to see it from morning to night. */
@@ -39,6 +39,9 @@ interface ReminderResultsProps {
   query: string;
   /** Makes a reminder of the words nothing was found for. */
   onAddQuery: () => void;
+  /** Something was found, but not among what is shown now. */
+  isElsewhere?: boolean;
+  onLookEverywhere?: () => void;
   /** All open ones, also those that are not shown: a short list breathes, a long one is closer together. */
   openCount: number;
   /** There is room for two pages side by side. */
@@ -70,6 +73,8 @@ export function ReminderResults({
   onShowParts,
   query,
   onAddQuery,
+  isElsewhere = false,
+  onLookEverywhere,
   openCount,
   roomy,
   keep,
@@ -91,11 +96,13 @@ export function ReminderResults({
     return drawn.get(place);
   };
   const list = { now, much, inHand, renderRow: rowOnce } as const;
+  const words = query.trim();
 
   return (
     <>
       {displayMode === 'agenda' ? (
         <div className="rem-calendar">
+          {heading && <div className="grp">{heading}</div>}
           <WeekAgendaView
             reminders={active}
             weekOffset={weekOffset}
@@ -105,14 +112,23 @@ export function ReminderResults({
           />
         </div>
       ) : active.length === 0 && layout !== 'parts' && !(alwaysToday && openCount > 0) ? (
-        <div className="empty rem-now rem-empty">
-          <p>{query.trim() ? `No reminder with “${query.trim()}” yet.` : 'Nothing here. Enjoy the quiet.'}</p>
-          {query.trim() && (
-            <button type="button" className="btn" onClick={onAddQuery}>
-              Add it
-            </button>
-          )}
-        </div>
+        // One that is done is found too. It stands right below, and nothing has to be said about it.
+        !(words && completed.length > 0) && (
+          <div className="empty rem-now rem-empty">
+            <p>
+              {!words
+                ? 'Nothing here. Enjoy the quiet.'
+                : isElsewhere
+                  ? `“${words}” is not in this part of your list.`
+                  : `No reminder with “${words}” yet.`}
+            </p>
+            {words && (
+              <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
+                {isElsewhere ? 'Look everywhere' : 'Add it'}
+              </button>
+            )}
+          </div>
+        )
       ) : layout === 'flat' ? (
         <InOneLine {...list} groups={groups} heading={heading} />
       ) : layout === 'parts' ? (

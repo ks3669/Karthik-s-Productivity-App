@@ -182,6 +182,35 @@ describe('the list in its three groups', () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
+  it('never says that there is none when it is only done, or outside of what is shown', () => {
+    const done = reminder('Morning walk', null, { completed: true });
+    const onAddQuery = vi.fn();
+    const onLookEverywhere = vi.fn();
+    const search = (more: Partial<Parameters<typeof ReminderResults>[0]>) =>
+      show([], { layout: 'flat', alwaysToday: false, query: 'morning', openCount: 5, onAddQuery, onLookEverywhere, ...more });
+
+    search({ completed: [done], completedOpen: true });
+    expect(box.querySelector('.empty')).toBeNull();
+    expect(box.querySelector('.completed-drawer')?.textContent).toContain('Morning walk');
+
+    search({ isElsewhere: true });
+    expect(box.querySelector('.empty p')?.textContent).toBe('“morning” is not in this part of your list.');
+    act(() => box.querySelector<HTMLElement>('.empty button')!.click());
+    expect(onLookEverywhere).toHaveBeenCalledOnce();
+    expect(onAddQuery).not.toHaveBeenCalled();
+
+    search({});
+    expect(box.querySelector('.empty')?.textContent).toBe('No reminder with “morning” yet.Add it');
+  });
+
+  it('keeps what can be done with a chosen group above the calendar too', () => {
+    const heading = <button type="button">Do these now</button>;
+    show([reminder('Pay rent', '2026-12-23')], { displayMode: 'agenda', heading });
+    expect(box.querySelector('.rem-calendar > .grp')?.textContent).toBe('Do these now');
+    show([reminder('Pay rent', '2026-12-23')], { displayMode: 'agenda' });
+    expect(box.querySelector('.rem-calendar > .grp')).toBeNull();
+  });
+
   it('offers to see today from morning to night, once there is more than one thing to do', () => {
     const parts = () => [...box.querySelectorAll('button')].find((one) => one.textContent === 'Morning to night');
     const onShowParts = vi.fn();
