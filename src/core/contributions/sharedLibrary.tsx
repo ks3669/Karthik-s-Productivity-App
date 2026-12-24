@@ -77,10 +77,10 @@ export function SharedAvatars({ items, library, mine }: {
   const label = 'Shared with ' + names(peers) + (others > 0 ? ` and ${others} more` : '');
   return (
     <span className="shared-pair" role="img" aria-label={label} title={label}>
-      <Avatar size={24} value={mine} />
+      <Avatar size={20} value={mine} />
       {peers.slice(0, 3).map(({ peer }) => {
         const photo = library.avatars[peer];
-        return <Avatar key={peer} size={24} value={validAvatar(photo) ? photo : defaultAvatar(peer)} />;
+        return <Avatar key={peer} size={20} value={validAvatar(photo) ? photo : defaultAvatar(peer)} />;
       })}
       {hidden > 0 && <span>+{hidden}</span>}
     </span>

@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { getNoteWordCount, isNoteEffectivelyEmpty, noteExcerpt } from './noteSummary';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  changedLabel,
+  createdLabel,
+  formatNoteUpdatedLabel,
+  getNoteWordCount,
+  isNoteEffectivelyEmpty,
+  noteExcerpt,
+  noteName,
+  wordsLabel
+} from './noteSummary';
+
+afterEach(() => vi.useRealTimers());
 
 describe('noteSummary utilities', () => {
   it('detects completely empty or whitespace-only notes accurately', () => {
@@ -48,5 +59,23 @@ describe('noteSummary utilities', () => {
     expect(getNoteWordCount('<p>Remember to drink water regularly. Track morning steps.</p>')).toBe(8);
     expect(getNoteWordCount('<h1>One</h1><p>two</p>')).toBe(2);
     expect(getNoteWordCount('')).toBe(0);
+    expect([0, 1, 2].map(wordsLabel)).toEqual(['0 words', '1 word', '2 words']);
+  });
+
+  it('says when a note was changed and made, with the year only when it is another one', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 12, 0) });
+    const ago = (minutes: number) => Date.now() - minutes * 60_000;
+    expect([0, 5, 60, 26 * 60, 6 * 24 * 60, 7 * 24 * 60].map((minutes) => formatNoteUpdatedLabel(ago(minutes)))).toEqual([
+      'Just now', '5m ago', '1h ago', '1d ago', '6d ago', 'Dec 17'
+    ]);
+    expect(changedLabel(ago(0))).toBe('Changed just now');
+    expect(createdLabel(new Date(2026, 0, 2).getTime())).toBe('Created Jan 2');
+    expect(createdLabel(new Date(2025, 11, 31).getTime())).toBe('Created Dec 31, 2025');
+    expect(formatNoteUpdatedLabel(new Date(2025, 11, 31).getTime())).toBe('Dec 31, 2025');
+  });
+
+  it('has a name for a note without a title', () => {
+    expect(noteName({ title: ' Trip ' })).toBe('Trip');
+    expect(noteName({ title: '  ' })).toBe('Untitled Note');
   });
 });

@@ -61,6 +61,12 @@ export function formatNoteDate(ts: number): string {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "Dec 3", and with its year when that is not this one. */
+function shortDate(ts: number): string {
+  if (new Date(ts).getFullYear() !== new Date().getFullYear()) return formatNoteDate(ts);
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export function formatNoteUpdatedLabel(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 60) return 'Just now';
@@ -69,12 +75,17 @@ export function formatNoteUpdatedLabel(ts: number): string {
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
-  const sameYear = new Date(ts).getFullYear() === new Date().getFullYear();
-  return sameYear ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : formatNoteDate(ts);
+  return diffDay < 7 ? `${diffDay}d ago` : shortDate(ts);
 }
 
 /** The same, inside a sentence: "Changed 2h ago". */
 export function changedLabel(ts: number): string {
   return `Changed ${formatNoteUpdatedLabel(ts).replace('Just', 'just')}`;
 }
+
+export const createdLabel = (ts: number): string => `Created ${shortDate(ts)}`;
+
+export const wordsLabel = (count: number): string => `${count} ${count === 1 ? 'word' : 'words'}`;
+
+/** What a note is called where its title is needed, also when it has none. */
+export const noteName = ({ title }: { title: string }): string => title.trim() || 'Untitled Note';
