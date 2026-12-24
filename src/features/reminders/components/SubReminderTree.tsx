@@ -108,11 +108,6 @@ function NewStep({ onAdd, onClose }: { onAdd: (title: string) => void; onClose: 
         maxLength={120}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape') return;
-          event.stopPropagation();
-          onClose();
-        }}
         placeholder="A smaller step"
         aria-label="New step"
         className="field"

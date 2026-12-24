@@ -125,6 +125,21 @@ export function groupByCategory(listed: readonly ListedReminder[]): CategoryGrou
 }
 
 /**
+ * Shares groups out over two pages, as equal in length as they can be without changing the order
+ * or cutting a group in two. A heading takes as much room as two lines.
+ */
+export function onTwoPages<Group extends { items: readonly unknown[] }>(groups: readonly Group[]): [Group[], Group[]] {
+  const lengthOf = (some: readonly Group[]) => some.reduce((sum, { items }) => sum + items.length + 2, 0);
+  const all = lengthOf(groups);
+  let best = groups.length;
+  for (let cut = groups.length; cut > 0; cut -= 1) {
+    const uneven = (at: number) => Math.abs(all - 2 * lengthOf(groups.slice(0, at)));
+    if (uneven(cut) < uneven(best)) best = cut;
+  }
+  return [groups.slice(0, best), groups.slice(best)];
+}
+
+/**
  * True when only the person's own order decides which of the two stands first. Then one can be
  * dragged to the place of the other. Everywhere else the clock would put it back.
  */

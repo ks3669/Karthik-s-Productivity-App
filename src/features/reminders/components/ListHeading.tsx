@@ -25,7 +25,7 @@ export function ListHeading({
   return (
     <>
       <h2>Match my energy</h2>
-      <span>
+      <span role="status">
         Your {energyMatches.windowLabel} sweet spot: {energyMatches.topLabels.join(' & ')} (based on{' '}
         {energyMatches.sampleCount} completed tasks)
       </span>

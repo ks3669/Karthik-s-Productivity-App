@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowUpDown, Check } from 'lucide-react';
+import { ArrowDownWideNarrow, Check } from 'lucide-react';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { CATEGORY_ORDER } from '../../../domain/reminders/listGroups';
 import { REMINDER_CATEGORY_LABELS, type ReminderCategory } from '../../../domain/reminders/types';
@@ -21,7 +21,7 @@ export function SortMenu({ filters }: { filters: ReminderFilters }) {
         className={`chip${isByCategory ? ' is-active' : ''}`}
         icon={
           <>
-            <ArrowUpDown size={14} aria-hidden="true" />
+            <ArrowDownWideNarrow size={16} aria-hidden="true" />
             <span>{isByCategory ? 'By category' : 'Sort'}</span>
           </>
         }
