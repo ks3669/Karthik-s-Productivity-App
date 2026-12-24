@@ -39,6 +39,10 @@ vi.mock('../../../core/storage/localStore', () => ({
     async set(key: string, value: unknown) {
       if (fake.isFull) throw new Error('full');
       fake.saved.set(savedKey(key), structuredClone(value));
+    },
+    async change(key: string, _before: unknown, after: { items: unknown }) {
+      if (fake.isFull) throw new Error('full');
+      fake.saved.set(savedKey(key), structuredClone(after.items));
     }
   }
 }));
@@ -676,6 +680,23 @@ describe('reminder alerts and hidden tabs', () => {
     await passTime(10_000);
 
     expect(FakeNotification.made).toHaveLength(1);
+  });
+
+  it('rings in a hidden tab for a reminder that another tab just added, and at the new time for one it moved', async () => {
+    setBrowserPermission('granted');
+    vi.setSystemTime(at(9, 29, 55));
+    const rent = makeReminder({ id: 'rent', title: 'Pay rent' });
+    saveReminders([rent]);
+    await openApp();
+    await setTabHidden(true);
+
+    const moved = { ...rent, schedule: { ...rent.schedule!, time: '09:35' } };
+    saveReminders([makeReminder(), moved]);
+    const rung = () => FakeNotification.made.map(({ options }) => options.tag);
+    await passTime(10_000);
+    expect(rung()).toEqual([MEETING_KEY]);
+    await passTime(5 * 60_000);
+    expect(rung()).toEqual([MEETING_KEY, 'rent:2026-05-10:09:35']);
   });
 
   it('does not read storage while muted with nothing on screen', async () => {

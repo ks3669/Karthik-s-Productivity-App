@@ -64,7 +64,8 @@ export function useCarryInList(
 ): InListHand {
   const listed = useMemo(() => new Map(items.map((item) => [item.reminder.id, item])), [items]);
   const get = (id: string | null) => (id && listed.get(id)) || null;
-  const lists = () => [...(page.current?.children ?? [])].filter((part) => part.matches('.rows'));
+  /** The right page can be empty. Then the left one is all there is. */
+  const lists = () => [...(page.current?.children ?? [])].filter((part) => part.matches('.rows:not(:empty)'));
 
   /** What it means to stand in front of the line with this number. Nothing stands in front of the first heading. */
   const placeIn = (lines: Line[], index: number, was: ListedReminder): ListPlace | null => {

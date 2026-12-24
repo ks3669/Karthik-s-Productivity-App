@@ -38,6 +38,8 @@ export function whereFocusIs(box: HTMLElement | null): Focus | null {
 export function keepFocus(box: HTMLElement | null, was: Focus | null): void {
   if (!box || !was || (document.activeElement && document.activeElement !== document.body)) return;
   const parts = partsOf(box);
+  // A heading only goes when something in it was pressed, and that has shown something else.
+  if (!was.part.matches('.row') && !parts.includes(was.part)) return;
   // One that is gone can be on the page once more as its own fading picture, so only `parts` count.
   const row = [was.part, ...parts.slice(was.at), ...parts.slice(0, was.at).reverse()].find(
     (part) => parts.includes(part) && part.matches('.row')
@@ -74,6 +76,9 @@ export function keptOrder<Part>(before: readonly Part[], after: readonly Part[])
   return kept;
 }
 
+/** On two pages a part can land on the other one, beside where it was. */
+const isBeside = (was: DOMRect, is: DOMRect) => Math.abs(was.left - is.left) >= Math.min(was.width, is.width);
+
 /** The same curve as `--soft`. */
 const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
 const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
@@ -91,13 +96,19 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
   animations.forEach((animation) => animation.id === 'settle' && animation.cancel());
   // All of it is read before anything moves. In turns the browser would lay out the page for every row.
   const height = box.getBoundingClientRect().height;
+  const end = window.innerHeight;
+  /** What nobody can see neither fades nor appears, so a long list stays quick. */
+  const isInSight = (place: DOMRect) => place.height > 0 && place.top < end && place.top + place.height > 0;
   const ways = parts.map((part) => {
     const was = before.parts.get(part);
-    return was && kept.has(part) ? was.top - part.getBoundingClientRect().top : null;
+    const is = part.getBoundingClientRect();
+    if (was && kept.has(part) && !isBeside(was, is)) return was.top - is.top;
+    kept.delete(part);
+    return isInSight(is) ? null : 0;
   });
 
   for (const [part, was] of before.parts) {
-    if (kept.has(part) || !was.height) continue;
+    if (kept.has(part) || !isInSight(was)) continue;
     // One that is gone fades by itself. Of one that stands elsewhere now, a picture of it does.
     const ghost = part.isConnected ? (part.cloneNode(true) as HTMLElement) : part;
     ghost.classList.add('ghost');

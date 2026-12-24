@@ -18,6 +18,14 @@ export const STORAGE_KEYS = {
   SHARED_SEARCH_CACHE: 'karthik_playground_shared_search_v1'
 } as const;
 
+/** The lists that have a Recycle Bin. Save these with `localStore.change`, never with `set`. */
+export type ListKey = typeof STORAGE_KEYS.NOTES | typeof STORAGE_KEYS.REMINDERS;
+export const BIN_OF: Readonly<Record<ListKey, string>> = {
+  [STORAGE_KEYS.NOTES]: STORAGE_KEYS.NOTES_TRASH,
+  [STORAGE_KEYS.REMINDERS]: STORAGE_KEYS.REMINDERS_TRASH
+};
+export const LIST_KEYS = Object.keys(BIN_OF) as ListKey[];
+
 /** The colours of the last account used here, so the next start does not flash. */
 export const LOOK_KEY = 'karthik_playground_look_v1';
 

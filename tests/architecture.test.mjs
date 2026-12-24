@@ -63,10 +63,11 @@ it('keeps feature internals and app wiring out of lower layers', () => {
   expect(allowed('app/prefetch.ts', '../features/notes')).toBe(true);
 });
 
+const sources = ts.sys.readDirectory('src', ['.ts', '.tsx']).filter(path => !/\.(test|spec|d)\.tsx?$/.test(path));
+
 // Whoever sees them believes that a model did it, so a rule, a list of words or counting has no stars.
 it('keeps the pink stars for what one of our models decided', () => {
-  const users = ts.sys.readDirectory('src', ['.tsx'])
-    .filter((path) => !/\.test\.tsx$/.test(path) && imports(path, readFileSync(path, 'utf8')).some((from) => from.endsWith('/ui/Ai')));
+  const users = sources.filter((path) => imports(path, readFileSync(path, 'utf8')).some((from) => from.endsWith('/ui/Ai')));
   expect(users.sort()).toEqual([
     // Search by meaning: our model on our server, or the small one on the device.
     'src/app/CommandPalette.tsx',
@@ -76,23 +77,31 @@ it('keeps the pink stars for what one of our models decided', () => {
     'src/features/reminders/RemindersPage.tsx',
     // Only the group that was found by meaning.
     'src/features/reminders/components/Together.tsx',
-    // The category while typing, also the one learned from corrections.
-    'src/features/smartSchedule/SmartScheduleChip.tsx',
-    // Something similar is already there.
-    'src/features/smartSchedule/memory/DejaVuStrip.tsx'
+    // The category while typing, also the one learned from corrections, and what the words are like.
+    'src/features/smartSchedule/SuggestionLine.tsx'
   ]);
 });
 
 it('enforces the architecture across browser source files', () => {
   const violations = [];
-  const files = ts.sys.readDirectory('src', ['.ts', '.tsx']);
-  expect(files).toContain('src/App.tsx');
-  for (const path of files) {
-    if (/\.(test|spec|d)\.tsx?$/.test(path)) continue;
+  expect(sources).toContain('src/App.tsx');
+  for (const path of sources) {
     const file = path.slice('src/'.length);
     for (const dependency of imports(file, readFileSync(path, 'utf8'))) {
       if (!allowed(file, dependency)) violations.push(file + ' -> ' + dependency);
     }
   }
   expect(violations).toEqual([]);
+});
+
+// `set` writes this tab's whole copy over what another open tab saved. `change` saves the difference.
+it('saves notes, reminders and their Recycle Bins only with localStore.change', () => {
+  const wholeLists = source => [...source.matchAll(/localStore\s*\.set(?:<[^(]*>)?\(\s*([\w.]+)/g)]
+    .map(([, key]) => key)
+    .filter(key => /NOTE|REMINDER|TRASH|activeKey|BIN_OF/i.test(key) && !key.endsWith('NOTES_SEED_VERSION'));
+  expect(wholeLists(`
+    void localStore.set(STORAGE_KEYS.NOTES, next); localStore.set<ReminderItem[]>(REMINDER_STORAGE_KEY, next);
+    localStore.set(trashKey, bin); localStore.set(STORAGE_KEYS.AVATAR, picture);
+  `)).toEqual(['STORAGE_KEYS.NOTES', 'REMINDER_STORAGE_KEY', 'trashKey']);
+  expect(sources.flatMap(path => wholeLists(readFileSync(path, 'utf8')).map(key => path + ' -> ' + key))).toEqual([]);
 });
