@@ -11,6 +11,7 @@ import {
   type ListedReminder,
   type ListGroups
 } from '../../../domain/reminders/listGroups';
+import { categoryKey, inOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { SettlingList } from './SettlingList';
@@ -187,9 +188,12 @@ export function ByCategory({
   groups,
   much,
   renderRow,
+  ownOrder,
   onShowCategory
-}: LayoutProps & { onShowCategory: (category: ReminderCategory | null) => void }) {
-  const filled = groupByCategory(inOneList(groups)).filter(({ items }) => items.length > 0);
+}: LayoutProps & { ownOrder: OwnOrder; onShowCategory: (category: ReminderCategory | null) => void }) {
+  const filled = groupByCategory(inOneList(groups))
+    .filter(({ items }) => items.length > 0)
+    .map(({ category, items }) => ({ category, items: inOwnOrder(items, ownOrder[categoryKey(category)]) }));
   return onTwoPages(filled).map(
     (half, page) =>
       half.length > 0 && (

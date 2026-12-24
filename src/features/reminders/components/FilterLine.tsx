@@ -13,7 +13,7 @@ const FILTERS = [
 ] as const;
 
 /** The quiet line above the list: what to look at, what goes together, and how it is sorted. */
-export function FilterLine({ filters }: { filters: ReminderFilters }) {
+export function FilterLine({ filters, onForgetOrder }: { filters: ReminderFilters; onForgetOrder?: () => void }) {
   const { filter, category, energyMatches, batches, selectedBatchId, sort } = filters;
 
   // What was pressed in the list to get here can be gone, like the heading of a category. Then the
@@ -74,7 +74,7 @@ export function FilterLine({ filters }: { filters: ReminderFilters }) {
 
         {batches.length > 0 && filter !== 'category' && <Together filters={filters} />}
       </div>
-      <SortMenu filters={filters} />
+      <SortMenu filters={filters} onForgetOrder={onForgetOrder} />
     </div>
   );
 }

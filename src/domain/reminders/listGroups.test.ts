@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planDay } from './dayPlan';
 import {
-  canTradePlaces,
   foldLater,
   groupByCategory,
   groupByDay,
@@ -113,24 +112,21 @@ describe('groupByDay: today', () => {
 });
 
 describe('groupByDay: any day', () => {
-  // As the app saves them: a new one is put in front, so the oldest is at the end.
-  const saved = [reminder('Third'), reminder('Second'), reminder('First')];
+  const saved = [reminder('First'), reminder('Second'), reminder('Third')];
 
-  it('shows what has waited longest first, so nothing sinks to the bottom', () => {
+  it('looks the same as the saved list, so what somebody sorted by hand does not stand upside down', () => {
     const { anyDay } = groupByDay(saved, NOW);
     expect(titles(anyDay)).toEqual(['First', 'Second', 'Third']);
     expect(anyDay.every((item) => item.day === null && !item.late && item.group === 'anyDay')).toBe(true);
-    expect(titles(groupByDay([reminder('Fourth'), ...saved], NOW).anyDay)).toEqual([
-      'First',
-      'Second',
-      'Third',
-      'Fourth'
-    ]);
   });
 
-  it('puts what looks important on top', () => {
-    const { anyDay } = groupByDay([reminder('Third'), reminder('Renew my passport'), reminder('First')], NOW);
-    expect(titles(anyDay)).toEqual(['Renew my passport', 'First', 'Third']);
+  it('has a new one on top, because the app saves it in front', () => {
+    expect(titles(groupByDay([reminder('New'), ...saved], NOW).anyDay)).toEqual(['New', 'First', 'Second', 'Third']);
+  });
+
+  it('leaves what looks important where it is, because that is only a guess', () => {
+    const { anyDay } = groupByDay([...saved, reminder('Renew my passport')], NOW);
+    expect(titles(anyDay)).toEqual(['First', 'Second', 'Third', 'Renew my passport']);
   });
 
   it('gives a dragged one the place it was dragged to, upwards and downwards', () => {
@@ -331,39 +327,6 @@ describe('onTwoPages', () => {
   it('puts a single group on the first page, and nothing on both when there is none', () => {
     expect(pages(5)).toEqual([[0], []]);
     expect(pages()).toEqual([[], []]);
-  });
-});
-
-describe('canTradePlaces', () => {
-  const { today, anyDay, later } = groupByDay(
-    [
-      reminder('Milk', once('2026-12-23')),
-      reminder('Slides', once('2026-12-23')),
-      reminder('Dentist', once('2026-12-23', '15:00')),
-      reminder('Paint'),
-      reminder('Passport'),
-      reminder('Lamp'),
-      reminder('Read', once('2026-12-24')),
-      reminder('Plumber', once('2026-12-24')),
-      reminder('Bill', once('2026-12-29'))
-    ],
-    NOW
-  );
-  const find = (title: string) =>
-    [...today, ...anyDay, ...later].find((item) => item.reminder.title === title) as ListedReminder;
-  const trade = (a: string, b: string) => [canTradePlaces(find(a), find(b)), canTradePlaces(find(b), find(a))];
-
-  it('is true where only the own order decides', () => {
-    expect(trade('Milk', 'Slides')).toEqual([true, true]);
-    expect(trade('Paint', 'Lamp')).toEqual([true, true]);
-    expect(trade('Read', 'Plumber')).toEqual([true, true]);
-  });
-
-  it('is false where the clock or the group decides', () => {
-    expect(trade('Milk', 'Dentist')).toEqual([false, false]);
-    expect(trade('Milk', 'Paint')).toEqual([false, false]);
-    expect(trade('Passport', 'Lamp')).toEqual([false, false]);
-    expect(trade('Read', 'Bill')).toEqual([false, false]);
   });
 });
 

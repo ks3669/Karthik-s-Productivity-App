@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
 import { groupByDay } from '../../../domain/reminders/listGroups';
+import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { SettlingList } from './SettlingList';
 import { WeekAgendaView } from './WeekAgendaView';
@@ -20,6 +21,8 @@ interface ReminderResultsProps {
   active: ReminderItem[];
   completed: ReminderItem[];
   layout: ListLayout;
+  /** Wins over the clock in the groups by day and by category, but not in one long list. */
+  ownOrder: OwnOrder;
   /** Stands above a list that is one line after the other, and says what it shows. */
   heading?: ReactNode;
   onShowCategory: (category: ReminderCategory | null) => void;
@@ -51,6 +54,7 @@ export function ReminderResults({
   active,
   completed,
   layout,
+  ownOrder,
   heading,
   onShowCategory,
   alwaysToday,
@@ -65,8 +69,9 @@ export function ReminderResults({
   renderRow
 }: ReminderResultsProps) {
   const groups = useMemo(() => groupByDay(active, now), [active, now]);
+  const days = useMemo(() => daysInOwnOrder(groups, ownOrder), [groups, ownOrder]);
   const much = openCount <= 6 ? 'few' : openCount > 24 ? 'many' : undefined;
-  const list = { groups, now, much, renderRow } as const;
+  const list = { now, much, renderRow } as const;
 
   return (
     <>
@@ -90,14 +95,15 @@ export function ReminderResults({
           )}
         </div>
       ) : layout === 'flat' ? (
-        <InOneLine {...list} heading={heading} />
+        <InOneLine {...list} groups={groups} heading={heading} />
       ) : layout === 'parts' ? (
-        <ByPartOfDay {...list} />
+        <ByPartOfDay {...list} groups={days} />
       ) : layout === 'categories' ? (
-        <ByCategory {...list} onShowCategory={onShowCategory} />
+        <ByCategory {...list} groups={groups} ownOrder={ownOrder} onShowCategory={onShowCategory} />
       ) : (
         <ByDay
           {...list}
+          groups={days}
           alwaysToday={alwaysToday}
           roomy={roomy}
           keep={keep}
