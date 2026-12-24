@@ -1,5 +1,4 @@
 import { Component, createRef, type ReactNode } from 'react';
-import type { InListHand } from '../carry/useCarryInList';
 import { keepFocus, placesIn, settle, whereFocusIs, type Places } from './settling';
 
 interface SettlingListProps {
@@ -7,8 +6,8 @@ interface SettlingListProps {
   order: string;
   className?: string;
   much?: 'few' | 'many';
-  /** While something is carried, the list also moves whenever that has another place. */
-  inHand?: InListHand;
+  /** What is carried now and where it would land. The list also moves whenever that is another one. */
+  inHand?: object | null;
   children: ReactNode;
 }
 

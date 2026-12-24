@@ -254,18 +254,13 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
           at().giveOrder(own);
           if (savedTarget) at().reorderActiveReminders(id, savedTarget);
         }
-        const undoOrder = () => {
+        const undo = () => {
+          undoCategory?.();
           at().giveOrder(ownOrder);
           const target = wayBack(id, order, idsNow());
           if (target) at().reorderActiveReminders(id, target);
         };
-        if (sayMoved(before, after, undoOrder)) return;
-        at().say(undoCategory ? categoryWords(category) : 'Order changed', {
-          undo: () => {
-            undoCategory?.();
-            undoOrder();
-          }
-        });
+        if (!sayMoved(before, after, undo)) at().say(undoCategory ? categoryWords(category) : 'Order changed', { undo });
       },
 
       /** The clock decides again. What has no time keeps the order of the saved list. */

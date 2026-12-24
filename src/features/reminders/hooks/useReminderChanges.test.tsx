@@ -339,6 +339,11 @@ describe('a change on the page', () => {
       { category: 'home', action: 'applied' }
     ]);
     await thereAndBack(() => putDown('a', 'category:none', null, null), 'No category now');
+
+    // Whatever a place makes of it, one Undo takes all of that back.
+    const both = { category: 'work', schedule: on('2026-12-25') } as const;
+    const beside = { above: null, below: null };
+    await thereAndBack(() => page.changes.putDown('a', { change: both, key: null, words: '' }, beside), 'Moved to Friday');
   });
 
   it('gives it a time of the part of the day it was put into, or takes the time away', async () => {
