@@ -16,11 +16,6 @@ import {
   inOneList,
   type ListedReminder
 } from '../../domain/reminders/listGroups';
-import {
-  getOverdueReminders,
-  type OverdueTarget,
-  type RescheduleSnapshotEntry
-} from '../../domain/reminders/overdue';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
@@ -42,7 +37,7 @@ import { AddReminder } from './components/AddReminder';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
-import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
+import { OverdueTriageBar } from './components/OverdueTriageBar';
 import { ReminderCard } from './components/ReminderCard';
 import { ReminderResults, type ListLayout, type ReminderDisplayMode } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
@@ -50,7 +45,9 @@ import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import type { RenderRow } from './components/listLayouts';
+import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useNow } from './hooks/useNow';
+import { useOverdueTogether } from './hooks/useOverdueTogether';
 import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
@@ -65,101 +62,16 @@ const TICK_MS = 620;
 
 type RowPart = 'date' | 'category' | 'step';
 
-const TARGET_LABELS: Record<OverdueTarget, string> = {
-  today: 'Today',
-  tomorrow: 'Tomorrow',
-  weekend: 'This weekend'
+/** The model that knows categories, handed to the hook that uses it. */
+const categoryModel: CategoryModel = {
+  isOn: isLocalMlEnabled,
+  watch: subscribeBgeState,
+  hasSorted: hasCompletedCategorySweep,
+  markSorted: markCategorySweepCompleted,
+  findUnsorted: findUncategorizedForSweep,
+  sort: (candidates, shouldStop) => runLocalCategorySweep(candidates, predictLocalSchedule, shouldStop),
+  learnFrom: syncPersonalMemoriesFromReminders
 };
-
-/**
- * What the model on this device does with the saved reminders by itself: it sorts the ones
- * without a category once, and it learns from the categories a person chose or refused.
- */
-function useCategorySweep(
-  reminders: ReminderItem[],
-  scopeId: string,
-  applyCategoriesBatch: ReturnType<typeof useReminders>['applyCategoriesBatch']
-) {
-  const [notice, setNotice] = useState<{ appliedCount: number; unsureIds: string[] } | null>(null);
-  /** Goes up each time the model becomes ready, so that what waits for it runs again. */
-  const [modelReadyTick, setModelReadyTick] = useState(0);
-  const sweepingScopeRef = useRef<string | null>(null);
-  const remindersRef = useRef(reminders);
-  useEffect(() => {
-    remindersRef.current = reminders;
-  }, [reminders]);
-
-  useEffect(() => {
-    return subscribeBgeState((state) => {
-      if (state.status === 'ready') {
-        setModelReadyTick((n) => n + 1);
-      }
-    });
-  }, []);
-
-  // Clear any sweep banner when switching between guest and signed-in accounts.
-  useEffect(() => {
-    setNotice(null);
-  }, [scopeId]);
-
-  // One-time on-device V2 sweep for uncategorized reminders.
-  useEffect(() => {
-    if (
-      !isLocalMlEnabled() ||
-      hasCompletedCategorySweep(scopeId) ||
-      sweepingScopeRef.current === scopeId
-    ) {
-      return;
-    }
-    const candidates = findUncategorizedForSweep(remindersRef.current);
-    if (candidates.length === 0) {
-      markCategorySweepCompleted(scopeId);
-      return;
-    }
-
-    let cancelled = false;
-    sweepingScopeRef.current = scopeId;
-    const timerId = window.setTimeout(() => {
-      void runLocalCategorySweep(candidates, predictLocalSchedule, () => cancelled)
-        .then((res) => {
-          if (res.aborted || cancelled || res.failedAll) return;
-          markCategorySweepCompleted(scopeId);
-          if (res.applied.length > 0) {
-            applyCategoriesBatch(res.applied);
-          }
-          if (res.applied.length > 0 || res.unsureIds.length > 0) {
-            setNotice({ appliedCount: res.applied.length, unsureIds: res.unsureIds });
-          }
-        })
-        .finally(() => {
-          if (sweepingScopeRef.current === scopeId) {
-            sweepingScopeRef.current = null;
-          }
-        });
-    }, 600);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timerId);
-    };
-  }, [scopeId, modelReadyTick, applyCategoriesBatch]);
-
-  // Lazy hybrid hydration: rebuilds local IndexedDB vectors from synced tiny feedback flags.
-  useEffect(() => {
-    if (!isLocalMlEnabled() || !scopeId || reminders.length === 0) return;
-    let cancelled = false;
-    const timerId = window.setTimeout(() => {
-      if (cancelled) return;
-      void syncPersonalMemoriesFromReminders(remindersRef.current, scopeId);
-    }, 1800);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timerId);
-    };
-  }, [scopeId, modelReadyTick, reminders.length]);
-
-  return { sweepNotice: notice, dismissSweepNotice: () => setNotice(null), modelReadyTick };
-}
 
 /**
  * The Reminders page. Everything the page has to remember is held here, some of it in the hooks
@@ -202,10 +114,6 @@ export function RemindersPage({
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
   const [ignitionId, setIgnitionId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
-  const [triageUndo, setTriageUndo] = useState<{
-    notice: TriageUndoNotice;
-    snapshot: RescheduleSnapshotEntry[];
-  } | null>(null);
 
   // A sprint asked for on Home ("Do this now") starts here once its tasks are on the page.
   usePendingSprint(
@@ -213,6 +121,7 @@ export function RemindersPage({
     useCallback((ids: string[]) => setSprint(startSprint(ids)), [])
   );
   const { sweepNotice, dismissSweepNotice, modelReadyTick } = useCategorySweep(
+    categoryModel,
     reminders,
     scopeId,
     saved.applyCategoriesBatch
@@ -267,7 +176,7 @@ export function RemindersPage({
       : 'Reminders · Productivity Hub';
   }, [binOpen]);
 
-  const overdueReminders = useMemo(() => getOverdueReminders(activeReminders), [activeReminders]);
+  const late = useOverdueTogether(activeReminders, saved);
   const isSearching = filters.searchQuery.trim() !== '';
   const layout = ((): ListLayout => {
     if (isSearching || ['urgent', 'energy', 'batch'].includes(filters.filter)) return 'flat';
@@ -275,15 +184,6 @@ export function RemindersPage({
     return filters.filter === 'today' ? 'parts' : 'days';
   })();
   const weeklyMirror = useMemo(() => buildWeeklyMirror(reminders), [reminders]);
-
-  const moveAllOverdue = (target: OverdueTarget) => {
-    const snapshot = rescheduleReminders(overdueReminders.map((r) => r.id), target);
-    if (snapshot.length === 0) return;
-    setTriageUndo({
-      notice: { count: snapshot.length, targetLabel: TARGET_LABELS[target] },
-      snapshot
-    });
-  };
 
   /** Continues in the focus timer with this task in it. */
   const openInTimer = (taskTitle: string) => {
@@ -457,17 +357,12 @@ export function RemindersPage({
 
           <div className="rem-between">
             <OverdueTriageBar
-              overdueCount={overdueReminders.length}
-              onMoveAll={moveAllOverdue}
-              onDoNow={() => setSprint(startSprint(overdueReminders.map((r) => r.id)))}
-              undoNotice={triageUndo?.notice ?? null}
-              onUndo={() => {
-                if (triageUndo) {
-                  saved.undoReschedule(triageUndo.snapshot);
-                  setTriageUndo(null);
-                }
-              }}
-              onDismissUndo={() => setTriageUndo(null)}
+              overdueCount={late.overdueIds.length}
+              onMoveAll={late.moveAll}
+              onDoNow={() => setSprint(startSprint(late.overdueIds))}
+              undoNotice={late.movedNotice}
+              onUndo={late.undoMoved}
+              onDismissUndo={late.dismissMoved}
             />
             {sweepNotice && (
               <Notice onClose={dismissSweepNotice}>
