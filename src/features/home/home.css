@@ -481,7 +481,7 @@
 
   @media (pointer: coarse) {
     .start-acts > .btn-primary {
-      min-height: 44px;
+      min-height: 40px;
     }
     /* Words react a little beyond their edge, so two lines of them need this much between them. */
     .start-acts,
