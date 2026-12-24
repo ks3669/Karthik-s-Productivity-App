@@ -15,7 +15,7 @@ interface WhenWordsProps {
   onPickDate?: () => void;
 }
 
-/** The days that can be said in one word, in one line: "Today, Tomorrow, Saturday, Monday, No date". */
+/** The days that can be said in one word, in one line: "Today, Tomorrow, Saturday, Monday, Any day". */
 export function WhenWords({ value, now, onChoose, onPickDate }: WhenWordsProps) {
   const line = useRef<HTMLDivElement>(null);
   const isAlone = Boolean(onPickDate);
@@ -60,13 +60,13 @@ export function WhenWords({ value, now, onChoose, onPickDate }: WhenWordsProps) 
           aria-pressed={isAlone ? undefined : !hasOne}
           onClick={() => onChoose(null)}
         >
-          No date
+          Any day
         </button>
       )}
       {onPickDate && (
         <button type="button" className="word when-pick" onClick={onPickDate}>
           <CalendarDays size={14} aria-hidden="true" />
-          Pick a date
+          Choose a date
         </button>
       )}
     </div>

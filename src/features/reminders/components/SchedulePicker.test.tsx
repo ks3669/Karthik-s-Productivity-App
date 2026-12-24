@@ -59,7 +59,7 @@ const calendar = () => container.querySelector('.sched-cal');
 describe('the date and time picker, on a reminder whose day of the month "Next" kept', () => {
   beforeEach(async () => {
     await show(kept);
-    await press(buttonNamed('Pick a date'));
+    await press(buttonNamed('Choose a date'));
   });
 
   const click = async (target: Element | null | undefined) => {
@@ -88,7 +88,7 @@ describe('the date and time picker, on a reminder whose day of the month "Next" 
 describe('the days in words', () => {
   it('are there at once, without a calendar, and only the ones that make sense', async () => {
     await show(once('2026-12-24', '10:00'));
-    expect(words()).toEqual(['Today', 'Saturday', 'Monday', 'No date', 'Pick a date']);
+    expect(words()).toEqual(['Today', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
     expect(calendar()).toBeNull();
   });
 
@@ -96,7 +96,7 @@ describe('the days in words', () => {
     await show(null);
     await press(buttonNamed('Saturday'));
     await show(once('2026-12-26'));
-    expect(words()).toEqual(['Today', 'Tomorrow', 'Saturday', 'Monday', 'Pick a date']);
+    expect(words()).toEqual(['Today', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
   });
 
   it('are the whole answer: one press saves the day and closes, in that order', async () => {
@@ -107,9 +107,9 @@ describe('the days in words', () => {
     expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
   });
 
-  it('take the day away with "No date", for something that has only a time or a rhythm too', async () => {
+  it('take the day away with "Any day", for something that has only a time or a rhythm too', async () => {
     await show({ date: null, time: '09:00', repeat: 'none' });
-    await press(buttonNamed('No date'));
+    await press(buttonNamed('Any day'));
     expect(onClear).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onChange).not.toHaveBeenCalled();
@@ -122,12 +122,12 @@ describe('the days in words', () => {
   });
 });
 
-describe('the calendar behind "Pick a date"', () => {
+describe('the calendar behind "Choose a date"', () => {
   it('opens below the words. Nothing is saved or closed by that, and the day it has is lit', async () => {
     await show(once('2026-12-24'));
-    await press(buttonNamed('Pick a date'));
+    await press(buttonNamed('Choose a date'));
     expect(calendar()).toBeTruthy();
-    expect(words()).toEqual(['Today', 'Tomorrow', 'Saturday', 'Monday', 'No date']);
+    expect(words()).toEqual(['Today', 'Tomorrow', 'Saturday', 'Monday', 'Any day']);
     expect(lit()).toBe('Tomorrow');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('2026-12-24');
     for (const call of [onChange, onClear, onClose]) expect(call).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe('the calendar behind "Pick a date"', () => {
 
   it('stays open after every press, and shows the month of the day that was chosen in words', async () => {
     await show(once('2027-03-05'));
-    await press(buttonNamed('Pick a date'));
+    await press(buttonNamed('Choose a date'));
     const month = () => container.querySelector<HTMLSelectElement>('[aria-label="Select month"]')!.selectedOptions[0].text;
     expect(month()).toBe('March');
     await press(buttonNamed('Monday'));
@@ -143,7 +143,7 @@ describe('the calendar behind "Pick a date"', () => {
     await show(once('2026-12-28'));
     expect(month()).toBe('December');
     expect(lit()).toBe('Monday');
-    await press(buttonNamed('No date'));
+    await press(buttonNamed('Any day'));
     expect(onClear).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe('the calendar behind "Pick a date"', () => {
   it('is there at once where somebody wants a date', async () => {
     await show(null, 'calendar');
     expect(calendar()).toBeTruthy();
-    expect(buttonNamed('Pick a date')).toBeUndefined();
-    expect(lit()).toBe('No date');
+    expect(buttonNamed('Choose a date')).toBeUndefined();
+    expect(lit()).toBe('Any day');
   });
 });

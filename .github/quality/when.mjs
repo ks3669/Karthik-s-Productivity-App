@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Choosing when, right below the line it is for. The days in words are the whole answer: one press
 // saves and closes, the row goes to its new place, and one quiet line says so with an "Undo". The
-// calendar comes with "Pick a date" and stays open. Escape and a press elsewhere close both. The
+// calendar comes with "Choose a date" and stays open. Escape and a press elsewhere close both. The
 // workspace is a guest with made-up reminders and its own clock.
 
 /** Wednesday December 23, 2026. The device is set to UTC. */
@@ -104,8 +104,8 @@ async function oneWord(browser, origin, screen) {
   const isPhone = screen.name === 'phone';
 
   await time('invoice').click();
-  await word('Pick a date').waitFor();
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'No date', 'Pick a date']);
+  await word('Choose a date').waitFor();
+  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
   // They begin right below what was pressed, so the hand stays where it is. A phone has no room for
   // that. There they begin where the words of the line do.
   await page.waitForTimeout(450);
@@ -130,14 +130,18 @@ async function oneWord(browser, origin, screen) {
   await undo();
   await isSavedAs('invoice', once('2026-12-22', '17:00'));
 
-  // A weekly one goes along with its weekday, and is not asked for the day it has already.
+  // A weekly one goes along with its weekday, and that is for good, so the page says it. It is not
+  // asked for the day it has already.
   await time('class').click();
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'No date', 'Pick a date']);
+  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Any day', 'Choose a date']);
   await word('Saturday').click();
   await isSavedAs('class', { date: '2026-12-26', time: '18:00', repeat: 'weekly', weeklyDays: [6] });
+  await says('Every Saturday from now on');
+  await undo();
+  await isSavedAs('class', { date: '2026-12-28', time: '18:00', repeat: 'weekly', weeklyDays: [1] });
 
   await time('dentist').click();
-  await word('No date').click();
+  await word('Any day').click();
   await closed();
   await isSavedAs('dentist', null);
   await undo();
@@ -153,7 +157,7 @@ async function oneWord(browser, origin, screen) {
     await last.hover();
     await last.getByRole('button', { name: 'Schedule reminder: Sort the photos' }).click();
   }
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Pick a date']);
+  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
   await word('Monday').click();
   const { date } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).find(r => r.id === 'when-last').schedule, REMINDERS);
   assert.equal(date, '2026-12-28');
@@ -166,9 +170,9 @@ async function withCalendar(browser, origin, screen) {
   const picker = id => row(id).getByRole('group', { name: 'Schedule reminder', exact: true });
 
   await time('invoice').click();
-  await word('Pick a date').click();
+  await word('Choose a date').click();
   await picker('invoice').getByRole('button', { name: 'Done' }).waitFor();
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'No date']);
+  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Any day']);
   // It comes into sight by itself, as far as there is room for it below the line it is for.
   await page.waitForTimeout(900);
   const { below, above } = await row('invoice').evaluate(one => {
@@ -190,11 +194,11 @@ async function withCalendar(browser, origin, screen) {
 
   // The time of another row closes this one and opens that one. A press on something else only closes.
   await time('invoice').click();
-  await word('Pick a date').waitFor();
+  await word('Choose a date').waitFor();
   await time('dentist').click();
   await row('dentist').locator('.when-words').waitFor();
   await row('invoice').locator('.when-words').waitFor({ state: 'detached' });
-  assert.deepEqual(await words(), ['Tomorrow', 'Saturday', 'Monday', 'No date', 'Pick a date']);
+  assert.deepEqual(await words(), ['Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
   await page.getByRole('heading', { name: 'Reminders', exact: true }).click();
   await closed();
   await isSavedAs('dentist', once('2026-12-23', '15:00'));
@@ -223,14 +227,14 @@ async function withKeyboard(browser, origin, screen) {
 
   await time('invoice').focus();
   await page.keyboard.press('Enter');
-  await word('Pick a date').waitFor();
+  await word('Choose a date').waitFor();
   assert.equal(await focus(), 'Today');
   await page.keyboard.press('Escape');
   await closed();
   assert.equal(await focus(), 'since yesterday', 'Escape brings the keyboard back to where it came from');
 
   await page.keyboard.press('Enter');
-  await word('Pick a date').focus();
+  await word('Choose a date').focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(450);
   assert.equal(await focus(), '2026-12-22', 'the calendar begins at the day it has');
@@ -239,7 +243,7 @@ async function withKeyboard(browser, origin, screen) {
   assert.equal(await focus(), 'since yesterday', 'and from the calendar too');
 
   await page.keyboard.press('Enter');
-  await word('Pick a date').waitFor();
+  await word('Choose a date').waitFor();
   await page.keyboard.press('Tab');
   assert.equal(await focus(), 'Tomorrow');
   await page.keyboard.press('Enter');

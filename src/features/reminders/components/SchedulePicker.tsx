@@ -25,7 +25,7 @@ interface SchedulePickerProps {
   onClose: () => void;
   /**
    * With the words first, one press is the whole answer and closes it again. The calendar with the
-   * time and the rhythm comes with "Pick a date" and stays open, and every press in it counts at once.
+   * time and the rhythm comes with "Choose a date" and stays open, and every press in it counts at once.
    */
   opensWith?: 'words' | 'calendar';
 }
@@ -48,7 +48,7 @@ const QUICK_TIMES = [
 ];
 
 /**
- * When. First the days in words, where one press is the whole answer. "Pick a date" opens the calendar
+ * When. First the days in words, where one press is the whole answer. "Choose a date" opens the calendar
  * below them, with the time and how often. It stays open, and every press in it counts at once.
  */
 export function SchedulePicker({ value, onChange, onClear, onClose, opensWith = 'words' }: SchedulePickerProps) {
@@ -102,7 +102,7 @@ function Calendar({ value, now: today, onChange, onClear, onClose }: CalendarPro
   }
 
   useEffect(() => {
-    // Only after "Pick a date". That button is gone now, and with it the place of the keyboard.
+    // Only after "Choose a date". That button is gone now, and with it the place of the keyboard.
     const calendar = box.current;
     if (!calendar || document.activeElement !== document.body) return;
     bringIntoSight(calendar);
