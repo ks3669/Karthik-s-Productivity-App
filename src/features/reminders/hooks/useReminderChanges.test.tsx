@@ -38,6 +38,7 @@ interface Said {
 let said: Said[] = [];
 let lit: string[][] = [];
 const learnCategory = vi.fn(async () => undefined);
+const show = vi.fn();
 let page: ReturnType<typeof useReminderChanges> & { saved: ReturnType<typeof useReminders> };
 let root: Root | null = null;
 
@@ -46,6 +47,7 @@ function Page() {
   const changes = useReminderChanges(saved, {
     say: (words, options = {}) => said.push({ words, ...options }),
     light: (ids) => lit.push(ids),
+    show,
     learnCategory
   });
   page = { ...changes, saved };
@@ -203,6 +205,20 @@ describe('a change on the page', () => {
     await thereAndBack(() => page.changes.remove(get('b')), 'Moved to the Recycle Bin: Task b');
     expect(await localStore.get(STORAGE_KEYS.REMINDERS_TRASH, null)).toEqual([]);
     expect(page.onItsWay.size).toBe(0);
+  });
+
+  it('puts one back from the bin and offers to show it', async () => {
+    await start(reminder('a'), reminder('b'));
+    act(() => page.changes.remove(get('a')));
+    await wait();
+    const inBin = page.saved.trashedReminders[0];
+    await act(async () => page.changes.putBack(inBin));
+    await wait(30);
+    expect(last()).toMatchObject({ words: 'Put back: Task a', also: { label: 'Show it' } });
+    expect(page.saved.trashedReminders).toEqual([]);
+    expect((await inStore()).map(({ id }) => id).sort()).toEqual(['a', 'b']);
+    last().also!.run();
+    expect(show).toHaveBeenCalledWith('a');
   });
 
   it('adds one and can take it away again', async () => {

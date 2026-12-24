@@ -1,14 +1,61 @@
 /* The Reminders page: one field to add, one line of filters, then plain rows. */
 @layer components {
-  .reminders {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .rem-top {
+  /* The parts keep their distance with margins, because on two pages a gap would count for empty rows too. */
+  .rem-top,
+  .rem-between {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .rem-between:not(:empty) {
+    margin-top: 8px;
+  }
+  .reminders > .rows:has(> :is(.row, .rem-quiet):first-child) {
+    margin-top: 10px;
+  }
+  .rem-calendar {
+    margin-top: 18px;
+  }
+  .reminders > .drawer {
+    margin-top: 14px;
+  }
+  /* The second list follows like one more group. */
+  .reminders > .rem-rest > .grp:first-child {
+    margin-top: 30px;
+  }
+
+  /* Two pages side by side: on the left what can be done now, on the right what to look at and all
+     that comes later. The first row is as high as the white line and no higher. So what opens on the
+     left page, also while somebody types, never moves the right one. */
+  @container stage (min-width: 1560px) {
+    .reminders.spread.page {
+      --pages: 2;
+      grid-template-rows: minmax(46px, max-content) repeat(38, auto) 1fr;
+    }
+    .reminders.spread.page > .rem-top {
+      grid-row: 1 / 3;
+    }
+    .reminders.spread.page > .rem-between {
+      grid-row: 3;
+    }
+    .reminders.spread.page > .rem-now {
+      grid-row: 4;
+    }
+    .reminders.spread.page > .rem-calendar {
+      grid-area: 4 / 1 / auto / -1;
+    }
+    .reminders.spread.page > .rem-picks-line {
+      grid-area: 1 / 2;
+      align-self: start;
+      min-height: 46px;
+      margin-top: 0;
+    }
+    .reminders.spread.page > .rem-rest {
+      grid-area: 2 / 2 / -1;
+    }
+    .reminders.spread.page > .rows > .grp:first-child {
+      margin-top: 18px;
+    }
   }
 
   /* ---------- Adding one ---------- */
@@ -200,6 +247,7 @@
   }
   .reminders .rem-under.is-on {
     margin-bottom: 10px;
+    scroll-margin-bottom: 12px;
   }
   .avoidance-step-form,
   .sub-composer {
@@ -214,6 +262,11 @@
     min-height: 34px;
   }
 
+  .reminders .grp > .rem-day-parts {
+    gap: 7px;
+    align-self: center;
+    margin-block: -4px;
+  }
   .rem-quiet {
     margin: 0;
     padding-block: 9px;
@@ -246,6 +299,17 @@
     font-size: var(--text-ui);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* On a narrow phone the title needs this room, and more so with a bell or two beside it. */
+  @media (max-width: 379px) {
+    .rem-numbers {
+      display: none;
+    }
+  }
+  @media (max-width: 425px) {
+    .rem-numbers:is(.is-long, :has(~ .rem-muted)) {
+      display: none;
+    }
   }
 
   /* Room for a finger between one box and the next. */
@@ -283,8 +347,13 @@
       padding: 0;
     }
 
-    .reminders .rem-under {
+    /* The calendar needs the whole width. */
+    .reminders .rem-under.is-wide {
       padding-inline-start: 0;
+    }
+    /* When it has to go to a second line, its sign begins where the heading begins. */
+    .reminders .grp > .rem-day-parts {
+      margin-inline-start: -12px;
     }
     .rem-long {
       display: none;
