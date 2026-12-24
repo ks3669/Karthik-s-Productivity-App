@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BIN_OF, type ListKey } from './keys';
 import { localStore } from './localStore';
+import { separate } from './mergeChange';
 import { getActiveUserScopeId, getLocalStorageJson, listEvent } from './scope';
-import { sameJson, type SyncIdItem } from './syncMerge';
+import { sameJson, toList, type SyncIdItem } from './syncMerge';
 
 /** Nothing replaces an item that somebody is typing in. It catches up this long after the last key. */
 const TYPING_PAUSE_MS = 2000;
@@ -16,9 +17,8 @@ interface Lists<Item, Binned> { items: Item[]; bin: Binned[] }
  */
 export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem>(key: ListKey, examples: Item[]) {
   type Shown = Lists<Item, Binned>;
-  const listsFrom = (items: unknown, bin: unknown): Shown => ({
-    items: Array.isArray(items) ? items : examples, bin: Array.isArray(bin) ? bin : []
-  });
+  const listsFrom = (items: unknown, bin: unknown): Shown =>
+    separate({ items: toList<Item>(items) ?? examples, bin: toList<Binned>(bin) ?? [] });
   const [lists, setLists] = useState(() =>
     listsFrom(getLocalStorageJson(key, null), getLocalStorageJson(BIN_OF[key], null)));
   const [loaded, setLoaded] = useState(false);

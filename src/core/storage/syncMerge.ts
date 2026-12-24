@@ -13,9 +13,12 @@ function isIdItem(val: unknown): val is SyncIdItem {
   return Boolean(val && typeof val === 'object' && typeof (val as SyncIdItem).id === 'string');
 }
 
-/** What was saved as a list, or undefined when nothing usable was saved. */
-export function toList(value: unknown): SyncIdItem[] | undefined {
-  return Array.isArray(value) ? value.filter(isIdItem) : undefined;
+/**
+ * What was saved as a list, or undefined when nothing usable was saved. An entry with a damaged id
+ * stays, because it can still have somebody's words. An empty one is left out.
+ */
+export function toList<Item extends SyncIdItem>(value: unknown): Item[] | undefined {
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : undefined;
 }
 
 /** The database reorders object keys, so comparing text would report changes that did not happen. */

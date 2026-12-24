@@ -1,6 +1,6 @@
 import { changeAccountValue, getAccountValue, getUnsent, markUnsent, putAccountValue } from './accountStore';
 import { BIN_OF, LIST_KEYS, type ListKey } from './keys';
-import { addNewer, dropSpares, mergeChange, type ListState } from './mergeChange';
+import { addNewer, mergeChange, type ListState } from './mergeChange';
 import { onAccountLeft } from './scope';
 import { sameJson, toList, type SyncIdItem } from './syncMerge';
 import { asTold, beforeChange, tellOtherTabs, type TabRow } from './workspaceTabs';
@@ -38,7 +38,11 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
     tellOtherTabs(nameOf(key, part), { before: saved[part] ?? [], after: list });
     return true;
   }).map((part) => nameOf(key, part));
-  if (keys.length) changedHere.set(key, Date.now());
+  if (keys.length) {
+    changedHere.set(key, Date.now());
+    // The other tabs always hear both. An item that is not in the list any more may be in the bin.
+    tellLists(key);
+  }
   return { lists, keys };
 }
 
@@ -50,15 +54,16 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     const row = sent.get(nameOf(key, part));
     after[part] = toList(row?.value);
     before[part] = after[part] && beforeChange(after[part], row?.was);
-    told[part] = mine[part] && asTold(nameOf(key, part), mine[part]);
+    told[part] = mine[part] && asTold(nameOf(key, part), mine[part], before[part]);
   }
   if (!after.items && !after.bin) return false;
   changedElsewhere.set(key, Date.now());
-  // First exactly what was changed there. Then whatever else is newer there, because this tab may
-  // have missed something. The other tab cannot know what was changed here since this one told its
-  // lists last. So that goes on top, just as the other tab will do it.
-  const theirs = addNewer(mergeChange(before, after, told), after, 'saved');
-  const lists = dropSpares(mergeChange(told, mine, theirs), after);
+  // This tab may have missed something, for example what a phone did, because only the tab in front
+  // downloads. So first comes everything that one of the two tabs knew, and then what both changed.
+  // The other tab does the same with the answer, so both end up with the same lists.
+  const known = addNewer(told, before, 'other');
+  const lists = mergeChange(known, mergeChange(told, mine, known), mergeChange(before, after, known));
+  const isAnswer = ![...sent.values()].some(({ was }) => was);
   let changed = false;
   let knowsMore = false;
   for (const part of PARTS) {
@@ -67,15 +72,18 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     if (!list) continue;
     const isNew = !sameJson(list, mine[part]);
     if (isNew) putAccountValue(uid, name, list);
-    // The other tab uploads its own list. Whatever this tab knows better has to follow it. And an
-    // upload of this tab that is still on its way may arrive last, without what is new here.
+    // The other tab uploads its own list, if it changed something in it. Whatever this tab knows
+    // better has to follow it. And an upload of this tab that is still on its way may arrive last,
+    // without what is new here.
     const better = !sameItems(list, after[part] ?? mine[part] ?? []);
-    if (better || (isNew && getUnsent(uid)[name] !== undefined)) markUnsent(uid, name);
+    const isUploaded = isAnswer || sent.get(name)?.was;
+    const mustUpload = isUploaded ? better : !sameItems(list, known[part] ?? []);
+    if (mustUpload || (isNew && getUnsent(uid)[name] !== undefined)) markUnsent(uid, name);
     changed ||= isNew;
     knowsMore ||= better;
   }
   // Only a change gets an answer. An answer gets none, so two tabs never go on forever.
-  if (knowsMore && [...sent.values()].some(({ was }) => was)) tellLists(key);
+  if (knowsMore && !isAnswer) tellLists(key);
   return changed;
 }
 
@@ -100,9 +108,8 @@ export function keepRecentChanges(uid: string, rows: TabRow[]): TabRow[] {
   for (const key of LIST_KEYS) {
     const [items, bin] = [toList(values.get(key)), toList(values.get(BIN_OF[key]))];
     if ((!items && !bin) || !isRecent(changedElsewhere.get(key))) continue;
-    const mine = readLists(uid, key);
-    const lists = addNewer({ items: items ?? mine.items, bin: bin ?? mine.bin }, mine, 'other');
-    PARTS.forEach((part) => values.set(nameOf(key, part), lists[part]));
+    const lists = addNewer({ items, bin }, readLists(uid, key), 'other');
+    for (const part of PARTS) if (lists[part]) values.set(nameOf(key, part), lists[part]);
   }
   return [...values].map(([key, value]) => ({ key, value }));
 }

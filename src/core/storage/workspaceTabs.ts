@@ -1,6 +1,6 @@
 import { getAccountValue } from './accountStore';
 import { getActiveUserScopeId, onAccountLeft } from './scope';
-import type { SyncIdItem } from './syncMerge';
+import { sameJson, type SyncIdItem } from './syncMerge';
 
 /**
  * Keeps open tabs in step. Account data is no longer in shared browser storage, so a tab hands
@@ -18,8 +18,12 @@ interface Message { uid?: string; from?: string; rows?: TabRow[]; ask?: boolean;
 
 const CHANNEL = 'playground-workspace-v1';
 const SEND_AFTER_MS = 50;
+/** After this long, the other tabs have surely heard what this one told them. */
+const HEARD_AFTER_MS = 1000;
 const sender = crypto.randomUUID();
 const changed = new Map<string, Map<string, SyncIdItem | string> | undefined>();
+/** How each list was before what this tab sent last, the oldest first. */
+const justSent = new Map<string, { was: (SyncIdItem | string)[]; at: number }[]>();
 let timer: number | null = null;
 let channel: BroadcastChannel | null = null;
 
@@ -37,7 +41,10 @@ export function connectTabs({ onRows, onAsked, onSaved }: {
     if (data.ask) onAsked(uid);
     else if (Array.isArray(data.rows)) onRows(uid, String(data.from), data.rows);
   };
-  onAccountLeft(() => changed.clear());
+  onAccountLeft(() => {
+    changed.clear();
+    justSent.clear();
+  });
 }
 
 /** Says that a list in this browser's storage changed. The other tabs read it themselves. */
@@ -62,23 +69,38 @@ export function tellOtherTabs(base: string, change?: { before: SyncIdItem[]; aft
   timer ??= window.setTimeout(sendNow, SEND_AFTER_MS);
 }
 
-/** A list as the other tabs know it, without what was changed here since they last heard of it. */
-export function asTold(base: string, list: SyncIdItem[]): SyncIdItem[] {
-  return beforeChange(list, changed.get(base)?.values());
+/**
+ * A list without what was changed here a moment ago, because another tab that says something now
+ * may not have heard of it. `known` is how that tab had the list. If one of the last versions of an
+ * item is the same there, that is the one it has heard of.
+ */
+export function asTold(base: string, list: SyncIdItem[], known: SyncIdItem[] = []): SyncIdItem[] {
+  const steps = [...recentlySent(base).map(({ was }) => was), [...changed.get(base)?.values() ?? []]].filter((was) => was.length);
+  if (!steps.length) return list;
+  const there = new Map(known.map((item) => [item.id, item]));
+  const heard = new Map<string, SyncIdItem>();
+  const compare = (version: SyncIdItem[]) => {
+    for (const item of version) if (!heard.has(item.id) && sameJson(item, there.get(item.id))) heard.set(item.id, item);
+    return version;
+  };
+  const oldest = steps.reduceRight<SyncIdItem[]>((version, was) => compare(beforeChange(version, was)), compare(list));
+  return oldest.map((item) => heard.get(item.id) ?? item);
 }
+
+const recentlySent = (base: string) => (justSent.get(base) ?? []).filter(({ at }) => Date.now() - at < HEARD_AFTER_MS);
 
 /** A list as it was before a change. */
 export function beforeChange(list: SyncIdItem[], was?: Iterable<SyncIdItem | string>): SyncIdItem[] {
   if (!was) return list;
   const now = new Map(list.map((item) => [item.id, item]));
-  return [...was].flatMap((old) => (typeof old === 'string' ? now.get(old) : old) ?? []);
+  return [...was].flatMap((old) => (typeof old === 'object' ? old : now.get(old)) ?? []);
 }
 
 /** Two rows about one list, as one. The first one knows how everything was before. */
 export function joinRows(first: TabRow | undefined, second: TabRow): TabRow {
   if (!first?.was || !second.was) return { ...second, was: first?.was ?? second.was };
-  const later = new Map(second.was.map((old) => [typeof old === 'string' ? old : old.id, old]));
-  return { ...second, was: first.was.map((old) => (typeof old === 'string' ? later.get(old) ?? old : old)) };
+  const later = new Map(second.was.map((old) => [typeof old === 'object' ? old.id : old, old]));
+  return { ...second, was: first.was.map((old) => (typeof old === 'object' ? old : later.get(old) ?? old)) };
 }
 
 /** Also called when the tab is hidden, so the next tab is up to date before anyone types in it. */
@@ -89,5 +111,6 @@ export function sendNow(): void {
   const rows = uid ? [...changed].map(([key, was]) => ({ key, value: getAccountValue(uid, key), was: was && [...was.values()] })) : [];
   changed.clear();
   const present = rows.filter(({ value }) => value !== undefined);
+  for (const { key, was } of present) if (was) justSent.set(key, [...recentlySent(key), { was, at: Date.now() }]);
   if (uid && present.length) channel?.postMessage({ uid, from: sender, rows: present });
 }

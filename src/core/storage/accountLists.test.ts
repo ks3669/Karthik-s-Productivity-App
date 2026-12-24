@@ -1,12 +1,13 @@
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS as K } from './keys';
 
 /**
- * Several tabs of one account type in the same note, and their messages cross in every way they
- * can. The merging and the messages are the real code. The tabs' memory, the channel and the time
- * are made up, so hundreds of runs take a moment.
+ * Several tabs of one account, and their messages cross in every way they can. The merging and the
+ * messages are the real code. The tabs' memory, the channel and the time are made up, so hundreds
+ * of runs take a moment.
  */
-type Note = { id: string; title: string; html: string; updatedAt: number };
+interface Note { id: string; title: string; html: string; updatedAt: number; pinned?: boolean; shareIds?: string[]; deletedAt?: number }
+interface Lists { items: Note[]; bin: Note[] }
 type Tab = Awaited<ReturnType<typeof openTab>>;
 const start: Note[] = [
   { id: 'n1', title: 'Plan', html: '<p>Plan</p>', updatedAt: 1 }, { id: 'n2', title: 'Other', html: '<p>Other</p>', updatedAt: 1 }
@@ -14,22 +15,23 @@ const start: Note[] = [
 const WORDS = ['apple', 'BREAD', '12345'];
 const tabs: Tab[] = [];
 
-vi.mock('./scope', () => ({ getActiveUserScopeId: () => 'ann', onAccountLeft: () => {} }));
-
 async function openTab(me: number) {
   const memory = new Map<string, unknown>();
+  const unsent = new Set<string>();
   /** What the other tabs said and this one has not heard yet, by tab. */
   const inbox: unknown[][] = WORDS.map(() => []);
   const channel = {
     onmessage: (_: { data: unknown }) => {},
     postMessage: (data: unknown) => tabs.forEach((tab) => tab !== tabs[me] && tab.inbox[me].push(structuredClone(data)))
   };
+  const forget: (() => void)[] = [];
   vi.resetModules();
+  vi.doMock('./scope', () => ({ getActiveUserScopeId: () => 'ann', onAccountLeft: (job: () => void) => forget.push(job) }));
   vi.doMock('./accountStore', () => ({
     getAccountValue: (_: string, key: string) => structuredClone(memory.get(key)),
     putAccountValue: (_: string, key: string, value: unknown) => void memory.set(key, value),
-    changeAccountValue: (_: string, key: string, value: unknown) => Boolean(memory.set(key, value)),
-    getUnsent: () => ({}), markUnsent: () => {}
+    changeAccountValue: (_: string, key: string, value: unknown) => Boolean(memory.set(key, value) && unsent.add(key)),
+    getUnsent: () => Object.fromEntries([...unsent].map((key) => [key, 1])), markUnsent: (_: string, key: string) => void unsent.add(key)
   }));
   vi.stubGlobal('BroadcastChannel', class { constructor() { return channel; } });
   const [lists, messages] = await Promise.all([import('./accountLists'), import('./workspaceTabs')]);
@@ -39,11 +41,27 @@ async function openTab(me: number) {
   });
   const saved = () => memory.get(K.NOTES) as Note[];
   let shown: Note[] = [];
+  const current = () => ({ items: saved(), bin: memory.get(K.NOTES_TRASH) as Note[] });
   return {
-    inbox, saved, send: messages.sendNow,
-    begin() {
-      memory.set(K.NOTES, structuredClone(start)).set(K.NOTES_TRASH, []);
+    inbox, saved, send: messages.sendNow, lists: current,
+    begin({ items, bin }: Lists = { items: start, bin: [] }) {
+      forget.forEach((job) => job());
+      unsent.clear();
+      memory.set(K.NOTES, structuredClone(items)).set(K.NOTES_TRASH, structuredClone(bin));
       shown = saved();
+    },
+    change(update: (now: Lists) => Partial<Lists>) {
+      const before = current();
+      lists.changeAccountList('ann', K.NOTES, before, { ...before, ...update(before) });
+    },
+    /** Uploads the lists that this tab has to, over what is in the cloud. Returns how many. */
+    upload(cloud: Lists): number {
+      const { items, bin } = structuredClone(current());
+      const { size } = unsent;
+      if (unsent.has(K.NOTES)) cloud.items = items;
+      if (unsent.has(K.NOTES_TRASH)) cloud.bin = bin;
+      unsent.clear();
+      return size;
     },
     hear: (from: number) => { if (inbox[from].length) channel.onmessage({ data: inbox[from].shift() }); },
     /** The page shows what is saved, except the note somebody is typing in. */
@@ -84,11 +102,15 @@ function type(roll: (sides: number) => number, writers: Tab[], deletes: boolean)
       tab.write(tab.text() + WORDS[me][typed[me] - 1], time += 5 + roll(60));
     }
   }
-  for (let i = 0; i < 20; i += 1) {
-    writers.forEach((tab) => tab.send());
-    writers.forEach((tab) => writers.forEach((_, from) => { while (tab.inbox[from].length) tab.hear(from); }));
-  }
+  hearEverything(writers);
   return writers.map((tab) => tab.text());
+}
+
+function hearEverything(all: Tab[]): void {
+  for (let i = 0; i < 20; i += 1) {
+    all.forEach((tab) => tab.send());
+    all.forEach((tab) => all.forEach((_, from) => { while (tab.inbox[from].length) tab.hear(from); }));
+  }
 }
 
 beforeAll(async () => {
@@ -102,24 +124,88 @@ beforeEach(() => tabs.forEach(({ inbox }) => inbox.forEach((list) => list.splice
 const BUSY = 60_000;
 const textsOf = (tab: Tab) => tab.saved().map(({ html }) => html.slice(3, -4)).sort();
 
-it.each([2, 3])('keeps one note for each text when %i tabs type in the same note', (count) => {
+it.each([
+  [2, 'write in the same note', false], [3, 'write in the same note', false],
+  [2, 'also delete letters', true], [3, 'also delete letters', true]
+])('loses no text when %i tabs %s', (count, _what, deletes) => {
   const writers = tabs.slice(0, count);
   for (let seed = 1; seed <= 200; seed += 1) {
     writers.forEach((tab) => tab.begin());
-    const texts = type(dice(seed), writers, false);
-    expect(texts).toEqual(WORDS.slice(0, count).map((word) => `Plan${word}`));
-    for (const tab of writers) expect(textsOf(tab), `run ${seed}`).toEqual([...texts, 'Other'].sort());
-  }
-}, BUSY);
-
-it.each([2, 3])('loses no text when somebody also deletes letters in one of %i tabs', (count) => {
-  const writers = tabs.slice(0, count);
-  for (let seed = 1; seed <= 200; seed += 1) {
-    writers.forEach((tab) => tab.begin());
-    const texts = type(dice(seed), writers, true);
+    const texts = type(dice(seed), writers, deletes);
+    if (!deletes) expect(texts).toEqual(WORDS.slice(0, count).map((word) => `Plan${word}`));
     for (const tab of writers) {
       expect(textsOf(tab), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
       expect(textsOf(tab), `run ${seed}`).toEqual(textsOf(writers[0]));
     }
   }
 }, BUSY);
+
+describe('a hidden tab that has not downloaded what a phone did', () => {
+  const [plan, other] = start;
+  const newest = { ...plan, html: '<p>Plan, and words from the phone</p>', updatedAt: 50, pinned: true, shareIds: ['s'] };
+  const edit = (id: string, change: Partial<Note>) => ({ items }: Lists) =>
+    ({ items: items.map((note) => (note.id === id ? { ...note, ...change } : note)) });
+  const inTwoSteps = (tab: Tab, ...steps: ((now: Lists) => Partial<Lists>)[]) => steps.forEach((step) => tab.change(step));
+  const discard = ({ items, bin }: Lists) =>
+    ({ items: items.filter(({ id }) => id !== 'n1'), bin: [{ ...items.find(({ id }) => id === 'n1')!, deletedAt: 90 }, ...bin] });
+  const putBack = ({ items, bin: [{ deletedAt: _d, ...note }] }: Lists) => ({ items: [{ ...note, updatedAt: 95 }, ...items], bin: [] });
+  const actions: [string, (tab: Tab) => void][] = [
+    ['pins the note', (tab) => tab.change(({ items }) => edit('n1', { pinned: !items[0].pinned })({ items, bin: [] }))],
+    ['renames the note', (tab) => tab.change(edit('n1', { title: 'New name', updatedAt: 90 }))],
+    ['deletes the note', (tab) => tab.change(discard)],
+    ['deletes the note and puts it back', (tab) => inTwoSteps(tab, discard, putBack)],
+    ['changes another note', (tab) => tab.change(edit('n2', { title: 'New name', updatedAt: 90 }))]
+  ];
+
+  it.each(actions)('shows the same as the tab in front when somebody %s there, and uploads nothing', (_name, act) => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    act(front);
+    const shown = structuredClone(front.lists());
+    hearEverything([front, hidden]);
+    expect(front.lists()).toEqual(shown);
+    expect(hidden.lists()).toEqual(shown);
+    expect(hidden.upload({ ...shown })).toBe(0);
+  });
+
+  it.each(actions)('keeps what the phone did when somebody %s in the hidden tab', (_name, act) => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    const cloud = structuredClone(front.lists());
+    act(hidden);
+    // It uploads what it knows now, so the tab in front has to follow with what it knows better.
+    hidden.upload(cloud);
+    hearEverything([front, hidden]);
+    front.upload(cloud);
+    for (const { items, bin } of [front.lists(), hidden.lists(), cloud]) {
+      expect([...items, ...bin].find(({ id }) => id === 'n1')).toMatchObject({ html: newest.html, pinned: true, shareIds: ['s'] });
+      expect(items.length + bin.length).toBe(2);
+    }
+  });
+
+  it('keeps both texts when somebody writes in the hidden tab', () => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    hidden.change(edit('n1', { html: '<p>Written in the hidden tab</p>', updatedAt: 90 }));
+    hearEverything([front, hidden]);
+    for (const tab of [front, hidden]) {
+      expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([
+        ['Plan', '<p>Written in the hidden tab</p>'], ['Plan (other version)', newest.html], ['Other', other.html]
+      ]);
+    }
+  });
+
+  it('does not bring back a note that the phone deleted', () => {
+    const [front, hidden] = tabs;
+    const bin = [{ ...plan, deletedAt: 60 }];
+    front.begin({ items: [other], bin });
+    hidden.begin();
+    front.change(edit('n2', { title: 'New name', updatedAt: 90 }));
+    hearEverything([front, hidden]);
+    for (const tab of [front, hidden]) expect(tab.lists()).toEqual({ items: [{ ...other, title: 'New name', updatedAt: 90 }], bin });
+    expect(hidden.upload({ items: [], bin })).toBe(0);
+  });
+});

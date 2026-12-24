@@ -16,6 +16,9 @@ import { itemTimestamp, toList, type SyncIdItem } from './syncMerge';
  */
 interface ListNames { items: string; bin: string }
 
+/** The bin goes first, because a deleted item must never be missing from both. */
+const PARTS = ['bin', 'items'] as const;
+
 type Step = { before: ListState; after: ListState } | { leftover: ListState; marks: Record<string, number> };
 
 /** `changed`: other tabs have something new to show. `asShown`: this tab does not. */
@@ -38,9 +41,14 @@ export function changeList(names: ListNames, before: ListState, after: ListState
   else steps.push({ before, after });
   waiting.set(names.items, steps);
   const copies = readCopies(names, before);
-  const { items } = mergeChange(before, after, copies);
-  if (items && items !== copies.items && writeCopy(names.items, items)) {
-    ownMarks.set(names.items, markPendingIdbKey(names.items));
+  const next = mergeChange(before, after, copies);
+  for (const part of PARTS) {
+    // While the database fails the bin has a copy there as well, and the two always belong together.
+    const isKept = part === 'items' || readPendingIdbMap()[names.bin] !== undefined;
+    const list = next[part];
+    if (isKept && list && list !== copies[part] && writeCopy(names[part], list)) {
+      ownMarks.set(names[part], markPendingIdbKey(names[part]));
+    }
   }
   return serializeWrite(() => save(names));
 }
@@ -82,18 +90,18 @@ async function save(names: ListNames): Promise<SavedChange> {
     const next = steps.reduce(apply, {
       items: stored.items ?? readCopy(names.items), bin: stored.bin ?? readCopy(names.bin)
     });
-    const writes = (['items', 'bin'] as const)
+    const writes = PARTS
       .filter((part) => next[part] && next[part] !== stored[part])
       .map((part) => tx.store.put(next[part], names[part]));
     // Still inside the transaction, so that the tabs write this copy in the same order. A copy
     // with another tab's mark stays: it has a change that this tab does not know yet.
-    const mark = readPendingIdbMap()[names.items];
-    const mine = mark === undefined || mark === ownMarks.get(names.items);
-    if (mine && next.items) writeCopy(names.items, next.items);
+    const marks = readPendingIdbMap();
+    const own = PARTS.map((part) => names[part]).filter((name) => marks[name] !== undefined && marks[name] === ownMarks.get(name));
+    if (next.items && (marks[names.items] === undefined || own.includes(names.items))) writeCopy(names.items, next.items);
     await Promise.all([...writes, tx.done]);
-    if (mine && mark !== undefined) {
-      clearPendingIdbKey(names.items, mark);
-      if (ownMarks.get(names.items) === mark) ownMarks.delete(names.items);
+    for (const name of own) {
+      clearPendingIdbKey(name, marks[name]);
+      if (ownMarks.get(name) === marks[name]) ownMarks.delete(name);
     }
     for (const step of steps) {
       if ('marks' in step) for (const [name, seen] of Object.entries(step.marks)) clearPendingIdbKey(name, seen);
@@ -113,18 +121,17 @@ function saveWithoutDatabase(names: ListNames): SavedChange {
   const last = steps.at(-1);
   const copies = readCopies(names, last && 'before' in last ? last.before : {});
   const next = steps.reduce(apply, copies);
-  // The list itself was copied when the change was made.
-  const isNew = (part: keyof ListState) =>
-    next[part] !== copies[part] || (part === 'items' && ownMarks.has(names.items));
-  // The bin goes first, because a deleted item must never be missing from both.
-  const parts = (['bin', 'items'] as const).filter(isNew);
+  // Some of it was copied when the change was made.
+  const parts = PARTS.filter((part) => next[part] !== copies[part] || ownMarks.has(names[part]));
   if (!parts.every((part) => writeCopy(names[part], next[part] ?? []))) {
     putBack(names, steps);
     throw new Error('Device storage is full.');
   }
   // From here on no tab calls this copy its own, so the next one that can use the database adds it.
-  parts.forEach((part) => markPendingIdbKey(names[part]));
-  ownMarks.delete(names.items);
+  for (const part of parts) {
+    markPendingIdbKey(names[part]);
+    ownMarks.delete(names[part]);
+  }
   return { changed: parts.length > 0, asShown: isShown(steps, next) };
 }
 
@@ -169,18 +176,23 @@ function namesOf(name: string): ListNames | undefined {
  * What localStorage has, for a tab that shows `shown`. When the list became too large, the copy
  * there is an old one. A small change on top of it would give old words a new time, and later they
  * would win over the newer ones in the database. So then the change goes on top of what this tab
- * shows. A copy with a mark has unsaved work, so it did fit.
+ * shows. A copy with a mark has unsaved work, so it did fit. And no copy at all means that nothing
+ * was saved, or that somebody cleared it. Then nothing of what is on the page may come back.
  */
 function readCopies(names: ListNames, shown: ListState): ListState {
-  const copy = readCopy(names.items);
-  const isOld = readPendingIdbMap()[names.items] === undefined && newestTime(copy) < newestTime(shown.items);
-  const items = isOld ? shown.items : copy ?? shown.items;
+  const [copy, bin] = [readCopy(names.items), readCopy(names.bin)];
+  if (!copy) return { bin };
+  const [times, newest] = [new Map(copy.map((item) => [item.id, itemTimestamp(item)])), newestTime(copy)];
+  // Item by item: one note with a time in the future must not make the whole copy look new.
+  const isOld = readPendingIdbMap()[names.items] === undefined
+    && shown.items?.some((item) => itemTimestamp(item) > (times.get(item.id) ?? newest));
+  const items = isOld ? shown.items : copy;
   const listed = new Set(items?.map(({ id }) => id));
   // The bin only has a copy here if it changed while the database failed.
-  return { items, bin: readCopy(names.bin) ?? shown.bin?.filter(({ id }) => !listed.has(id)) };
+  return { items, bin: bin ?? shown.bin?.filter(({ id }) => !listed.has(id)) };
 }
 
-const newestTime = (items: SyncIdItem[] = []) => items.reduce((newest, item) => Math.max(newest, itemTimestamp(item)), 0);
+const newestTime = (items: SyncIdItem[]) => items.reduce((newest, item) => Math.max(newest, itemTimestamp(item)), 0);
 
 function readCopy(name: string): SyncIdItem[] | undefined {
   try {
