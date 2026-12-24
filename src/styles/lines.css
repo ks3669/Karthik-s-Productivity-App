@@ -541,7 +541,7 @@
     grid-template-rows: 0fr;
     min-width: 0;
     visibility: hidden;
-    transition: grid-template-rows 0.32s var(--soft), visibility 0s 0.32s;
+    transition: grid-template-rows 0.32s var(--soft), margin 0.32s var(--soft), visibility 0s 0.32s;
   }
   .unfold > div {
     min-width: 0;
