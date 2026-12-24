@@ -149,7 +149,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     const rows = [...(dialog.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
     const found = rows.find((one) => one.dataset.row === row) ?? rows.find((one) => one.dataset.row === next);
     (found ?? heading.current)?.focus({ preventScroll: true });
-  }, [inbox, invite, decision]);
+  }, [inbox, invite, decision, copies]);
   const remember = (target: EventTarget) => {
     const row = target instanceof Element ? target.closest<HTMLElement>('[data-row]') : null;
     if (!row) return;
@@ -237,7 +237,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         )}
         {requests.length > 0 && (
           <>
-            <h3 className="section-label">Note invites ({requests.length})</h3>
+            <h3 className="section-label">Note invites <span className="count">{requests.length}</span></h3>
             <div className="rows" role="list" aria-label="Note invites">
               {requests.map((item) => {
                 const mine = decision?.id === item.id ? decision : undefined;

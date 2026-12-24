@@ -37,7 +37,7 @@ beforeEach(() => {
     const result = answer(call);
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   }));
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  vi.stubGlobal('confirm', vi.fn(() => { throw new Error('A window of the browser asked'); }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   localStorage.clear();
   uid = 'owner' + ++user;

@@ -86,21 +86,22 @@ export function Trouble({ children, retry }: { children: ReactNode; retry?: () =
 
 interface MoreProps {
   words: ReactNode;
+  className?: string;
   /** Open by itself, because it is needed for a decision. */
   open?: boolean;
-  onOpen?: () => void;
+  onToggle?: (isOpen: boolean) => void;
   children: ReactNode;
 }
 
 /** A text that waits behind a few words until somebody wants to read it. */
-export function More({ words, open, onOpen, children }: MoreProps) {
+export function More({ words, className = '', open, onToggle, children }: MoreProps) {
   return (
     <details
-      className="cn-more"
+      className={`cn-more ${className}`}
       open={open}
       onToggle={(event) => {
         // One inside of it says the same, and that is not for this one.
-        if (event.target === event.currentTarget && event.currentTarget.open) onOpen?.();
+        if (event.target === event.currentTarget) onToggle?.(event.currentTarget.open);
       }}
     >
       <summary>{words}</summary>
