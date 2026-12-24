@@ -8,6 +8,25 @@ import assert from 'node:assert/strict';
 // one card making room for another) is checked before the first jump. After a jump a page is
 // always loaded afresh, and a card is only looked for, never counted.
 const at = (hour, minute) => new Date(Date.UTC(2026, 4, 11, hour, minute));
+const REMINDERS = 'karthik_playground_reminders_v1';
+
+/** An open reminder, made at 7:00 this morning. */
+const open = (id, title, time = null) => ({
+  id, title, tag: 'General', completed: false, createdAt: at(7, 0).getTime(), subReminders: [],
+  schedule: { date: '2026-05-11', time, repeat: 'none' }
+});
+
+/** Runs in the page before the app starts. Saves the made-up reminders once, as a guest's own. */
+function saveAsGuest([key, reminders]) {
+  try {
+    if (localStorage.getItem('alerts-journey-saved')) return;
+    localStorage.setItem(key, JSON.stringify(reminders));
+    localStorage.setItem('karthik_playground_seed10_v1', 'done');
+    localStorage.setItem('alerts-journey-saved', '1');
+  } catch {
+    // A blank page has no storage to save to.
+  }
+}
 
 /**
  * This test browser always answers that notifications are blocked. The other answers are acted
@@ -29,11 +48,12 @@ function actOutNotifications(answer) {
   };
 }
 
-async function openWorkspace(browser, origin, errors, notifications) {
-  const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC' });
+async function openWorkspace(browser, origin, errors, { notifications, reminders, ...screen } = {}) {
+  const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', ...screen });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   if (notifications) await context.addInitScript(actOutNotifications, notifications);
+  if (reminders) await context.addInitScript(saveAsGuest, [REMINDERS, reminders]);
   // Keep all traffic on the local static server.
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -98,11 +118,10 @@ export async function checkAlerts(browser, origin) {
   await page.getByLabel('New primary reminder').waitFor();
   await stack.waitFor({ state: 'detached' });
 
-  // More alerts than fit are counted instead of dropped. A card lies over the button once it
-  // shows, so the button is pressed from the keyboard.
+  // More alerts than fit are counted instead of dropped. The menu and its button stay free of them.
   await openMenu(page);
   for (let shown = 1; shown <= 6; shown++) {
-    await testAlert.press('Enter');
+    await testAlert.click();
     if (shown > 1) await summary.getByText(shown + ' reminders due').waitFor();
   }
   await summary.getByText('6 reminders due · newest 4 shown').waitFor();
@@ -133,7 +152,9 @@ export async function checkAlerts(browser, origin) {
   await card('Stand-up').waitFor();
   await page.getByRole('status').filter({ hasText: 'Reminder due: Stand-up' }).waitFor({ state: 'attached' });
 
-  // A snoozed alert stays away for its 15 minutes, then comes back.
+  // A snoozed alert stays away for its 15 minutes, then comes back. The choices open in place.
+  assert.equal(await card('Stand-up').locator('.alert-snooze-chip').count(), 0, 'The choices for later are closed at first');
+  await card('Stand-up').getByRole('button', { name: 'Later: Stand-up', exact: true }).click();
   await card('Stand-up').locator('.alert-snooze-chip', { hasText: '15m' }).click();
   await card('Stand-up').waitFor({ state: 'detached' });
   await page.clock.fastForward('10:00');
@@ -197,7 +218,7 @@ export async function checkAlerts(browser, origin) {
   console.log('Mute, missed alerts and blocked-alert help passed');
 
   // A browser that was never asked: the app asks only on a click, then sends desktop alerts too.
-  const asked = await openWorkspace(browser, origin, errors, 'default');
+  const asked = await openWorkspace(browser, origin, errors, { notifications: 'default' });
   const desktopButtons = asked.page.getByRole('button', { name: /desktop alerts/i });
   await openMenu(asked.page);
   assert.deepEqual(await desktopButtons.allInnerTexts(), ['Enable desktop alerts']);
@@ -215,4 +236,117 @@ export async function checkAlerts(browser, origin) {
 
   assert.deepEqual(errors, []);
   console.log('Asking for desktop alerts on a click, then card and desktop alert together passed');
+
+  for (const screen of SCREENS) await leavesThePageFree(browser, origin, screen);
+  console.log('Alert cards leave the page, the quiet line, a window and the keyboard free, on every size of screen passed');
+}
+
+const TOUCH = { hasTouch: true, isMobile: true };
+const SCREENS = [
+  { name: 'desktop', viewport: { width: 1440, height: 900 }, one: 56, several: 0.28 },
+  { name: 'laptop', viewport: { width: 1280, height: 720 }, one: 56, several: 0.32 },
+  { name: 'tablet', viewport: { width: 820, height: 1180 }, ...TOUCH, one: 64, several: 0.28 },
+  { name: 'phone', viewport: { width: 390, height: 844 }, ...TOUCH, one: 80, several: 0.28 }
+];
+
+/**
+ * The cards lie on top of every page, so what is under them must stay in reach. Seven reminders of
+ * today without a time ring together at 9:00, and one more at 9:30.
+ */
+async function leavesThePageFree(browser, origin, { name, one, several, ...screen }) {
+  const errors = [];
+  const many = Array.from({ length: 7 }, (_, i) => open(`due-${i}`, `Due task ${i + 1}`));
+  // The rest of a long page. Nothing of it is due today.
+  const rest = Array.from({ length: 30 }, (_, i) => ({ ...open(`rest-${i}`, `Other task ${i + 1}`), schedule: null }));
+  // Late since yesterday and written a moment ago, so it rings nothing. The late bar opens a window for it.
+  const late = { ...open('late', 'Late task'), createdAt: at(9, 20).getTime(), schedule: { date: '2026-05-10', time: null, repeat: 'none' } };
+  const { context, page } = await openWorkspace(browser, origin, errors, {
+    ...screen, reminders: [...many, open('stand-up', 'Stand-up', '09:30'), late, ...rest]
+  });
+  const stack = page.locator('.alert-toast-stack');
+  const cards = page.locator('.alert-toast-card:not(.alert-toast-summary)');
+  const heightOf = async locator => (await locator.boundingBox()).height;
+  /** Whether a press in the middle of it reaches it, and not something that lies over it. */
+  const isFree = locator => locator.evaluate(part => {
+    const { x, y, width, height } = part.getBoundingClientRect();
+    const top = document.elementFromPoint(x + width / 2, y + height / 2);
+    return Boolean(top && part.contains(top));
+  });
+  const apart = async (a, b, what) => {
+    const [first, second] = [await a.boundingBox(), await b.boundingBox()];
+    assert(first.y + first.height <= second.y || second.y + second.height <= first.y ||
+      first.x + first.width <= second.x || second.x + second.width <= first.x, `${name}: ${what}`);
+  };
+  const pageIsFree = async when => {
+    for (const label of ['New primary reminder', 'More']) {
+      assert(await isFree(page.getByLabel(label, { exact: true }).first()), `${name}: "${label}" is free ${when}`);
+    }
+    for (const tab of await page.locator('.ws-mobile-tab').all()) {
+      assert(await isFree(tab), `${name}: the buttons at the bottom are free ${when}`);
+    }
+    // The last thing on the page can be scrolled out from under the cards.
+    const last = page.locator('.ws-stage-body .drawer').last();
+    await page.locator('.ws-stage-body').evaluate(body => body.scrollTo({ top: body.scrollHeight }));
+    await apart(last, stack, `the end of the page comes free ${when}`);
+    await page.locator('.ws-stage-body').evaluate(body => body.scrollTo({ top: 0 }));
+  };
+
+  // Seven at once: small, four of them to read, and the page is still there.
+  await page.getByText('7 reminders due · newest 4 shown').waitFor();
+  assert.equal(await cards.count(), 4);
+  assert(await heightOf(stack) <= several * screen.viewport.height, `${name}: several cards stay small`);
+  await pageIsFree('below several cards');
+
+  // Folded they are one line, and none of them is answered by that.
+  const fold = page.getByRole('button', { name: '7 reminders due', exact: false });
+  await fold.click();
+  await cards.first().waitFor({ state: 'detached' });
+  await page.waitForFunction(most => document.querySelector('.alert-toast-stack').offsetHeight <= most, one);
+  await fold.click();
+  await cards.nth(3).waitFor();
+
+  // Ticking a card says so in the quiet line, and its Undo is not covered by the other cards.
+  const said = page.locator('.said');
+  await page.getByRole('checkbox', { name: 'Mark as done: Due task 7', exact: true }).click();
+  await said.getByText('Done: Due task 7').waitFor();
+  await page.getByText('6 reminders due · newest 4 shown').waitFor();
+  await apart(said, stack, 'the quiet line stands clear of the cards');
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).every(one => !one.completed), REMINDERS);
+
+  // With a window open the cards cover none of its answers. What a card says then stands in the line
+  // of the window, and that is not covered either.
+  await page.getByRole('button', { name: 'Do it now', exact: true }).click();
+  const window = page.getByRole('dialog');
+  await window.waitFor();
+  for (const answer of await window.getByRole('button').all()) assert(await isFree(answer), `${name}: every answer of the window is free`);
+  await cards.first().getByRole('button', { name: /^Later/ }).click();
+  await cards.first().locator('.alert-snooze-chip', { hasText: '15m' }).click();
+  await page.locator('.dialog-backdrop .said').getByText('It comes back in 15 minutes').waitFor();
+  // The ticked one was seen, so its Undo gives it back to the list and does not ring again.
+  await page.getByText('5 reminders due · newest 4 shown').waitFor();
+  await apart(page.locator('.dialog-backdrop .said'), stack, 'the quiet line of a window stands clear of the cards');
+  await window.getByRole('button', { name: 'Stop sprint', exact: true }).click();
+  await window.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await stack.waitFor({ state: 'detached' });
+
+  // Somebody writes while the next one comes, and just goes on writing. Answering it with the mouse
+  // does not take the keyboard either.
+  const input = page.getByLabel('New primary reminder');
+  await input.click();
+  await page.keyboard.type('Buy oat');
+  await page.clock.fastForward('05:10');
+  await cards.filter({ hasText: 'Stand-up' }).waitFor();
+  await page.keyboard.type(' milk');
+  assert.equal(await input.inputValue(), 'Buy oat milk', `${name}: a card does not take the keyboard`);
+  assert(await heightOf(stack) <= one, `${name}: one card is one line`);
+  await pageIsFree('below one card');
+  await cards.getByRole('button', { name: 'Got it: Stand-up', exact: true }).click();
+  await stack.waitFor({ state: 'detached' });
+  await page.keyboard.type(' today');
+  assert.equal(await input.inputValue(), 'Buy oat milk today', `${name}: answering a card does not take the keyboard`);
+
+  assert.deepEqual(errors, []);
+  await context.close();
 }
