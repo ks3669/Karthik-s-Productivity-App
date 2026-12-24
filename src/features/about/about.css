@@ -15,12 +15,19 @@
   }
   .about-who h2 {
     margin: 0;
-    font-size: var(--text-base);
-    line-height: 1.625rem;
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: 1.75rem;
     font-weight: 600;
   }
+  .about-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    margin: 0 0 14px;
+  }
   .about-words {
-    margin: 24px 0;
+    margin: 24px 0 14px;
     font-size: var(--text-base);
     line-height: 1.75rem;
   }

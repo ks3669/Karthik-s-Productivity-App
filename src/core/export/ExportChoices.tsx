@@ -19,24 +19,28 @@ interface ExportChoicesProps {
 
 /** One line of file types. A press downloads the file at once. */
 export function ExportChoices({ label, scope, note, onDone }: ExportChoicesProps) {
-  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
 
   const save = async (format: ExportFormat) => {
-    setBusy(true);
+    setState('busy');
     try {
       await runExport(scope, format, { singleNoteId: note?.id, singleNoteTitle: note?.title });
+      setState('ready');
       onDone?.();
-    } finally {
-      setBusy(false);
+    } catch {
+      setState('failed');
     }
   };
 
   return (
     <div role="group" aria-label={label}>
-      <div className="menu-label">{label}</div>
+      {/* Says how it goes in the place of the name, so nothing in the menu moves. */}
+      <div role="status" className={`menu-label${state === 'failed' ? ' text-danger' : ''}`}>
+        {state === 'busy' ? 'Making the file…' : state === 'failed' ? 'That did not work. Try again.' : label}
+      </div>
       <div className="flex flex-wrap gap-1 px-1.5 pb-1.5">
         {EXPORT_FORMATS.map(({ id, label: name }) => (
-          <button key={id} type="button" className="chip chip-fill" disabled={busy} onClick={() => void save(id)}>
+          <button key={id} type="button" className="chip chip-fill" disabled={state === 'busy'} onClick={() => void save(id)}>
             {name}
           </button>
         ))}

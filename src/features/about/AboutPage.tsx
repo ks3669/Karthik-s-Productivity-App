@@ -35,6 +35,10 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
         builders everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
       </blockquote>
 
+      <p className="hint about-labels">
+        <span>Account-based access</span>
+        <span>100% open source</span>
+      </p>
       <div className="flex flex-wrap gap-2">
         <a
           href="https://github.com/ks3669/Karthik-s-Productivity-App"
