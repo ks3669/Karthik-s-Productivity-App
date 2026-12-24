@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { onAccountLeft } from '../storage/scope';
+
+export interface SayOptions {
+  /** Takes the change back. Shown as "Undo". */
+  undo?: () => void;
+  /** One more thing the person may want now, for example "Show it". */
+  also?: { label: string; run: () => void };
+}
+
+export interface Word extends SayOptions {
+  id: number;
+  words: string;
+  /** Who said it. Its buttons only work as long as that part of the page is there. */
+  by: object;
+}
+
+// One line for the whole app, so it lives next to React and not inside of it: windows and alerts are
+// drawn outside of the frame, and they can say something too.
+let word: Word | null = null;
+let count = 0;
+const listeners = new Set<() => void>();
+
+const tell = (next: Word | null) => {
+  word = next;
+  listeners.forEach((listener) => listener());
+};
+
+export const theWord = {
+  now: () => word,
+  clear: () => tell(null),
+  listen(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) word = null;
+    };
+  }
+};
+
+// The words of one account must not stay for the next, and nothing of theirs may be taken back.
+onAccountLeft(theWord.clear);
+
+/**
+ * Says what just happened in the quiet line at the bottom, with the way back:
+ * `say('Moved to tomorrow', { undo })`.
+ *
+ * Call it in the page that holds the data, not in a row that may be gone a moment later. When that
+ * page closes, the words may stay but the buttons go. An undo that runs without its page would write
+ * an old list over a newer one.
+ */
+export function useSay() {
+  const by = useRef({}).current;
+  useEffect(
+    () => () => {
+      if (word?.by === by && (word.undo || word.also)) tell({ ...word, undo: undefined, also: undefined });
+    },
+    [by]
+  );
+  return useCallback(
+    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by }),
+    [by]
+  );
+}

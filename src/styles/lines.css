@@ -1,0 +1,812 @@
+/* The white line to type in, finding, and everything in a list: a row with what belongs to it, headings
+   that open, and choices made of words.
+   Places: circles and icons stand on the first line, words on the second, one --step further. What is
+   filled or lit hangs out on both sides (--hang), so words never move. */
+@layer components {
+  /* ---------- The white line: the one place to type on a page ---------- */
+  .pill {
+    position: relative;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 46px;
+    margin-inline: calc(var(--hang) * -1);
+    padding: 5px 7px 5px var(--hang);
+    border-radius: 23px;
+    background: var(--pal-card);
+    box-shadow: inset 0 1px 0 var(--edge);
+    transition: box-shadow var(--in) var(--soft);
+  }
+  .pill > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+    transition: color var(--in) var(--soft);
+  }
+  .pill > input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    text-overflow: ellipsis;
+  }
+  .pill:has(> input:focus) {
+    box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent);
+  }
+  .pill:has(> input:focus) > svg {
+    color: var(--pal-accent);
+  }
+  .pill > .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .pill > .icon-btn + .icon-btn {
+    margin-inline-start: -12px;
+  }
+  /* What the app read from the words: "Friday, 3:00 PM". It fades in with `is-on`. */
+  .understood {
+    flex: none;
+    margin-inline-end: 8px;
+    color: var(--pal-accent);
+    font-size: var(--text-ui);
+    font-weight: 500;
+    opacity: 0;
+    transition: opacity var(--in) var(--soft);
+  }
+  .understood.is-on {
+    opacity: 1;
+  }
+  .pill:has(> .understood.is-on) > input {
+    min-width: 40%;
+  }
+  /* The button at the end. It is only there once there is something to send. */
+  .pill > .go {
+    display: none;
+    min-height: 34px;
+  }
+  .pill.has-words > .go {
+    display: inline-flex;
+  }
+  /* More of the same line, for example a calendar: the line becomes a soft box and lies over the
+     page. What is below does not move. */
+  .pill.is-open {
+    z-index: 8;
+  }
+  .pill.is-open > :not(.unfold, .panel) {
+    position: relative;
+    z-index: 9;
+  }
+  .pill > .unfold {
+    position: absolute;
+    z-index: 7;
+    top: 100%;
+    right: 0;
+    left: 0;
+    margin-top: -23px;
+    border-radius: 0 0 23px 23px;
+    background: var(--pal-card);
+    box-shadow: var(--pal-fall);
+  }
+  .pill > .unfold:not(.is-on) {
+    opacity: 0;
+    transition: grid-template-rows 0.32s var(--soft), opacity 0.16s var(--soft), visibility 0s 0.32s;
+  }
+  .pill > .unfold > div {
+    margin-inline: 0;
+    padding-inline: 0;
+    border-radius: inherit;
+  }
+
+  /* ---------- Finding: a quiet tint that grows when it is pressed ---------- */
+  .find {
+    --rest: 188px;
+    --open: 300px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: none;
+    width: max(var(--rest), var(--words, 0px));
+    max-width: 100%;
+    height: 34px;
+    border-radius: var(--round);
+    background: var(--tint);
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    transition: width var(--out) var(--soft), background-color var(--in) var(--soft), box-shadow var(--in) var(--soft);
+  }
+  .find > label {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    height: 100%;
+    padding-inline: 12px 8px;
+    cursor: pointer;
+  }
+  .find > label > svg {
+    flex: none;
+  }
+  .find > label > input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--pal-text);
+    font: inherit;
+    cursor: inherit;
+  }
+  .find > .icon-btn {
+    display: none;
+    width: 24px;
+    height: 24px;
+    margin-inline-end: 5px;
+  }
+  .find.has-words > .icon-btn {
+    display: inline-grid;
+  }
+  .find:hover {
+    background: color-mix(in srgb, var(--pal-text) 5%, var(--tint));
+  }
+  .find:is(:focus-within, .has-words) {
+    background: var(--pal-card);
+    box-shadow: var(--ring);
+  }
+  .find:focus-within {
+    width: max(var(--open), var(--words, 0px));
+  }
+  .find:focus-within > label {
+    cursor: text;
+  }
+  /* The same words once more, only to know how wide they are. */
+  .find-words {
+    position: absolute;
+    visibility: hidden;
+    white-space: pre;
+    pointer-events: none;
+  }
+
+  /* ---------- What falls open under a line: found things, ways to sort ---------- */
+  .panel {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    padding: 8px;
+    border-radius: var(--box);
+    background: var(--above);
+    box-shadow: var(--pal-float);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    transition: opacity 0.18s var(--soft), transform 0.18s var(--soft), visibility 0s 0.18s;
+  }
+  .panel.is-on {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+  .hit {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 0 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 12px 6px 8px;
+    border: 0;
+    border-radius: 20px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    text-align: start;
+  }
+  .hit:is(:hover, :focus-visible, [aria-selected='true'], .is-active) {
+    background: var(--pal-hover);
+  }
+  .hit:focus-visible {
+    outline-offset: -2px;
+  }
+  .hit > svg {
+    flex: none;
+    margin-inline-end: 2px;
+    color: var(--pal-text-muted);
+  }
+  .hit > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hit small {
+    flex: none;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Rows ----------
+     The same everywhere: a circle, the words, and right behind them all that belongs to them.
+     `rows` > `row` > `row-line hover-row` > circle and `row-words` > `row-title` and `row-info`. */
+  .rows,
+  .row {
+    position: relative;
+  }
+  .row + .row::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--step);
+    height: 1px;
+    background: var(--hair);
+    pointer-events: none;
+  }
+  .row-line {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0 14px;
+    padding-block: var(--row-pad);
+  }
+  .row-line > .tick {
+    margin-top: calc((var(--text-row--line-height) - 18px) / 2);
+  }
+  .row-words {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    overflow-wrap: anywhere;
+  }
+  .row-title {
+    padding-inline-end: 12px;
+    border-radius: 4px;
+    text-decoration: line-through;
+    text-decoration-color: transparent;
+    transition: color 0.3s var(--soft), text-decoration-color 0.3s var(--soft);
+  }
+  .row-title[role='button'] {
+    cursor: pointer;
+  }
+  .is-done > .row-line .row-title,
+  .is-done.row-line .row-title,
+  .is-ticking .row-title {
+    color: var(--pal-text-muted);
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  /* When, what kind, where from and what you can do: one quiet group. If there is no room for it
+     behind the words, it goes below them as a whole. */
+  .row-info {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    max-width: 100%;
+    vertical-align: top;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: var(--text-row--line-height);
+  }
+  .row-when,
+  .tag {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    white-space: nowrap;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .row-when.is-late {
+    color: var(--late);
+  }
+  /* A thin line under a word says that it can be pressed. It shows with the mouse on the row. */
+  button.row-when,
+  button.tag > span {
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .row-line:hover button.row-when,
+  .row-line:hover button.tag > span {
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  }
+  button.row-when:is(:hover, :focus-visible):not(.is-late),
+  button.tag:is(:hover, :focus-visible) {
+    color: var(--pal-text);
+  }
+
+  /* What you can do with a row (`RowActions`). It shows when the mouse or the keyboard is on the
+     row, and its room is kept free, so nothing moves. The sign under the mouse says its name. */
+  .row-actions {
+    position: relative;
+    display: flex;
+    flex: none;
+    margin-block: -4px;
+    opacity: 0;
+    transition: opacity 0.16s var(--soft);
+  }
+  .row-info > .row-actions {
+    margin-inline-start: -4px;
+  }
+  .row-actions > .icon-btn {
+    width: 31px;
+    height: 31px;
+  }
+  .row-actions > .icon-btn:is(:hover, :focus-visible)::after {
+    content: attr(data-name);
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    padding-inline-start: 6px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+  /* At the edge of the page there is no room behind the signs, so the name stands above them. */
+  .row-actions.is-tight > .icon-btn:is(:hover, :focus-visible)::after {
+    z-index: 3;
+    top: auto;
+    bottom: 100%;
+    right: 0;
+    left: auto;
+    padding: 3px 9px;
+    border-radius: var(--round);
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    color: var(--pal-text);
+    transform: none;
+  }
+  .row-actions:has(:focus-visible) {
+    opacity: 1;
+  }
+  /* The same behind one button, for screens that are touched. */
+  .row-more {
+    display: none;
+    flex: none;
+    margin-block: -8px;
+  }
+
+  .row-what .words {
+    gap: 0;
+    margin-inline-start: -12px;
+  }
+
+  /* The shade under the mouse: at once, soft, without edges. In a list nothing trails behind. */
+  .hover-row {
+    position: relative;
+    isolation: isolate;
+  }
+  .hover-row::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 calc(var(--hang) * -1);
+    background: linear-gradient(90deg, transparent, var(--wash) 7%, var(--wash) 78%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease-out;
+  }
+  @media (hover: hover) {
+    .hover-row:hover::after {
+      opacity: 1;
+    }
+    .rows:hover .hover-row::after {
+      transition: none;
+    }
+    .hover-row:hover .row-actions {
+      opacity: 1;
+      transition-delay: 0.08s;
+    }
+  }
+  @media (hover: none) {
+    .row-actions {
+      display: none;
+    }
+    .row-more {
+      display: block;
+    }
+    .row-more .icon-btn:not([aria-expanded='true']) {
+      opacity: 0.7;
+    }
+  }
+
+  /* A step below a row, half a step smaller. */
+  .sub {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 0 12px;
+    padding: 4px 0 4px var(--step);
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+  }
+  .sub:last-child {
+    padding-bottom: 11px;
+  }
+  .sub > .tick {
+    width: 16px;
+    height: 16px;
+    margin: calc((1.375rem - 16px) / 2) 1px;
+  }
+  .sub.is-done {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+
+  /* ---------- Headings ---------- */
+  .grp {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    margin-top: 30px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .grp:first-child {
+    margin-top: 12px;
+  }
+  .grp > h2 {
+    margin: 0;
+    color: var(--pal-text);
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: var(--text-group--line-height);
+    font-weight: 600;
+  }
+  .grp > .btn {
+    margin-inline-start: -8px;
+  }
+  .grp > .icon-btn {
+    align-self: center;
+    margin-inline-start: auto;
+  }
+  /* A heading that opens: Completed, the bin. */
+  .drawer {
+    margin-top: 24px;
+  }
+  .drawer > .btn {
+    gap: 17px;
+    margin-inline-start: -14px;
+  }
+  .drawer > .btn > svg {
+    transition: transform 0.2s var(--soft);
+  }
+  .drawer > .btn[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
+  }
+  .drawer > .btn > .count {
+    margin-inline-start: -9px;
+  }
+
+  /* ---------- Opening in place ----------
+     `Unfold` opens a part of the page where it belongs, and what is below makes room. Its sides
+     keep space for what hangs out, so a shade is never cut off. */
+  .unfold {
+    display: grid;
+    grid-template-rows: 0fr;
+    min-width: 0;
+    visibility: hidden;
+    transition: grid-template-rows 0.32s var(--soft), visibility 0s 0.32s;
+  }
+  .unfold > div {
+    min-width: 0;
+    min-height: 0;
+    margin-inline: calc(var(--hang) * -1);
+    padding-inline: var(--hang);
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.2s var(--soft);
+  }
+  .unfold.is-on {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  /* Once it is open nothing is cut off any more, for example the ring around a button. */
+  .unfold.is-on > div {
+    overflow: visible;
+    opacity: 1;
+    transition: opacity 0.2s 0.06s var(--soft), overflow 0s 0.32s;
+    transition-behavior: allow-discrete;
+  }
+
+  /* ---------- Choices made of words ---------- */
+  .words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: -11px;
+  }
+  .word {
+    appearance: none;
+    min-height: 30px;
+    padding: 4px 11px;
+    border: 0;
+    border-radius: var(--round);
+    background: none;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.16s var(--soft);
+  }
+  .word:hover:not(:disabled) {
+    background: var(--pal-hover);
+  }
+  .word:is([aria-pressed='true'], [aria-checked='true']) {
+    background: var(--pal-accent-soft);
+  }
+  .word:disabled {
+    opacity: 0.4;
+  }
+  /* A button that is only a word, next to others. Full ink says "press me", muted only explains. */
+  .plain {
+    min-height: 30px;
+    padding: 3px 12px;
+    background: none;
+    color: var(--pal-text-muted);
+    font-weight: 400;
+  }
+  .plain:hover:not(:disabled) {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .plain.is-strong {
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+  .or {
+    padding-inline: 6px 2px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+
+  /* ---------- What the app offers by itself: pink words with three small stars ---------- */
+  .ai {
+    color: var(--ai);
+    font-weight: 500;
+  }
+  button.ai {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 500;
+    text-align: start;
+  }
+  .ai-stars {
+    display: inline-block;
+    flex: none;
+    width: 1.44em;
+    height: 1.27em;
+    margin-inline-end: 0.4em;
+    vertical-align: -0.2em;
+  }
+  .ai-stars > path {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* They light up one after another when the mouse comes near, once and slowly. */
+  @media (hover: hover) {
+    :is(.ai, .ai-near):hover .ai-stars > path {
+      animation: twinkle 1.4s var(--soft);
+    }
+    :is(.ai, .ai-near):hover .ai-stars > path:nth-of-type(2) {
+      animation-delay: 0.14s;
+    }
+    :is(.ai, .ai-near):hover .ai-stars > path:nth-of-type(3) {
+      animation-delay: 0.28s;
+    }
+  }
+  @keyframes twinkle {
+    38% {
+      opacity: 0.35;
+      transform: scale(0.82);
+    }
+  }
+
+  /* It comes again: two soft arrows on their way around each other. Near the mouse they go half a turn. */
+  .again {
+    display: inline-block;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    margin-inline-start: 4px;
+    color: color-mix(in srgb, var(--pal-text) 80%, transparent);
+    vertical-align: -2.5px;
+  }
+  .again > g {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    transition: transform 0s 0.3s;
+  }
+  @media (hover: hover) {
+    :is(.again, .word, .row-when):hover .again > g,
+    .again:hover > g {
+      transform: rotate(180deg);
+      transition: transform 0.8s var(--soft);
+    }
+  }
+
+  /* ---------- Where a jump from search or Home landed ----------
+     A faint light that comes up after the row has arrived, and lets go again. It never moves. */
+  .hover-row.just-found::after,
+  .just-found > .hover-row::after {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--pal-accent) 16%, transparent) 7%,
+      color-mix(in srgb, var(--pal-accent) 16%, transparent) 78%,
+      transparent
+    );
+    animation: found 2.6s 0.3s ease-in-out both;
+  }
+  @keyframes found {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    14%,
+    55% {
+      opacity: 1;
+    }
+  }
+  /* Without movement it is simply there, until the page lets go of it. */
+  @media (prefers-reduced-motion: reduce) {
+    .hover-row.just-found::after,
+    .just-found > .hover-row::after {
+      opacity: 1;
+      animation: none;
+    }
+  }
+
+  /* ---------- Phones ---------- */
+  @media (max-width: 700px) {
+    /* What was understood gets a line of its own inside the box, so the words keep theirs. */
+    .pill:has(> .understood) {
+      flex-wrap: wrap;
+      gap: 0 14px;
+    }
+    .pill > .understood {
+      order: 9;
+      flex: 0 0 100%;
+      max-height: 0;
+      margin: 0;
+      padding-inline-start: var(--step);
+      overflow: hidden;
+      transition: max-height var(--in) var(--soft), opacity var(--in) var(--soft);
+    }
+    .pill > .understood.is-on {
+      max-height: 28px;
+      padding-bottom: 7px;
+    }
+    /* Finding is one icon until it is pressed. Then it takes the whole line. */
+    .find:not(:focus-within, .has-words) {
+      width: 34px;
+      background: none;
+    }
+    .find:not(:focus-within, .has-words) > label {
+      padding-inline: 10px;
+    }
+    .find:not(:focus-within, .has-words) input {
+      opacity: 0;
+    }
+    .find:is(:focus-within, .has-words) {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+    }
+    /* A narrow window with a mouse: the signs lie over the end of the line, so they never take one of
+       their own. */
+    .row-info > .row-actions {
+      position: absolute;
+      top: var(--row-pad);
+      right: 0;
+      margin-inline-start: 0;
+      padding-inline-start: 30px;
+      background: linear-gradient(90deg, transparent, var(--pal-bg) 26px);
+    }
+  }
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  @layer components {
+    .pill {
+      min-height: 48px;
+      border-radius: 24px;
+    }
+    .pill > input {
+      height: 38px;
+    }
+    .pill > .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .pill > .go {
+      min-height: 40px;
+    }
+    .find {
+      height: 40px;
+    }
+    .find > .icon-btn {
+      width: 34px;
+      height: 34px;
+      margin-inline-end: 3px;
+    }
+    .word,
+    .plain {
+      position: relative;
+      min-height: 38px;
+    }
+    .hit {
+      min-height: 44px;
+      border-radius: 22px;
+    }
+    .sub {
+      padding-block: 9px;
+    }
+    /* What reacts is bigger than what you see. */
+    .word::before,
+    .plain::before,
+    button.row-when::before,
+    button.tag::before {
+      content: '';
+      position: absolute;
+      inset: -3px 0;
+    }
+    button.row-when,
+    button.tag {
+      position: relative;
+    }
+    button.row-when::before,
+    button.tag::before {
+      inset: -9px -4px;
+    }
+  }
+}
+
+/* Touched, and with the words not filling the line: ⋯ stands at the end of the line on a phone,
+   and right behind the words on a tablet. */
+@media (hover: none) and (max-width: 700px) {
+  @layer components {
+    .row-line:has(.row-info > .row-more) > .row-words {
+      padding-inline-end: 36px;
+    }
+    .row-info > .row-more {
+      position: absolute;
+      top: var(--row-pad);
+      right: -10px;
+    }
+  }
+}

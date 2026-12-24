@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { theWord, type Word } from './useSay';
+import './said.css';
+
+const LEAVING_MS = 260;
+/** Long enough to read it, and to reach for a button if there is one. */
+const stays = ({ undo, also }: Word) => (also ? 9000 : undo ? 5200 : 2600);
+
+/** Typing has an undo of its own. */
+const isTyping = (place: Element | null) =>
+  place instanceof HTMLElement && (place.isContentEditable || place.matches('input:not([type=checkbox], [type=radio]), textarea, select'));
+
+/**
+ * The quiet line at the bottom. It says what happened and how to take it back, never asks, and goes
+ * by itself. It waits as long as the mouse or the keyboard is on it.
+ */
+export function Said() {
+  const word = useSyncExternalStore(theWord.listen, theWord.now);
+  const [held, setHeld] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const line = useRef<HTMLDivElement>(null);
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const id = word?.id;
+
+  // A new word takes the place of the old one at once.
+  useEffect(() => {
+    setHeld(false);
+    setLeaving(false);
+  }, [id]);
+
+  useEffect(() => {
+    if (!word || held) return;
+    const timer = window.setTimeout(leaving ? theWord.clear : () => setLeaving(true), leaving ? LEAVING_MS : stays(word));
+    return () => window.clearTimeout(timer);
+  }, [word, held, leaving]);
+
+  const press = (run: () => void) => {
+    if (line.current?.contains(document.activeElement)) cameFrom.current?.focus({ preventScroll: true });
+    theWord.clear();
+    run();
+  };
+
+  const undo = leaving ? undefined : word?.undo;
+  useEffect(() => {
+    if (!undo) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.defaultPrevented || isTyping(document.activeElement)) return;
+      event.preventDefault();
+      theWord.clear();
+      undo();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [undo]);
+
+  return (
+    // Always there, so a screen reader notices when words come in.
+    <div role="status" className="said-place">
+      {word && (
+        <div
+          key={word.id}
+          ref={line}
+          className={`said${word.also ? ' has-more' : ''}${leaving ? ' is-leaving' : ''}`}
+          inert={leaving}
+          onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(true)}
+          onPointerLeave={() => setHeld(false)}
+          onFocus={(event) => {
+            const from = event.relatedTarget;
+            if (from instanceof HTMLElement && !event.currentTarget.contains(from)) cameFrom.current = from;
+            setHeld(true);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false);
+          }}
+        >
+          <span className="said-words">{word.words}</span>
+          {word.also && (
+            <button type="button" className="btn plain is-strong said-more" onClick={() => press(word.also!.run)}>
+              {word.also.label}
+            </button>
+          )}
+          {word.undo && (
+            <button type="button" className="btn plain is-strong" onClick={() => press(word.undo!)}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,10 +1,10 @@
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent, type SyntheticEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { MoreMenu } from './MoreMenu';
 
 export interface RowAction {
   icon: LucideIcon;
-  /** Two or three words, as shown in the menu. */
+  /** Two or three words, as shown next to the sign and in the menu. */
   label: string;
   /** What a screen reader hears: the action and which row it is for. */
   name: string;
@@ -15,23 +15,37 @@ export interface RowAction {
   menuOnly?: boolean;
 }
 
+/** About how wide a letter of a sign's name is. */
+const LETTER = 7;
+
 /**
- * What can be done with a row, as the last thing inside a `hover-row`. With a mouse the icons
- * appear on the row it points at. A touch screen has no pointing, so there the same actions wait
- * behind one button.
+ * What can be done with a row, as the last thing inside its `row-info`. With a mouse the signs appear
+ * right behind the words of the row it points at, and the one under the mouse says its name. A touch
+ * screen has no pointing, so there the same actions wait behind one button and open below the words.
  */
 export function RowActions({ actions, label }: { actions: RowAction[]; label: string }) {
+  const [tight, setTight] = useState(false);
   // A press here is for the button, not for the row around it.
   const stay = (event: MouseEvent) => event.stopPropagation();
+  const signs = actions.filter((action) => !action.menuOnly);
+
+  // At the edge of the page the names stand above the signs instead of behind them.
+  const measure = ({ currentTarget: box }: SyntheticEvent<HTMLElement>) => {
+    const page = box.closest('.ws-stage-body');
+    const edge = page ? page.getBoundingClientRect().left + page.clientWidth : window.innerWidth;
+    const longest = Math.max(...signs.map(({ label: text }) => text.length)) * LETTER + LETTER;
+    setTight(box.getBoundingClientRect().right + longest > edge);
+  };
+
   return (
     <>
-      <div className="row-actions" onClick={stay}>
-        {actions.filter((action) => !action.menuOnly).map(({ icon: Icon, label: text, name, run, expanded }) => (
+      <span className={`row-actions${tight ? ' is-tight' : ''}`} onClick={stay} onPointerEnter={measure} onFocus={measure}>
+        {signs.map(({ icon: Icon, label: text, name, run, expanded }) => (
           <button
             key={text}
             type="button"
             className="icon-btn"
-            title={text}
+            data-name={text}
             aria-label={name}
             aria-expanded={expanded}
             onClick={run}
@@ -39,27 +53,28 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
             <Icon size={15} aria-hidden="true" />
           </button>
         ))}
-      </div>
-      <div className="row-more" onClick={stay}>
-        <MoreMenu label={label}>
-          {(close) =>
+      </span>
+      <span className="row-more" onClick={stay}>
+        <MoreMenu label={label} within=".row-words" className="icon-btn">
+          {(close, inPlace) =>
             actions.map(({ icon: Icon, label: text, run, danger }) => (
               <button
                 key={text}
                 type="button"
-                className={`menu-item${danger ? ' is-danger' : ''}`}
-                onClick={() => {
+                className={inPlace ? 'btn plain is-strong' : `menu-item${danger ? ' is-danger' : ''}`}
+                onClick={(event) => {
+                  event.stopPropagation();
                   close();
                   run();
                 }}
               >
-                <Icon size={16} aria-hidden="true" />
+                {!inPlace && <Icon size={16} aria-hidden="true" />}
                 <span>{text}</span>
               </button>
             ))
           }
         </MoreMenu>
-      </div>
+      </span>
     </>
   );
 }

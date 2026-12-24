@@ -132,6 +132,8 @@ body {
   --pal-scrim: color-mix(in srgb, var(--pal-bg) 66%, transparent);
   --pal-raise: 0 1px 2px rgb(20 19 17 / 0.14);
   --pal-float: 0 0 0 1px rgb(20 19 17 / 0.07), 0 6px 16px rgb(20 19 17 / 0.08), 0 16px 40px rgb(20 19 17 / 0.08);
+  /* The shadow of what hangs below the white line and lies over the page. Only at the bottom. */
+  --pal-fall: 0 18px 34px -12px rgb(0 0 0 / 0.28);
 
   --tint: var(--pal-card-alt);
   /* The shade of the row under the mouse. */

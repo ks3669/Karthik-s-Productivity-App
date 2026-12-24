@@ -250,10 +250,11 @@
   .page-title {
     margin: 0;
     overflow: hidden;
+    font-family: var(--head);
     font-size: var(--text-xl);
     line-height: 1.75rem;
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.005em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

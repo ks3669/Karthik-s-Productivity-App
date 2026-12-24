@@ -1,5 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
+import { Unfold } from './Unfold';
 
 interface MoreMenuProps {
   label: string;
@@ -7,22 +9,26 @@ interface MoreMenuProps {
   icon?: ReactNode;
   className?: string;
   align?: 'start' | 'end';
-  /** `close` puts the keyboard back on the button. */
-  children: (close: () => void) => ReactNode;
+  /** Where there is such a part of the page around the button, the list opens at its end, in place. */
+  within?: string;
+  /** `close` puts the keyboard back on the button. `inPlace` says that the list does not float. */
+  children: (close: () => void, inPlace: boolean) => ReactNode;
 }
 
 /** A button that opens a small list of actions, so they stay out of the way until needed. */
-export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', children }: MoreMenuProps) {
+export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', within, children }: MoreMenuProps) {
   const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
+  const [home, setHome] = useState<Element | null>(null);
+  const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ up: false, start: align === 'start' });
   const id = useId();
+  const inPlace = Boolean(home);
 
   // Opens to the other side when the list would leave the page here and fits there.
   useLayoutEffect(() => {
-    if (!open || !menu.current || !button.current) return;
+    if (!open || inPlace || !menu.current || !button.current) return;
     const page = menu.current.closest('.ws-stage-body')?.getBoundingClientRect() ??
       { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
     const spot = button.current.getBoundingClientRect();
@@ -33,17 +39,28 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', c
       up: spot.bottom + 6 + height > page.bottom && spot.top - 6 - height > page.top,
       start: align === 'start' ? fitsStart || !fitsEnd : fitsStart && !fitsEnd
     });
-  }, [open, align]);
+  }, [open, inPlace, align]);
 
   const close = () => {
     setOpen(false);
     button.current?.focus({ preventScroll: true });
   };
 
+  const press = ({ currentTarget }: MouseEvent<HTMLElement>) => {
+    const around = within ? currentTarget.closest(within) : null;
+    if (!open && around !== home) {
+      // Drawn closed first, so that it can open softly.
+      flushSync(() => setHome(around));
+      void currentTarget.offsetHeight;
+    }
+    setOpen(!open);
+  };
+
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!wrap.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -51,18 +68,19 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', c
       setOpen(false);
       button.current?.focus({ preventScroll: true });
     };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
+    // Closing in place moves what is below. So there it waits until the press outside is over, or that
+    // press would miss what it was meant for.
+    const signals = inPlace ? ['click'] : ['pointerdown', 'focusin'];
+    signals.forEach((signal) => document.addEventListener(signal, outside));
     document.addEventListener('keydown', escape, true);
     return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
+      signals.forEach((signal) => document.removeEventListener(signal, outside));
       document.removeEventListener('keydown', escape, true);
     };
-  }, [open]);
+  }, [open, inPlace]);
 
   return (
-    <div className="menu-wrap" ref={wrap}>
+    <span className="menu-wrap" ref={wrap}>
       <button
         type="button"
         ref={button}
@@ -71,21 +89,30 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', c
         title={label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen((shown) => !shown)}
+        onClick={press}
       >
         {icon ?? <MoreHorizontal size={18} aria-hidden="true" />}
       </button>
-      {open && (
-        <div
-          ref={menu}
-          id={id}
-          className={`menu${place.start ? ' menu-start' : ''}${place.up ? ' menu-up' : ''}`}
-          role="group"
-          aria-label={label}
-        >
-          {children(close)}
-        </div>
-      )}
-    </div>
+      {home
+        ? createPortal(
+            <Unfold open={open} className="row-what">
+              <div ref={menu} id={id} role="group" aria-label={label} className="words">
+                {children(close, true)}
+              </div>
+            </Unfold>,
+            home
+          )
+        : open && (
+            <div
+              ref={menu}
+              id={id}
+              className={`menu${place.start ? ' menu-start' : ''}${place.up ? ' menu-up' : ''}`}
+              role="group"
+              aria-label={label}
+            >
+              {children(close, false)}
+            </div>
+          )}
+    </span>
   );
 }

@@ -25,6 +25,7 @@ import {
   WORKSPACE_SERVICE_ORDER
 } from '../core/theme/workspaceServices';
 import { HeaderSlotProvider } from '../core/ui/PageHeader';
+import { Said } from '../core/ui/Said';
 import { SEARCH_KEYS } from '../core/ui/searchKeys';
 import { SnowfallLayer } from '../core/ui/SnowfallLayer';
 import { useSidebar } from '../core/ui/useSidebar';
@@ -274,6 +275,7 @@ export function AppShell({
               <WaitingWork />
               {children}
             </div>
+            <Said />
           </div>
 
           {compact && (

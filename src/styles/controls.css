@@ -1,4 +1,6 @@
-/* The shared pieces. Build a new screen from these before writing new ones.
+/* The shared pieces. Build a new screen from these before writing new ones. The white line, finding
+   and everything in a list are in lines.css.
+   Shapes: one line is fully round, several lines are a soft box, a list has no shape at all.
    One strong button (`btn-primary`) per view at most: everything else stays quiet. */
 
 @layer components {
@@ -14,7 +16,13 @@
     color: inherit;
     text-align: start;
     text-decoration: none;
-    transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+    transition: background-color var(--out) var(--soft), color var(--out) var(--soft), opacity var(--out) var(--soft);
+  }
+  /* The answer to the mouse comes at once. It leaves slowly. */
+  .btn:hover,
+  .icon-btn:hover,
+  .chip:hover {
+    transition-duration: 0.12s;
   }
 
   .btn {
@@ -23,8 +31,8 @@
     justify-content: center;
     gap: 6px;
     min-height: 32px;
-    padding: 5px 12px;
-    border-radius: var(--radius-md);
+    padding: 5px 14px;
+    border-radius: var(--round);
     background: var(--pal-card-alt);
     color: var(--pal-text);
     font-size: var(--text-ui);
@@ -39,6 +47,7 @@
   .btn-primary {
     background: var(--pal-accent);
     color: var(--pal-accent-contrast);
+    box-shadow: var(--lift);
   }
   .btn-primary:hover:not(:disabled) {
     background: color-mix(in srgb, var(--pal-accent) 88%, var(--pal-bg));
@@ -64,7 +73,7 @@
 
   .btn-lg {
     min-height: 40px;
-    padding: 8px 18px;
+    padding: 8px 20px;
     font-size: var(--text-sm);
   }
 
@@ -98,7 +107,7 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border-radius: var(--radius-md);
+    border-radius: 50%;
     color: var(--pal-text-muted);
   }
   .icon-btn:hover:not(:disabled),
@@ -117,9 +126,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 28px;
-    padding: 3px 10px;
-    border-radius: 999px;
+    min-height: 30px;
+    padding: 4px 12px;
+    border-radius: var(--round);
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
     line-height: 1.25rem;
@@ -146,8 +155,8 @@
     display: inline-flex;
     gap: 2px;
     padding: 2px;
-    border-radius: var(--radius-md);
-    background: var(--pal-card-alt);
+    border-radius: var(--round);
+    background: var(--tint);
   }
   .seg > button {
     appearance: none;
@@ -156,16 +165,16 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 28px;
-    padding: 3px 12px;
-    border-radius: var(--radius-sm);
+    min-height: 30px;
+    padding: 4px 14px;
+    border-radius: var(--round);
     background: transparent;
     color: var(--pal-text-muted);
     font: inherit;
     font-size: var(--text-ui);
     line-height: 1.25rem;
     white-space: nowrap;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color var(--in) var(--soft), color var(--in) var(--soft);
   }
   .seg > button:hover {
     color: var(--pal-text);
@@ -173,33 +182,36 @@
   .seg > button[aria-pressed='true'],
   .seg > button[aria-selected='true'],
   .seg > button.active {
-    background: var(--pal-bg);
+    background: var(--picked);
     color: var(--pal-text);
     font-weight: 500;
-    box-shadow: var(--pal-raise);
   }
 
   /* ---------- Fields ---------- */
+  /* A quiet tint at rest. It turns white with a thin line inside when it is the one you write in. */
   .field {
     width: 100%;
     min-height: 36px;
-    padding: 6px 12px;
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-md);
-    background: var(--pal-card);
+    padding: 6px 14px;
+    border: 0;
+    border-radius: var(--round);
+    background: var(--tint);
     color: var(--pal-text);
     font: inherit;
     font-size: var(--text-sm);
     outline: none;
-    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    transition: background-color var(--in) var(--soft), box-shadow var(--in) var(--soft);
   }
-  .field:hover {
-    border-color: color-mix(in srgb, var(--pal-text) 18%, var(--pal-border));
+  textarea.field {
+    padding-block: 10px;
+    border-radius: var(--radius-lg);
   }
-  .field:focus,
-  .field-box:focus-within {
-    border-color: color-mix(in srgb, var(--pal-accent) 60%, var(--pal-border));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pal-accent) 12%, transparent);
+  .field:hover:not(:focus, :disabled) {
+    background: color-mix(in srgb, var(--pal-text) 5%, var(--tint));
+  }
+  .field:focus {
+    background: var(--above);
+    box-shadow: var(--ring);
   }
 
   /* A field made of several parts, with a plain input inside. */
@@ -207,12 +219,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    padding: 6px 8px 6px 14px;
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-lg);
+    min-height: 46px;
+    padding: 5px 7px 5px var(--hang);
+    border-radius: 23px;
     background: var(--pal-card);
-    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    box-shadow: inset 0 1px 0 var(--edge);
+    transition: box-shadow var(--in) var(--soft);
+  }
+  .field-box:focus-within {
+    box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent);
   }
   .field-box > input {
     flex: 1;
@@ -252,9 +267,9 @@
     height: 18px;
     margin: 0;
     border: 1.5px solid var(--pal-outline);
-    border-radius: var(--radius-sm);
+    border-radius: 50%;
     background: transparent;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
+    transition: background-color 0.3s var(--soft), border-color 0.3s var(--soft), box-shadow 0.3s var(--soft);
   }
   .tick:hover,
   .note-editor li > label > input:hover {
@@ -269,8 +284,9 @@
     margin-top: -3px;
     border: solid var(--pal-accent-contrast);
     border-width: 0 0 1.75px 1.75px;
-    transform: rotate(-45deg);
+    transform: rotate(-45deg) scale(0.5);
     opacity: 0;
+    transition: opacity 0.2s 0.06s var(--soft), transform 0.3s 0.04s var(--soft);
   }
   .tick:checked,
   .tick[aria-checked='true'],
@@ -282,6 +298,19 @@
   .tick[aria-checked='true']::after,
   .note-editor li > label > input:checked::after {
     opacity: 1;
+    transform: rotate(-45deg);
+  }
+  /* A breath of light around the circle that was just ticked. */
+  .tick.just-done {
+    animation: breathe 0.8s var(--soft);
+  }
+  @keyframes breathe {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--pal-accent) 34%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 12px transparent;
+    }
   }
 
   /* On or off. The button carries aria-pressed or aria-checked. */
@@ -293,9 +322,9 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--round);
     background: color-mix(in srgb, var(--pal-text) 28%, var(--pal-bg));
-    transition: background-color 0.16s ease;
+    transition: background-color var(--in) var(--soft);
   }
   .switch::after {
     content: '';
@@ -307,7 +336,7 @@
     border-radius: 50%;
     background: var(--pal-bg);
     box-shadow: var(--pal-raise);
-    transition: transform 0.16s ease;
+    transition: transform var(--in) var(--soft);
   }
   .switch:is([aria-pressed='true'], [aria-checked='true']) {
     background: var(--pal-accent);
@@ -332,12 +361,12 @@
     max-height: min(70dvh, 560px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 5px;
-    border-radius: var(--radius-lg);
-    background: var(--pal-card);
+    padding: 7px;
+    border-radius: var(--box);
+    background: var(--above);
     color: var(--pal-text);
     box-shadow: var(--pal-float);
-    animation: appear 0.12s ease-out;
+    animation: appear 0.18s var(--soft);
   }
   .menu-start {
     right: auto;
@@ -353,10 +382,12 @@
     gap: 10px;
     width: 100%;
     min-height: 34px;
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
+    padding: 6px 14px 6px 12px;
+    border-radius: 17px;
     font-size: var(--text-sm);
     line-height: 1.25rem;
+    /* In a list the shade is under the mouse at once and never trails behind. */
+    transition: none;
   }
   .menu-item > svg {
     flex: none;
@@ -378,11 +409,11 @@
   }
   .menu-line {
     height: 1px;
-    margin: 5px 10px;
-    background: var(--pal-border);
+    margin: 6px 12px;
+    background: var(--hair);
   }
   .menu-label {
-    padding: 6px 10px 4px;
+    padding: 6px 12px 4px;
     font-size: var(--text-xs);
     color: var(--pal-text-muted);
   }
@@ -390,7 +421,7 @@
   @keyframes appear {
     from {
       opacity: 0;
-      transform: translateY(-3px);
+      transform: translateY(-4px);
     }
   }
   @keyframes fade-in {
@@ -418,8 +449,8 @@
     overscroll-behavior: contain;
     padding: 24px;
     border: 0;
-    border-radius: var(--radius-xl);
-    background: var(--pal-card);
+    border-radius: var(--box);
+    background: var(--above);
     color: var(--pal-text);
     box-shadow: var(--pal-float);
   }
@@ -436,10 +467,11 @@
   }
   .dialog-title {
     margin: 0 0 4px;
+    font-family: var(--head);
     font-size: var(--text-xl);
-    line-height: 1.625rem;
+    line-height: 1.75rem;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.005em;
   }
   .dialog-text {
     margin: 0;
@@ -471,8 +503,8 @@
     .dialog {
       max-width: none;
       max-height: 92dvh;
-      padding: 20px 20px max(20px, env(safe-area-inset-bottom));
-      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+      border-radius: var(--box) var(--box) 0 0;
     }
   }
 
@@ -486,7 +518,7 @@
      once: nobody waits for it, and it can never stay behind on the screen. */
   .page,
   .fade-in {
-    animation: fade-in 0.13s ease-out;
+    animation: fade-in 0.18s ease-out;
   }
 
   /* The name of a group of rows. */
@@ -499,50 +531,9 @@
   }
 
   .card {
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--box);
     background: var(--pal-card);
-  }
-
-  /* ---------- Rows ----------
-     A row in a list has no box. What can be done with it (`RowActions`) shows when the mouse or
-     the keyboard is on it. Its space is kept free, so nothing moves. */
-  .hover-row {
-    border-radius: var(--radius-md);
-  }
-  .row-actions {
-    display: flex;
-    flex: none;
-    margin-block: -4px;
-    opacity: 0;
-    transition: opacity 0.1s ease;
-  }
-  .row-more {
-    display: none;
-    flex: none;
-    margin-block: -8px;
-  }
-  .hover-row:focus-within > .row-actions {
-    opacity: 1;
-  }
-  @media (hover: hover) {
-    .hover-row:hover {
-      background: var(--pal-hover);
-    }
-    .hover-row:hover > .row-actions {
-      opacity: 1;
-    }
-  }
-  @media (hover: none) {
-    .row-actions {
-      display: none;
-    }
-    .row-more {
-      display: block;
-    }
-    .row-more .icon-btn:not([aria-expanded='true']) {
-      opacity: 0.7;
-    }
+    box-shadow: inset 0 1px 0 var(--edge);
   }
 
   /* ---------- The head of a note, your own or a shared one ---------- */
@@ -554,10 +545,11 @@
     background: transparent;
     color: inherit;
     font: inherit;
+    font-family: var(--head);
     font-size: var(--text-hero);
     line-height: var(--text-hero--line-height);
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     /* The same line breaks as in the field, so nothing moves when writing starts. */
     text-wrap: wrap;
     overflow-wrap: anywhere;
@@ -616,9 +608,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
-    padding: 8px 12px;
-    border-radius: var(--radius-md);
-    background: var(--pal-card-alt);
+    padding: 9px 14px;
+    border-radius: var(--box);
+    background: var(--tint);
     font-size: var(--text-ui);
     line-height: 1.25rem;
   }
@@ -658,8 +650,8 @@
   }
 
   .kbd {
-    padding: 0 5px;
-    border-radius: 4px;
+    padding: 0 7px;
+    border-radius: var(--round);
     background: var(--pal-card-alt);
     color: var(--pal-text-muted);
     font-family: inherit;
@@ -686,8 +678,12 @@
   .dot[data-kind='study'] { --dot: var(--hue-purple); }
   .dot[data-kind='travel'] { --dot: var(--hue-teal); }
 
+  /* Late is honey, never red: nothing is lost, it only waits. Without colours it is a little stronger. */
   .is-late {
-    color: var(--pal-danger);
+    color: var(--late);
+  }
+  body[data-theme-palette='monochrome'] .is-late {
+    font-weight: 500;
   }
 
   /* A word that was searched for. */
@@ -717,8 +713,8 @@
     transform: translate(-50%, 0);
   }
 
-  /* Where a jump from search or Home landed. */
-  .just-found {
+  /* Where a jump from search or Home landed. A row has a light of its own, see lines.css. */
+  .just-found:not(.hover-row, :has(> .hover-row)) {
     animation: just-found 2.6s ease-out;
   }
   @keyframes just-found {
@@ -732,7 +728,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .just-found {
+    .just-found:not(.hover-row, :has(> .hover-row)) {
       background-color: color-mix(in srgb, var(--pal-accent) 14%, transparent);
       animation: none;
     }
@@ -764,6 +760,7 @@
     }
     .menu-item {
       min-height: 44px;
+      border-radius: 22px;
     }
     .notice {
       row-gap: 8px;
@@ -779,8 +776,6 @@
     .tick,
     .note-editor li > label > input {
       position: relative;
-      width: 22px;
-      height: 22px;
     }
     .switch {
       width: 44px;
@@ -800,7 +795,7 @@
     .tick::before,
     .switch::before,
     .note-editor li > label > input::before {
-      inset: -11px;
+      inset: -13px;
     }
     .switch::after {
       width: 22px;
