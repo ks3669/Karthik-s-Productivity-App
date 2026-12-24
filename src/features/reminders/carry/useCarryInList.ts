@@ -35,17 +35,22 @@ interface Line {
   middle: number;
 }
 
+/**
+ * Here a row is not picked up. On a phone the day and the category take up most of the room around the
+ * title, and a finger that rests on them does not want to press them.
+ */
+const FOR_PRESSING = { mouse: 'input, button, a, .menu', finger: 'input, a, .row-more' };
+
 /** The lines of one list from top to bottom, without what is in the hand. */
 function linesOf(list: Element, carried?: string): Line[] {
   const { top } = list.getBoundingClientRect();
-  return [...list.querySelectorAll<HTMLElement>(':scope > :is([data-group], [data-reminder-id]):not(.ghost)')]
-    .filter((part) => !carried || part.dataset.reminderId !== carried)
-    .map((part) => ({
-      group: part.dataset.group as PlaceGroup | undefined,
-      id: part.dataset.reminderId ?? null,
-      // Where it belongs and not where it is painted, because it may still slide there.
-      middle: top + part.offsetTop + part.offsetHeight / 2
-    }));
+  return [...list.children].flatMap((part) => {
+    if (!(part instanceof HTMLElement) || part.matches('.ghost')) return [];
+    const { group, reminderId: id = null } = part.dataset;
+    if ((!group && !id) || (carried && id === carried)) return [];
+    // Where it belongs and not where it is painted, because it may still slide there.
+    return [{ group: group as PlaceGroup | undefined, id, middle: top + part.offsetTop + part.offsetHeight / 2 }];
+  });
 }
 
 /**
@@ -59,7 +64,7 @@ export function useCarryInList(
 ): InListHand {
   const listed = useMemo(() => new Map(items.map((item) => [item.reminder.id, item])), [items]);
   const get = (id: string | null) => (id && listed.get(id)) || null;
-  const lists = () => [...(page.current?.querySelectorAll(':scope > .rows') ?? [])];
+  const lists = () => [...(page.current?.children ?? [])].filter((part) => part.matches('.rows'));
 
   /** What it means to stand in front of the line with this number. Nothing stands in front of the first heading. */
   const placeIn = (lines: Line[], index: number, was: ListedReminder): ListPlace | null => {
@@ -90,18 +95,18 @@ export function useCarryInList(
 
   const wordsOf = (id: string) =>
     lists()
-      .flatMap((list) => [...list.querySelectorAll<HTMLElement>(':scope > [data-reminder-id]')])
-      .find((row) => row.dataset.reminderId === id)
+      .flatMap((list) => [...list.children])
+      .find((row) => row.getAttribute('data-reminder-id') === id)
       ?.querySelector<HTMLElement>('.row-title') ?? null;
 
   const inHand = useCarry<ListPlace>(page, {
-    pick(on, byKey) {
+    pick(on, by) {
       const row = on.closest<HTMLElement>('.rows > .is-movable');
       const id = row?.dataset.reminderId;
       const was = get(id ?? null);
       const words = row?.querySelector<HTMLElement>('.row-title');
       if (!id || !was || !words || !row?.parentElement) return null;
-      if (byKey ? on !== words : !on.closest('.row-line') || on.closest('input, button, a, .menu')) return null;
+      if (by === 'key' ? on !== words : !on.closest('.row-line') || on.closest(FOR_PRESSING[by])) return null;
       const lines = linesOf(row.parentElement);
       const index = lines.findIndex((line) => line.id === id);
       const place = placeIn(lines.filter((line) => line.id !== id), index, was);

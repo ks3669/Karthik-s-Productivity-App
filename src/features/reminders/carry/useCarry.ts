@@ -30,10 +30,11 @@ export interface Thing<Place extends CarryPlace> {
 
 export interface CarryRules<Place extends CarryPlace> {
   /**
-   * What is picked up when somebody presses `on`, or null when nothing is. Say no to buttons and fields:
-   * they are for pressing. With `byKey` it is asked for the part of the page that has the keyboard.
+   * What is picked up when somebody presses `on`, or null when nothing is. With a mouse, say no to buttons
+   * and fields: they are for pressing. A finger rests first, so there only few have to be left out. By
+   * `key` it is the part of the page that has the keyboard.
    */
-  pick: (on: Element, byKey: boolean) => Thing<Place> | null;
+  pick: (on: Element, by: 'mouse' | 'finger' | 'key') => Thing<Place> | null;
   /**
    * Where it would land now, or null when letting go here takes it back. This is asked on every frame,
    * also while the hand rests. So a place at an edge can count the time there and turn the page.
@@ -204,10 +205,11 @@ export function useCarry<Place extends CarryPlace>(
     const down = (event: PointerEvent) => {
       if (event.button || event.ctrlKey || !event.isPrimary || carry || !(event.target instanceof Element)) return;
       letGoOfPress();
-      const thing = latest.current.pick(event.target, false);
+      const isFinger = event.pointerType !== 'mouse';
+      const thing = latest.current.pick(event.target, isFinger ? 'finger' : 'mouse');
       if (!thing) return;
       const pointer = event.pointerId;
-      hand = { x: event.clientX, y: event.clientY, isFinger: event.pointerType !== 'mouse' };
+      hand = { x: event.clientX, y: event.clientY, isFinger };
       press = { thing, on: event.target, pointer, from: hand, timer: hand.isFinger ? window.setTimeout(lift, REST_MS) : 0 };
       watch = new AbortController();
       const { signal } = watch;
@@ -233,7 +235,7 @@ export function useCarry<Place extends CarryPlace>(
       const way = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : null;
       const { pick, placeBeside, putDown, wordsOf } = latest.current;
       if (!way || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || carry || !placeBeside) return;
-      const thing = event.target instanceof Element ? pick(event.target, true) : null;
+      const thing = event.target instanceof Element ? pick(event.target, 'key') : null;
       if (!thing) return;
       event.preventDefault();
       // Lifted for one moment, because only then the empty groups are there too.

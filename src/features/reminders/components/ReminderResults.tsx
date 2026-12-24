@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode, type RefObject } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
-import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
+import { groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
@@ -82,7 +82,15 @@ export function ReminderResults({
   const items = useMemo(() => inOneList(groups), [groups]);
   const inHand = useCarryInList(page, { items, now, ...carrying });
   const much = openCount <= 6 ? 'few' : openCount > 24 ? 'many' : undefined;
-  const list = { now, much, inHand, renderRow } as const;
+
+  // While something is carried only the gap moves. The rows are still the same, so they are not drawn again.
+  const drawn = useMemo(() => new WeakMap<ListedReminder, ReactNode>(), [renderRow]);
+  const rowOnce: RenderRow = (reminder, mode, place, above, isInHand) => {
+    if (!place || isInHand) return renderRow(reminder, mode, place, above, isInHand);
+    if (!drawn.has(place)) drawn.set(place, renderRow(reminder, mode, place, above));
+    return drawn.get(place);
+  };
+  const list = { now, much, inHand, renderRow: rowOnce } as const;
 
   return (
     <>

@@ -73,6 +73,12 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
   const kept = keptOrder([...before.parts.keys()], parts);
   const animations = parts.flatMap((part) => part.getAnimations?.() ?? []);
   animations.forEach((animation) => animation.id === 'settle' && animation.cancel());
+  // All of it is read before anything moves. In turns the browser would lay out the page for every row.
+  const height = box.getBoundingClientRect().height;
+  const ways = parts.map((part) => {
+    const was = before.parts.get(part);
+    return was && kept.has(part) ? was.top - part.getBoundingClientRect().top : null;
+  });
 
   for (const [part, was] of before.parts) {
     if (kept.has(part) || !was.height) continue;
@@ -91,17 +97,15 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
 
   const [duration, delay] = isCarrying ? [210, 0] : [280, 60];
   const slide = { id: 'settle', duration, delay, fill: 'backwards', easing: SOFT } as const;
-  for (const part of parts) {
-    const was = before.parts.get(part);
-    if (!was || !kept.has(part)) {
+  parts.forEach((part, index) => {
+    const way = ways[index];
+    if (way === null) {
       const appear = { duration: 260, delay: isCarrying ? 0 : 130, easing: 'ease-out' };
       part.animate({ opacity: [0, 1] }, { id: 'settle', fill: 'backwards', ...appear });
-      continue;
+    } else if (Math.abs(way) > 0.5) {
+      part.animate({ transform: [`translateY(${way}px)`, 'none'] }, slide);
     }
-    const way = was.top - part.getBoundingClientRect().top;
-    if (Math.abs(way) > 0.5) part.animate({ transform: [`translateY(${way}px)`, 'none'] }, slide);
-  }
-  const height = box.getBoundingClientRect().height;
+  });
   if (!isCarrying && Math.abs(height - before.box.height) > 0.5) {
     box.animate({ height: [`${before.box.height}px`, `${height}px`] }, slide);
   }
