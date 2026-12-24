@@ -110,7 +110,7 @@ async function openGuest(browser, origin, name, screen) {
       assert.deepEqual(await now(), expected, `${name}: what is saved for ${id}`);
     },
     async done() {
-      await page.locator('.carry').waitFor({ state: 'detached' });
+      await page.locator('.carry').first().waitFor({ state: 'detached' });
       const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wider <= 0, `${name}: the page can be pushed sideways by ${wider} px`);
       assert.deepEqual(errors, [], `${name}: carrying raised no errors`);
@@ -182,7 +182,7 @@ async function withMouse(browser, origin) {
   await lift('Buy milk');
   await over('Call mom', 0.9);
   await page.keyboard.press('Escape');
-  await page.locator('.carry').waitFor({ state: 'detached' });
+  await page.locator(IN_HAND).waitFor({ state: 'detached' });
   await page.mouse.up();
   await lift('Buy milk');
   await page.mouse.move(60, 500, { steps: 4 });

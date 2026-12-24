@@ -75,7 +75,7 @@ async function openWithHand(browser, origin, screen) {
       await looked();
     },
     async done() {
-      await page.locator('.carry').waitFor({ state: 'detached' });
+      await page.locator('.carry').first().waitFor({ state: 'detached' });
       const wider = await page.locator('.ws-stage-body').evaluate(stage => stage.scrollWidth - stage.clientWidth);
       assert.ok(wider <= 0, `${name}: the arrows beside the days make the page wider by ${wider} px`);
       await tools.done();
@@ -148,7 +148,7 @@ async function toAnotherDay(browser, origin) {
   await lift('2026-12-23', 'Buy milk');
   await over('2026-12-25');
   await page.keyboard.press('Escape');
-  await page.locator('.carry').waitFor({ state: 'detached' });
+  await page.locator(IN_HAND).waitFor({ state: 'detached' });
   await page.mouse.up();
   await lift('2026-12-23', 'Buy milk');
   await page.mouse.move(60, 600, { steps: 4 });
