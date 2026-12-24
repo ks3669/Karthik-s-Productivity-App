@@ -10,7 +10,7 @@ const app = vi.hoisted(() => ({
   sync: { state: 'synced' } as { state: string; lastError?: string },
   removed: [] as string[],
   reload: vi.fn<(uid: string, how: object) => Promise<void>>(),
-  runExport: vi.fn<(scope: string, format: string) => Promise<string>>(),
+  runExport: vi.fn<(scope: string, format: string) => Promise<{ name: string; missing: string[] }>>(),
   say: vi.fn()
 }));
 vi.mock('../../core/auth/AuthContext', () => ({
@@ -24,6 +24,7 @@ vi.mock('../../core/storage/localStore', () => ({
 vi.mock('../../core/export/runExport', () => ({ runExport: app.runExport }));
 vi.mock('../../core/ui/useSay', () => ({ useSay: () => app.say }));
 
+const JSON_FILE = { name: 'productivity-hub-2026-12-23.json', missing: [] };
 let host: HTMLElement;
 let root: Root;
 const show = (what: React.ReactNode) => act(async () => root.render(what));
@@ -41,7 +42,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.assign(app, { user: null, sync: { state: 'synced' }, removed: [] });
   app.reload.mockReset().mockResolvedValue();
-  app.runExport.mockReset().mockResolvedValue('productivity-hub-2026-12-23.json');
+  app.runExport.mockReset().mockResolvedValue(JSON_FILE);
   app.say.mockReset();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -64,6 +65,14 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
   await press('Clear data');
   await press('Keep them');
   expect(document.activeElement).toBe(button('Clear data'));
+  // A double click opens it and leaves it open. It is never an answer.
+  const click = (detail: number) =>
+    act(async () => void button('Clear data').dispatchEvent(new MouseEvent('click', { bubbles: true, detail })));
+  await click(1);
+  await click(2);
+  expect(button('Clear data').getAttribute('aria-expanded')).toBe('true');
+  await click(1);
+  expect(button('Clear data').getAttribute('aria-expanded')).toBe('false');
   expect([app.removed, app.say.mock.calls, changed.mock.calls]).toEqual([[], [], []]);
 
   await press('Clear data');
@@ -121,12 +130,12 @@ it('reloads from the cloud only after a yes, and never says it worked when it di
 it('makes one file at a time, and says which one, or that it did not work', async () => {
   await show(<DataGroup />);
   expect([...row('Backup')!.querySelectorAll('button')].map((one) => one.textContent)).toEqual(['PDF', 'Word', 'CSV', 'Markdown', 'JSON']);
-  let finish = (_name: string) => {};
+  let finish = (_file: typeof JSON_FILE) => {};
   app.runExport.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   await press('Download everything as JSON');
   expect(app.runExport).toHaveBeenCalledExactlyOnceWith('all', 'json');
   expect(button('Download everything as PDF').disabled).toBe(true);
-  await act(async () => finish('productivity-hub-2026-12-23.json'));
+  await act(async () => finish(JSON_FILE));
   expect(app.say).toHaveBeenCalledExactlyOnceWith('Downloaded productivity-hub-2026-12-23.json');
   expect(button('Download everything as PDF').disabled).toBe(false);
 
@@ -138,13 +147,17 @@ it('makes one file at a time, and says which one, or that it did not work', asyn
   expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file.');
 });
 
-it('forgets the saved summary, and says so for a moment', async () => {
-  vi.useFakeTimers();
+it('says when a PDF is not complete, and keeps that in sight until the next file', async () => {
   await show(<DataGroup />);
-  await press('Clear');
-  expect(app.removed).toEqual([STORAGE_KEYS.BRIEFING_CACHE]);
-  expect(button('Cleared')).toBeTruthy();
-  await act(async () => vi.advanceTimersByTime(3000));
-  expect(button('Clear')).toBeTruthy();
-  vi.useRealTimers();
+  app.runExport.mockResolvedValueOnce({ name: 'productivity-hub-2026-12-23.pdf', missing: ['த', '🥛'] });
+  await press('Download everything as PDF');
+  expect(app.say).toHaveBeenLastCalledWith('Downloaded, but a PDF cannot show everything here');
+  expect(said('Backup').textContent).toBe('Downloaded, but a PDF has no signs like “த” or “🥛”. Word and Markdown have it all.');
+  // It is no failure, so it is not red.
+  expect(said('Backup').className).not.toContain('is-wrong');
+
+  app.runExport.mockResolvedValueOnce({ name: 'productivity-hub-2026-12-23.pdf', missing: [] });
+  await press('Download everything as PDF');
+  expect(app.say).toHaveBeenLastCalledWith('Downloaded productivity-hub-2026-12-23.pdf');
+  expect(said('Backup').textContent).toBe('Download all your notes and reminders in one file.');
 });

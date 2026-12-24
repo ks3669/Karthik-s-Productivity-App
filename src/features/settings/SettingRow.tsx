@@ -84,7 +84,7 @@ export function SettingSwitch({ name, hint, on, onChange, more }: SettingSwitchP
 }
 
 interface SettingQuestionProps extends Pick<SettingRowProps, 'name' | 'hint' | 'answer' | 'apart'> {
-  /** The button in the row. It opens the question and takes it back, so a double press does nothing at all. */
+  /** The button in the row. It opens the question, and another press takes it back. */
   press: string;
   question: string;
   yes: string;
@@ -132,7 +132,10 @@ export function SettingQuestion({ press, question, yes, no, working, danger, run
         className="btn"
         aria-expanded={isAsking}
         disabled={isWorking}
-        onClick={() => setIsAsking((asking) => !asking)}
+        onClick={(event) => {
+          // The second press of a double click would close it again at once, as if the button did nothing.
+          if (event.detail < 2) setIsAsking((asking) => !asking);
+        }}
       >
         {press}
       </button>

@@ -526,14 +526,15 @@ async function pressing(browser, origin, errors) {
   const scrolled = () => page.locator('.ws-stage-body').evaluate(body => Math.round(body.scrollTop));
   await page.goto(origin + '/#notes');
 
-  // The buttons of a row are not the row.
-  const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });
+  // The buttons of a row are not the row. A row that is on its way out is not in the list any more.
+  const rows = page.locator('.note-library-card:not(.ghost)');
+  const row = title => rows.filter({ has: page.getByText(title, { exact: true }) });
   await row('Note 3').hover();
-  const inList = await page.locator('.note-library-card').count();
+  const inList = await rows.count();
   await button('Pin note: Note 3').click();
   await row('Note 3').getByLabel('Pinned').waitFor();
   await page.waitForTimeout(300);
-  assert.equal(await page.locator('.note-library-card').count(), inList, 'Pinning a note does not open it');
+  assert.equal(await rows.count(), inList, 'Pinning a note does not open it');
 
   // F6 takes the keyboard into the quiet line, past all the rows between, and back to where it was.
   await button('Delete note: Note 4').press('Enter');
@@ -587,14 +588,19 @@ async function pressing(browser, origin, errors) {
   await page.keyboard.press('Space');
   assert.equal(await timer(), 'focus waits', 'Space presses Skip when the keyboard went there');
 
-  // A double press on "Clear data" asks and takes it back. Only the answer deletes.
+  // A double press on "Clear data" asks, and the question stays. Another press takes it back. Only the answer deletes.
   await button('Settings').click();
   const kept = () => page.evaluate(key => (localStorage.getItem(key) ?? '').includes('Note 25'), NOTES);
+  const answer = button('Delete reminders and notes');
   await button('Clear data').dblclick();
-  await button('Clear data').waitFor();
-  assert(await kept(), 'A double press deletes nothing');
+  await page.waitForTimeout(300);
+  await answer.click({ trial: true });
+  assert(await kept(), 'A double press asks and deletes nothing');
   await button('Clear data').click();
-  await button('Delete reminders and notes').click();
+  await answer.waitFor({ state: 'detached' });
+  assert(await kept(), 'Taking the question back deletes nothing');
+  await button('Clear data').click();
+  await answer.click();
   await button('Clear data').waitFor();
   await becomes(kept, false, 'The answer deletes');
 

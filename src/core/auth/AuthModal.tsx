@@ -96,13 +96,17 @@ export function AuthModal() {
   const isSignUp = modalTab === 'signup' && !created;
   const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
-  useEffect(() => {
-    if (!isDialogOpen) return;
+  const startAnew = () => {
     setErrorMsg(null);
     setCreated(null);
     setPassword('');
     setMigrateGuestData(false);
     setOauthBusy(null);
+  };
+
+  useEffect(() => {
+    if (!isDialogOpen) return;
+    startAnew();
     if (needsUsernameSetup) setOnboardingUsername('');
   }, [isDialogOpen, needsUsernameSetup, modalTab]);
 
@@ -312,7 +316,8 @@ export function AuthModal() {
               type="button"
               className="link-btn"
               onClick={() => {
-                setCreated(null);
+                // From "Almost done" it is the same tab for the app, so nothing else would do it.
+                startAnew();
                 openAuthModal(isSignUp ? 'signin' : 'signup');
               }}
             >
