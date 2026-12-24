@@ -1,65 +1,127 @@
-/* Settings: groups of plain rows. The words are on the left, the control on the right. */
+/* Settings: quiet groups of rows. The words are on the left, the control on the right. */
 @layer components {
-  .settings {
-    display: flex;
-    flex-direction: column;
-    gap: 36px;
+  .settings-group,
+  .settings-end {
+    margin-top: 38px;
   }
-  .settings-title {
-    margin: 0;
-    font-size: var(--text-base);
-    line-height: 1.625rem;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .settings-card > .settings-title {
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--pal-border);
+  .settings-group:first-of-type {
+    margin-top: 4px;
   }
 
+  /* ---------- A row ----------
+     The name and the control share the first line. The explanation stands below the name, and on a
+     phone it may go under the control too: there every word needs the room. */
   .settings-row {
-    display: flex;
-    flex-wrap: wrap;
+    position: relative;
+  }
+  .settings-row + .settings-row::before,
+  .settings-who + .settings-row::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--hair);
+    pointer-events: none;
+  }
+  .settings-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px 24px;
-    padding-block: 12px;
+    column-gap: 28px;
+    padding-block: 13px;
   }
-  .settings-row + .settings-row,
-  .settings-who + .settings-row {
-    border-top: 1px solid var(--pal-border);
-  }
-  .settings-words {
-    flex: 1 1 180px;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .settings-line > * {
+    grid-column: 1;
   }
   .settings-name {
     margin: 0;
-    font-size: var(--text-sm);
-    line-height: 1.375rem;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
     font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .settings-line > .hint {
+    margin: 1px 0 0;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .settings-line > .is-wrong,
+  .vault-setup > .is-wrong {
+    color: var(--pal-danger);
   }
   .settings-control {
+    grid-area: 1 / 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 6px;
+  }
+  .settings-line:has(> .hint) > .settings-control {
+    grid-row: 1 / span 2;
   }
   .settings-control > select.field {
     width: auto;
   }
-  .settings-below {
-    flex-basis: 100%;
-  }
 
-  .settings-who {
+  /* What opens below a row. */
+  .settings-ask {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px 14px;
+    gap: 6px;
+    padding-block: 4px 16px;
+    font-size: var(--text-ui);
+  }
+  .settings-ask > span {
+    margin-inline-end: 8px;
+  }
+  .settings-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 28px;
     padding-bottom: 14px;
+    font-size: var(--text-ui);
+  }
+  .settings-more > select.field {
+    width: auto;
   }
 
+  /* ---------- Who you are here ---------- */
+  .settings-who {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 28px;
+    padding-block: 10px 18px;
+  }
+  .settings-who.has-picture {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 16px;
+  }
+  .settings-who > .profile-picture {
+    grid-row: 1 / span 2;
+  }
+  .settings-who > .settings-name,
+  .settings-end .settings-name {
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: 1.75rem;
+    font-weight: 600;
+  }
+  .settings-who > .hint {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .settings-who > .btn {
+    grid-row: 1 / span 2;
+    grid-column: -2;
+  }
+
+  /* ---------- Minutes ---------- */
   .settings-num {
     display: flex;
     align-items: center;
@@ -75,33 +137,43 @@
     padding-inline-end: 6px;
   }
 
-  /* ---------- Themes ---------- */
+  .settings-foot {
+    margin: 30px 0 0;
+  }
+
+  /* ---------- The looks ---------- */
   .look-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 14px 12px;
-    padding-block: 14px 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 14px;
+    padding-block: 4px 20px;
+  }
+  @media (min-width: 641px) {
+    .look-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px 18px;
+    }
   }
   .look {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .look-sample {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    height: 64px;
+    height: 74px;
     overflow: hidden;
     border-radius: var(--radius-lg);
-    box-shadow: 0 0 0 1px var(--pal-border);
-    transition: box-shadow 0.12s ease;
+    box-shadow: 0 0 0 1px var(--hair);
+    transition: box-shadow var(--in) var(--soft);
   }
   .look-sample > span {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 6px;
-    padding-inline: 11px;
+    gap: 7px;
+    padding-inline: 16%;
   }
   .look-sample i {
     height: 6px;
@@ -113,7 +185,7 @@
   .look-sample b {
     width: 45%;
     height: 9px;
-    border-radius: 3px;
+    border-radius: 5px;
   }
   .look:hover .look-sample {
     box-shadow: 0 0 0 1px var(--pal-outline);
@@ -135,30 +207,98 @@
     color: var(--pal-text);
     font-weight: 500;
   }
+  /* Only a mouse can rest on a look without choosing it. */
+  @media (hover: none) {
+    .settings-mouse {
+      display: none;
+    }
+  }
 
   /* ---------- Turning the vault on ---------- */
+  .vault-name:focus {
+    outline: none;
+  }
+  .vault-on {
+    color: var(--pal-ok);
+  }
   .vault-setup {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin-bottom: 14px;
-    padding: 16px;
-    border-radius: var(--radius-lg);
-    background: var(--pal-card-alt);
+    gap: 14px;
+    max-width: 30rem;
+    padding-block: 4px 20px;
   }
-  .vault-setup p {
+  .vault-setup > p {
     margin: 0;
   }
-  .vault-setup .btn:not(.btn-ghost, .btn-primary) {
-    background: var(--pal-press);
+  .vault-setup > p:focus {
+    outline: none;
+  }
+  .vault-setup > .hint {
+    margin-top: -6px;
+  }
+  .vault-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* "Copied" with its tick is longer than "Copy key". The button beside it stays where it is. */
+  .vault-copy {
+    min-width: 6.75rem;
   }
   .vault-key {
-    padding: 10px 12px;
-    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    border-radius: var(--radius-lg);
     background: var(--pal-card);
     font-family: var(--font-mono);
-    font-size: var(--text-ui);
-    word-break: break-all;
+    font-size: var(--text-sm);
+    line-height: 1.625rem;
+    /* People also copy it by hand, so it only breaks between its groups of four. */
+    overflow-wrap: anywhere;
     user-select: all;
+  }
+
+  @media (max-width: 700px) {
+    .settings-line {
+      column-gap: 16px;
+    }
+    .settings-line > .hint {
+      grid-column: 1 / -1;
+      margin-top: 3px;
+    }
+    .settings-line:has(> .hint) > .settings-control {
+      grid-row: 1;
+    }
+    .settings-line.is-wide > .settings-name {
+      grid-column: 1 / -1;
+    }
+    .settings-line.is-wide > .settings-control {
+      grid-area: auto / 1 / auto / -1;
+      justify-content: flex-start;
+      margin-top: 10px;
+    }
+    /* A long name or address needs the whole line, so the button goes below it. */
+    .settings-who > .btn {
+      grid-area: auto / 1 / auto / -1;
+      justify-self: start;
+      margin-top: 14px;
+    }
+    .settings-control:has(> .settings-num) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .settings-num {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      font-size: var(--text-ui);
+    }
+    .settings-num + .settings-num {
+      margin-inline-start: 0;
+    }
+    .settings-num > .field {
+      width: 100%;
+    }
   }
 }

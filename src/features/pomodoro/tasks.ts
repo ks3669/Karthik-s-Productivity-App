@@ -13,6 +13,7 @@ export interface TaskToChoose {
   title: string;
   /** "since yesterday", "today, 3:00 PM", "any day". */
   when: string;
+  isLate: boolean;
 }
 
 /** The first `max`, or the last. An urgent one stays, and one that is not makes room for it. */
@@ -55,7 +56,8 @@ export function tasksToChoose(
   return choose().map((item, index) => ({
     key: `${index}-${item.reminder.id}`,
     title: item.reminder.title.trim(),
-    when: whenInLine(item, now)
+    when: whenInLine(item, now),
+    isLate: item.late
   }));
 }
 

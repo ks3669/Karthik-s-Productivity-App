@@ -16,7 +16,6 @@ export function SmartSearchSetting() {
   }
   return (
     <SettingSwitch
-      id="setting-smart-search"
       name="Smart Search"
       hint={
         'Finds what you mean. For this, our own server reads your notes, reminders and searches. ' +

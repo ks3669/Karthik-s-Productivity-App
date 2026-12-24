@@ -60,10 +60,11 @@ export function AvatarEditor({ uid }: { uid: string }) {
                 if (file) void upload(file);
               }} />
             <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>Upload photo</button>
-            <p className="hint">JPG, PNG or WebP, up to 10 MB</p>
+            {/* What went wrong takes the place of the rule, so the pictures below do not move. */}
+            {error ? <p key="wrong" role="alert" className="hint is-wrong">{error}</p>
+              : <p key="rule" className="hint">JPG, PNG or WebP, up to 10 MB</p>}
           </div>
         </section>
-        {error && <p role="alert" className="is-late">{error}</p>}
         <h3 className="section-label">Or pick a landscape</h3>
         <div className="picture-grid">
           {options.map(({ name, id }) => (

@@ -100,7 +100,9 @@ export function TaskLine({ task, onTask }: { task: string; onTask: (words: strin
           >
             <Circle size={16} aria-hidden="true" />
             <span>{line.title}</span>
-            <small>{line.when}</small>
+            <small>
+              <span className={line.isLate ? 'is-late' : undefined}>{line.when}</span>
+            </small>
           </button>
         ))}
       </div>

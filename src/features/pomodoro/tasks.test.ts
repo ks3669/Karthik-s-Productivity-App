@@ -26,10 +26,11 @@ describe('the reminders to choose from', () => {
       reminder('Pay the rent', on('2027-01-01')),
       reminder('Bake bread', on('2026-12-23'), { completed: true })
     ];
-    expect(tasksToChoose(saved, NOW).map(({ title, when }) => [title, when])).toEqual([
-      ['Send the invoice', 'since yesterday'],
-      ['Call the dentist', 'today, 3:00 PM'],
-      ['Sort the photos', 'any day']
+    // Only what is late gets the honey colour.
+    expect(tasksToChoose(saved, NOW).map(({ title, when, isLate }) => [title, when, isLate])).toEqual([
+      ['Send the invoice', 'since yesterday', true],
+      ['Call the dentist', 'today, 3:00 PM', false],
+      ['Sort the photos', 'any day', false]
     ]);
   });
 

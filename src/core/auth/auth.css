@@ -101,8 +101,9 @@
   }
   .delete-account h2 {
     margin: 0;
-    font-size: var(--text-base);
-    line-height: 1.625rem;
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: 1.75rem;
     font-weight: 600;
   }
   .delete-account h2:focus {
@@ -116,6 +117,7 @@
     list-style: disc;
   }
   .delete-account form > label {
+    max-width: 30rem;
     margin-top: 12px;
   }
   .delete-account li + li {
@@ -136,7 +138,7 @@
     gap: 8px 24px;
   }
   .delete-account-closed p {
-    margin: 0;
+    margin: 1px 0 0;
   }
   .gate .delete-account {
     margin-top: 28px;

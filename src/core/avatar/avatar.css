@@ -37,8 +37,14 @@
     gap: 16px;
     margin-block: 16px 20px;
   }
+  /* Two lines high, because an error is longer than the rule. */
   .picture-dialog > section .hint {
+    min-height: 2.5rem;
     margin: 6px 0 0;
+    text-wrap: pretty;
+  }
+  .picture-dialog > section .is-wrong {
+    color: var(--pal-danger);
   }
   .picture-grid {
     display: grid;

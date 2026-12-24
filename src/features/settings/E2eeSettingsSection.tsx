@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import {
   lockVaultForUser,
   subscribeE2eeState,
@@ -10,6 +11,7 @@ import {
   type E2eeKeyring
 } from '../../core/crypto/e2eeVault';
 import { enableAccountE2ee, saveBeforeLeaving } from '../../core/storage/localStore';
+import '../../core/auth/auth.css';
 import { SettingRow } from './SettingRow';
 
 const VAULT_STATES = {
@@ -139,132 +141,148 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
     setError(null);
   };
 
+  const step = staged ? 2 : setupOpen ? 1 : 0;
+  const rowName = useRef<HTMLSpanElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const stepWords = useRef<HTMLParagraphElement>(null);
+  const shownStep = useRef(step);
+  // Each step takes the button away that was pressed. The keyboard and a screen reader go on with the
+  // words of the next one, so nobody chooses a passphrase before hearing what it means to lose it.
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    if (document.activeElement !== document.body) return;
+    (step ? stepWords.current : (opener.current ?? rowName.current))?.focus();
+  }, [step]);
+
+  /** Under the fields. What went wrong takes the place of the rule, so nothing moves. */
+  const rule = (words: string) =>
+    error ? (
+      <p key="wrong" id="vault-rule" role="alert" className="hint is-wrong">
+        {error}
+      </p>
+    ) : (
+      <p key="rule" id="vault-rule" className="hint">
+        {words}
+      </p>
+    );
+
   return (
-    <>
-      <SettingRow
-        name={
-          <>
-            Private vault <span className="count">· {VAULT_STATES[vaultStatus]}</span>
-          </>
-        }
-        hint={
-          notice ? (
-            <span role="status">{notice}</span>
-          ) : vaultStatus === 'unlocked' ? (
-            'Your notes and reminders are encrypted on this device before they sync (end-to-end encryption, AES-256-GCM). Shared notes are not.'
-          ) : (
-            'End-to-end encryption: your notes and reminders are locked on this device before they sync, so only you can read them. Shared notes and your profile stay readable.'
-          )
-        }
-      >
-        {vaultStatus === 'unlocked' ? (
-          <button type="button" onClick={() => void handleLock()} className="btn">
-            Lock vault
-          </button>
-        ) : vaultStatus === 'unencrypted' && !setupOpen ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSetupOpen(true);
-              setError(null);
-            }}
-            className="btn"
-          >
-            Turn on vault
-          </button>
-        ) : null}
-      </SettingRow>
-
-      {error && (
-        <p className="auth-error mt-0 mb-3" role="alert">
-          {error}
-        </p>
-      )}
-
-      {vaultStatus === 'unencrypted' && setupOpen && !staged && (
-        <form onSubmit={(e) => void handleStageKeyring(e)} className="vault-setup">
-          <p>
-            <span className="font-semibold">Step 1 of 2.</span> Choose a passphrase for the vault, with{' '}
-            {MIN_VAULT_PASSPHRASE_LENGTH} or more characters. It is separate from your login password, and
-            you need it after every refresh and in every new tab.
-          </p>
-          <p className="hint">
-            Sync all your devices first, and close older versions of the app. With the vault on, Smart
-            Search works only on this device.
-          </p>
-          <input
-            type="password"
-            required
-            autoFocus
-            autoComplete="new-password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="Vault passphrase"
-            aria-label="New vault passphrase"
-            className="field"
-          />
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            value={confirmPassphrase}
-            onChange={(e) => setConfirmPassphrase(e.target.value)}
-            placeholder="The same again"
-            aria-label="Confirm vault passphrase"
-            className="field"
-          />
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy} className="btn btn-primary">
-              {busy ? 'Making your keys…' : 'Continue to recovery key'}
-            </button>
-            <button type="button" disabled={busy} onClick={cancelSetup} className="btn btn-ghost">
-              Cancel
-            </button>
+    <SettingRow
+      name={
+        <span ref={rowName} tabIndex={-1} className="vault-name">
+          Private vault{' '}
+          <span className={vaultStatus === 'unlocked' ? 'vault-on' : 'count'}>· {VAULT_STATES[vaultStatus]}</span>
+        </span>
+      }
+      hint={
+        vaultStatus === 'unlocked'
+          ? 'Your notes and reminders are encrypted on this device before they sync (end-to-end encryption, AES-256-GCM). Shared notes are not.'
+          : 'End-to-end encryption: your notes and reminders are locked on this device before they sync, so only you can read them. Shared notes and your profile stay readable.'
+      }
+      answer={notice ? { words: notice } : null}
+      open={vaultStatus === 'unencrypted' && step > 0}
+      more={
+        step === 1 ? (
+          <form onSubmit={(e) => void handleStageKeyring(e)} className="vault-setup">
+            <p ref={stepWords} tabIndex={-1}>
+              <strong>Step 1 of 2.</strong> Choose a passphrase for the vault. It is separate from your login
+              password, and you need it after every refresh and in every new tab.{' '}
+              <strong>Save your recovery key. Losing both means losing access to encrypted records.</strong>
+            </p>
+            <p className="hint">
+              Sync all your devices first, and close older versions of the app. With the vault on, Smart
+              Search works only on this device.
+            </p>
+            {[
+              { name: 'New vault passphrase', value: passphrase, set: setPassphrase },
+              { name: 'Confirm vault passphrase', value: confirmPassphrase, set: setConfirmPassphrase }
+            ].map(({ name, value, set }) => (
+              <label key={name} className="field-label">
+                {name}
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                  aria-describedby="vault-rule"
+                  className="field"
+                />
+              </label>
+            ))}
+            {rule(`${MIN_VAULT_PASSPHRASE_LENGTH} or more characters, the same in both fields.`)}
+            <div className="vault-buttons">
+              <button type="submit" disabled={busy} className="btn btn-primary">
+                {busy ? 'Making your keys…' : 'Continue to recovery key'}
+              </button>
+              <button type="button" disabled={busy} onClick={cancelSetup} className="btn btn-ghost">
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : staged ? (
+          <div className="vault-setup">
+            <p ref={stepWords} tabIndex={-1}>
+              <strong>Step 2 of 2.</strong> Save this recovery key somewhere offline. If you lose both your
+              passphrase and this key, nobody can open your notes again, not even us.
+            </p>
+            <div className="vault-key" role="group" aria-label="Generated recovery key">
+              {staged.recoveryKey}
+            </div>
+            <div className="vault-buttons">
+              <button type="button" onClick={() => void handleCopyRecovery()} className="btn vault-copy">
+                {copied && <Check size={14} aria-hidden="true" />}
+                {copied ? 'Copied' : 'Copy key'}
+              </button>
+              <button type="button" onClick={handleDownloadRecovery} className="btn">
+                Download .txt
+              </button>
+            </div>
+            <label className="auth-check">
+              <input
+                type="checkbox"
+                className="tick"
+                checked={savedConfirmed}
+                onChange={(e) => setSavedConfirmed(e.target.checked)}
+              />
+              <span>I saved my recovery key somewhere safe.</span>
+            </label>
+            {rule(busy ? 'This can take a moment.' : 'Nothing is encrypted yet.')}
+            <div className="vault-buttons">
+              <button
+                type="button"
+                disabled={!savedConfirmed || busy}
+                onClick={() => void handleActivateE2ee()}
+                className="btn btn-primary"
+              >
+                {busy ? 'Encrypting and syncing…' : 'Encrypt my workspace now'}
+              </button>
+              <button type="button" disabled={busy} onClick={cancelSetup} className="btn btn-ghost">
+                Cancel
+              </button>
+            </div>
           </div>
-        </form>
-      )}
-
-      {vaultStatus === 'unencrypted' && staged && (
-        <div className="vault-setup">
-          <p>
-            <span className="font-semibold">Step 2 of 2.</span> Save this recovery key somewhere offline. If you
-            lose both your passphrase and this key, nobody can open your notes again, not even us.
-          </p>
-          <div className="vault-key" aria-label="Generated recovery key">
-            {staged.recoveryKey}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void handleCopyRecovery()} className="btn">
-              {copied ? 'Copied' : 'Copy key'}
-            </button>
-            <button type="button" onClick={handleDownloadRecovery} className="btn">
-              Download .txt
-            </button>
-          </div>
-          <label className="auth-check">
-            <input
-              type="checkbox"
-              className="tick"
-              checked={savedConfirmed}
-              onChange={(e) => setSavedConfirmed(e.target.checked)}
-            />
-            <span>I saved my recovery key somewhere safe.</span>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={!savedConfirmed || busy}
-              onClick={() => void handleActivateE2ee()}
-              className="btn btn-primary"
-            >
-              {busy ? 'Encrypting and syncing…' : 'Encrypt my workspace now'}
-            </button>
-            <button type="button" disabled={busy} onClick={cancelSetup} className="btn btn-ghost">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+        ) : null
+      }
+    >
+      {vaultStatus === 'unlocked' ? (
+        <button type="button" onClick={() => void handleLock()} className="btn">
+          Lock vault
+        </button>
+      ) : vaultStatus === 'unencrypted' && !setupOpen ? (
+        <button
+          ref={opener}
+          type="button"
+          onClick={() => {
+            setSetupOpen(true);
+            setError(null);
+          }}
+          className="btn"
+        >
+          Turn on vault
+        </button>
+      ) : null}
+    </SettingRow>
   );
 }
