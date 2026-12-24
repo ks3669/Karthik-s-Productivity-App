@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../../core/voice/voiceCleaner';
 import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
+import { scheduleWords } from '../../../domain/reminders/inWords';
 import { parseReminderDraft } from '../../../domain/reminders/parseReminder';
 import { updatedWords } from '../../../domain/reminders/saidWords';
-import { formatScheduleSummary, toIsoDate } from '../../../domain/reminders/schedule';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 import { addSpoken } from '../../../domain/reminders/spokenWords';
 import type {
   CategoryFeedbackAction,
@@ -222,13 +223,13 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
 
     if (decision.kind === 'auto-replace') {
       const { existing, nextSchedule } = decision;
-      const when = formatScheduleSummary(nextSchedule);
+      const when = scheduleWords(nextSchedule, new Date());
       const updated = updatedWords({ ...existing, schedule: nextSchedule }, new Date());
       const words = {
         'same-schedule': `Already in your list: ${existing.title}`,
         'newer-date': updated,
         'more-info': updated,
-        'keep-existing-richer': `Kept existing “${existing.title}”${when ? ` (${when})` : ''}.`
+        'keep-existing-richer': `Kept existing “${existing.title}”${when ? ` (${when})` : ''}`
       }[decision.reason];
       const news = { schedule: nextSchedule, tag: finalTag, category, sourceNote, categoryFeedback: feedback };
       changes.merge(existing, news, words);
@@ -292,7 +293,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
 
   /** The three answers to "this one is there already", and leaving the question open. */
   const answerDuplicate = {
-    keepExisting: settle(({ existing }) => changes.pointTo(existing.id, `Kept existing “${existing.title}”.`)),
+    keepExisting: settle(({ existing }) => changes.pointTo(existing.id, `Kept existing “${existing.title}”`)),
     takeNew: settle(({ existing, incoming: { schedule, tag }, category, sourceNote, feedback }) => {
       const news = { schedule, tag, category, sourceNote, categoryFeedback: feedback };
       changes.merge(existing, news, updatedWords({ ...existing, schedule }, new Date()));

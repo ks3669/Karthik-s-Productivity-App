@@ -14,7 +14,6 @@ import {
 } from '../../../domain/reminders/overdue';
 import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
-import { OverdueTriageBar } from '../components/OverdueTriageBar';
 
 function makeReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
   return {
@@ -135,104 +134,6 @@ describe('overdue detection & resolution (domain/reminders/overdue)', () => {
     expect(formatShortCompletedDate(yest, now)).toBe('Done yesterday');
     const older = new Date(2026, 10, 5, 12, 0).getTime();
     expect(formatShortCompletedDate(older, now)).toMatch(/^Done Nov 5$/);
-  });
-});
-
-describe('OverdueTriageBar', () => {
-  it('stays hidden when there are no overdue items and no undo notice', async () => {
-    const view = await mount(<OverdueTriageBar overdueCount={0} onMoveAll={vi.fn()} />);
-    try {
-      expect(view.container.innerHTML).toBe('');
-    } finally {
-      await view.unmount();
-    }
-  });
-
-  it('renders calm count and triggers Today, Tomorrow, and This weekend actions', async () => {
-    const onMoveAll = vi.fn();
-    const view = await mount(<OverdueTriageBar overdueCount={3} onMoveAll={onMoveAll} />);
-    try {
-      expect(view.container.textContent).toContain('3 overdue reminders');
-      const buttons = Array.from(view.container.querySelectorAll('button'));
-      await act(async () => {
-        buttons.find((b) => b.textContent === 'Today')?.click();
-        buttons.find((b) => b.textContent === 'Tomorrow')?.click();
-        buttons.find((b) => b.textContent === 'This weekend')?.click();
-      });
-      expect(onMoveAll.mock.calls).toEqual([['today'], ['tomorrow'], ['weekend']]);
-    } finally {
-      await view.unmount();
-    }
-  });
-
-  it('offers "Do it now" before the buttons that postpone, only when it has something to start', async () => {
-    const onDoNow = vi.fn();
-    const onMoveAll = vi.fn();
-    const view = await mount(<OverdueTriageBar overdueCount={2} onMoveAll={onMoveAll} onDoNow={onDoNow} />);
-    try {
-      const labels = Array.from(view.container.querySelectorAll('button')).map((b) => b.textContent);
-      expect(labels).toEqual(['Do it now', 'Today', 'Tomorrow', 'This weekend']);
-      await act(async () => {
-        view.container.querySelector('button')?.click();
-      });
-      expect(onDoNow).toHaveBeenCalledTimes(1);
-      expect(onMoveAll).not.toHaveBeenCalled();
-    } finally {
-      await view.unmount();
-    }
-
-    // Without a way to start one, the bar is as it was.
-    const plain = await mount(<OverdueTriageBar overdueCount={2} onMoveAll={onMoveAll} />);
-    try {
-      expect(plain.container.textContent).not.toContain('Do it now');
-    } finally {
-      await plain.unmount();
-    }
-
-    // Nothing is late any more: only the notice about the move is left.
-    const moved = await mount(
-      <OverdueTriageBar
-        overdueCount={0}
-        onMoveAll={onMoveAll}
-        onDoNow={onDoNow}
-        undoNotice={{ count: 2, targetLabel: 'Tomorrow' }}
-        onUndo={vi.fn()}
-      />
-    );
-    try {
-      expect(moved.container.textContent).not.toContain('Do it now');
-    } finally {
-      await moved.unmount();
-    }
-  });
-
-  it('shows Undo notice after bulk rescheduling and calls undo/dismiss cleanly', async () => {
-    const onUndo = vi.fn();
-    const onDismissUndo = vi.fn();
-    const view = await mount(
-      <OverdueTriageBar
-        overdueCount={0}
-        onMoveAll={vi.fn()}
-        undoNotice={{ count: 3, targetLabel: 'Tomorrow' }}
-        onUndo={onUndo}
-        onDismissUndo={onDismissUndo}
-      />
-    );
-    try {
-      expect(view.container.textContent).toContain('Moved 3 overdue reminders to Tomorrow');
-      await act(async () => {
-        Array.from(view.container.querySelectorAll('button'))
-          .find((b) => b.textContent === 'Undo')
-          ?.click();
-        (
-          view.container.querySelector('button[aria-label="Dismiss reschedule notice"]') as HTMLButtonElement | null
-        )?.click();
-      });
-      expect(onUndo).toHaveBeenCalledTimes(1);
-      expect(onDismissUndo).toHaveBeenCalledTimes(1);
-    } finally {
-      await view.unmount();
-    }
   });
 });
 

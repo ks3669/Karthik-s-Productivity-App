@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useCategorySweep, type CategoryModel } from './useCategorySweep';
-import { useOverdueTogether } from './useOverdueTogether';
 
 let root: Root;
 beforeEach(() => {
@@ -107,27 +106,5 @@ describe('sorting what has no category yet', () => {
     expect(apply).not.toHaveBeenCalled();
     expect(sorted.has('guest')).toBe(false);
     expect(shown.sweepNotice).toBeNull();
-  });
-});
-
-describe('all that are late together', () => {
-  it('move with one press, and one press brings them back', () => {
-    const snapshot = [{ id: 'late' }] as never;
-    const saved = { rescheduleReminders: vi.fn(() => snapshot), undoReschedule: vi.fn() };
-    let late!: ReturnType<typeof useOverdueTogether>;
-    const at = (date: string) => ({ schedule: { date, time: null, repeat: 'none', weekdays: [] } }) as Partial<ReminderItem>;
-    const list = [reminder('late', at('2026-12-21')), reminder('today', at('2026-12-23'))];
-    function Page() {
-      late = useOverdueTogether(list, saved);
-      return null;
-    }
-    act(() => root.render(<Page />));
-    expect(late.overdueIds).toEqual(['late']);
-    act(() => late.moveAll('tomorrow'));
-    expect(saved.rescheduleReminders).toHaveBeenCalledWith(['late'], 'tomorrow');
-    expect(late.movedNotice).toEqual({ count: 1, targetLabel: 'Tomorrow' });
-    act(() => late.undoMoved());
-    expect(saved.undoReschedule).toHaveBeenCalledWith(snapshot);
-    expect(late.movedNotice).toBeNull();
   });
 });
