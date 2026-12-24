@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 
 // What is easily lost on a calm page. In a long list a new reminder, a finished one and the Recycle Bin
 // can still be reached, and a chosen group can be done from the calendar too. On a phone nothing in the
-// line to add moves away from the finger, and "Urgent" stays on until somebody turns it off. The
-// workspace is a guest with made-up reminders and its own clock.
+// line to add moves away from the finger, and "Urgent" stays on until somebody turns it off. On two
+// pages side by side nothing jumps from one to the other. The workspace is a guest with made-up
+// reminders and its own clock.
 
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
@@ -23,6 +24,14 @@ const SAVED = [
   open('Morning walk', '2026-12-23', { completed: true, completedAt: NOW.getTime() - 600_000 })
 ];
 
+/** For two pages: nothing is planned for later yet. */
+const FEW = [
+  open('Finish the slides', '2026-12-23', { category: 'work' }),
+  open('Buy milk', '2026-12-23', { category: 'errands' }),
+  open('Water the plants', '2026-12-23', { category: 'home' }),
+  open('Call mom')
+];
+
 /** Runs in the page before the app starts. */
 function saveAsGuest([key, reminders]) {
   try {
@@ -35,17 +44,17 @@ function saveAsGuest([key, reminders]) {
 }
 
 export async function checkReminders(browser, origin) {
-  // Each walk has a workspace of its own, so both can go at the same time.
-  await Promise.all([longList, lineToAdd].map(walk => walk(browser, origin)));
-  console.log('Reminders: what is new, done, deleted or done together can be reached, and the line to add stays calm passed');
+  // Each walk has a workspace of its own, so all of them can go at the same time.
+  await Promise.all([longList, lineToAdd, twoPages].map(walk => walk(browser, origin)));
+  console.log('Reminders: what is new, done, deleted or done together can be reached, and the line to add stays calm, and nothing jumps on two pages passed');
 }
 
-async function openGuest(browser, origin, screen) {
+async function openGuest(browser, origin, screen, saved = SAVED) {
   const errors = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', reducedMotion: 'reduce', ...screen });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
-  await context.addInitScript(saveAsGuest, [REMINDERS, SAVED]);
+  await context.addInitScript(saveAsGuest, [REMINDERS, saved]);
   // Keep all traffic on the local static server, and note anything that tries to leave it.
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -170,5 +179,56 @@ async function lineToAdd(browser, origin) {
     time.setEnd(words, words.data.indexOf('5:00') + 7);
     return time.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom;
   }), true, 'The new day and time can be read');
+  await done();
+}
+
+async function twoPages(browser, origin) {
+  const { page, field, press, done } = await openGuest(browser, origin, { viewport: { width: 1920, height: 1080 }, reducedMotion: 'no-preference' }, FEW);
+  // Written down when it begins, because on a slow machine it can be over before one can look.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    window.moves = [];
+    Element.prototype.animate = function (steps, options) {
+      if (this.matches('.reminders > .rows > *')) {
+        window.moves.push([(this.querySelector('h2, .row-title') ?? this).textContent, this.matches('.ghost') ? 'leaves' : steps.opacity ? 'appears' : 'slides']);
+      }
+      return animate.call(this, steps, options);
+    };
+  });
+  /** Where every line belongs: on which page and how far down, also while it is still on its way. */
+  const places = () => page.locator('.reminders > .rows').evaluateAll(lists => lists.flatMap((list, at) =>
+    [...list.children].filter(line => !line.matches('.ghost')).map(line => [(line.querySelector('h2, .row-title') ?? line).textContent, { side: at ? 'right' : 'left', top: line.offsetTop }])));
+  const right = async () => (await places()).filter(([, { side }]) => side === 'right').map(([name]) => name);
+  /** Whatever stands elsewhere now has to have gone there softly. */
+  const nothingJumps = async (what, act, isDone) => {
+    await page.waitForFunction(() => !document.getAnimations().some(one => one.id === 'settle'));
+    const before = new Map(await places());
+    await page.evaluate(() => { window.moves = []; });
+    await act();
+    await isDone.waitFor();
+    const after = new Map(await places());
+    const moves = await page.evaluate(() => window.moves);
+    for (const name of new Set([...before.keys(), ...after.keys()])) {
+      const was = before.get(name), is = after.get(name);
+      const how = moves.filter(([one]) => one === name).map(([, way]) => way).sort().join(' and ');
+      const soft = !was ? ['appears'] : !is ? ['leaves'] : was.side !== is.side ? ['appears and leaves'] : was.top !== is.top ? ['slides', 'appears and leaves'] : [how];
+      assert(soft.includes(how), `${what}: “${name}” ${how || 'jumps'}, but ${soft.join(' or ')} would be soft`);
+    }
+  };
+  const heading = name => page.locator('.reminders > .rows > .grp:not(.ghost)').getByText(name, { exact: true });
+  const fold = () => page.locator('.reminders').evaluate(one => getComputedStyle(one, '::after').opacity);
+
+  assert.deepEqual(await right(), [], 'Nothing comes later yet');
+  assert.equal(await fold(), '0', 'There is no fold next to an empty page');
+  await field.fill('Book the train friday');
+  await nothingJumps('The first one for later', () => press('Add'), heading('You can forget these for now'));
+  assert.deepEqual(await right(), ['You can forget these for now', 'Book the train']);
+
+  await press('Sort');
+  await nothingJumps('By category', () => press('All, by category'), heading('Work'));
+  assert((await right()).includes('Call mom'), 'One without a category goes from the left page to the right one');
+  await press('Sort: By category');
+  await nothingJumps('By day again', () => page.locator('.menu').getByRole('button', { name: /^All, by day/ }).click(), heading('Today'));
+  await nothingJumps('The last one for later is done', () => page.getByLabel('Toggle reminder: Book the train').click(), page.locator('.reminders > .rows.on-right:not(:has(> :not(.ghost)))'));
   await done();
 }
