@@ -99,7 +99,7 @@ export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'o
     const ours = there.get(id);
     if (!ours) result.set(id, theirs);
     if (!ours || (ours.part === theirs.part && sameJson(ours.item, theirs.item))) continue;
-    const newer = itemTimestamp(theirs.item) - itemTimestamp(ours.item);
+    const newer = newerBy(theirs.item, ours.item);
     const [later, earlier] = newer > 0 || (newer === 0 && equal === 'other') ? [theirs, ours] : [ours, theirs];
     result.set(id, { part: later.part, item: withNewerWords(later.item, earlier.item) });
   }
@@ -176,12 +176,23 @@ function sameContent(a: SyncIdItem, b: SyncIdItem): boolean {
   return sameJson({ ...a, updatedAt: 0 }, { ...b, updatedAt: 0 });
 }
 
-const isNewer = (a: SyncIdItem | undefined, b: SyncIdItem | undefined) =>
-  (a ? itemTimestamp(a) : 0) > (b ? itemTimestamp(b) : 0);
+/**
+ * Above zero when `a` is the newer version. With equal times, the one in the bin is newer: deleting
+ * an item leaves the time of its words alone, and a wrong clock can have put that in the future.
+ * A marker of something deleted for good has no words, so it is the older one. Every tab has to say
+ * the same here, or one saves the list without the item and another one the bin without it.
+ */
+function newerBy(a: SyncIdItem | undefined, b: SyncIdItem | undefined): number {
+  const [time, other] = [a, b].map((item) => (item ? itemTimestamp(item) : 0));
+  const [place, otherPlace] = [a, b].map((item) => (!item || item.purged ? 0 : item.deletedAt ? 2 : 1));
+  return time - other || place - otherPlace;
+}
+
+const isNewer = (a: SyncIdItem | undefined, b: SyncIdItem | undefined) => newerBy(a, b) > 0;
 
 /** A pin has no time of its own. Then any rule will do, as long as every tab picks the same one. */
 function isLater(a: SyncIdItem, b: SyncIdItem): boolean {
-  const newer = itemTimestamp(a) - itemTimestamp(b);
+  const newer = newerBy(a, b);
   return newer > 0 || (newer === 0 && JSON.stringify(a) > JSON.stringify(b));
 }
 

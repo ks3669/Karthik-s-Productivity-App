@@ -440,6 +440,28 @@ it('keeps the newest version of an item, in the list or the bin it was last in',
   expect(addNewer({}, { bin: [bin(start[0])] }, 'saved')).toEqual({ items: undefined, bin: [bin(start[0])] });
 });
 
+it.each([['in the future', 5000], ['missing', undefined]])('picks the same place in every tab when the time of the words is %s', (_name, updatedAt) => {
+  // Deleting leaves the time of the words alone, so the one in the bin is the later one.
+  const words = note('n', '<p>Words</p>', { updatedAt });
+  const [listed, binned] = [{ items: [words], bin: [] }, { items: [], bin: [bin(words)] }];
+  for (const equal of ['saved', 'other'] as const) {
+    expect(addNewer(listed, binned, equal)).toEqual(binned);
+    expect(addNewer(binned, listed, equal)).toEqual(binned);
+  }
+  // A pin has no time either.
+  const pinned = { items: edit([words], 'n', { pinned: true }), bin: [] };
+  expect(eitherWay(listed, binned, pinned)).toEqual({ items: [], bin: edit(binned.bin, 'n', { pinned: true }) });
+});
+
+it('keeps the words when the marker of an item that was deleted for good has the same time', () => {
+  const words = note('n', '<p>Words</p>', { updatedAt: 60 });
+  const marker = { items: [], bin: [{ id: 'n', deletedAt: 50, purged: true, purgedAt: 60 }] };
+  for (const kept of [{ items: [words], bin: [] }, { items: [], bin: [bin(words)] }]) {
+    expect(addNewer(kept, marker, 'other')).toEqual(kept);
+    expect(addNewer(marker, kept, 'saved')).toEqual(kept);
+  }
+});
+
 it('takes newer words along into the bin when a tab that did not know them deleted the item', () => {
   const [old, newer] = [note('n', '<p>Old words</p>'), note('n', '<p>New words</p>', { pinned: true, updatedAt: 40 })];
   const deleted = { items: [], bin: [bin(old)] };

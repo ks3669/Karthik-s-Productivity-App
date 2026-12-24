@@ -106,7 +106,7 @@ it('does not take away a note that another tab deletes while somebody is typing 
   expect(titles()).toEqual(['One', 'Two']);
   expect(page.bin).toEqual([]);
   // The next key comes after the deletion, so it counts and the note is back in the list.
-  await act(async () => { await page.change(edit('1', { html: '<p>One mo</p>', updatedAt: 12 }), '1'); await vi.advanceTimersByTimeAsync(2100); });
+  await act(async () => { await page.change(edit('1', { html: '<p>One mo</p>', updatedAt: 20 }), '1'); await vi.advanceTimersByTimeAsync(2100); });
   expect(page.items[0]).toMatchObject({ title: 'One', html: '<p>One mo</p>' });
   expect(page.bin).toEqual([]);
 });

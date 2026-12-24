@@ -271,3 +271,32 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     }
   });
 });
+
+describe('a note whose time is in the future, because a clock was wrong once', () => {
+  const [plan, other] = start;
+  const early = { ...plan, updatedAt: 5000 };
+  const inList = { items: [early, other], bin: [] };
+  const inBin = { items: [other], bin: [{ ...early, deletedAt: 60 }] };
+  const discard = ({ items }: Lists) => ({ items: items.filter(({ id }) => id !== 'n1'), bin: [{ ...items[0], deletedAt: 90 }] });
+
+  it.each<[string, Lists, Lists, ((tab: Tab) => void) | undefined]>([
+    ['the phone deleted it, and one tab does not know', inBin, inList, undefined],
+    ['one tab deletes it, and the other does not know a pin of the phone', { items: [{ ...early, pinned: true, shareIds: ['s'] }, other], bin: [] }, inList,
+      (tab) => tab.change(discard)]
+  ])('is in the bin everywhere when %s, and both change something else', (_name, first, second, act) => {
+    for (const lastToUpload of [0, 1]) {
+      const [one, two] = tabs;
+      one.begin(first);
+      two.begin(second);
+      const cloud = structuredClone(first);
+      act?.(one);
+      one.change(edit('n2', { title: 'New name', updatedAt: 91 }));
+      two.change(edit('n2', { pinned: true }));
+      hearEverything([one, two]);
+      [tabs[1 - lastToUpload], tabs[lastToUpload]].forEach((tab) => tab.upload(cloud));
+      for (const { items, bin } of [one.lists(), two.lists(), cloud]) {
+        expect([items, bin].map((list) => list.map(({ id }) => id))).toEqual([['n2'], ['n1']]);
+      }
+    }
+  });
+});
