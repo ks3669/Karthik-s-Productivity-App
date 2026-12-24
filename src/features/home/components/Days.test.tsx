@@ -79,7 +79,7 @@ describe('today and tomorrow on Home', () => {
     expect(read()).toEqual([]);
     // Below the heading, where the lines would be.
     expect([said()!.textContent, said()!.closest('.day-head')]).toEqual(['Nothing else for today.', null]);
-    expect(read('Tomorrow')).toEqual(['Nothing planned yet']);
+    expect(read('Tomorrow')).toEqual(['Nothing planned yet.']);
   });
 
   it('lets a tick be seen for a moment, and then the line goes', async () => {

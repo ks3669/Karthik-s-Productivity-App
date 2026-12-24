@@ -29,14 +29,17 @@
     line-height: var(--text-group--line-height);
     font-weight: 600;
   }
-  /* What there is to say about the day. Beside the heading it takes the room that is left. */
+  /* What there is to say about the day: in place of a line, or beside the heading in the room that is left. */
   .day-said {
-    margin: 6px 0 0;
+    margin: 0;
+    padding-block: var(--row-pad);
     color: var(--pal-text-muted);
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
   }
   .day-head > .day-said {
     min-width: 0;
-    margin: 0;
+    padding: 0;
     overflow: hidden;
     font-size: var(--text-ui);
     text-overflow: ellipsis;
