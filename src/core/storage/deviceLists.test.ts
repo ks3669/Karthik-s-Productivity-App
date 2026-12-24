@@ -48,6 +48,8 @@ const edit = (id: string, change: Partial<Item>) => ({ items }: Lists) =>
   ({ items: items.map((one) => one.id === id ? { ...one, ...change } : one) });
 const discard = (id: string, deletedAt = 20) => ({ items, bin }: Lists) =>
   ({ items: items.filter((one) => one.id !== id), bin: [{ ...items.find((one) => one.id === id)!, deletedAt }, ...bin] });
+const putBack = (id: string, updatedAt = 30) => ({ items, bin }: Lists) =>
+  ({ items: [{ ...bin.find((one) => one.id === id)!, deletedAt: undefined, updatedAt }, ...items], bin: bin.filter((one) => one.id !== id) });
 const deleteForGood = (id: string) => ({ bin }: Lists) => ({ bin: bin.filter((one) => one.id !== id) });
 
 const channels: BroadcastChannel[] = [];
@@ -161,7 +163,7 @@ describe.each([['with the database', true], ['when the database does not work', 
     await a.read();
     await b.read();
     await a.change(deleteForGood('one'));
-    await b.change(({ items, bin }) => ({ items: [{ ...bin.find(({ id }) => id === 'two')!, deletedAt: undefined, updatedAt: 30 }, ...items], bin: bin.filter(({ id }) => id !== 'two') }));
+    await b.change(putBack('two'));
     await c.change(edit('three', { title: 'Renamed' }));
     const { items, bin } = await saved(key);
     expect(items.map(({ title }) => title)).toEqual(['two', 'Renamed']);
@@ -285,13 +287,43 @@ it('saves the same plain lists as before, and leaves nothing else behind', async
 
 it('takes over the save of a tab that still runs the version before this one', async () => {
   const page = await openPage();
-  await page.change(() => ({ items: [item('one'), item('two')] }));
+  await page.change(() => ({ items: [item('one'), item('two'), item('deleted')] }));
+  await page.change(discard('deleted'));
   // That version writes its whole list to localStorage first, with a mark, and was closed then.
-  localStorage.setItem(K.REMINDERS, JSON.stringify([item('three', { updatedAt: 5 }), item('one'), item('two')]));
+  const older = [item('three', { updatedAt: 5 }), item('one'), item('two'), item('deleted')];
+  localStorage.setItem(K.REMINDERS, JSON.stringify(older));
   localStorage.setItem(MARKS, JSON.stringify({ [K.REMINDERS]: 7 }));
+  const isRight = async () => {
+    const { items, bin } = await saved();
+    expect([ids(items), ids(bin)]).toEqual([['three', 'one', 'two'], ['deleted']]);
+  };
+  await isRight();
   await page.change(edit('one', { completed: true }));
-  expect(ids((await saved()).items)).toEqual(['three', 'one', 'two']);
+  await isRight();
   expect(localStorage.getItem(MARKS)).toBeNull();
+});
+
+it('goes on from a list that only localStorage has', async () => {
+  const page = await openPage();
+  // From a time without a database, or the browser threw that away.
+  localStorage.setItem(K.REMINDERS, JSON.stringify([item('one')]));
+  expect(ids((await saved()).items)).toEqual(['one']);
+  // This page has not seen it yet.
+  await page.change(add('new'));
+  expect(ids(disk.values.get(K.REMINDERS) as Item[])).toEqual(['new', 'one']);
+});
+
+it('keeps a list empty that somebody emptied while the database failed', async () => {
+  disk.state.works = false;
+  const page = await openPage();
+  await page.change(add('one'));
+  await page.change(discard('one'));
+  disk.state.works = true;
+  // Without any list, the page would show the examples everybody starts with.
+  const { localStore } = await openPage();
+  expect(await localStore.get(K.REMINDERS, 'examples')).toEqual([]);
+  await page.change(deleteForGood('one'));
+  expect(disk.values.get(K.REMINDERS)).toEqual([]);
 });
 
 it('reads back a new value that only fits into the database, although a closed tab left an older copy', async () => {
@@ -317,6 +349,49 @@ it('moves everything into the database once that works again', async () => {
   expect(ids(disk.values.get(K.REMINDERS) as Item[])).toEqual(['new', 'two']);
   expect(ids(disk.values.get(K.REMINDERS_TRASH) as Item[])).toEqual(['one']);
   expect(Object.keys(localStorage)).toEqual([K.REMINDERS]);
+});
+
+// The database can have only one of the two lists: nothing was ever deleted, or "Clear Data" took the notes.
+it.each([
+  { moved: 'deleted', had: K.NOTES, saved: [item('one'), item('two')], move: discard('one'), items: ['two'], bin: ['one'] },
+  { moved: 'put back', had: K.NOTES_TRASH, saved: [item('one', { deletedAt: 5 })], move: putBack('one'), items: ['one'], bin: [] }
+])('has an item only once that was $moved while the database failed', async ({ had, saved: before, move, items, bin }) => {
+  disk.values.set(had, before);
+  const [a, b] = [await openPage(K.NOTES), await openPage(K.NOTES)];
+  disk.state.works = false;
+  await a.change(move);
+  disk.state.works = true;
+  const names = (lists: Lists) => [ids(lists.items), ids(lists.bin)];
+  for (const page of [a, b]) expect(names(await page.read())).toEqual([items, bin]);
+  await b.change(add('new'));
+  expect(names(await saved(K.NOTES))).toEqual([['new', ...items], bin]);
+  // One tab goes on alone, and moves something else at the same time.
+  await a.read();
+  await a.change(discard('new'));
+  expect(names(await saved(K.NOTES))).toEqual([items, ['new', ...bin]]);
+});
+
+it('has every item only once when a tab deletes two while the database fails and one after that', async () => {
+  disk.values.set(K.NOTES, [item('one'), item('two'), item('three')]);
+  const page = await openPage(K.NOTES);
+  disk.state.works = false;
+  await page.change(discard('one'));
+  await page.change(discard('two', 21));
+  disk.state.works = true;
+  await page.change(discard('three', 22));
+  const { items, bin } = await saved(K.NOTES);
+  expect([ids(items), ids(bin)]).toEqual([[], ['three', 'two', 'one']]);
+});
+
+it('keeps both versions of a note that the version before this one left in the list and in the bin', async () => {
+  // That version had no database for a moment. It wrote the bin to localStorage, without a mark.
+  disk.values.set(K.NOTES, [item('one', { html: 'New words', updatedAt: 30 })]);
+  localStorage.setItem(K.NOTES_TRASH, JSON.stringify([item('one', { html: 'Old words', deletedAt: 20 })]));
+  const page = await openPage(K.NOTES);
+  await page.change(add('new'));
+  const { items, bin } = await saved(K.NOTES);
+  expect(items).toMatchObject([{ id: 'new' }, { id: 'one', html: 'New words' }]);
+  expect(bin).toMatchObject([{ id: 'one-20', html: 'Old words' }]);
 });
 
 it('keeps what other tabs saved when an older tab goes on without the database', async () => {

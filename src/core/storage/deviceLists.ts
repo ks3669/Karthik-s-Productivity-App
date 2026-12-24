@@ -60,17 +60,18 @@ export function changeList(names: ListNames, before: ListState, after: ListState
 export async function readSaved(name: string, shown: ListState = {}): Promise<unknown> {
   const names = namesOf(name);
   if (!names) return readDevice(name);
-  const stored = async (part: keyof ListState) => {
-    try {
-      return toList(await (await getDb()).get(STORE_NAME, names[part])) ?? readCopy(names[part]);
-    } catch {
-      return readCopies(names, shown)[part];
-    }
-  };
-  const wanted = name === names.items ? 'items' : 'bin';
+  const [wanted, other] = name === names.items ? ['items', 'bin'] as const : ['bin', 'items'] as const;
   const unsaved = () => [...findLeftover(names), ...waiting.get(names.items) ?? []];
-  if (!unsaved().length) return stored(wanted);
-  const lists = { items: await stored('items'), bin: await stored('bin') };
+  let lists: ListState;
+  try {
+    const db = await getDb();
+    const read = async (part: keyof ListState) => toList(await db.get(STORE_NAME, names[part]));
+    const found = await read(wanted);
+    if (!unsaved().length) return found ?? readCopy(names[wanted]);
+    lists = addCopies(names, { [wanted]: found, [other]: await read(other) });
+  } catch {
+    lists = readCopies(names, shown);
+  }
   return unsaved().reduce(apply, lists)[wanted];
 }
 
@@ -87,9 +88,7 @@ async function save(names: ListNames): Promise<SavedChange> {
     const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
     const stored = { items: toList(await tx.store.get(names.items)), bin: toList(await tx.store.get(names.bin)) };
     steps = take(names);
-    const next = steps.reduce(apply, {
-      items: stored.items ?? readCopy(names.items), bin: stored.bin ?? readCopy(names.bin)
-    });
+    const next = steps.reduce(apply, addCopies(names, stored));
     const writes = PARTS
       .filter((part) => next[part] && next[part] !== stored[part])
       .map((part) => tx.store.put(next[part], names[part]));
@@ -170,6 +169,19 @@ function namesOf(name: string): ListNames | undefined {
     return { items: owner + items, bin: owner + BIN_OF[items] };
   }
   return undefined;
+}
+
+/**
+ * The database may have only one of the two lists, because nothing was ever deleted, or because
+ * somebody cleared the other one. Then the copy in localStorage counts. If that one has a mark, it
+ * is from a later moment, and an item may have moved since: the newest version says where it is.
+ */
+function addCopies(names: ListNames, stored: ListState): ListState {
+  const missing = PARTS.filter((part) => !stored[part]);
+  const copies: ListState = Object.fromEntries(missing.map((part) => [part, readCopy(names[part])]));
+  const [part] = missing;
+  const isLater = missing.length === 1 && copies[part] && readPendingIdbMap()[names[part]] !== undefined;
+  return isLater ? addNewer({ ...stored, [part]: [] }, copies, 'other') : { ...stored, ...copies };
 }
 
 /**
