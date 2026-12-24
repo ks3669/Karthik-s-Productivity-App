@@ -274,8 +274,7 @@ it('never falls back to readable storage, and warns before closing when an edit 
 it('reports an edit it could not store because the browser is full', async () => {
   const tab = await openTab(ANN);
   pushFails = true;
-  const full = vi.spyOn(Object.getPrototypeOf(localStorage) === Object.prototype ? localStorage : Storage.prototype, 'setItem')
-    .mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
   await tab.localStore.set(K.NOTES, [note('Too big', 10)]);
   expect(tab.hasUnprotectedWork()).toBe(true);
   expect(tab.getSyncStatus().lastError).toContain('Check available storage');

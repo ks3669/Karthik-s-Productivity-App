@@ -25,6 +25,7 @@
     order: 2;
     flex: 0 0 100%;
     overflow: hidden;
+    line-height: 1.25rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

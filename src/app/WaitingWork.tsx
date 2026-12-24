@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../core/auth/AuthContext';
 import { takeLostWork } from '../core/storage/accountStore';
 import { hasWaitingWork } from '../core/storage/leftovers';
+import { Notice } from '../core/ui/Notice';
 
 /** Tells people that unsent account changes are safe when they cannot be shown yet. */
 export function WaitingWork() {
@@ -32,28 +33,32 @@ export function WaitingWork() {
 
   if (lost) {
     return (
-      <div role="alert" className="notice ws-notice">
-        <span>The account was closed in this tab before its latest changes could be saved. Check your recent work.</span>
-        <button type="button" className="link-btn" onClick={() => setLost(false)}>Dismiss</button>
-      </div>
+      <Notice role="alert" className="ws-notice" onClose={() => setLost(false)}>
+        The account was closed in this tab before its latest changes could be saved. Check your recent work.
+      </Notice>
     );
   }
   if (!waiting) return null;
   return (
-    <div role="status" className="notice ws-notice">
-      <span>
-        Changes from an account are saved on this device, encrypted, but not uploaded yet.
-        {online
-          ? ' Sign in to it within 30 days to keep them. If that account was deleted, they can no longer be opened, and this device removes them after 30 days.'
-          : ' Connect to the internet to see them.'}
-      </span>
-      {online && (
-        <button type="button" className="link-btn"
-          onClick={() => startedOffline ? window.location.reload() : openAuthModal('signin')}>
-          {startedOffline ? 'Open my account' : 'Sign in'}
-        </button>
-      )}
-      <button type="button" className="link-btn" onClick={() => setWaiting(false)}>Dismiss</button>
-    </div>
+    <Notice
+      className="ws-notice"
+      onClose={() => setWaiting(false)}
+      actions={
+        online && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => (startedOffline ? window.location.reload() : openAuthModal('signin'))}
+          >
+            {startedOffline ? 'Open my account' : 'Sign in'}
+          </button>
+        )
+      }
+    >
+      Changes from an account are saved on this device, encrypted, but not uploaded yet.
+      {online
+        ? ' Sign in to it within 30 days to keep them. If that account was deleted, they can no longer be opened, and this device removes them after 30 days.'
+        : ' Connect to the internet to see them.'}
+    </Notice>
   );
 }
