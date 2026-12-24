@@ -79,6 +79,7 @@ describe('the lines below the white line', () => {
   it('offer to add the words with the day and time in them, in the words of Cmd+K', () => {
     expect(add('Call Sam Friday 3pm')).toBe('Remind me: Call Sam | Friday, 3:00 PM | first');
     expect(add('Buy stamps tomorrow')).toBe('Remind me: Buy stamps | Tomorrow | first');
+    expect(add('Water the plants every Monday')).toBe('Remind me: Water the plants | Monday, weekly | first');
     // Without a day it counts for today, and then finding comes first.
     expect(add('  Buy stamps ')).toBe('Remind me: Buy stamps | Today | last');
     expect(add('b')).toBeNull();
