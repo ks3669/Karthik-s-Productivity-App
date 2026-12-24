@@ -130,6 +130,16 @@ describe('today and tomorrow on Home', () => {
     expect(tick).not.toHaveBeenCalled();
   });
 
+  it('has one that comes every day under both days, opens it from both, and takes both lines away with one tick', async () => {
+    await show([task('Vitamins', null, null, { schedule: { date: '2026-12-01', time: '08:00', repeat: 'daily' } })]);
+    expect([read(), read('Tomorrow')]).toEqual([['Vitamins since 8:00 AM'], ['Vitamins 8:00 AM']]);
+    for (const line of document.querySelectorAll<HTMLElement>('.row-words')) act(() => line.click());
+    expect(onOpen.mock.calls).toEqual([['Vitamins'], ['Vitamins']]);
+    await act(async () => circle('Vitamins')!.click());
+    await passTime(700);
+    expect([read(), read('Tomorrow')]).toEqual([[], ['Nothing planned yet.']]);
+  });
+
   it('opens the whole list from a line that only counts, and gives such a line nothing to tick', async () => {
     await show(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name) => task(name)));
     expect(read().at(-1)).toBe('2 more for any day');
