@@ -100,23 +100,45 @@ function putWhere<Item>(items: readonly Item[], idOf: (item: Item) => string, id
   return next;
 }
 
+/** True when the clock has nothing to say between the two, so that the order of the saved list decides. */
+const isLevel = (a: ListedReminder, b: ListedReminder) =>
+  a.day === b.day && (a.day === null || a.minutes === b.minutes);
+
 /**
- * The own order once `id` was put where `targetId` stands, in the group `key`. `reminders` is the saved
- * list from before, which changes in the same way. When that alone puts the group in the wanted order,
- * it needs no list of its own, so what is moved on another device is seen here as well.
+ * What changes when `id` is put where `targetId` stands, in the group `key`: the own order, and whose
+ * place it takes in the saved list `reminders`. That is the same one as on the screen, except when it
+ * would then stand on the wrong side of those the clock leaves in the order of the saved list. When the
+ * saved list alone puts the group in the wanted order, the group needs no list of its own, so what is
+ * moved on another device is seen here as well.
  */
 export function afterMove(
   own: OwnOrder,
   reminders: readonly ReminderItem[],
   { id, targetId, key }: { id: string; targetId: string; key: OrderKey },
   now: Date
-): OwnOrder {
+): { own: OwnOrder; savedTarget: string | null } {
   const idOf = ({ reminder }: ListedReminder) => reminder.id;
   const standing = inOwnOrder(membersOf(groupByDay(reminders, now), key), own[key]);
-  const wanted = putWhere(standing, idOf, id, targetId).map(idOf);
-  const saved = groupByDay(putWhere(reminders, (one) => one.id, id, targetId), now);
+  const moved = standing.find((item) => idOf(item) === id);
+  if (!moved) return { own, savedTarget: null };
+
+  const wanted = putWhere(standing, idOf, id, targetId);
+  const level = wanted.filter((item) => isLevel(item, moved)).map(idOf);
+  const savedAs = (target: string) => putWhere(reminders, (one) => one.id, id, target);
+  const place = level.indexOf(id);
+  const savedTarget =
+    [targetId, level[place - 1], level[place + 1]].find(
+      (target) =>
+        target !== undefined &&
+        savedAs(target)
+          .filter((one) => level.includes(one.id))
+          .every((one, index) => one.id === level[index])
+    ) ?? null;
+
+  const saved = groupByDay(savedTarget === null ? reminders : savedAs(savedTarget), now);
+  const ids = wanted.map(idOf);
   const { [key]: _, ...others } = own;
-  return isAgainstClock(saved, key, wanted) ? { ...others, [key]: wanted } : others;
+  return { own: isAgainstClock(saved, key, ids) ? { ...others, [key]: ids } : others, savedTarget };
 }
 
 /**

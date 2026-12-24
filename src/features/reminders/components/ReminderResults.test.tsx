@@ -117,8 +117,8 @@ describe('the list in its three groups', () => {
       'Send the invoice | since yesterday',
       'Buy milk | any time',
       '# Any day',
-      'Renew my passport | pick a day',
       'Call mom | ',
+      'Renew my passport | pick a day',
       '# You can forget these for now',
       'Read | tomorrow'
     ]);

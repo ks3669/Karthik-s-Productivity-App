@@ -227,8 +227,9 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       reorder(id: string, targetId: string, group: OrderKey) {
         const { ownOrder, reminders } = at();
         const order = idsNow();
-        at().giveOrder(afterMove(ownOrder, reminders, { id, targetId, key: group }, new Date()));
-        at().reorderActiveReminders(id, targetId);
+        const { own, savedTarget } = afterMove(ownOrder, reminders, { id, targetId, key: group }, new Date());
+        at().giveOrder(own);
+        if (savedTarget) at().reorderActiveReminders(id, savedTarget);
         at().say('Order changed', {
           undo: () => {
             at().giveOrder(ownOrder);

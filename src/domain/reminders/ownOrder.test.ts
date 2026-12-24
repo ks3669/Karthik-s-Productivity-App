@@ -94,18 +94,15 @@ describe('the own order of the groups', () => {
     reminder('Train 10:00', '2026-12-24'),
     reminder('Dinner 19:00', '2026-12-24', { category: 'health' }),
     reminder('Swim 10:00', '2026-12-26', { category: 'health' }),
-    // As the app saves them, the newest one is in front.
     reminder('Lamp', null),
     reminder('Passport', null),
     reminder('Paint', null)
   ];
   /** Moves one the way the page does: in the saved list, and in the group. */
   const move = (list: ReminderItem[], own: OwnOrder, key: OrderKey, id: string, targetId: string) => {
-    const ids = reorder(list.map((one) => one.id), id, targetId);
-    return {
-      list: ids.map((one) => list.find((item) => item.id === one)!),
-      own: afterMove(own, list, { id, targetId, key }, NOW)
-    };
+    const next = afterMove(own, list, { id, targetId, key }, NOW);
+    const ids = reorder(list.map((one) => one.id), id, next.savedTarget);
+    return { list: ids.map((one) => list.find((item) => item.id === one)!), own: next.own };
   };
   const show = (list: ReminderItem[], own: OwnOrder) => {
     const { today, anyDay, later } = daysInOwnOrder(groupByDay(list, NOW), own);
@@ -113,7 +110,7 @@ describe('the own order of the groups', () => {
   };
 
   it('is the order of the clock as long as nothing was moved', () => {
-    expect(show(saved, {})).toEqual(['Team Dentist Milk Slides', 'Passport Paint Lamp', 'Train Dinner Swim']);
+    expect(show(saved, {})).toEqual(['Team Dentist Milk Slides', 'Lamp Passport Paint', 'Train Dinner Swim']);
     expect(hasOwnOrder(groupByDay(saved, NOW), {})).toBe(false);
   });
 
@@ -121,7 +118,7 @@ describe('the own order of the groups', () => {
     const up = move(saved, {}, 'today', 'Milk', 'Team');
     expect(show(up.list, up.own)[0]).toBe('Milk Team Dentist Slides');
     const down = move(up.list, up.own, 'today', 'Team', 'Slides');
-    expect(show(down.list, down.own)).toEqual(['Milk Dentist Slides Team', 'Passport Paint Lamp', 'Train Dinner Swim']);
+    expect(show(down.list, down.own)).toEqual(['Milk Dentist Slides Team', 'Lamp Passport Paint', 'Train Dinner Swim']);
     expect(hasOwnOrder(groupByDay(down.list, NOW), down.own)).toBe(true);
   });
 
@@ -140,10 +137,49 @@ describe('the own order of the groups', () => {
     const milk = move(saved, {}, 'today', 'Slides', 'Milk');
     expect(show(milk.list, milk.own)[0]).toBe('Team Dentist Slides Milk');
     expect(milk.own).toEqual({});
-    // "Any day" begins with the oldest one, which is the last one of the saved list.
     const lamp = move(saved, {}, 'anyDay', 'Lamp', 'Paint');
-    expect(show(lamp.list, lamp.own)[1]).toBe('Passport Lamp Paint');
+    expect(show(lamp.list, lamp.own)[1]).toBe('Passport Paint Lamp');
     expect(lamp.own).toEqual({});
+  });
+
+  it('never moves one down for a device that does not know the own order, when it was moved up here', () => {
+    // Put where `Team` stands in the saved list, `Milk` would come after `Slides` there.
+    const top = move(saved, {}, 'today', 'Milk', 'Team');
+    expect(show(top.list, top.own)[0]).toBe('Milk Team Dentist Slides');
+    expect(show(top.list, {})[0]).toBe('Team Dentist Milk Slides');
+  });
+
+  it('has every two in the same order on all devices, where the clock leaves that to the saved list', () => {
+    const work = { category: 'work' } as const;
+    const list = [
+      reminder('Read', '2026-12-24', work),
+      reminder('Lamp', null, work),
+      reminder('Milk', '2026-12-23', work),
+      reminder('Train 10:00', '2026-12-24', work),
+      reminder('Dentist 15:00', '2026-12-23', work),
+      reminder('Stretch', null, { ...work, schedule: { date: null, time: '08:00', repeat: 'none' } }),
+      reminder('Slides', '2026-12-23', work),
+      reminder('Book', '2026-12-24', work),
+      reminder('Team 11:30', '2026-12-23', work),
+      reminder('Paint', null, work),
+      reminder('Plants', '2026-12-23', work)
+    ];
+    const show = (saved: ReminderItem[], own: OwnOrder) =>
+      titles(inOwnOrder(inOneList(groupByDay(saved, NOW)), own['category:work'])).split(' ');
+    const turned = show([...list].reverse(), {});
+    const isFirst = (order: string[], a: string, b: string) => order.indexOf(a) < order.indexOf(b);
+
+    const ids = show(list, {});
+    const pairs = ids.flatMap((a) => ids.filter((b) => b !== a).map((b) => [a, b]));
+    const leftOpen = pairs.filter(([a, b]) => isFirst(ids, a, b) !== isFirst(turned, a, b));
+    expect(leftOpen).toHaveLength(14);
+    for (const [id, targetId] of pairs) {
+      const next = move(list, {}, 'category:work', id, targetId);
+      const here = show(next.list, next.own);
+      const elsewhere = show(next.list, {});
+      expect(here).toEqual(reorder(ids, id, targetId));
+      expect(leftOpen.filter(([a, b]) => isFirst(here, a, b) !== isFirst(elsewhere, a, b))).toEqual([]);
+    }
   });
 
   it('forgets the list of a group once everything is back where the clock has it', () => {
@@ -156,7 +192,10 @@ describe('the own order of the groups', () => {
 
   it('changes nothing when one of the two is not there any more', () => {
     const own = { today: ['Slides', 'Team'] };
-    expect(show(saved, afterMove(own, saved, { id: 'gone', targetId: 'Milk', key: 'today' }, NOW))).toEqual(show(saved, own));
+    for (const [id, targetId] of [['gone', 'Milk'], ['Milk', 'gone']]) {
+      const next = move(saved, own, 'today', id, targetId);
+      expect(show(next.list, next.own)).toEqual(show(saved, own));
+    }
   });
 
   it('is only there while it can be seen', () => {

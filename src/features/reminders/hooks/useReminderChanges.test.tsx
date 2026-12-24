@@ -291,6 +291,17 @@ describe('a change on the page', () => {
     expect(page.own.ownOrder).toEqual({ today: ['c', 'b', 'a'] });
   });
 
+  it('leaves the saved order alone when the clock would then put it further down than before', async () => {
+    const today = on('2026-12-23');
+    await start(reminder('a', { schedule: today }), reminder('b', { schedule: today }), reminder('c', { schedule: on('2026-12-23', '11:30') }));
+    act(() => page.changes.reorder('a', 'c', 'today'));
+    expect(page.own.ownOrder).toEqual({ today: ['a', 'c', 'b'] });
+    expect(order()).toBe('abc');
+    undo();
+    expect(page.own.ownOrder).toEqual({});
+    expect(order()).toBe('abc');
+  });
+
   it('goes back to the order of the clock, without touching what is saved', async () => {
     await start(reminder('a', { schedule: on('2026-12-23', '15:00') }), reminder('b', { schedule: on('2026-12-23', '11:30') }));
     act(() => page.changes.reorder('a', 'b', 'today'));

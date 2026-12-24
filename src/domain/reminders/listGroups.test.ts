@@ -112,24 +112,21 @@ describe('groupByDay: today', () => {
 });
 
 describe('groupByDay: any day', () => {
-  // As the app saves them: a new one is put in front, so the oldest is at the end.
-  const saved = [reminder('Third'), reminder('Second'), reminder('First')];
+  const saved = [reminder('First'), reminder('Second'), reminder('Third')];
 
-  it('shows what has waited longest first, so nothing sinks to the bottom', () => {
+  it('looks the same as the saved list, so what somebody sorted by hand does not stand upside down', () => {
     const { anyDay } = groupByDay(saved, NOW);
     expect(titles(anyDay)).toEqual(['First', 'Second', 'Third']);
     expect(anyDay.every((item) => item.day === null && !item.late && item.group === 'anyDay')).toBe(true);
-    expect(titles(groupByDay([reminder('Fourth'), ...saved], NOW).anyDay)).toEqual([
-      'First',
-      'Second',
-      'Third',
-      'Fourth'
-    ]);
   });
 
-  it('puts what looks important on top', () => {
-    const { anyDay } = groupByDay([reminder('Third'), reminder('Renew my passport'), reminder('First')], NOW);
-    expect(titles(anyDay)).toEqual(['Renew my passport', 'First', 'Third']);
+  it('has a new one on top, because the app saves it in front', () => {
+    expect(titles(groupByDay([reminder('New'), ...saved], NOW).anyDay)).toEqual(['New', 'First', 'Second', 'Third']);
+  });
+
+  it('leaves what looks important where it is, because that is only a guess', () => {
+    const { anyDay } = groupByDay([...saved, reminder('Renew my passport')], NOW);
+    expect(titles(anyDay)).toEqual(['First', 'Second', 'Third', 'Renew my passport']);
   });
 
   it('gives a dragged one the place it was dragged to, upwards and downwards', () => {
