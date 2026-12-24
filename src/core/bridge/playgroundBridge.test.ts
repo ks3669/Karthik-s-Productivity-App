@@ -7,6 +7,7 @@ import {
   checklistWithoutReminders,
   createReminderFromText,
   extractUncheckedChecklistTasks,
+  openReminders,
   syncNoteChecklistToReminders,
   toggleLinkedReminderById
 } from './playgroundBridge';
@@ -51,6 +52,30 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
       'Buy sunscreen',
       'Water plants'
     ]);
+  });
+
+  it('finds the open reminder a line has already, the one of this note first', () => {
+    const reminder = (id: string, title: string, more: Partial<ReminderItem> = {}): ReminderItem =>
+      ({ id, title, tag: 'Today', completed: false, subReminders: [], ...more });
+    const find = openReminders('trip', [
+      reminder('elsewhere', 'book train'),
+      reminder('ours', 'Book train', { sourceNoteId: 'trip' }),
+      reminder('ours too', 'Book train', { sourceNoteId: 'trip' }),
+      reminder('done', 'Pack', { completed: true, sourceNoteId: 'trip' })
+    ]);
+    // The day and the time in the words are not a part of its title.
+    expect(find('Book train tomorrow 10am')?.id).toBe('ours');
+    expect(find('Pack')).toBeUndefined();
+    expect(find('Buy sunscreen')).toBeUndefined();
+  });
+
+  it('finds the reminder of a line that is longer than a title can be', async () => {
+    const line = `${'a'.repeat(139)} and more`;
+    const html = `<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>${line}</p></li></ul>`;
+    await createReminderFromText(line, { noteId: 'trip' });
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
+    expect(openReminders('trip', saved)(line)?.id).toBe(saved[0].id);
+    expect(checklistWithoutReminders('trip', html, saved)).toEqual([]);
   });
 
   it('creates linked reminders from note text & checklists and toggles completion back', async () => {
