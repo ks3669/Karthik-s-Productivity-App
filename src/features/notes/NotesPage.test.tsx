@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setPendingHighlightTarget, startNote } from '../../core/bridge/playgroundBridge';
+import { askToOpenNote, setPendingHighlightTarget, startNote } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
@@ -224,6 +224,42 @@ describe('a note that was asked for elsewhere', () => {
     await press(row('Trip'));
     await find('gone');
     expect(button('Edit note')).toBeTruthy();
+  });
+});
+
+describe('a note that Home asks for', () => {
+  const isOpen = () => Boolean(document.querySelector('.note-sheet'));
+
+  it('opens to read, and the way back leads to it in the list', async () => {
+    askToOpenNote('2');
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    expect(document.querySelector('.note-title')?.textContent).toBe('Soup');
+    expect(button('Edit note')).toBeTruthy();
+    await press(button('Back to Notes'));
+    expect(row('Soup').classList).toContain('just-found');
+  });
+
+  it('opens nothing when it was deleted meanwhile or belongs to somebody else, also when it comes back later', async () => {
+    askToOpenNote('2');
+    await open([note('1', 'Trip')]);
+    expect(isOpen()).toBe(false);
+    expect(titles()).toEqual(['Trip']);
+
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 16_000);
+    await localStore.set(STORAGE_KEYS.NOTES, [note('1', 'Trip'), note('2', 'Soup')]);
+    await act(async () => window.dispatchEvent(new CustomEvent('playground:notes-updated', { detail: { external: true } })));
+    await wait();
+    expect(titles()).toEqual(['Trip', 'Soup']);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('is the only one that opens: a search or a link shows a note in the list, as before', async () => {
+    setPendingHighlightTarget('notes', '2');
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await wait(300);
+    expect(isOpen()).toBe(false);
+    expect(row('Soup').classList).toContain('just-found');
   });
 });
 

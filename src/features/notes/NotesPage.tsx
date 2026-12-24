@@ -2,7 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import {
-  consumeStartedNote,
+  consumeNoteToOpen,
   onPendingHighlightTarget,
   setPendingHighlightTarget
 } from '../../core/bridge/playgroundBridge';
@@ -146,16 +146,13 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     setOpened(null);
   };
 
-  // A note that was started on Home opens as soon as it is in the list, before the list is seen.
-  const started = useRef<string | null>(null);
+  // A note that was asked for on Home, or started there, opens before the list is seen.
   useLayoutEffect(() => {
-    started.current = consumeStartedNote() ?? started.current;
-    const id = started.current;
-    if (!id || !notes.some((note) => note.id === id)) return;
-    started.current = null;
+    const asked = consumeNoteToOpen((id) => notes.some((note) => note.id === id));
+    if (!asked) return;
     if (workspace?.page) workspace.openNote();
     setBinOpen(false);
-    openNote(id, true);
+    openNote(asked.id, asked.isWriting);
   }, [notes]);
 
   // Wait for the note itself: opening an unknown id would show nothing.

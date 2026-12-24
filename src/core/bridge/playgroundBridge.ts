@@ -291,7 +291,25 @@ interface MinimalNote {
   updatedAt: number;
 }
 
-let startedNote: { id: string; askedAt: number } | null = null;
+let noteToOpen: { id: string; isWriting: boolean; askedAt: number } | null = null;
+
+/** Asks for a note to open, to read or to write in. Go to Notes after that. */
+export function askToOpenNote(id: string, isWriting = false): void {
+  noteToOpen = { id, isWriting, askedAt: Date.now() };
+}
+
+/**
+ * The note that another page asked for, once, as soon as `isThere` says that it is in the list. One
+ * that was deleted meanwhile, or that belongs to somebody else, never is, and is soon forgotten.
+ */
+export function consumeNoteToOpen(isThere: (id: string) => boolean): { id: string; isWriting: boolean } | null {
+  const asked = noteToOpen;
+  if (!asked) return null;
+  const isOld = Date.now() - asked.askedAt > PENDING_MS;
+  if (!isOld && !isThere(asked.id)) return null;
+  noteToOpen = null;
+  return isOld ? null : { id: asked.id, isWriting: asked.isWriting };
+}
 
 /**
  * Saves a new note with these words as its title. Go to Notes after that: it opens there, ready to
@@ -309,7 +327,7 @@ export async function startNote(words: string): Promise<string | null> {
   const list = [note, ...(await readNotes())];
   await localStore.set(NOTES_STORAGE_KEY, list);
   if (!(await readNotes()).some(({ id }) => id === note.id)) return null;
-  startedNote = { id: note.id, askedAt: now };
+  askToOpenNote(note.id, true);
   void localBridgeFetch('/api/notes', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -319,13 +337,6 @@ export async function startNote(words: string): Promise<string | null> {
     new CustomEvent('playground:notes-updated', { detail: { external: true } })
   );
   return note.id;
-}
-
-/** The id of the note that was started on another page, once. Null when there is none, or an old one. */
-export function consumeStartedNote(): string | null {
-  const started = startedNote;
-  startedNote = null;
-  return started && Date.now() - started.askedAt <= PENDING_MS ? started.id : null;
 }
 
 export async function appendFocusLogToNotes(taskLabel: string, minutes: number): Promise<string> {
