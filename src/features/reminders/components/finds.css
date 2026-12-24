@@ -1,0 +1,34 @@
+/* What an earlier version found in email: one more group of the list, with a letter where the other
+   rows have their circles. */
+@layer components {
+  .finds-sign {
+    flex: none;
+    width: 18px;
+    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
+    color: var(--pal-text-muted);
+  }
+  /* A word to press in the line of the others. It must not make that line higher. */
+  .finds .row-info > .btn {
+    margin: -3px -4px -3px -8px;
+  }
+  /* The fields stand in one line, or in two where that is too narrow. The title has its own. */
+  .finds-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .finds-form > .field {
+    flex: 1 1 130px;
+    width: auto;
+  }
+  .finds-form > .field:first-child {
+    flex-basis: 100%;
+  }
+}
+@media (pointer: coarse) {
+  @layer components {
+    .finds .row-info > .btn {
+      margin-block: -7px;
+    }
+  }
+}
