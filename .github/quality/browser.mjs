@@ -8,6 +8,7 @@ import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
 import { checkNextButton } from './nextButton.mjs';
+import { checkRepeats } from './repeats.mjs';
 import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
@@ -694,6 +695,7 @@ try {
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
+    await checkRepeats(browser, origin);
     await checkSprint(browser, origin);
     await checkDoNow(browser, origin);
     await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin), checkServerSearch(browser, origin)]);
