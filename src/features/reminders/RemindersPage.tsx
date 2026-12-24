@@ -508,6 +508,10 @@ export function RemindersPage({
             onShowCategory={pressCategory}
             alwaysToday={!isSearching && filters.filter === 'all'}
             query={filters.searchQuery}
+            onAddQuery={() => {
+              draft.submit(filters.searchQuery);
+              filters.setSearchQuery('');
+            }}
             openCount={activeReminders.length}
             keep={unfolded}
             completedOpen={completedOpen}

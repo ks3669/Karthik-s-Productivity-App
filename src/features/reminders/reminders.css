@@ -155,6 +155,14 @@
       display: none;
     }
   }
+  .rem-empty {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+  }
+  .rem-empty > p {
+    margin: 0;
+  }
   .reminder-card.is-drop {
     box-shadow: 0 -2px 0 var(--pal-accent);
   }
@@ -279,6 +287,9 @@
       padding-inline-start: 0;
     }
     .rem-long {
+      display: none;
+    }
+    .rem-numbers:has(~ .find:is(:focus-within, .has-words)) {
       display: none;
     }
     .rem-short {

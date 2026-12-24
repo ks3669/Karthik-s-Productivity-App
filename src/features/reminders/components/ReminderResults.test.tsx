@@ -74,6 +74,7 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         onShowCategory={vi.fn()}
         alwaysToday
         query=""
+        onAddQuery={nothing}
         openCount={active.length}
         keep={new Set()}
         completedOpen={false}
@@ -146,8 +147,11 @@ describe('the list in its three groups', () => {
   it('has friendly words when there is nothing', () => {
     show([], { alwaysToday: true });
     expect(box.textContent).toBe('Nothing here. Enjoy the quiet.');
-    show([], { query: ' tea ', alwaysToday: false, openCount: 3 });
-    expect(box.textContent).toBe('No reminder with “tea” yet.');
+    const add = vi.fn();
+    show([], { query: ' tea ', alwaysToday: false, openCount: 3, onAddQuery: add });
+    expect(box.textContent).toBe('No reminder with “tea” yet.Add it');
+    act(() => box.querySelector('button')!.click());
+    expect(add).toHaveBeenCalledOnce();
   });
 
   it('keeps what is done in a drawer', () => {

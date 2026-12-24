@@ -48,6 +48,8 @@ interface ReminderResultsProps {
   alwaysToday: boolean;
   /** What is typed in the search. */
   query: string;
+  /** Makes a reminder of the words nothing was found for. */
+  onAddQuery: () => void;
   /** All open ones, also those that are not shown: a short list breathes, a long one is closer together. */
   openCount: number;
   /** These are not folded away. */
@@ -71,6 +73,7 @@ export function ReminderResults({
   onShowCategory,
   alwaysToday,
   query,
+  onAddQuery,
   openCount,
   keep,
   completedOpen,
@@ -91,9 +94,14 @@ export function ReminderResults({
           renderReminderCard={(reminder) => renderRow(reminder, 'agenda')}
         />
       ) : active.length === 0 && !(alwaysToday && openCount > 0) ? (
-        <p className="empty">
-          {query.trim() ? `No reminder with “${query.trim()}” yet.` : 'Nothing here. Enjoy the quiet.'}
-        </p>
+        <div className="empty rem-empty">
+          <p>{query.trim() ? `No reminder with “${query.trim()}” yet.` : 'Nothing here. Enjoy the quiet.'}</p>
+          {query.trim() && (
+            <button type="button" className="btn" onClick={onAddQuery}>
+              Add it
+            </button>
+          )}
+        </div>
       ) : layout === 'flat' ? (
         <SettlingList order={orderOf(inOneList(groups))} much={much}>
           {heading && (
