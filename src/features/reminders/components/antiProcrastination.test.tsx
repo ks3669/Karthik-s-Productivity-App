@@ -31,6 +31,7 @@ function renderCard(
     root.render(
       <ReminderCard
         reminder={reminder}
+        now={new Date()}
         isSubComposerOpen={false}
         isScheduleOpen={false}
         onTogglePrimary={vi.fn()}

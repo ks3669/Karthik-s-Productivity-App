@@ -133,12 +133,12 @@ export function canTradePlaces(a: ListedReminder, b: ListedReminder): boolean {
 
 /**
  * What comes later is folded behind the next week or so, because it comes up again by itself.
- * Urgent ones are never folded away, and neither is `keep`, the one somebody is working on.
+ * Urgent ones are never folded away, and neither are the ones in `keep`, which somebody just moved.
  */
 export function foldLater(
   later: readonly ListedReminder[],
   now: Date,
-  { roomy = false, keep = null }: { roomy?: boolean; keep?: string | null } = {}
+  { roomy = false, keep = new Set() }: { roomy?: boolean; keep?: ReadonlySet<string> } = {}
 ): { shown: ListedReminder[]; folded: ListedReminder[] } {
   const inOneWeek = toIsoDate(addDays(startOfDay(now), 7));
   const soon = later.filter((item) => item.day !== null && item.day <= inOneWeek).length;
@@ -147,7 +147,7 @@ export function foldLater(
   if (later.length - room <= 2) return { shown: [...later], folded: [] };
 
   const stays = ({ reminder }: ListedReminder, index: number) =>
-    index < room || reminder.tag === 'Urgent' || reminder.id === keep;
+    index < room || reminder.tag === 'Urgent' || keep.has(reminder.id);
   return {
     shown: later.filter(stays),
     folded: later.filter((item, index) => !stays(item, index))

@@ -102,92 +102,21 @@
     padding-inline: 0;
   }
 
-  /* ---------- Rows ---------- */
-  .rem-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .reminder-card {
-    border-radius: var(--radius-md);
-  }
-  .rem-row {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-inline: -10px;
-    padding: 8px 6px 8px 10px;
-  }
-  .rem-row .rem-check {
-    margin-top: 2.5px;
-  }
-  .rem-main {
-    flex: 1;
-    min-width: 0;
-  }
-  .rem-title {
-    appearance: none;
-    display: block;
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: var(--text-row);
-    line-height: 1.4375rem;
-    text-align: start;
-    overflow-wrap: anywhere;
-  }
-  button.rem-title {
-    cursor: text;
-  }
-  .rem-edit {
-    width: 100%;
+  /* ---------- Rows and groups ----------
+     The rows themselves are in `lines.css`. Here is only what no other page has. */
+  .reminders .row-title.is-edited {
     outline: none;
     box-shadow: 0 2px 0 -1px var(--pal-accent);
+    cursor: text;
+    text-decoration: none;
   }
-  .completed > .rem-row .rem-title,
-  .sub-item.completed .rem-title {
-    color: var(--pal-text-muted);
-    text-decoration: line-through;
-    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  /* Something that seems to matter has no day yet. */
+  .reminders .row-when.is-ask {
+    text-decoration-style: dotted;
+    text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
   }
-
-  /* The quiet second line: when, what kind, how far. */
-  .rem-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 14px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-  }
-  .rem-schedule-pill,
-  .rem-note-link {
-    appearance: none;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-  }
-  .rem-schedule-pill:hover,
-  .rem-note-link:hover {
-    color: var(--pal-text);
-  }
-  .rem-schedule-pill.is-late {
-    color: var(--pal-danger);
-  }
-  .rem-tag,
-  .rem-note-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  .reminders .row-when > .again {
+    margin-inline-start: 5px;
   }
   .rem-note-link {
     max-width: 220px;
@@ -195,7 +124,6 @@
   .rem-note-link > svg {
     flex: none;
   }
-
   .rem-cat-clear-btn {
     margin-inline: -4px -20px;
     opacity: 0;
@@ -205,15 +133,18 @@
   }
   .rem-drag-handle {
     position: absolute;
-    top: 13px;
-    left: -10px;
+    top: calc(var(--row-pad) + 3px);
+    left: -19px;
     color: var(--pal-text-muted);
     cursor: grab;
     touch-action: none;
     opacity: 0;
   }
   @media (hover: hover) {
-    .rem-row:hover > .rem-drag-handle,
+    .reminders .row-line:hover > .rem-drag-handle {
+      opacity: 0.5;
+      transition-delay: 0.08s;
+    }
     .rem-tag:hover > .rem-cat-clear-btn {
       opacity: 1;
     }
@@ -229,16 +160,28 @@
     box-shadow: 0 -2px 0 var(--pal-accent);
   }
 
-  /* What opens below a row lines up with its title. */
-  .rem-under,
-  .sub-tree {
-    padding-inline-start: 30px;
+  /* A step is a small row of its own. */
+  .reminders .sub > .row-words,
+  .reminders .sub .row-info {
+    font-size: inherit;
+    line-height: inherit;
   }
-  .rem-under {
+  .reminders .sub.is-done .row-title {
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+
+  /* What opens below a row lines up with its words. */
+  .reminders .rem-under {
+    padding-inline-start: var(--step);
+  }
+  .reminders .rem-under:not(.unfold) {
     display: flex;
     flex-direction: column;
     gap: 8px;
     margin-block: 4px 10px;
+  }
+  .reminders .rem-under.is-on {
+    margin-bottom: 10px;
   }
   .avoidance-step-form,
   .sub-composer {
@@ -253,43 +196,37 @@
     min-height: 34px;
   }
 
-  .sub-tree {
-    margin-bottom: 4px;
+  .rem-quiet {
+    margin: 0;
+    padding-block: 9px;
+    color: var(--pal-text-muted);
   }
-  .sub-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin-inline: -10px;
-    padding: 4px 6px 4px 10px;
+  .rem-short {
+    display: none;
   }
-  .sub-item .rem-check {
-    margin-top: 2px;
+  /* Stands for all that is folded away: a circle that is not one to tick. */
+  .row-dash {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: calc((var(--text-row--line-height) - 18px) / 2);
+    border: 1.5px dashed var(--pal-outline);
+    border-radius: 50%;
+    opacity: 0.8;
   }
-  .sub-item .rem-title {
-    flex: 1;
-    font-size: var(--text-sm);
-    line-height: 1.375rem;
-  }
-  .sub-composer {
-    margin-block: 4px 6px;
+  /* The picture of a row that just left. It fades where it was and is in nobody's way. */
+  .reminders .rows > .ghost {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    pointer-events: none;
   }
 
-  .rem-fold {
-    margin-inline-start: -10px;
-    padding-inline: 8px 12px;
-  }
-  .rem-fold > svg {
-    transition: transform 0.12s ease;
-  }
-  .rem-fold[aria-expanded='false'] > svg {
-    transform: rotate(-90deg);
-  }
   .bin-open-btn {
+    gap: 17px;
     align-self: flex-start;
-    margin-inline-start: -12px;
+    margin-inline-start: -14px;
   }
-
 
   /* Room for a finger between one box and the next. */
   @media (pointer: coarse) {
@@ -304,13 +241,6 @@
       content: '';
       position: absolute;
       inset: -10px;
-    }
-    .sub-item {
-      padding-block: 9px;
-    }
-    .rem-title {
-      margin-top: -8px;
-      padding-top: 8px;
     }
   }
 
@@ -338,11 +268,14 @@
     .rem-toolbar .seg > button {
       width: 42px;
     }
-    .rem-row {
-      padding-inline-end: 0;
-    }
-    .rem-under {
+    .reminders .rem-under {
       padding-inline-start: 0;
+    }
+    .rem-long {
+      display: none;
+    }
+    .rem-short {
+      display: inline;
     }
   }
 }
