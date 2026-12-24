@@ -3,7 +3,7 @@ import { CalendarClock, Mic, Plus, Square, X } from 'lucide-react';
 import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
 import { scheduleWords } from '../../../domain/reminders/inWords';
-import { REMINDER_CATEGORY_LABELS } from '../../../domain/reminders/types';
+import { REMINDER_CATEGORY_LABELS, type ReminderItem } from '../../../domain/reminders/types';
 import { useCloseOutside } from '../hooks/useCloseOutside';
 import { useNarrow } from '../hooks/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
@@ -22,10 +22,13 @@ const hasKeyboard = () => !window.matchMedia?.('(pointer: coarse)').matches;
 export function AddReminder({
   draft,
   now,
+  reminders,
   children
 }: {
   draft: ReminderDraft;
   now: Date;
+  /** For the calendar, which shows how much is on a day already. */
+  reminders?: readonly ReminderItem[];
   children?: ReactNode;
 }) {
   const line = useRef<HTMLFormElement>(null);
@@ -120,6 +123,8 @@ export function AddReminder({
         </button>
         <Unfold open={draft.scheduleOpen}>
           <SchedulePicker
+            opensWith="calendar"
+            reminders={reminders}
             value={draft.when}
             onChange={draft.setSchedule}
             onClear={() => draft.setSchedule(null)}

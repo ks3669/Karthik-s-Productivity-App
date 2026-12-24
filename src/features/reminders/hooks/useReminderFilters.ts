@@ -185,7 +185,7 @@ export function useReminderFilters({
     dismissBatches,
     active,
     completed,
-    /** Only where the list stands in groups. A search and most filters show one long list by the clock. */
-    canReorder: ['all', 'scheduled', 'category'].includes(filter) && !searchQuery.trim() && active.length > 1
+    /** Only where the list stands in groups. A search and the other filters show one long list by the clock. */
+    canMove: ['all', 'today', 'scheduled', 'category'].includes(filter) && !searchQuery.trim()
   };
 }

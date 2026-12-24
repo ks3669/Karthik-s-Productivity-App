@@ -89,6 +89,8 @@ async function noFlash(browser, origin, errors) {
   assert.equal(await page.evaluate(() => document.body), null, 'No page is there before its colours are known');
   arrive();
   await page.locator('.ws-shell').waitFor();
+  // On a busy machine the app is there a moment before the browser paints it.
+  await page.waitForFunction(() => performance.getEntriesByName('first-paint').length);
   const [painted, ran] = await page.evaluate(() => [
     performance.getEntriesByName('first-paint')[0].startTime,
     performance.getEntriesByType('resource').find(entry => entry.name.endsWith('/theme-init.js')).responseEnd
@@ -113,11 +115,45 @@ async function noFlash(browser, origin, errors) {
   console.log('The right colours from the first moment passed');
 }
 
+/** How far a page reaches, and what stands in its top line. */
+const measure = () => {
+  const body = document.querySelector('.ws-stage-body');
+  const title = document.querySelector('.ws-bar-page .page-title');
+  const place = element => element?.getBoundingClientRect() ?? {};
+  const all = selector => [...document.querySelectorAll(selector)].map(place).filter(({ width }) => width);
+  // Somebody signed in has the bell in this line too. Here an empty button takes its room.
+  const end = document.querySelector('.ws-bar-end');
+  const bell = document.createElement('button');
+  bell.className = 'icon-btn';
+  if (innerWidth < 960 && !end.children.length) end.append(bell);
+  const line = all('.page-bar-start > *, .page-actions > *, .ws-bar-end > *');
+  const seen = {
+    wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...all('.ws-bar button').map(({ right }) => right - innerWidth)),
+    cut: title ? title.scrollWidth - Math.ceil(place(title).width) : 0,
+    over: Math.max(0, ...line.slice(1).map(({ left }, before) => Math.round(line[before].right - left))),
+    name: place(title).left, first: place(document.querySelector('.ws-stage-body > .page')).left
+  };
+  bell.remove();
+  return seen;
+};
+
 /** Every page keeps to the width of the screen, from a small phone to a wide window. */
-async function staysInside(browser, origin, errors) {
-  const context = await openContext(browser, origin, errors, { saved: { [NOTES]: notes } });
+async function staysInside(browser, origin, errors, phone = false) {
+  const open = at => ({ id: 'open-' + at, title: 'Open ' + at, tag: 'Home', completed: false, createdAt: lastWeek, subReminders: [], schedule: null });
+  const context = await openContext(browser, origin, errors, {
+    isMobile: phone, hasTouch: phone, saved: { [NOTES]: notes, [REMINDERS]: Array.from({ length: 12 }, (_, at) => open(at)) }
+  });
   const page = await context.newPage();
-  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
+  // The fullest top line there is: how many there are, and the sign that alerts are muted.
+  await page.goto(origin + '/#reminder');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Alerts on' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
+  // With a finger the buttons are wider. One of the phones is held sideways.
+  for (const [width, height] of phone
+    ? [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932]]
+    : [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
     const starts = new Set();
     for (const view of PAGES) {
@@ -126,16 +162,10 @@ async function staysInside(browser, origin, errors) {
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
       await page.locator('.ws-stage-body > *').first().waitFor();
-      const { wide, name, first } = await page.evaluate(() => {
-        const body = document.querySelector('.ws-stage-body');
-        const left = selector => document.querySelector(selector)?.getBoundingClientRect().left;
-        const buttons = [...document.querySelectorAll('.ws-bar button')].map(button => button.getBoundingClientRect().right - innerWidth);
-        return {
-          wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...buttons),
-          name: left('.ws-bar-page .page-title'), first: left('.ws-stage-body > .page')
-        };
-      });
+      const { wide, cut, over, name, first } = await page.evaluate(measure);
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
+      assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
+      assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // Settings and About are narrower, so on a tablet they stand a little further in.
       if (width < 700 || width >= 960) starts.add(Math.round(first));
       if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
@@ -154,10 +184,35 @@ async function staysInside(browser, origin, errors) {
     assert(panel.top >= line.bottom && panel.bottom <= height * (width <= 700 ? 0.61 : 1) - (width <= 700 ? 0 : 20), `What it finds stays above the keyboard at ${width}: ${JSON.stringify(panel)}`);
     await page.keyboard.press('Escape');
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
+
+    // On a phone a window fills the width at the bottom, also one that is narrower on a computer.
+    if (!phone) continue;
+    await page.goto(origin + '/#reminder');
+    await page.getByRole('button', { name: 'More for: Open 11' }).tap();
+    await page.getByRole('button', { name: '2 minutes' }).tap();
+    const sheet = await page.locator('.dialog').evaluate(window => {
+      const { left, right, bottom } = window.getBoundingClientRect();
+      return [left, right, bottom].map(Math.round);
+    });
+    assert.deepEqual(sheet, [0, width, height], `A window fills the width at the bottom at ${width}`);
+    await page.keyboard.press('Escape');
+    await page.locator('.dialog').waitFor({ state: 'detached' });
+  }
+
+  // Longer words beside "Done" go on in a second line. They do not run into the way back.
+  if (phone) {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(origin + '/#notes');
+    await page.locator('.note-library-title').getByText('Plain', { exact: true }).tap();
+    await page.getByRole('button', { name: 'Edit note' }).tap();
+    await page.getByRole('button', { name: 'Remind', exact: true }).tap();
+    await page.locator('.page-actions').getByText('Added to Reminders').waitFor();
+    assert.equal((await page.evaluate(measure)).over, 0, 'Nothing lies over the way back from a note');
   }
   await context.close();
-  console.log('Every page keeps to the width of the screen passed');
+  console.log(`Every page keeps to the width of the screen passed${phone ? ' on phones' : ''}`);
 }
+const staysInsideOnPhones = (browser, origin, errors) => staysInside(browser, origin, errors, true);
 
 /** What people press often reacts over at least 40 pixels, also where it looks smaller. */
 async function roomForFingers(browser, origin, errors) {
@@ -225,6 +280,8 @@ async function roomForFingers(browser, origin, errors) {
   const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
   await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
   await gone.getByText('This cannot be taken back.').waitFor();
+  // The question opens softly, and only then its buttons have their full height.
+  await page.waitForTimeout(300);
   await tooSmall('the Recycle Bin');
   await gone.getByRole('button', { name: 'Keep it' }).tap();
   await gone.getByRole('button', { name: 'Put it back' }).tap();
@@ -264,6 +321,19 @@ async function roomForFingers(browser, origin, errors) {
   await page.getByRole('button', { name: 'Keep both' }).dblclick();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.reminders .row-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
+
+  // A phone held sideways has little room. There the menu of the page lies over the buttons at the bottom.
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  assert.deepEqual(await page.locator('.menu').evaluate(menu => {
+    const { left, right, bottom } = menu.getBoundingClientRect();
+    const covered = bottom > document.querySelector('.ws-mobile-dock').getBoundingClientRect().top ? [] : ['The menu ends above them'];
+    for (let x = left + 24; x < right - 24; x += 6) {
+      const seen = document.elementFromPoint(x, bottom - 6);
+      if (!menu.contains(seen)) covered.push(seen?.className);
+    }
+    return covered;
+  }), [], 'Nothing covers the menu of the page');
   await context.close();
   console.log('Room for a finger passed');
 }
@@ -517,6 +587,6 @@ async function pressing(browser, origin, errors) {
 
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, roomForFingers, writing, writingOnPhones, pressing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, writingOnPhones, pressing].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }

@@ -1,18 +1,18 @@
-import { useState } from 'react';
-import { Bell, NotebookPen, Timer } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import { NotificationButton } from '../../core/contributions/Contributions';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
-import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
+import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { SEARCH_KEYS } from '../../core/ui/searchKeys';
+import { toIsoDate } from '../../domain/reminders/schedule';
 import { useEmailReview } from '../gmail/useEmailReview';
 import { BriefingCard } from './components/BriefingCard';
 import { DoNowCard } from './components/DoNowCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
+import { calmOffers } from './offers';
+import type { HomeReminders } from './reminders';
 import './home.css';
-
-const SERVICE_ICONS = { reminder: Bell, notes: NotebookPen, pomodoro: Timer } as const;
 
 /** What waits behind each of the three doors, or what it is for while nothing does. */
 function aboutService(id: ServiceKey, openReminders: number, toReview: number, timeLeft?: string): string {
@@ -22,28 +22,27 @@ function aboutService(id: ServiceKey, openReminders: number, toReview: number, t
   return openReminders ? `${openReminders} open` : 'Tasks with alerts';
 }
 
-export function HomePage({
-  timeLeft,
-  prefetchService,
-  onSelect,
-  onOpenPalette
-}: {
+interface HomePageProps {
+  reminders: HomeReminders;
   /** What is left on the focus timer while it runs. */
   timeLeft?: string;
   prefetchService: (service: ServiceKey) => void;
   onSelect: (service: AppView) => void;
   onOpenPalette: () => void;
-}) {
+}
+
+export function HomePage({ reminders, timeLeft, prefetchService, onSelect, onOpenPalette }: HomePageProps) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
-  // Read once for both cards: "Do this now" and "Today & Tomorrow" always tell the same story.
-  const { briefing, doNow, openReminders, isRefreshing, refresh } = useDailyBriefing();
+  const { now, all } = reminders;
+  const offers = useMemo(() => calmOffers(all, now), [all, now]);
+  const { briefing, openReminders, isRefreshing, refresh } = useDailyBriefing();
   // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const greeting = user?.username
     ? `Hey ${user.username}! Let’s get stuff done`
     : 'Hey! Let’s get stuff done';
-  const todayLabel = new Date().toLocaleDateString(undefined, {
+  const todayLabel = now.toLocaleDateString(undefined, {
     weekday: 'long',
     month: 'long',
     day: 'numeric'
@@ -52,17 +51,18 @@ export function HomePage({
 
   return (
     <section ref={setPageArea} className="page home" aria-label="Productivity Hub Home">
-      <header>
+      <header className="hello">
         <p className="home-date">{todayLabel}</p>
         <h1 className="home-greeting">{greeting}</h1>
       </header>
 
-      <UniversalSearchBar onNavigate={onSelect} />
+      <UniversalSearchBar onNavigate={onSelect} onAdd={reminders.add} />
       <NotificationButton placement="home" />
 
       <DoNowCard
-        suggestions={doNow}
-        day={briefing?.dateKey ?? ''}
+        offers={offers}
+        reminders={reminders}
+        day={toIsoDate(now)}
         pageArea={pageArea}
         prefetchService={prefetchService}
         onOpenService={onSelect}
@@ -78,7 +78,7 @@ export function HomePage({
 
       <div className="home-spaces">
         {WORKSPACE_SERVICE_ORDER.map((id) => {
-          const Icon = SERVICE_ICONS[id];
+          const Icon = WORKSPACE_SERVICE_ICONS[id];
           return (
             <button
               key={id}

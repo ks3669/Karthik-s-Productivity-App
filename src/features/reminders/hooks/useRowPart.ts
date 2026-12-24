@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
+import type { useHeldRows } from '../../../core/ui/useHeldRows';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useCloseOutside } from './useCloseOutside';
-import type { useHeldRows } from './useRowMoments';
 
 /** What can be open below a row. */
 export type RowPart = 'date' | 'category' | 'step';
@@ -13,7 +13,7 @@ export type RowPart = 'date' | 'category' | 'step';
  * closes, the row goes to its new place, and `onScheduled` says that once.
  */
 export function useRowPart(
-  { held, hold, letGo }: Pick<ReturnType<typeof useHeldRows>, 'held' | 'hold' | 'letGo'>,
+  { held, hold, letGo }: Pick<ReturnType<typeof useHeldRows<ReminderItem>>, 'held' | 'hold' | 'letGo'>,
   onScheduled: (before: ReminderItem) => void
 ) {
   const [opened, setOpened] = useState<{ id: string; part: RowPart } | null>(null);

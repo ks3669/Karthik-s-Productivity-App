@@ -1,12 +1,12 @@
 import { groupByDay, inOneList } from './listGroups';
-import { addDays, nextOccurrenceAfter, occursOnDate, startOfDay } from './occurrence';
+import { addDays, computeNextOccurrence, nextOccurrenceAfter, occursOnDate, startOfDay } from './occurrence';
 import { parseTimeMinutes } from './overdue';
 import { createEmptySchedule, parseIsoDate, toIsoDate } from './schedule';
-import type { ReminderSchedule } from './types';
+import type { CustomRepeatUnit, ReminderSchedule, RepeatFrequency } from './types';
 
 /**
- * What somebody means who presses a day: which days are worth offering as words, and what becomes of
- * the time and the rhythm when a reminder goes to another day. Days are YYYY-MM-DD, as they are saved.
+ * What somebody means who presses a day, a time or a rhythm: which days are worth offering as words,
+ * and what becomes of everything else that was chosen before. Days are YYYY-MM-DD, as they are saved.
  */
 
 type Saved = ReminderSchedule | null | undefined;
@@ -15,8 +15,11 @@ const MONDAY = 1;
 const FRIDAY = 5;
 const SATURDAY = 6;
 
+/** The times that can be said in one word. */
+export const QUICK_TIMES = ['09:00', '13:00', '18:00', '21:00'];
+
 const weekdayOf = (day: string) => parseIsoDate(day).getDay();
-const repeats = (schedule: Saved) => Boolean(schedule?.repeat && schedule.repeat !== 'none');
+export const repeats = (schedule: Saved) => Boolean(schedule?.repeat && schedule.repeat !== 'none');
 
 /** What is saved can be damaged. Then the choice begins from nothing, so that it works again. */
 function toChange(schedule: Saved): ReminderSchedule {
@@ -46,10 +49,29 @@ export function placeOf(schedule: Saved, now: Date): { day: string | null; late:
 }
 
 /** Has this time of day passed already? The minute that is running counts as over. */
-function isOver(time: string | null | undefined, now: Date): boolean {
+export function isOver(time: string | null | undefined, now: Date): boolean {
   const minutes = parseTimeMinutes(time);
   return minutes !== null && minutes <= now.getHours() * 60 + now.getMinutes();
 }
+
+/** The weekdays a weekly rhythm comes on. Where none was chosen it is the one of its first day. */
+export function weekdaysOf(schedule: Saved): number[] {
+  const saved: unknown = schedule?.weeklyDays;
+  const chosen = [0, 1, 2, 3, 4, 5, 6].filter((weekday) => Array.isArray(saved) && saved.includes(weekday));
+  return chosen.length === 0 && schedule?.date ? [weekdayOf(schedule.date)] : chosen;
+}
+
+/** The same rhythm, beginning on a day it really comes on: "every Monday" cannot begin on a Friday. */
+function onItsFirstDay(schedule: ReminderSchedule): ReminderSchedule {
+  if (!schedule.date) return schedule;
+  const start = parseIsoDate(schedule.date);
+  const first = occursOnDate(schedule, start) ? start : nextOccurrenceAfter(schedule, start);
+  return first ? { ...schedule, date: toIsoDate(first) } : schedule;
+}
+
+/** The same rhythm without its turn of today, because the time for it is over already. */
+const withoutToday = (schedule: ReminderSchedule, now: Date) =>
+  computeNextOccurrence(schedule, now, now.getTime()) ?? schedule;
 
 /**
  * The weekdays of a weekly rhythm after one of its turns went to another day. That turn gets the new
@@ -80,10 +102,86 @@ export function withDay(schedule: Saved, day: string, now: Date): ReminderSchedu
     return next;
   }
   if (next.repeat === 'weekly') next.weeklyDays = weekdaysAlong(before, day, now);
-  const start = parseIsoDate(day);
-  const first = occursOnDate(next, start) ? start : nextOccurrenceAfter(next, start);
-  if (first) next.date = toIsoDate(first);
+  return onItsFirstDay(next);
+}
+
+/**
+ * Another time, or none. Who chooses a time means the next one and never one that is over. So what
+ * has no day, or is late, gets today or tomorrow, and a rhythm whose turn of today would be over goes
+ * on with its next one.
+ */
+export function withTime(schedule: Saved, time: string | null, now: Date): ReminderSchedule {
+  const next: ReminderSchedule = { ...toChange(schedule), time };
+  if (time === null) return next;
+  const today = toIsoDate(now);
+  const { day } = placeOf(next, now);
+  if (day !== null && repeats(next)) return day === today && isOver(time, now) ? withoutToday(next, now) : next;
+  if (day === null || day < today || (day === today && isOver(time, now))) {
+    next.date = isOver(time, now) ? toIsoDate(addDays(now, 1)) : today;
+  }
   return next;
+}
+
+/**
+ * Another rhythm, and it stays on the day it stands on. What had no day begins today, or with its
+ * next turn when the time of today is over.
+ *
+ * A start that is over stays as it is saved, because it only says where the counting begins. But
+ * "daily" since the 1st that becomes "monthly" must not be late since the 1st all of a sudden. Then it
+ * begins anew on the day it stands on, and one meant for the 31st is still meant for the 31st.
+ */
+function withRhythm(before: ReminderSchedule, rhythm: Partial<ReminderSchedule>, now: Date): ReminderSchedule {
+  const next: ReminderSchedule = { ...before, ...rhythm };
+  const today = toIsoDate(now);
+  const { day } = placeOf(before, now);
+  if (day === null) {
+    if (!repeats(next)) return next;
+    const begun = onItsFirstDay({ ...next, date: today });
+    return begun.date === today && isOver(begun.time, now) ? withoutToday(begun, now) : begun;
+  }
+  if (before.date) {
+    const same = before.date < today ? next : onItsFirstDay(next);
+    const its = placeOf(same, now).day;
+    if (its !== null && its >= day) return same;
+  }
+  const there = before.date ? computeNextOccurrence(before, parseIsoDate(day)) : null;
+  return onItsFirstDay({ ...(there ?? before), date: day, ...rhythm });
+}
+
+/** Once, or again and again. "Weekly" begins with the weekday it stands on, "custom" with every 2 days. */
+export function withRepeat(schedule: Saved, repeat: RepeatFrequency, now: Date): ReminderSchedule {
+  const before = toChange(schedule);
+  if (before.repeat === repeat) return before;
+  const rhythm: Partial<ReminderSchedule> = { repeat };
+  if (repeat === 'weekly') {
+    const weekday = weekdayOf(placeOf(before, now).day ?? toIsoDate(now));
+    const chosen = weekdaysOf(before);
+    rhythm.weeklyDays = chosen.includes(weekday) ? chosen : [weekday];
+  }
+  if (repeat === 'custom') {
+    rhythm.customEvery = before.customEvery || 2;
+    rhythm.customUnit = before.customUnit || 'days';
+  }
+  return withRhythm(before, rhythm, now);
+}
+
+/** One more weekday, or one less. The last one stays, because "weekly" has to come on some day. */
+export function withWeekday(schedule: Saved, weekday: number, now: Date): ReminderSchedule {
+  const before = toChange(schedule);
+  const chosen = weekdaysOf(before);
+  const others = chosen.filter((one) => one !== weekday);
+  if (chosen.includes(weekday) && others.length === 0) return before;
+  const weeklyDays = chosen.includes(weekday) ? others : [...chosen, weekday].sort((a, b) => a - b);
+  return withRhythm(before, { weeklyDays }, now);
+}
+
+/** "Every 3 weeks": another number, another unit, or both. */
+export function withInterval(
+  schedule: Saved,
+  interval: { customEvery?: number; customUnit?: CustomRepeatUnit },
+  now: Date
+): ReminderSchedule {
+  return withRhythm(toChange(schedule), interval, now);
 }
 
 /**

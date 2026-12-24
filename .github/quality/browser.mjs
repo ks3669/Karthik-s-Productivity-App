@@ -4,6 +4,7 @@ import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
+import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
@@ -706,7 +707,8 @@ try {
       checkServerSearch(browser, origin),
       checkLook(browser, origin),
       checkNotes(browser, origin),
-      checkWhen(browser, origin)
+      checkWhen(browser, origin),
+      checkCarry(browser, origin)
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

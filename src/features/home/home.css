@@ -1,120 +1,257 @@
-/* Home: the date, one thing to do now, today and tomorrow, and three ways in. */
+/* Home: the date, one white line to find or add, one good thing to begin with, today and tomorrow, and
+   three ways in. Between the parts are margins and no gap, see `.spread`. */
 @layer components {
   .home {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
   }
-
+  .hello {
+    padding-top: 4px;
+  }
   .home-date {
-    margin: 0 0 2px;
+    margin: 0;
     color: var(--pal-text-muted);
+    font-size: var(--text-sm);
   }
   .home-greeting {
-    margin: 0;
+    margin: 2px 0 20px;
+    font-family: var(--head);
     font-size: var(--text-hero);
     line-height: var(--text-hero--line-height);
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
+  }
+  .home > .cn-home {
+    margin-top: 12px;
   }
 
-  /* ---------- Search ---------- */
-  .home-search .field-box {
-    min-height: 46px;
-  }
-  .universal-search-icon {
+  /* ---------- The white line, and what falls open below it ---------- */
+  .home-search .universal-search-hint {
     flex: none;
-    color: var(--pal-text-muted);
-  }
-  .universal-search-hint {
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    flex: none;
-    padding-inline: 10px;
+    min-height: 34px;
+    margin-inline-end: 12px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
     white-space: nowrap;
   }
-  .universal-search-columns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 32px;
-    padding-top: 16px;
+  .home-search button.universal-search-hint {
+    color: var(--ai);
   }
-  .universal-search-list,
-  .briefing-points-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .home-search .panel {
+    max-height: min(560px, calc(100dvh - 260px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
   }
-  .universal-search-group .hint {
-    padding-block: 6px;
+  /* For a moment it still catches a second press, which would land on what lies below. */
+  .home-search .panel:not(.is-on) {
+    transition: opacity 0.18s var(--soft), transform 0.18s var(--soft), visibility 0s 0.35s;
   }
-  .universal-result-btn {
-    appearance: none;
-    display: block;
-    width: calc(100% + 20px);
-    margin-inline: -10px;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
+  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
+  .universal-result-btn:hover:not(.is-active) {
+    background: none;
   }
-  .universal-result-btn:hover {
-    background: var(--pal-hover);
+  .universal-result-btn > span {
+    flex: 1;
+    min-width: 0;
   }
-  .universal-result-title {
-    display: block;
-    font-size: var(--text-row);
-    overflow-wrap: anywhere;
+  .found-line {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
   }
-  .universal-result-title.is-done {
+  .found-title,
+  .found-below {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .found-title.is-done {
     color: var(--pal-text-muted);
     text-decoration: line-through;
   }
-  .universal-result-sub {
+  /* A long title gives way first, so the time can be read. */
+  .found-line > small {
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .found-below {
     display: block;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
     line-height: 1.25rem;
   }
-
-  /* ---------- Do this now ---------- */
-  .do-now-card {
-    padding: 18px 20px 20px;
-    border-radius: var(--radius-xl);
-    background: var(--pal-card-alt);
+  .universal-result-btn:has(.found-below) {
+    align-items: flex-start;
   }
-  .do-now-title {
-    margin-top: 2px;
+  .universal-result-btn:has(.found-below) > svg {
+    margin-top: 3px;
+  }
+  .found-nothing {
+    margin: 0;
+    padding: 8px 12px 8px 39px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    overflow-wrap: anywhere;
+  }
+  /* What smart search has to say stands below the words, as quietly as the times. */
+  .home-search .smart-search-status {
+    padding: 10px 12px 6px 39px;
+    background: none;
+    color: var(--pal-text-muted);
+  }
+  .home-search .smart-search-status-btn {
+    color: inherit;
+  }
+  .home-search .smart-search-status > button:nth-of-type(1) {
+    color: var(--ai);
+  }
+
+  /* ---------- One good thing to begin with ---------- */
+  .start-place {
+    position: relative;
+    display: flow-root;
+  }
+  .start {
+    position: relative;
+    margin: 12px calc(var(--hang) * -1) 0;
+    border-radius: var(--box);
+    background: var(--pal-card);
+    box-shadow: inset 0 1px 0 var(--edge);
+    overflow: hidden;
+    container: start / inline-size;
+  }
+  .start-in {
+    position: relative;
+    z-index: 1;
+    padding: 13px var(--hang) 17px;
+  }
+  /* The picture of what was there. It fades where it was and is in nobody's way. */
+  .start.ghost,
+  .start-in.ghost {
+    position: absolute;
+    inset: 0 0 auto;
+    pointer-events: none;
+  }
+  .start-top {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    margin-inline-end: -8px;
+    font-size: var(--text-ui);
+  }
+  .start-top > :first-child {
+    margin-inline-end: auto;
+  }
+  .start-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .start-words {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  /* The keyboard rests here for a moment, so that the words are read. It is nothing to press. */
+  .start-place:focus,
+  .start-words:focus {
+    outline: none;
+  }
+  .start-title {
+    margin: 0;
+    font-family: var(--head);
     font-size: var(--text-xl);
     line-height: 1.75rem;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.005em;
+    text-wrap: wrap;
     overflow-wrap: anywhere;
   }
-  .do-now-detail {
+  .start-detail {
     margin: 0;
     color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
     overflow-wrap: anywhere;
   }
-  .do-now-detail.is-late {
-    color: var(--pal-danger);
+  .start-detail.is-late {
+    color: var(--late);
   }
-  .do-now-actions {
+  .start-acts {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 14px;
+    align-items: center;
+    margin-inline-end: -8px;
   }
-  .do-now-actions .btn {
+  .start-acts > .btn-primary {
     min-height: 38px;
-    padding-inline: 14px;
+    margin-inline-end: 4px;
+    padding-inline: 18px;
     font-size: var(--text-sm);
+  }
+  .start-move {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  /* Easy to hit with a mouse, without making the card higher. Fingers get more, see lines.css. */
+  @media not (pointer: coarse) {
+    .start :is(.plain, .icon-btn) {
+      min-width: 36px;
+      min-height: 36px;
+      margin-block: -3px;
+    }
+  }
+  .start-clock {
+    padding-inline-end: 14px;
+    font-size: var(--text-clock-sm);
+    line-height: var(--text-clock-sm--line-height);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* The light behind the words. It leaves slowly while the two minutes go by. */
+  .start-run {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
+      transparent
+    );
+    transform-origin: 0 0;
+    animation: start-run 120s linear both;
+  }
+  @keyframes start-run {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  /* Without movement the light stays as it is, and the clock says how much is left. */
+  @media (prefers-reduced-motion: reduce) {
+    .start-run {
+      animation: none;
+    }
+  }
+  @container start (max-width: 730px) {
+    .start-main {
+      gap: 12px 8px;
+    }
+    .start-words {
+      flex-basis: 200px;
+    }
+    .start-title {
+      font-size: var(--text-snug);
+    }
+    .start-acts > .btn-primary {
+      padding-inline: 16px;
+    }
+    .start-acts .plain {
+      padding-inline: 7px;
+    }
+    .start-acts .or {
+      padding-inline: 4px 0;
+    }
   }
   /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
   .do-now-shield {
@@ -125,6 +262,7 @@
 
   /* ---------- Today and tomorrow ---------- */
   .briefing-card {
+    margin-top: 28px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -180,7 +318,7 @@
     font-variant-numeric: tabular-nums;
   }
   .briefing-point-due.is-late {
-    color: var(--pal-danger);
+    color: var(--late);
   }
   .briefing-card > p {
     margin: 0;
@@ -199,6 +337,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
+    margin-top: 28px;
   }
   .service-btn {
     appearance: none;
@@ -239,6 +378,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
+    margin-top: 28px;
     padding-top: 20px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
@@ -288,7 +428,66 @@
     }
   }
 
+  @media (max-width: 700px) {
+    .hello {
+      padding-top: 0;
+    }
+    .home-greeting {
+      margin-bottom: 16px;
+    }
+    /* No room next to the words. The panel offers the same. */
+    .home-search .universal-search-hint {
+      display: none;
+    }
+    .home-search .panel {
+      max-height: 52dvh;
+    }
+    .start-in {
+      padding-bottom: 15px;
+    }
+    .start-main {
+      gap: 12px;
+    }
+    .start-acts {
+      flex-basis: 100%;
+      margin-inline-end: 0;
+    }
+    .start-acts > .btn-primary {
+      margin-inline-end: 0;
+    }
+    .start-acts .plain {
+      padding-inline: 10px;
+    }
+    /* "Done" is short, so it stands beside the words, and the days get the line below. */
+    .is-question > .start-in {
+      padding-bottom: 11px;
+    }
+    .is-question .start-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 12px;
+    }
+    .is-question .start-acts {
+      display: contents;
+    }
+    .is-question .start-move {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .start-acts .or {
+      padding-inline: 0 2px;
+    }
+  }
+
   @media (pointer: coarse) {
+    .start-acts > .btn-primary {
+      min-height: 40px;
+    }
+    /* Words react a little beyond their edge, so two lines of them need this much between them. */
+    .start-acts,
+    .start-move {
+      row-gap: 6px;
+    }
     .briefing-point-btn,
     .home-footer-links :is(a, button) {
       min-height: 40px;
@@ -296,28 +495,9 @@
   }
 
   @media (max-width: 640px) {
-    .home {
-      gap: 24px;
-    }
-    .universal-search-columns,
     .briefing-table,
     .home-spaces {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .do-now-card {
-      padding: 16px;
-    }
-    /* All three stay on one line on a phone 375 wide. */
-    .do-now-actions {
-      gap: 2px;
-    }
-    .do-now-actions .btn {
-      min-height: 42px;
-      padding-inline: 10px;
-      font-size: var(--text-ui);
-    }
-    .do-now-actions .btn-primary {
-      padding-inline: 13px;
     }
     /* One list of three rows, like the settings of a phone. */
     .home-spaces {

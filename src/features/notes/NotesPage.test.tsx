@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { Editor } from '@tiptap/react';
 import { act, type ContextType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +65,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = '';
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -277,5 +279,21 @@ describe('a note that was asked for elsewhere', () => {
     await press(row('Trip'));
     await find('gone');
     expect(button('Edit note')).toBeTruthy();
+  });
+});
+
+describe('writing', () => {
+  it('saves words that are typed before the editor says that it is ready, and nothing when a note is only opened', async () => {
+    const before = [note('1', 'Trip', { html: '<p>First</p><ul><li><p>One</p></li></ul>', updatedAt: 5 })];
+    await open(before);
+    await press(row('Trip').querySelector('.note-library-title')!);
+    // The clock stands still, so the editor's own "I am ready" does not come.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    await press(button('Edit note'));
+    const saved = () => getLocalStorageJson<NoteItem[]>(STORAGE_KEYS.NOTES, []);
+    expect(saved()).toEqual(before);
+    const { editor } = document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor };
+    await act(async () => void editor.commands.insertContentAt(1, 'Tea '));
+    expect(saved()[0].html).toContain('<p>Tea First</p>');
   });
 });

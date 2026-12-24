@@ -6,6 +6,8 @@ interface SettlingListProps {
   order: string;
   className?: string;
   much?: 'few' | 'many';
+  /** What is carried now and where it would land. The list also moves whenever that is another one. */
+  inHand?: object | null;
   children: ReactNode;
 }
 
@@ -22,13 +24,13 @@ export class SettlingList extends Component<SettlingListProps> {
   box = createRef<HTMLDivElement>();
 
   getSnapshotBeforeUpdate(before: SettlingListProps): Snapshot | null {
-    if (before.order === this.props.order) return null;
+    if (before.order === this.props.order && before.inHand === this.props.inHand) return null;
     return { places: placesIn(this.box.current), focus: whereFocusIs(this.box.current) };
   }
 
-  componentDidUpdate(_before: SettlingListProps, _state: unknown, snapshot: Snapshot | null) {
+  componentDidUpdate(before: SettlingListProps, _state: unknown, snapshot: Snapshot | null) {
     if (!snapshot) return;
-    settle(this.box.current, snapshot.places);
+    settle(this.box.current, snapshot.places, { isCarrying: Boolean(before.inHand || this.props.inHand) });
     keepFocus(this.box.current, snapshot.focus);
   }
 

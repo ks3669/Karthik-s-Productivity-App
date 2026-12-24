@@ -32,6 +32,7 @@ afterEach(() => {
 });
 
 const nothing = vi.fn();
+const carrying = { onLift: vi.fn(), onPutDown: vi.fn(), show: vi.fn(), say: vi.fn() };
 const row = (more: Partial<Parameters<typeof ReminderCard>[0]> = {}): RenderRow =>
   function Row(item, _mode, place, above) {
     return (
@@ -64,6 +65,8 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
   act(() =>
     root.render(
       <ReminderResults
+        page={{ current: box }}
+        carrying={carrying}
         displayMode="list"
         weekOffset={0}
         onChangeWeekOffset={nothing}
@@ -75,6 +78,7 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         ownOrder={{}}
         onShowCategory={vi.fn()}
         alwaysToday
+        needsDay={false}
         onShowParts={nothing}
         query=""
         onAddQuery={nothing}

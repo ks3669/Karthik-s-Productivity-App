@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { groupByDay, inOneList, type ListedReminder } from './listGroups';
+import { categoryOf, groupByDay, inOneList, type ListedReminder } from './listGroups';
 import {
   afterMove,
+  categoryKey,
+  dayKey,
   daysInOwnOrder,
   hasOwnOrder,
   inOwnOrder,
@@ -98,11 +100,22 @@ describe('the own order of the groups', () => {
     reminder('Passport', null),
     reminder('Paint', null)
   ];
-  /** Moves one the way the page does: in the saved list, and in the group. */
-  const move = (list: ReminderItem[], own: OwnOrder, key: OrderKey, id: string, targetId: string) => {
-    const next = afterMove(own, list, { id, targetId, key }, NOW);
+  /** Puts one between two others the way the page does: in the saved list, and in the group. */
+  const put = (list: ReminderItem[], own: OwnOrder, key: OrderKey, id: string, above: string | null, below: string | null) => {
+    const next = afterMove(own, list, id, { key, above, below }, NOW);
     const ids = reorder(list.map((one) => one.id), id, next.savedTarget);
     return { list: ids.map((one) => list.find((item) => item.id === one)!), own: next.own };
+  };
+  const inGroup = (list: ReminderItem[], own: OwnOrder, key: OrderKey) => {
+    const groups = groupByDay(list, NOW);
+    const isIn = (item: ListedReminder) => [dayKey(item), categoryKey(categoryOf(item.reminder))].includes(key);
+    return inOwnOrder(inOneList(groups).filter(isIn), own[key]).map((item) => item.reminder.id);
+  };
+  /** Puts one where another one of its group stands. */
+  const move = (list: ReminderItem[], own: OwnOrder, key: OrderKey, id: string, targetId: string) => {
+    const order = reorder(inGroup(list, own, key), id, targetId);
+    const place = order.indexOf(id);
+    return put(list, own, key, id, order[place - 1] ?? null, order[place + 1] ?? null);
   };
   const show = (list: ReminderItem[], own: OwnOrder) => {
     const { today, anyDay, later } = daysInOwnOrder(groupByDay(list, NOW), own);
@@ -190,11 +203,41 @@ describe('the own order of the groups', () => {
     expect(back.own).toEqual({});
   });
 
-  it('changes nothing when one of the two is not there any more', () => {
+  it('needs only one of the two it is put between, because the other one can stand in another group', () => {
+    const day = 'day:2026-12-24';
+    for (const [above, below] of [[null, 'Train'], ['Paint', 'Train']] as const) {
+      const first = put(saved, {}, day, 'Dinner', above, below);
+      expect(show(first.list, first.own)[2]).toBe('Dinner Train Swim');
+    }
+    const last = put(saved, {}, day, 'Train', 'Dinner', 'Swim');
+    expect(show(last.list, last.own)[2]).toBe('Dinner Train Swim');
+  });
+
+  it('puts one that has just come into a group between the two as well', () => {
+    const now = saved.map((one) => (one.id === 'Lamp' ? { ...one, schedule: reminder('Lamp').schedule } : one));
+    expect(show(now, {})[0]).toBe('Team Dentist Milk Slides Lamp');
+    const lamp = put(now, {}, 'today', 'Lamp', 'Team', 'Dentist');
+    expect(show(lamp.list, lamp.own)[0]).toBe('Team Lamp Dentist Milk Slides');
+    // Between those without a time the saved order says it, so the group needs no list.
+    const milk = put(now, {}, 'today', 'Lamp', 'Milk', 'Slides');
+    expect(show(milk.list, milk.own)[0]).toBe('Team Dentist Milk Lamp Slides');
+    expect(milk.own).toEqual({});
+  });
+
+  it('changes nothing where it stands already', () => {
+    for (const own of [{}, { today: ['Milk', 'Slides', 'Dentist', 'Team'] }]) {
+      const ids = inGroup(saved, own, 'today');
+      ids.forEach((id, place) => {
+        const next = put(saved, own, 'today', id, ids[place - 1] ?? null, ids[place + 1] ?? null);
+        expect(next).toEqual({ list: saved, own });
+      });
+    }
+  });
+
+  it('changes nothing when it or both of the others are not there any more', () => {
     const own = { today: ['Slides', 'Team'] };
-    for (const [id, targetId] of [['gone', 'Milk'], ['Milk', 'gone']]) {
-      const next = move(saved, own, 'today', id, targetId);
-      expect(show(next.list, next.own)).toEqual(show(saved, own));
+    for (const [id, above, below] of [['gone', 'Milk', null], ['Milk', 'gone', null], ['Milk', null, 'gone'], ['Milk', null, null]] as const) {
+      expect(put(saved, own, 'today', id, above, below)).toEqual({ list: saved, own });
     }
   });
 

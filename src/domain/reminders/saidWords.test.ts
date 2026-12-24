@@ -39,7 +39,8 @@ describe('after a reminder was moved', () => {
     expect(moved(on('2026-12-24'), on('2026-12-24', '15:00'))).toBe('Set for tomorrow, 3:00 PM');
     expect(moved(null, on('2026-12-25', '10:00', 'weekly'))).toBe('Set for Friday, 10:00 AM, weekly');
     expect(moved(on('2026-12-24', '15:00'), on('2026-12-25'))).toBe('Set for Friday');
-    expect(moved(on('2026-12-23', '17:00'), on('2026-12-23'))).toBe('Set for today');
+    expect(moved(on('2026-12-23', '17:00'), on('2026-12-23'))).toBe('Any time today is fine');
+    expect(moved(on('2026-12-24', '17:00'), on('2026-12-24'))).toBe('Set for tomorrow');
     expect(moved(null, on(null, '15:00'))).toBe('Set for 3:00 PM');
   });
 
@@ -54,6 +55,58 @@ describe('after a reminder was moved', () => {
     const everyMonday = reminder(on('2026-12-21', null, 'weekly', { weeklyDays: [1] }));
     const tomorrow = applyPostponeToReminder(everyMonday, '2026-12-24', NOW);
     expect(movedWords(everyMonday, tomorrow, NOW)).toBe('Moved to Monday');
+  });
+});
+
+describe('after a rhythm was moved', () => {
+  const weekly = (date: string, ...weeklyDays: number[]) => on(date, '18:00', 'weekly', { weeklyDays });
+  const every = (date: string, customEvery: number, customUnit: string) => on(date, null, 'custom', { customEvery, customUnit });
+
+  it('says that it is for good, with every day it comes on', () => {
+    const mondays = weekly('2026-12-28', 1);
+    expect(moved(mondays, weekly('2026-12-24', 4))).toBe('Every Thursday from now on');
+    expect(moved(weekly('2026-12-28', 1, 3), weekly('2026-12-24', 3, 4))).toBe('Every Wednesday and Thursday from now on');
+    expect(moved(mondays, weekly('2026-12-28', 1, 3, 5))).toBe('Every Monday, Wednesday and Friday from now on');
+    // Without a saved weekday it is the one of its first day.
+    expect(moved(on('2026-12-28', null, 'weekly'), on('2026-12-26', null, 'weekly'))).toBe('Every Saturday from now on');
+  });
+
+  it('says it for months, years and rhythms of its own too', () => {
+    expect(moved(on('2026-12-05', null, 'monthly'), on('2026-12-28', null, 'monthly'))).toBe('Every month on the 28th from now on');
+    expect(moved(on('2027-03-03', null, 'yearly'), on('2027-04-01', null, 'yearly'))).toBe('Every year on April 1 from now on');
+    expect(moved(every('2026-12-21', 2, 'weeks'), every('2026-12-24', 2, 'weeks'))).toBe('Every 2 weeks on Thursday from now on');
+    expect(moved(every('2026-12-05', 3, 'months'), every('2027-01-22', 3, 'months'))).toBe('Every 3 months on the 22nd from now on');
+    expect(moved(every('2026-12-05', 1, 'years'), every('2026-12-31', 1, 'years'))).toBe('Every year on December 31 from now on');
+  });
+
+  it('names the first day when it could have come earlier', () => {
+    expect(moved(weekly('2026-12-28', 1), weekly('2026-12-30', 3))).toBe('Every Wednesday from December 30 on');
+    expect(moved(weekly('2026-12-28', 1), weekly('2027-01-14', 4))).toBe('Every Thursday from January 14 on');
+    expect(moved(on('2026-12-05', null, 'monthly'), on('2027-01-28', null, 'monthly'))).toBe('Every month on the 28th from January 28 on');
+    expect(moved(on('2026-12-05', null, 'monthly'), on('2027-01-03', null, 'monthly'))).toBe('Every month on the 3rd from now on');
+  });
+
+  it('adds the time when that is another one as well', () => {
+    const later = { ...weekly('2026-12-24', 4), time: '19:00' };
+    expect(moved(weekly('2026-12-28', 1), later)).toBe('Every Thursday at 7:00 PM from now on');
+    expect(moved(weekly('2026-12-28', 1), { ...later, time: null })).toBe('Every Thursday from now on');
+    expect(moved(weekly('2026-12-24', 4), later)).toBe('Set for tomorrow, 7:00 PM, weekly');
+  });
+
+  it('does not say it when the rhythm goes on as it was', () => {
+    expect(moved(weekly('2026-12-28', 1, 3), weekly('2026-12-30', 1, 3))).toBe('Moved to Dec 30');
+    expect(moved(on('2026-12-05', null, 'monthly'), on('2027-01-05', null, 'monthly'))).toBe('Moved to Jan 5');
+    expect(moved(every('2026-12-21', 3, 'days'), every('2026-12-24', 3, 'days'))).toBe('Moved to tomorrow');
+    expect(moved(on('2026-12-24', null, 'weekdays'), on('2026-12-28', null, 'weekdays'))).toBe('Moved to Monday');
+    // The last day of February stood in for the 31st, and March has one.
+    const february = on('2027-02-28', null, 'monthly', { monthDay: { day: 31, date: '2027-02-28' } });
+    expect(moved(february, on('2027-03-31', null, 'monthly'))).toBe('Moved to Mar 31');
+    expect(moved(february, on('2027-03-28', null, 'monthly'))).toBe('Every month on the 28th from March 28 on');
+  });
+
+  it('names the new rhythm when it is another one', () => {
+    expect(moved(weekly('2026-12-28', 1), on('2026-12-28', '18:00', 'daily'))).toBe('Set for Monday, 6:00 PM, daily');
+    expect(moved(every('2026-12-24', 2, 'weeks'), every('2026-12-25', 3, 'weeks'))).toBe('Set for Friday, every 3 weeks');
   });
 });
 

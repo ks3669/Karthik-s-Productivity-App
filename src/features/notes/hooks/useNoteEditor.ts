@@ -31,7 +31,7 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   // The text on the screen: what was given, or what was saved last.
   const known = useRef(html);
   // The same the way the editor writes it. It differs in small ways, and that is not a change.
-  // Null until the editor is ready: what it changes before that, it did on its own.
+  // Null until the editor has taken its own first step.
   const written = useRef<string | null>(null);
   const writing = useRef(isWriting);
   writing.current = isWriting;
@@ -55,9 +55,6 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   const editor = useEditor({
     ...settings,
     editable: isWriting,
-    onCreate: ({ editor: ready }) => {
-      written.current = storedHtml(ready);
-    },
     onUpdate: ({ editor: changed }) => {
       const now = storedHtml(changed);
       if (written.current === null || now === written.current) return;
@@ -71,7 +68,11 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   // the editor takes: after a list it adds an empty last line along with it. On iPhones and Android that
   // would else come in the middle of `focus`, and the app would stop with an error.
   useLayoutEffect(() => {
-    editor?.view.dispatch(editor.state.tr.setSelection(endOfWords(editor.state.doc)));
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setSelection(endOfWords(editor.state.doc)));
+    // Whatever changes from here on, the person wrote. The editor's own "create" comes a moment too late
+    // for that: words typed before it would be seen in the note, but never saved.
+    written.current = storedHtml(editor);
   }, [editor]);
 
   useLayoutEffect(() => {

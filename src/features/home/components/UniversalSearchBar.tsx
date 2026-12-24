@@ -1,183 +1,212 @@
-import { useContext, useState } from 'react';
-import { Search, Sparkles, X } from 'lucide-react';
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Search, X } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
-import { HighlightedText } from '../../../core/search/HighlightedText';
 import { SMART_SEARCH_SIZE, SmartSearchStatus } from '../../../core/search/SmartSearchStatus';
+import type { SmartSearchPhase } from '../../../core/search/smartSearchPhase';
 import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
+import { Ai, Stars } from '../../../core/ui/Ai';
+import { foundLines, type FoundLine } from '../foundLines';
+import { FoundButton, FoundPanel } from './FoundPanel';
 
-export function UniversalSearchBar({
-  onNavigate
-}: {
+/** With a finger the letters on the screen go away, or they would cover the line that says it was added. */
+const isTouched = () => window.matchMedia?.('(pointer: coarse)').matches;
+
+interface UniversalSearchBarProps {
   onNavigate: (view: AppView) => void;
-}) {
+  /** Saves what was typed as a reminder and says so. False when that did not work. */
+  onAdd: (words: string) => Promise<boolean>;
+}
+
+/** The white line on Home: the one place to find something or to add it. What fits falls open below. */
+export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProps) {
   const [query, setQuery] = useState('');
+  /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
+  const [open, setOpen] = useState(false);
+  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const answered = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
   const sharedWorkspace = useContext(SharedWorkspace);
-  const hasQuery = query.trim().length > 0;
   const results = useWorkspaceSearch(query, 5);
+  const words = query.trim();
+  const { reminders, notes, add, addFirst } = foundLines(words, results, new Date());
+  const nothingFound = reminders.length + notes.length === 0;
+  const lines = [...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : [])];
   // Matching by meaning is opt-in, so only promise it once this device can do it.
   const smart = results.searchMode === 'hybrid';
-  const { phase } = results;
-  const canEnable = phase.kind === 'off' || phase.kind === 'unfinished' || phase.kind === 'error';
-  const badge = phase.kind === 'downloading'
-    ? `Downloading ${phase.percent}%`
-    : phase.kind === 'starting' ? 'Starting…' : smart ? 'Smart search' : 'Keyword search';
-  const totalCount = results.notes.length + results.reminders.length;
+
+  // Other words mean other lines, so the arrow keys start at the top again. Results that come in
+  // later move the lines, but never the choice.
+  useEffect(() => setPicked(null), [words]);
+  const current = Math.max(0, lines.findIndex((line) => line.id === picked));
+  const chosen = lines[current];
+
+  const type = (next: string) => {
+    setQuery(next);
+    setOpen(true);
+    answered.current = false;
+  };
+
+  const empty = () => {
+    type('');
+    field.current?.focus();
+  };
+
+  const openHit = (line: FoundLine) => {
+    const id = line.id.slice(line.kind.length + 1);
+    setQuery('');
+    if (line.kind === 'reminder') {
+      setPendingHighlightTarget('reminder', id);
+      onNavigate('reminder');
+      return;
+    }
+    const share = results.sharedById.get(id);
+    if (share && sharedWorkspace) return sharedWorkspace.openNote(share);
+    const isOriginal = results.notes.find((note) => note.id === id)?.privateOriginal;
+    if (isOriginal && sharedWorkspace?.openOriginal) return sharedWorkspace.openOriginal(id);
+    setPendingHighlightTarget('notes', id);
+    onNavigate('notes');
+  };
+
+  /** A double press, or Enter held down, does it once. What was typed stays when it could not be saved. */
+  const run = async (line: FoundLine) => {
+    if (answered.current) return;
+    answered.current = true;
+    if (line.kind !== 'add') return openHit(line);
+    const isSaved = await onAdd(words);
+    // Somebody may have typed on in the meantime.
+    if (isSaved && field.current?.value.trim() === words) {
+      setQuery('');
+      if (isTouched()) field.current.blur();
+    } else answered.current = false;
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') {
+      if (words) empty();
+      else field.current?.blur();
+    }
+    if (event.target !== field.current || !chosen) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) void run(chosen);
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const next = (current + (event.key === 'ArrowDown' ? 1 : -1) + lines.length) % lines.length;
+    setPicked(lines[next].id);
+    event.currentTarget.querySelectorAll('.hit')[next]?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  const drawLine = (line: FoundLine) => (
+    <FoundButton
+      key={line.id}
+      line={line}
+      isActive={line === chosen}
+      onPick={() => setPicked(line.id)}
+      onRun={() => void run(line)}
+    />
+  );
 
   return (
-    <div className="home-search" role="search" aria-label="Home search">
-      <div className="field-box">
-        <Search size={17} className="universal-search-icon" aria-hidden="true" />
+    <div
+      className="home-search"
+      role="search"
+      aria-label="Home search"
+      onKeyDown={onKeyDown}
+      onFocus={() => setOpen(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="pill">
+        <Search size={18} aria-hidden="true" />
         <input
+          ref={field}
           type="text"
           role="searchbox"
+          autoComplete="off"
+          enterKeyHint="go"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setQuery('');
-            }
-          }}
-          placeholder={smart ? 'Search by meaning, e.g. "teeth checkup"' : 'Search notes and reminders'}
-          aria-label={smart ? 'Smart search across notes and reminders' : 'Search notes and reminders'}
+          onChange={(event) => type(event.target.value)}
+          placeholder={smart ? 'Find by meaning, or add anything' : 'Find or add anything'}
+          aria-label={`${smart ? 'Smart search across' : 'Search'} notes and reminders, or add a reminder`}
           className="universal-search-input"
         />
-        {hasQuery ? (
+        {words ? (
           <button
             type="button"
-            onClick={() => setQuery('')}
+            className="icon-btn"
             aria-label="Clear search"
             title="Clear search"
-            className="icon-btn"
+            onClick={empty}
           >
-            <X size={16} aria-hidden="true" />
-          </button>
-        ) : canEnable ? (
-          <button
-            type="button"
-            onClick={results.enableSmartSearch}
-            title={phase.kind === 'error'
-              ? undefined
-              : `Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
-            className="btn btn-ghost universal-search-hint hidden sm:inline-flex"
-          >
-            <Sparkles size={13} aria-hidden="true" />
-            <span>{phase.kind === 'error' ? 'Retry smart search' : 'Turn on smart search'}</span>
+            <X size={17} aria-hidden="true" />
           </button>
         ) : (
-          <span className="universal-search-hint hidden sm:inline-flex">
-            {smart && <Sparkles size={13} aria-hidden="true" />}
-            <span>{badge}</span>
-          </span>
+          <SmartHint phase={results.phase} smart={smart} onEnable={results.enableSmartSearch} />
         )}
-      </div>
-
-      {hasQuery && (
-        <div className="universal-search-results" role="region" aria-label="Search results">
-          {totalCount === 0 ? (
-            <div className="empty">
-              {phase.kind === 'looking' ? 'Nothing yet for' : 'No matching notes or reminders for'} &ldquo;{query.trim()}&rdquo;.
-            </div>
-          ) : (
-            <div className="universal-search-columns">
-              <div className="universal-search-group">
-                <div className="section-label">Reminders ({results.reminders.length})</div>
-                {results.reminders.length === 0 ? (
-                  <div className="hint">No matching reminders</div>
-                ) : (
-                  <ul className="universal-search-list">
-                    {results.reminders.map((rem) => (
-                      <li key={rem.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingHighlightTarget('reminder', rem.id);
-                            setQuery('');
-                            onNavigate('reminder');
-                          }}
-                          className="universal-result-btn"
-                        >
-                          <span className={`universal-result-title${rem.completed ? ' is-done' : ''}`}>
-                            <HighlightedText text={rem.title} terms={rem.matchedTerms} />
-                          </span>
-                          {(rem.subMatch || rem.scheduleLabel || rem.tag !== 'General') && (
-                            <span className="universal-result-sub">
-                              {rem.subMatch && (
-                                <HighlightedText text={rem.subMatch} terms={rem.matchedTerms} />
-                              )}
-                              {rem.subMatch && rem.scheduleLabel ? ' · ' : ''}
-                              {rem.scheduleLabel}
-                              {rem.tag !== 'General' &&
-                                `${rem.subMatch || rem.scheduleLabel ? ' · ' : ''}${rem.tag}`}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="universal-search-group">
-                <div className="section-label">Notes ({results.notes.length})</div>
-                {results.notes.length === 0 ? (
-                  <div className="hint">No matching notes</div>
-                ) : (
-                  <ul className="universal-search-list">
-                    {results.notes.map((note) => (
-                      <li key={note.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const share = results.sharedById.get(note.id);
-                            setQuery('');
-                            if (share && sharedWorkspace) {
-                              sharedWorkspace.openNote(share);
-                              return;
-                            }
-                            if (note.privateOriginal && sharedWorkspace?.openOriginal) {
-                              sharedWorkspace.openOriginal(note.id);
-                              return;
-                            }
-                            setPendingHighlightTarget('notes', note.id);
-                            onNavigate('notes');
-                          }}
-                          className="universal-result-btn"
-                        >
-                          <span className="universal-result-title">
-                            <HighlightedText text={note.title} terms={note.matchedTerms} />
-                          </span>
-                          {note.shared && (
-                            <span className="universal-result-sub">
-                              Shared{note.sharedPeer ? ` · @${note.sharedPeer}` : ''}
-                            </span>
-                          )}
-                          {note.privateOriginal && (
-                            <span className="universal-result-sub" title="Only you can see this version">
-                              Private original
-                            </span>
-                          )}
-                          {note.excerpt && (
-                            <span className="universal-result-sub">
-                              <HighlightedText text={note.excerpt} terms={note.matchedTerms} />
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
+        <FoundPanel open={open && words !== ''}>
+          {nothingFound && (
+            <p className="found-nothing">
+              {results.phase.kind === 'looking' ? 'Nothing yet for' : 'No matching notes or reminders for'}{' '}
+              &ldquo;{words}&rdquo;.
+            </p>
           )}
-          {query.trim().length >= 3 && (
+          {add && addFirst && drawLine(add)}
+          <div role="group" aria-label={`Reminders (${reminders.length})`} className="universal-search-group">
+            {reminders.map(drawLine)}
+          </div>
+          <div role="group" aria-label={`Notes (${notes.length})`} className="universal-search-group">
+            {notes.map(drawLine)}
+          </div>
+          {add && !addFirst && drawLine(add)}
+          {words.length >= 3 && (
             <SmartSearchStatus
               phase={results.phase} onEnable={results.enableSmartSearch} onDecline={results.declineSmartSearch}
             />
           )}
-        </div>
-      )}
+        </FoundPanel>
+      </div>
+      {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
+      <span className="sr-only" role="status">
+        {open && words && chosen && [chosen.title, chosen.side].filter(Boolean).join(', ')}
+      </span>
     </div>
+  );
+}
+
+/** At the end of the empty line: how well it can search, or the offer to make it better. Not on phones. */
+function SmartHint({ phase, smart, onEnable }: { phase: SmartSearchPhase; smart: boolean; onEnable: () => void }) {
+  if (phase.kind === 'off' || phase.kind === 'unfinished' || phase.kind === 'error') {
+    return (
+      <button
+        type="button"
+        className="ai universal-search-hint"
+        title={phase.kind === 'error' ? undefined : `Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
+        onClick={onEnable}
+      >
+        <Stars />
+        <span>{phase.kind === 'error' ? 'Retry smart search' : 'Turn on smart search'}</span>
+      </button>
+    );
+  }
+  // Said only when it is known, so that nothing changes under the eyes while the page opens.
+  if (phase.kind === 'checking') return null;
+  return (
+    <span className="universal-search-hint">
+      {phase.kind === 'downloading' ? (
+        `Downloading ${phase.percent}%`
+      ) : phase.kind === 'starting' ? (
+        'Starting…'
+      ) : smart ? (
+        <Ai>Smart search</Ai>
+      ) : (
+        'Keyword search'
+      )}
+    </span>
   );
 }

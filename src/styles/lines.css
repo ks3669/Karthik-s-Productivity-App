@@ -533,6 +533,15 @@
     margin-inline-start: -9px;
   }
 
+  /* The picture of a row that just left (`SettlingList`). It fades where it was and is in nobody's way.
+     This comes after the headings, because the picture of a heading must not keep their distance. */
+  .rows > .ghost {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    pointer-events: none;
+  }
+
   /* ---------- Opening in place ----------
      `Unfold` opens a part of the page where it belongs, and what is below makes room. Its sides
      keep space for what hangs out, so a shade is never cut off. */
@@ -588,7 +597,8 @@
     white-space: nowrap;
     transition: background-color 0.16s var(--soft);
   }
-  .word:hover:not(:disabled) {
+  /* What is chosen stays lit under the mouse, or a press would seem to do nothing. */
+  .word:hover:not(:disabled, [aria-pressed='true'], [aria-checked='true']) {
     background: var(--pal-hover);
   }
   .word:is([aria-pressed='true'], [aria-checked='true']) {
