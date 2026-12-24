@@ -1,6 +1,8 @@
-import { useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { m } from 'motion/react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Unfold } from '../../../core/ui/Unfold';
+import { withDay } from '../../../domain/reminders/choosing';
 import type { CustomRepeatUnit, ReminderSchedule, RepeatFrequency } from '../../../domain/reminders/types';
 import {
   buildCalendarDays,
@@ -11,6 +13,9 @@ import {
   parseIsoDate,
   toIsoDate
 } from '../../../domain/reminders/schedule';
+import { useNow } from '../hooks/useNow';
+import { bringIntoSight } from './when/opened';
+import { WhenWords } from './when/WhenWords';
 import './when.css';
 
 interface SchedulePickerProps {
@@ -18,6 +23,11 @@ interface SchedulePickerProps {
   onChange: (next: ReminderSchedule) => void;
   onClear: () => void;
   onClose: () => void;
+  /**
+   * With the words first, one press is the whole answer and closes it again. The calendar with the
+   * time and the rhythm comes with "Pick a date" and stays open, and every press in it counts at once.
+   */
+  opensWith?: 'words' | 'calendar';
 }
 
 const REPEAT_OPTIONS: Array<{ id: RepeatFrequency; label: string }> = [
@@ -37,24 +47,70 @@ const QUICK_TIMES = [
   { label: '9:00 PM', value: '21:00' }
 ];
 
-/** Picks a day, a time and a repeat. Everything is optional and saved as it is pressed. */
-export function SchedulePicker({
-  value,
-  onChange,
-  onClear,
-  onClose
-}: SchedulePickerProps) {
+/**
+ * When. First the days in words, where one press is the whole answer. "Pick a date" opens the calendar
+ * below them, with the time and how often. It stays open, and every press in it counts at once.
+ */
+export function SchedulePicker({ value, onChange, onClear, onClose, opensWith = 'words' }: SchedulePickerProps) {
+  const now = useNow();
+  const [showsCalendar, setShowsCalendar] = useState(opensWith === 'calendar');
+
+  const save = (next: ReminderSchedule | null) => (next ? onChange(next) : onClear());
+  const answer = (next: ReminderSchedule | null) => {
+    // The page has to know it before this closes, because closing is when it says what has changed.
+    flushSync(() => save(next));
+    onClose();
+  };
+
+  return (
+    <div className="sched" role="group" aria-label="Schedule reminder">
+      <WhenWords
+        value={value}
+        now={now}
+        onChoose={showsCalendar ? save : answer}
+        onPickDate={showsCalendar ? undefined : () => setShowsCalendar(true)}
+      />
+      <Unfold open={showsCalendar}>
+        <Calendar value={value} now={now} onChange={onChange} onClear={onClear} onClose={onClose} />
+      </Unfold>
+    </div>
+  );
+}
+
+type CalendarProps = Omit<SchedulePickerProps, 'opensWith'> & { now: Date };
+
+/** A day, a time and a rhythm. Everything is optional and saved as it is pressed. */
+function Calendar({ value, now: today, onChange, onClear, onClose }: CalendarProps) {
   const current = value ?? createEmptySchedule();
-  const today = useMemo(() => new Date(), []);
   const todayIso = toIsoDate(today);
   const timeId = useId();
+  const box = useRef<HTMLDivElement>(null);
 
   const initialViewDate = current.date ? parseIsoDate(current.date) : today;
   const [viewYear, setViewYear] = useState(initialViewDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialViewDate.getMonth());
 
+  // A day chosen in words can be in another month than the one that is open.
+  const [followed, setFollowed] = useState(current.date);
+  if (current.date !== followed) {
+    setFollowed(current.date);
+    if (current.date) {
+      setViewYear(parseIsoDate(current.date).getFullYear());
+      setViewMonth(parseIsoDate(current.date).getMonth());
+    }
+  }
+
+  useEffect(() => {
+    // Only after "Pick a date". That button is gone now, and with it the place of the keyboard.
+    const calendar = box.current;
+    if (!calendar || document.activeElement !== document.body) return;
+    bringIntoSight(calendar);
+    const day = (which: string) => calendar.querySelector<HTMLElement>(`.sched-days > ${which}`);
+    (day('[aria-pressed="true"]') ?? day('.is-today'))?.focus({ preventScroll: true });
+  }, []);
+
+  const baseYear = today.getFullYear();
   const yearOptions = useMemo(() => {
-    const baseYear = today.getFullYear();
     const list: number[] = [];
     for (let y = baseYear - 1; y <= baseYear + 10; y++) {
       list.push(y);
@@ -64,7 +120,7 @@ export function SchedulePicker({
       list.sort((a, b) => a - b);
     }
     return list;
-  }, [today, viewYear]);
+  }, [baseYear, viewYear]);
 
   const calendarCells = useMemo(
     () => buildCalendarDays(viewYear, viewMonth),
@@ -73,19 +129,6 @@ export function SchedulePicker({
 
   const applyPatch = (patch: Partial<ReminderSchedule>) => {
     onChange({ ...current, ...patch });
-  };
-
-  const applyQuickDate = (daysFromToday: number) => {
-    const target = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysFromToday);
-    setViewYear(target.getFullYear());
-    setViewMonth(target.getMonth());
-    applyPatch({ date: toIsoDate(target) });
-  };
-
-  const applyWeekendPreset = () => {
-    const day = today.getDay();
-    const daysUntilSaturday = day === 6 ? 7 : (6 - day + 7) % 7 || 6;
-    applyQuickDate(daysUntilSaturday);
   };
 
   const shiftMonth = (delta: number) => {
@@ -117,39 +160,7 @@ export function SchedulePicker({
   const summary = formatScheduleSummary(current);
 
   return (
-    <m.div
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15, ease: 'easeOut' }}
-      className="card sched"
-      role="dialog"
-      aria-label="Schedule reminder"
-    >
-      <div className="sched-quick">
-        <button type="button" className="chip chip-fill" onClick={() => applyQuickDate(0)}>
-          Today
-        </button>
-        <button type="button" className="chip chip-fill" onClick={() => applyQuickDate(1)}>
-          Tomorrow
-        </button>
-        <button type="button" className="chip chip-fill" onClick={applyWeekendPreset}>
-          This weekend
-        </button>
-        <button type="button" className="chip chip-fill" onClick={() => applyQuickDate(7)}>
-          Next week
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close schedule picker"
-          title="Close"
-          className="icon-btn ms-auto"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
-
+    <div ref={box} className="sched-cal">
       <div className="sched-body">
         <div>
           <div className="sched-month">
@@ -214,7 +225,7 @@ export function SchedulePicker({
                 <button
                   key={iso}
                   type="button"
-                  onClick={() => applyPatch({ date: isSelected ? null : iso })}
+                  onClick={() => (isSelected ? applyPatch({ date: null }) : onChange(withDay(value, iso, today)))}
                   className={`sched-day${iso === todayIso ? ' is-today' : ''}`}
                   aria-label={iso}
                   aria-pressed={isSelected}
@@ -333,6 +344,6 @@ export function SchedulePicker({
           Done
         </button>
       </div>
-    </m.div>
+    </div>
   );
 }
