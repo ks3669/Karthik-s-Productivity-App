@@ -254,35 +254,17 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     categoryFeedback.current = null;
   };
 
-  const takeSuggestion = (next: {
-    schedule?: ReminderSchedule | null;
-    category?: ReminderCategory | null;
-  }) => {
-    if (next.schedule !== undefined) {
-      setSchedule(next.schedule);
-      setScheduleOpen(false);
-    }
-    if (next.category !== undefined) {
-      setCategory(next.category);
-      if (next.category) {
-        const nowMs = Date.now();
-        categoryFeedback.current = { s: 'applied', c: next.category, t: nowMs };
-        lastSuggestedCategory.current = null;
-        void learnCategory({
-          title,
-          category: next.category,
-          action: 'applied',
-          updatedAt: nowMs
-        });
-      }
-    }
+  const takeCategory = (suggested: ReminderCategory) => {
+    const nowMs = Date.now();
+    setCategory(suggested);
+    categoryFeedback.current = { s: 'applied', c: suggested, t: nowMs };
+    lastSuggestedCategory.current = null;
+    void learnCategory({ title, category: suggested, action: 'applied', updatedAt: nowMs });
   };
 
-  const dismissSuggestion = (suggested: ReminderCategory | null) => {
+  const dismissCategory = (suggested: ReminderCategory) => {
     lastSuggestedCategory.current = null;
-    if (suggested) {
-      void learnCategory({ title, category: suggested, action: 'dismissed' });
-    }
+    void learnCategory({ title, category: suggested, action: 'dismissed' });
   };
 
   /** Remembers which category was offered for which words, to know later that it was passed over. */
@@ -342,8 +324,8 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     setScheduleOpen,
     voice,
     submit,
-    takeSuggestion,
-    dismissSuggestion,
+    takeCategory,
+    dismissCategory,
     rememberSuggestion,
     addAsStep,
     duplicate,

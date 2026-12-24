@@ -134,7 +134,7 @@ export function AddReminder({
         </Unfold>
       </form>
 
-      {(draft.category || draft.sourceNote) && (
+      <Unfold open={Boolean(draft.category || draft.sourceNote)} className="rem-taken">
         <div className="rem-picked">
           {draft.category && (
             <span className="tag">
@@ -166,9 +166,12 @@ export function AddReminder({
             </span>
           )}
         </div>
-      )}
+      </Unfold>
 
-      {children}
+      {/* After an answer the letters go on in the line, and Enter adds it. */}
+      <div className="rem-offer" onClick={() => hasKeyboard() && field.current?.focus()}>
+        {children}
+      </div>
 
       {voice.error && (
         <Notice error onClose={voice.clearError}>
