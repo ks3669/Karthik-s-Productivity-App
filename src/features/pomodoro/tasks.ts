@@ -78,6 +78,6 @@ export function roundsInWords({ today, minutes, all }: { today: number; minutes:
 export function timeInWords(seconds: number, { total, isRunning }: { total: number; isRunning: boolean }): string {
   if (isRunning) return seconds <= 60 ? 'less than a minute left' : `less than ${Math.ceil(seconds / 300) * 5} minutes left`;
   const [minutes, rest] = [Math.floor(seconds / 60), seconds % 60];
-  const time = [minutes > 0 && count(minutes, 'minute'), rest > 0 && count(rest, 'second')].filter(Boolean).join(' ');
+  const time = [minutes > 0 && count(minutes, 'minute'), rest > 0 && count(rest, 'second')].filter(Boolean).join(' ') || 'no time';
   return seconds < total ? `${time} left` : time;
 }

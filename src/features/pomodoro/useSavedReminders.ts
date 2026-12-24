@@ -15,6 +15,8 @@ export function useSavedReminders(isOpen: boolean): unknown {
     const read = () => {
       const mine = ++asked;
       const owner = getActiveUserScopeId();
+      // Another account is here. What belongs to the last one goes at once, not when the new list is read.
+      setSaved((last) => (last?.owner === owner ? last : undefined));
       localStore.get<unknown>(STORAGE_KEYS.REMINDERS, null).then(
         // A slow answer must not take the place of a newer one.
         (all) => mine === asked && setSaved({ owner, all }),

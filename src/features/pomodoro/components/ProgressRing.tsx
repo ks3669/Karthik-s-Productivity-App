@@ -10,7 +10,8 @@ interface ProgressRingProps {
 
 /** The dial: the clock, inside a ring that gets shorter as the time runs out. */
 export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, statusText, isRunning }: ProgressRingProps) {
-  const left = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
+  // Somebody can choose a shorter length while the clock runs. Then more is left than a full ring.
+  const left = totalSeconds > 0 ? Math.min(1, remainingSeconds / totalSeconds) : 0;
 
   return (
     <div className="timer-dial">
