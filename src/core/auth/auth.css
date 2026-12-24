@@ -1,20 +1,26 @@
 /* Signing in, unlocking the vault and deleting the account. */
 @layer components {
-  /* Two lines high, because an answer is often longer than the sentence it replaces. */
+  /* The sentence and the answer lie in one place. It is two lines high, because an answer is often
+     longer than the sentence. */
   .auth-text {
+    display: grid;
     min-height: 2lh;
     overflow-wrap: anywhere;
     text-wrap: pretty;
+  }
+  .auth-text > p {
+    grid-area: 1 / 1;
+    margin: 0;
     scroll-margin-block: 60px 20px;
   }
-  .auth-text.is-wrong {
+  .auth-text > .is-wrong {
     color: var(--pal-danger);
   }
-  .auth-text.is-done {
+  .auth-text > .is-done {
     color: var(--pal-ok);
   }
   .auth-text + :is(.auth-providers, .auth-form) {
-    margin-top: 10px;
+    margin-top: 16px;
   }
 
   .auth-form {
@@ -90,6 +96,14 @@
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid var(--pal-border);
+  }
+  /* Other ways on, below the main button. */
+  .auth-ways {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 12px;
   }
   .auth-error {
     margin: 16px 0 0;

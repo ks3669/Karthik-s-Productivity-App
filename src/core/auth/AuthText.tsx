@@ -16,10 +16,15 @@ export function AuthText({ wrong, done, children }: AuthTextProps) {
   useEffect(() => {
     if (answer) place.current?.scrollIntoView({ block: 'nearest' });
   }, [answer]);
-  if (!answer) return <p className="dialog-text auth-text">{children}</p>;
   return (
-    <p key={answer} ref={place} role="alert" className={`dialog-text auth-text ${wrong ? 'is-wrong' : 'is-done'}`}>
-      {answer}
-    </p>
+    <div className="dialog-text auth-text">
+      {/* Invisible, but it keeps its room: the answer may be shorter. */}
+      <p className={answer ? 'invisible' : undefined}>{children}</p>
+      {answer && (
+        <p key={answer} ref={place} role="alert" className={wrong ? 'is-wrong' : 'is-done'}>
+          {answer}
+        </p>
+      )}
+    </div>
   );
 }

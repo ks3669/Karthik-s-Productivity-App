@@ -50,7 +50,7 @@ let host: HTMLElement;
 let root: Root;
 const show = (side: 'signin' | 'signup' | null) => act(async () => app.show(side));
 const title = () => host.querySelector('section')?.getAttribute('aria-label');
-const words = () => host.querySelector('.auth-text')!;
+const words = () => host.querySelector('.auth-text > [role="alert"]') ?? host.querySelector('.auth-text > p:not(.invisible)')!;
 const button = (name: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === name)!;
 const press = (name: string) => act(async () => button(name).click());
 const field = (name: string) =>
@@ -92,7 +92,7 @@ it('forgets the password, the tick and the answer with the other side, but not t
   await press('Sign in');
   expect(app.signIn).toHaveBeenCalledExactlyOnceWith({ identifier: 'ann@example.invalid', password: PASSWORD, migrateGuestData: true });
   expect(words().textContent).toBe('Invalid email or password.');
-  expect([words().getAttribute('role'), words().className]).toEqual(['alert', 'dialog-text auth-text is-wrong']);
+  expect([words().getAttribute('role'), words().className]).toEqual(['alert', 'is-wrong']);
 
   const isFresh = () => {
     expect(words().textContent).toBe('Your notes and reminders on all your devices.');
@@ -119,7 +119,7 @@ it('goes over to signing in once the account is made, and keeps what was typed',
   expect(title()).toBe('Almost done');
   // Good news is not red.
   expect(words().textContent).toBe('Account created. Please confirm your email, then click Sign in.');
-  expect([words().getAttribute('role'), words().className]).toEqual(['alert', 'dialog-text auth-text is-done']);
+  expect([words().getAttribute('role'), words().className]).toEqual(['alert', 'is-done']);
 
   app.signIn.mockRejectedValueOnce(new Error('Email not confirmed'));
   await press('Sign in');

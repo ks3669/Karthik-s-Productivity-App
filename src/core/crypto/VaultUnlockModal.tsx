@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react
 import { AccountNotice } from '../auth/AccountNotice';
 import { AS_TYPED } from '../auth/asTyped';
 import { useAuth } from '../auth/AuthContext';
+import { AuthText } from '../auth/AuthText';
 import { DeleteAccount } from '../auth/DeleteAccount';
 import {
   syncUserWorkspaceNow,
@@ -44,10 +45,10 @@ export function VaultBoundary({ children }: { children: ReactNode }) {
   return (
     <main className="gate">
       <div role="alert">
-        <h1 className="dialog-title">{locked ? 'Your vault needs a connection' : 'No connection'}</h1>
+        <h1 className="dialog-title">{locked ? 'Your vault needs a connection' : 'Your workspace could not be loaded'}</h1>
         <p className="dialog-text mb-5">{locked
           ? 'Reconnect to verify your vault. Your saved changes are still on this device.'
-          : 'Your workspace could not be loaded. It is safe online, and changes saved on this device are still here. Check your connection and retry.'}</p>
+          : 'It is safe online, and changes saved on this device are still here. Check your connection and retry.'}</p>
         <button type="button" className="btn btn-primary btn-lg" onClick={() => void syncNow()}>Retry sync</button>
         <button type="button" className="btn btn-ghost btn-lg" onClick={() => void signOut('local')}>Sign out here</button>
       </div>
@@ -127,11 +128,10 @@ function VaultUnlockModal({ userId }: { userId: string }) {
       <div>
         <AccountNotice />
         <h1 id="vaultUnlockTitle" className="dialog-title">Unlock your private vault</h1>
-        <p className="dialog-text">
+        <AuthText wrong={error}>
           Your work is encrypted. Syncing waits until you unlock it on this device, so nothing is
           overwritten.
-        </p>
-        {error && <p className="auth-error" role="alert">{error}</p>}
+        </AuthText>
 
         {usesKey ? (
           <form key={mode} onSubmit={(e) => void handleUnlockRecovery(e)} className="auth-form">
@@ -190,20 +190,19 @@ function VaultUnlockModal({ userId }: { userId: string }) {
           </form>
         )}
 
-        <p className="auth-foot hint">
+        <div className="auth-ways">
           <button
             type="button"
-            className="link-btn"
+            className="btn btn-ghost"
             disabled={busy}
             onClick={() => setMode(usesKey ? 'passphrase' : 'recovery')}
           >
             {usesKey ? 'Use the passphrase instead' : 'Forgot it? Use the recovery key'}
           </button>
-          {' · '}
-          <button type="button" className="link-btn" disabled={busy} onClick={() => void signOut('local')}>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void signOut('local')}>
             Sign out here
           </button>
-        </p>
+        </div>
         <DeleteAccount locked />
       </div>
     </main>
