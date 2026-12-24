@@ -69,6 +69,14 @@ async function noFlash(browser, origin, errors) {
   }
   assert.equal(seen.size, 4, 'Four different looks were compared');
 
+  // An installed app shows these two before there is a page.
+  const app = await (await fetch(origin + '/manifest.webmanifest')).json();
+  const [firstLook] = seen;
+  for (const name of ['theme_color', 'background_color']) {
+    const colour = `rgb(${app[name].match(/[0-9a-f]{2}/gi).map(part => parseInt(part, 16)).join(', ')})`;
+    assert.equal(colour, firstLook, `The installed app opens in the colour of the page: ${name}`);
+  }
+
   // The small script that chooses the colours may be slow. Until it has run there is nothing to see.
   const chosen = { palette: 'classic', homeMode: 'dark' };
   const slow = await openContext(browser, origin, errors, { saved: { [SETTINGS]: chosen } });
