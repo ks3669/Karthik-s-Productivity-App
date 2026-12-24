@@ -544,6 +544,8 @@ async function pressing(browser, origin, errors) {
   await page.keyboard.press('Enter');
   await row('Note 4').waitFor();
   assert(await before.evaluate(part => part === document.activeElement), 'The keyboard is back where it was after Undo');
+  // The list goes to the note that is back, and lights it. Nobody opens another one before that.
+  await page.locator('.note-library-card.just-found').getByText('Note 4', { exact: true }).waitFor();
 
   // A note opens at its top, and the list is found again where it was left.
   await row('Note 25').scrollIntoViewIfNeeded();

@@ -23,6 +23,7 @@ function isInSight(part: HTMLElement): boolean {
 export function useTitleTravel(openId: string | undefined) {
   const arrive = useRef<ReturnType<typeof carry>>(undefined);
   const wasOpen = useRef(openId);
+  const isListNew = useRef(false);
   const [litId, setLitId] = useState<string>();
 
   useLayoutEffect(() => {
@@ -31,7 +32,10 @@ export function useTitleTravel(openId: string | undefined) {
     wasOpen.current = openId;
     if (openId) return land?.(bigTitle());
     const row = from ? rowTitle(from) : null;
-    if (!row || !isInSight(row)) return;
+    if (!row) return;
+    if (isListNew.current && !isInSight(row)) row.scrollIntoView({ block: 'center' });
+    isListNew.current = false;
+    if (!isInSight(row)) return;
     setLitId(from);
     if (!land || row.getClientRects().length > 1) return;
     // Words in a line can only move as a box of their own.
@@ -55,6 +59,13 @@ export function useTitleTravel(openId: string | undefined) {
     leave: (opening?: string) => {
       setLitId(undefined);
       arrive.current = carry(opening ? rowTitle(opening) : bigTitle());
+    },
+    /**
+     * Call it instead when another page opens a note. The list was not seen by then, so it has no
+     * place to go back to, and later it opens at this note.
+     */
+    comeIn: () => {
+      isListNew.current = true;
     },
     litId,
     stopLight: () => setLitId(undefined)

@@ -127,11 +127,14 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     document.title = binOpen ? 'Recycle Bin · Notes' : 'Notes · Productivity Hub';
   }, [binOpen]);
 
-  const openNote = (id: string, isWriting = false) => {
-    travel.leave(id);
+  const show = (id: string, isWriting = false) => {
     discardDraft();
     setActiveNoteId(id);
     setOpened({ id, isWriting });
+  };
+  const openNote = (id: string) => {
+    travel.leave(id);
+    show(id);
   };
   const newNote = (title = '') => {
     showAll();
@@ -152,7 +155,8 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     if (!asked) return;
     if (workspace?.page) workspace.openNote();
     setBinOpen(false);
-    openNote(asked.id, asked.isWriting);
+    travel.comeIn();
+    show(asked.id, asked.isWriting);
   }, [notes]);
 
   // Wait for the note itself: opening an unknown id would show nothing.
