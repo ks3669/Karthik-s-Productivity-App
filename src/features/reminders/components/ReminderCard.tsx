@@ -39,6 +39,8 @@ interface ReminderCardProps {
   isTicking?: boolean;
   /** It was just taken back from the Recycle Bin and is not quite there yet: to be seen, not to be pressed. */
   isOnItsWay?: boolean;
+  /** For the calendar, which shows how much is on a day already. */
+  reminders?: readonly ReminderItem[];
   isHighlighted?: boolean;
   onStopHighlight?: () => void;
   isSubComposerOpen: boolean;
@@ -81,6 +83,7 @@ export function ReminderCard({
   isCategoryAlone = false,
   isTicking = false,
   isOnItsWay = false,
+  reminders,
   isHighlighted = false,
   onStopHighlight,
   isSubComposerOpen,
@@ -304,6 +307,8 @@ export function ReminderCard({
 
       <Unfold open={isScheduleOpen} className="rem-under is-wide">
         <SchedulePicker
+          reminders={reminders}
+          reminderId={id}
           value={schedule ?? null}
           onChange={(next) => onUpdateSchedule(id, next)}
           onClear={() => onUpdateSchedule(id, null)}
