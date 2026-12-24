@@ -75,7 +75,9 @@ export function tellOtherTabs(base: string, change?: { before: SyncIdItem[]; aft
  * item is the same there, that is the one it has heard of.
  */
 export function asTold(base: string, list: SyncIdItem[], known: SyncIdItem[] = []): SyncIdItem[] {
-  const steps = [...recentlySent(base).map(({ was }) => was), [...changed.get(base)?.values() ?? []]].filter((was) => was.length);
+  // A bin that was empty before is a step as well.
+  const notSent = changed.get(base);
+  const steps = [...recentlySent(base).map(({ was }) => was), ...(notSent ? [[...notSent.values()]] : [])];
   if (!steps.length) return list;
   const there = new Map(known.map((item) => [item.id, item]));
   const heard = new Map<string, SyncIdItem>();

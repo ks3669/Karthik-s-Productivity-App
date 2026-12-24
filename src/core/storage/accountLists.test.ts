@@ -300,3 +300,16 @@ describe('a note whose time is in the future, because a clock was wrong once', (
     }
   });
 });
+
+it.each([['empty', []], ['not empty', [{ ...start[1], id: 'n3', deletedAt: 5 }]]])(
+  'keeps the words of one tab when the other one deletes the note for good at the same moment, and the bin was %s', (_name, bin) => {
+    const [writer, other] = tabs;
+    [writer, other].forEach((tab) => tab.begin({ items: start, bin }));
+    writer.change(edit('n1', { html: '<p>New words</p>', updatedAt: 10 }));
+    other.change(({ items: [note, ...items] }) => ({ items, bin: [{ ...note, deletedAt: 20 }, ...bin] }));
+    other.change(() => ({ bin: [{ id: 'n1', title: 'Plan', deletedAt: 20, purged: true, purgedAt: 30 } as never, ...bin] }));
+    hearEverything([writer, other]);
+    for (const tab of [writer, other]) expect(Object.values(tab.lists()).flat().map(({ html }) => html)).toContain('<p>New words</p>');
+    expect(other.lists()).toEqual(writer.lists());
+  }
+);
