@@ -4,7 +4,7 @@ import {
   cosineSimilarity,
   findDejaVuMatches,
   hashEmbeddingText,
-  SEARCH_MIN_SCORES,
+  SEARCH_LIMITS,
   type DejaVuCandidate
 } from '../../../core/search/similarity';
 
@@ -45,23 +45,35 @@ describe('Déjà Vu semantic memory helpers', () => {
     expect(matches[0].score).toBeGreaterThan(matches[1].score);
   });
 
+  const at = (score: number) => [score, Math.sqrt(1 - score * score)];
+
   it('applies separate search limits to notes and reminders, including exactly at the limit', () => {
-    const at = (score: number) => [score, Math.sqrt(1 - score * score)];
     const candidates: DejaVuCandidate[] = [
-      { kind: 'note', itemId: 'note-in', title: 'A', vector: at(0.645) },
-      { kind: 'note', itemId: 'note-out', title: 'B', vector: at(0.635) },
-      { kind: 'reminder', itemId: 'reminder-in', title: 'C', vector: at(0.675) },
-      { kind: 'reminder', itemId: 'reminder-out', title: 'D', vector: at(0.665) }
+      { kind: 'note', itemId: 'note-in', title: 'A', vector: at(0.585) },
+      { kind: 'note', itemId: 'note-out', title: 'B', vector: at(0.575) },
+      { kind: 'reminder', itemId: 'reminder-in', title: 'C', vector: at(0.615) },
+      { kind: 'reminder', itemId: 'reminder-out', title: 'D', vector: at(0.605) }
     ];
     const ids = (options: Parameters<typeof findDejaVuMatches>[2]) =>
       findDejaVuMatches([1, 0], candidates, { limit: 9, ...options }).map((m) => m.itemId);
-    expect(ids({ minScore: SEARCH_MIN_SCORES })).toEqual(['reminder-in', 'note-in']);
+    expect(ids({ minScore: SEARCH_LIMITS.minScore })).toEqual(['reminder-in', 'note-in']);
     expect(ids({ minScore: { note: 1, reminder: 1 } })).toEqual([]);
     expect(findDejaVuMatches([1, 0], [{ ...candidates[0], vector: [1, 0] }], {
       minScore: { note: 1, reminder: 1 }
     })).toHaveLength(1);
     // Suggestions while writing a reminder keep the stricter default.
     expect(ids({})).toEqual([]);
+  });
+
+  it('leaves out what is far behind the best of its kind, but never an open reminder behind a finished one', () => {
+    const row = (itemId: string, score: number, completed?: boolean): DejaVuCandidate =>
+      ({ kind: completed === undefined ? 'note' : 'reminder', itemId, title: itemId, vector: at(score), meta: { completed } });
+    const matches = findDejaVuMatches([1, 0], [
+      row('note best', 0.8), row('note near', 0.73), row('note far', 0.71),
+      row('done best', 0.9, true), row('done far', 0.81, true),
+      row('open best', 0.75, false), row('open near', 0.68, false), row('open far', 0.66, false)
+    ], SEARCH_LIMITS);
+    expect(matches.map((m) => m.itemId)).toEqual(['done best', 'note best', 'open best', 'note near', 'open near']);
   });
 
   it('isolates IndexedDB keys strictly per account scope', () => {

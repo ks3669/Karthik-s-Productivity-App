@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { searchRuntimeAvailable } from '../ml/embeddings';
+import { embedLocalText, searchRuntimeAvailable } from '../ml/embeddings';
 import { setBgeOptIn } from '../ml/optIn';
 import { buildSemanticIndex } from './semanticIndex';
 import { useWorkspaceSearch } from './useWorkspaceSearch';
@@ -37,6 +37,31 @@ it('never reads a partial workspace, which would discard saved work', async () =
     await wait(700);
     expect(buildSemanticIndex).toHaveBeenCalledOnce();
     expect(vi.mocked(buildSemanticIndex).mock.calls[0][0]).toBe(notes);
+  } finally {
+    act(() => root.unmount());
+    setBgeOptIn(false);
+  }
+});
+
+it('swaps an item that only shares a word for the one that fits, once the model has read everything', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  setBgeOptIn(true);
+  const reminders = [['passport', 'Check passport'], ['dentist', 'Dentist appointment']]
+    .map(([id, title]) => ({ id, title, schedule: null })) as WorkspaceSearchData['reminders'];
+  vi.mocked(loadWorkspaceSearchData).mockResolvedValue({ notes: [], reminders, sharedById: new Map() });
+  vi.mocked(embedLocalText).mockResolvedValue([1, 0]);
+  vi.mocked(buildSemanticIndex).mockImplementation(async (_n, _r, _w, _s, publish) => {
+    publish(reminders.map(({ id, title }, i) => ({ kind: 'reminder', itemId: id, title, vector: [i, 1 - i] })), 2, true);
+    return true;
+  });
+  const root = createRoot(document.createElement('div'));
+  let ids: string[] = [];
+  function Probe() { ids = useWorkspaceSearch('check teeth', 5).reminders.map(hit => hit.id); return null; }
+  try {
+    await act(async () => root.render(<Probe />));
+    expect(ids).toEqual(['passport']);
+    for (let i = 0; i < 40 && !vi.mocked(embedLocalText).mock.calls.length; i++) await wait(100);
+    expect(ids).toEqual(['dentist']);
   } finally {
     act(() => root.unmount());
     setBgeOptIn(false);

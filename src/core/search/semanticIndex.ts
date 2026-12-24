@@ -82,10 +82,11 @@ function idle() {
 
 // Build once per active search session, independently of individual keystrokes.
 // Resolves true once everything within this device's limit was read, so callers
-// can tell a finished index from one that stopped early.
+// can tell a finished index from one that stopped early. `whole` is false when
+// that limit leaves something out.
 export async function buildSemanticIndex(
   notes: Note[], reminders: ReminderItem[], workspace: boolean, signal: AbortSignal,
-  publish: (rows: DejaVuCandidate[], total: number) => void
+  publish: (rows: DejaVuCandidate[], total: number, whole: boolean) => void
 ): Promise<boolean> {
   const scope = getActiveUserScopeId() || 'guest';
   const vault = getE2eeState();
@@ -100,8 +101,12 @@ export async function buildSemanticIndex(
   const queue: (Passage & { textHash: string })[] = [];
   const compact = window.matchMedia?.('(max-width: 800px)').matches || navigator.hardwareConcurrency <= 4;
   const budget = compact ? 1024 : 4096;
+  let whole = true;
   for (const item of candidates(notes, reminders)) {
-    if (valid.size >= budget) break;
+    if (valid.size >= budget) {
+      whole = false;
+      break;
+    }
     if (valid.size % 24 === 0) {
       await idle();
       if (!active()) return false;
@@ -117,7 +122,7 @@ export async function buildSemanticIndex(
   }
   if (!active()) return false;
   const total = rows.length + queue.length;
-  if (total) publish(rows.slice(), total);
+  if (total) publish(rows.slice(), total, whole);
   if (existing.some(row => !valid.has(row.key))) await pruneDejaVuVectors(scope, valid);
 
   const batchSize = compact ? 3 : 8;
@@ -135,7 +140,7 @@ export async function buildSemanticIndex(
     }
     if (!active()) return false;
     if (i === 0 || (i + 1) % batchSize === 0 || i === queue.length - 1) {
-      publish(rows.slice(), total);
+      publish(rows.slice(), total, whole);
       if (i < queue.length - 1) await new Promise(resolve => setTimeout(resolve, compact ? 400 : 100));
     }
   }

@@ -46,11 +46,24 @@ it('continues beyond eight, reuses unchanged vectors and prunes missing records'
   expect(await task).toBe(true);
   // Reports saved work first, and the full amount from the start.
   expect(publish.mock.calls[0][0]).toHaveLength(1);
-  expect(publish.mock.calls.every(([, total]) => total === 12)).toBe(true);
+  expect(publish.mock.calls.every(([, total, whole]) => total === 12 && whole)).toBe(true);
   expect(pruneDejaVuVectors).toHaveBeenCalledOnce();
   expect(embedLocalText).toHaveBeenCalledTimes(11);
   expect(publish.mock.calls.at(-1)?.[0]).toHaveLength(12);
   expect(JSON.stringify(vi.mocked(upsertDejaVuVector).mock.calls)).not.toContain('Travel plans');
+});
+
+it('says so when a small device leaves something out', async () => {
+  const device = vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(2);
+  const many = Array.from({ length: 1025 }, (_, i) => ({ ...notes[0], id: String(i) }));
+  const controller = new AbortController();
+  const publish = vi.fn(() => controller.abort());
+  try {
+    const task = buildSemanticIndex(many, [], true, controller.signal, publish);
+    await vi.runAllTimersAsync();
+    await task;
+  } finally { device.mockRestore(); }
+  expect(publish).toHaveBeenCalledExactlyOnceWith([], 1024, false);
 });
 
 it('covers the end of long and untitled notes, ranking each note only once', () => {

@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 it('reads notes before anything is typed and does not start over while typing', async () => {
-  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish([row], 1); return true; });
+  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish([row], 1, true); return true; });
   await show('');
   expect(latest.progress.status).toBe('reading');
   await wait();
@@ -75,7 +75,7 @@ it.each([
   ['an error', async () => { throw new Error('crash'); }],
   ['stopping early', async () => false]
 ])('reports %s, keeps what was found, and recovers on retry', async (_name, end) => {
-  build.mockImplementationOnce(async (_n, _r, _w, _s, publish) => { publish([row], 2); return end(); });
+  build.mockImplementationOnce(async (_n, _r, _w, _s, publish) => { publish([row], 2, true); return end(); });
   await show('teeth');
   await wait(); // Read the notes,
   await wait(); // then look up the words typed.
@@ -87,13 +87,26 @@ it.each([
   expect(latest.progress.status).toBe('ready');
 });
 
+it.each([
+  ['everything was read', 1, true, true, true],
+  ['one text could not be read', 2, true, true, false],
+  ['the device left some out', 1, false, true, false],
+  ['it stopped early', 1, true, false, false]
+])('knows whether the model has read it all: %s', async (_name, total, whole, finished, expected) => {
+  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish([row], total, whole); return finished; });
+  await show('teeth');
+  expect(latest.readAll).toBe(false);
+  await wait();
+  expect(latest.readAll).toBe(expected);
+});
+
 it('finds looser matches in search than in suggestions while writing a reminder', async () => {
   const at = (score: number) => [score, Math.sqrt(1 - score * score)];
   const rows: DejaVuCandidate[] = [
-    { kind: 'note', itemId: 'n', title: 'Pension', vector: at(0.65) },
-    { kind: 'reminder', itemId: 'r', title: 'Mow lawn', vector: at(0.65) }
+    { kind: 'note', itemId: 'n', title: 'Pension', vector: at(0.6) },
+    { kind: 'reminder', itemId: 'r', title: 'Mow lawn', vector: at(0.6) }
   ];
-  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish(rows, 2); return true; });
+  build.mockImplementation(async (_n, _r, _w, _s, publish) => { publish(rows, 2, true); return true; });
   await show('retirement');
   await wait();
   await wait();
