@@ -356,6 +356,9 @@ async function vault(browser, origin) {
   // A new passphrase opens the vault from now on, and the old one no longer does.
   await gate.getByLabel('Recovery key').fill(key);
   await gate.getByLabel('New vault passphrase (optional)').fill('Another fixture only 456');
+  server.offline = true;
+  await refused('Unlock with recovery key', 'Could not reach your account. Check your connection and try again.');
+  server.offline = false;
   await press('Unlock with recovery key');
   await button('Lock vault').click();
   await phrase.fill(PASSPHRASE);

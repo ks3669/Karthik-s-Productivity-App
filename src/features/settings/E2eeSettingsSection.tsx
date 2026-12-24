@@ -12,6 +12,7 @@ import {
 } from '../../core/crypto/e2eeVault';
 import { enableAccountE2ee, saveBeforeLeaving } from '../../core/storage/localStore';
 import { AS_TYPED } from '../../core/auth/asTyped';
+import { reasonOf } from '../../core/auth/reasonOf';
 import '../../core/auth/auth.css';
 import { SettingRow } from './SettingRow';
 
@@ -124,7 +125,8 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
       setNotice('End-to-end encryption is now active for your private cloud sync.');
       window.setTimeout(() => setNotice(null), 5000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not enable encryption.');
+      // The server may have turned the vault on before the connection was lost. Then the key is needed.
+      setError(reasonOf(err, 'Could not enable encryption.', 'Vault setup was not confirmed. Sync and retry. Keep your recovery key.'));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
 import { DeletionError, getIdentityMethods, type IdentityMethod } from './accountDeletion';
+import { reasonOf } from './reasonOf';
 import './auth.css';
 
 const PROVIDERS = { google: 'Google', azure: 'Microsoft' } as const;
@@ -48,7 +49,8 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
         setOpen(true); // After returning from Google, only the confirmed sign-in kept it open.
         setMethods(getIdentityMethods());
       }
-      setError(reason instanceof Error ? reason.message : 'Something went wrong. Nothing was deleted.');
+      setError(reasonOf(reason, 'Something went wrong. Nothing was deleted.',
+        'Could not reach your account. Nothing was deleted. Check your connection and try again.'));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { AS_TYPED } from '../auth/asTyped';
 import { useAuth } from '../auth/AuthContext';
 import { AuthText } from '../auth/AuthText';
 import { DeleteAccount } from '../auth/DeleteAccount';
+import { reasonOf } from '../auth/reasonOf';
 import {
   syncUserWorkspaceNow,
   uploadKeyringSlotUpdate
@@ -124,7 +125,7 @@ function VaultUnlockModal({ userId }: { userId: string }) {
       }
       await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid recovery key.');
+      setError(reasonOf(err, 'Invalid recovery key.', 'Could not reach your account. Check your connection and try again.'));
     } finally {
       setBusy(false);
     }

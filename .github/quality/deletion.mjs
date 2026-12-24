@@ -54,6 +54,7 @@ async function openDevice(browser, origin, server, signedInAs) {
       const { action, email, password } = request.postDataJSON();
       if (action === 'signout') { device.cookie = null; return json({ ok: true, confirmed: true }); }
       if (action === 'signin') {
+        if (server.mode === 'no-sign-in') return route.abort();
         const found = [...server.users].find(([, { name }]) => name + '@example.invalid' === email);
         if (!found || password !== 'synthetic-password') return json({ error: 'Invalid login credentials' }, 400);
         device.cookie = server.start(found[0]);
@@ -174,6 +175,10 @@ async function withPassword(browser, origin) {
   await panel(page).getByLabel('Password for').fill('wrong');
   await press(page, 'Confirm it is me');
   await panel(page).getByText('Invalid login credentials').waitFor();
+  server.mode = 'no-sign-in';
+  await press(page, 'Confirm it is me');
+  await panel(page).getByText('Could not reach your account. Nothing was deleted. Check your connection and try again.').waitFor();
+  server.mode = 'normal';
   await press(page, 'Cancel');
   await profile(page).getByText('@ann').waitFor();
 

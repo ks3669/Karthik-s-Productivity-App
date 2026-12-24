@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AuthUser } from '../../core/auth/AuthAdapter';
 import { useAuth } from '../../core/auth/AuthContext';
+import { reasonOf } from '../../core/auth/reasonOf';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
@@ -41,7 +42,7 @@ function Account({ user, onBackHome }: { user: AuthUser; onBackHome: () => void 
       setResetAnswer({ words: `Reset link sent to ${user.email}` });
     } catch (err) {
       setResetAnswer({
-        words: err instanceof Error ? err.message : 'Unable to send reset email right now.',
+        words: reasonOf(err, 'Unable to send reset email right now.'),
         failed: true
       });
     } finally {

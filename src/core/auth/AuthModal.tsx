@@ -7,6 +7,7 @@ import { AuthText } from './AuthText';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 import { PasswordField } from './PasswordField';
+import { reasonOf } from './reasonOf';
 import { UsernameField } from './UsernameField';
 import './auth.css';
 
@@ -56,12 +57,6 @@ const PROVIDER_BUTTONS: Array<{ id: OAuthProviderId; label: string; Mark: () => 
   { id: 'google', label: 'Continue with Google', Mark: GoogleMark },
   { id: 'azure', label: 'Continue with Microsoft', Mark: MicrosoftMark }
 ];
-
-/** Without a connection a browser only says "Failed to fetch" or "Load failed". */
-function reasonOf(error: unknown, otherwise: string): string {
-  if (error instanceof TypeError) return 'Could not reach the sign-in service. Check your connection and try again.';
-  return error instanceof Error ? error.message : otherwise;
-}
 
 export function AuthModal() {
   const {

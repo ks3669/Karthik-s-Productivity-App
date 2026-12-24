@@ -196,6 +196,9 @@ async function account(browser, origin) {
   await says('Password', server.mail);
   await isRed(row('Password').getByText(server.mail));
   assert.equal(await height(), before, 'an error moves nothing');
+  server.mail = 'offline';
+  await press('Send reset email');
+  await says('Password', 'Could not reach the sign-in service. Check your connection and try again.');
   server.mail = 'sent';
   await press('Send reset email');
   await says('Password', 'Reset link sent to ann@example.invalid');

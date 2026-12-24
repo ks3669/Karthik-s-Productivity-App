@@ -35,11 +35,12 @@ export async function until(isTrue, words) {
 
 /**
  * Opens the app on a made-up server, as a guest with some work or signed in as Ann. `server` can be
- * changed on the way: `fails` for the notes, `slow` to let them wait, `auth` for one answer about signing in.
+ * changed on the way: `fails` or `offline` for the notes, `slow` to let them wait, `auth` for one answer
+ * about signing in.
  */
 export async function open(browser, origin, screen, signedIn, address = '/#settings', username = 'ann') {
   const errors = [];
-  const server = { rows: new Map([[NOTES, [note('cloud', 'Cloud plan')]]]), fails: false, slow: null,
+  const server = { rows: new Map([[NOTES, [note('cloud', 'Cloud plan')]]]), fails: false, offline: false, slow: null,
     auth: {}, asked: [], username, mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
@@ -73,6 +74,7 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
       return json({ state: 'on', model: 'gte-base-1', codes: Buffer.alloc(request.postDataJSON().texts.length * 768, 1).toString('base64') });
     if (url.hostname !== 'mock.supabase.co') return json({ available: false });
     if (url.pathname === '/auth/v1/recover') {
+      if (server.mail === 'offline') return route.abort();
       server.mails.push(request.postDataJSON().email);
       return server.mail === 'sent' ? json({}) : json({ msg: server.mail }, 429);
     }
@@ -87,6 +89,7 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
       return json(url.pathname.endsWith('codes') ? [] : server.rows.has('e2ee_keyring_v1') ? 'vault' : 'on');
     if (url.pathname.endsWith('/playground_kv')) {
       await server.slow;
+      if (server.offline) return route.abort();
       if (server.fails) return json({ message: 'no service' }, 503);
       if (request.method() === 'PATCH') {
         server.rows.set(url.searchParams.get('key').slice(3), request.postDataJSON().value);

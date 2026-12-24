@@ -115,6 +115,11 @@ it('encrypts only after the key was saved, and forgets the key', async () => {
   await press('Encrypt my workspace now');
   expect(wrong()).toContain('Keep your recovery key.');
   expect(host.textContent).toContain(KEY);
+  // A lost connection may mean that the server did it. A browser alone would only say "Failed to fetch".
+  vault.enable.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await press('Encrypt my workspace now');
+  expect(wrong()).toContain('Keep your recovery key.');
+  expect(host.textContent).toContain(KEY);
 
   vault.enable.mockImplementationOnce(async () => vault.tell({ userId: 'ann', status: 'unlocked', kid: 'k' }));
   await press('Encrypt my workspace now');
