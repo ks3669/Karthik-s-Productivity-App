@@ -38,7 +38,6 @@ function EntryWords({ item, isReal = false }: { item: ListedReminder; isReal?: b
  * to day, or it would take a press for every reminder of a month to get past it.
  */
 export function CalendarEntry({ item, now, isCut, onPress }: CalendarEntryProps) {
-  // Not a `title`: that one is taken over by the hint, which would not notice when there is none any more.
   const hint = hintFor(item, now, { isCut });
   return (
     <button
