@@ -44,7 +44,9 @@ export function Unfold({ open, className = '', id, children }: UnfoldProps) {
       inert={!open}
       onFocus={(event) => {
         const from = event.relatedTarget;
-        if (from instanceof HTMLElement && !event.currentTarget.contains(from)) cameFrom.current = from;
+        if (!(from instanceof HTMLElement) || event.currentTarget.contains(from)) return;
+        // A date field names a part of itself, like its month. That is no way in, and nobody can go back to it.
+        if (document.contains(from)) cameFrom.current = from;
       }}
     >
       <div>{drawn && children}</div>
