@@ -70,7 +70,8 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         now={NOW}
         active={active}
         completed={[]}
-        flat={false}
+        layout="days"
+        onShowCategory={vi.fn()}
         alwaysToday
         query=""
         openCount={active.length}
@@ -138,7 +139,7 @@ describe('the list in its three groups', () => {
   });
 
   it('is one list without headings for a search, and each line says its day', () => {
-    show([reminder('Read', '2026-12-24'), reminder('Call mom')], { flat: true, alwaysToday: false, query: 'x' });
+    show([reminder('Read', '2026-12-24'), reminder('Call mom')], { layout: 'flat', alwaysToday: false, query: 'x' });
     expect(read()).toEqual(['Call mom | any day', 'Read | tomorrow']);
   });
 

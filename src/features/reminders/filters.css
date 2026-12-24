@@ -1,0 +1,121 @@
+/* The line above the list of reminders: what to look at, what goes together, how it is sorted. */
+@layer components {
+  .rem-picks-line {
+    container: picks / inline-size;
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline: calc(var(--hang) * -1);
+  }
+  .rem-picks {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .rem-filters {
+    display: flex;
+    gap: 2px;
+    padding-inline-start: 2px;
+  }
+  .rem-picks-line .chip {
+    min-height: 32px;
+    padding: 4px 14px;
+    white-space: nowrap;
+  }
+  .rem-together {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+  }
+  .rem-together > .ai {
+    padding-inline-end: 4px;
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+  .rem-together > .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .rem-sort {
+    flex: none;
+    margin-inline-end: 4px;
+  }
+  .rem-sort .chip {
+    gap: 7px;
+    padding-inline: 11px;
+  }
+  .rem-sort-sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    color: var(--pal-accent);
+  }
+  .rem-sort-sign > .dot.is-none {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--hue-gray);
+  }
+
+  @container picks (max-width: 770px) {
+    .rem-sort .chip > span {
+      display: none;
+    }
+    .rem-sort .chip {
+      padding-inline: 8px;
+    }
+  }
+  @container picks (max-width: 700px) {
+    .rem-picks .chip {
+      padding-inline: 11px;
+    }
+  }
+
+  @media (max-width: 700px) {
+    /* One line that is pushed sideways with a finger. How it is sorted stays at the end. */
+    .rem-picks {
+      overflow-x: auto;
+      padding-inline-end: 20px;
+      scrollbar-width: none;
+      mask-image: linear-gradient(90deg, var(--pal-text) calc(100% - 26px), transparent);
+    }
+    .rem-picks > *,
+    .rem-together > * {
+      flex: none;
+    }
+    .rem-together {
+      margin-inline-start: 8px;
+      padding-inline-start: 14px;
+      border-inline-start: 1px solid var(--hair);
+    }
+    .rem-sort {
+      margin-inline-end: 0;
+    }
+    .rem-sort .chip {
+      justify-content: center;
+      width: 38px;
+      min-height: 38px;
+      padding: 0;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  @layer components {
+    .rem-picks-line .chip,
+    .rem-sort .chip {
+      min-height: 40px;
+    }
+    .rem-sort .chip {
+      min-width: 40px;
+    }
+    .rem-together > .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+  }
+}

@@ -65,46 +65,27 @@
     background: var(--pal-press);
   }
 
-  /* ---------- Filters ---------- */
-  .rem-toolbar {
-    display: flex;
-    flex-wrap: wrap;
+  /* The heading of a category can be pressed. */
+  .reminders .grp > h2 > button {
+    appearance: none;
+    display: inline-flex;
     align-items: center;
-    gap: 8px 12px;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
   }
-  .rem-filters {
-    display: flex;
-    flex: 1;
-    gap: 2px;
-    min-width: 0;
-    margin-inline-start: -10px;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .reminders .grp > h2 > button > .dot {
+    width: 8px;
+    height: 8px;
   }
-  .rem-batches {
-    display: flex;
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    margin-block: -4px -8px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-  }
-  .rem-batches > .btn {
-    min-height: 28px;
-    padding: 3px 10px;
-  }
-  .rem-search {
-    width: 168px;
-    min-height: 32px;
-    padding-block: 4px;
-    font-size: var(--text-ui);
-  }
-  .rem-toolbar .seg > button {
-    width: 34px;
-    padding-inline: 0;
+  .reminders .grp > h2 > button:hover {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 6px;
   }
 
   /* ---------- Rows and groups ----------
@@ -131,6 +112,8 @@
   /* The cross to take a category off stands where its dot is, so nothing moves and nothing is covered. */
   .rem-tag {
     position: relative;
+    display: inline-flex;
+    align-items: center;
   }
   .rem-cat-clear-btn {
     position: absolute;
@@ -141,7 +124,7 @@
   .rem-cat-clear-btn:focus-visible {
     opacity: 1;
   }
-  .rem-tag:has(> .rem-cat-clear-btn:focus-visible) > .dot {
+  .rem-tag:has(> .rem-cat-clear-btn:focus-visible) > .tag > .dot {
     opacity: 0;
   }
   .rem-drag-handle {
@@ -161,7 +144,7 @@
     .rem-tag:hover > .rem-cat-clear-btn {
       opacity: 1;
     }
-    .rem-tag:has(> .rem-cat-clear-btn):hover > .dot {
+    .rem-tag:has(> .rem-cat-clear-btn):hover > .tag > .dot {
       opacity: 0;
     }
   }
@@ -259,10 +242,6 @@
 
   /* Room for a finger between one box and the next. */
   @media (pointer: coarse) {
-    .rem-filters {
-      margin-block: -4px;
-      padding-block: 4px;
-    }
     .rem-picked-clear {
       position: relative;
     }
@@ -296,17 +275,6 @@
       padding: 0;
     }
 
-    .rem-filters {
-      flex-basis: 100%;
-    }
-    .rem-search {
-      flex: 1;
-      width: auto;
-      min-height: 40px;
-    }
-    .rem-toolbar .seg > button {
-      width: 42px;
-    }
     .reminders .rem-under {
       padding-inline-start: 0;
     }

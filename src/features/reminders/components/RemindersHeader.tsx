@@ -1,13 +1,27 @@
-import { BellOff, Rows3 } from 'lucide-react';
+import { BellOff, CalendarDays, List, Rows3 } from 'lucide-react';
 import { ExportChoices } from '../../../core/export/ExportChoices';
+import { FindBox } from '../../../core/ui/FindBox';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { PageHeader } from '../../../core/ui/PageHeader';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import type { ReminderFilters } from '../hooks/useReminderFilters';
 import { AlertsControls, DesktopAlertsHelp } from './AlertsControls';
 import { useReminderAlerts } from './ReminderAlertsContext';
+import type { ReminderDisplayMode } from './ReminderResults';
 
-/** The title of the page, how many there are, and its menu: alerts, the weekly mirror and downloads. */
+const LAYOUTS = [
+  { id: 'list', label: 'List', Icon: List },
+  { id: 'agenda', label: 'Calendar', Icon: CalendarDays }
+] as const;
+
+/**
+ * The top line: the title, how many there are, finding, list or calendar, and the menu of the page
+ * with alerts, the weekly mirror and downloads.
+ */
 export function RemindersHeader({
+  filters,
+  displayMode,
+  onDisplayMode,
   activeCount,
   doneCount,
   sampleReminder,
@@ -16,6 +30,9 @@ export function RemindersHeader({
   mirrorOpen,
   onMirror
 }: {
+  filters: ReminderFilters;
+  displayMode: ReminderDisplayMode;
+  onDisplayMode: (mode: ReminderDisplayMode) => void;
   activeCount: number;
   doneCount: number;
   /** A real reminder to preview with "Test alert", when there is one. */
@@ -34,6 +51,23 @@ export function RemindersHeader({
           {activeCount} active<span className="rem-long"> · {doneCount} done</span>
         </span>
       )}
+      {filters.canSearch && (
+        <FindBox value={filters.searchQuery} onChange={filters.setSearchQuery} label="Search reminders" />
+      )}
+      <div className="seg is-icons" role="group" aria-label="Reminders layout">
+        {LAYOUTS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={displayMode === id}
+            aria-label={label}
+            title={label}
+            onClick={() => onDisplayMode(id)}
+          >
+            <Icon size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
       {!alertsEnabled && (
         <button
           type="button"
