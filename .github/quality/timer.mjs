@@ -332,16 +332,33 @@ async function smallScreens(browser, origin) {
     const at = `${width} × ${height}`;
     const { page, button, line, press, kind, later, shows, settings, done } =
       await openGuest(browser, origin, { viewport: { width, height }, ...(width !== 720 && TOUCH) }, { reminders: due });
+    /** Waits until nothing moves any more. A good moment on the way there does not count. */
+    const atRest = () => {
+      let last = '';
+      let same = 0;
+      return until(async () => {
+        await later(100);
+        const places = await page.locator('.timer-dial, #startPauseBtn, .timer-done, .alert-toast-box, .menu').evaluateAll(parts =>
+          parts.map(part => part.getBoundingClientRect()).map(({ top, bottom }) => `${top} ${bottom}`).join());
+        same = places === last ? same + 1 : 0;
+        last = places;
+        return same === 2;
+      }, `${at}: the page comes to rest`);
+    };
     /** Whether a finger could press it, without moving the page. */
-    const isInReach = (what, when) => until(() => what.evaluate(one => {
+    const isInReach = async (what, when) => assert.equal(await what.evaluate(one => {
       const { left, right, top, bottom } = one.getBoundingClientRect();
       const isMine = y => one.contains(document.elementFromPoint((left + right) / 2, y));
       return isMine(top + 3) && isMine(bottom - 3) && left >= 0 && right <= innerWidth;
-    }), `${at}: ${when}`);
-    const fits = async when => {
+    }), true, `${at}: ${when}`);
+    const sees = async when => {
       await isInReach(button('Start'), `the button to start is in sight ${when}`);
       await isInReach(button('Skip'), `Skip is in sight ${when}`);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll ${when}`);
+    };
+    const fits = async when => {
+      await atRest();
+      await sees(when);
     };
     await fits('at first');
     assert.equal(await page.getByRole('tab').count(), 3, `${at}: one switch, in the bar or above the clock`);
@@ -350,6 +367,8 @@ async function smallScreens(browser, origin) {
     assert.equal(await page.locator('.timer-keys').isVisible(), width === 720, `${at}: the keys are told where there are keys`);
     await isInReach(button('Toggle ambient focus soundscape'), 'the sound is in sight');
     await settings(async menu => {
+      await menu.waitFor();
+      await atRest();
       await isInReach(menu.getByRole('switch', { name: 'Chime at the end' }), 'the chime can be reached');
       await isInReach(menu.getByLabel('Long break minutes'), 'the last length can be reached');
       await menu.getByLabel('Focus minutes').fill('1');
@@ -358,10 +377,9 @@ async function smallScreens(browser, origin) {
     // Reminders come due, and then the question after a round comes in as well. Neither may cover the button.
     // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
     const makesRoom = async when => {
-      const body = page.locator('.ws-stage-body');
-      await until(() => body.evaluate(one => parseFloat(getComputedStyle(one).paddingBottom) > 100), `${at}: the page gets longer`);
+      await atRest();
       if (height < 660) await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
-      await fits(when);
+      await sees(when);
     };
     await later(MINUTE);
     await page.locator('.alert-toast-box').waitFor();
@@ -372,8 +390,8 @@ async function smallScreens(browser, origin) {
     await makesRoom('beside the reminders and the question');
     await press('Clear all');
     await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
-    await isInReach(button('Save to Notes'), 'the question can be answered');
     await fits('beside the question');
+    await isInReach(button('Save to Notes'), 'the question can be answered');
     await kind('Focus');
     assert.equal(await shows(), 'Focus 01:00 Ready Start 100%');
     await done();
