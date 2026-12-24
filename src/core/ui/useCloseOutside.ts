@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { theWord } from '../../../core/ui/useSay';
+import { theWord } from './useSay';
 
 /** A press here is for something else: the quiet line with its Undo, an alert, a window on top. */
 const BESIDE = '.said, .alert-toast-stack, [role="dialog"]';

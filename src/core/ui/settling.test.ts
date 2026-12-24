@@ -35,11 +35,87 @@ describe('what slides when a list changes', () => {
   });
 });
 
-describe('the picture of a row that stands somewhere else now', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('rows on one page and on two', () => {
+  /**
+   * Draws rows named by letters in so many columns, line by line, changes them, and says what each one
+   * did. There is no layout and no movement in these tests, so both are made up.
+   */
+  const change = (columns: number, before: string, after: string) => {
+    const box = document.body.appendChild(document.createElement('div'));
+    const rows = new Map([...before + after].map((name) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.textContent = name;
+      return [name, row];
+    }));
+    const draw = (names: string) => {
+      box.querySelectorAll('.row').forEach((row) => row.remove());
+      box.append(...[...names].map((name) => rows.get(name)!));
+    };
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const all = [...box.children].filter((row) => !row.matches('.ghost'));
+      if (this === box) return { left: 0, top: 0, width: columns * 400, height: Math.ceil(all.length / columns) * 40 } as DOMRect;
+      const at = all.indexOf(this);
+      return { left: (at % columns) * 400, top: Math.floor(at / columns) * 40, width: 300, height: 40 } as DOMRect;
+    });
+    const did: string[] = [];
+    Element.prototype.animate = function (this: HTMLElement, frames) {
+      const { transform, opacity } = frames as Record<string, string[]>;
+      const { left, top } = this.style;
+      if (transform) did.push(`${this.textContent} slides ${transform[0].match(/-?\d+/)}`);
+      else if (opacity) did.push(this.matches('.ghost') ? `${this.textContent} fades at ${left} ${top}` : `${this.textContent} appears`);
+      return {} as Animation;
+    };
+    draw(before);
+    const places = placesIn(box);
+    draw(after);
+    settle(box, places);
+    return did.sort();
+  };
+
+  it('closes up on one page', () => {
+    expect(change(1, 'abcd', 'acd')).toEqual(['b fades at 0px 40px', 'c slides 40', 'd slides 40']);
   });
+
+  it('never slides a row to the other page: it leaves where it was and appears where it lands', () => {
+    // a b     a c
+    // c d  →  d e
+    // e
+    expect(change(2, 'abcde', 'acde')).toEqual([
+      'b fades at 400px 0px',
+      'c appears', 'c fades at 0px 40px',
+      'd appears', 'd fades at 400px 40px',
+      'e appears', 'e fades at 0px 80px'
+    ]);
+  });
+
+  it('still slides what stays on its page', () => {
+    // a b     c d
+    // c d  →  e
+    // e
+    expect(change(2, 'abcde', 'cde')).toEqual([
+      'a fades at 0px 0px', 'b fades at 400px 0px', 'c slides 40', 'd slides 40', 'e slides 40'
+    ]);
+  });
+
+  it('makes no picture of what is outside of the window, so a long list stays quick', () => {
+    const many = Array.from({ length: 70 }, (_, index) => String.fromCodePoint(0x4e00 + index)).join('');
+    const seen = 2 * Math.ceil(window.innerHeight / 40);
+    const did = change(2, many, many.slice(1));
+    expect(did.filter((one) => one.includes('fades'))).toHaveLength(seen);
+    expect(did.filter((one) => one.includes('appears'))).toHaveLength(seen);
+  });
+});
+
+describe('the picture of a row that stands somewhere else now', () => {
 
   it('cannot be found by an id or a name, so a jump always finds the real row', () => {
     // There is no layout and no movement in this test, so both are made up.

@@ -8,6 +8,8 @@ interface NoticeProps {
   onClose?: () => void;
   closeLabel?: string;
   error?: boolean;
+  /** Only the words, without a tint. For what stands right under something else, like an offer. */
+  bare?: boolean;
   className?: string;
   /** `status` is read out when it appears. A `region` stays until it is dealt with. */
   role?: 'status' | 'region' | 'note';
@@ -22,13 +24,14 @@ export function Notice({
   onClose,
   closeLabel = 'Dismiss',
   error = false,
+  bare = false,
   className = '',
   role = 'status',
   label,
   id
 }: NoticeProps) {
   return (
-    <div className={`notice${error ? ' is-error' : ''} ${className}`} role={role} aria-label={label} id={id}>
+    <div className={`notice${error ? ' is-error' : ''}${bare ? ' is-bare' : ''} ${className}`} role={role} aria-label={label} id={id}>
       <div className="notice-text">{children}</div>
       {(actions || onClose) && (
         <div className="notice-actions">

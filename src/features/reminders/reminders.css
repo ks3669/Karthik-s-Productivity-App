@@ -59,6 +59,13 @@
     .reminders.spread.page > .rows > .grp:first-child {
       margin-top: 18px;
     }
+    /* The right list is there also when nothing comes later. Then there is no fold between the pages. */
+    .reminders.spread.page::after {
+      transition: opacity 0.28s var(--soft);
+    }
+    .reminders.spread.page:has(> .on-right:empty)::after {
+      opacity: 0;
+    }
   }
 
   /* ---------- Adding one ---------- */

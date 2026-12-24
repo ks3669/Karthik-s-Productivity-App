@@ -245,6 +245,17 @@ describe('carrying between other groups', () => {
     expect(carrying.onPutDown.mock.calls[0][1]).toMatchObject({ change: { schedule: { date: TODAY, time: '13:00' } }, key: null });
   });
 
+  it('has the whole list below the hand while there is nothing on the other page', async () => {
+    sideBySide = true;
+    // Late at night every part of the day has begun, so none of them stands on the right page.
+    const night = new Date(2026, 11, 23, 22, 30);
+    show([reminder('Milk', TODAY), reminder('Dentist', TODAY, '09:00')], { now: night, layout: 'parts', alwaysToday: false });
+    lift('Dentist');
+    expect(lists()[1].children).toHaveLength(0);
+    await over('Milk', 'lower', 700);
+    expect(read().slice(-2)).toEqual(['Milk', '----']);
+  });
+
   it('can go to another category, also to one that is empty', async () => {
     show([reminder('Milk'), reminder('Rent', null, null, { category: 'finance' })], { layout: 'categories' });
     expect(read()).toEqual(['# Finance', 'Rent', '# No category', 'Milk']);
