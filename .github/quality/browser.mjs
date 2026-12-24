@@ -13,6 +13,7 @@ import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
+import { checkWhen } from './when.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
@@ -714,7 +715,8 @@ try {
       checkDeletion(browser, origin),
       checkSearchIndex(browser, origin),
       checkServerSearch(browser, origin),
-      checkLook(browser, origin)
+      checkLook(browser, origin),
+      checkWhen(browser, origin)
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
