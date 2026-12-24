@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+
+// The Focus Timer shows one clock, and keeps everything else out of the way. What is out of the way is
+// easily lost, so this goes to all of it: every button and key of the clock, the breaks, own lengths,
+// the chime, the background sound, the message at the end, the rounds, the focus log, and the reminders
+// to choose from. On small screens the button to start has to be in sight, whatever else comes in.
+// Each workspace is a guest with made-up reminders. Its clock stands still until the walk moves it.
+
+/** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
+const NOW = Date.UTC(2026, 11, 23, 9, 40);
+const REMINDERS = 'karthik_playground_reminders_v1';
+const NOTES = 'karthik_playground_notes_v1';
+const TIMER = 'karthik_playground_pomodoro_v1';
+const HISTORY = 'karthik_playground_pomo_history_v1';
+const DESKTOP = { viewport: { width: 1280, height: 800 } };
+const TOUCH = { hasTouch: true, isMobile: true };
+const MINUTE = 60_000;
+
+/** Written just before the page opens, so it rings no catch-up alert. */
+const reminder = (title, date = null, time = null, more = {}) => ({
+  id: `timer-${title}`, title, tag: 'General', completed: false, createdAt: NOW - 5 * MINUTE, subReminders: [],
+  schedule: date && { date, time, repeat: 'none' }, ...more
+});
+const SAVED = [
+  reminder('Sort the photos'),
+  reminder('Call the dentist', '2026-12-23', '15:00'),
+  reminder('Send the invoice', '2026-12-22'),
+  reminder('Pay the rent', '2027-01-01', '09:00'),
+  reminder('Bake bread', '2026-12-23', null, { completed: true, completedAt: NOW - 10 * MINUTE })
+];
+
+export async function checkTimer(browser, origin) {
+  await Promise.all([theClock, theRounds, theLine, smallScreens, calmMotion].map(walk => walk(browser, origin)));
+  console.log('Focus Timer: the clock, its keys, breaks, own lengths, sounds, rounds, focus log and reminders passed');
+}
+
+/** Asks again until the answer is yes. The clock of the page stands still, so it cannot do the waiting. */
+async function until(isTrue, words) {
+  for (let i = 0; i < 100; i += 1) {
+    if (await isTrue()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.fail(words);
+}
+
+/** Runs in the page before the app starts: saves what the guest has, and writes down every sound and message. */
+function prepare(saved) {
+  try {
+    if (!localStorage.getItem('timer-walk')) for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
+  } catch {
+    // A blank page has no storage to save to.
+  }
+  const heard = (window.heard = { tones: 0, playing: 0, messages: [] });
+  const wrap = (kind, name, more) => {
+    const before = kind.prototype[name];
+    kind.prototype[name] = function (...args) {
+      more(this);
+      return before.apply(this, args);
+    };
+  };
+  wrap(AudioScheduledSourceNode, 'start', node => (heard.tones += node instanceof OscillatorNode ? 1 : 0));
+  wrap(AudioBufferSourceNode, 'start', () => (heard.playing += 1));
+  wrap(AudioScheduledSourceNode, 'stop', node => (heard.playing -= node instanceof AudioBufferSourceNode ? 1 : 0));
+  window.Notification = class {
+    static permission = 'granted';
+    constructor(title, { body = '' } = {}) {
+      heard.messages.push(`${title} ${body}`);
+    }
+    close() {}
+  };
+}
+
+async function openGuest(browser, origin, screen, { reminders = SAVED, timer = null, history = null, view = 'pomodoro' } = {}) {
+  const errors = [];
+  const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', reducedMotion: 'reduce', ...screen });
+  context.setDefaultTimeout(8000);
+  context.on('weberror', error => errors.push(error.error().message));
+  const saved = { [REMINDERS]: reminders, [NOTES]: [], ...(timer && { [TIMER]: timer }), ...(history && { [HISTORY]: history }) };
+  await context.addInitScript(prepare, {
+    ...Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, JSON.stringify(value)])),
+    karthik_playground_seed10_v1: 'done', 'timer-walk': 'saved'
+  });
+  // Keep all traffic on the local static server, and note anything that tries to leave it.
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return url.pathname.startsWith('/api/') ? route.fulfill({ status: 401, json: {} }) : route.continue();
+    errors.push(`Left the page: ${url.href}`);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  await page.clock.install({ time: NOW });
+  await page.goto(`${origin}/#${view}`);
+  await page.locator(view === 'pomodoro' ? '.timer' : '.page').first().waitFor();
+  await page.clock.pauseAt(NOW + 10_000);
+  const button = name => page.getByRole('button', { name, exact: true });
+  return {
+    page, button,
+    line: page.getByLabel('Current focus task'),
+    press: name => button(name).click(),
+    kind: name => page.getByRole('tab', { name, exact: true }).click(),
+    later: ms => page.clock.runFor(ms),
+    /** The kind, the time, the word below it, the main button and how full the ring is. */
+    shows: () => page.evaluate(() => {
+      const words = selector => document.querySelector(selector).textContent;
+      const kind = [...document.querySelectorAll('[role=tab][aria-selected=true]')].find(tab => tab.checkVisibility());
+      const ring = 100 - document.querySelector('.timer .is-left').getAttribute('stroke-dashoffset');
+      const state = document.querySelector('#timerStatus').firstChild.textContent;
+      return `${kind.textContent} ${words('#timerDisplay')} ${state} ${words('#startPauseBtn')} ${Math.round(ring)}%`;
+    }),
+    rounds: () => page.locator('.timer-today').evaluate(line =>
+      `${line.querySelectorAll('.is-done').length} of ${line.querySelectorAll('i').length}: ${line.textContent}`),
+    heard: () => page.evaluate(() => window.heard),
+    stored: key => page.evaluate(name => JSON.parse(localStorage.getItem(name)), key),
+    /** Waits for a page that opens for the first time. For that the clock has to go on a little. */
+    opens: part => until(async () => {
+      await page.clock.runFor(100);
+      return part.isVisible();
+    }, `The page opens with ${part}`),
+    said: words => page.locator('.said-words').getByText(words, { exact: true }).waitFor(),
+    settings: async change => {
+      await button('Timer settings').click();
+      await change(page.locator('.menu'));
+      await page.keyboard.press('Escape');
+      await page.locator('.menu').waitFor({ state: 'detached' });
+    },
+    async done() {
+      assert.deepEqual(errors, [], 'No page error, and no request left the test server');
+      await context.close();
+    }
+  };
+}
+
+async function theClock(browser, origin) {
+  const { page, line, press, kind, later, opens, shows, rounds, done } = await openGuest(browser, origin, DESKTOP);
+  assert.equal(await shows(), 'Focus 25:00 Ready Start 100%');
+  await press('Start');
+  await later(MINUTE);
+  assert.equal(await shows(), 'Focus 24:00 Focusing Pause 96%', 'The time and the ring run out together');
+  assert.equal(await page.title(), '24:00 | Focus · Focus Timer');
+  await kind('Focus');
+  assert.equal(await shows(), 'Focus 24:00 Focusing Pause 96%', 'The kind that is chosen already changes nothing');
+  await press('Pause');
+  await later(MINUTE);
+  assert.equal(await shows(), 'Focus 24:00 Paused Resume 96%', 'A pause keeps the time');
+  await press('Resume');
+  await later(10_000);
+  assert.equal(await shows(), 'Focus 23:50 Focusing Pause 95%');
+  await press('Reset');
+  assert.equal(await shows(), 'Focus 25:00 Ready Start 100%');
+
+  await press('Start');
+  await kind('Long break');
+  assert.equal(await shows(), 'Long break 15:00 Ready Start 100%', 'Another kind stops the clock');
+  await press('Skip');
+  assert.equal(await shows(), 'Focus 25:00 Ready Start 100%');
+  await press('Start');
+  await press('Skip');
+  assert.equal(await shows(), 'Short break 05:00 Ready Start 100%', 'Skip goes on and waits');
+  assert.equal(await rounds(), '0 of 4: No rounds yet today', 'A round that was skipped does not count');
+
+  // Somebody who hears the page is told when something begins, and then only every five minutes.
+  const told = () => page.locator('#timerStatus').textContent();
+  assert.equal(await told(), 'Ready, 5 minutes');
+  await kind('Focus');
+  await page.keyboard.press('Space');
+  await later(MINUTE);
+  assert.equal(await told(), 'Focusing, less than 25 minutes left', 'Space starts it');
+  await later(2 * MINUTE);
+  assert.equal(await told(), 'Focusing, less than 25 minutes left');
+  await later(2 * MINUTE);
+  assert.equal(await told(), 'Focusing, less than 20 minutes left');
+
+  await line.click();
+  await page.keyboard.type('Read a report or two');
+  assert.equal(await shows(), 'Focus 20:00 Focusing Pause 80%', 'No letter in the line reaches the clock');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  assert.equal(await told(), 'Paused, 20 minutes left', 'Enter leaves the line, and Space is for the clock again');
+  await page.keyboard.press('r');
+  assert.equal(await shows(), 'Focus 25:00 Ready Start 100%', 'R sets it back');
+  assert.equal(await line.inputValue(), 'Read a report or two', 'and leaves the words alone');
+  await page.locator('.timer-keys').getByText('Space').waitFor();
+
+  // It goes on while another page is open, and after the page was loaded again.
+  await page.keyboard.press('Space');
+  const goesOn = async () => assert.match(await shows(), /^Focus 2[34]:\d\d Focusing Pause 9[56]%$/);
+  await press('Notes');
+  await opens(page.getByRole('heading', { name: 'Notes', exact: true }));
+  await later(MINUTE);
+  await page.getByRole('button', { name: /^Focus Timer/ }).click();
+  await opens(page.locator('.timer'));
+  await goesOn();
+  await page.reload();
+  await opens(page.locator('.timer'));
+  await goesOn();
+  assert.equal(await line.inputValue(), 'Read a report or two');
+  await done();
+}
+
+async function theRounds(browser, origin) {
+  const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 1500, isRunning: false,
+    endTime: null, completedFocusSessions: 37, soundEnabled: true, autoStart: false, taskLabel: '' };
+  const { page, line, button, press, later, opens, shows, rounds, heard, stored, said, settings, done } =
+    await openGuest(browser, origin, DESKTOP, { timer, history: { '2026-12-22': { minutes: 75, sessions: 3 } } });
+  assert.equal(await rounds(), '1 of 4: No rounds yet today · 37 so far', 'All rounds are shown, also on a day without one');
+
+  await settings(async menu => {
+    await menu.getByLabel('Focus minutes').fill('2');
+    await menu.getByLabel('Short break minutes').fill('3');
+    await menu.getByLabel('Long break minutes').fill('4');
+  });
+  assert.equal(await shows(), 'Focus 02:00 Ready Start 100%', 'A new length is on the clock at once');
+  await line.fill('Write the report');
+  await line.press('Enter');
+  await press('Start');
+  await later(2 * MINUTE);
+  assert.equal(await shows(), 'Short break 03:00 Ready Start 100%');
+  assert.equal(await rounds(), '2 of 4: 1 round today · 2 min · 38 so far');
+  assert.deepEqual(await heard(), { tones: 3, playing: 0,
+    messages: ['🍅 Focus sprint complete! Finished: Write the report. Time for a break.'] }, 'The end is heard and told');
+
+  await page.getByText('Round done. Keep it in your focus log?').waitFor();
+  await press('Save to Notes');
+  await said('Saved in your Daily Focus Log');
+  assert.equal(await page.locator('.timer-done').count(), 0, 'The question is answered');
+  const [log] = await stored(NOTES);
+  assert.equal(log.title, 'Daily Focus Log');
+  assert.match(log.html, /2m Focus<\/strong>: Write the report <em>\(Dec 23, 9:42/);
+  await press('Open Notes');
+  await opens(page.getByText('Daily Focus Log').first());
+  await press('Focus Timer');
+
+  // Without a chime, and one round after the other: focus, short break, focus, and the long break after four.
+  await settings(async menu => {
+    await menu.getByRole('switch', { name: 'Chime at the end' }).click();
+    await menu.getByRole('switch', { name: 'Start the next round by itself' }).click();
+  });
+  await press('Start');
+  await later(3 * MINUTE);
+  assert.equal(await shows(), 'Focus 02:00 Focusing Pause 100%', 'After the break the next round begins by itself');
+  await later(2 * MINUTE);
+  assert.equal(await shows(), 'Short break 03:00 Resting Pause 100%');
+  await press('Dismiss focus log prompt');
+  assert.equal(await page.locator('.timer-done').count(), 0);
+  await later(5 * MINUTE);
+  assert.equal(await shows(), 'Long break 04:00 Resting Pause 100%', 'The long break comes after four rounds');
+  assert.equal(await rounds(), '0 of 4: 3 rounds today · 6 min · 40 so far');
+  assert.equal((await stored(NOTES)).length, 1, 'Nothing is written down without a yes');
+  assert.equal((await heard()).tones, 3, 'No tone while the chime is off');
+  assert.equal((await heard()).messages.filter(words => words === '⏱ Break complete! Ready for your next focus sprint.').length, 2);
+
+  // The bar says that the chime is off, and only then.
+  await press('Turn the chime back on');
+  await said('The chime is back on');
+  assert.equal(await button('Turn the chime back on').count(), 0);
+  await later(4 * MINUTE);
+  assert.equal((await heard()).tones, 6);
+
+  const sound = button('Toggle ambient focus soundscape');
+  for (const [words, hint, playing] of [
+    ['In the background: rain', 'Rain', 1], ['In the background: brown noise', 'Brown noise', 1], ['Background sound is off', 'Off', 0]
+  ]) {
+    await sound.click();
+    await said(words);
+    await later(400);
+    assert.deepEqual(await sound.evaluate(one => [one.ariaPressed, one.title || one.ariaDescription]),
+      [String(playing > 0), `Background sound: ${hint}`], `${words}: the button says so too`);
+    assert.equal((await heard()).playing, playing, words);
+  }
+
+  await page.reload();
+  await opens(page.locator('.timer'));
+  assert.equal(await rounds(), '0 of 4: 3 rounds today · 6 min · 40 so far');
+  await settings(async menu => {
+    assert.deepEqual(await menu.locator('input').evaluateAll(all => all.map(one => one.value)), ['2', '3', '4']);
+    assert.deepEqual(await menu.getByRole('switch').evaluateAll(all => all.map(one => one.ariaChecked)), ['true', 'true']);
+  });
+  await done();
+}
+
+async function theLine(browser, origin) {
+  const { page, line, press, opens, shows, stored, done } = await openGuest(browser, origin, DESKTOP, { view: 'reminder' });
+  const offers = async () => {
+    await page.locator('.timer .panel.is-on').waitFor();
+    return page.locator('.timer .hit').evaluateAll(all => all.map(one => [...one.children].slice(1).map(part => part.textContent).join(', ')));
+  };
+  const isShut = () => page.locator('.timer .panel.is-on').waitFor({ state: 'detached' });
+
+  // From the list of reminders it is one press, and nobody has to type.
+  await page.getByText('Call the dentist', { exact: true }).hover();
+  await press('Focus on reminder: Call the dentist');
+  await opens(line);
+  assert.equal(await line.inputValue(), 'Call the dentist');
+  assert.equal(await shows(), 'Focus 25:00 Ready Start 100%', 'It is ready, and the person starts it');
+
+  // Here the open ones wait below the line. The one that stands in it is not offered again.
+  await line.click();
+  assert.deepEqual(await offers(), ['Send the invoice, since yesterday', 'Sort the photos, any day']);
+  await page.getByRole('option', { name: 'Sort the photos' }).click();
+  await isShut();
+  assert.equal(await line.inputValue(), 'Sort the photos');
+  await page.keyboard.press('Space');
+  assert.equal(await shows(), 'Focus 25:00 Focusing Pause 100%', 'After choosing, Space starts the clock');
+
+  // Typed words find a later one too, and the keyboard alone is enough.
+  await line.click();
+  await line.fill('rent');
+  assert.deepEqual(await offers(), ['Pay the rent, Jan 1, 9:00 AM']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await isShut();
+  assert.equal(await line.inputValue(), 'Pay the rent');
+  assert.equal(await shows(), 'Focus 25:00 Focusing Pause 100%', 'Another task does not stop the clock');
+  assert.deepEqual(await stored(REMINDERS), SAVED, 'The reminders are only looked at');
+  await done();
+}
+
+/** Small screens, also a phone in the browser with its bars, one on its side, and a window at 200 percent. */
+const SMALL = [[320, 568], [375, 553], [390, 664], [844, 390], [720, 450]];
+
+async function smallScreens(browser, origin) {
+  const due = ['Water the plants', 'Buy milk', 'Call Mia'].map(title => reminder(title, '2026-12-23', '09:41'));
+  for (const [width, height] of SMALL) {
+    const at = `${width} × ${height}`;
+    const { page, button, line, press, kind, later, shows, settings, done } =
+      await openGuest(browser, origin, { viewport: { width, height }, ...(width !== 720 && TOUCH) }, { reminders: due });
+    /** Whether a finger could press it, without moving the page. */
+    const isInReach = (what, when) => until(() => what.evaluate(one => {
+      const { left, right, top, bottom } = one.getBoundingClientRect();
+      const isMine = y => one.contains(document.elementFromPoint((left + right) / 2, y));
+      return isMine(top + 3) && isMine(bottom - 3) && left >= 0 && right <= innerWidth;
+    }), `${at}: ${when}`);
+    const fits = async when => {
+      await isInReach(button('Start'), `the button to start is in sight ${when}`);
+      await isInReach(button('Skip'), `Skip is in sight ${when}`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll ${when}`);
+    };
+    await fits('at first');
+    assert.equal(await page.getByRole('tab').count(), 3, `${at}: one switch, in the bar or above the clock`);
+    await isInReach(page.getByRole('tab', { name: 'Long break' }), 'the switch is in sight');
+    await isInReach(line, 'the line is in sight');
+    assert.equal(await page.locator('.timer-keys').isVisible(), width === 720, `${at}: the keys are told where there are keys`);
+    await isInReach(button('Toggle ambient focus soundscape'), 'the sound is in sight');
+    await settings(async menu => {
+      await isInReach(menu.getByRole('switch', { name: 'Chime at the end' }), 'the chime can be reached');
+      await isInReach(menu.getByLabel('Long break minutes'), 'the last length can be reached');
+      await menu.getByLabel('Focus minutes').fill('1');
+    });
+
+    // The question after a round comes in, and covers nothing.
+    await press('Start');
+    await later(MINUTE);
+    assert.equal(await shows(), 'Short break 05:00 Ready Start 100%');
+    await page.locator('.alert-toast-box').waitFor();
+    // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
+    if (height < 660) {
+      const body = page.locator('.ws-stage-body');
+      await until(() => body.evaluate(one => parseFloat(getComputedStyle(one).paddingBottom) > 100), `${at}: the page gets longer`);
+      await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
+    }
+    await fits('while three reminders are due');
+    await press('Clear all');
+    await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
+    await later(1000);
+    await isInReach(button('Save to Notes'), 'the question can be answered');
+    await fits('beside the question');
+    await kind('Focus');
+    assert.equal(await shows(), 'Focus 01:00 Ready Start 100%');
+    await done();
+  }
+}
+
+async function calmMotion(browser, origin) {
+  const moves = async reducedMotion => {
+    const { page, press, later, done } = await openGuest(browser, origin, { ...DESKTOP, reducedMotion });
+    await press('Start');
+    await later(3000);
+    const seconds = await page.locator('.timer .is-left').evaluate(ring =>
+      Math.max(...getComputedStyle(ring).transitionDuration.split(',').map(parseFloat)));
+    await done();
+    return seconds;
+  };
+  assert.equal(await moves('no-preference'), 0.9, 'The ring glides from one second to the next');
+  assert(await moves('reduce') < 0.001, 'It does not move for somebody who asked for less motion');
+}

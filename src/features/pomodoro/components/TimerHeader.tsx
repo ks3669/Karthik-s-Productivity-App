@@ -31,7 +31,6 @@ export function TimerHeader() {
         aria-pressed={ambientMode !== 'off'}
         title={`Background sound: ${SOUNDS[ambientMode]}`}
         aria-label="Toggle ambient focus soundscape"
-        aria-description={SOUNDS[ambientMode]}
         onClick={cycleAmbientMode}
       >
         {ambientMode === 'brown' ? <Waves size={17} aria-hidden="true" /> : <CloudRain size={17} aria-hidden="true" />}

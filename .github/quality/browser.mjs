@@ -18,6 +18,7 @@ import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
+import { checkTimer } from './timer.mjs';
 import { checkWhen } from './when.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
@@ -714,7 +715,8 @@ try {
       checkWhen(browser, origin),
       checkCarry(browser, origin),
       checkCalendar(browser, origin),
-      checkReminders(browser, origin)
+      checkReminders(browser, origin),
+      checkTimer(browser, origin)
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
