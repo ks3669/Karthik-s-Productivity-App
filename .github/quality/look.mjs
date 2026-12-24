@@ -114,6 +114,8 @@ async function staysInside(browser, origin, errors) {
     for (const view of PAGES) {
       await page.goto(`${origin}/#${view}`);
       await page.locator(`body[data-view="${view}"] .ws-shell`).waitFor();
+      // A window that has just changed its size gets its menu a moment later.
+      await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
       await page.locator('.ws-stage-body > *').first().waitFor();
       const { wide, name, first } = await page.evaluate(() => {
         const body = document.querySelector('.ws-stage-body');
