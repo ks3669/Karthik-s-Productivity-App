@@ -307,7 +307,7 @@ export function RemindersPage({
       {binOpen ? (
         <RecycleBinPanel
           service="reminder"
-          renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
+          renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} now={now} deletedAt={deletedAt} />}
           key="bin"
           items={saved.trashedReminders}
           pendingIds={saved.pendingTrashIds}

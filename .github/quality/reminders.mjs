@@ -104,7 +104,7 @@ async function longList(browser, origin) {
   await page.locator('.said-words').getByText('Added for today', { exact: true }).waitFor();
   await field.fill('pay the phone bill');
   await field.press('Enter');
-  await page.locator('.said-words').getByText('Kept existing “Pay the phone bill” (Tomorrow).', { exact: true }).waitFor();
+  await page.locator('.said-words').getByText('Kept existing “Pay the phone bill” (Tomorrow)', { exact: true }).waitFor();
   await offered.waitFor();
 
   // One that is done is found too, and is not offered to be added again.
