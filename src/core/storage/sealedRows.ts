@@ -2,11 +2,11 @@ import { openBytes, sealBytes, toBase64 } from '../crypto/sealedBox';
 import { getAccountKey } from './accountKey';
 
 /**
- * Encrypted rows for the on-device search index and category memory. Even the row's name is
+ * Encrypted rows for the search indexes and category memory. Even the row's name is
  * hidden for accounts, because it can be derived from the text it describes.
  */
 export interface SealedRow { key: string; scopeId: string; box: Uint8Array }
-interface VectorRow { key: string; scopeId: string; vector: Float32Array }
+interface VectorRow { key: string; scopeId: string; vector: Float32Array | Int8Array }
 
 const GUEST = 'guest';
 const label = (scopeId: string, store: string) => `${scopeId}::${store}`;
@@ -36,8 +36,14 @@ export async function sealRow<T extends VectorRow>(store: string, row: T): Promi
   return { key: name, scopeId: row.scopeId, box: sealBytes(key, label(row.scopeId, store), plain) };
 }
 
-/** Returns the readable rows. Rows that cannot be opened are left out, and rebuild by themselves. */
-export function openRows<T extends VectorRow>(store: string, scopeId: string, rows: Array<T | SealedRow>): T[] {
+/**
+ * Returns the readable rows. Rows that cannot be opened are left out, and rebuild by themselves.
+ * `Numbers` is the kind of array that was sealed.
+ */
+export function openRows<T extends VectorRow>(
+  store: string, scopeId: string, rows: Array<T | SealedRow>,
+  Numbers: new (bytes: ArrayBuffer) => Float32Array | Int8Array = Float32Array
+): T[] {
   if (scopeId === GUEST) return rows as T[];
   const key = getAccountKey(scopeId);
   if (!key) return [];
@@ -47,7 +53,7 @@ export function openRows<T extends VectorRow>(store: string, scopeId: string, ro
       const plain = openBytes(key, label(scopeId, store), row.box);
       const split = 4 + new DataView(plain.buffer, plain.byteOffset).getUint32(0);
       const details = JSON.parse(new TextDecoder().decode(plain.subarray(4, split)));
-      return [{ ...details, vector: new Float32Array(plain.slice(split).buffer) } as T];
+      return [{ ...details, vector: new Numbers(plain.slice(split).buffer) } as T];
     } catch {
       return [];
     }

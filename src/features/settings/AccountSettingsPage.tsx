@@ -35,6 +35,7 @@ import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/th
 import { BackButton } from '../../core/ui/BackButton';
 import { usePomodoroContext } from '../pomodoro/provider';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
+import { SmartSearchSetting } from './SmartSearchSetting';
 
 const VOICE_LANGUAGE_OPTIONS = [
   { code: 'en-US', label: 'English (US)' },
@@ -498,6 +499,8 @@ export function AccountSettingsPage({ onBackHome }: { onBackHome: () => void }) 
               workspace content to external AI services. Signed-in workspaces still sync.
               {' '}<a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy Policy</a>
             </p>
+
+            <SmartSearchSetting />
 
             <div className="settings-row">
               <div className="flex items-center gap-2">

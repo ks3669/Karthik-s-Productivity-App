@@ -177,7 +177,7 @@ export function HomePage({
             Privacy Policy
           </a>
           <a href="/why-local-ai.html" className="home-privacy-link">
-            Why On-Device AI
+            Why Our Own AI
           </a>
         </div>
       </div>
