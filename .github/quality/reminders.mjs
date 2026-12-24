@@ -229,6 +229,9 @@ async function twoPages(browser, origin) {
   assert((await right()).includes('Call mom'), 'One without a category goes from the left page to the right one');
   await press('Sort: By category');
   await nothingJumps('By day again', () => page.locator('.menu').getByRole('button', { name: /^All, by day/ }).click(), heading('Today'));
+  const search = page.getByLabel('Search reminders');
+  await nothingJumps('A search that finds nothing', () => search.fill('zebra'), page.getByText('No reminder with “zebra” yet.', { exact: true }));
+  await nothingJumps('The search is over', () => search.fill(''), heading('Today'));
   await nothingJumps('The last one for later is done', () => page.getByLabel('Toggle reminder: Book the train').click(), page.locator('.reminders > .rows.on-right:not(:has(> :not(.ghost)))'));
   await done();
 }

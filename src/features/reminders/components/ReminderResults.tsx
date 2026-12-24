@@ -6,7 +6,7 @@ import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrde
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
 import { WeekAgendaView } from './WeekAgendaView';
-import { byCategory, byDay, byPartOfDay, inOneLine, type RenderRow } from './listLayouts';
+import { byCategory, byDay, byPartOfDay, inOneLine, nothing, type RenderRow } from './listLayouts';
 
 export type ReminderDisplayMode = 'list' | 'agenda';
 
@@ -120,23 +120,26 @@ export function ReminderResults({
           />
         </div>
       ) : active.length === 0 && layout !== 'parts' && !(alwaysToday && openCount > 0) ? (
-        // One that is done is found too. It stands right below, and nothing has to be said about it.
-        !(words && completed.length > 0) && (
-          <div className="empty rem-now rem-empty">
-            <p>
-              {!words
-                ? 'Nothing here. Enjoy the quiet.'
-                : isElsewhere
-                  ? `“${words}” is not in this part of your list.`
-                  : `No reminder with “${words}” yet.`}
-            </p>
-            {words && (
-              <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
-                {isElsewhere ? 'Look everywhere' : 'Add it'}
-              </button>
-            )}
-          </div>
-        )
+        nothing({
+          ...list,
+          // One that is done is found too. It stands right below, and nothing has to be said about it.
+          words: !(words && completed.length > 0) && (
+            <div className="empty rem-empty" key="nothing">
+              <p>
+                {!words
+                  ? 'Nothing here. Enjoy the quiet.'
+                  : isElsewhere
+                    ? `“${words}” is not in this part of your list.`
+                    : `No reminder with “${words}” yet.`}
+              </p>
+              {words && (
+                <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
+                  {isElsewhere ? 'Look everywhere' : 'Add it'}
+                </button>
+              )}
+            </div>
+          )
+        })
       ) : layout === 'flat' ? (
         inOneLine({ ...list, groups, heading })
       ) : layout === 'parts' ? (
