@@ -49,27 +49,9 @@ export function consumePendingHighlightTarget(
 /**
  * How long something that one page asked for waits for the other page to open. That happens right
  * after the press. A request older than this was never picked up (the page failed to load, say), and
- * must not start a sprint or open a note out of nowhere when that page is opened much later.
+ * must not open a note out of nowhere when that page is opened much later.
  */
 const PENDING_MS = 15_000;
-let pendingSprint: { ids: string[]; askedAt: number } | null = null;
-
-/**
- * Asks the Reminders page to start a quick sprint through these tasks as soon as it opens.
- * Kept in memory only: nothing is saved and nothing is sent.
- */
-export function setPendingSprint(ids: readonly string[]): void {
-  pendingSprint = ids.length > 0 ? { ids: [...ids], askedAt: Date.now() } : null;
-}
-
-/** Hands over the sprint that was asked for, once. Null when none was, or when it is too old. */
-export function consumePendingSprint(): string[] | null {
-  const pending = pendingSprint;
-  pendingSprint = null;
-  if (!pending) return null;
-  // A device clock that was set back must not throw a fresh request away.
-  return Date.now() - pending.askedAt <= PENDING_MS ? pending.ids : null;
-}
 
 interface MinimalReminder {
   id: string;
