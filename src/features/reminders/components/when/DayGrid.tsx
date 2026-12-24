@@ -1,4 +1,12 @@
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type SyntheticEvent
+} from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
@@ -34,6 +42,10 @@ interface DayGridProps {
 
 const dayUnder = (event: SyntheticEvent) =>
   (event.target as Element).closest<HTMLElement>('[data-date]')?.dataset.date ?? null;
+
+/** A finger points at nothing, it presses. A phone can still tell of a mouse where it has pressed last. */
+const isPointing = ({ pointerType }: PointerEvent) =>
+  pointerType !== 'touch' && (window.matchMedia?.('(hover: hover)').matches ?? true);
 
 /**
  * Six weeks, beginning with this one, because what is over needs no room. The line under a day gets
@@ -155,8 +167,7 @@ export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGrid
           onKeyDown={goByKey}
           onFocus={(event) => setPointed(dayUnder(event))}
           onBlur={() => setPointed(null)}
-          // A finger points at nothing. It presses.
-          onPointerOver={(event) => event.pointerType !== 'touch' && setPointed(dayUnder(event))}
+          onPointerOver={(event) => isPointing(event) && setPointed(dayUnder(event))}
           onPointerLeave={() => setPointed(null)}
         >
           <div role="row" className="when-week">

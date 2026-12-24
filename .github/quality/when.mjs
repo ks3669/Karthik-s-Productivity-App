@@ -201,6 +201,7 @@ async function withCalendar(browser, origin, screen) {
   if (isPhone) {
     const small = await picker.locator('[data-date], .when-weekdays > button').evaluateAll(all => all.filter(one => one.offsetHeight < 38 || one.offsetWidth < 38).length);
     assert.equal(small, 0, 'every day is big enough for a finger');
+    assert.equal(await picker.locator('.when-tell').textContent(), 'Tuesday, December 22', 'a finger points at no other day');
   }
 
   await word('Saturday').click();

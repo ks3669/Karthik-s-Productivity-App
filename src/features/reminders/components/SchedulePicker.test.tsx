@@ -239,6 +239,37 @@ describe('the calendar behind "Choose a date"', () => {
     expect(container.querySelector('.when-tell')?.textContent).toBe('Thursday, December 24 · nothing there yet');
   });
 
+  it('names the day under the mouse. A finger only presses, even if a phone tells of a mouse', async () => {
+    const tell = () => container.querySelector('.when-tell')?.textContent;
+    const point = (day: string, pointerType: string) =>
+      act(async () => {
+        // jsdom knows no pointer events. React only looks at the name and at what is in it.
+        const event = new MouseEvent('pointerover', { bubbles: true });
+        dayCell(day).dispatchEvent(Object.assign(event, { pointerType }));
+      });
+    const device = (canHover: boolean) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(hover: hover)' && canHover,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      }));
+
+    device(true);
+    await show(once('2026-12-24'), 'calendar');
+    await point('2027-01-20', 'mouse');
+    expect(tell()).toBe('Wednesday, January 20');
+    await act(async () => root.render(null));
+    // A laptop with a mouse and a screen for fingers.
+    await show(once('2026-12-24'), 'calendar');
+    await point('2027-01-20', 'touch');
+    expect(tell()).toBe('Thursday, December 24');
+    await act(async () => root.render(null));
+    device(false);
+    await show(once('2026-12-24'), 'calendar');
+    await point('2027-01-20', 'mouse');
+    expect(tell()).toBe('Thursday, December 24');
+  });
+
   it('says only the day where it cannot count', async () => {
     await show(once('2026-12-24'), 'calendar');
     expect(dayCell('2026-12-24').getAttribute('aria-label')).toBe('Thursday, December 24');

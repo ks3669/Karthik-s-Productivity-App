@@ -106,9 +106,12 @@
     white-space: nowrap;
     transition: background-color 0.16s var(--soft), color 0.16s var(--soft), box-shadow 0.3s var(--soft);
   }
-  .when-day:hover > b {
-    background: var(--pal-hover);
-    transition: none;
+  /* A finger points at nothing, so no day stays lit where it has pressed. */
+  @media (hover: hover) {
+    .when-day:hover > b {
+      background: var(--pal-hover);
+      transition: none;
+    }
   }
   .when-day:focus-visible {
     outline: none;
