@@ -27,6 +27,12 @@
   .reminder-composer > .menu-wrap + .icon-btn {
     margin-inline-start: -12px;
   }
+  .reminder-composer > .unfold .sched {
+    padding: 34px 20px 18px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
   /* What was chosen for it, right below the words. */
   .rem-picked {
     display: flex;
@@ -272,7 +278,24 @@
   }
 
   /* ---------- Phones ---------- */
-  @media (max-width: 760px) {
+  @media (max-width: 700px) {
+    /* The words have the first line for themselves. How important it is and what was understood
+       share the second one. */
+    .reminder-composer > .menu-wrap {
+      order: 8;
+      margin-inline-start: calc(var(--step) - 10px);
+    }
+    .reminder-composer.has-words > .menu-wrap ~ .icon-btn {
+      margin-inline-start: 0;
+    }
+    .reminder-composer.has-words > input {
+      flex-basis: 40%;
+    }
+    .reminder-composer.has-words > .understood {
+      flex: 1 1 50%;
+      padding: 0;
+    }
+
     .rem-filters {
       flex-basis: 100%;
     }
