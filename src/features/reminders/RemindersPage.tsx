@@ -245,8 +245,7 @@ export function RemindersPage({
         isOnItsWay={onItsWay.has(rem.id)}
         isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
         onStopHighlight={clearHighlight}
-        draggableEnabled={mode === 'active' && filters.canReorder}
-        {...dragToPlace(rem.id, group)}
+        drag={group && filters.canReorder && !rem.completed ? dragToPlace(rem.id, group) : undefined}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}

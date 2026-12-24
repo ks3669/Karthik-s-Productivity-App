@@ -50,6 +50,9 @@
     gap: 7px;
     padding-inline: 11px;
   }
+  .rem-sort .menu {
+    min-width: 244px;
+  }
   .rem-sort-sign {
     display: grid;
     flex: none;
