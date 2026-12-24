@@ -113,6 +113,28 @@ async function noFlash(browser, origin, errors) {
   console.log('The right colours from the first moment passed');
 }
 
+/** How far a page reaches, and what stands in its top line. */
+const measure = () => {
+  const body = document.querySelector('.ws-stage-body');
+  const title = document.querySelector('.ws-bar-page .page-title');
+  const place = element => element?.getBoundingClientRect() ?? {};
+  const all = selector => [...document.querySelectorAll(selector)].map(place).filter(({ width }) => width);
+  // Somebody signed in has the bell in this line too. Here an empty button takes its room.
+  const end = document.querySelector('.ws-bar-end');
+  const bell = document.createElement('button');
+  bell.className = 'icon-btn';
+  if (innerWidth < 960 && !end.children.length) end.append(bell);
+  const line = all('.page-bar-start > *, .page-actions > *, .ws-bar-end > *');
+  const seen = {
+    wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...all('.ws-bar button').map(({ right }) => right - innerWidth)),
+    cut: title ? title.scrollWidth - Math.ceil(place(title).width) : 0,
+    over: Math.max(0, ...line.slice(1).map(({ left }, before) => Math.round(line[before].right - left))),
+    name: place(title).left, first: place(document.querySelector('.ws-stage-body > .page')).left
+  };
+  bell.remove();
+  return seen;
+};
+
 /** Every page keeps to the width of the screen, from a small phone to a wide window. */
 async function staysInside(browser, origin, errors, phone = false) {
   const open = at => ({ id: 'open-' + at, title: 'Open ' + at, tag: 'Home', completed: false, createdAt: lastWeek, subReminders: [], schedule: null });
@@ -138,25 +160,9 @@ async function staysInside(browser, origin, errors, phone = false) {
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
       await page.locator('.ws-stage-body > *').first().waitFor();
-      const { wide, cut, name, first } = await page.evaluate(() => {
-        const body = document.querySelector('.ws-stage-body');
-        const title = document.querySelector('.ws-bar-page .page-title');
-        const left = selector => document.querySelector(selector)?.getBoundingClientRect().left;
-        // Somebody signed in has the bell in this line too. Here an empty button takes its room.
-        const end = document.querySelector('.ws-bar-end');
-        const bell = document.createElement('button');
-        bell.className = 'icon-btn';
-        if (innerWidth < 960 && !end.children.length) end.append(bell);
-        const buttons = [...document.querySelectorAll('.ws-bar button')].map(button => button.getBoundingClientRect().right - innerWidth);
-        const seen = {
-          wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...buttons),
-          cut: title ? title.scrollWidth - Math.ceil(title.getBoundingClientRect().width) : 0,
-          name: left('.ws-bar-page .page-title'), first: left('.ws-stage-body > .page')
-        };
-        bell.remove();
-        return seen;
-      });
+      const { wide, cut, over, name, first } = await page.evaluate(measure);
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
+      assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // Settings and About are narrower, so on a tablet they stand a little further in.
       if (width < 700 || width >= 960) starts.add(Math.round(first));
@@ -189,6 +195,17 @@ async function staysInside(browser, origin, errors, phone = false) {
     assert.deepEqual(sheet, [0, width, height], `A window fills the width at the bottom at ${width}`);
     await page.keyboard.press('Escape');
     await page.locator('.dialog').waitFor({ state: 'detached' });
+  }
+
+  // Longer words beside "Done" go on in a second line. They do not run into the way back.
+  if (phone) {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(origin + '/#notes');
+    await page.locator('.note-library-title').getByText('Plain', { exact: true }).tap();
+    await page.getByRole('button', { name: 'Edit note' }).tap();
+    await page.getByRole('button', { name: 'Remind', exact: true }).tap();
+    await page.locator('.page-actions').getByText('Added to Reminders').waitFor();
+    assert.equal((await page.evaluate(measure)).over, 0, 'Nothing lies over the way back from a note');
   }
   await context.close();
   console.log(`Every page keeps to the width of the screen passed${phone ? ' on phones' : ''}`);

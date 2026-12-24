@@ -320,6 +320,14 @@
     .page-actions > * {
       flex: none;
     }
+    /* Words beside a button go on in a second line before they reach the way back. */
+    .page-actions > .note-saved {
+      flex: 0 99 auto;
+      line-height: 1.25;
+      text-align: end;
+      text-wrap: balance;
+      white-space: normal;
+    }
   }
 
   /* What is placed on its own scrolls along with the page around it. */
