@@ -174,6 +174,12 @@ describe('a quick sprint', () => {
     expect(text()).toContain('1 done · 1 moved');
   });
 
+  it('says since when a task is late the way the rest of the app does, and never "due"', () => {
+    start([task('i', 'Send the invoice', { schedule: { date: '2026-12-22', time: '17:00', repeat: 'none' } })]);
+    expect(dialog()!.querySelector('.is-late')!.textContent).toBe('Since yesterday, 5:00 PM');
+    expect(text()).not.toMatch(/due|overdue/i);
+  });
+
   it('ticks a late task with a time when the answer is Done, and can skip it', () => {
     start([meeting(), { ...meeting(), id: 'n', title: 'Dentist' }]);
     press('Done');

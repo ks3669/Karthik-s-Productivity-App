@@ -77,6 +77,37 @@ it('falls back to category starter step when no sub-tasks exist', () => {
   expect(host.textContent).toContain('Open the bill or account page');
 });
 
+it('has a light that rests with the clock and is gone with it, and then only asks how it went', () => {
+  const words = () => Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
+  const light = () => host.querySelector<HTMLElement>('.two-minute-light');
+  const press = (label: string) =>
+    act(() => Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!.click());
+  const wait = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  act(() => {
+    root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onKeepGoing={vi.fn()} onClose={vi.fn()} />);
+  });
+  expect(host.textContent).toContain('Just 2 minutes. Everything else can wait.');
+  expect(light()!.style.animationPlayState).toBe('running');
+
+  wait(30_000);
+  press('Pause');
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Paused');
+  expect(light()!.style.animationPlayState).toBe('paused');
+  wait(60_000);
+  expect(host.textContent).toContain('1:30');
+
+  press('Resume');
+  expect(light()!.style.animationPlayState).toBe('running');
+  wait(90_000);
+  expect(host.textContent).toContain('0:00');
+  expect(host.textContent).toContain('You started. Keep going or call it a win?');
+  expect(light()).toBeNull();
+  expect(words()).toEqual(['Done', 'Keep going (25m)', 'Park it']);
+});
+
 it('offers no Skip button on its own', () => {
   act(() => {
     root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);

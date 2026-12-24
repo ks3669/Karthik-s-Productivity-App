@@ -244,9 +244,9 @@ function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose
 
   return (
     <StepWindow label="Quick sprint finished" name="Quick sprint" title="Sprint finished" inSprint onClose={onClose}>
-      <div className="ignition-say">
-        <p role="status">{sprintSummary(sprint)}</p>
-      </div>
+      <p className="ignition-detail" role="status">
+        {sprintSummary(sprint)}
+      </p>
       <div className="ignition-acts">
         <button type="button" className="btn btn-primary" onClick={onClose}>
           Close

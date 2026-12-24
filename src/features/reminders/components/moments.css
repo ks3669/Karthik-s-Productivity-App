@@ -228,6 +228,7 @@
     color: var(--pal-text-muted);
     font-size: var(--text-sm);
     line-height: 1.375rem;
+    text-wrap: pretty;
     overflow-wrap: anywhere;
   }
   /* Two lines of words are as high as the clock, so nothing jumps when they change. */
@@ -267,6 +268,19 @@
   }
   .ignition-acts.is-days {
     margin-inline-start: -12px;
+  }
+  /* All of them stay in one row. With "Resume" in the place of "Pause" the last one would go into the
+     next, and a double tap would land on it. */
+  @media (max-width: 374px) {
+    .ignition-acts > .btn-primary {
+      padding-inline: 16px;
+    }
+    .ignition-acts > .plain {
+      padding-inline: 8px;
+    }
+    .ignition-acts.is-days {
+      margin-inline-start: -8px;
+    }
   }
   /* The window takes the keyboard itself when the next task comes up. It fills the screen, so a
      ring around it would only frame the whole page. Its buttons keep their rings. */
