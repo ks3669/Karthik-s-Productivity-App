@@ -80,6 +80,7 @@ it('takes the second press of a double click for the same answer, also when the 
   show();
   await press('Add reminder: Pay the invoice');
   show(FINDS.slice(1));
+  act(() => vi.advanceTimersByTime(300));
   await press('Add reminder: Meet Lena');
   await press('Dismiss all');
   expect(did.onAdd).toHaveBeenCalledTimes(1);
