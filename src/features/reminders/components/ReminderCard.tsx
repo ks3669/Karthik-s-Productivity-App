@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
@@ -19,6 +19,7 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../../domain/reminders/types';
+import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
 import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
 import { Rename } from './Rename';
@@ -112,6 +113,8 @@ export function ReminderCard({
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  useSeenWhenOpen(row, isScheduleOpen || isCategoryOpen || isSubComposerOpen);
 
   const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
   const steps = reminder.subReminders;
@@ -179,6 +182,7 @@ export function ReminderCard({
 
   return (
     <div
+      ref={row}
       data-reminder-id={id}
       inert={isOnItsWay}
       draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen && !isCategoryOpen}
@@ -297,7 +301,7 @@ export function ReminderCard({
         </div>
       </div>
 
-      <Unfold open={isScheduleOpen} className="rem-under">
+      <Unfold open={isScheduleOpen} className="rem-under is-wide">
         <SchedulePicker
           value={schedule ?? null}
           onChange={(next) => onUpdateSchedule(id, next)}

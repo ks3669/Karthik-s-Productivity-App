@@ -245,6 +245,8 @@
   }
   .reminders .rem-under.is-on {
     margin-bottom: 10px;
+    /* The title above it stays in sight as well. */
+    scroll-margin-block: 64px 12px;
   }
   .avoidance-step-form,
   .sub-composer {
@@ -333,7 +335,8 @@
       padding: 0;
     }
 
-    .reminders .rem-under {
+    /* The calendar needs the whole width. */
+    .reminders .rem-under.is-wide {
       padding-inline-start: 0;
     }
     .rem-long {

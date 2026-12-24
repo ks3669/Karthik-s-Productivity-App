@@ -63,6 +63,8 @@ import './reminders.css';
 /** How long a ticked row stays, so that the tick can be seen. */
 const TICK_MS = 620;
 
+type RowPart = 'date' | 'category' | 'step';
+
 const TARGET_LABELS: Record<OverdueTarget, string> = {
   today: 'Today',
   tomorrow: 'Tomorrow',
@@ -190,9 +192,8 @@ export function RemindersPage({
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [dragged, setDragged] = useState<ListedReminder | null>(null);
-  const [openStepsId, setOpenStepsId] = useState<string | null>(null);
-  const [openScheduleId, setOpenScheduleId] = useState<string | null>(null);
-  const [openCategoryId, setOpenCategoryId] = useState<string | null>(null);
+  /** What is open below a row. Only one thing at a time, so that the list stays calm. */
+  const [opened, setOpened] = useState<{ id: string; part: RowPart } | null>(null);
 
   const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
@@ -318,26 +319,25 @@ export function RemindersPage({
 
   // While the calendar is open every press counts at once, and the row stays where it is. When it
   // closes, the row goes to its new place, and that is said once.
-  const closeSchedule = () => {
-    if (!openScheduleId) return;
-    const before = held.get(openScheduleId);
-    setOpenScheduleId(null);
-    letGo(openScheduleId);
+  const closePart = () => {
+    setOpened(null);
+    if (opened?.part !== 'date') return;
+    const before = held.get(opened.id);
+    letGo(opened.id);
     if (before) changes.scheduledSince(before);
   };
-  const toggleSchedule = (reminder: ReminderItem) => {
-    closeSchedule();
-    if (openScheduleId === reminder.id) return;
-    hold(reminder);
-    setOpenScheduleId(reminder.id);
+  const togglePart = (reminder: ReminderItem, part: RowPart) => {
+    closePart();
+    if (opened?.id === reminder.id && opened.part === part) return;
+    if (part === 'date') hold(reminder);
+    setOpened({ id: reminder.id, part });
   };
 
   const remove = (reminder: ReminderItem) => {
-    if (openScheduleId === reminder.id) {
-      setOpenScheduleId(null);
+    if (opened?.id === reminder.id) {
+      setOpened(null);
       letGo(reminder.id);
     }
-    if (openStepsId === reminder.id) setOpenStepsId(null);
     changes.remove(reminder);
   };
 
@@ -349,6 +349,7 @@ export function RemindersPage({
     const isTicking = !completed && rem.completed;
     const placeNow = isHeld && !isTicking ? inOneList(groupByDay([rem], now))[0] : place;
     const isMoved = isHeld && rem.schedule !== listed.schedule;
+    const open = opened?.id === rem.id ? opened.part : null;
     return (
       <ReminderCard
         key={rem.id}
@@ -370,18 +371,18 @@ export function RemindersPage({
           setDragged(null);
         }}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
-        isSubComposerOpen={!completed && openStepsId === rem.id}
-        isScheduleOpen={openScheduleId === rem.id}
-        isCategoryOpen={openCategoryId === rem.id}
+        isSubComposerOpen={!completed && open === 'step'}
+        isScheduleOpen={open === 'date'}
+        isCategoryOpen={open === 'category'}
         onTogglePrimary={() => tick(rem)}
         onDeletePrimary={() => remove(rem)}
-        onToggleSubComposer={(id) => setOpenStepsId((cur) => (cur === id ? null : id))}
-        onCloseSubComposer={() => setOpenStepsId(null)}
-        onToggleSchedule={() => toggleSchedule(rem)}
-        onCloseSchedule={closeSchedule}
+        onToggleSubComposer={() => togglePart(rem, 'step')}
+        onCloseSubComposer={closePart}
+        onToggleSchedule={() => togglePart(rem, 'date')}
+        onCloseSchedule={closePart}
         onUpdateSchedule={saved.updateReminderSchedule}
         onClearCategory={() => setCategory(rem, null)}
-        onToggleCategory={(id) => setOpenCategoryId((cur) => (cur === id ? null : id))}
+        onToggleCategory={() => togglePart(rem, 'category')}
         onChooseCategory={(_, category) => setCategory(rem, category)}
         onAdvanceRecurring={changes.bringBack}
         onAddSub={saved.addSubReminder}
