@@ -23,31 +23,17 @@
 
   /* ---------- A text that waits behind a few words ---------- */
   .cn-more > summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
     width: fit-content;
     max-width: 100%;
-    margin-inline-start: -4px;
+    margin-inline-start: -3px;
     padding-block: 5px;
     border-radius: var(--radius-sm);
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
     line-height: 1.25rem;
-    list-style: none;
-  }
-  .cn-more > summary::-webkit-details-marker {
-    display: none;
   }
   .cn-more > summary:hover {
     color: var(--pal-text);
-  }
-  .cn-more > summary > svg {
-    flex: none;
-    transition: transform 0.2s var(--soft);
-  }
-  .cn-more:not([open]) > summary > svg {
-    transform: rotate(-90deg);
   }
   /* Where the browser can, it unfolds as softly as everything else. */
   @media (prefers-reduced-motion: no-preference) {

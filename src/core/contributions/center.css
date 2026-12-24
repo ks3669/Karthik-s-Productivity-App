@@ -155,10 +155,6 @@
     gap: 8px;
     padding-top: 4px;
   }
-  /* The window is white already, so the line to type in has the quiet tint until it is used. */
-  .cn-panel .field-box:not(:focus-within) {
-    background: var(--tint);
-  }
   .cn-person {
     appearance: none;
     display: flex;

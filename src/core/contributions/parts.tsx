@@ -1,5 +1,4 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { Unfold } from '../ui/Unfold';
 import './parts.css';
 
@@ -104,10 +103,7 @@ export function More({ words, open, onOpen, children }: MoreProps) {
         if (event.target === event.currentTarget && event.currentTarget.open) onOpen?.();
       }}
     >
-      <summary>
-        <ChevronDown size={15} aria-hidden="true" />
-        {words}
-      </summary>
+      <summary>{words}</summary>
       {children}
     </details>
   );

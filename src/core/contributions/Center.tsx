@@ -318,7 +318,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
             type="button"
             className="icon-btn"
             aria-label="Close notifications"
-            title="Close notifications"
+            data-tooltip="Close"
             onClick={() => exit()}
           >
             <X size={17} aria-hidden="true" />
