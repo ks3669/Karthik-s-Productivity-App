@@ -16,21 +16,17 @@ const isTyping = (place: Element | null) =>
  */
 export function Said() {
   const word = useSyncExternalStore(theWord.listen, theWord.now);
-  const [held, setHeld] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  // Which word is held or on its way out. A new one is neither, from its first moment.
+  const [heldId, setHeldId] = useState(0);
+  const [leavingId, setLeavingId] = useState(0);
   const line = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
-  const id = word?.id;
-
-  // A new word takes the place of the old one at once.
-  useEffect(() => {
-    setHeld(false);
-    setLeaving(false);
-  }, [id]);
+  const held = word?.id === heldId;
+  const leaving = word?.id === leavingId;
 
   useEffect(() => {
     if (!word || held) return;
-    const timer = window.setTimeout(leaving ? theWord.clear : () => setLeaving(true), leaving ? LEAVING_MS : stays(word));
+    const timer = window.setTimeout(leaving ? theWord.clear : () => setLeavingId(word.id), leaving ? LEAVING_MS : stays(word));
     return () => window.clearTimeout(timer);
   }, [word, held, leaving]);
 
@@ -63,15 +59,15 @@ export function Said() {
           ref={line}
           className={`said${word.also ? ' has-more' : ''}${leaving ? ' is-leaving' : ''}`}
           inert={leaving}
-          onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(true)}
-          onPointerLeave={() => setHeld(false)}
+          onPointerEnter={(event) => event.pointerType === 'mouse' && setHeldId(word.id)}
+          onPointerLeave={() => setHeldId(0)}
           onFocus={(event) => {
             const from = event.relatedTarget;
             if (from instanceof HTMLElement && !event.currentTarget.contains(from)) cameFrom.current = from;
-            setHeld(true);
+            setHeldId(word.id);
           }}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false);
+            if (!event.currentTarget.contains(event.relatedTarget)) setHeldId(0);
           }}
         >
           <span className="said-words">{word.words}</span>

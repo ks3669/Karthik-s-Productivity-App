@@ -67,6 +67,40 @@ async function noFlash(browser, origin, errors) {
     await context.close();
   }
   assert.equal(seen.size, 4, 'Four different looks were compared');
+
+  // The small script that chooses the colours may be slow. Until it has run there is nothing to see.
+  const chosen = { palette: 'classic', homeMode: 'dark' };
+  const slow = await openContext(browser, origin, errors, { saved: { [SETTINGS]: chosen } });
+  let arrive;
+  const late = new Promise(resolve => { arrive = resolve; });
+  const page = await slow.newPage();
+  await page.route('**/theme-init.js', async route => { await late; await route.continue(); });
+  await page.goto(origin, { waitUntil: 'commit' });
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.body), null, 'No page is there before its colours are known');
+  arrive();
+  await page.locator('.ws-shell').waitFor();
+  const [painted, ran] = await page.evaluate(() => [
+    performance.getEntriesByName('first-paint')[0].startTime,
+    performance.getEntriesByType('resource').find(entry => entry.name.endsWith('/theme-init.js')).responseEnd
+  ]);
+  assert(painted > ran, `Nothing is painted before the script has run: ${painted}, ${ran}`);
+  assert.equal(await page.locator('body').getAttribute('data-theme-palette'), 'classic');
+  await slow.close();
+
+  // It may also not arrive at all. Then the page starts in the look everybody begins with, and the
+  // app puts on the chosen one.
+  const without = await openContext(browser, origin, errors, { saved: { [SETTINGS]: chosen } });
+  const plain = await without.newPage();
+  await plain.route('**/theme-init.js', route => route.abort());
+  await plain.route('**/assets/*.js', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
+  await plain.goto(origin, { waitUntil: 'commit' });
+  const look = () => plain.evaluate(() => [document.body.dataset.themePalette, document.body.dataset.activeMode]);
+  await plain.waitForFunction(() => document.body);
+  assert.deepEqual(await look(), ['velvet', 'light']);
+  await plain.locator('.ws-shell').waitFor();
+  assert.deepEqual(await look(), ['classic', 'dark']);
+  await without.close();
   console.log('The right colours from the first moment passed');
 }
 

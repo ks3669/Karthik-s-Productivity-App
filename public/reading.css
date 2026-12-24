@@ -3,11 +3,12 @@
    page as light or dark, the same way as in the app. */
 body {
   color-scheme: light;
-  --bg: #ffffff;
-  --quiet: #f5f5f3;
-  --text: #2b2a27;
-  --muted: #6a6862;
-  --line: #e8e7e3;
+  --bg: #f4f2f9;
+  --quiet: #e8e3f3;
+  --text: #1e1933;
+  --muted: #5f587a;
+  --line: #dcd6ea;
+  --head: 'Iowan Old Style', Charter, 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   margin: 0;
   padding: 24px 20px 80px;
   background: var(--bg);
@@ -18,11 +19,11 @@ body {
 }
 body[data-active-mode='dark'] {
   color-scheme: dark;
-  --bg: #191918;
-  --quiet: #242423;
-  --text: #e2e1de;
-  --muted: #a19f99;
-  --line: #30302d;
+  --bg: #100f17;
+  --quiet: #201d2d;
+  --text: #f2effa;
+  --muted: #a49fba;
+  --line: #2c283a;
 }
 * {
   box-sizing: border-box;
@@ -32,20 +33,22 @@ main {
   margin: 0 auto;
 }
 
+h1,
+h2 {
+  font-family: var(--head);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
 h1 {
   margin: 40px 0 4px;
   font-size: 1.75rem;
   line-height: 2.25rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 {
   margin: 48px 0 8px;
   font-size: 1.25rem;
   line-height: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
 }
 h3 {
   margin: 0 0 8px;
@@ -112,7 +115,7 @@ a:focus-visible {
 .callout {
   margin: 18px 0;
   padding: 16px 18px;
-  border-radius: 12px;
+  border-radius: 22px;
   background: var(--quiet);
 }
 

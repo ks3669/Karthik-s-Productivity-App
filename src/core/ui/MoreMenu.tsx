@@ -69,12 +69,13 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
       button.current?.focus({ preventScroll: true });
     };
     // Closing in place moves what is below. So there it waits until the press outside is over, or that
-    // press would miss what it was meant for.
+    // press would miss what it was meant for. It listens before anybody else, because a row keeps some
+    // presses for itself, and then two lists would be open.
     const signals = inPlace ? ['click'] : ['pointerdown', 'focusin'];
-    signals.forEach((signal) => document.addEventListener(signal, outside));
+    signals.forEach((signal) => document.addEventListener(signal, outside, true));
     document.addEventListener('keydown', escape, true);
     return () => {
-      signals.forEach((signal) => document.removeEventListener(signal, outside));
+      signals.forEach((signal) => document.removeEventListener(signal, outside, true));
       document.removeEventListener('keydown', escape, true);
     };
   }, [open, inPlace]);

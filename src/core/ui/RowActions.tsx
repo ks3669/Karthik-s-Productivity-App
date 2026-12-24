@@ -55,15 +55,14 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
         ))}
       </span>
       <span className="row-more" onClick={stay}>
-        <MoreMenu label={label} within=".row-words" className="icon-btn">
+        <MoreMenu label={label} within=".row-words">
           {(close, inPlace) =>
             actions.map(({ icon: Icon, label: text, run, danger }) => (
               <button
                 key={text}
                 type="button"
-                className={inPlace ? 'btn plain is-strong' : `menu-item${danger ? ' is-danger' : ''}`}
-                onClick={(event) => {
-                  event.stopPropagation();
+                className={inPlace ? 'word' : `menu-item${danger ? ' is-danger' : ''}`}
+                onClick={() => {
                   close();
                   run();
                 }}

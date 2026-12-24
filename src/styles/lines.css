@@ -244,6 +244,15 @@
   .row {
     position: relative;
   }
+  /* A short list breathes, a long one moves closer together. */
+  @media (min-width: 701px) {
+    .rows[data-much='few'] {
+      --row-pad: 11px;
+    }
+    .rows[data-much='many'] {
+      --row-pad: 7px;
+    }
+  }
   .row + .row::before {
     content: '';
     position: absolute;
@@ -390,22 +399,21 @@
     margin-block: -8px;
   }
 
-  .row-what .words {
-    gap: 0;
-    margin-inline-start: -12px;
-  }
-
-  /* The shade under the mouse: at once, soft, without edges. In a list nothing trails behind. */
+  /* The shade under the mouse: at once, soft, without edges. In a list nothing trails behind.
+     It hangs out as the picture of a border. That is only paint, so it never makes a page or a
+     window wider. */
   .hover-row {
     position: relative;
     isolation: isolate;
   }
   .hover-row::after {
+    --shade: var(--wash);
     content: '';
     position: absolute;
     z-index: -1;
-    inset: 0 calc(var(--hang) * -1);
-    background: linear-gradient(90deg, transparent, var(--wash) 7%, var(--wash) 78%, transparent);
+    inset: 0;
+    border: 0 solid;
+    border-image: linear-gradient(90deg, transparent, var(--shade) 7%, var(--shade) 78%, transparent) 0 fill / 0 / 0 var(--hang);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.16s ease-out;
@@ -431,6 +439,10 @@
     }
     .row-more .icon-btn:not([aria-expanded='true']) {
       opacity: 0.7;
+    }
+    /* The row whose words are open is the one they are for. */
+    .hover-row:has(.row-more > .menu-wrap > [aria-expanded='true'])::after {
+      opacity: 1;
     }
   }
 
@@ -662,13 +674,7 @@
      A faint light that comes up after the row has arrived, and lets go again. It never moves. */
   .hover-row.just-found::after,
   .just-found > .hover-row::after {
-    background: linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--pal-accent) 16%, transparent) 7%,
-      color-mix(in srgb, var(--pal-accent) 16%, transparent) 78%,
-      transparent
-    );
+    --shade: color-mix(in srgb, var(--pal-accent) 16%, transparent);
     animation: found 2.6s 0.3s ease-in-out both;
   }
   @keyframes found {
@@ -719,6 +725,8 @@
       padding-inline: 10px;
     }
     .find:not(:focus-within, .has-words) input {
+      position: absolute;
+      inset: 0;
       opacity: 0;
     }
     .find:is(:focus-within, .has-words) {
@@ -802,6 +810,9 @@
   @layer components {
     .row-line:has(.row-info > .row-more) > .row-words {
       padding-inline-end: 36px;
+    }
+    .row-words > .row-what {
+      margin-inline-end: -36px;
     }
     .row-info > .row-more {
       position: absolute;

@@ -110,13 +110,12 @@
     border-radius: 50%;
     color: var(--pal-text-muted);
   }
-  .icon-btn:hover:not(:disabled),
+  .icon-btn:hover:where(:not(:disabled)),
   .icon-btn[aria-expanded='true'] {
     background: var(--pal-hover);
     color: var(--pal-text);
   }
-  .icon-btn[aria-pressed='true'],
-  .icon-btn.is-active {
+  .icon-btn:is([aria-pressed='true'], .is-active) {
     background: var(--pal-accent-soft);
     color: var(--pal-text);
   }
@@ -134,12 +133,11 @@
     line-height: 1.25rem;
     white-space: nowrap;
   }
-  .chip:hover:not(:disabled) {
+  .chip:hover:where(:not(:disabled)) {
     background: var(--pal-hover);
     color: var(--pal-text);
   }
-  .chip[aria-pressed='true'],
-  .chip.is-active {
+  .chip:is([aria-pressed='true'], .is-active) {
     background: var(--pal-accent-soft);
     color: var(--pal-text);
     font-weight: 500;
@@ -175,6 +173,20 @@
     line-height: 1.25rem;
     white-space: nowrap;
     transition: background-color var(--in) var(--soft), color var(--in) var(--soft);
+  }
+  /* Two views that are only signs. On a phone just the other one is left: one press changes the view. */
+  .seg.is-icons > button {
+    width: 36px;
+    padding: 0;
+  }
+  @media (max-width: 700px) {
+    .seg.is-icons {
+      padding: 0;
+      background: none;
+    }
+    .seg.is-icons > button[aria-pressed='true']:not(:focus-visible) {
+      display: none;
+    }
   }
   .seg > button:hover {
     color: var(--pal-text);
@@ -569,8 +581,9 @@
   }
   .note-title-edit > textarea {
     width: 100%;
-    margin: 0;
-    padding: 0;
+    /* Book letters reach a little below their line. With room for that, the field never scrolls. */
+    margin: 0 0 -6px;
+    padding: 0 0 6px;
     border: 0;
     overflow: hidden;
     outline: none;
@@ -740,7 +753,6 @@
   @layer components {
     .btn {
       min-height: 40px;
-      padding-inline: 14px;
     }
     .icon-btn {
       width: 40px;
@@ -749,7 +761,6 @@
     .chip {
       position: relative;
       min-height: 36px;
-      padding-inline: 12px;
     }
     .seg > button {
       position: relative;

@@ -205,6 +205,23 @@ describe('RowActions in a row of the new list', () => {
     expect(words()).toBeNull();
   });
 
+  it('is open in one row at a time', async () => {
+    await show(
+      <>
+        {row}
+        <div className="row-line hover-row">
+          <div className="row-words">
+            <RowActions label="More for: Milk" actions={actions} />
+          </div>
+        </div>
+      </>
+    );
+    const open = () => [...host.querySelectorAll('.row-what [role="group"]')].map((el) => el.getAttribute('aria-label'));
+    await press(button('More for: Rent'));
+    await press(button('More for: Milk'));
+    expect(open()).toEqual(['More for: Milk']);
+  });
+
   it('closes with Escape and gives the keyboard back', async () => {
     await press(button('More for: Rent'));
     await key('Escape');
