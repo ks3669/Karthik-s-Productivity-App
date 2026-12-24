@@ -510,7 +510,7 @@
     gap: 8px;
     margin-top: 20px;
   }
-  /* The two windows that are the browser's own `dialog` bring their own backdrop. */
+  /* Some windows are the browser's own `dialog` and bring their own backdrop. */
   dialog.dialog {
     margin: auto;
     color: inherit;
