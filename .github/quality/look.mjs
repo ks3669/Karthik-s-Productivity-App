@@ -607,7 +607,11 @@ async function pressing(browser, origin, errors) {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Day and night, and another look, change at once: no part of the page fades there in its own time.
-  // The mouse stays where it is, so nothing else can be fading.
+  // The page has just moved below the mouse, and what the mouse leaves or enters may fade. So it first
+  // goes to the empty edge, until all is still.
+  await page.mouse.move(1270, 400);
+  await until(page, 'Nothing fades under the mouse any more', () =>
+    !document.querySelector('.look:hover') && !document.getAnimations().some(({ transitionProperty }) => transitionProperty));
   for (const choice of [button('Dark'), page.locator('.look').nth(2), button('Light')]) {
     const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const fading = await choice.evaluate(async button => {
