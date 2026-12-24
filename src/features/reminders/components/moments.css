@@ -69,6 +69,7 @@
   .often-moved .notice.is-bare {
     display: flex;
     flex-wrap: wrap;
+    gap: 0;
     padding-inline-start: 0;
     color: var(--pal-text-muted);
   }
