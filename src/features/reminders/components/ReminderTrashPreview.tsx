@@ -1,20 +1,22 @@
 import type { ReactNode } from 'react';
+import { scheduleWords } from '../../../domain/reminders/inWords';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 interface ReminderTrashPreviewProps {
   item: ReminderItem;
+  now: Date;
   deletedAt?: ReactNode;
 }
 
 /** A reminder as it is shown before it is deleted and in the Recycle Bin: words only, no buttons. */
-export function ReminderTrashPreview({ item, deletedAt }: ReminderTrashPreviewProps) {
+export function ReminderTrashPreview({ item, now, deletedAt }: ReminderTrashPreviewProps) {
+  const when = scheduleWords(item.schedule, now);
   return (
     <>
       <div className={`trash-title${deletedAt && item.completed ? ' is-done' : ''}`}>{item.title}</div>
       <div className="trash-meta">
         {deletedAt}
-        {hasActiveSchedule(item.schedule) && <span>{formatScheduleSummary(item.schedule)}</span>}
+        {when && <span>{when}</span>}
         {item.tag && item.tag !== 'General' && <span>{item.tag}</span>}
         {deletedAt && item.completed && <span>Was completed</span>}
       </div>
