@@ -1,5 +1,16 @@
 /* What only shows at its moment: late ones, the weekly mirror, earlier finds, doubles, two minutes. */
 @layer components {
+  /* ---------- What is offered for the words in the line to add ---------- */
+  /* Closed it takes no room at all, not even the distance to the line. The same goes for what was
+     taken: it opens while the offer closes, so the page below hardly moves. */
+  .rem-offer {
+    transition: margin 0.32s var(--soft);
+  }
+  .rem-offer:not(:has(.unfold.is-on)),
+  .rem-taken:not(.is-on) {
+    margin-top: -8px;
+  }
+
   /* ---------- Late ones ---------- */
   .overdue-bar .notice-text {
     flex-basis: 140px;

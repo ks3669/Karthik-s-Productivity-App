@@ -316,13 +316,10 @@ async function changedElsewhere(browser, origin) {
   await other.locator('.ProseMirror p').first().click({ position: { x: 1, y: 10 } });
   for (const words of ['One', 'Two', 'Three']) {
     await other.keyboard.insertText(words);
-    await isSaved(other);
     await other.keyboard.press('Enter');
-    await isSaved(other);
   }
+  await isSaved(other);
   await other.close();
-  // Tabs of an account tell each other by themselves. A guest's page is told here.
-  await page.evaluate(() => dispatchEvent(new CustomEvent('playground:notes-updated', { detail: { external: true } })));
   await sheet.getByText('Three', { exact: true }).waitFor({ state: 'attached' });
   assert(Math.abs((await cursor()).top - before.top) <= 1, 'The line somebody writes in stays where it is');
   await page.keyboard.type(', still here', { delay: 30 });

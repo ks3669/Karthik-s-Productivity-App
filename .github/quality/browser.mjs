@@ -16,6 +16,7 @@ import { checkOpenNote } from './openNote.mjs';
 import { checkReminders } from './reminders.mjs';
 import { checkReview } from './review.mjs';
 import { checkSprint } from './sprint.mjs';
+import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkSettings } from './settings.mjs';
@@ -23,6 +24,7 @@ import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
+import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
@@ -233,11 +235,15 @@ try {
     await verifyTrash('note', 'Local release check', 'Back to Notes');
     await open('reminder');
     const input = page.getByLabel('New primary reminder');
-    const chip = page.locator('.smart-sched-row');
+    const chip = page.getByRole('status', { name: 'Suggestion' });
+    // The line to add says the day itself, so what is offered below it does not say it again.
+    const understood = page.locator('.reminder-composer .understood');
     await input.fill('Study for exam tomorrow at 5pm');
-    await chip.getByText(/Tomorrow.*5:00 PM/).waitFor();
+    await understood.getByText(/Tomorrow.*5:00 PM/).waitFor();
     await chip.getByRole('button', { name: /Enable smart categories/ }).waitFor();
+    assert.doesNotMatch(await chip.innerText(), /Tomorrow|5:00/);
     await input.fill('Buy');
+    assert.equal(await understood.innerText(), '');
     assert.equal(await chip.getByText('Apply').count(), 0);
     await input.clear();
     console.log('Reminder typing, opt-in, stale clear and explicit date passed');
@@ -714,10 +720,12 @@ try {
     await page.getByText('Unlock your private vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
+    await checkTwoTabs(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
     await checkSprint(browser, origin);
+    await checkSuggestions(browser, origin);
     await checkDoNow(browser, origin);
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,

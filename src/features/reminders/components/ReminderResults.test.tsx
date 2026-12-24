@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettlingList } from '../../../core/ui/SettlingList';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { ReminderCard } from './ReminderCard';
 import { ReminderResults } from './ReminderResults';
@@ -142,6 +143,9 @@ describe('the list in its three groups', () => {
     expect(read()).toHaveLength(8);
     press(box.querySelector('.row-dash + .row-words > .row-title'));
     expect(read()).toHaveLength(14);
+    show(many, { layout: 'categories' });
+    show(many);
+    expect(read()).toHaveLength(8);
   });
 
   it('keeps one unfolded that somebody just moved or looks for', () => {
@@ -232,6 +236,43 @@ describe('the list in its three groups', () => {
     expect(onToggleCompleted).toHaveBeenCalledOnce();
     show([], { completed, completedOpen: true });
     expect(read()).toEqual(['Walk | done today']);
+  });
+});
+
+describe('the two pages', () => {
+  const lists = () => [...box.querySelectorAll('.rows')];
+  const rowOf = (title: string) => box.querySelector(`[data-reminder-id="${title}"]`);
+  const today = [reminder('Slides', '2026-12-23', { category: 'work' }), reminder('Milk', '2026-12-23', { category: 'errands' })];
+
+  it('stay the same two lists whichever way they are filled, so a row can be seen to move', () => {
+    show(today);
+    const [left, right] = lists();
+    const slides = rowOf('Slides');
+    for (const layout of ['categories', 'flat', 'parts', 'days'] as const) {
+      show(today, { layout });
+      expect(lists()[0], layout).toBe(left);
+      expect(lists()[1], layout).toBe(right);
+      expect(rowOf('Slides'), layout).toBe(slides);
+    }
+  });
+
+  it('also move when the same rows get a heading above them, or lose it', () => {
+    const oldPlaces = vi.spyOn(SettlingList.prototype, 'getSnapshotBeforeUpdate');
+    show(today, { layout: 'flat' });
+    show(today, { layout: 'flat', heading: <h2>Match my energy</h2> });
+    expect(oldPlaces.mock.results[0].value).not.toBeNull();
+    oldPlaces.mockRestore();
+  });
+
+  it('are both there before the first one comes later, and after the last one has gone', () => {
+    show(today);
+    const [, right] = lists();
+    expect(right.childNodes).toHaveLength(0);
+    show([...today, reminder('Read', '2026-12-24')]);
+    expect(right.contains(rowOf('Read'))).toBe(true);
+    show(today);
+    expect(right.isConnected).toBe(true);
+    expect(right.childNodes).toHaveLength(0);
   });
 });
 
