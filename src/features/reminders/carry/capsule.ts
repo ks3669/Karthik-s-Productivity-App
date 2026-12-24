@@ -33,7 +33,8 @@ export function liftOff(words: HTMLElement, kind: string | undefined, hand: Hand
   if (kind) dot.dataset.kind = kind;
   title.textContent = words.textContent;
   box.append(dot, title, news);
-  box.style.fontSize = getComputedStyle(words).fontSize;
+  const size = getComputedStyle(words).fontSize;
+  box.style.fontSize = size;
   document.body.append(box);
 
   const from = words.getClientRects()[0] ?? words.getBoundingClientRect();
@@ -81,6 +82,7 @@ export function liftOff(words: HTMLElement, kind: string | undefined, hand: Hand
       if (news.textContent === what && room === next) return;
       news.textContent = what;
       room = next;
+      box.style.fontSize = room === undefined ? size : '';
       fit();
     },
 

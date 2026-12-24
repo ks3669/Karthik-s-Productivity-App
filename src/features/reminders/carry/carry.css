@@ -43,6 +43,7 @@
     gap: 6px;
     height: 28px;
     padding: 0 10px;
+    font-size: var(--text-xs);
   }
   /* Nothing takes it here. */
   .carry.is-no {
