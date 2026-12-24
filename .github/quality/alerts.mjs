@@ -316,6 +316,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, ...scree
 
   // With a window open the cards cover none of its answers. What a card says then stands in the line
   // of the window, and that is not covered either.
+  await page.getByRole('button', { name: /from earlier$/ }).click();
   await page.getByRole('button', { name: 'Do it now', exact: true }).click();
   const window = page.getByRole('dialog');
   await window.waitFor();

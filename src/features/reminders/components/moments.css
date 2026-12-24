@@ -12,12 +12,43 @@
   }
 
   /* ---------- Late ones ---------- */
-  .overdue-bar .notice-text {
-    flex-basis: 140px;
+  /* One small chip. What it opens stands next to it where there is room, and below it where there is none. */
+  .late {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 14px;
   }
-  .overdue-move {
-    margin-inline-start: 8px;
+  .late > .chip {
+    margin-inline-start: -12px;
+    font-weight: 500;
+  }
+  .late > .chip > svg {
+    transition: rotate 0.26s var(--soft);
+  }
+  .late > .chip[aria-expanded='true'] > svg {
+    rotate: 180deg;
+  }
+  .late-place:not(.is-on) {
+    margin-top: -8px;
+  }
+
+  /* ---------- Often moved ---------- */
+  /* Below the words of its row, in quiet grey. The answers follow the words directly. */
+  .often-moved {
+    padding-inline-start: var(--step);
+  }
+  .often-moved.is-on {
+    margin-bottom: 8px;
+  }
+  .often-moved .notice.is-bare {
+    padding-inline-start: 0;
     color: var(--pal-text-muted);
+  }
+  .often-moved .notice.is-bare > .notice-actions {
+    display: inline-flex;
+    float: none;
+    margin-inline-start: 2px;
   }
 
   /* ---------- Weekly mirror ---------- */

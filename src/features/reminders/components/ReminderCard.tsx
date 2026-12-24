@@ -306,7 +306,13 @@ export function ReminderCard({
       </Unfold>
 
       {!completed && (
-        <OftenMoved reminder={reminder} onAddStep={onAddSub} onLetGo={onDeletePrimary} onFocusTask={onFocusTask} />
+        <OftenMoved
+          reminder={reminder}
+          isBusy={isOpen}
+          onAddStep={onAddSub}
+          onLetGo={onDeletePrimary}
+          onFocusTask={onFocusTask}
+        />
       )}
 
       <SubReminderTree

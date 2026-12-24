@@ -27,13 +27,13 @@ function renderCard(
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => {
+  const draw = (reminder: ReminderItem, isScheduleOpen = false) => act(() => {
     root.render(
       <ReminderCard
         reminder={reminder}
         now={new Date()}
         isSubComposerOpen={false}
-        isScheduleOpen={false}
+        isScheduleOpen={isScheduleOpen}
         onTogglePrimary={vi.fn()}
         onDeletePrimary={handlers.onDeletePrimary ?? vi.fn()}
         onToggleSubComposer={vi.fn()}
@@ -50,7 +50,8 @@ function renderCard(
       />
     );
   });
-  return { container, root };
+  draw(reminder);
+  return { container, root, draw };
 }
 
 describe('Avoidance Radar in ReminderCard', () => {
@@ -90,7 +91,7 @@ describe('Avoidance Radar in ReminderCard', () => {
       { onAddSub, onDeletePrimary }
     );
 
-    expect(container.textContent).toContain('Moved 3×');
+    expect(container.textContent).toContain('Start smaller?');
 
     const buttons = Array.from(container.querySelectorAll('button'));
     const tinyBtn = buttons.find((b) => b.textContent?.includes('Tiny 2-min step'))!;
@@ -105,7 +106,7 @@ describe('Avoidance Radar in ReminderCard', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(onAddSub).toHaveBeenCalledWith('r2', 'Open tax folder');
-    expect(container.textContent).not.toContain('Moved 3×');
+    expect(container.textContent).not.toContain('Start smaller?');
 
     // Verify Let go routes through safe Recycle Bin handler
     const r3 = renderCard(
@@ -129,6 +130,74 @@ describe('Avoidance Radar in ReminderCard', () => {
       root.unmount();
       r3.root.unmount();
     });
+  });
+
+  const often = (more: Partial<ReminderItem> = {}): ReminderItem => ({
+    id: 'r9', title: 'File taxes', tag: 'General', category: 'finance', completed: false, postponeCount: 3, subReminders: [], ...more
+  });
+  const offer = (container: HTMLElement) => container.querySelector<HTMLElement>('[aria-label="Avoidance Radar"]');
+  const press = (container: HTMLElement, name: string) =>
+    act(() => [...container.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent) === name)!.click());
+
+  it('says neither how often it was moved nor that a model has decided it', () => {
+    const { container, root } = renderCard(often({ postponeCount: 7 }));
+    expect(offer(container)!.querySelector('.notice-text')!.textContent).toBe('Start smaller?');
+    expect(offer(container)!.textContent).not.toMatch(/7|moved|postpone|avoid/i);
+    expect(offer(container)!.querySelector('.ai, .ai-stars')).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('waits until the calendar of its row is closed, and keeps what was written', () => {
+    const { container, root, draw } = renderCard(often());
+    press(container, 'Tiny 2-min step');
+    const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Tiny 2-minute first step"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Open the folder');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    draw(often(), true);
+    expect(offer(container)).toBeNull();
+    draw(often());
+    expect(field().value).toBe('Open the folder');
+    act(() => root.unmount());
+  });
+
+  it('is gone after its cross, and comes back when the reminder is moved once more', () => {
+    const { container, root, draw } = renderCard(often());
+    press(container, 'Dismiss avoidance prompt');
+    expect(offer(container)).toBeNull();
+    draw(often({ postponeCount: 4 }));
+    expect(offer(container)).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('adds the step that is ready with one press, or starts with the own one in the timer', () => {
+    const onAddSub = vi.fn();
+    const onFocusTask = vi.fn();
+    const { container, root, draw } = renderCard(often(), { onAddSub, onFocusTask });
+    press(container, 'Tiny 2-min step');
+    press(container, 'Use: Open the bill or account page');
+    expect(onAddSub).toHaveBeenCalledExactlyOnceWith('r9', 'Open the bill or account page');
+    expect(offer(container)).toBeNull();
+
+    draw(often({ postponeCount: 4 }));
+    press(container, 'Tiny 2-min step');
+    press(container, 'Start focus');
+    expect(onFocusTask).toHaveBeenLastCalledWith('File taxes');
+    expect(onAddSub).toHaveBeenCalledTimes(1);
+
+    draw(often({ postponeCount: 5 }));
+    press(container, 'Tiny 2-min step');
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="Tiny 2-minute first step"]')!;
+    expect(field.value).toBe('');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, ' Find the letter ');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    press(container, 'Start focus');
+    expect(onAddSub).toHaveBeenLastCalledWith('r9', 'Find the letter');
+    expect(onFocusTask).toHaveBeenLastCalledWith('File taxes: Find the letter');
+    act(() => root.unmount());
   });
 
   it('allows removing an auto-applied category in one click', () => {
