@@ -149,6 +149,11 @@ it('goes on showing what it shows while the storage can only read something olde
   await act(async () => setActiveUserScopeId('somebody'));
   await wait();
   expect(page).toMatchObject({ items: EXAMPLES, bin: [] });
+  await act(async () => { await page.change(() => ({ items: [{ id: 'private', title: 'Private', updatedAt: 99 }] })); });
+  expect(titles()).toEqual(['Private']);
+  await act(async () => setActiveUserScopeId(null));
+  await wait();
+  expect(titles()).toEqual(['One', 'Two']);
 });
 
 it('never puts the lists of one account into another workspace', async () => {

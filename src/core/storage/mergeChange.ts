@@ -213,13 +213,17 @@ function mergeItem(was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIs
   const [earlier, later] = mineIsLater ? [theirs, mine] : [mine, theirs];
   // An item that was deleted for good has no content, and must not get any back.
   const merged = earlier.purged || later.purged ? later : mergeFields(was, earlier, later);
-  // What is saved has to be newer than the versions it was made from, or it counts as old later.
   // Only a pin leaves the time alone, because it is not an edit.
-  if (sameJson(merged, theirs) && (theirs.purged || (theirs.updatedAt ?? 0) >= (mine.updatedAt ?? 0))) return theirs;
-  const newest = Math.max(itemTimestamp(mine), itemTimestamp(theirs));
-  if (mine.updatedAt === was.updatedAt && theirs.updatedAt === was.updatedAt) return merged;
-  if (sameJson(merged, mine) && newest > itemTimestamp(theirs)) return mine;
-  return { ...merged, updatedAt: newest + 1 };
+  const isEdit = [mine, theirs].some(({ updatedAt }) => updatedAt !== was.updatedAt);
+  if (sameJson(merged, theirs) && (!isEdit || isNewest(theirs, mine))) return theirs;
+  if (!isEdit || (sameJson(merged, mine) && isNewest(mine, theirs))) return merged;
+  return { ...merged, updatedAt: Math.max(itemTimestamp(mine), itemTimestamp(theirs)) + 1 };
+}
+
+/** What is saved has to be newer than every version it was made from, or it counts as old later. */
+function isNewest(item: SyncIdItem, other: SyncIdItem): boolean {
+  if (sameJson(item, other)) return true;
+  return isNewer(item, other) && (item.purged || (item.updatedAt ?? 0) >= (other.updatedAt ?? 0));
 }
 
 function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): SyncIdItem {

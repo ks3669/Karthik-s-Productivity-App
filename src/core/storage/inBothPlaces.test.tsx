@@ -145,6 +145,19 @@ describe.each([['with the database', true], ['when the database does not work', 
     }
   });
 
+  it.each<[string, (notes: ReturnType<typeof useNotes>, id: string) => void, string[]]>([
+    ['put back', (notes, id) => { void notes.restoreNoteFromTrash(id); }, [OLD, NEW, other.html]],
+    ['deleted for good', (notes, id) => { void notes.deleteNotePermanently(id); }, [NEW, other.html]]
+  ])('leaves the note in the list alone when the old version is %s', async (_what, job, texts) => {
+    saveOnDevice({ [K.NOTES]: [listed, other], [K.NOTES_TRASH]: [binned] });
+    const tab = await open(null, 'mac');
+    await tab.do(() => job(tab.page.notes, tab.page.notes.trashedNotes[0].id));
+    for (const { page } of [tab, await open(null, 'mac')]) {
+      expect(page.notes.notes.map(({ html }) => html)).toEqual(texts);
+      expect(page.notes.trashedNotes).toEqual([]);
+    }
+  });
+
   it('keeps both versions when the note is thrown away, and each can be put back or deleted by itself', async () => {
     saveOnDevice({ [K.NOTES]: [listed, other], [K.NOTES_TRASH]: [binned] });
     const tab = await open(null, 'mac');

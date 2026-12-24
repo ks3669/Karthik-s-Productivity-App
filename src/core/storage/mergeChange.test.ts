@@ -81,7 +81,7 @@ it('takes the later change when both tabs changed the same thing', () => {
 it.each([['Buy oat milk', 'Buy almond milk'], ['Buy almond milk', 'Buy oat milk']])(
   'takes the later name when both tabs renamed the same step (%s, then %s)', (first, second) => {
     const steps = (title: string, completed = false) => [
-      { id: 's1', title, completed }, { id: 's2', title: 'Removed later', completed: false }];
+      { id: 's1', title, completed }, { id: 's2', title: 'Ticked first, removed later', completed }];
     const one = [reminder('a', { subReminders: steps('Buy milk') })];
     const { items } = eitherWay(
       { items: one },
@@ -205,6 +205,20 @@ it('makes the result newer than the versions it was made from', () => {
   expect(mergeChange({ items: ahead }, tick, { items: ahead }).items![0]).toMatchObject({ completed: true, updatedAt: 100 });
 });
 
+it('makes the result newer, also when the other tab did the same and then deleted it', () => {
+  const done = (updatedAt: number) => ({ ...start[0], completed: true, updatedAt });
+  const deleted = { items: without(start, 'a'), bin: [bin(done(4), 6)] };
+  const result = eitherWay({ items: start, bin: [] }, { items: [done(5), ...without(start, 'a')], bin: [] }, deleted);
+  expect(result.bin).toEqual([{ ...done(7), deletedAt: 6 }]);
+});
+
+it('keeps what this tab knows when what is saved is older, because an earlier change could not be saved', () => {
+  const saved = [note('n', '<p>Old words</p>')];
+  const shown = edit(saved, 'n', { html: '<p>New words</p>', updatedAt: 5 });
+  const renamed = edit(shown, 'n', { title: 'Name', updatedAt: 6 });
+  expect(mergeChange({ items: shown }, { items: renamed }, { items: saved }).items).toEqual(renamed);
+});
+
 it('undoes a change, although that brings back an older version', () => {
   const old = bin(start[0]);
   const purge = { bin: [{ id: 'a', title: 'a', deletedAt: 50, purged: true, purgedAt: 90 }] };
@@ -284,6 +298,17 @@ it('keeps every text when three tabs wrote at the same moment', () => {
   const { items } = mergeChange({ items: notes }, write('<p>Three</p>'), bothChange({ items: notes }, write('<p>One</p>'), write('<p>Two</p>')));
   expect(items!.map((item) => (item as Any).html).sort()).toEqual(['<p>One</p>', '<p>Three</p>', '<p>Two</p>']);
   expect(new Set(ids(items)).size).toBe(3);
+});
+
+it('never writes over an extra note that somebody changed', () => {
+  const notes = [note('n', 'Start')];
+  const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
+  const { items } = eitherWay({ items: notes }, write('One', 5), write('Two', 6));
+  const changed = edit(items as Any[], items![1].id, { html: 'Mine now', updatedAt: 8 });
+  // The first text arrives once more, for example from a tab that was closed.
+  const result = mergeChange({ items: notes }, write('One', 5), { items: changed }).items as Any[];
+  expect(result.map(({ html }) => html)).toEqual(['Two', 'One', 'Mine now']);
+  expect(new Set(ids(result)).size).toBe(3);
 });
 
 it('does not bring back an extra note that was thrown away', () => {
@@ -413,6 +438,19 @@ it('keeps the newest version of an item, in the list or the bin it was last in',
   expect(ids(addNewer({ items: start }, { items: [reminder('new'), ...moved] }, 'saved').items)).toEqual(['new', 'a', 'b', 'c']);
   expect(addNewer({}, { items: start }, 'other')).toEqual({ items: start, bin: undefined });
   expect(addNewer({}, { bin: [bin(start[0])] }, 'saved')).toEqual({ items: undefined, bin: [bin(start[0])] });
+});
+
+it('takes newer words along into the bin when a tab that did not know them deleted the item', () => {
+  const [old, newer] = [note('n', '<p>Old words</p>'), note('n', '<p>New words</p>', { pinned: true, updatedAt: 40 })];
+  const deleted = { items: [], bin: [bin(old)] };
+  // The time is newer than both, or an old copy could win over these words later.
+  const both = { items: [], bin: [bin({ ...newer, updatedAt: 51 })] };
+  expect(addNewer({ items: [newer], bin: [] }, deleted, 'other')).toEqual(both);
+  expect(addNewer(deleted, { items: [newer], bin: [] }, 'saved')).toEqual(both);
+  // Nothing comes back into an item that was deleted for good.
+  const gone = { items: [], bin: [{ id: 'n', deletedAt: 50, purged: true, purgedAt: 60 }] };
+  expect(addNewer({ items: [newer], bin: [] }, gone, 'other')).toEqual(gone);
+  expect(addNewer(gone, { items: [newer], bin: [] }, 'other')).toEqual(gone);
 });
 
 /** Made-up numbers that are the same on every run. */

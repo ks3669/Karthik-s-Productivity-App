@@ -481,6 +481,9 @@ async function finalNotes(...tabs: Tab[]): Promise<Notes> {
 
 const change = (id: string, patch: object) => ({ items }: Notes) =>
   ({ items: items.map((item) => item.id === id ? { ...item, ...patch } : item) });
+const discard = (id: string, deletedAt: number) => ({ items, bin }: Notes) => ({
+  items: items.filter((item) => item.id !== id), bin: [{ ...items.find((item) => item.id === id)!, deletedAt }, ...bin]
+});
 
 it('keeps two changes made in two tabs at the same moment', async () => {
   cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
@@ -539,12 +542,9 @@ it('keeps both texts of one note, once, when two tabs wrote in it without knowin
 it('agrees where an item is when one tab deletes it and the other changes it', async () => {
   cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2'), note('Three', 1, 'n3')]);
   const [a, b] = await openTwo();
-  const bin = (id: string, deletedAt: number) => ({ items, bin: binned }: Notes) => ({
-    items: items.filter((item) => item.id !== id), bin: [{ ...items.find((item) => item.id === id)!, deletedAt }, ...binned]
-  });
-  await Promise.all([changeNotes(a, bin('n1', 20)), changeNotes(b, change('n1', { title: 'Changed before', updatedAt: 10 }))]);
+  await Promise.all([changeNotes(a, discard('n1', 20)), changeNotes(b, change('n1', { title: 'Changed before', updatedAt: 10 }))]);
   await wait();
-  await Promise.all([changeNotes(a, bin('n2', 30)), changeNotes(b, change('n2', { title: 'Changed after', updatedAt: 40 }))]);
+  await Promise.all([changeNotes(a, discard('n2', 30)), changeNotes(b, change('n2', { title: 'Changed after', updatedAt: 40 }))]);
   const { items, bin: binned } = await finalNotes(a, b);
   expect(items.map(({ title }) => title)).toEqual(['Changed after', 'Three']);
   expect(binned.map(({ title }) => title)).toEqual(['Changed before']);
@@ -586,6 +586,23 @@ it('keeps what the other tab just changed when a download still has the older li
   channels.shift();
   await changeNotes(b, change('n2', { pinned: true }));
   expect(titles((await finalNotes(b)).items)).toEqual(['Finished', 'Other']);
+});
+
+it('does not bring back what the other tab just deleted when a download still has the older list', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  const release = holdUpload();
+  await changeNotes(a, discard('n1', 10));
+  const upload = a.flushPendingUserSync();
+  await wait();
+  // The server does not have a bin yet, so it only sends the list.
+  await b.syncUserWorkspaceNow(ANN);
+  expect(titles(await b.localStore.get(K.NOTES, []))).toEqual(['Other']);
+  expect(titles(await b.localStore.get(K.NOTES_TRASH, []))).toEqual(['Deleted']);
+  release();
+  await upload;
+  const { items, bin } = await finalNotes(a, b);
+  expect([titles(items), titles(bin)]).toEqual([['Other'], ['Deleted']]);
 });
 
 it('keeps both changes when the first upload arrives last', async () => {

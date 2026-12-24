@@ -140,11 +140,26 @@ it.each([
   }
 }, BUSY);
 
+const edit = (id: string, change: Partial<Note>) => ({ items }: Lists) =>
+  ({ items: items.map((note) => (note.id === id ? { ...note, ...change } : note)) });
+
+it('makes no extra note of a text that its own tab has replaced, although the other tab still has it', () => {
+  const [writer, other] = tabs;
+  writer.begin();
+  other.begin();
+  writer.change(edit('n1', { html: '<p>First</p>', updatedAt: 10 }));
+  writer.send();
+  other.hear(0);
+  // Now both do something, and neither has heard of it when the message of the other one comes.
+  other.change(edit('n2', { title: 'New name', updatedAt: 11 }));
+  writer.change(edit('n1', { html: '<p>Second</p>', updatedAt: 12 }));
+  hearEverything([writer, other]);
+  for (const tab of [writer, other]) expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([['Plan', '<p>Second</p>'], ['New name', '<p>Other</p>']]);
+});
+
 describe('a hidden tab that has not downloaded what a phone did', () => {
   const [plan, other] = start;
   const newest = { ...plan, html: '<p>Plan, and words from the phone</p>', updatedAt: 50, pinned: true, shareIds: ['s'] };
-  const edit = (id: string, change: Partial<Note>) => ({ items }: Lists) =>
-    ({ items: items.map((note) => (note.id === id ? { ...note, ...change } : note)) });
   const inTwoSteps = (tab: Tab, ...steps: ((now: Lists) => Partial<Lists>)[]) => steps.forEach((step) => tab.change(step));
   const discard = ({ items, bin }: Lists) =>
     ({ items: items.filter(({ id }) => id !== 'n1'), bin: [{ ...items.find(({ id }) => id === 'n1')!, deletedAt: 90 }, ...bin] });
@@ -198,6 +213,24 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     }
   });
 
+  it.each<[string, (now: Lists) => Partial<Lists>, string]>([
+    ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), '<p>Written in front</p>'],
+    ['writes in the hidden one and deletes the note in the other', discard, newest.html]
+  ])('shows the same in both tabs when somebody %s at the same moment', (_name, act, text) => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    hidden.change(edit('n1', { html: '<p>Written in the hidden tab</p>', updatedAt: 80 }));
+    front.change(act);
+    hearEverything([front, hidden]);
+    expect(front.lists()).toEqual(hidden.lists());
+    const all = Object.values(front.lists()).flat();
+    const texts = all.map(({ html }) => html);
+    expect(texts).toEqual(expect.arrayContaining([text, '<p>Written in the hidden tab</p>', other.html]));
+    expect(new Set(texts).size, 'a text is there twice').toBe(texts.length);
+    expect(all.find(({ id }) => id === 'n1')).toMatchObject({ pinned: true, shareIds: ['s'] });
+  });
+
   it('does not bring back a note that the phone deleted', () => {
     const [front, hidden] = tabs;
     const bin = [{ ...plan, deletedAt: 60 }];
@@ -207,5 +240,34 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     hearEverything([front, hidden]);
     for (const tab of [front, hidden]) expect(tab.lists()).toEqual({ items: [{ ...other, title: 'New name', updatedAt: 90 }], bin });
     expect(hidden.upload({ items: [], bin })).toBe(0);
+  });
+
+  it.each<[string, string, (front: Tab, hidden: Tab) => void]>([
+    ['the list, because the change is later than the deletion', 'items',
+      (_, hidden) => hidden.change(edit('n1', { title: 'New name', updatedAt: 90 }))],
+    ['the list, also when the tab in front does something else', 'items', (front, hidden) => {
+      hidden.change(edit('n1', { title: 'New name', updatedAt: 90 }));
+      front.change(edit('n2', { title: 'Something else', updatedAt: 91 }));
+    }],
+    ['the bin, because a pin has no time', 'bin', (front, hidden) => {
+      front.change(edit('n2', { title: 'Something else', updatedAt: 90 }));
+      hidden.change(edit('n1', { pinned: true }));
+    }]
+  ])('has a note that the phone deleted and the hidden tab changed only once, in %s, and in the cloud too', (_name, part, act) => {
+    const [front, hidden] = tabs;
+    const { pinned: _p, shareIds: _s, ...words } = newest;
+    const cloud = { items: [other], bin: [{ ...words, deletedAt: 60 }] };
+    front.begin(cloud);
+    hidden.begin();
+    act(front, hidden);
+    hearEverything([front, hidden]);
+    // Whoever uploads last.
+    hidden.upload(cloud);
+    front.upload(cloud);
+    for (const lists of [front.lists(), hidden.lists(), cloud]) {
+      expect(Object.entries(lists).flatMap(([name, list]) => list.filter(({ id }) => id.startsWith('n1')).map(({ html }) => [name, html])))
+        .toEqual([[part, newest.html]]);
+      expect(lists).toEqual(front.lists());
+    }
   });
 });
