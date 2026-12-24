@@ -4,7 +4,7 @@ import { THEME_PALETTE_OPTIONS, useAppTheme, type ThemePalette } from '../../cor
 /** How long the mouse has to rest on a theme before the app shows it. Passing over does nothing. */
 const REST_MS = 400;
 
-/** The five looks, each drawn as a small page by day and by night. */
+/** The six looks, each drawn as a small page by day and by night. */
 export function ThemePicker() {
   const { settings, setPalette, setPreviewPalette } = useAppTheme();
   const resting = useRef<number | undefined>(undefined);

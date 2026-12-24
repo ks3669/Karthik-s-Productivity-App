@@ -250,10 +250,11 @@
   .page-title {
     margin: 0;
     overflow: hidden;
+    font-family: var(--head);
     font-size: var(--text-xl);
     line-height: 1.75rem;
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.005em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -268,6 +269,25 @@
     align-items: center;
     gap: 4px;
     flex: none;
+  }
+
+  /* On a phone the search is one sign. Pressed, it takes the line, and the title makes room. */
+  @media (max-width: 700px) {
+    .page-title {
+      max-width: 100%;
+      transition: max-width 0.3s var(--soft), opacity 0.2s var(--soft);
+    }
+    .page-bar:has(.find:is(:focus-within, .has-words)) .page-title {
+      max-width: 0;
+      opacity: 0;
+    }
+    .page-bar:has(.find:is(:focus-within, .has-words)) .page-actions {
+      flex: 1;
+      min-width: 0;
+    }
+    .page-bar .find:is(:focus-within, .has-words) {
+      margin-inline-start: calc(var(--hang) * -1);
+    }
   }
 
   /* What is placed on its own scrolls along with the page around it. */

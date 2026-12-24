@@ -5,7 +5,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Eight text sizes. `row` is what people read most: a reminder, a note title. */
+  /* Text sizes. `row` is what people read most: a reminder, a note title. */
   --text-*: initial;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
@@ -19,11 +19,21 @@
   --text-row--line-height: 1.4375rem;
   --text-base: 1rem;
   --text-base--line-height: 1.625rem;
+  /* Titles, in book letters: a month in a small calendar, a group in a list, a title with little
+     room, the title of a card, and the one big title of a page. */
+  --text-month: 1.0625rem;
+  --text-month--line-height: 1.75rem;
+  --text-group: 1.125rem;
+  --text-group--line-height: 2rem;
+  --text-snug: 1.1875rem;
+  --text-snug--line-height: 1.75rem;
   --text-xl: 1.25rem;
   --text-xl--line-height: 1.75rem;
-  --text-hero: 1.75rem;
-  --text-hero--line-height: 2.25rem;
-  /* Only for a running clock. */
+  --text-hero: 2rem;
+  --text-hero--line-height: 2.5rem;
+  /* Only for a running clock: inside a card, and on a page of its own. */
+  --text-clock-sm: 1.75rem;
+  --text-clock-sm--line-height: 2.375rem;
   --text-clock: 3.5rem;
   --text-clock--line-height: 4rem;
 
@@ -33,21 +43,14 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
 
+  /* Some looks are a little rounder or straighter, see below. */
   --radius-*: initial;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 7px;
+  --radius-md: 11px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 
   --shadow-*: initial;
-}
-
-/* Titles take a little less of a small screen. */
-@media (max-width: 640px) {
-  :root {
-    --text-hero: 1.5rem;
-    --text-hero--line-height: 2rem;
-  }
 }
 
 @theme inline {
@@ -63,34 +66,97 @@
   --color-ok: var(--pal-ok);
 }
 
-/* ---------- Five looks, each by day and by night ----------
-   bg page · sidebar · card fields, menus, windows · card-alt quiet fill · accent main action
-   accent-soft what is chosen · danger late or destructive */
+/* ---------- Places, shapes and movement ---------- */
+:root {
+  /* Book letters for titles and the headings of groups. Everything small keeps the plain ones. */
+  --head: 'Iowan Old Style', Charter, 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+
+  /* Everything stands on one of two lines: circles and icons on the first, words on the second, one
+     step further. What is filled or lit hangs out on both sides, so words never move. */
+  --step: 32px;
+  --hang: 16px;
+  /* Above and below the words of a row. A short list may breathe, a long one moves closer. */
+  --row-pad: 9px;
+
+  /* One line is fully round. Several lines are a soft box (--box). A list has no shape at all. */
+  --round: 999px;
+
+  /* Soft and short: how long something comes, how long it goes, and the way it moves. */
+  --in: 0.26s;
+  --out: 0.42s;
+  --soft: cubic-bezier(0.3, 0.6, 0.25, 1);
+}
+
+/* A laptop shows things as they are. A big screen stands further away, so all of it grows a little. */
+html {
+  font-size: clamp(100%, 76.3% + 0.2105vw, 110%);
+}
+
+@media (max-width: 959px) {
+  :root {
+    --hang: 12px;
+  }
+}
+/* A phone is held close, but used with the thumb. */
+@media (max-width: 700px) {
+  :root {
+    --text-row: 1rem;
+    --text-ui: 0.875rem;
+    --row-pad: 11px;
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --text-hero: 1.625rem;
+    --text-hero--line-height: 2.125rem;
+  }
+}
+
+/* ---------- What all looks share ----------
+   bg page · sidebar · card the white line, cards · card-alt quiet fill (--tint) · accent main action
+   accent-soft what is chosen · danger lost for good · late honey, never red · ai what the app offers
+   by itself · area-1 to 3 the signs of Reminders, Notes and the timer, tile-1 to 3 the fill behind */
 
 body {
   color-scheme: light;
-  --pal-bg: #ffffff;
-  --pal-sidebar: #f8f8f7;
-  --pal-card: #ffffff;
-  --pal-card-alt: #f5f5f3;
-  --pal-text: #2b2a27;
-  --pal-text-muted: #6a6862;
-  --pal-border: #e8e7e3;
-  --pal-accent: #2b2a27;
-  --pal-accent-contrast: #ffffff;
-  --pal-accent-soft: #eeedea;
-  --pal-danger: #b3372f;
-  --pal-danger-soft: #fbeeec;
+  --box: calc(var(--radius-xl) + 2px);
 
+  --pal-accent-contrast: #ffffff;
   --pal-ok: #2f6b4a;
   --pal-warn: #855a0b;
   --pal-hover: color-mix(in srgb, var(--pal-text) 5%, transparent);
   --pal-press: color-mix(in srgb, var(--pal-text) 9%, transparent);
   --pal-outline: color-mix(in srgb, var(--pal-text) 56%, var(--pal-bg));
   --pal-mark: color-mix(in srgb, #f2c14e 38%, transparent);
-  --pal-scrim: rgb(20 19 17 / 0.34);
+  /* A window dims the page with the page's own colour, so nothing gets dark all at once. */
+  --pal-scrim: color-mix(in srgb, var(--pal-bg) 66%, transparent);
   --pal-raise: 0 1px 2px rgb(20 19 17 / 0.14);
   --pal-float: 0 0 0 1px rgb(20 19 17 / 0.07), 0 6px 16px rgb(20 19 17 / 0.08), 0 16px 40px rgb(20 19 17 / 0.08);
+  /* The shadow of what hangs below the white line and lies over the page. Only at the bottom. */
+  --pal-fall: 0 18px 34px -12px rgb(0 0 0 / 0.28);
+
+  --tint: var(--pal-card-alt);
+  /* The shade of the row under the mouse. */
+  --wash: color-mix(in srgb, var(--pal-accent) 7%, transparent);
+  /* Mild lines between things: in a list, and fainter still in a calendar. */
+  --hair: color-mix(in srgb, var(--pal-text) 9%, transparent);
+  --faint: color-mix(in srgb, var(--pal-text) 6%, transparent);
+  /* The fine light on the upper edge of a card at night. */
+  --edge: transparent;
+  /* The small step under the main button. */
+  --lift: none;
+  /* Where the keyboard is: a thin line inside, for everything you can type in. */
+  --ring: inset 0 0 0 1px color-mix(in srgb, var(--pal-accent) 42%, transparent);
+
+  /* What lies above the page (menus, windows), what floats free (the quiet line at the bottom,
+     what you carry), and what is picked in a switch with two or three sides. */
+  --above: var(--pal-card);
+  --lifted: var(--above);
+  --picked: var(--above);
+
+  --late: #80581c;
+  --ai: #b52e80;
+  --ai-light: #d2539b;
 
   /* Small dots that tell categories apart. Never used for words. */
   --hue-gray: #8f8d86;
@@ -106,26 +172,20 @@ body {
 
 body[data-active-mode='dark'] {
   color-scheme: dark;
-  --pal-bg: #191918;
-  --pal-sidebar: #151514;
-  --pal-card: #222221;
-  --pal-card-alt: #282826;
-  --pal-text: #e2e1de;
-  --pal-text-muted: #a19f99;
-  --pal-border: #30302d;
-  --pal-accent: #e8e7e3;
-  --pal-accent-contrast: #1c1b19;
-  --pal-accent-soft: #333330;
-  --pal-danger: #ee9288;
-  --pal-danger-soft: #3b2523;
-
   --pal-ok: #86c9a2;
   --pal-warn: #dcb465;
   --pal-hover: color-mix(in srgb, var(--pal-text) 7%, transparent);
   --pal-press: color-mix(in srgb, var(--pal-text) 12%, transparent);
   --pal-mark: color-mix(in srgb, #f2c14e 32%, transparent);
-  --pal-scrim: rgb(0 0 0 / 0.58);
   --pal-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px rgb(0 0 0 / 0.36), 0 18px 48px rgb(0 0 0 / 0.36);
+
+  --edge: rgb(255 255 255 / 0.07);
+  --lifted: color-mix(in srgb, var(--pal-text) 9%, var(--pal-card));
+  --picked: color-mix(in srgb, var(--pal-text) 12%, var(--tint));
+
+  --late: #dcb980;
+  --ai: #f778ba;
+  --ai-light: #ffa6d3;
 
   --hue-red: #d9756e;
   --hue-orange: #d8935c;
@@ -137,67 +197,207 @@ body[data-active-mode='dark'] {
   --hue-pink: #d381ab;
 }
 
-/* Classic Ocean: ice and deep water by day, ink and brass by night. */
-body[data-theme-palette='classic'] {
-  --pal-bg: #f8fbfc;
-  --pal-sidebar: #eaf2f6;
+/* ---------- Six looks, each by day and by night ---------- */
+
+/* Plum Velvet: ink with a hint of plum, and brass. For everybody who never chose a look. */
+body[data-theme-palette='velvet'] {
+  --pal-bg: #f4f2f9;
+  --pal-sidebar: #e9e5f3;
   --pal-card: #ffffff;
-  --pal-card-alt: #ecf3f7;
-  --pal-text: #10303f;
-  --pal-text-muted: #4c6876;
-  --pal-border: #d7e4eb;
-  --pal-accent: #0f5a7a;
-  --pal-accent-soft: #d8e9f1;
-  --pal-danger: #a5373a;
-  --pal-danger-soft: #f8eaea;
+  --pal-card-alt: #e8e3f3;
+  --pal-text: #1e1933;
+  --pal-text-muted: #5f587a;
+  --pal-border: #dcd6ea;
+  --pal-accent: #3a2e78;
+  --pal-accent-soft: #ddd6f1;
+  --pal-danger: #a6304a;
+  --pal-danger-soft: #f8e4e9;
+  --lift: 0 2px 0 color-mix(in srgb, var(--pal-accent) 62%, black);
+  --area-1: #a6304a;
+  --area-2: #7d5a12;
+  --area-3: #3a2e78;
+  --tile-1: #f6e1e7;
+  --tile-2: #f3e8cd;
+  --tile-3: #e0daf3;
+}
+
+body[data-theme-palette='velvet'][data-active-mode='dark'] {
+  --pal-bg: #100f17;
+  --pal-sidebar: #0b0a11;
+  --pal-card: #1b1926;
+  --pal-card-alt: #201d2d;
+  --pal-text: #f2effa;
+  --pal-text-muted: #a49fba;
+  --pal-border: #2c283a;
+  --pal-accent: #ecce97;
+  --pal-accent-contrast: #2a1f0a;
+  --pal-accent-soft: #3c3329;
+  --pal-danger: #ff9fa8;
+  --pal-danger-soft: #40242d;
+  --area-1: #ff9fa8;
+  --area-2: #ecce97;
+  --area-3: #b9adf5;
+  --tile-1: #38222b;
+  --tile-2: #352d22;
+  --tile-3: #29243f;
+}
+
+/* Studio Monochrome: white by day, black by night, and greys. Without colour the strength of the
+   words says it: what is late stands in full ink. On a white page what lies above it is white too. */
+body[data-theme-palette='monochrome'] {
+  --pal-bg: #ffffff;
+  --pal-sidebar: #f7f7f7;
+  --pal-card: #f4f4f4;
+  --pal-card-alt: #ececec;
+  --pal-text: #111111;
+  --pal-text-muted: #636363;
+  --pal-border: #e4e4e4;
+  --pal-accent: #111111;
+  --pal-accent-soft: #e6e6e6;
+  --pal-danger: #b3261e;
+  --pal-danger-soft: #f9e8e6;
+  --above: #ffffff;
+  --late: var(--pal-text);
+  --area-1: #111111;
+  --area-2: #111111;
+  --area-3: #111111;
+  --tile-1: #e6e6e6;
+  --tile-2: #e6e6e6;
+  --tile-3: #e6e6e6;
+}
+
+body[data-theme-palette='monochrome'][data-active-mode='dark'] {
+  --pal-bg: #000000;
+  --pal-sidebar: #0b0b0b;
+  --pal-card: #171717;
+  --pal-card-alt: #202020;
+  --pal-text: #f1f1f1;
+  --pal-text-muted: #a3a3a3;
+  --pal-border: #2b2b2b;
+  --pal-accent: #ffffff;
+  --pal-accent-contrast: #000000;
+  --pal-accent-soft: #333333;
+  --pal-danger: #ff9a93;
+  --pal-danger-soft: #3a201e;
+  --above: var(--pal-card);
+  --area-1: #f1f1f1;
+  --area-2: #f1f1f1;
+  --area-3: #f1f1f1;
+  --tile-1: #2b2b2b;
+  --tile-2: #2b2b2b;
+  --tile-3: #2b2b2b;
+}
+
+/* Classic Ocean: the deep water, mist and coral of the app's own icon. */
+body[data-theme-palette='classic'] {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --pal-bg: #edf4f7;
+  --pal-sidebar: #0b3a50;
+  --pal-card: #ffffff;
+  --pal-card-alt: #dfebf0;
+  --pal-text: #0d2c3b;
+  --pal-text-muted: #466675;
+  --pal-border: #d2e1e8;
+  --pal-accent: #0b5270;
+  --pal-accent-soft: #cfe4ed;
+  --pal-danger: #a83d3f;
+  --pal-danger-soft: #f7e6e5;
+  --area-1: #a83d3f;
+  --area-2: #8a5a0f;
+  --area-3: #0b5270;
+  --tile-1: #f6e2e0;
+  --tile-2: #f8ebcf;
+  --tile-3: #d3e7ef;
 }
 
 body[data-theme-palette='classic'][data-active-mode='dark'] {
-  --pal-bg: #15171c;
-  --pal-sidebar: #111317;
-  --pal-card: #1d2026;
-  --pal-card-alt: #252931;
-  --pal-text: #e4e2da;
-  --pal-text-muted: #a19f97;
-  --pal-border: #2d313a;
-  --pal-accent: #dcb75f;
-  --pal-accent-contrast: #1c1709;
-  --pal-accent-soft: #3a3423;
-  --pal-danger: #ee938a;
-  --pal-danger-soft: #3b2628;
+  --pal-bg: #0b202c;
+  --pal-sidebar: #071822;
+  --pal-card: #12303f;
+  --pal-card-alt: #163a4b;
+  --pal-text: #e4f0f5;
+  --pal-text-muted: #93afbb;
+  --pal-border: #1e4254;
+  --pal-accent: #93d2e8;
+  --pal-accent-contrast: #06222f;
+  --pal-accent-soft: #184457;
+  --pal-danger: #f4a09a;
+  --pal-danger-soft: #43292d;
+  --edge: transparent;
+  --area-1: #f7aca6;
+  --area-2: #efcb85;
+  --area-3: #93d2e8;
+  --tile-1: #4a3238;
+  --tile-2: #443b27;
+  --tile-3: #17465a;
 }
 
-/* Matcha Sage */
+/* Its left menu is deep water also by day, so everything in it has light colours of its own. */
+body[data-theme-palette='classic'] .ws-sidebar {
+  --pal-text: #ffffff;
+  --pal-text-muted: #b7d2dd;
+  --pal-accent: #a5def1;
+  --pal-accent-contrast: #0b3a50;
+  --pal-card-alt: rgb(255 255 255 / 0.14);
+  --pal-hover: rgb(255 255 255 / 0.08);
+  --pal-press: rgb(255 255 255 / 0.15);
+  --late: #f4d28f;
+  --area-1: #ffb9b1;
+  --area-2: #f4d28f;
+  --area-3: #a5def1;
+}
+
+/* Matcha Sage: soft leaf green, a little straighter, like a paper planner. */
 body[data-theme-palette='matcha'] {
-  --pal-bg: #fafcf8;
-  --pal-sidebar: #f0f5ec;
-  --pal-card: #ffffff;
-  --pal-card-alt: #eef4ea;
-  --pal-text: #21302a;
-  --pal-text-muted: #566a5e;
-  --pal-border: #dde7d9;
-  --pal-accent: #2c6e4b;
-  --pal-accent-soft: #dcebdb;
-  --pal-danger: #ac3a2c;
-  --pal-danger-soft: #f8ebe6;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --pal-bg: #f2f6ed;
+  --pal-sidebar: #e3ecdc;
+  --pal-card: #fcfdf9;
+  --pal-card-alt: #e4eddc;
+  --pal-text: #22332a;
+  --pal-text-muted: #526658;
+  --pal-border: #d3dfcb;
+  --pal-accent: #2f6a49;
+  --pal-accent-soft: #cfe2ca;
+  --pal-danger: #a5412c;
+  --pal-danger-soft: #f7e8df;
+  --area-1: #a5492f;
+  --area-2: #866010;
+  --area-3: #2f6a49;
+  --tile-1: #f4e2d6;
+  --tile-2: #f3e9c9;
+  --tile-3: #d8e8d3;
 }
 
 body[data-theme-palette='matcha'][data-active-mode='dark'] {
-  --pal-bg: #131a16;
-  --pal-sidebar: #101612;
-  --pal-card: #1a231e;
-  --pal-card-alt: #222d27;
-  --pal-text: #dbe6de;
-  --pal-text-muted: #98aa9e;
-  --pal-border: #29362f;
-  --pal-accent: #7fc99e;
-  --pal-accent-contrast: #0f2018;
-  --pal-accent-soft: #263f31;
-  --pal-danger: #ec9386;
-  --pal-danger-soft: #3a2723;
+  --pal-bg: #121c17;
+  --pal-sidebar: #0d1511;
+  --pal-card: #1a2720;
+  --pal-card-alt: #1f3028;
+  --pal-text: #e4ece4;
+  --pal-text-muted: #9cb1a3;
+  --pal-border: #2a3b32;
+  --pal-accent: #a3d6b2;
+  --pal-accent-contrast: #10251a;
+  --pal-accent-soft: #2a4636;
+  --pal-danger: #f0a58f;
+  --pal-danger-soft: #3d2a23;
+  --edge: transparent;
+  --area-1: #f0ab95;
+  --area-2: #e6c97f;
+  --area-3: #a3d6b2;
+  --tile-1: #3d2b24;
+  --tile-2: #38331f;
+  --tile-3: #24402f;
 }
 
-/* Desert Sandstone */
+/* Desert Sandstone: warm clay, with the grey green of desert sage. */
 body[data-theme-palette='sandstone'] {
   --pal-bg: #fdfaf6;
   --pal-sidebar: #f7f0e7;
@@ -210,6 +410,12 @@ body[data-theme-palette='sandstone'] {
   --pal-accent-soft: #f5e1d3;
   --pal-danger: #ad2f2f;
   --pal-danger-soft: #fae8e5;
+  --area-1: #a8403a;
+  --area-2: #85590f;
+  --area-3: #59682f;
+  --tile-1: #f8e2dc;
+  --tile-2: #f5e8ca;
+  --tile-3: #e6ebd3;
 }
 
 body[data-theme-palette='sandstone'][data-active-mode='dark'] {
@@ -225,6 +431,12 @@ body[data-theme-palette='sandstone'][data-active-mode='dark'] {
   --pal-accent-soft: #453322;
   --pal-danger: #f0958a;
   --pal-danger-soft: #412722;
+  --area-1: #f0a093;
+  --area-2: #e3bf7c;
+  --area-3: #c0cb92;
+  --tile-1: #422b26;
+  --tile-2: #3d3220;
+  --tile-3: #343823;
 }
 
 /* Lavender Dusk */
@@ -240,6 +452,12 @@ body[data-theme-palette='lavender'] {
   --pal-accent-soft: #e5dff8;
   --pal-danger: #ad324a;
   --pal-danger-soft: #fae8ed;
+  --area-1: #ad324a;
+  --area-2: #80591a;
+  --area-3: #5a47b5;
+  --tile-1: #f8e1e8;
+  --tile-2: #f4e9d1;
+  --tile-3: #e5dff8;
 }
 
 body[data-theme-palette='lavender'][data-active-mode='dark'] {
@@ -255,4 +473,10 @@ body[data-theme-palette='lavender'][data-active-mode='dark'] {
   --pal-accent-soft: #372f57;
   --pal-danger: #f093a4;
   --pal-danger-soft: #40262f;
+  --area-1: #f093a4;
+  --area-2: #e3c58a;
+  --area-3: #ab9df1;
+  --tile-1: #402833;
+  --tile-2: #383023;
+  --tile-3: #322b50;
 }

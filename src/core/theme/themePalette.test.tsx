@@ -52,7 +52,7 @@ function PaletteHarness() {
   );
 }
 
-describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
+describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.clear();
@@ -65,8 +65,9 @@ describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
     document.body.innerHTML = '';
   });
 
-  it('defines 5 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
+  it('defines 6 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
     expect(THEME_PALETTE_OPTIONS.map((p) => p.id)).toEqual([
+      'velvet',
       'monochrome',
       'classic',
       'matcha',
@@ -97,7 +98,7 @@ describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
       return ['bg', 'card-alt', 'accent'].map((name) => block.match(new RegExp(`--pal-${name}: (#\\w+);`))?.[1]);
     };
     for (const { id, lightSwatches, darkSwatches } of THEME_PALETTE_OPTIONS) {
-      const body = id === 'monochrome' ? 'body' : `body[data-theme-palette='${id}']`;
+      const body = `body[data-theme-palette='${id}']`;
       expect(colours(body), id).toEqual(lightSwatches);
       expect(colours(`${body}[data-active-mode='dark']`), id).toEqual(darkSwatches);
     }
@@ -131,6 +132,10 @@ describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
     ['nothing saved', true, {}],
     ['nothing saved, device in light', false, {}],
     ['a guest who chose', true, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', homeMode: 'light' } }],
+    // Every setting is saved together with the look. So whoever changed only the voice before Velvet came
+    // has the look of that time saved like a choice, and keeps it.
+    ['a guest who changed the voice before Velvet', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'monochrome', homeMode: 'system', voiceLang: 'en-IN' } }],
+    ['settings without a look', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { voiceLang: 'en-IN' } }],
     ['an account', false, { karthik_playground_look_v1: { palette: 'lavender', homeMode: 'dark' } }],
     ['damaged settings', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'neon', homeMode: 7 } }]
   ])('paints the first moment like the app does: %s', async (who, dark, saved) => {
@@ -149,8 +154,31 @@ describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
     expect(look()).toEqual(first);
     if (who === 'an account') expect(first).toEqual(['lavender', 'dark']);
     if (who === 'a guest who chose') expect(first).toEqual(['matcha', 'light']);
+    if (who === 'a guest who changed the voice before Velvet') expect(first).toEqual(['monochrome', 'light']);
+    if (who === 'settings without a look') expect(first).toEqual(['velvet', 'light']);
+    if (who.startsWith('nothing saved')) expect(first).toEqual(['velvet', dark ? 'dark' : 'light']);
+    if (who === 'damaged settings') expect(first).toEqual(['velvet', 'light']);
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
+  });
+
+  // It stands in the head, so the browser cannot paint a page before it has run.
+  it('dresses the page the moment it appears, and stands before anything that can be painted', async () => {
+    const html = readFileSync('index.html', 'utf8');
+    expect(html.indexOf('<script src="/theme-init.js"></script>')).toBeGreaterThan(-1);
+    expect(html.indexOf('/theme-init.js')).toBeLessThan(html.indexOf('</head>'));
+    // What the page shows when the script does not arrive is what the app starts with.
+    expect(html).toContain('<body data-view="home" data-theme-palette="velvet" data-active-mode="light">');
+
+    localStorage.setItem(STORAGE_KEYS.ACCOUNT_SETTINGS, JSON.stringify({ palette: 'classic', homeMode: 'dark' }));
+    document.body.remove();
+    new Function(readFileSync('public/theme-init.js', 'utf8'))();
+    const body = document.createElement('body');
+    body.setAttribute('data-theme-palette', 'velvet');
+    body.setAttribute('data-active-mode', 'light');
+    document.documentElement.append(body);
+    await Promise.resolve();
+    expect([body.dataset.themePalette, body.dataset.activeMode, body.dataset.view]).toEqual(['classic', 'dark', 'home']);
   });
 
   it.each(['off', 'on'])('applies palette & mode attributes on document.body and persists per-user settings with cloud sync %s', async (cloud) => {
@@ -172,7 +200,7 @@ describe('Settings & 5 Named Light/Dark Theme Palettes', () => {
     });
 
     expect(document.body.getAttribute('data-view')).toBe('settings');
-    expect(document.body.getAttribute('data-theme-palette')).toBe('monochrome');
+    expect(document.body.getAttribute('data-theme-palette')).toBe('velvet');
 
     const buttons = Array.from(host.querySelectorAll('button'));
     await act(async () => {
