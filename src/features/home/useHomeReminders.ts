@@ -3,8 +3,8 @@ import { createReminderFromText } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { useSay, type SayOptions } from '../../core/ui/useSay';
+import { withDay } from '../../domain/reminders/choosing';
 import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
-import { applyPostponeToReminder } from '../../domain/reminders/overdue';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import type { ReminderItem } from '../../domain/reminders/types';
 import { useNow } from '../reminders/hooks/useNow';
@@ -52,12 +52,13 @@ export function useHomeReminders() {
     [say]
   );
 
-  /** To another day, with the time it has. One whose time is over today can only stay without it. */
+  /** To another day, with the time and the rhythm it has. */
   const move = useCallback(
     (reminder: ReminderItem, day: string) => {
       const moment = new Date();
+      // "Some time today" is a postponement too, and only this way it is counted as one.
       if (day === toIsoDate(moment)) changes.moveTogether([reminder], 'today');
-      else changes.schedule(reminder, applyPostponeToReminder(reminder, day, moment).schedule ?? null);
+      else changes.schedule(reminder, withDay(reminder.schedule, day, moment));
     },
     [changes]
   );

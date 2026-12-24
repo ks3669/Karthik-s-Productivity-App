@@ -6,11 +6,12 @@ import type { ServiceKey } from '../../../core/theme/ThemeContext';
 import { Ai } from '../../../core/ui/Ai';
 import { useSay } from '../../../core/ui/useSay';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
-import { whenInFull } from '../../../domain/reminders/inWords';
+import { daysToOffer } from '../../../domain/reminders/choosing';
+import { dayName, whenInFull } from '../../../domain/reminders/inWords';
 import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import { advanceSprint, startSprint, type SprintOutcome } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { daysToMoveTo, type Offer } from '../offers';
+import type { Offer } from '../offers';
 import { nextRun, restOrGoOn, runSummary, secondsLeft, useStartRun, TWO_MINUTES, type StartRun } from '../startRun';
 import type { HomeReminders } from '../useHomeReminders';
 import { notTodayFor, rememberNotToday, type OneDay } from './notToday';
@@ -161,7 +162,9 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
             Already done
           </button>
         )}
-        {one && offer.kind === 'late' && <MoveTo now={now} titleId={titleId} onMove={(to) => press(() => move(one, to))()} />}
+        {one && offer.kind === 'late' && (
+          <MoveTo reminder={one} now={now} titleId={titleId} onMove={(to) => press(() => move(one, to))()} />
+        )}
       </StartCard>
     );
   }
@@ -220,14 +223,21 @@ function StartCard({ titleId, title, detail, isLate, isQuestion, isRun, top, lig
   );
 }
 
-/** For one whose time has passed. The days are buttons, so one press is enough. */
-function MoveTo({ now, titleId, onMove }: { now: Date; titleId: string; onMove: (day: string) => void }) {
+interface MoveToProps {
+  reminder: ReminderItem;
+  now: Date;
+  titleId: string;
+  onMove: (day: string) => void;
+}
+
+/** For a late one: the first three days it can go to. They are buttons, so one press is enough. */
+function MoveTo({ reminder, now, titleId, onMove }: MoveToProps) {
   return (
     <span className="start-move" role="group" aria-label="Move it to">
       <span className="or">or move it to</span>
-      {daysToMoveTo(now).map(({ day, name }) => (
+      {daysToOffer(reminder.schedule, now).slice(0, 3).map((day) => (
         <button key={day} type="button" className="btn plain is-strong" aria-describedby={titleId} onClick={() => onMove(day)}>
-          {name}
+          {dayName(day, now)}
         </button>
       ))}
     </span>
@@ -316,7 +326,7 @@ function RunningCard({ run, reminder, now, titleId, press, ...on }: RunningCardP
         Done
       </button>
       {isQuestion ? (
-        <MoveTo now={now} titleId={titleId} onMove={(to) => press(() => on.onMove(to))()} />
+        <MoveTo reminder={reminder} now={now} titleId={titleId} onMove={(to) => press(() => on.onMove(to))()} />
       ) : (
         <>
           {!isOver && (

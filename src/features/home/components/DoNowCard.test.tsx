@@ -903,6 +903,20 @@ describe('the start card with what is really saved', () => {
     expect(title()).toBe('Water the plants');
   });
 
+  it('moves one that repeats with its time and its rhythm, and not to "Today", where it would be late again', async () => {
+    const daily = { date: '2026-12-01', time: '08:00', repeat: 'daily' as const };
+    await openHome(one('Water the garden', null, undefined, { schedule: daily }));
+    expect([title(), detail()]).toEqual(['Water the garden', 'Since 8:00 AM, daily']);
+    expect(buttons().slice(1)).toEqual(['Done', 'Tomorrow', 'Saturday', 'Monday']);
+    await settle();
+    await press('Tomorrow');
+    await passTime(0);
+    expect((await inStore())[0].schedule).toEqual({ ...daily, date: TOMORROW });
+    await undo();
+    await passTime(0);
+    expect((await inStore())[0].schedule).toEqual(daily);
+  });
+
   it('starts the tasks it names, saves each tick, and says at the end that all are done', async () => {
     await openHome(one('Call the dentist'), one('Call mom back'), one('Buy milk'));
     expect(title()).toBe('2 Quick Calls');

@@ -145,6 +145,13 @@ describe('the reminders on Home', () => {
     expect((await inStore())[0].schedule).toEqual(before[0].schedule);
   });
 
+  it('counts "some time today" as moved once more, like any other day', async () => {
+    await open([reminder('a', '2026-12-23', '08:00')]);
+    await act(async () => home.move(home.reminders[0], '2026-12-23'));
+    await wait();
+    expect((await inStore())[0]).toMatchObject({ postponeCount: 1, schedule: { date: '2026-12-23', time: null } });
+  });
+
   it('says what happened to all of several behind the last change, once', async () => {
     await open([reminder('a'), reminder('b')]);
     act(() => home.finish('Both done', () => home.changes.tick(home.reminders[0])));

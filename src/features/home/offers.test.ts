@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { suggestDoNow } from '../../domain/reminders/doNow';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
-import { calmOffers, daysToMoveTo } from './offers';
+import { calmOffers } from './offers';
 
 /** Wednesday December 23, 2026, 10:15 in the morning. */
 const NOW = new Date(2026, 11, 23, 10, 15);
@@ -66,17 +66,5 @@ describe('what the start card offers', () => {
       null,
       { id: 'd' }
     ])).toEqual([]);
-  });
-});
-
-describe('the days a late one can move to', () => {
-  it.each([
-    ['a Wednesday', new Date(2026, 11, 23, 10), ['2026-12-23 Today', '2026-12-24 Tomorrow', '2026-12-26 Saturday']],
-    ['a Friday, when the weekend is tomorrow', new Date(2026, 11, 25, 10), ['2026-12-25 Today', '2026-12-26 Tomorrow', '2026-12-28 Monday']],
-    ['a Saturday', new Date(2026, 11, 26, 10), ['2026-12-26 Today', '2026-12-27 Tomorrow', '2026-12-28 Monday']],
-    ['a Sunday', new Date(2026, 11, 27, 10), ['2026-12-27 Today', '2026-12-28 Tomorrow', '2027-01-02 Saturday']],
-    ['the last evening of a year', new Date(2026, 11, 31, 23, 59), ['2026-12-31 Today', '2027-01-01 Tomorrow', '2027-01-02 Saturday']]
-  ])('are three different ones on %s', (_, now, days) => {
-    expect(daysToMoveTo(now).map(({ day, name }) => `${day} ${name}`)).toEqual(days);
   });
 });
