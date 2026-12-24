@@ -242,6 +242,11 @@
     font-size: var(--text-ui);
     font-variant-numeric: tabular-nums;
   }
+  .hit .is-done {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
 
   /* ---------- Rows ----------
      The same everywhere: a circle, the words, and right behind them all that belongs to them.

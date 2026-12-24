@@ -43,6 +43,9 @@ interface PaletteAction {
   found?: string[];
   /** Found by what it means and not by its words. */
   related?: boolean;
+  /** When a related one is. For all others the hint says it. */
+  when?: string;
+  isDone?: boolean;
   /** Has only some of the words. */
   partial?: boolean;
   icon: LucideIcon;
@@ -152,23 +155,24 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       .map((a) => ({ ...a, found: [trimmed] }));
     if (!activeSearch) return fitting;
 
-    const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
-      id: `hit-rem-${rem.id}`,
-      label: rem.title,
-      found: rem.matchedTerms,
-      related: rem.related,
-      partial: rem.partial,
-      ...(rem.related
-        ? { hint: 'Related reminder' }
-        : rem.scheduleLabel
-          ? { kind: 'Reminder', hint: rem.scheduleLabel.replaceAll(' · ', ', ') }
-          : { hint: 'Reminder' }),
-      icon: WORKSPACE_SERVICE_ICONS.reminder,
-      run: () => {
-        setPendingHighlightTarget('reminder', rem.id);
-        go('reminder')();
-      }
-    }));
+    const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => {
+      const when = rem.scheduleLabel.replaceAll(' · ', ', ');
+      const kind = rem.completed ? 'Done reminder' : 'Reminder';
+      return {
+        id: `hit-rem-${rem.id}`,
+        label: rem.title,
+        found: rem.matchedTerms,
+        related: rem.related,
+        partial: rem.partial,
+        isDone: rem.completed,
+        ...(rem.related ? { when, hint: 'Related reminder' } : when ? { kind, hint: when } : { hint: kind }),
+        icon: WORKSPACE_SERVICE_ICONS.reminder,
+        run: () => {
+          setPendingHighlightTarget('reminder', rem.id);
+          go('reminder')();
+        }
+      };
+    });
     const noteMatches: PaletteAction[] = hits.notes.map((n) => {
       const share = hits.sharedById.get(n.id);
       return {
@@ -326,12 +330,13 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
                   onClick={() => void answer(action)}
                   onPointerMove={() => setPicked(action.id)}
                   onFocus={() => setPicked(action.id)}
-                  className={`hit cmd-item${index === current ? ' is-active' : ''}`}
+                  className={`hit cmd-item${index === current ? ' is-active' : ''}${action.id.startsWith('go-') ? ' is-place' : ''}`}
                 >
                   <action.icon size={17} aria-hidden="true" />
-                  <span className="cmd-label">
+                  <span className={`cmd-label${action.isDone ? ' is-done' : ''}`}>
                     <HighlightedText text={action.label} terms={action.found} />
                   </span>{' '}
+                  {action.when && <small>{action.when} </small>}
                   <small>
                     {action.kind && <span className="sr-only">{action.kind}, </span>}
                     {action.related ? <Ai>{action.hint}</Ai> : action.hint}
