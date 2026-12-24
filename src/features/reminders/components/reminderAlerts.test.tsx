@@ -978,8 +978,11 @@ describe('answering an alert card', () => {
     await openApp();
     expect(cardTitles()).toEqual(['C', 'B', 'A']);
 
+    fake.sent.length = 0;
     await click(circle('B'));
     await click(circle('B'));
+    // A second press in a hurry does nothing more.
+    expect(fake.sent).toEqual(['PUT /api/reminders']);
     expect(cardTitles()).toEqual(['C', 'B', 'A']);
     expect(savedList().map(({ completed }) => completed)).toEqual([false, true, false]);
 
@@ -1008,6 +1011,18 @@ describe('answering an alert card', () => {
     });
   });
 
+  it('does not take back what was done meanwhile on another device', async () => {
+    saveReminders([plants]);
+    await openApp();
+    await click(circle('Water the plants'));
+    await click(findButton('Bring it back tomorrow'));
+    const doneThere = { ...savedList()[0], completed: true, completedAt: at(9, 32).getTime() };
+    saveReminders([doneThere]);
+
+    await click(findButton('Undo'));
+    expect(savedList()).toEqual([doneThere]);
+  });
+
   it('offers no next day for one that comes only once', async () => {
     saveReminders([makeReminder()]);
     await openApp();
@@ -1033,11 +1048,13 @@ describe('answering an alert card', () => {
     saveReminders([milk]);
     await openApp();
     await click(findButton('Test alert'));
+    fake.sent.length = 0;
     await click(circle('Prepare project demo'));
     await passTime(700);
 
     expect(cardTitles()).toEqual([]);
     expect(savedList()).toEqual([milk]);
+    expect(fake.sent).not.toContain('PUT /api/reminders');
     expect(saidWords()).toBeNull();
   });
 
@@ -1061,6 +1078,17 @@ describe('answering an alert card', () => {
     expect(savedList()).toEqual([milk]);
     expect(readSaved<ReminderItem[]>(STORAGE_KEYS.REMINDERS, null)![0].completed).toBe(false);
     expect(saidWords()).toBeNull();
+  });
+
+  it('tells the page how much room the cards take, only while they are there', async () => {
+    const room = () => ['high', 'wide'].map((side) => document.documentElement.style.getPropertyValue(`--alerts-${side}`));
+    saveReminders([makeReminder()]);
+    expect(room()).toEqual(['', '']);
+    await openApp();
+    // Nothing has a size in this test, so it is 0. The browser check measures the real page.
+    expect(room()).toEqual(['0px', '0px']);
+    await click(findButton('Got it'));
+    expect(room()).toEqual(['', '']);
   });
 
   it('takes damaged entries as they are', async () => {
