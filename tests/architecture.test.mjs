@@ -77,10 +77,8 @@ it('keeps the pink stars for what one of our models decided', () => {
     'src/features/reminders/RemindersPage.tsx',
     // Only the group that was found by meaning.
     'src/features/reminders/components/Together.tsx',
-    // The category while typing, also the one learned from corrections.
-    'src/features/smartSchedule/SmartScheduleChip.tsx',
-    // Something similar is already there.
-    'src/features/smartSchedule/memory/DejaVuStrip.tsx'
+    // The category while typing, also the one learned from corrections, and what the words are like.
+    'src/features/smartSchedule/SuggestionLine.tsx'
   ]);
 });
 

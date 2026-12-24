@@ -19,8 +19,7 @@ import type { ReminderCategory, ReminderItem } from '../../domain/reminders/type
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import { useEmailReview } from '../gmail/useEmailReview';
 import {
-  DejaVuStrip,
-  SmartScheduleChip,
+  SuggestionLine,
   findUncategorizedForSweep,
   hasCompletedCategorySweep,
   isLocalMlEnabled,
@@ -344,22 +343,19 @@ export function RemindersPage({
 
           <div className="rem-top">
             <AddReminder draft={draft} now={now} reminders={reminders}>
-              <SmartScheduleChip
+              <SuggestionLine
                 title={draft.title}
-                currentSchedule={draft.schedule}
-                currentCategory={draft.category}
-                getCategoryHint={(category) => getCategoryAvoidanceHint(reminders, category)?.message ?? null}
-                onApply={draft.takeSuggestion}
-                onDismissSuggestion={draft.dismissSuggestion}
-                onSuggestedCategoryChange={draft.rememberSuggestion}
-              />
-              <DejaVuStrip
-                query={draft.title}
                 reminders={reminders}
-                linkedNoteId={draft.sourceNote?.noteId ?? null}
+                schedule={draft.schedule}
+                category={draft.category}
+                linkedNoteId={draft.sourceNote?.noteId}
+                getCategoryHint={(category) => getCategoryAvoidanceHint(reminders, category)?.message ?? null}
+                onTakeCategory={draft.takeCategory}
+                onDismissCategory={draft.dismissCategory}
+                onShowCategory={draft.rememberSuggestion}
                 onOpenNote={onOpenNote}
                 onLinkNote={draft.setSourceNote}
-                onAddAsSubtask={draft.addAsStep}
+                onAddAsStep={draft.addAsStep}
               />
             </AddReminder>
             <WeeklyMirrorPanel
@@ -382,7 +378,7 @@ export function RemindersPage({
               onDismissUndo={late.dismissMoved}
             />
             {sweepNotice && (
-              <Notice onClose={dismissSweepNotice}>
+              <Notice bare onClose={dismissSweepNotice}>
                 {sweepNotice.appliedCount > 0 ? (
                   <Ai>
                     Sorted {sweepNotice.appliedCount} reminder{sweepNotice.appliedCount === 1 ? '' : 's'} into categories
