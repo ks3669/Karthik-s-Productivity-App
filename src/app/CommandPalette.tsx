@@ -6,6 +6,7 @@ import {
   setPendingFocusTask,
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
+import { useSavedReminders } from '../core/bridge/useSavedReminders';
 import { SharedWorkspace } from '../core/contributions/workspace';
 import { HighlightedText } from '../core/search/HighlightedText';
 import { SmartSearchStatus } from '../core/search/SmartSearchStatus';
@@ -20,7 +21,7 @@ import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_OR
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
 import { heardSchedule, parseSpokenReminder, saysWhen } from '../core/voice/voiceCleaner';
-import { scheduleWords } from '../domain/reminders/inWords';
+import { scheduleWords, whenFound } from '../domain/reminders/inWords';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -95,6 +96,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   const trimmed = open ? query.trim() : '';
   const activeSearch = trimmed.length >= 2;
   const hits = useWorkspaceSearch(activeSearch ? trimmed : '', 4, open);
+  const saved = useSavedReminders(open);
 
   const actions = useMemo<PaletteAction[]>(() => {
     const go = (view: AppView) => () => {
@@ -154,8 +156,11 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       .map((a) => ({ ...a, found: [trimmed] }));
     if (!activeSearch) return fitting;
 
+    const now = new Date();
     const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => {
-      const when = rem.scheduleLabel.replaceAll(' · ', ', ');
+      // An example for somebody new is saved nowhere. Of that one only the search knows when it is.
+      const own = saved?.find(({ id }) => id === rem.id);
+      const when = own ? whenFound(own, now) : rem.scheduleLabel.replaceAll(' · ', ', ');
       const kind = rem.completed ? 'Done reminder' : 'Reminder';
       return {
         id: `hit-rem-${rem.id}`,
@@ -210,7 +215,6 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     });
 
     // Says before it is saved what was understood. One without a day counts for today.
-    const now = new Date();
     const understood = parseSpokenReminder(trimmed, now);
     const add: PaletteAction = {
       id: 'quick-rem',
@@ -250,7 +254,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       ...(addFirst ? [] : [add]),
       focus
     ];
-  }, [onClose, onNavigate, activeSearch, hits, sharedWorkspace, themeCtx, trimmed]);
+  }, [onClose, onNavigate, activeSearch, hits, saved, sharedWorkspace, themeCtx, trimmed]);
 
   // Another word means another list, so the arrow keys start at its top again. Results that come in
   // later move the lines, but never the choice.

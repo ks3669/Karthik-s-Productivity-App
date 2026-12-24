@@ -1,9 +1,10 @@
-import type { ListedReminder } from './listGroups';
+import { groupByDay, inOneList, type ListedReminder } from './listGroups';
 import { addDays, startOfDay } from './occurrence';
 import { formatShortCompletedDate, parseTimeMinutes } from './overdue';
 import {
   MONTH_NAMES,
   SHORT_WEEKDAYS,
+  createEmptySchedule,
   formatShortDate,
   formatTime12h,
   hasActiveSchedule,
@@ -140,6 +141,16 @@ export function scheduleWords(schedule: ReminderSchedule | null | undefined, now
   const time = minutes !== null && clockTime(minutes);
   if (schedule.date) return together(dayName(schedule.date, now), time, repeatWords(schedule, true));
   return together(repeatWords(schedule), time);
+}
+
+/**
+ * One that a search found, done or not: "Yesterday, 5:00 PM". One that repeats has the day it is due,
+ * and not the one on which it began.
+ */
+export function whenFound(reminder: ReminderItem, now: Date): string {
+  const [listed] = inOneList(groupByDay([reminder], now));
+  const { schedule } = reminder;
+  return scheduleWords(listed?.day ? { ...createEmptySchedule(), ...schedule, date: listed.day } : schedule, now);
 }
 
 /** "done today", "done yesterday", "done Dec 19", or nothing when that was never saved. */

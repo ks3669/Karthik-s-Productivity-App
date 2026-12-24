@@ -1,9 +1,7 @@
 import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
 import { heardSchedule, parseSpokenReminder, saysWhen } from '../../core/voice/voiceCleaner';
 import { titleFrom } from '../../domain/notes/title';
-import { scheduleWords } from '../../domain/reminders/inWords';
-import { groupByDay, inOneList } from '../../domain/reminders/listGroups';
-import { createEmptySchedule } from '../../domain/reminders/schedule';
+import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
 import type { ReminderItem } from '../../domain/reminders/types';
 
 /** One line below the white line on Home: something that was found, or an offer to do something with the words. */
@@ -33,13 +31,6 @@ const relatedWords = (hit: { related?: boolean }, below = '') =>
   hit.related ? (below ? 'Related' : 'Related by meaning') : undefined;
 
 const isComplete = (hit: { related?: boolean; partial?: boolean }) => !hit.related && !hit.partial;
-
-/** "Yesterday, 5:00 PM". One that repeats has the day it is due, and not the one on which it began. */
-function whenFound(reminder: ReminderItem, now: Date): string {
-  const [listed] = inOneList(groupByDay([reminder], now));
-  const { schedule } = reminder;
-  return scheduleWords(listed?.day ? { ...createEmptySchedule(), ...schedule, date: listed.day } : schedule, now);
-}
 
 function reminderLine(hit: UniversalReminderHit, now: Date, saved?: ReminderItem): FoundLine {
   // Without a day it counts for today when it is marked Today or Urgent, or else any day is fine.
