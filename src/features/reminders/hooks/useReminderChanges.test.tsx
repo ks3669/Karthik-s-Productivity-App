@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { hydrateUserWorkspaceFromServer, localStore } from '../../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
+import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
+import { putDown as putDownAt, type PlaceGroup } from '../../../domain/reminders/putDown';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { useOwnOrder } from './useOwnOrder';
 import { useReminderChanges } from './useReminderChanges';
@@ -59,6 +61,15 @@ function Page() {
   page = { ...changes, saved, own };
   return null;
 }
+
+/** Carries one into a group and puts it down between two others. */
+const putDown = (id: string, group: PlaceGroup, above: string | null, below: string | null) => {
+  const listed = new Map(inOneList(groupByDay(page.saved.reminders, NOW)).map((item) => [item.reminder.id, item]));
+  const at = (one: string | null) => (one && listed.get(one)) || null;
+  const becomes = putDownAt(listed.get(id)!, { group, above: at(above), below: at(below) }, NOW);
+  if ('refuses' in becomes) throw new Error(becomes.refuses);
+  page.changes.putDown(id, becomes, { above, below });
+};
 
 const wait = (ms = 0) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const get = (id: string) => page.saved.reminders.find((one) => one.id === id)!;
@@ -268,9 +279,9 @@ describe('a change on the page', () => {
 
   it('changes the order in both directions', async () => {
     await start(reminder('a'), reminder('b'), reminder('c'), reminder('d'));
-    const down = await thereAndBack(() => page.changes.reorder('a', 'c', 'anyDay'), 'Order changed');
+    const down = await thereAndBack(() => putDown('a', 'anyDay', 'c', 'd'), 'Order changed');
     expect(down.map((one) => one.id).join('')).toBe('bcad');
-    const up = await thereAndBack(() => page.changes.reorder('d', 'b', 'anyDay'), 'Order changed');
+    const up = await thereAndBack(() => putDown('d', 'anyDay', 'a', 'b'), 'Order changed');
     expect(up.map((one) => one.id).join('')).toBe('adbc');
     expect(page.own.isInOwnOrder).toBe(false);
   });
@@ -281,20 +292,20 @@ describe('a change on the page', () => {
       reminder('b', { schedule: on('2026-12-23', '11:30') }),
       reminder('c', { schedule: on('2026-12-23') })
     );
-    act(() => page.changes.reorder('c', 'b', 'today'));
+    act(() => putDown('c', 'today', null, 'b'));
     expect(page.own.ownOrder).toEqual({ today: ['c', 'b', 'a'] });
     expect(page.own.isInOwnOrder).toBe(true);
     // Other devices see what they always saw: the new order of the saved list.
     expect(order()).toBe('acb');
 
-    await thereAndBack(() => page.changes.reorder('b', 'a', 'today'), 'Order changed');
+    await thereAndBack(() => putDown('b', 'today', 'a', null), 'Order changed');
     expect(page.own.ownOrder).toEqual({ today: ['c', 'b', 'a'] });
   });
 
   it('leaves the saved order alone when the clock would then put it further down than before', async () => {
     const today = on('2026-12-23');
     await start(reminder('a', { schedule: today }), reminder('b', { schedule: today }), reminder('c', { schedule: on('2026-12-23', '11:30') }));
-    act(() => page.changes.reorder('a', 'c', 'today'));
+    act(() => putDown('a', 'today', null, 'c'));
     expect(page.own.ownOrder).toEqual({ today: ['a', 'c', 'b'] });
     expect(order()).toBe('abc');
     undo();
@@ -302,9 +313,70 @@ describe('a change on the page', () => {
     expect(order()).toBe('abc');
   });
 
+  it('gives it the day and the place where it was put, and takes both back at once', async () => {
+    await start(
+      reminder('a', { schedule: on('2026-12-23', '15:00') }),
+      reminder('b', { schedule: on('2026-12-24', '10:00'), postponeCount: 1 }),
+      reminder('c', { schedule: on('2026-12-24', '09:00') })
+    );
+    const change = () => putDown('a', 'later', 'c', 'b');
+    const saved = await thereAndBack(change, 'Moved to tomorrow');
+    expect(saved.find((one) => one.id === 'a').schedule).toEqual(on('2026-12-24', '15:00'));
+    expect(page.own.ownOrder).toEqual({});
+    act(change);
+    expect(page.own.ownOrder).toEqual({ 'day:2026-12-24': ['c', 'a', 'b'] });
+    // The hand has shown where it is, so nothing has to light up.
+    expect(lit).toEqual([]);
+  });
+
+  it('gives it the category it was put into, with one Undo for that and for its place', async () => {
+    const home = { category: 'home', categoryFeedback: null } as const;
+    await start(reminder('a', home), reminder('b', { category: 'work' }), reminder('c', { category: 'work' }));
+    const saved = await thereAndBack(() => putDown('a', 'category:work', 'b', 'c'), 'Now in Work');
+    expect(saved.map((one) => one.id + one.category)).toEqual(['bwork', 'awork', 'cwork']);
+    expect(learnCategory.mock.calls.map(([call]: unknown[]) => call)).toMatchObject([
+      { category: 'work', action: 'corrected' },
+      { category: 'home', action: 'applied' }
+    ]);
+    await thereAndBack(() => putDown('a', 'category:none', null, null), 'No category now');
+  });
+
+  it('gives it a time of the part of the day it was put into, or takes the time away', async () => {
+    await start(reminder('a', { schedule: on('2026-12-23', '15:00') }), reminder('b', { schedule: on('2026-12-23') }));
+    const evening = await thereAndBack(() => putDown('a', 'part:evening', null, null), 'Set for today, 6:00 PM');
+    expect(evening[0].schedule.time).toBe('18:00');
+    const free = await thereAndBack(() => putDown('a', 'part:anyTime', 'b', null), 'Any time today is fine');
+    expect(free.map((one) => [one.id, one.schedule.time])).toEqual([['b', null], ['a', null]]);
+  });
+
+  it('offers to bring the other late ones along, and Undo then takes the place back too', async () => {
+    const late = on('2026-12-21', '17:00');
+    await start(reminder('a', { schedule: late }), reminder('b', { schedule: late }), reminder('c', { schedule: on('2026-12-24') }));
+    const before = await inStore();
+    act(() => putDown('a', 'later', 'c', null));
+    expect(last()).toMatchObject({ words: 'Moved to tomorrow', also: { label: 'Move the other late one too' } });
+    act(() => last().also!.run());
+    expect(last().words).toBe('Both moved to tomorrow');
+    undo();
+    await wait(30);
+    expect(await inStore()).toEqual(before);
+    expect(page.own.ownOrder).toEqual({});
+  });
+
+  it('puts nothing down that was ticked or deleted meanwhile', async () => {
+    await start(reminder('a'), reminder('b'));
+    const [a, b] = [get('a'), get('b')];
+    const becomes = { change: { category: 'work' as const }, key: null, words: '' };
+    act(() => page.saved.toggleReminder('a'));
+    act(() => page.saved.moveReminderToTrash('b'));
+    act(() => [a, b].forEach(({ id }) => page.changes.putDown(id, becomes, { above: null, below: null })));
+    expect(said).toEqual([]);
+    expect(get('a').category).toBeUndefined();
+  });
+
   it('goes back to the order of the clock, without touching what is saved', async () => {
     await start(reminder('a', { schedule: on('2026-12-23', '15:00') }), reminder('b', { schedule: on('2026-12-23', '11:30') }));
-    act(() => page.changes.reorder('a', 'b', 'today'));
+    act(() => putDown('a', 'today', null, 'b'));
     await wait();
     const saved = await inStore();
     act(() => page.changes.forgetOrder());

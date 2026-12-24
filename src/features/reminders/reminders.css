@@ -180,8 +180,26 @@
     left: -19px;
     color: var(--pal-text-muted);
     cursor: grab;
-    touch-action: none;
     opacity: 0;
+  }
+  /* A mouse that pulls or a finger that rests here picks the row up, so it must not mark words. */
+  .reminders .is-movable > .row-line {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .reminders .is-in-hand {
+    display: none;
+  }
+  /* The room the others make for what is in the hand. It hangs out like the shade under the mouse. */
+  .rem-gap {
+    height: 32px;
+    margin: 3px calc(var(--hang) * -1);
+    border-radius: 16px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pal-accent) 13%, transparent), var(--wash));
+  }
+  /* No line above the first row of a group, also when the hidden one is in front of it. */
+  .reminders :not(.row) + .is-in-hand + .row::before {
+    display: none;
   }
   @media (hover: hover) {
     .reminders .row-line:hover > .rem-drag-handle {
@@ -209,16 +227,6 @@
   }
   .rem-empty > p {
     margin: 0;
-  }
-  /* It lands above this one, or on the way down below it. */
-  .reminder-card.is-drop {
-    box-shadow: 0 -2px 0 var(--pal-accent);
-  }
-  .reminder-card.is-dragged {
-    opacity: 0.45;
-  }
-  .reminder-card.is-dragged ~ .reminder-card.is-drop {
-    box-shadow: 0 2px 0 var(--pal-accent);
   }
 
   /* A step is a small row of its own. */

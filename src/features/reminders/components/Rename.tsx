@@ -8,6 +8,8 @@ interface RenameProps {
   /** More letters than this cannot be typed. */
   max: number;
   className?: string;
+  /** What else the keyboard can do on these words, as in `aria-keyshortcuts`. */
+  keys?: string;
   /** Left out when the words cannot be changed. */
   onSave?: (words: string) => void;
   /** A row that can be dragged holds still while somebody writes in it. */
@@ -17,7 +19,7 @@ interface RenameProps {
 type Spot = { x: number; y: number } | null;
 
 /** Words that can be changed where they stand. Nothing around them moves when that begins. */
-export function Rename({ words, label, max, className = 'row-title', onSave, onEditing }: RenameProps) {
+export function Rename({ words, label, max, className = 'row-title', keys, onSave, onEditing }: RenameProps) {
   const [pressed, setPressed] = useState<{ at: Spot } | null>(null);
   const title = useRef<HTMLSpanElement>(null);
   const byKey = useRef(false);
@@ -39,7 +41,7 @@ export function Rename({ words, label, max, className = 'row-title', onSave, onE
 
   if (!pressed) {
     return (
-      <span ref={title} className={className} aria-description={label} {...pressable(begin)}>
+      <span ref={title} className={className} aria-description={label} aria-keyshortcuts={keys} {...pressable(begin)}>
         {words}
       </span>
     );

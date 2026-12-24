@@ -4,8 +4,11 @@ export interface Places {
   parts: Map<HTMLElement, DOMRect>;
 }
 
+/** Not what is only paint: the picture of one that left, and the gap for one in the hand. That one is hidden. */
 const partsOf = (box: HTMLElement) =>
-  [...box.children].filter((part): part is HTMLElement => part instanceof HTMLElement && !part.classList.contains('ghost'));
+  [...box.children].filter(
+    (part): part is HTMLElement => part instanceof HTMLElement && !part.matches('.ghost, .rem-gap, .is-in-hand')
+  );
 
 export function placesIn(box: HTMLElement | null): Places | null {
   if (!box?.isConnected || !box.offsetParent) return null;
@@ -59,8 +62,12 @@ export function keptOrder<Part>(before: readonly Part[], after: readonly Part[])
 const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
 const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
 
-/** Closes the list up and opens it softly from where everything stood to where it stands now. */
-export function settle(box: HTMLElement | null, before: Places | null): void {
+/**
+ * Closes the list up and opens it softly from where everything stood to where it stands now. While
+ * something is carried the others make room at once, and the list has its new height at once, because
+ * the hand has to know where everything belongs.
+ */
+export function settle(box: HTMLElement | null, before: Places | null, { isCarrying = false } = {}): void {
   if (!box || !before || !box.animate || isStill() || !box.offsetParent) return;
   const parts = partsOf(box);
   const kept = keptOrder([...before.parts.keys()], parts);
@@ -82,18 +89,20 @@ export function settle(box: HTMLElement | null, before: Places | null): void {
     ghost.animate({ opacity: [1, 0] }, { duration: 110, fill: 'forwards' }).onfinish = () => ghost.remove();
   }
 
-  const slide = { id: 'settle', duration: 280, delay: 60, fill: 'backwards', easing: SOFT } as const;
+  const [duration, delay] = isCarrying ? [210, 0] : [280, 60];
+  const slide = { id: 'settle', duration, delay, fill: 'backwards', easing: SOFT } as const;
   for (const part of parts) {
     const was = before.parts.get(part);
     if (!was || !kept.has(part)) {
-      part.animate({ opacity: [0, 1] }, { id: 'settle', duration: 260, delay: 130, fill: 'backwards', easing: 'ease-out' });
+      const appear = { duration: 260, delay: isCarrying ? 0 : 130, easing: 'ease-out' };
+      part.animate({ opacity: [0, 1] }, { id: 'settle', fill: 'backwards', ...appear });
       continue;
     }
     const way = was.top - part.getBoundingClientRect().top;
     if (Math.abs(way) > 0.5) part.animate({ transform: [`translateY(${way}px)`, 'none'] }, slide);
   }
   const height = box.getBoundingClientRect().height;
-  if (Math.abs(height - before.box.height) > 0.5) {
+  if (!isCarrying && Math.abs(height - before.box.height) > 0.5) {
     box.animate({ height: [`${before.box.height}px`, `${height}px`] }, slide);
   }
 }

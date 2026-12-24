@@ -41,6 +41,8 @@ export function movedWords(before: ReminderItem, after: ReminderItem, now: Date)
   if (!hasActiveSchedule(is)) return 'Any day is fine now';
 
   const day = dayOf(after, now);
+  const isAnyTimeToday = is?.repeat === 'none' && !is.time && day === toIsoDate(now);
+  if (sameDay && sameRhythm && isAnyTimeToday) return 'Any time today is fine';
   // Moving to today drops a time that is over. That is still only another day.
   const onlyTheDay = !sameDay && sameRhythm && (sameTime || (!is?.time && day === toIsoDate(now)));
   if (day && onlyTheDay) return `Moved to ${inSentence(dayName(day, now))}`;

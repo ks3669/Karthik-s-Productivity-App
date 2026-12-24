@@ -19,7 +19,6 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../../domain/reminders/types';
-import type { RowDrag } from '../hooks/useDragToPlace';
 import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
 import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
@@ -45,8 +44,10 @@ interface ReminderCardProps {
   isSubComposerOpen: boolean;
   isScheduleOpen: boolean;
   isCategoryOpen?: boolean;
-  /** Only there while it can be dragged to another place. */
-  drag?: RowDrag;
+  /** It can be carried to another place. */
+  canMove?: boolean;
+  /** It is in the hand now, so here it cannot be seen. */
+  isInHand?: boolean;
   onTogglePrimary: (id: string) => void;
   onEditPrimaryTitle?: (id: string, nextTitle: string) => void;
   onDeletePrimary: (id: string) => void;
@@ -84,7 +85,8 @@ export function ReminderCard({
   isSubComposerOpen,
   isScheduleOpen,
   isCategoryOpen = false,
-  drag,
+  canMove = false,
+  isInHand = false,
   onTogglePrimary,
   onEditPrimaryTitle,
   onDeletePrimary,
@@ -114,6 +116,7 @@ export function ReminderCard({
   const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
   const steps = reminder.subReminders;
   const isRepeating = Boolean(schedule && schedule.repeat !== 'none');
+  const isMovable = canMove && !editing && !isOpen;
 
   const actions: RowAction[] = [];
   if (!completed) {
@@ -179,17 +182,15 @@ export function ReminderCard({
       ref={row}
       data-reminder-id={id}
       inert={isOnItsWay}
-      draggable={Boolean(drag) && !editing && !isOpen}
-      {...drag?.handlers}
       onPointerEnter={() => {
         if (isHighlighted) onStopHighlight?.();
       }}
       className={`row reminder-card${completed && !isTicking ? ' is-done' : ''}${isTicking ? ' is-ticking' : ''}${
         isHighlighted ? ' just-found' : ''
-      }${drag?.look ?? ''}`}
+      }${isMovable ? ' is-movable' : ''}${isInHand ? ' is-in-hand' : ''}`}
     >
       <div className="row-line hover-row">
-        {drag && (
+        {canMove && (
           <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
             <GripVertical size={14} />
           </span>
@@ -206,6 +207,7 @@ export function ReminderCard({
             words={title}
             label="Edit reminder title"
             max={140}
+            keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
             onEditing={setEditing}
           />

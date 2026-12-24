@@ -39,7 +39,8 @@ describe('after a reminder was moved', () => {
     expect(moved(on('2026-12-24'), on('2026-12-24', '15:00'))).toBe('Set for tomorrow, 3:00 PM');
     expect(moved(null, on('2026-12-25', '10:00', 'weekly'))).toBe('Set for Friday, 10:00 AM, weekly');
     expect(moved(on('2026-12-24', '15:00'), on('2026-12-25'))).toBe('Set for Friday');
-    expect(moved(on('2026-12-23', '17:00'), on('2026-12-23'))).toBe('Set for today');
+    expect(moved(on('2026-12-23', '17:00'), on('2026-12-23'))).toBe('Any time today is fine');
+    expect(moved(on('2026-12-24', '17:00'), on('2026-12-24'))).toBe('Set for tomorrow');
     expect(moved(null, on(null, '15:00'))).toBe('Set for 3:00 PM');
   });
 

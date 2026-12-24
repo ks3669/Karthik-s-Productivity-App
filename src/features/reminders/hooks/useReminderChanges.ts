@@ -7,7 +7,8 @@ import {
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
-import { afterMove, wayBack, type OrderKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
+import { afterMove, wayBack, type OwnOrder } from '../../../domain/reminders/ownOrder';
+import type { PutDown } from '../../../domain/reminders/putDown';
 import {
   addedWords,
   comesBackWords,
@@ -86,32 +87,56 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       return reminders.map(timeOf);
     };
 
-    const sayMoved = (before: ReminderItem, after: ReminderItem) => {
+    /** `undoMore` brings back what else was changed along with the day. */
+    const sayMoved = (before: ReminderItem, after: ReminderItem, undoMore?: () => void) => {
       const now = new Date();
       const words = movedWords(before, after, now);
-      if (!words) return;
+      if (!words) return false;
       const day = after.schedule?.date;
       const isLate = (reminder: ReminderItem) => groupByDay([reminder], now).today.some((item) => item.late);
       const others = day && isLate(before) && !isLate(after)
         ? at().activeReminders.filter((other) => other.id !== before.id && isLate(other))
         : [];
+      const undo = (all: RescheduleSnapshotEntry[]) => {
+        at().undoReschedule(all);
+        undoMore?.();
+      };
+      /** The other late ones follow the first to its day. Undo then brings all of them back. */
+      const moveAlong = (to: string) => {
+        const then = new Date();
+        const all = [timeOf(before), ...moveTo(others, to, then)];
+        const moved = [after, ...others.map((other) => applyPostponeToReminder(other, to, then))];
+        at().say(movedTogetherWords(moved, then), { undo: () => undo(all) });
+        at().light(moved.map(({ id }) => id));
+      };
       at().say(words, {
-        undo: () => at().undoReschedule([timeOf(before)]),
+        undo: () => undo([timeOf(before)]),
         also: day && others.length > 0
-          ? { label: moveOthersWords(others.length), run: () => moveAlong(others, day, before, after) }
+          ? { label: moveOthersWords(others.length), run: () => moveAlong(day) }
           : undefined
       });
-      at().light([before.id]);
+      return true;
     };
 
-    /** The other late ones follow the first to its day. Undo then brings all of them back. */
-    const moveAlong = (others: ReminderItem[], day: string, first: ReminderItem, firstNow: ReminderItem) => {
-      const now = new Date();
-      const wayBackForAll = [timeOf(first), ...moveTo(others, day, now)];
-      const all = [firstNow, ...others.map((other) => applyPostponeToReminder(other, day, now))];
-      at().say(movedTogetherWords(all, now), { undo: () => at().undoReschedule(wayBackForAll) });
-      at().light(all.map(({ id }) => id));
+    /** Gives it a category that somebody chose by hand, or null for none. Returns the way back. */
+    const giveCategory = (reminder: ReminderItem, category: ReminderCategory | null) => {
+      const { id, title, category: was = null, categoryFeedback = null } = reminder;
+      const learn = (about: ReminderCategory | null, action: CategoryFeedbackAction) => {
+        if (!about) return null;
+        const feedback = { s: action, c: about, t: Date.now() };
+        void at().learnCategory({ title, category: about, action, updatedAt: feedback.t });
+        return feedback;
+      };
+      at().updateReminderCategory(id, category, category ? learn(category, 'corrected') : learn(was, 'removed'));
+      return () => {
+        at().updateReminderCategory(id, was, categoryFeedback);
+        // What was just learned was wrong, so the device learns the opposite.
+        if (was) learn(was, 'applied');
+        else learn(category, 'dismissed');
+      };
     };
+    const categoryWords = (category: ReminderCategory | null) =>
+      category ? `Now in ${REMINDER_CATEGORY_LABELS[category]}` : 'No category now';
 
     /** A repeating one that is done stands on its next day again. */
     const bringBack = (id: string) => {
@@ -182,13 +207,13 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       /** Another day, time or rhythm, chosen with one press. */
       schedule(reminder: ReminderItem, schedule: ReminderSchedule | null) {
         at().updateReminderSchedule(reminder.id, schedule);
-        sayMoved(reminder, { ...reminder, schedule });
+        if (sayMoved(reminder, { ...reminder, schedule })) at().light([reminder.id]);
       },
 
       /** For a calendar that stays open while every press counts at once: says it when it closes. */
       scheduledSince(before: ReminderItem) {
         const after = find(before.id);
-        if (after) sayMoved(before, after);
+        if (after && sayMoved(before, after)) at().light([before.id]);
       },
 
       /** All late ones at once. */
@@ -204,37 +229,41 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
 
       /** A category chosen by hand, or null for none. */
       setCategory(reminder: ReminderItem, category: ReminderCategory | null) {
-        const { id, title, category: was = null, categoryFeedback = null } = reminder;
-        if (category === was) return;
-        const learn = (about: ReminderCategory | null, action: CategoryFeedbackAction) => {
-          if (!about) return null;
-          const feedback = { s: action, c: about, t: Date.now() };
-          void at().learnCategory({ title, category: about, action, updatedAt: feedback.t });
-          return feedback;
-        };
-        at().updateReminderCategory(id, category, category ? learn(category, 'corrected') : learn(was, 'removed'));
-        at().say(category ? `Now in ${REMINDER_CATEGORY_LABELS[category]}` : 'No category now', {
-          undo: () => {
-            at().updateReminderCategory(id, was, categoryFeedback);
-            // What was just learned was wrong, so the device learns the opposite.
-            if (was) learn(was, 'applied');
-            else learn(category, 'dismissed');
-          }
-        });
+        if (category === (reminder.category ?? null)) return;
+        const undo = giveCategory(reminder, category);
+        at().say(categoryWords(category), { undo });
       },
 
-      /** Puts one where another one of its group stands, also where the clock would not put it. */
-      reorder(id: string, targetId: string, group: OrderKey) {
+      /**
+       * Puts down what was carried. From now on it is what that place has made of it, and it stands
+       * exactly between those two, also where the clock would not put it.
+       */
+      putDown(id: string, { change, key }: PutDown, beside: { above: string | null; below: string | null }) {
+        const before = find(id);
+        if (!before || before.completed) return;
         const { ownOrder, reminders } = at();
         const order = idsNow();
-        const { own, savedTarget } = afterMove(ownOrder, reminders, { id, targetId, key: group }, new Date());
-        at().giveOrder(own);
-        if (savedTarget) at().reorderActiveReminders(id, savedTarget);
-        at().say('Order changed', {
+        const after = { ...before, ...change };
+        const { schedule, category = null } = change;
+
+        if (schedule !== undefined) at().updateReminderSchedule(id, schedule);
+        const undoCategory = 'category' in change ? giveCategory(before, category) : null;
+        if (key) {
+          const then = reminders.map((one) => (one.id === id ? after : one));
+          const { own, savedTarget } = afterMove(ownOrder, then, id, { key, ...beside }, new Date());
+          at().giveOrder(own);
+          if (savedTarget) at().reorderActiveReminders(id, savedTarget);
+        }
+        const undoOrder = () => {
+          at().giveOrder(ownOrder);
+          const target = wayBack(id, order, idsNow());
+          if (target) at().reorderActiveReminders(id, target);
+        };
+        if (sayMoved(before, after, undoOrder)) return;
+        at().say(undoCategory ? categoryWords(category) : 'Order changed', {
           undo: () => {
-            at().giveOrder(ownOrder);
-            const target = wayBack(id, order, idsNow());
-            if (target) at().reorderActiveReminders(id, target);
+            undoCategory?.();
+            undoOrder();
           }
         });
       },

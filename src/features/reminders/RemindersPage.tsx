@@ -10,7 +10,6 @@ import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
-import { categoryKey, dayKey } from '../../domain/reminders/ownOrder';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
@@ -41,7 +40,6 @@ import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import type { RenderRow } from './components/listLayouts';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
-import { useDragToPlace } from './hooks/useDragToPlace';
 import { useNow } from './hooks/useNow';
 import { useOverdueTogether } from './hooks/useOverdueTogether';
 import { useOwnOrder } from './hooks/useOwnOrder';
@@ -105,7 +103,6 @@ export function RemindersPage({
   const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
-  const dragToPlace = useDragToPlace(changes.reorder);
 
   const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
@@ -222,7 +219,7 @@ export function RemindersPage({
     changes.remove(reminder);
   };
 
-  const renderRow: RenderRow = (listed, mode, place, above) => {
+  const renderRow: RenderRow = (listed, mode, place, above, isInHand) => {
     const completed = mode === 'completed';
     // One that is held stands where it was, but it says what it is now.
     const isHeld = held.has(listed.id);
@@ -231,7 +228,6 @@ export function RemindersPage({
     const placeNow = isHeld && !isTicking ? inOneList(groupByDay([rem], now))[0] : place;
     const isMoved = isHeld && rem.schedule !== listed.schedule;
     const open = below.openPart(rem.id);
-    const group = place && (above === 'category' ? categoryKey(categoryOf(listed)) : dayKey(place));
     return (
       <ReminderCard
         key={rem.id}
@@ -245,7 +241,8 @@ export function RemindersPage({
         isOnItsWay={onItsWay.has(rem.id)}
         isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
         onStopHighlight={clearHighlight}
-        drag={group && filters.canReorder && !rem.completed ? dragToPlace(rem.id, group) : undefined}
+        canMove={Boolean(place) && filters.canMove && !rem.completed}
+        isInHand={isInHand}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}
@@ -388,6 +385,16 @@ export function RemindersPage({
           <FilterLine filters={filters} onForgetOrder={isInOwnOrder ? changes.forgetOrder : undefined} />
 
           <ReminderResults
+            page={page}
+            carrying={{
+              say,
+              onLift: below.close,
+              onPutDown: (id, becomes, beside) => {
+                changes.putDown(id, becomes, beside);
+                unfold([id]);
+              },
+              show: (id) => light([id])
+            }}
             displayMode={displayMode}
             weekOffset={weekOffset}
             onChangeWeekOffset={setWeekOffset}
@@ -407,6 +414,7 @@ export function RemindersPage({
             }
             onShowCategory={pressCategory}
             alwaysToday={!isSearching && filters.filter === 'all'}
+            needsDay={filters.filter === 'scheduled'}
             onShowParts={() => filters.showFilter('today')}
             query={filters.searchQuery}
             onAddQuery={() => {
