@@ -238,6 +238,7 @@ export function ReminderCard({
               place={place}
               above={above === 'category' ? undefined : above}
               postponeCount={postponeCount}
+              isOpen={isScheduleOpen}
               onPress={() => onToggleSchedule(id)}
             />
             {tag && tag !== 'General' && (
@@ -346,11 +347,16 @@ interface WhenProps {
   place?: ListedReminder;
   above?: SaidAbove;
   postponeCount: number;
+  /** Its calendar is open. */
+  isOpen: boolean;
   onPress: () => void;
 }
 
-/** When it is, right behind the title, and the way to change it. */
-function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps) {
+/**
+ * When it is, right behind the title, and the way to change it. A late one says its time and how
+ * often it was moved once it is pressed. With a mouse the hint says it too, but a phone has no hints.
+ */
+function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: WhenProps) {
   const { completed, schedule } = reminder;
   const change = 'Edit reminder schedule';
 
@@ -369,7 +375,7 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
     );
   }
 
-  const words = whenInLine(place, now, above);
+  const words = isOpen && place.late ? inSentence(whenInFull(place, now)) : whenInLine(place, now, above);
   const mayMatter = place.day === null && looksImportant(reminder);
   const moved = postponeCount >= 2 ? `. Moved ${postponeCount} times so far` : '';
   return (
@@ -384,6 +390,7 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
           {words || 'pick a day'}
         </button>
       )}
+      {isOpen && moved && <span className="tag">moved {postponeCount} times so far</span>}
       {mayMatter && <Ai>looks important</Ai>}
     </>
   );

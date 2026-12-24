@@ -288,4 +288,16 @@ describe('one row', () => {
     expect(box.querySelector('.row-when')?.getAttribute('title')).toBe('Today. Moved 2 times so far. Press to change');
     expect(box.querySelector('.row-info')?.textContent).toContain('1 of 2 done');
   });
+
+  it('says the time of a late one and how often it was moved once it is pressed, as a phone has no hints', () => {
+    const late = reminder('Invoice', null, {
+      schedule: { date: '2026-12-22', time: '17:00', repeat: 'none' },
+      postponeCount: 2
+    });
+    const info = () => [...box.querySelectorAll('.row-info > :is(.row-when, .tag)')].map((part) => part.textContent);
+    show([late]);
+    expect(info()).toEqual(['since yesterday']);
+    show([late], { renderRow: row({ isScheduleOpen: true }) });
+    expect(info()).toEqual(['since yesterday, 5:00 PM', 'moved 2 times so far']);
+  });
 });

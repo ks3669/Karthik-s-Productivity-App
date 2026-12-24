@@ -11,10 +11,13 @@ export function useSeenWhenOpen(row: RefObject<HTMLElement | null>, open: boolea
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
+      const words = row.current?.querySelector<HTMLElement>('.row-line');
+      const opened = row.current?.querySelector<HTMLElement>('.rem-under.is-on');
+      if (!words || !opened) return;
+      // The words above it stay in sight as well. On a phone they can take several lines.
+      opened.style.scrollMarginTop = `${words.offsetHeight + 8}px`;
       const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      row.current
-        ?.querySelector('.rem-under.is-on')
-        ?.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
+      opened.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
     }, UNFOLDED_MS);
     return () => window.clearTimeout(timer);
   }, [row, open]);

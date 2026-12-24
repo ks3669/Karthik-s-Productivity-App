@@ -247,8 +247,7 @@
   }
   .reminders .rem-under.is-on {
     margin-bottom: 10px;
-    /* The title above it stays in sight as well. */
-    scroll-margin-block: 64px 12px;
+    scroll-margin-bottom: 12px;
   }
   .avoidance-step-form,
   .sub-composer {
