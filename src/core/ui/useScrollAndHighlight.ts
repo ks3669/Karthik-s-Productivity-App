@@ -21,8 +21,8 @@ function isElementComfortablyInView(el: HTMLElement, scrollContainer?: HTMLEleme
 
 /**
  * Consumes a pending navigation highlight target, waits reliably across lazy route
- * loads and AnimatePresence transitions until the element is mounted, smoothly scrolls
- * it into view if needed, and marks it for 3 seconds.
+ * loads and AnimatePresence transitions until the element is mounted, scrolls it into view
+ * if needed (smoothly, or at once with "reduce motion"), and marks it for 3 seconds.
  */
 export function useScrollAndHighlight(
   view: 'pomodoro' | 'reminder' | 'notes',
@@ -120,6 +120,12 @@ export function useScrollAndHighlight(
 
       const scrollParent = el.closest<HTMLElement>('.ws-stage-body');
       if (isElementComfortablyInView(el, scrollParent)) {
+        startHighlight();
+        return;
+      }
+      // Somebody who asked for less motion is there at once.
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        el.scrollIntoView({ block: 'center' });
         startHighlight();
         return;
       }

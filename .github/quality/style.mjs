@@ -111,9 +111,17 @@ const MENU_PAIRS = [
   ...['pal-accent', 'area-1', 'area-2', 'area-3'].map(sign => [sign, ['pal-sidebar'], 3])
 ];
 
+/** Under the mouse a button has another fill. Its words have to stay readable there. */
+const UNDER_THE_MOUSE = { '.btn': 'pal-text', '.btn-primary': 'pal-accent-contrast', '.btn-danger': 'pal-danger' };
+
 /** The words that are too faint to read, in any of the six looks by day or night. */
-export function faintWords(tokens) {
+export function faintWords(tokens, controls) {
   const css = withoutComments(tokens);
+  const pressed = Object.entries(UNDER_THE_MOUSE).map(([button, words]) => {
+    const fill = withoutComments(controls).split(`\n  ${button}:hover:not(:disabled) {`)[1]?.match(/^\s*background: ([^;]+);/)?.[1];
+    if (!fill) throw new Error('No fill under the mouse for ' + button);
+    return [words, [fill], 4.5];
+  });
   const values = (selector, needed = true) => {
     const start = css.indexOf('\n' + selector + ' {');
     if (start < 0 && needed) throw new Error('No colours for ' + selector);
@@ -139,11 +147,11 @@ export function faintWords(tokens) {
         return '#' + over.map((part, at) => Math.round(part * mixed[2] / 100 + under[at] * (1 - mixed[2] / 100)).toString(16).padStart(2, '0')).join('');
       };
       for (const [front, backs, enough] of pairs) for (const back of backs) {
-        const found = contrast(colour(colours[front]), colour(colours[back]));
+        const found = contrast(colour(colours[front]), colour(colours[back] ?? back));
         if (!(found >= enough)) problems.push(`${look} ${dark ? 'dark' : 'light'}: ${front} on ${back}${place} is ${found.toFixed(2)}, needs ${enough}`);
       }
     };
-    measure(page, PAIRS, '');
+    measure(page, [...PAIRS, ...pressed], '');
     measure({ ...page, ...Object.fromEntries(values(chosen + ' .ws-sidebar', false)) }, MENU_PAIRS, ' in the left menu');
   }
   return problems;
@@ -169,7 +177,7 @@ export function checkStyle(root = path.resolve('src')) {
     ...code.flatMap(file => codeProblems(read(file), file).map(problem => file + ' ' + problem)),
     ...classClashes(sheets),
     ...unknownNames([...sheets, [TOKENS, read(TOKENS)]], code.map(read)),
-    ...faintWords(read(TOKENS))
+    ...faintWords(read(TOKENS), read('styles/controls.css'))
   ];
   if (problems.length) throw new Error('The look is described in src/styles. Use its names instead:\n' + problems.join('\n'));
   console.log('Colours, letter sizes, class names and contrast passed');
