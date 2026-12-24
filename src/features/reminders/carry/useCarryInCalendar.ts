@@ -140,8 +140,8 @@ export function useCarryInCalendar(
   };
 
   const inHand = useCarry<CalendarPlace>(calendar, {
-    pick(on, by) {
-      const entry = carrying && by !== 'key' ? on.closest<HTMLElement>('.cal-ev') : null;
+    pick(on) {
+      const entry = carrying ? on.closest<HTMLElement>('.cal-ev') : null;
       const part = entry?.closest<HTMLElement>('.cal-any, .cal-day');
       const words = entry?.querySelector<HTMLElement>('.cal-title');
       const reminder = entry && reminders.find((one) => one.id === idIn(entry));

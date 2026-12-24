@@ -394,11 +394,24 @@ describe('at a side of the calendar', () => {
     at = { x: 792, y: 245 };
     hand('pointerdown', entry('milk', '2026-12-26').querySelector('.cal-title')!);
     await goTo(790, 270);
+    await goTo(791, 290);
     await wait(3000);
     expect(heading()).toContain('Dec 20');
-    await goTo(812, 270);
+    await goTo(812, 290);
     await wait(700);
     expect(heading()).toContain('Dec 27');
+    await over('2026-12-27');
+    await drop();
+
+    at = { x: 106, y: 245 };
+    hand('pointerdown', entry('milk', '2026-12-27').querySelector('.cal-title')!);
+    await goTo(108, 270);
+    await goTo(107, 290);
+    await wait(3000);
+    expect(heading()).toContain('Dec 27');
+    await goTo(88, 290);
+    await wait(700);
+    expect(heading()).toContain('Dec 20');
     await drop();
   });
 });
