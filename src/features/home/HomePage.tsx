@@ -50,7 +50,7 @@ export function HomePage({ reminders, timer, prefetchService, onSelect, onOpenPa
         <h1 className="home-greeting">{greeting}</h1>
       </header>
 
-      <UniversalSearchBar onNavigate={onSelect} onAdd={reminders.add} />
+      <UniversalSearchBar reminders={all} onNavigate={onSelect} onAdd={reminders.add} />
       <NotificationButton placement="home" />
 
       <DoNowCard

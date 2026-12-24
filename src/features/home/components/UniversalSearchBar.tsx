@@ -8,6 +8,7 @@ import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import { Ai, Stars } from '../../../core/ui/Ai';
 import { useSay } from '../../../core/ui/useSay';
+import type { ReminderItem } from '../../../domain/reminders/types';
 import { foundLines, type FoundLine } from '../foundLines';
 import { FoundButton, FoundPanel } from './FoundPanel';
 
@@ -15,13 +16,15 @@ import { FoundButton, FoundPanel } from './FoundPanel';
 const isTouched = () => window.matchMedia?.('(pointer: coarse)').matches;
 
 interface UniversalSearchBarProps {
+  /** The saved ones, to say when something that was found is due. */
+  reminders: readonly ReminderItem[];
   onNavigate: (view: AppView) => void;
   /** Saves what was typed as a reminder and says so. False when that did not work. */
   onAdd: (words: string) => Promise<boolean>;
 }
 
 /** The white line on Home: the one place to find something or to add it. What fits falls open below. */
-export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProps) {
+export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: UniversalSearchBarProps) {
   const [query, setQuery] = useState('');
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
@@ -33,7 +36,7 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
   const say = useSay();
   const results = useWorkspaceSearch(query, 5);
   const words = query.trim();
-  const { reminders, notes, add, addFirst, write } = foundLines(words, results, new Date());
+  const { reminders, notes, add, addFirst, write } = foundLines(words, results, new Date(), saved);
   const nothingFound = reminders.length + notes.length === 0;
   const lines = [
     ...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : []), ...(write ? [write] : [])

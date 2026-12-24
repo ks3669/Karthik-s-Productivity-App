@@ -404,6 +404,14 @@ describe('Home with what is really saved', () => {
     expect(door()).toBe('All reminders 2 to review');
   });
 
+  it('says of a saved one that was found when it is due, the way a person would', async () => {
+    await openHome(task('Water the plants', '2026-12-22', '17:00'), task('Repot the plants', '2026-12-25'));
+    await type('plants');
+    const found = [...document.querySelectorAll('.universal-result-btn')].map((line) => line.textContent);
+    expect(found.find((words) => words!.includes('Water'))).toContain('Yesterday, 5:00 PM');
+    expect(found.find((words) => words!.includes('Repot'))).toContain('Friday');
+  });
+
   it('shows at once what was typed into its line, and what was added or ticked somewhere else', async () => {
     await openHome(task('Lunch', TODAY, '12:30'));
     await type('Call Sam tomorrow 3pm');

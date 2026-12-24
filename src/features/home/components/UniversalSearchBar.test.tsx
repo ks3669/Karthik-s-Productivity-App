@@ -57,7 +57,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]');
@@ -69,7 +69,7 @@ describe('UniversalSearchBar', () => {
 
     const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.universal-result-btn'));
     expect(buttons.some((b) => b.textContent?.includes('Plan your daily workflow'))).toBe(true);
-    expect(buttons.some((b) => b.textContent?.includes('Sub-task: Run a 25m sprint in Focus Timer'))).toBe(
+    expect(buttons.some((b) => b.textContent?.includes('Step: Run a 25m sprint in Focus Timer'))).toBe(
       true
     );
 
@@ -108,7 +108,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
@@ -155,7 +155,7 @@ describe('UniversalSearchBar', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
@@ -181,7 +181,7 @@ describe('UniversalSearchBar', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />));
     await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
     const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
     expect(action()!.textContent).toBe('Turn on smart search');
@@ -229,7 +229,7 @@ describe('the white line, with the keyboard and for adding', () => {
     onNavigate.mockReset();
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={onAdd} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} />));
     await act(async () => input().focus());
   });
 
