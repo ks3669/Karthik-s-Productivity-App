@@ -115,9 +115,6 @@
     text-decoration-style: dotted;
     text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
   }
-  .reminders .row-when > .again {
-    margin-inline-start: 5px;
-  }
   .rem-note-link {
     max-width: 220px;
   }
@@ -165,6 +162,9 @@
   .reminders .sub .row-info {
     font-size: inherit;
     line-height: inherit;
+  }
+  .reminders .sub.is-done {
+    text-decoration: none;
   }
   .reminders .sub.is-done .row-title {
     text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
@@ -222,10 +222,12 @@
     pointer-events: none;
   }
 
-  .bin-open-btn {
-    gap: 17px;
-    align-self: flex-start;
-    margin-inline-start: -14px;
+  .rem-numbers {
+    margin-inline-end: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* Room for a finger between one box and the next. */

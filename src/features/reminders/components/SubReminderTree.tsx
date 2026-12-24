@@ -53,28 +53,32 @@ export function SubReminderTree({
 
   return (
     <>
-      {subReminders.map((sub) => (
-        <div key={sub.id} className={`sub hover-row${sub.completed ? ' is-done' : ''}`}>
-          <input
-            type="checkbox"
-            className="tick"
-            checked={sub.completed}
-            aria-label={`Toggle sub-reminder: ${sub.title}`}
-            onChange={() => onToggleSub(parentId, sub.id)}
-          />
-          <div className="row-words">
-            <Rename
-              words={sub.title}
-              label="Edit sub-reminder title"
-              max={120}
-              onSave={!parentCompleted && onEditSub ? (next) => onEditSub(parentId, sub.id, next) : undefined}
-            />{' '}
-            <span className="row-info">
-              <RowActions actions={actionsFor(sub)} label={`More for: ${sub.title}`} />
-            </span>
-          </div>
+      {subReminders.length > 0 && (
+        <div>
+          {subReminders.map((sub) => (
+            <div key={sub.id} className={`sub hover-row${sub.completed ? ' is-done' : ''}`}>
+              <input
+                type="checkbox"
+                className="tick"
+                checked={sub.completed}
+                aria-label={`Toggle sub-reminder: ${sub.title}`}
+                onChange={() => onToggleSub(parentId, sub.id)}
+              />
+              <div className="row-words">
+                <Rename
+                  words={sub.title}
+                  label="Edit sub-reminder title"
+                  max={120}
+                  onSave={!parentCompleted && onEditSub ? (next) => onEditSub(parentId, sub.id, next) : undefined}
+                />
+                <span className="row-info">
+                  <RowActions actions={actionsFor(sub)} label={`More for: ${sub.title}`} />
+                </span>
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
       <Unfold open={isComposerOpen && !parentCompleted} className="rem-under">
         <NewStep onAdd={(title) => onAddSub(parentId, title)} onClose={onCloseComposer} />
       </Unfold>

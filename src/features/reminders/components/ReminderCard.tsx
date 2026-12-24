@@ -1,6 +1,5 @@
 import { useState, type DragEvent } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
-import { Again } from '../../../core/ui/Again';
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -193,7 +192,7 @@ export function ReminderCard({
             max={140}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
             onEditing={setEditing}
-          />{' '}
+          />
           <span className="row-info">
             <When
               reminder={reminder}
@@ -298,7 +297,6 @@ interface WhenProps {
 /** When it is, right behind the title, and the way to change it. */
 function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps) {
   const { completed, schedule } = reminder;
-  const repeats = Boolean(schedule && schedule.repeat !== 'none');
   const change = 'Edit reminder schedule';
 
   if (completed || !place) {
@@ -309,7 +307,6 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
         {words && (
           <button type="button" className="row-when" title={change} onClick={onPress}>
             {words}
-            {repeats && <Again />}
           </button>
         )}
         {done && <span className="row-when">{done}</span>}
@@ -330,7 +327,6 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
           onClick={onPress}
         >
           {words || 'pick a day'}
-          {repeats && <Again />}
         </button>
       )}
       {mayMatter && <Ai>looks important</Ai>}

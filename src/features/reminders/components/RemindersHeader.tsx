@@ -6,14 +6,18 @@ import type { ReminderItem } from '../../../domain/reminders/types';
 import { AlertsControls, DesktopAlertsHelp } from './AlertsControls';
 import { useReminderAlerts } from './ReminderAlertsContext';
 
-/** The title of the page and its menu: alerts, the weekly mirror and downloads. */
+/** The title of the page, how many there are, and its menu: alerts, the weekly mirror and downloads. */
 export function RemindersHeader({
+  activeCount,
+  doneCount,
   sampleReminder,
   alertsHelpOpen,
   onAlertsHelp,
   mirrorOpen,
   onMirror
 }: {
+  activeCount: number;
+  doneCount: number;
   /** A real reminder to preview with "Test alert", when there is one. */
   sampleReminder?: ReminderItem;
   alertsHelpOpen: boolean;
@@ -25,6 +29,11 @@ export function RemindersHeader({
 
   return (
     <PageHeader title="Reminders">
+      {activeCount + doneCount > 0 && (
+        <span className="rem-numbers">
+          {activeCount} active<span className="rem-long"> · {doneCount} done</span>
+        </span>
+      )}
       {!alertsEnabled && (
         <button
           type="button"

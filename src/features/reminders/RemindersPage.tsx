@@ -357,6 +357,8 @@ export function RemindersPage({
         <div key="workspace" className="reminders fade-in">
           <ScrollPlace name="list" />
           <RemindersHeader
+            activeCount={activeReminders.length}
+            doneCount={completedReminders.length}
             sampleReminder={activeReminders[0]}
             alertsHelpOpen={alertsHelpOpen}
             onAlertsHelp={setAlertsHelpOpen}
@@ -459,11 +461,13 @@ export function RemindersPage({
             renderRow={renderRow}
           />
 
-          <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
-            <Trash2 size={15} aria-hidden="true" />
-            Recycle Bin
-            {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
-          </button>
+          <div className="drawer">
+            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+              <Trash2 size={15} aria-hidden="true" />
+              Recycle Bin
+              {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
+            </button>
+          </div>
         </div>
       )}
 
