@@ -408,7 +408,10 @@ async function phones(browser, origin) {
       await page.locator(inside).waitFor();
       assert.deepEqual(await page.evaluate(readable, inside), [], `${width} points wide, ${when}`);
     };
-    const guest = await openWindow(browser, origin, screen, false, '/#about');
+    const guest = await openWindow(browser, origin, screen, false, '/#notes');
+    await guest.press('More');
+    await fits(guest.page, '.menu', 'downloading');
+    await guest.page.goto(`${origin}/#about`);
     await fits(guest.page, '.about', 'about the creator');
     await guest.press('Create a free account');
     await guest.named('Create your account');
