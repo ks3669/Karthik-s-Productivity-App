@@ -44,11 +44,12 @@ import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { ReminderCard } from './components/ReminderCard';
-import { ReminderResults, type ReminderDisplayMode, type RenderRow } from './components/ReminderResults';
+import { ReminderResults, type ListLayout, type ReminderDisplayMode } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
+import type { RenderRow } from './components/listLayouts';
 import { useNow } from './hooks/useNow';
 import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
@@ -56,6 +57,7 @@ import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
 import { useHeldRows, useLitRows } from './hooks/useRowMoments';
+import { useTwoPages } from './hooks/useTwoPages';
 import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */
@@ -192,6 +194,7 @@ export function RemindersPage({
   const [openScheduleId, setOpenScheduleId] = useState<string | null>(null);
 
   const page = useRef<HTMLElement>(null);
+  const roomy = useTwoPages(page);
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
@@ -264,11 +267,11 @@ export function RemindersPage({
 
   const overdueReminders = useMemo(() => getOverdueReminders(activeReminders), [activeReminders]);
   const isSearching = filters.searchQuery.trim() !== '';
-  const layout = isSearching || ['urgent', 'energy', 'batch'].includes(filters.filter)
-    ? 'flat'
-    : filters.sort === 'category' && filters.filter !== 'category'
-      ? 'categories'
-      : 'days';
+  const layout = ((): ListLayout => {
+    if (isSearching || ['urgent', 'energy', 'batch'].includes(filters.filter)) return 'flat';
+    if (filters.sort === 'category' && filters.filter !== 'category') return 'categories';
+    return filters.filter === 'today' ? 'parts' : 'days';
+  })();
   const weeklyMirror = useMemo(() => buildWeeklyMirror(reminders), [reminders]);
 
   const moveAllOverdue = (target: OverdueTarget) => {
@@ -386,7 +389,7 @@ export function RemindersPage({
   };
 
   return (
-    <section ref={page} className="page" aria-label="Reminder">
+    <section ref={page} className={binOpen ? 'page' : 'page reminders spread'} aria-label="Reminder">
       {binOpen ? (
         <RecycleBinPanel
           service="reminder"
@@ -404,7 +407,7 @@ export function RemindersPage({
           }}
         />
       ) : (
-        <div key="workspace" className="reminders fade-in">
+        <>
           <ScrollPlace name="list" />
           <RemindersHeader
             filters={filters}
@@ -439,6 +442,9 @@ export function RemindersPage({
                 onAddAsSubtask={draft.addAsStep}
               />
             </AddReminder>
+          </div>
+
+          <div className="rem-between">
             <OverdueTriageBar
               overdueCount={overdueReminders.length}
               onMoveAll={moveAllOverdue}
@@ -460,31 +466,29 @@ export function RemindersPage({
                 {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
               </Notice>
             )}
+            {mirrorOpen && (
+              <WeeklyMirrorPanel
+                stats={weeklyMirror}
+                onStartIgnition={(rem) => setIgnitionId(rem.id)}
+                onShrink={(rem, stepTitle) => saved.addSubReminder(rem.id, stepTitle)}
+                onLetGo={(id) => {
+                  const reminder = find(id);
+                  if (reminder) remove(reminder);
+                }}
+                onClose={() => setMirrorOpen(false)}
+              />
+            )}
+            {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
+              <ImportReview
+                items={emailFinds.reviewState.items}
+                onEdit={(id, patch) => void emailFinds.updateCandidate(id, patch)}
+                onAdd={(id) => void emailFinds.approveCandidate(id)}
+                onAddAll={() => void emailFinds.approveAllCandidates()}
+                onDismiss={(id) => void emailFinds.dismissCandidate(id)}
+                onDismissAll={() => void emailFinds.clearReviewQueue()}
+              />
+            )}
           </div>
-
-          {mirrorOpen && (
-            <WeeklyMirrorPanel
-              stats={weeklyMirror}
-              onStartIgnition={(rem) => setIgnitionId(rem.id)}
-              onShrink={(rem, stepTitle) => saved.addSubReminder(rem.id, stepTitle)}
-              onLetGo={(id) => {
-                const reminder = find(id);
-                if (reminder) remove(reminder);
-              }}
-              onClose={() => setMirrorOpen(false)}
-            />
-          )}
-
-          {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
-            <ImportReview
-              items={emailFinds.reviewState.items}
-              onEdit={(id, patch) => void emailFinds.updateCandidate(id, patch)}
-              onAdd={(id) => void emailFinds.approveCandidate(id)}
-              onAddAll={() => void emailFinds.approveAllCandidates()}
-              onDismiss={(id) => void emailFinds.dismissCandidate(id)}
-              onDismissAll={() => void emailFinds.clearReviewQueue()}
-            />
-          )}
 
           <FilterLine filters={filters} />
 
@@ -507,12 +511,14 @@ export function RemindersPage({
             }
             onShowCategory={pressCategory}
             alwaysToday={!isSearching && filters.filter === 'all'}
+            onShowParts={() => filters.showFilter('today')}
             query={filters.searchQuery}
             onAddQuery={() => {
               draft.submit(filters.searchQuery);
               filters.setSearchQuery('');
             }}
             openCount={activeReminders.length}
+            roomy={roomy}
             keep={unfolded}
             completedOpen={completedOpen}
             onToggleCompleted={() => setCompletedOpen((open) => !open)}
@@ -526,7 +532,7 @@ export function RemindersPage({
               {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
             </button>
           </div>
-        </div>
+        </>
       )}
 
       <ReminderWindows

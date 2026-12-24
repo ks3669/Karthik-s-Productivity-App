@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { ReminderCard } from './ReminderCard';
-import { ReminderResults, type RenderRow } from './ReminderResults';
+import { ReminderResults } from './ReminderResults';
+import type { RenderRow } from './listLayouts';
 
 const NOW = new Date(2026, 11, 23, 9, 40);
 
@@ -73,9 +74,11 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         layout="days"
         onShowCategory={vi.fn()}
         alwaysToday
+        onShowParts={nothing}
         query=""
         onAddQuery={nothing}
         openCount={active.length}
+        roomy={false}
         keep={new Set()}
         completedOpen={false}
         onToggleCompleted={nothing}
@@ -86,8 +89,8 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
   );
 
 /** Headings and titles in the order they are read, with what stands right behind each title. */
-const read = () =>
-  [...box.querySelectorAll('h2, .row-line')].map((line) =>
+const read = (within: Element = box) =>
+  [...within.querySelectorAll('h2, .row-line')].map((line) =>
     line.matches('h2')
       ? `# ${line.textContent}`
       : [line.querySelector('.row-title'), line.querySelector('.row-when')].map((part) => part?.textContent ?? '').join(' | ')
@@ -95,6 +98,9 @@ const read = () =>
 
 const press = (part: Element | null | undefined) =>
   act(() => part?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+
+/** The same for each of the two lists, which are two pages in a wide window. */
+const readPages = () => [...box.querySelectorAll('.rows')].map((list) => [list.className.includes('on-right'), read(list)]);
 
 describe('the list in its three groups', () => {
   it('shows today with what is late first, right behind it any day, then the rest', () => {
@@ -139,6 +145,14 @@ describe('the list in its three groups', () => {
     expect(read()).toContain('Later 12 | Feb 21');
   });
 
+  it('shows more of what comes later when there is a whole page for it', () => {
+    const many = Array.from({ length: 13 }, (_, index) => reminder(`Soon ${index + 1}`, `2026-12-${24 + (index % 7)}`));
+    show([...many, ...['2027-02-01', '2027-02-02', '2027-02-03'].map((day) => reminder(day, day))]);
+    expect(read().at(-1)).toMatch(/^8 more, the next one /);
+    show([...many, ...['2027-02-01', '2027-02-02', '2027-02-03'].map((day) => reminder(day, day))], { roomy: true });
+    expect(read().at(-1)).toBe('3 more, the next one on February 1 | ');
+  });
+
   it('is one list without headings for a search, and each line says its day', () => {
     show([reminder('Read', '2026-12-24'), reminder('Call mom')], { layout: 'flat', alwaysToday: false, query: 'x' });
     expect(read()).toEqual(['Call mom | any day', 'Read | tomorrow']);
@@ -154,6 +168,18 @@ describe('the list in its three groups', () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
+  it('offers to see today from morning to night, once there is more than one thing to do', () => {
+    const parts = () => [...box.querySelectorAll('button')].find((one) => one.textContent === 'Morning to night');
+    const onShowParts = vi.fn();
+    show([reminder('Milk', '2026-12-23')], { onShowParts });
+    expect(parts()).toBeUndefined();
+    show([reminder('Milk', '2026-12-23'), reminder('Bread', '2026-12-23')], { onShowParts });
+    press(parts());
+    expect(onShowParts).toHaveBeenCalledOnce();
+    show([reminder('Milk', '2026-12-23'), reminder('Bread', '2026-12-23')], { onShowParts, alwaysToday: false });
+    expect(parts()).toBeUndefined();
+  });
+
   it('keeps what is done in a drawer', () => {
     const onToggleCompleted = vi.fn();
     const completed = [reminder('Walk', null, { completed: true, completedAt: NOW.getTime() - 3_600_000 })];
@@ -163,6 +189,70 @@ describe('the list in its three groups', () => {
     expect(onToggleCompleted).toHaveBeenCalledOnce();
     show([], { completed, completedOpen: true });
     expect(read()).toEqual(['Walk | done today']);
+  });
+});
+
+describe('today from morning to night', () => {
+  const at = (title: string, time: string | null, date = '2026-12-23', more: Partial<ReminderItem> = {}) =>
+    reminder(title, date, { schedule: { date, time, repeat: 'none' } as ReminderSchedule, ...more });
+  const parts = (active: ReminderItem[], more = {}) => show(active, { layout: 'parts', alwaysToday: false, ...more });
+
+  it('shows what can be done now first, and the rest of the day on the second page', () => {
+    parts([
+      at('Dentist', '15:00'),
+      at('Milk', null),
+      at('Film', '20:30'),
+      at('Plants', '08:00'),
+      at('Invoice', '17:00', '2026-12-22'),
+      at('Gym', '11:00')
+    ]);
+    expect(readPages()).toEqual([
+      [
+        false,
+        [
+          '# This morning',
+          'Plants | since 8:00 AM',
+          'Gym | 11:00 AM',
+          '# Do these anytime today',
+          'Invoice | since yesterday',
+          'Milk | '
+        ]
+      ],
+      [true, ['# This afternoon', 'Dentist | 3:00 PM', '# This evening', 'Film | 8:30 PM']]
+    ]);
+  });
+
+  it('hides nothing that is marked Today but planned for another day', () => {
+    parts([reminder('Chargers', '2026-12-25', { tag: 'Today' })]);
+    expect(read()).toEqual(['# Do these anytime today', 'Chargers | Friday']);
+  });
+
+  it('says when the next one is, or that the day is free', () => {
+    parts([at('Dentist', '15:00')]);
+    expect(box.textContent).toMatch(/^Nothing you have to do right now\. The next one is at 3 PM\./);
+    parts([], { openCount: 4 });
+    expect(box.textContent).toBe('Nothing for today. Enjoy the quiet.');
+  });
+});
+
+describe('the list by category', () => {
+  it('has one group for each category that is used, over two pages of about the same length', () => {
+    const onShowCategory = vi.fn();
+    show(
+      [
+        reminder('Rent', '2026-12-31', { category: 'finance' }),
+        reminder('Bill', null, { category: 'finance' }),
+        reminder('Slides', '2026-12-23', { category: 'work' }),
+        reminder('Mom')
+      ],
+      { layout: 'categories', onShowCategory }
+    );
+    expect(readPages()).toEqual([
+      [false, ['# Work', 'Slides | today', '# Finance', 'Bill | any day', 'Rent | Dec 31']],
+      [true, ['# No category', 'Mom | any day']]
+    ]);
+    press(box.querySelector('h2 > button'));
+    expect(onShowCategory).toHaveBeenCalledWith('work');
   });
 });
 

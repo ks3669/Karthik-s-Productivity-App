@@ -1,14 +1,53 @@
 /* The Reminders page: one field to add, one line of filters, then plain rows. */
 @layer components {
-  .reminders {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .rem-top {
+  /* The parts keep their distance with margins, because on two pages a gap would count for empty rows too. */
+  .rem-top,
+  .rem-between {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .rem-between:not(:empty) {
+    margin-top: 8px;
+  }
+  .reminders > .rows:has(> :is(.row, .rem-quiet):first-child) {
+    margin-top: 10px;
+  }
+  /* The second list follows like one more group. */
+  .reminders > .rem-rest > .grp:first-child {
+    margin-top: 30px;
+  }
+
+  /* Two pages side by side: on the left what can be done now, on the right what to look at and all
+     that comes later. The first words of both lists stand on one line. */
+  @container stage (min-width: 1560px) {
+    .reminders.spread.page {
+      --pages: 2;
+    }
+    .reminders.spread.page > .rem-top {
+      grid-row: 1;
+    }
+    .reminders.spread.page > .rem-between {
+      grid-row: 2;
+    }
+    .reminders.spread.page > .rem-now {
+      grid-row: 3;
+    }
+    .reminders.spread.page > .rem-rest {
+      grid-area: 3 / 2 / -1;
+    }
+    .reminders.spread.page > .rem-calendar {
+      grid-area: 3 / 1 / auto / -1;
+    }
+    .reminders.spread.page > .rem-picks-line {
+      grid-area: 1 / 2;
+      align-self: start;
+      min-height: 46px;
+      margin-top: 0;
+    }
+    .reminders.spread.page > .rows > .grp:first-child {
+      margin-top: 18px;
+    }
   }
 
   /* ---------- Adding one ---------- */
@@ -214,6 +253,11 @@
     min-height: 34px;
   }
 
+  .reminders .grp > .rem-day-parts {
+    gap: 7px;
+    align-self: center;
+    margin-block: -4px;
+  }
   .rem-quiet {
     margin: 0;
     padding-block: 9px;

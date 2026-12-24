@@ -7,6 +7,7 @@ import {
   groupByDay,
   inOneList,
   looksImportant,
+  onTwoPages,
   type ListedReminder
 } from './listGroups';
 import { addDays, startOfDay } from './occurrence';
@@ -312,6 +313,24 @@ describe('groupByCategory', () => {
       groupByDay([inCategory('None', null), inCategory('Missing', undefined), inCategory('Unknown', 'pets' as ReminderCategory)], NOW)
     );
     expect(titles(groupByCategory(listed)[7].items).sort()).toEqual(['Missing', 'None', 'Unknown']);
+  });
+});
+
+describe('onTwoPages', () => {
+  /** Groups with this many lines each. */
+  const groups = (...lines: number[]) => lines.map((count, id) => ({ id, items: Array.from({ length: count }) }));
+  const pages = (...lines: number[]) => onTwoPages(groups(...lines)).map((page) => page.map(({ id }) => id));
+
+  it('makes two pages of about the same length, and keeps the order', () => {
+    expect(pages(3, 3, 3, 3)).toEqual([[0, 1], [2, 3]]);
+    expect(pages(9, 1, 1)).toEqual([[0], [1, 2]]);
+    expect(pages(1, 1, 9)).toEqual([[0, 1], [2]]);
+    expect(pages(1, 2, 1)).toEqual([[0, 1], [2]]);
+  });
+
+  it('puts a single group on the first page, and nothing on both when there is none', () => {
+    expect(pages(5)).toEqual([[0], []]);
+    expect(pages()).toEqual([[], []]);
   });
 });
 
