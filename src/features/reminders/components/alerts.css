@@ -70,6 +70,7 @@
   @media (max-width: 640px) {
     .alert-toast-stack {
       right: 12px;
+      width: min(420px, calc(100vw - 24px));
       margin-right: -12px;
       padding-right: 12px;
     }
