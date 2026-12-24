@@ -101,8 +101,44 @@ it('keeps the chosen line when more is found a moment later', async () => {
 
 it('offers to add what was typed as a reminder', async () => {
   await type('Water the plants');
-  const add = lines().find((line) => line.textContent?.includes('Add reminder'));
+  const add = lines().find((line) => line.textContent?.includes('Remind me: Water the plants'));
+  expect(add?.querySelector('small')?.textContent).toBe('Today');
   await act(async () => (add as HTMLElement).click());
   await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith('reminder'));
   expect(localStorage.getItem(STORAGE_KEYS.REMINDERS)).toContain('Water the plants');
+});
+
+it('says when it will be before Enter adds it, and a double press adds it once', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 10) });
+  await save({ id: 'call', title: 'Call the plumber', html: '<p>Under the sink</p>', createdAt: 2, updatedAt: 2 });
+  await type('call mom friday 3pm');
+  // The note only has one of the words, so it does not come before what was clearly meant.
+  await vi.waitFor(() => expect(names()).toContain('Call the plumber'));
+  expect(names()[0]).toBe('Remind me: Call mom');
+  expect(lines()[0].querySelector('small')?.textContent).toBe('Friday, 3:00 PM');
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Remind me: Call mom, Friday, 3:00 PM');
+  await key('Enter');
+  await key('Enter');
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.REMINDERS)!).filter((item: { title: string }) => item.title === 'Call mom');
+  expect(saved).toHaveLength(1);
+  expect(saved[0].schedule).toMatchObject({ date: '2026-12-25', time: '15:00' });
+  vi.useRealTimers();
+});
+
+it('finds first what has all of the words, also when one of them is a day', async () => {
+  await save({ id: 'summer', title: 'Packing list', html: '<p>Hat, sun cream, towel</p>', createdAt: 2, updatedAt: 2 });
+  await type('sun cream');
+  await vi.waitFor(() => expect(names()[0]).toBe('Packing list'));
+  expect(names()).toContain('Remind me: Cream');
+});
+
+it('makes the found words strong, and stays calm when one letter fits nothing', async () => {
+  await type('router');
+  await vi.waitFor(() => expect(host.querySelector('.cmd-label mark')?.textContent).toBe('Router'));
+  await type('x');
+  expect(names()).toEqual([]);
+  await key('ArrowDown');
+  await key('Enter');
+  expect(onNavigate).not.toHaveBeenCalled();
 });

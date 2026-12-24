@@ -1,0 +1,88 @@
+/**
+ * From one page to the next. The frame stays, only the words change: the old ones are gone at once, so
+ * two texts never lie on top of each other, and the new ones come up softly. The white line does not
+ * fade. It glides to its new place, and only its words are new.
+ *
+ * Nothing here decides what is shown. Without it, or with "reduce motion", the page simply changes.
+ */
+const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
+const RISING: Keyframe[] = [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }];
+
+/** Only what a style sheet started. A part that code is moving would be left where it was stopped. */
+const settle = (part: Element) => {
+  for (const own of part.getAnimations()) if ('animationName' in own) own.cancel();
+};
+const still = () => !Element.prototype.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const rise = (part: Element, delay = 0) => part.animate(RISING, { duration: 240, delay, easing: SOFT, fill: 'backwards' });
+
+/** The page on the screen, and its white line if that can be seen. */
+function look() {
+  const page = document.querySelector<HTMLElement>('.ws-stage-body > .page');
+  const line = page?.querySelector<HTMLElement>('.pill');
+  const room = page?.parentElement?.getBoundingClientRect();
+  const place = line?.getBoundingClientRect();
+  const seen = room && place && place.height > 0 && place.bottom > room.top && place.top < room.bottom;
+  return { page, line: seen ? line : null, place: seen ? place : null };
+}
+
+let left: { place: DOMRect | null } | null = null;
+
+/** Call this right before the page changes, or the room it has. */
+export function leavePage() {
+  left = still() ? null : { place: look().place };
+}
+
+/** Call this when the new page stands, but before it is painted. */
+export function arriveOnPage() {
+  const was = left;
+  left = null;
+  const { page, line, place } = look();
+  if (!was || !page) return;
+
+  if (!was.place || !line || !place) {
+    settle(page);
+    rise(page);
+    return;
+  }
+  // The line must not fade with the parts it stands in. So everything beside it comes up, on each
+  // level, and what these parts would do by themselves is left out. The line gets a little head start,
+  // so it does not cross the new words. What waits for its data comes up as soon as it is there.
+  const late = new MutationObserver((changes) => {
+    for (const { addedNodes } of changes) for (const part of addedNodes) if (part instanceof Element) rise(part);
+  });
+  for (let part: HTMLElement = line; part !== page; part = part.parentElement!) {
+    const around = part.parentElement!;
+    settle(around);
+    for (const beside of around.children) if (beside !== part) rise(beside, 70);
+    late.observe(around, { childList: true });
+  }
+  window.setTimeout(() => late.disconnect(), 400);
+  const from: Keyframe = { transform: `translate(${was.place.left - place.left}px, ${was.place.top - place.top}px)` };
+  if (Math.abs(was.place.width - place.width) > 1) from.width = `${was.place.width}px`;
+  line.animate([from, { transform: 'none', ...(from.width && { width: `${place.width}px` }) }], { duration: 280, easing: SOFT });
+  for (const words of line.children) {
+    words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 70, easing: 'ease-out', fill: 'backwards' });
+  }
+}
+
+/**
+ * What was pressed travels along: the name of a note in the list becomes the big title of the note, and
+ * small again on the way back. Take it before the change, and give what it returns the new place.
+ */
+export function carry(from: HTMLElement | null): (to: HTMLElement | null) => void {
+  if (!from || still()) return () => {};
+  const was = from.getBoundingClientRect();
+  const size = parseFloat(getComputedStyle(from).fontSize);
+  return (to) => {
+    if (!to || !was.height) return;
+    const is = to.getBoundingClientRect();
+    const grow = size / parseFloat(getComputedStyle(to).fontSize);
+    to.animate(
+      [
+        { transformOrigin: '0 0', transform: `translate(${was.left - is.left}px, ${was.top - is.top}px) scale(${grow})` },
+        { transformOrigin: '0 0', transform: 'none' }
+      ],
+      { duration: 280, easing: SOFT }
+    );
+  };
+}

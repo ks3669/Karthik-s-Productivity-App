@@ -1,16 +1,13 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Bell,
   ChevronLeft,
   ChevronRight,
   House,
   LogIn,
-  NotebookPen,
   PanelLeft,
   PanelLeftClose,
   Search,
   Settings,
-  Timer,
   X
 } from 'lucide-react';
 import { AccountNotice } from '../core/auth/AccountNotice';
@@ -21,10 +18,12 @@ import { Contributions, NotificationButton } from '../core/contributions/Contrib
 import type { AppView } from '../core/theme/ThemeContext';
 import {
   WORKSPACE_SERVICE_AREAS,
+  WORKSPACE_SERVICE_ICONS,
   WORKSPACE_SERVICE_LABELS,
   WORKSPACE_SERVICE_MOBILE_LABELS,
   WORKSPACE_SERVICE_ORDER
 } from '../core/theme/workspaceServices';
+import { arriveOnPage, leavePage } from '../core/ui/glide';
 import { HeaderSlotProvider } from '../core/ui/PageHeader';
 import { Said } from '../core/ui/Said';
 import { SEARCH_KEYS } from '../core/ui/searchKeys';
@@ -56,19 +55,13 @@ interface NavEntry {
   area?: string;
 }
 
-const SERVICE_ICONS = {
-  reminder: Bell,
-  notes: NotebookPen,
-  pomodoro: Timer
-} as const;
-
 const WORKSPACE_NAV: NavEntry[] = [
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: House },
   ...WORKSPACE_SERVICE_ORDER.map((id) => ({
     id,
     label: WORKSPACE_SERVICE_LABELS[id],
     mobileLabel: WORKSPACE_SERVICE_MOBILE_LABELS[id],
-    icon: SERVICE_ICONS[id],
+    icon: WORKSPACE_SERVICE_ICONS[id],
     area: WORKSPACE_SERVICE_AREAS[id]
   }))
 ];
@@ -112,6 +105,13 @@ export function AppShell({
   const { compact, pinned, mode } = sidebar;
   const hidden = !compact && mode === 'hidden';
 
+  /** Closing the menu gives its room to the page, and the page moves there as softly as to another one. */
+  const chooseMenu = (choice: typeof mode) => {
+    leavePage();
+    sidebar.choose(choice);
+  };
+  useLayoutEffect(arriveOnPage, [mode]);
+
   return (
     <Contributions
       inNotes={activeView === 'notes'}
@@ -144,7 +144,7 @@ export function AppShell({
                   className="icon-btn ws-side-btn"
                   title={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
                   aria-label={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
-                  onClick={() => sidebar.choose(pinned ? 'auto' : 'pinned')}
+                  onClick={() => chooseMenu(pinned ? 'auto' : 'pinned')}
                 >
                   {pinned ? <PanelLeftClose size={16} aria-hidden="true" /> : <PanelLeft size={16} aria-hidden="true" />}
                 </button>
@@ -154,7 +154,7 @@ export function AppShell({
                     className="icon-btn ws-side-btn"
                     title={hidden ? 'Close' : 'Hide sidebar'}
                     aria-label={hidden ? 'Close sidebar' : 'Hide sidebar'}
-                    onClick={() => (hidden ? sidebar.close() : sidebar.choose('hidden'))}
+                    onClick={() => (hidden ? sidebar.close() : chooseMenu('hidden'))}
                   >
                     <X size={16} aria-hidden="true" />
                   </button>
@@ -178,11 +178,7 @@ export function AppShell({
                       aria-label={item.label}
                       aria-current={active ? 'page' : undefined}
                       className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
-                      onMouseEnter={() => {
-                        if (item.id === 'pomodoro' || item.id === 'reminder' || item.id === 'notes') {
-                          prefetchService(item.id);
-                        }
-                      }}
+                      onMouseEnter={() => prefetchService(item.id)}
                       onClick={() => onNavigate(item.id)}
                     >
                       <Icon size={16} aria-hidden="true" />
@@ -208,6 +204,7 @@ export function AppShell({
                 )}
                 <button
                   type="button"
+                  onMouseEnter={() => prefetchService('settings')}
                   onClick={() => onNavigate('settings')}
                   aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
                   aria-current={activeView === 'settings' ? 'page' : undefined}

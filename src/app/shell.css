@@ -257,6 +257,7 @@
   }
 
   .page-bar {
+    animation: fade-in 0.18s ease-out backwards;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -332,6 +333,9 @@
   }
   .ws-notice {
     margin-bottom: 16px;
+  }
+  .ws-waiting {
+    animation: fade-in 0.18s 0.3s ease-out backwards;
   }
   /* A note is read line by line too. Its own rules may say otherwise. */
   :where(.ws-stage-body) .note-body {

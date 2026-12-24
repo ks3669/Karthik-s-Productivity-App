@@ -132,6 +132,19 @@ async function staysInside(browser, origin, errors) {
       if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
+
+    // Cmd+K, with more lines than fit: the panel stays on the screen, and on a phone above its keyboard.
+    await page.keyboard.press('Control+k');
+    await page.locator('.cmd-input').fill('the');
+    await page.locator('.cmd-item').nth(4).waitFor();
+    const { line, panel } = await page.evaluate(() => {
+      const place = selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; };
+      return { line: place('.cmd-line'), panel: place('.cmd-panel') };
+    });
+    assert(line.left >= 8 && line.right <= width - 8 && line.top >= 8, `Cmd+K is on the screen at ${width}: ${JSON.stringify(line)}`);
+    assert(panel.top >= line.bottom && panel.bottom <= height * (width <= 700 ? 0.61 : 1) - (width <= 700 ? 0 : 20), `What it finds stays above the keyboard at ${width}: ${JSON.stringify(panel)}`);
+    await page.keyboard.press('Escape');
+    await page.locator('.cmd-card').waitFor({ state: 'detached' });
   }
   await context.close();
   console.log('Every page keeps to the width of the screen passed');
@@ -401,6 +414,19 @@ async function pressing(browser, origin, errors) {
   assert.deepEqual(await page.locator('.ws-shell').evaluate(shell => [shell.scrollTop, shell.getBoundingClientRect().top]), [0, 0],
     'The bar and the buttons stay on the screen');
   await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Day and night, and another look, change at once: no part of the page fades there in its own time.
+  // The mouse stays where it is, so nothing else can be fading.
+  for (const choice of [button('Dark'), page.locator('.look').nth(2), button('Light')]) {
+    const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const fading = await choice.evaluate(async button => {
+      button.click();
+      await new Promise(requestAnimationFrame);
+      return document.getAnimations().filter(({ transitionProperty }) => /color|background|shadow|fill|stroke/.test(transitionProperty ?? '')).map(({ transitionProperty, effect }) => `${transitionProperty} of ${effect.target.className}`);
+    });
+    assert.deepEqual(fading, [], 'Another look comes at once');
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
+  }
 
   // A sidebar that was opened for a moment gives the keyboard back.
   await button('Collapse sidebar').click();

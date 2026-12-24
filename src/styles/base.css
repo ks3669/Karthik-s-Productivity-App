@@ -72,6 +72,14 @@
   }
 }
 
+/* For the moment in which another look or the night comes. See ThemeContext. */
+.is-switching,
+.is-switching *,
+.is-switching *::before,
+.is-switching *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

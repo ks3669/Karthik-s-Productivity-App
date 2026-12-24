@@ -7,6 +7,7 @@ import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
+import { arriveOnPage, leavePage } from './core/ui/glide';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
@@ -48,10 +49,20 @@ function parseViewFromHash(): AppView {
   return VALID_VIEWS.has(raw) ? raw : 'home';
 }
 
+/** Says so only when it takes a moment. Most pages are there before anybody could read it. */
 function ViewFallback() {
   return (
-    <div className="empty">Loading…</div>
+    <div className="empty ws-waiting">Loading…</div>
   );
+}
+
+/** Stands behind a page, so it speaks up when the page is really there, also when it had to be loaded. */
+function PageArrived() {
+  useLayoutEffect(() => {
+    scrollPageToTop();
+    arriveOnPage();
+  }, []);
+  return null;
 }
 
 /** Home shows the running timer. Features may not use each other, so the app hands the time over. */
@@ -86,6 +97,7 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+      if (target !== view) leavePage();
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
         if (cur === target) return prev;
@@ -94,11 +106,12 @@ export function App() {
       });
       syncUrlHash(target, pushHash);
     },
-    [syncUrlHash]
+    [syncUrlHash, view]
   );
 
   const goBack = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index <= 0) return prev;
       const nextIndex = prev.index - 1;
@@ -109,6 +122,7 @@ export function App() {
 
   const goForward = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index >= prev.stack.length - 1) return prev;
       const nextIndex = prev.index + 1;
@@ -139,8 +153,6 @@ export function App() {
   useEffect(() => {
     return prefetchAllIdle();
   }, []);
-
-  useLayoutEffect(scrollPageToTop, [view]);
 
   // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {
@@ -203,6 +215,7 @@ export function App() {
                     {view === 'notes' && (
                       <NotesPage onOpenReminders={() => navigateTo('reminder')} />
                     )}
+                    <PageArrived key={view} />
                   </Suspense>
                 </AppShell>
               </ErrorBoundary>

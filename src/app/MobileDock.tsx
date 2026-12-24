@@ -1,6 +1,7 @@
 import { CircleUserRound, type LucideIcon } from 'lucide-react';
 import { AccountAvatar } from '../core/avatar/Avatar';
 import type { AppView } from '../core/theme/ThemeContext';
+import { prefetchService } from './prefetch';
 
 export interface DockItem {
   id: AppView;
@@ -28,6 +29,7 @@ export function MobileDock({
 }: MobileDockProps) {
   const tabProps = (id: AppView, area = '') => ({
     type: 'button' as const,
+    onPointerDown: () => prefetchService(id),
     onClick: () => onNavigate(id),
     'aria-current': activeView === id ? ('page' as const) : undefined,
     className: `ws-mobile-tab ${area}${activeView === id ? ' is-active' : ''}`

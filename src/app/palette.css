@@ -1,69 +1,79 @@
-/* The window that opens with Cmd+K or Ctrl+K. */
+/* What opens with Cmd+K or Ctrl+K: the white line over the page, and below it what fits the words. */
 @layer components {
   .cmd-backdrop {
+    --from-top: 14dvh;
+    /* Where the panel ends at the latest. */
+    --to: calc(100dvh - 24px);
     position: fixed;
     inset: 0;
     z-index: 90;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 14dvh 16px 16px;
+    padding: var(--from-top) 12px 0;
     background: var(--pal-scrim);
   }
   .cmd-card {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    max-width: 580px;
-    max-height: 66dvh;
-    border-radius: var(--radius-xl);
-    background: var(--pal-card);
-    box-shadow: var(--pal-float);
-    overflow: hidden;
+    position: relative;
+    max-width: 620px;
+    margin-inline: auto;
   }
-  .cmd-input-row {
-    display: flex;
-    align-items: center;
-    flex: none;
-    gap: 12px;
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--pal-border);
-    color: var(--pal-text-muted);
+  .cmd-line {
+    min-height: 52px;
+    margin-inline: 0;
+    padding-inline-end: 14px;
+    border-radius: 26px;
   }
-  .cmd-input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--pal-text);
-    font: inherit;
-    font-size: var(--text-base);
+  .cmd-close {
+    display: none;
   }
-  .cmd-list {
-    padding: 6px;
+  .cmd-panel {
+    max-height: calc(var(--to) - var(--from-top) - 58px);
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: 8px;
   }
-  .cmd-item {
-    min-height: 40px;
+  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
+  .cmd-item:hover:not(.is-active) {
+    background: none;
   }
-  .cmd-item .cmd-label {
-    min-width: 0;
+  /* A long title gives way first, so the time can be read. */
+  .cmd-item > small {
+    max-width: 62%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cmd-item .menu-end {
-    flex: none;
+  /* What smart search has to say stands below the words, as quietly as the times. */
+  .cmd-panel > .smart-search-status {
+    padding: 10px 12px 6px 39px;
+    background: none;
+    color: var(--pal-text-muted);
   }
-  .cmd-card .smart-search-status {
-    margin: 0 10px 10px;
+  .cmd-panel .smart-search-status-btn {
+    color: inherit;
+  }
+  .cmd-panel .smart-search-status > button:nth-of-type(1) {
+    color: var(--ai);
   }
 
-  @media (max-width: 640px) {
+  /* On a phone the lower part belongs to the keyboard, so all of it stays above. */
+  @media (max-width: 700px) {
     .cmd-backdrop {
-      padding-top: max(12px, env(safe-area-inset-top));
+      --from-top: max(12px, env(safe-area-inset-top));
+      --to: 60dvh;
+    }
+  }
+}
+
+/* No Esc without a keyboard, and little page left to press on. */
+@media (pointer: coarse) {
+  @layer components {
+    .cmd-line {
+      padding-inline-end: 7px;
+    }
+    .cmd-line > .kbd {
+      display: none;
+    }
+    .cmd-line > .cmd-close {
+      display: inline-grid;
     }
   }
 }
