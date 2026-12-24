@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import type { Share } from '../../core/contributions/api';
 import { noteToGoOnWith } from './lastNote';
 
 const note = (id: string, updatedAt: number, html = '<p>Some words</p>', title = `Note ${id}`) => ({ id, title, html, updatedAt, createdAt: 1 });
@@ -50,6 +51,24 @@ describe('the note on Home', () => {
     const seen = window as unknown as { seen?: boolean };
     noteToGoOnWith([note('bad', 1, '<img src=x onerror="window.seen = true"><script>window.seen = true</script>')]);
     expect(seen.seen).toBeUndefined();
+  });
+
+  it('says of a note that others got too only that they did, for its boxes may be ticked in their version', () => {
+    const trip = note('trip', 7, list(box('Charger')), 'Trip');
+    const copy = (more: Partial<Share> = {}): Share => (
+      { id: 'share', title: 'Trip', owner: true, name: 'mia', access: 'write', state: 'accepted', unread: false, ...more }
+    );
+    const shared = { id: 'trip', name: 'Trip', isShared: true };
+    // From the moment it is sent, the note keeps the id of the copy. Older ones are found by the note's id or its title.
+    expect(noteToGoOnWith([{ ...trip, shareIds: ['share'] }])).toEqual(shared);
+    expect(noteToGoOnWith([trip], [copy({ title: 'Another name', source: 'trip' })])).toEqual(shared);
+    expect(noteToGoOnWith([trip], [copy()])).toEqual(shared);
+    // One that somebody else wrote, or that came from another note, only has the same title.
+    const own = { id: 'trip', name: 'Trip', next: 'Charger' };
+    expect(noteToGoOnWith([trip], [copy({ owner: false }), copy({ source: 'gone' })])).toEqual(own);
+    expect(noteToGoOnWith([{ ...trip, shareIds: 'x' }], [copy({ source: 'gone' })])).toEqual(own);
+    // Another one with something left to tick comes first.
+    expect(noteToGoOnWith([{ ...trip, shareIds: ['share'] }, note('a', 5, list(box('Boots')))])?.next).toBe('Boots');
   });
 
   it('leaves the saved list in its order', () => {
