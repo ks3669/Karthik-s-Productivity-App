@@ -108,8 +108,8 @@ async function openGuest(browser, origin, screen, reminders) {
   await page.clock.install({ time: at(10, 15) });
   await page.goto(origin + '/#home');
   await page.locator('.ws-shell').waitFor();
-  // The "Today & Tomorrow" card is there once Home has read the reminders.
-  await page.locator('.briefing-card').waitFor();
+  // "Today" and "Tomorrow" are there once Home has read the reminders.
+  await page.locator('.days').waitFor();
   // The phone has the navigation bar at the bottom. The desktop does not.
   assert.equal(await page.locator('.ws-mobile-dock').count(), screen.name === 'phone' ? 1 : 0, `${screen.name}: the bottom bar`);
 
@@ -168,7 +168,7 @@ async function openGuest(browser, origin, screen, reminders) {
   /** The page the app is on. */
   /** Opens another page, waits until Home is really gone, runs `there`, and comes back. */
   const leaveAndComeBack = async (there = async () => {}) => {
-    await page.locator('.service-btn[data-target="notes"]').click();
+    await page.locator('.door[data-target="notes"]').click();
     await page.locator('.home').waitFor({ state: 'detached' });
     await there();
     await page.goto(origin + '/#home');
@@ -204,7 +204,7 @@ async function offersAndStarts(browser, origin, screen) {
     const bar = document.querySelector('.ws-mobile-dock')?.getBoundingClientRect();
     const cardBox = document.querySelector('.do-now-card').getBoundingClientRect();
     return {
-      aboveThePages: cardBox.bottom <= document.querySelector('.service-btn').getBoundingClientRect().top,
+      aboveThePages: cardBox.bottom <= document.querySelector('.door').getBoundingClientRect().top,
       buttons: [...document.querySelectorAll('.do-now-card button')].map(button => {
         const box = button.getBoundingClientRect();
         const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -391,15 +391,15 @@ async function notToday(browser, origin, screen) {
   assert.equal(await pageOpen(), 'home', `${screen.name}: a double tap on "Hide until tomorrow" opens no other page`);
   assert.equal(await page.getByRole('dialog').count(), 0, `${screen.name}: and no window`);
   assert.equal(await everything(), before, `${screen.name}: hiding the card changes nothing that is saved`);
-  // The rest of Home is still there and works: the pages, and the "Today & Tomorrow" card.
-  assert.equal(await page.locator('.service-btn').count(), 3);
-  assert.equal(await page.locator('.briefing-card').count(), 1);
+  // The rest of Home is still there and works: the pages, and "Today" and "Tomorrow".
+  assert.equal(await page.locator('.door').count(), 3);
+  assert.equal(await page.locator('.days').count(), 1);
 
   // It stays away after a visit to another page.
-  await page.locator('.service-btn[data-target="reminder"]').click();
+  await page.locator('.door[data-target="reminder"]').click();
   await page.getByLabel('New primary reminder').waitFor();
   await page.goto(origin + '/#home');
-  await page.locator('.briefing-card').waitFor();
+  await page.locator('.days').waitFor();
   await page.waitForTimeout(500);
   assert.equal(await card.count(), 0, `${screen.name}: the card stays away after a visit to another page`);
 
@@ -428,8 +428,8 @@ async function nothingUseful(browser, origin, screen) {
   assert.equal(await card.count(), 0, `${screen.name}: the card is not there when nothing is worth offering`);
   assert.equal(await page.locator('.do-now-shield').count(), 0);
   // The rest of Home is as it always was.
-  assert.equal(await page.locator('.service-btn').count(), 3);
-  assert.equal(await page.locator('.briefing-card').getByText('Yearly check-up').count(), 1);
+  assert.equal(await page.locator('.door').count(), 3);
+  assert.equal(await page.locator('.days').getByText('Yearly check-up').count(), 1);
   await close();
 }
 

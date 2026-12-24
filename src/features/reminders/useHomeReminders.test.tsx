@@ -7,6 +7,7 @@ import { localStore } from '../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../core/storage/scope';
 import { theWord } from '../../core/ui/useSay';
 import type { ReminderItem } from '../../domain/reminders/types';
+import { useOwnOrder } from './hooks/useOwnOrder';
 import { useHomeReminders } from './useHomeReminders';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
@@ -82,6 +83,63 @@ describe('the reminders on Home', () => {
     await act(async () => setActiveUserScopeId('account-b'));
     await wait();
     expect(home.all).toEqual([]);
+  });
+
+  it('say when they were read, because a day that was not read yet would look empty', async () => {
+    const seen: boolean[] = [];
+    const Watcher = () => {
+      home = useHomeReminders();
+      seen.push(home.isRead);
+      return null;
+    };
+    const watch = async () => {
+      seen.length = 0;
+      root = createRoot(document.createElement('div'));
+      await act(async () => root!.render(<Watcher />));
+      await wait();
+      return [seen[0], seen.at(-1)];
+    };
+    // Nothing is saved: that is only known after the storage was asked.
+    expect(await watch()).toEqual([false, true]);
+    await leave();
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([reminder('a')]));
+    expect(await watch()).toEqual([true, true]);
+    await leave();
+    // They come later, as for an account that is still being loaded. Then both are there together.
+    window.localStorage.clear();
+    vi.spyOn(localStore, 'get').mockImplementation(async (key, fallback) =>
+      key === STORAGE_KEYS.REMINDERS ? ([reminder('late')] as typeof fallback) : fallback);
+    expect(await watch()).toEqual([false, true]);
+    expect(titles()).toEqual(['Task late']);
+  });
+
+  it('are never called read when the storage cannot be read', async () => {
+    vi.spyOn(localStore, 'get').mockRejectedValue(new Error('not available'));
+    const quiet = (event: PromiseRejectionEvent) => event.preventDefault();
+    window.addEventListener('unhandledrejection', quiet);
+    const complaints: unknown[] = [];
+    const note = (reason: unknown) => void complaints.push(reason);
+    process.on('unhandledRejection', note);
+    await open();
+    expect(home.isRead).toBe(false);
+    process.off('unhandledRejection', note);
+    window.removeEventListener('unhandledrejection', quiet);
+  });
+
+  it('come with the order somebody gave them on the Reminders page', async () => {
+    let give: ReturnType<typeof useOwnOrder>['giveOrder'];
+    const Both = () => {
+      home = useHomeReminders();
+      give = useOwnOrder(home.all, home.now).giveOrder;
+      return null;
+    };
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([reminder('a'), reminder('b')]));
+    root = createRoot(document.createElement('div'));
+    await act(async () => root!.render(<Both />));
+    expect(home.order).toEqual({});
+    act(() => give({ today: ['b', 'a'] }));
+    expect(home.order).toEqual({ today: ['b', 'a'] });
+    act(() => give({}));
   });
 
   it('saves typed words with the day and time in them, says so, and takes it back', async () => {

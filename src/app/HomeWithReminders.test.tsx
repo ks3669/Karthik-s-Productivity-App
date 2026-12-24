@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { consumePendingHighlightTarget } from '../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../core/storage/keys';
 import { localStore } from '../core/storage/localStore';
 import { announceWorkspace, getScopedStorageKey, setActiveUserScopeId } from '../core/storage/scope';
@@ -26,6 +27,8 @@ const task = (words: string, date: string | null = null, time: string | null = n
     schedule: date === null && time === null ? null : { date, time, repeat: 'none' }, ...more
   }) as ReminderItem;
 
+const TIMER = { minutesToday: 0, task: '', rounds: 0, minutes: 25 };
+const onSelect = vi.fn();
 let root: Root | null = null;
 /** Time passes with the page awake: the clock and the page's timers move together. */
 const passTime = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -35,7 +38,9 @@ const settle = () => passTime(350);
 /** Opens the first page, with what is saved. */
 async function draw() {
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await act(async () => root!.render(<HomeWithReminders prefetchService={vi.fn()} onSelect={vi.fn()} onOpenPalette={vi.fn()} />));
+  await act(async () =>
+    root!.render(<HomeWithReminders timer={TIMER} prefetchService={vi.fn()} onSelect={onSelect} onOpenPalette={vi.fn()} />)
+  );
   await passTime(0);
 }
 async function leave() {
@@ -52,6 +57,11 @@ const buttons = () => [...document.querySelectorAll('.do-now-card button')].map(
 const press = (name: string) =>
   act(async () => [...document.querySelectorAll<HTMLButtonElement>('.do-now-card button')].find((one) => nameOf(one) === name)!.click());
 const undo = () => act(async () => theWord.now()!.undo!());
+/** The lines of a day, as they read. */
+const day = (name: 'Today' | 'Tomorrow') =>
+  [...document.querySelectorAll(`.days [aria-label="${name}"] .row`)].map((row) => row.textContent!.trim());
+const said = () => document.querySelector('.day-said')?.textContent ?? null;
+const circle = (words: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Toggle reminder: ${words}"]`);
 const field = () => document.querySelector<HTMLInputElement>('.universal-search-input')!;
 const type = (words: string) =>
   act(async () => {
@@ -70,6 +80,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(at(10, 15));
   window.localStorage.clear();
+  onSelect.mockClear();
   rememberNotToday(null);
   theWord.clear();
   setActiveUserScopeId(null);
@@ -119,12 +130,16 @@ describe('Home of an account', () => {
 
   it('stays up when an entry of the saved list is empty, and still shows what is for today', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    save('account-c', [null, 7, { id: 'x', title: 'Pay the rent', completed: false, tag: 'Today' }]);
+    save('account-c', [null, 7, { id: 'x', title: 'Pay the rent', completed: false, tag: 'Today' }, task('Call', TODAY, '10:30')]);
     setActiveUserScopeId('account-c');
     await draw();
     await settle();
     expect(document.querySelector('.home-greeting')).not.toBeNull();
-    expect(document.querySelector('.briefing-card')!.textContent).toContain('Pay the rent');
+    expect(day('Today')).toEqual(['Call 10:30 AM', 'Pay the rent']);
+    // Changing it would need the list that cannot be read, so there is nothing to tick and no start card.
+    expect([isUp(), document.querySelector('.days input')]).toEqual([false, null]);
+    await passTime(16 * 60_000);
+    expect(day('Today')).toEqual(['Call since 10:30 AM', 'Pay the rent']);
   });
 });
 
@@ -327,5 +342,113 @@ describe('Home with what is really saved', () => {
 
     await passTime(40_000);
     expect([title(), detail()]).toEqual(['Write the report', 'Since yesterday']);
+  });
+
+  it('ticks a line of today, saves that, says it, and brings it back', async () => {
+    await openHome(task('Water the plants', '2026-12-22'), task('Buy milk', TODAY), task('Lunch', TODAY, '12:30'));
+    expect([title(), day('Today')]).toEqual(['Water the plants', ['Lunch 12:30 PM', 'Buy milk']]);
+    await act(async () => circle('Buy milk')!.click());
+    await passTime(1000);
+    expect(theWord.now()!.words).toBe('Done: Buy milk');
+    expect(day('Today')).toEqual(['Lunch 12:30 PM']);
+    expect((await inStore()).map(({ completed }) => completed)).toEqual([false, true, false]);
+    await undo();
+    await passTime(0);
+    expect(day('Today')).toEqual(['Lunch 12:30 PM', 'Buy milk']);
+    expect((await inStore()).some(({ completed }) => completed)).toBe(false);
+  });
+
+  it('never lists what stands on the start card, and lists it again when another one is picked', async () => {
+    await openHome(task('Water the plants', '2026-12-22'), task('Lunch', TODAY, '12:30'));
+    expect([title(), day('Today')]).toEqual(['Water the plants', ['Lunch 12:30 PM']]);
+    await settle();
+    await press('Pick another');
+    expect([title(), day('Today')]).toEqual(['Lunch', ['Water the plants since yesterday']]);
+    await settle();
+    // Hidden until tomorrow, both are in the list. A group of several is never taken out of it.
+    await press('Hide until tomorrow');
+    expect(day('Today')).toEqual(['Water the plants since yesterday', 'Lunch 12:30 PM']);
+  });
+
+  it('keeps a group of several in the list while the card offers it, and takes out the one that runs', async () => {
+    await openHome(task('Call the dentist'), task('Call mom back'), task('Buy milk'));
+    expect(title()).toBe('2 Quick Calls');
+    expect(day('Today')).toEqual(['Call the dentist any day', 'Call mom back any day', 'Buy milk any day']);
+    await settle();
+    await press('Start 2 minutes');
+    expect(day('Today')).toHaveLength(2);
+    expect(day('Today')).not.toContain(`${title()} any day`);
+  });
+
+  it('opens the reminder of a line on its page', async () => {
+    await openHome(task('Water the plants', '2026-12-22'), task('Dentist', TOMORROW, '14:30'));
+    await act(async () => document.querySelector<HTMLElement>('.is-tomorrow .row-words')!.click());
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('reminder');
+    expect(consumePendingHighlightTarget('reminder')).toEqual({ id: 'Dentist' });
+  });
+
+  it('shows at once what was typed into its line, and what was added or ticked somewhere else', async () => {
+    await openHome(task('Lunch', TODAY, '12:30'));
+    await type('Call Sam tomorrow 3pm');
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await passTime(0);
+    expect(day('Tomorrow')).toEqual(['Call Sam 3:00 PM']);
+
+    save([task('Lunch', TODAY, '12:30', { completed: true }), task('Buy milk', TODAY), task('Bread', TODAY)]);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('playground:reminders-updated', { detail: { external: true } }));
+    });
+    await passTime(0);
+    expect([title(), day('Today'), day('Tomorrow')]).toEqual(['Buy milk', ['Bread'], ['Nothing planned yet']]);
+  });
+
+  it('turns with the clock by itself, over midnight too', async () => {
+    await openHome(
+      task('Stand-up', TODAY, '09:00'), task('Call', TODAY, '10:30'), task('Lunch', TODAY, '12:30'), task('Dentist', TOMORROW, '14:30')
+    );
+    expect([title(), day('Today'), said()]).toEqual(['Stand-up', ['Call 10:30 AM', 'Lunch 12:30 PM'], null]);
+    // Half past ten: it is due now, and late only the minute after.
+    await passTime(15 * 60_000);
+    expect(day('Today')).toEqual(['Call 10:30 AM', 'Lunch 12:30 PM']);
+    await passTime(60_000);
+    expect([day('Today'), said()]).toEqual([['Call since 10:30 AM', 'Lunch 12:30 PM'], 'Next at 12:30 PM: Lunch']);
+
+    await passTime(14 * 60 * 60_000);
+    expect([day('Today'), day('Tomorrow')]).toEqual([
+      ['Call since yesterday', 'Lunch since yesterday', 'Dentist 2:30 PM'], ['Nothing planned yet']
+    ]);
+  });
+
+  it('has calm words for a day that is done, and none about the example of the Reminders page', async () => {
+    await openHome(task('Old', TODAY, null, { completed: true, completedAt: at(9, 0).getTime() }));
+    expect([day('Today'), said(), day('Tomorrow')]).toEqual([[], 'Everything for today is done.', ['Nothing planned yet']]);
+    await leave();
+    window.localStorage.clear();
+    await draw();
+    expect([day('Today'), said(), day('Tomorrow')]).toEqual([[], 'Nothing planned for today.', ['Nothing planned yet']]);
+  });
+
+  it('says nothing about the days as long as the list was not read, or when it cannot be read', async () => {
+    let bring: (() => void) | undefined;
+    const real = localStore.get.bind(localStore);
+    vi.spyOn(localStore, 'get').mockImplementation(async (key, fallback) => {
+      await new Promise<void>((done) => { bring = done; setTimeout(done, 5000); });
+      return real(key, fallback);
+    });
+    await draw();
+    expect(bring).toBeDefined();
+    expect(document.querySelector('.days')).toBeNull();
+    // The rest of the page is there meanwhile.
+    expect(document.querySelectorAll('.door')).toHaveLength(3);
+    await passTime(5000);
+    expect([day('Today'), said()]).toEqual([[], 'Nothing planned for today.']);
+  });
+
+  it('leaves no timer behind when it is closed', async () => {
+    await openHome(task('Lunch', TODAY, '12:30'));
+    await settle();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await leave();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
