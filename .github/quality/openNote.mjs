@@ -331,9 +331,9 @@ async function changedElsewhere(browser, origin) {
   await done();
 }
 
-/** Downloading only this note, deleting it with Undo, and a title that leaves nothing behind when it travelled. */
+/** Downloading only this note, the Recycle Bin, deleting with Undo, and a title that leaves nothing behind when it travelled. */
 async function fromTheMenu(browser, origin) {
-  const { page, row, read, press, said, found, done } = await openNotes(browser, origin, COMPUTER);
+  const { page, row, read, write, press, sheet, stored, said, found, done } = await openNotes(browser, origin, COMPUTER);
   await read('Garden');
   const styles = () => page.locator('.note-title, .note-library-title').evaluateAll(all => all.map(title => title.getAttribute('style')).filter(Boolean));
   assert.deepEqual(await styles(), [], 'The title has arrived');
@@ -341,6 +341,18 @@ async function fromTheMenu(browser, origin) {
   const [download] = await Promise.all([page.waitForEvent('download'), press('Markdown')]);
   const file = await readFile(await download.path(), 'utf8');
   assert(file.includes('Buy soil tomorrow') && !file.includes('Line 0') && !file.includes('Two nights'), 'Only this note is downloaded');
+
+  // To the Recycle Bin and back: whoever was writing goes on.
+  await write();
+  await press('More');
+  await page.locator('.menu-item').getByText('Recycle Bin').click();
+  await page.getByText('The Recycle Bin is empty').waitFor();
+  await press('Back to Notes');
+  await sheet.waitFor();
+  await page.keyboard.type(' twice', { delay: 30 });
+  await isSaved(page);
+  assert.match((await stored('Garden')).html, /<p>Water the tomatoes twice<\/p>/);
+  await press('Done');
 
   await press('Back to Notes');
   await found('Garden');

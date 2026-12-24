@@ -178,7 +178,6 @@
     gap: 8px 14px;
     color: var(--pal-text-muted);
   }
-  /* Its words change, but not its size. */
   /* "Edit" and "Done" take the same room. */
   .note-edit {
     min-width: 66px;
