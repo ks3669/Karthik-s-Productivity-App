@@ -202,6 +202,8 @@ async function roomForFingers(browser, origin, errors) {
   assert(menu.x >= 0 && menu.x + menu.width <= 390, `The menu is on the screen: ${JSON.stringify(menu)}`);
   await tooSmall('a menu', '.menu');
   await page.locator('.menu').getByRole('button', { name: 'Urgent' }).tap();
+  // On a busy machine the menu is still there for a moment, and it lies over the place of the chip.
+  await page.locator('.menu').waitFor({ state: 'detached' });
 
   // The button inside a chip is the one that reacts. Such a chip only comes from the model on the
   // device, so this puts one in its place.
