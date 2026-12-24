@@ -1,4 +1,4 @@
-/* What only shows at its moment: suggestions, late ones, often moved, doubles, two minutes. */
+/* What only shows at its moment: suggestions, late ones, often moved, two minutes. */
 @layer components {
   /* ---------- What is offered for the words in the line to add ---------- */
   /* Closed it takes no room at all, not even the distance to the line. The same goes for what was
@@ -82,37 +82,6 @@
   }
   .often-moved .avoidance-step-form {
     margin-top: 6px;
-  }
-
-  /* ---------- Two reminders that say different things ---------- */
-  .dup-options {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: 10px;
-    margin-top: 16px;
-  }
-  .dup-option {
-    appearance: none;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 12px 14px;
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-lg);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
-  }
-  .dup-option:hover {
-    border-color: var(--pal-outline);
-    background: var(--pal-hover);
-  }
-  .dup-title {
-    font-size: var(--text-row);
-    font-weight: 500;
-    overflow-wrap: anywhere;
   }
 
   /* ---------- Two minutes, and the quick sprint ---------- */
