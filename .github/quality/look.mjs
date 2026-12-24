@@ -108,18 +108,30 @@ async function noFlash(browser, origin, errors) {
 async function staysInside(browser, origin, errors) {
   const context = await openContext(browser, origin, errors, { saved: { [NOTES]: notes } });
   const page = await context.newPage();
-  for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1440, 900]]) {
+  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
+    const starts = new Set();
     for (const view of PAGES) {
       await page.goto(`${origin}/#${view}`);
       await page.locator(`body[data-view="${view}"] .ws-shell`).waitFor();
+      // A window that has just changed its size gets its menu a moment later.
+      await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
       await page.locator('.ws-stage-body > *').first().waitFor();
-      const wide = await page.evaluate(() => {
+      const { wide, name, first } = await page.evaluate(() => {
         const body = document.querySelector('.ws-stage-body');
-        return Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth);
+        const left = selector => document.querySelector(selector)?.getBoundingClientRect().left;
+        const buttons = [...document.querySelectorAll('.ws-bar button')].map(button => button.getBoundingClientRect().right - innerWidth);
+        return {
+          wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...buttons),
+          name: left('.ws-bar-page .page-title'), first: left('.ws-stage-body > .page')
+        };
       });
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
+      // Settings and About are narrower, so on a tablet they stand a little further in.
+      if (width < 700 || width >= 960) starts.add(Math.round(first));
+      if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
+    assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
   }
   await context.close();
   console.log('Every page keeps to the width of the screen passed');
@@ -190,6 +202,8 @@ async function roomForFingers(browser, origin, errors) {
   assert(menu.x >= 0 && menu.x + menu.width <= 390, `The menu is on the screen: ${JSON.stringify(menu)}`);
   await tooSmall('a menu', '.menu');
   await page.locator('.menu').getByRole('button', { name: 'Urgent' }).tap();
+  // On a busy machine the menu is still there for a moment, and it lies over the place of the chip.
+  await page.locator('.menu').waitFor({ state: 'detached' });
 
   // The button inside a chip is the one that reacts. Such a chip only comes from the model on the
   // device, so this puts one in its place.

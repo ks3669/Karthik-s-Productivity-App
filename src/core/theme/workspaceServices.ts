@@ -17,6 +17,13 @@ export const WORKSPACE_SERVICE_LABELS: Record<ServiceKey, string> = {
   pomodoro: 'Focus Timer'
 };
 
+/** The class that gives a part the colour of its service: `--area` for the sign, `--tile` behind it. */
+export const WORKSPACE_SERVICE_AREAS: Record<ServiceKey, string> = {
+  reminder: 'area-1',
+  notes: 'area-2',
+  pomodoro: 'area-3'
+};
+
 export const WORKSPACE_SERVICE_MOBILE_LABELS: Record<ServiceKey, string> = {
   reminder: 'Reminders',
   notes: 'Notes',

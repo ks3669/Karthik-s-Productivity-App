@@ -20,6 +20,7 @@ import { AccountAvatar } from '../core/avatar/Avatar';
 import { Contributions, NotificationButton } from '../core/contributions/Contributions';
 import type { AppView } from '../core/theme/ThemeContext';
 import {
+  WORKSPACE_SERVICE_AREAS,
   WORKSPACE_SERVICE_LABELS,
   WORKSPACE_SERVICE_MOBILE_LABELS,
   WORKSPACE_SERVICE_ORDER
@@ -52,6 +53,7 @@ interface NavEntry {
   label: string;
   mobileLabel: string;
   icon: typeof House;
+  area?: string;
 }
 
 const SERVICE_ICONS = {
@@ -66,7 +68,8 @@ const WORKSPACE_NAV: NavEntry[] = [
     id,
     label: WORKSPACE_SERVICE_LABELS[id],
     mobileLabel: WORKSPACE_SERVICE_MOBILE_LABELS[id],
-    icon: SERVICE_ICONS[id]
+    icon: SERVICE_ICONS[id],
+    area: WORKSPACE_SERVICE_AREAS[id]
   }))
 ];
 
@@ -174,7 +177,7 @@ export function AppShell({
                       type="button"
                       aria-label={item.label}
                       aria-current={active ? 'page' : undefined}
-                      className={`ws-nav-item${active ? ' is-active' : ''}`}
+                      className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
                       onMouseEnter={() => {
                         if (item.id === 'pomodoro' || item.id === 'reminder' || item.id === 'notes') {
                           prefetchService(item.id);
@@ -240,7 +243,7 @@ export function AppShell({
                     <PanelLeft size={17} aria-hidden="true" />
                   </button>
                 )}
-                {!compact && (canGoBack || canGoForward) && (
+                {!compact && (
                   <div className="ws-history" role="group" aria-label="Navigation history">
                     <button type="button" disabled={!canGoBack} onClick={onBack} aria-label="Go back" title="Go back" className="icon-btn">
                       <ChevronLeft size={17} aria-hidden="true" />

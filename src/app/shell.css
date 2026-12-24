@@ -20,9 +20,10 @@
   .ws-shell[data-sidebar='hidden'] {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* Phones and touch tablets: the page, and the five buttons below it. */
+  /* Phones and touch tablets: the page, and the five buttons below it. The margin grows from 16px on
+     the smallest phone to 24px on a usual one. */
   .ws-shell[data-sidebar='dock'] {
-    --gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --gutter: max(clamp(16px, 11.4vw - 20.5px, 24px), env(safe-area-inset-left), env(safe-area-inset-right));
     display: flex;
     flex-direction: column;
   }
@@ -67,7 +68,7 @@
     min-height: 32px;
     padding: 0 0 0 11px;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--round);
     background: transparent;
     color: var(--pal-text);
     font: inherit;
@@ -94,21 +95,24 @@
     min-height: 32px;
     padding: 0 10px 0 12px;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--round);
     background: transparent;
     color: var(--pal-text-muted);
     font: inherit;
     font-size: var(--text-sm);
     text-align: start;
     white-space: nowrap;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color var(--out) var(--soft), color var(--out) var(--soft);
   }
+  /* Reminders, Notes and the timer are known by their colour, here and everywhere else. */
   .ws-nav-item > svg {
     flex: none;
+    color: var(--area, currentColor);
   }
   .ws-nav-item:hover {
     background: var(--pal-hover);
     color: var(--pal-text);
+    transition-duration: 0.12s;
   }
   .ws-nav-item.is-active {
     background: var(--pal-press);
@@ -191,26 +195,46 @@
     background: var(--pal-scrim);
   }
 
-  /* ---------- Page ---------- */
+  /* ---------- Page ----------
+     A small margin on the left, like in a book: enough to rest, never a hole. What is left over goes
+     to the words, and from a certain width on to a second page. The bar and the page below it use the
+     same --left and --page-width, so the name of a page always stands right above its first word. */
+  body {
+    --page-width: 57.5rem;
+  }
+  /* Settings and About are read line by line, and long lines are tiring. */
+  body:is([data-view='settings'], [data-view='about']) {
+    --page-width: 45rem;
+  }
   .ws-stage {
+    --left: clamp(60px, 7cqw, 116px);
+    --right: 28px;
     position: relative;
     isolation: isolate;
+    container: stage / inline-size;
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
   }
+  /* With the menu away, its button and the bell need a place beside the page. */
+  .ws-shell[data-sidebar='hidden'] .ws-stage {
+    --left: clamp(92px, 7cqw, 116px);
+    --right: 44px;
+  }
+  .ws-bar,
+  .ws-stage-body {
+    display: grid;
+    grid-template-columns: var(--left) minmax(0, var(--page-width)) minmax(var(--right), 1fr);
+  }
 
-  /* The page's name lines up with the page below it. The space on both sides is shared equally. */
   .ws-bar {
     position: relative;
     z-index: 30;
-    display: grid;
-    grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--page-width, 760px)) minmax(max-content, 1fr);
     align-items: center;
     flex: none;
-    min-height: 56px;
+    min-height: 58px;
     padding: env(safe-area-inset-top) var(--gutter) 0;
     border-bottom: 1px solid transparent;
     transition: border-color 0.16s ease;
@@ -227,9 +251,6 @@
   .ws-bar-start {
     margin-inline-start: -16px;
   }
-  .ws-bar-start:not(:empty) {
-    padding-inline-end: 12px;
-  }
   .ws-bar-end {
     justify-content: flex-end;
     gap: 4px;
@@ -239,8 +260,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 6px;
     min-width: 0;
+    min-height: 40px;
   }
   .page-bar-start {
     display: flex;
@@ -259,8 +281,8 @@
     white-space: nowrap;
   }
   .page-back {
-    margin-inline-start: -8px;
-    padding-inline: 6px 10px;
+    margin-inline-start: -10px;
+    padding-inline: 8px 12px;
     gap: 2px;
     font-size: var(--text-sm);
   }
@@ -294,19 +316,77 @@
   .ws-stage-body {
     position: relative;
     flex: 1;
+    align-content: start;
     min-height: 0;
-    padding: 12px var(--gutter) 72px;
+    padding: 6px var(--gutter) 72px;
     overflow: hidden auto;
     overscroll-behavior: contain;
   }
+  .ws-stage-body > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+  /* Also a narrower page begins right below its name. */
+  .ws-stage-body > .page {
+    margin-inline: 0;
+  }
   .ws-notice {
-    max-width: var(--page-width, 760px);
-    margin: 0 auto 16px;
+    margin-bottom: 16px;
+  }
+  /* A note is read line by line too. Its own rules may say otherwise. */
+  :where(.ws-stage-body) .note-body {
+    max-width: 45rem;
+  }
+
+  /* An open diary: from here on there is room for two pages side by side. A page asks for them with
+     .spread, on itself. Its parts stand on the left page, unless they are .on-right or go across
+     .on-both. The last row takes what the right page is longer, so nothing on the left is pulled
+     apart. Between the parts are margins, no gap: it would count for all the empty rows as well.
+     Written a little stronger than the page's own layout, which is loaded later. */
+  @container stage (min-width: 1560px) {
+    .ws-bar,
+    .ws-stage-body,
+    .snow {
+      --left: max(84px, (100cqw - 2 * var(--gutter) - 108rem) * 0.4);
+      --right: 44px;
+    }
+    .ws-stage:has(.spread) :is(.ws-bar, .ws-stage-body, .snow) {
+      --page-width: 108rem;
+    }
+    .ws-stage-body > .spread {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(39, auto) 1fr;
+      gap: 0 88px;
+      align-content: start;
+    }
+    .ws-stage-body > .spread > * {
+      grid-column: 1;
+    }
+    .ws-stage-body > .spread > .on-right {
+      grid-area: 1 / 2 / span 40;
+    }
+    .ws-stage-body > .spread > .on-both {
+      grid-column: 1 / -1;
+    }
+    /* The fold between the two pages. */
+    .ws-stage-body > .spread:has(> .on-right)::after {
+      content: '';
+      position: absolute;
+      top: var(--fold-top, 78px);
+      bottom: var(--fold-bottom, 0px);
+      left: 50%;
+      width: 1px;
+      background: var(--hair);
+      pointer-events: none;
+    }
   }
 
   /* The snow, when it is on, falls behind the page: in full beside the words, faint behind them. */
   .snow {
-    --words: calc(var(--page-width) / 2);
+    --from: calc(var(--gutter) + var(--left));
+    --to: calc(var(--from) + var(--page-width));
     --faint: color-mix(in srgb, black 35%, transparent);
     position: absolute;
     z-index: -1;
@@ -316,35 +396,38 @@
     pointer-events: none;
     mask-image: linear-gradient(
       to right,
-      black calc(50% - var(--words) - 90px),
-      var(--faint) calc(50% - var(--words) - 10px),
-      var(--faint) calc(50% + var(--words) + 10px),
-      black calc(50% + var(--words) + 90px)
+      black calc(var(--from) - 90px),
+      var(--faint) calc(var(--from) - 10px),
+      var(--faint) calc(var(--to) + 10px),
+      black calc(var(--to) + 90px)
     );
   }
 
-  /* How wide each page is: long lines of words are tiring, a list with dates needs room. */
-  body {
-    --page-width: 720px;
-  }
-  body[data-view='reminder'] {
-    --page-width: 820px;
-  }
-
+  /* Phones and touch tablets: one page in the middle. */
   @media (max-width: 959px), (hover: none), (pointer: coarse) {
+    body {
+      --page-width: 47.5rem;
+    }
+    .ws-stage {
+      --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
+      --right: 0px;
+    }
     .ws-bar {
       grid-template-columns: auto minmax(0, 1fr) auto;
-      min-height: calc(54px + env(safe-area-inset-top));
+      min-height: calc(58px + env(safe-area-inset-top));
+      padding-inline: calc(var(--gutter) + var(--left));
     }
     .ws-bar-start {
       margin-inline-start: 0;
+    }
+    .ws-bar-start:not(:empty) {
+      padding-inline-end: 12px;
     }
     .ws-bar .ws-brand {
       padding: 0;
     }
     .ws-stage-body {
-      padding-top: 8px;
-      padding-bottom: 40px;
+      padding-bottom: 32px;
     }
     /* A last icon has empty space around it. Without that space it ends where the page ends. */
     .ws-bar-end:has(> .icon-btn:last-child),
@@ -359,6 +442,12 @@
     display: flex;
     gap: 4px;
   }
+  /* On a very small phone the buttons need the room more than the name. */
+  @media (max-width: 349px) {
+    .ws-bar .ws-brand > span {
+      display: none;
+    }
+  }
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
   .ws-mobile-dock {
@@ -370,6 +459,8 @@
     grid-auto-columns: minmax(0, 112px);
     grid-auto-flow: column;
     justify-content: center;
+    box-sizing: border-box;
+    min-height: 62px;
     padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     border-top: 1px solid var(--pal-border);
     background: var(--pal-bg);
@@ -396,7 +487,7 @@
     outline-offset: -2px;
   }
   .ws-mobile-tab.is-active {
-    color: var(--pal-accent);
+    color: var(--area, var(--pal-accent));
     font-weight: 600;
   }
   /* A shared icon height keeps every label on the same line. */
@@ -405,6 +496,11 @@
     display: grid;
     place-items: center;
     height: 26px;
+    border-radius: var(--round);
+  }
+  .ws-mobile-tab.is-active > .ws-mobile-tab-icon:not(.has-avatar) {
+    padding-inline: 15px;
+    background: var(--tile, var(--pal-accent-soft));
   }
   .ws-mobile-tab.is-active .has-avatar > :first-child {
     box-shadow: 0 0 0 2px var(--pal-bg), 0 0 0 3.5px var(--pal-accent);
