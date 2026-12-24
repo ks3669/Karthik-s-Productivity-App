@@ -98,6 +98,18 @@ describe('Unfold', () => {
     await press(button('When'));
     expect(document.activeElement).toBe(button('When'));
   });
+
+  it('never gives it to a part of a date field that is gone', async () => {
+    await show(<Question />);
+    button('When')!.focus();
+    await press(button('When'));
+    await act(async () => field()!.focus());
+    // When its day changes, the browser builds the month new and says the keyboard came from the old one.
+    const month = document.createElement('span');
+    await act(async () => void field()!.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: month })));
+    await press(button('When'));
+    expect(document.activeElement).toBe(button('When'));
+  });
 });
 
 it('Drawer says what is behind it, how many, and opens it', async () => {
