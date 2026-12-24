@@ -31,7 +31,6 @@ export const SHORT_MONTH_NAMES = [
 ];
 
 export const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const MINI_WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function toIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -126,22 +125,4 @@ export function formatScheduleSummary(schedule?: ReminderSchedule | null): strin
   }
 
   return parts.join(' · ');
-}
-
-export function buildCalendarDays(year: number, monthIndex: number): Array<Date | null> {
-  const firstDay = new Date(year, monthIndex, 1);
-  const startOffset = firstDay.getDay();
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-
-  const cells: Array<Date | null> = [];
-  for (let i = 0; i < startOffset; i++) {
-    cells.push(null);
-  }
-  for (let day = 1; day <= daysInMonth; day++) {
-    cells.push(new Date(year, monthIndex, day));
-  }
-  while (cells.length % 7 !== 0) {
-    cells.push(null);
-  }
-  return cells;
 }

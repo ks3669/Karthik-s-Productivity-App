@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Unfold } from '../../../core/ui/Unfold';
-import { createEmptySchedule, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { placeOf } from '../../../domain/reminders/choosing';
+import { asksForDay, freeTime, lightDay } from '../../../domain/reminders/hints';
+import { createEmptySchedule, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { useNarrow } from '../hooks/useNarrow';
 import { useNow } from '../hooks/useNow';
@@ -17,7 +19,7 @@ interface SchedulePickerProps {
   onChange: (next: ReminderSchedule) => void;
   onClear: () => void;
   onClose: () => void;
-  /** All reminders, so that the calendar can show how much is on a day already. */
+  /** All reminders. From them comes how much is on a day already, and what is worth a hint. */
   reminders?: readonly ReminderItem[];
   /** The one this is about, when it exists already. */
   reminderId?: string;
@@ -33,7 +35,14 @@ interface SchedulePickerProps {
  * When: a day, a time and how often. Everything is optional, and every press counts at once. It opens
  * inside the line it belongs to, and the words of that line say back what was chosen.
  */
-export function SchedulePicker({
+export function SchedulePicker(props: SchedulePickerProps) {
+  const now = useNow();
+  // Left open over night it begins anew, or the word for today would be yesterday's.
+  return <Picker key={toIsoDate(now)} now={now} {...props} />;
+}
+
+function Picker({
+  now,
   value,
   onChange,
   onClear,
@@ -41,12 +50,21 @@ export function SchedulePicker({
   reminders,
   reminderId,
   opensWith = 'words'
-}: SchedulePickerProps) {
-  const now = useNow();
+}: SchedulePickerProps & { now: Date }) {
   const isNarrow = useNarrow();
   const [wantsCalendar, setWantsCalendar] = useState(false);
   const wayOut = useRef<HTMLButtonElement>(null);
   const hasWords = opensWith === 'words';
+  // Hints are for what has no day, or is late, when this opens. What is said about a day stays where it
+  // is until this closes, or the words would jump. In the line to add one there are no such words.
+  const [opened] = useState(() => ({
+    asks: !hasWords || asksForDay(reminders, reminderId, now),
+    light: hasWords ? lightDay(reminders, reminderId, now) : null
+  }));
+  // One hint at a time: first which day, and once there is one, which time of it.
+  const { day, late } = placeOf(value, now);
+  const hasDay = day !== null && !late;
+  const free = opened.asks && hasDay ? freeTime(reminders, value, now, reminderId) : null;
 
   const save = (next: ReminderSchedule | null) => {
     if (!next) return onClear();
@@ -59,18 +77,23 @@ export function SchedulePicker({
     flushSync(() => save(next));
     onClose();
   };
+  // On a phone the calendar can be longer than the window. There the way out stands on top, as a word.
+  const isDoneOnTop = hasWords && isNarrow;
   const done = (
-    <button ref={wayOut} type="button" className="btn btn-primary when-done" onClick={onClose}>
+    <button
+      ref={wayOut}
+      type="button"
+      className={`btn when-done ${isDoneOnTop ? 'plain is-strong' : 'btn-primary'}`}
+      onClick={onClose}
+    >
       Done
     </button>
   );
-  // On a phone the calendar can be longer than the window. There the way out stands on top.
-  const isDoneOnTop = hasWords && isNarrow;
   const calendar = (
     <Calendar>
       <DayGrid value={value} now={now} reminders={reminders} reminderId={reminderId} onChange={save} />
       <div className="when-side">
-        <TimeWords value={value} now={now} onChange={save} />
+        <TimeWords value={value} now={now} onChange={save} free={free} />
         <RepeatWords value={value} now={now} onChange={save} />
         {!isDoneOnTop && (
           <div className="when-end">
@@ -104,6 +127,8 @@ export function SchedulePicker({
             now={now}
             onChoose={wantsCalendar ? save : answer}
             onPickDate={wantsCalendar ? undefined : () => setWantsCalendar(true)}
+            light={opened.light}
+            isTold={wantsCalendar && hasDay}
           >
             {wantsCalendar && isDoneOnTop && done}
           </WhenWords>

@@ -1,4 +1,6 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Ai } from '../../../../core/ui/Ai';
 import { QUICK_TIMES, isOver, placeOf, repeats, withTime } from '../../../../domain/reminders/choosing';
 import { clockTime } from '../../../../domain/reminders/inWords';
 import { parseTimeMinutes } from '../../../../domain/reminders/overdue';
@@ -10,23 +12,42 @@ interface TimeWordsProps {
   value: ReminderSchedule | null;
   now: Date;
   onChange: (next: ReminderSchedule) => void;
+  /** A quick time with nothing else near it on that day, when that is worth saying. */
+  free?: string | null;
 }
 
 const inWords = (time: string, short = false) => clockTime(parseTimeMinutes(time) ?? 0, { short });
 
 /** "Any time, 9 AM, 1 PM, 6 PM, 9 PM", and a field for every other time. */
-export function TimeWords({ value, now, onChange }: TimeWordsProps) {
+export function TimeWords({ value, now, onChange, free }: TimeWordsProps) {
   const time = parseTimeMinutes(value?.time) === null ? null : value!.time;
   const choose = (next: string | null) => onChange(withTime(value, next, now));
   // On today a time that is over could only mean another day. That day comes first then.
   const isToday = !repeats(value) && placeOf(value, now).day === toIsoDate(now);
   const [isUnclear, setUnclear] = useState(false);
   const hint = useId();
+  const words = useRef<HTMLDivElement>(null);
 
   return (
     <section role="group" aria-label="Time">
-      <h3>Time</h3>
-      <div className="words">
+      <div className="when-asks">
+        <h3>Time</h3>
+        {free && (
+          <button
+            type="button"
+            className="word when-tip ai-near"
+            title={`Choose ${inWords(free, true)}`}
+            onClick={() => {
+              flushSync(() => choose(free));
+              // These words are gone now. The keyboard goes on with the time they were about.
+              words.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+            }}
+          >
+            <Ai>nothing else at {inWords(free, true)}</Ai>
+          </button>
+        )}
+      </div>
+      <div ref={words} className="words">
         <button type="button" className="word" aria-pressed={time === null} onClick={() => choose(null)}>
           Any time
         </button>
