@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkCalendar } from './calendar.mjs';
+import { checkCalendarCarry } from './calendarCarry.mjs';
 import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
@@ -718,8 +719,8 @@ try {
     await checkSprint(browser, origin);
     await checkDoNow(browser, origin);
     await sideBySide([
-      checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkServerSearch, checkDeletion, checkNotes, checkReminders, checkSearchIndex
+      checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkCalendarCarry,
+      checkOpenNote, checkWhen, checkServerSearch, checkDeletion, checkNotes, checkReminders, checkSearchIndex
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
