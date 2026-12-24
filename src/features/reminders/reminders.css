@@ -170,6 +170,14 @@
     text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
   }
 
+  /* Its ⋯ has the height of the step, or the next step would lie over a part of it. */
+  @media (hover: none) and (max-width: 700px) {
+    .reminders .sub .row-info > .row-more {
+      top: 0;
+      margin-block: 0;
+    }
+  }
+
   /* What opens below a row lines up with its words. */
   .reminders .rem-under {
     padding-inline-start: var(--step);
