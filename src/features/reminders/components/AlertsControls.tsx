@@ -1,8 +1,8 @@
-import { Bell, BellOff, BellPlus, BellRing } from 'lucide-react';
-import { Notice } from '../../../core/ui/Notice';
+import { Bell, BellOff, BellPlus, BellRing, ChevronDown, X } from 'lucide-react';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { getDesktopAlertsState } from '../utils/alertPlan';
 import { useReminderAlerts } from './ReminderAlertsContext';
+import './alerts.css';
 
 const HELP_ID = 'desktop-alerts-help';
 
@@ -73,6 +73,7 @@ export function AlertsControls({
         >
           <BellOff size={16} aria-hidden="true" />
           <span>Desktop alerts blocked</span>
+          <ChevronDown size={15} aria-hidden="true" className="alert-help-sign" />
         </button>
       )}
     </>
@@ -87,10 +88,15 @@ export function DesktopAlertsHelp({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Notice id={HELP_ID} role="note" onClose={onClose} closeLabel="Close desktop alerts help">
-      Your browser is blocking desktop alerts for this site. You still get alerts here in the app
-      while it is open. To also get them when this tab is hidden, open the site settings next to
-      the web address, set Notifications to Allow, then reload this page.
-    </Notice>
+    <div id={HELP_ID} role="note" className="alert-help fade-in">
+      <p>
+        Your browser is blocking desktop alerts for this site. You still get alerts here in the app
+        while it is open. To also get them when this tab is hidden, open the site settings next to
+        the web address, set Notifications to Allow, then reload this page.
+      </p>
+      <button type="button" className="icon-btn" aria-label="Close desktop alerts help" onClick={onClose}>
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
