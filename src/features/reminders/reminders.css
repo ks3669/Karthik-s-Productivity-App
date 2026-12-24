@@ -299,6 +299,17 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* On a narrow phone the title needs this room, and more so with a bell or two beside it. */
+  @media (max-width: 374px) {
+    .rem-numbers {
+      display: none;
+    }
+  }
+  @media (max-width: 425px) {
+    .rem-numbers:is(.is-long, :has(~ .rem-muted)) {
+      display: none;
+    }
+  }
 
   /* Room for a finger between one box and the next. */
   @media (pointer: coarse) {
