@@ -135,7 +135,7 @@ export function homeDays(
 
   return {
     today: withOwnKeys(lines),
-    tomorrow: tomorrow.length > 0 ? withOwnKeys(tomorrow) : [{ key: 'nothing', words: 'Nothing planned yet' }],
+    tomorrow: tomorrow.length > 0 ? withOwnKeys(tomorrow) : [{ key: 'nothing', words: 'Nothing planned yet.' }],
     said: sayAbout()
   };
 }

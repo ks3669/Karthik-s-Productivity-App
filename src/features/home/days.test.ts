@@ -125,7 +125,7 @@ describe('a day that is too long', () => {
     const anyDay = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name) => task(name));
     expect(today(anyDay, NOW)).toEqual([...['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}, any day`), '2 more for any day']);
     // "1 more" would need as much room as that one.
-    expect(today(anyDay.slice(0, 7), NOW)).toHaveLength(7);
+    expect(today(anyDay.slice(0, 7), NOW).at(-1)).toBe('g, any day');
     expect(today([...hourly(11, 18), ...anyDay], NOW).slice(-2)).toEqual(['a, any day', '7 more for any day']);
   });
 });
@@ -138,7 +138,7 @@ describe('tomorrow on Home', () => {
   });
 
   it('says calmly that nothing is planned', () => {
-    expect(homeDays([], NOW).tomorrow).toEqual([{ key: 'nothing', words: 'Nothing planned yet' }]);
+    expect(homeDays([], NOW).tomorrow).toEqual([{ key: 'nothing', words: 'Nothing planned yet.' }]);
   });
 });
 
@@ -173,7 +173,7 @@ describe('the sentence about today', () => {
     expect(said(all, at(10, 31))).toBe('Next at 12:30 PM: Team lunch');
     const nextDay = homeDays([task('Buy milk', TODAY), task('Dentist', TOMORROW, '14:30')], new Date(2026, 11, 24));
     expect([read(nextDay.today), read(nextDay.tomorrow), nextDay.said]).toEqual([
-      ['Buy milk, since yesterday *', 'Dentist, 2:30 PM'], ['Nothing planned yet'], 'Next at 2:30 PM: Dentist'
+      ['Buy milk, since yesterday *', 'Dentist, 2:30 PM'], ['Nothing planned yet.'], 'Next at 2:30 PM: Dentist'
     ]);
   });
 });
@@ -189,7 +189,7 @@ describe('damaged data', () => {
     expect(today(odd, NOW)).toEqual(['Stand-up, 11:00 AM', 'Number for a date, any day', 'Untitled, any day']);
     for (const list of [null, undefined, 'x', {}, 7]) {
       expect(homeDays(list, NOW)).toEqual({
-        today: [], tomorrow: [{ key: 'nothing', words: 'Nothing planned yet' }], said: 'Nothing planned for today.'
+        today: [], tomorrow: [{ key: 'nothing', words: 'Nothing planned yet.' }], said: 'Nothing planned for today.'
       });
     }
   });
