@@ -195,7 +195,7 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
           <p className="text-[0.76rem] opacity-85 m-0">
             <strong>Step 1 of 2:</strong> Choose a dedicated <strong>Vault Passphrase</strong>{' '}
             ({MIN_VAULT_PASSPHRASE_LENGTH}+ characters). It is independent of your login password,
-            and you’ll need it after a refresh or in a new tab. Save your recovery key. Losing both means losing access to encrypted records. Sync all devices first and close older versions of the app.
+            and you’ll need it after a refresh or in a new tab. Save your recovery key. Losing both means losing access to encrypted records. Sync all devices first and close older versions of the app. With the vault on, Smart Search works only on this device.
           </p>
           <input
             type="password"

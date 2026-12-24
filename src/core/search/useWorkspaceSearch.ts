@@ -6,6 +6,7 @@ import { isBgeOptedIn } from '../ml/optIn';
 import { createWorkspaceSearch } from './searchEngine';
 import { smartSearchPhase, type WorkspaceSearchMode } from './smartSearchPhase';
 import { useSearchScope, useSemanticSearch } from './useSemanticMatches';
+import { useServerSearch } from './useServerSearch';
 import {
   loadWorkspaceSearchData,
   readInitialWorkspaceSearchDataSync,
@@ -34,6 +35,9 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
   );
   const [model, setModel] = useState<ModelLoadState>({ status: 'disabled' });
   const [revision, setRevision] = useState(0);
+  const { uid, state: serverState, choose, retry } = useServerSearch(open && !context.locked);
+  // Our own server reads for this account. In every other state, search works as it does without it.
+  const server = serverState === 'on' ? uid : null;
 
   useEffect(() => {
     if (!open || context.locked) {
@@ -48,14 +52,14 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
       });
     };
     load();
-    window.addEventListener('playground:notes-updated', load);
-    window.addEventListener('playground:reminders-updated', load);
-    window.addEventListener(SHARED_NOTES_UPDATED_EVENT, load);
+    // The last one means that another tab or device changed something.
+    const events = [
+      'playground:notes-updated', 'playground:reminders-updated', SHARED_NOTES_UPDATED_EVENT, 'playground:storage-scope-changed'
+    ];
+    events.forEach((name) => window.addEventListener(name, load));
     return () => {
       ticket++;
-      window.removeEventListener('playground:notes-updated', load);
-      window.removeEventListener('playground:reminders-updated', load);
-      window.removeEventListener(SHARED_NOTES_UPDATED_EVENT, load);
+      events.forEach((name) => window.removeEventListener(name, load));
     };
   }, [context, open]);
 
@@ -103,12 +107,16 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
 
   // Runs only from an explicit click: this is the one path that may download.
   const enableSmartSearch = useCallback(() => {
+    if (serverState === 'ask') return choose(true);
+    if (serverState === 'on') return setRevision((n) => n + 1);
+    if (serverState === 'failed' && semanticMode !== 'hybrid') return retry();
     void import('../ml/embeddings')
       .then(({ warmupBgeModel }) => warmupBgeModel())
       .catch(() => setModel((now) =>
         now.status === 'error' ? now : { status: 'error', message: 'Smart search could not start.' }
       ));
-  }, []);
+  }, [serverState, semanticMode, choose, retry]);
+  const declineSmartSearch = useCallback(() => choose(false), [choose]);
 
   const data = open && context === snapshot.context ? snapshot.data : emptyData;
   const active = !!query.trim() && data !== emptyData;
@@ -120,13 +128,24 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
   // The instant snapshot can be partial. Reading it would discard saved work for
   // every note still loading, so wait for the complete workspace.
   const complete = data !== emptyData && snapshot.loaded;
-  const { matches, readAll, progress } = useSemanticSearch(
-    query, data.reminders, data.notes, complete && semanticMode === 'hybrid', revision
+  // Our server never reads notes from other people. Only the writer of a note may allow that.
+  const mayRead = useCallback(({ id }: { id: string }) => {
+    const share = data.sharedById.get(id);
+    return !server || !share || share.owner === true;
+  }, [server, data]);
+  const readable = useMemo(() => (server ? data.notes.filter(mayRead) : data.notes), [server, data, mayRead]);
+  const { matches, answered, readAll, progress } = useSemanticSearch(
+    query, data.reminders, readable, complete && (!!server || semanticMode === 'hybrid'), revision, server
   );
-  const phase = useMemo(() => smartSearchPhase(semanticMode, model, progress), [semanticMode, model, progress]);
+  const phase = useMemo(
+    () => smartSearchPhase(semanticMode, model, progress, serverState),
+    [semanticMode, model, progress, serverState]
+  );
 
   const merged = useMemo(() => {
-    const raw = search && matches.length ? search.enrich(keywords, matches, limit, readAll) : keywords;
+    const words = { ...keywords, notes: keywords.notes.map((hit) => (mayRead(hit) ? hit : { ...hit, unread: true })) };
+    // The model on our server is good enough that "nothing fits" is an answer too.
+    const raw = search && (matches.length || (server && answered)) ? search.enrich(words, matches, limit, readAll) : words;
     if (data.sharedById.size === 0) return raw;
     return {
       reminders: raw.reminders,
@@ -137,13 +156,14 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
         return { ...hit, shared: true, sharedPeer: share.name + (others > 0 ? ` +${others}` : '') };
       })
     };
-  }, [search, keywords, matches, readAll, limit, data.sharedById]);
+  }, [search, keywords, matches, answered, readAll, limit, data.sharedById, server, mayRead]);
 
   return {
     ...merged,
     sharedById: data.sharedById,
-    searchMode: semanticMode,
+    searchMode: server ? 'hybrid' as const : semanticMode,
     phase,
-    enableSmartSearch
+    enableSmartSearch,
+    declineSmartSearch
   };
 }

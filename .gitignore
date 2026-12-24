@@ -16,3 +16,6 @@ dev-dist/
 .DS_Store
 *.log
 .vercel
+
+# The search model, fetched during a release
+local-notifier/search/model/

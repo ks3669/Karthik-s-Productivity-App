@@ -27,6 +27,14 @@ export const DEJA_VU_DB = {
   SCOPE_INDEX: 'by_scope'
 } as const;
 
+/** Codes our server made from this account's notes, kept so that each text is read only once. */
+export const SEARCH_CODES_DB = {
+  NAME: 'karthik_pg_search_codes_v1',
+  VERSION: 1,
+  STORE: 'codes',
+  SCOPE_INDEX: 'by_scope'
+} as const;
+
 export const PERSONAL_MEMORY_DB = {
   NAME: 'karthik_pg_personal_memory_v1',
   VERSION: 1,

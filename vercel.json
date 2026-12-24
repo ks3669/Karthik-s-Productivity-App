@@ -1,8 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "npm test && npm run build",
+  "buildCommand": "npm test && npm run build && npm ci --prefix local-notifier/search --ignore-scripts && node local-notifier/search/getModel.mjs",
   "outputDirectory": "dist",
+  "functions": {
+    "api/search-model.js": {
+      "includeFiles": "local-notifier/search/model/**",
+      "excludeFiles": "local-notifier/search/node_modules/onnxruntime-node/bin/napi-v6/{darwin/**,win32/**,linux/arm64/**}",
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
     {
       "source": "/auth/callback",

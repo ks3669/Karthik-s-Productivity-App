@@ -11,6 +11,13 @@ it.each(retired)('keeps the %s cloud route retired in both servers', name => {
   expect(readFileSync('local-notifier/server.mjs', 'utf8')).not.toContain('/api/' + name);
 });
 
+it('lets the search server keep no text and call nothing but our own database', () => {
+  const server = ['api/search-model.js', 'local-notifier/search/reader.mjs']
+    .map(file => readFileSync(file, 'utf8')).join('\n');
+  expect(server.match(/fetch\(.*/g)).toEqual(['fetch(`${supabaseUrl}/rest/v1/rpc/smart_search_spend`, {']);
+  expect(server).not.toMatch(/console\.|writeFile|https?:\/\//);
+});
+
 it('keeps previous provider clients and external diagram links out of runtime code', () => {
   const providers = /GEMINI_API_KEY|OPENAI_API_KEY|OLLAMA_URL|generativelanguage\.googleapis|api\.openai\.com|mermaid\.live|app\.diagrams\.net/;
   for (const dir of ['src', 'api', 'local-notifier']) {

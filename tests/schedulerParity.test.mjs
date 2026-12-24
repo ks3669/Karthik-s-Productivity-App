@@ -70,7 +70,8 @@ it('the Mac helper and the app agree on which days every kind of reminder falls 
   // The comparison means nothing if no schedule ever fell on a day, or if every one always did.
   expect(fell).toBeGreaterThan(schedules.length);
   expect(fell).toBeLessThan(schedules.length * days.length);
-});
+  // Almost two million comparisons. A busy machine needs more than the usual 5 seconds for them.
+}, 30_000);
 
 it('they agree at any time of day, not only at midnight', () => {
   const schedules = everySchedule();

@@ -15,6 +15,8 @@ export async function checkSearchIndex(browser, origin) {
       if (url.pathname === '/api/auth') return route.fulfill({ json: { ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600,
         user: { id: 'ann', email: 'ann@example.invalid', user_metadata: { username: 'ann' } } } });
       if (url.pathname.endsWith('/rpc/account_device_key')) return route.fulfill({ json: Buffer.alloc(32, 1).toString('base64') });
+      // Ann said no to our server, so the model on this device does the work.
+      if (url.pathname.endsWith('/rpc/smart_search_state')) return route.fulfill({ json: 'off' });
       if (url.pathname.endsWith('/playground_kv'))
         return request.method() === 'GET' ? route.fulfill({ json: rows }) : route.fulfill({ status: 201 });
       return url.hostname === 'mock.supabase.co' ? route.fulfill({ json: { items: [], avatars: {} } }) : route.abort();

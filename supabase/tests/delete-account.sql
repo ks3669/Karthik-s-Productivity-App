@@ -24,6 +24,8 @@ set role app_owner;
 -- First without the backup tables, which may already have been dropped.
 \ir ../delete-account.sql
 \ir ../delete-account.sql
+\ir ../smart-search.sql
+\ir ../smart-search.sql
 reset role;
 
 create function person(n text) returns uuid language sql as $$ select id from auth.users where raw_user_meta_data->>'username'=n $$;
@@ -138,6 +140,22 @@ begin
  assert exists(select from account_private.device_keys where uid=vic);
  assert try_delete()='true';
  assert traces(vic)='{}',traces(vic)::text;
+end $$;
+
+-- An account that uses smart search on our server.
+select add_people('sam');
+do $$
+declare sam uuid := person('sam'); r text;
+begin
+ perform sign_in('sam');
+ set local role authenticated;
+ r:=public.smart_search_choose(true)||public.smart_search_spend(1,20,true)
+   ||public.smart_search_save('model-1','[["note","n1",["a"],"AQID"]]');
+ reset role;
+ assert r='ononon',r;
+ assert traces(sam) @> '{account_private.search_people,account_private.search_codes}',traces(sam)::text;
+ assert try_delete()='true';
+ assert traces(sam)='{}',traces(sam)::text;
 end $$;
 
 -- Owner and guest of shared notes, places that ended, and earlier copies.
