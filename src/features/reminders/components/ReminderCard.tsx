@@ -1,25 +1,43 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useState, type DragEvent } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
-import {
-  formatShortCompletedDate,
-  isReminderOverdue
-} from '../../../domain/reminders/overdue';
-import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
+import { Unfold } from '../../../core/ui/Unfold';
+import {
+  doneWords,
+  inSentence,
+  scheduleWords,
+  whenInFull,
+  whenInLine,
+  type SaidAbove
+} from '../../../domain/reminders/inWords';
+import { looksImportant, type ListedReminder } from '../../../domain/reminders/listGroups';
+import { hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import { OftenMoved } from './OftenMoved';
+import { Rename } from './Rename';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
 
 interface ReminderCardProps {
   reminder: ReminderItem;
+  now: Date;
+  /** Where it stands in the list. A completed one stands nowhere. */
+  place?: ListedReminder;
+  /** What the heading above says already, so that the row does not say it again. */
+  above?: SaidAbove;
+  /** It was just ticked and is still there for a moment, so that the tick can be seen. */
+  isTicking?: boolean;
+  /** It was just taken back from the Recycle Bin and is not quite there yet: to be seen, not to be pressed. */
+  isOnItsWay?: boolean;
   isHighlighted?: boolean;
   onStopHighlight?: () => void;
   isSubComposerOpen: boolean;
   isScheduleOpen: boolean;
   draggableEnabled?: boolean;
   onDragStartCard?: (id: string) => void;
+  /** The one that is being dragged can stand here. */
+  canDropHere?: boolean;
   onDropOnCard?: (targetId: string) => void;
   onTogglePrimary: (id: string) => void;
   onEditPrimaryTitle?: (id: string, nextTitle: string) => void;
@@ -40,15 +58,21 @@ interface ReminderCardProps {
   onOpenNote?: (noteId: string) => void;
 }
 
-/** One reminder: its title, one quiet line about it, and its steps. Everything else waits for the mouse. */
+/** One reminder: a circle, its words, and right behind them all that belongs to it. Its steps are below. */
 export function ReminderCard({
   reminder,
+  now,
+  place,
+  above,
+  isTicking = false,
+  isOnItsWay = false,
   isHighlighted = false,
   onStopHighlight,
   isSubComposerOpen,
   isScheduleOpen,
   draggableEnabled = false,
   onDragStartCard,
+  canDropHere = false,
   onDropOnCard,
   onTogglePrimary,
   onEditPrimaryTitle,
@@ -69,46 +93,26 @@ export function ReminderCard({
   onOpenNote
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(reminder.title);
   const [dragOver, setDragOver] = useState(false);
-  const editInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (editing) {
-      editInputRef.current?.focus();
-      editInputRef.current?.select();
-    }
-  }, [editing]);
-
-  const commitTitleEdit = () => {
-    const clean = titleDraft.trim();
-    if (clean && clean !== reminder.title && onEditPrimaryTitle) {
-      onEditPrimaryTitle(reminder.id, clean);
-    } else {
-      setTitleDraft(reminder.title);
-    }
-    setEditing(false);
-  };
-
-  const { completed, category, tag, title } = reminder;
-  const totalSubs = reminder.subReminders.length;
-  const doneSubs = reminder.subReminders.filter((s) => s.completed).length;
-
-  const scheduleSummary = formatScheduleSummary(reminder.schedule);
-  const hasSched = hasActiveSchedule(reminder.schedule);
-  const isRecurring = Boolean(reminder.schedule && reminder.schedule.repeat !== 'none');
-  const isOverdue = isReminderOverdue(reminder);
-  const postponeCount = reminder.postponeCount ?? 0;
-  const completedLabel =
-    completed && reminder.completedAt ? formatShortCompletedDate(reminder.completedAt) : '';
-  const canEditTitle = !completed && Boolean(onEditPrimaryTitle);
+  const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
+  const steps = reminder.subReminders;
+  const isRepeating = Boolean(schedule && schedule.repeat !== 'none');
+  const canDrag = draggableEnabled && !completed;
 
   const actions: RowAction[] = [];
   if (!completed) {
+    actions.push({
+      icon: CalendarClock,
+      label: hasActiveSchedule(schedule) ? 'Choose a date' : 'Pick a day',
+      name: `Schedule reminder: ${title}`,
+      run: () => onToggleSchedule(id),
+      expanded: isScheduleOpen
+    });
     if (onStartIgnition) {
       actions.push({
         icon: Zap,
-        label: 'Start 2 minutes',
+        label: '2 minutes',
         name: `Start 2-minute ignition for: ${title}`,
         run: () => onStartIgnition(reminder)
       });
@@ -116,28 +120,19 @@ export function ReminderCard({
     if (onFocusTask) {
       actions.push({
         icon: Timer,
-        label: 'Open in Focus Timer',
+        label: 'Focus',
         name: `Focus on reminder: ${title}`,
         run: () => onFocusTask(title)
       });
     }
-    actions.push(
-      {
-        icon: CalendarClock,
-        label: 'Schedule',
-        name: `Schedule reminder: ${title}`,
-        run: () => onToggleSchedule(reminder.id),
-        expanded: isScheduleOpen
-      },
-      {
-        icon: ListPlus,
-        label: 'Add a step',
-        name: `Add a step to: ${title}`,
-        run: () => onToggleSubComposer(reminder.id)
-      }
-    );
+    actions.push({
+      icon: ListPlus,
+      label: 'Add a step',
+      name: `Add a step to: ${title}`,
+      run: () => onToggleSubComposer(id)
+    });
   }
-  const clearCategory = category && onClearCategory ? () => onClearCategory(reminder.id) : null;
+  const clearCategory = category && onClearCategory ? () => onClearCategory(id) : null;
   if (clearCategory) {
     actions.push({
       icon: X,
@@ -151,120 +146,78 @@ export function ReminderCard({
     icon: Trash2,
     label: 'Delete',
     name: `Delete reminder: ${title}`,
-    run: () => onDeletePrimary(reminder.id),
+    run: () => onDeletePrimary(id),
     danger: true
   });
 
   return (
-    <m.div
-      layout
-      data-reminder-id={reminder.id}
-      draggable={draggableEnabled && !editing && !isScheduleOpen && !isSubComposerOpen}
-      onDragStart={(e) => {
-        if (!draggableEnabled) return;
-        const dt = (e as unknown as DragEvent).dataTransfer;
-        if (dt) dt.effectAllowed = 'move';
-        onDragStartCard?.(reminder.id);
+    <div
+      data-reminder-id={id}
+      inert={isOnItsWay}
+      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen}
+      onDragStart={(event: DragEvent) => {
+        if (!canDrag) return;
+        event.dataTransfer.effectAllowed = 'move';
+        onDragStartCard?.(id);
       }}
-      onDragOver={(e) => {
-        if (!draggableEnabled) return;
-        e.preventDefault();
+      onDragOver={(event) => {
+        if (!canDropHere) return;
+        event.preventDefault();
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        if (!draggableEnabled) return;
-        e.preventDefault();
+      onDrop={(event) => {
+        if (!canDropHere) return;
+        event.preventDefault();
         setDragOver(false);
-        onDropOnCard?.(reminder.id);
+        onDropOnCard?.(id);
       }}
       onPointerEnter={() => {
         if (isHighlighted) onStopHighlight?.();
       }}
-      onMouseEnter={() => {
-        if (isHighlighted) onStopHighlight?.();
-      }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className={`reminder-card${completed ? ' completed' : ''}${isHighlighted ? ' just-found' : ''}${
-        dragOver ? ' is-drop' : ''
-      }`}
+      className={`row reminder-card${completed && !isTicking ? ' is-done' : ''}${isTicking ? ' is-ticking' : ''}${
+        isHighlighted ? ' just-found' : ''
+      }${dragOver ? ' is-drop' : ''}`}
     >
-      <div className="rem-row hover-row">
-        {draggableEnabled && !completed && (
+      <div className="row-line hover-row">
+        {canDrag && (
           <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
             <GripVertical size={14} />
           </span>
         )}
-
         <input
           type="checkbox"
-          className="tick rem-check"
+          className={`tick${isTicking ? ' just-done' : ''}`}
           checked={completed}
           aria-label={`Toggle reminder: ${title}`}
-          onChange={() => onTogglePrimary(reminder.id)}
+          onChange={() => onTogglePrimary(id)}
         />
-
-        <div className="rem-main">
-          {editing ? (
-            <input
-              ref={editInputRef}
-              type="text"
-              maxLength={140}
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onBlur={commitTitleEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  commitTitleEdit();
-                } else if (e.key === 'Escape') {
-                  setTitleDraft(title);
-                  setEditing(false);
-                }
-              }}
-              aria-label="Edit reminder title"
-              className="rem-title rem-edit"
+        <div className="row-words">
+          <Rename
+            words={title}
+            label="Edit reminder title"
+            max={140}
+            onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
+            onEditing={setEditing}
+          />
+          <span className="row-info">
+            <When
+              reminder={reminder}
+              now={now}
+              place={place}
+              above={above}
+              postponeCount={postponeCount}
+              onPress={() => onToggleSchedule(id)}
             />
-          ) : canEditTitle ? (
-            <button
-              type="button"
-              aria-description="Edit title"
-              onClick={() => {
-                setTitleDraft(title);
-                setEditing(true);
-              }}
-              className="rem-title"
-            >
-              {title}
-            </button>
-          ) : (
-            <span className="rem-title">{title}</span>
-          )}
-
-          <div className="rem-meta">
-            {hasSched && (
-              <button
-                type="button"
-                onClick={() => onToggleSchedule(reminder.id)}
-                title="Edit reminder schedule"
-                className={`rem-schedule-pill${isOverdue ? ' is-late' : ''}`}
-              >
-                {isOverdue ? `Overdue · ${scheduleSummary}` : scheduleSummary}
-              </button>
-            )}
-            {completedLabel && <span>{completedLabel}</span>}
             {tag && tag !== 'General' && (
-              <span className="rem-tag">
-                <span className="dot" data-kind={tag} aria-hidden="true" />
+              <span className="tag">
+                <i className="dot" data-kind={tag} aria-hidden="true" />
                 {tag}
               </span>
             )}
             {category && (
-              <span className="rem-tag">
-                <span className="dot" data-kind={category} aria-hidden="true" />
+              <span className="tag rem-tag">
+                <i className="dot" data-kind={category} aria-hidden="true" />
                 {REMINDER_CATEGORY_LABELS[category]}
                 {clearCategory && (
                   <button
@@ -279,12 +232,9 @@ export function ReminderCard({
                 )}
               </span>
             )}
-            {!completed && postponeCount >= 2 && (
-              <span title={`Rescheduled ${postponeCount} times`}>Snoozed {postponeCount}×</span>
-            )}
-            {totalSubs > 0 && (
-              <span className="tabular-nums">
-                {doneSubs} of {totalSubs} done
+            {steps.length > 0 && (
+              <span className="tag">
+                {steps.filter((step) => step.completed).length} of {steps.length} done
               </span>
             )}
             {reminder.sourceNoteId && onOpenNote && (
@@ -292,53 +242,43 @@ export function ReminderCard({
                 type="button"
                 onClick={() => onOpenNote(reminder.sourceNoteId!)}
                 title={`Open the note: ${reminder.sourceNoteTitle || 'Note'}`}
-                className="rem-note-link"
+                className="tag rem-note-link"
               >
                 <FileText size={12} aria-hidden="true" />
                 <span className="truncate">{reminder.sourceNoteTitle || 'Linked note'}</span>
               </button>
             )}
-          </div>
+            {completed && isRepeating && (
+              <button
+                type="button"
+                className="btn plain is-strong"
+                title="Skip to next occurrence"
+                onClick={() => onAdvanceRecurring(id)}
+              >
+                Next
+              </button>
+            )}
+            <RowActions actions={actions} label={`More for: ${title}`} />
+          </span>
         </div>
-
-        {completed && isRecurring && (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            title="Skip to next occurrence"
-            onClick={() => onAdvanceRecurring(reminder.id)}
-          >
-            Next
-          </button>
-        )}
-        <RowActions actions={actions} label={`More for: ${title}`} />
       </div>
 
-      <AnimatePresence>
-        {isScheduleOpen && (
-          <div className="rem-under">
-            <SchedulePicker
-              value={reminder.schedule ?? null}
-              onChange={(next) => onUpdateSchedule(reminder.id, next)}
-              onClear={() => onUpdateSchedule(reminder.id, null)}
-              onClose={onCloseSchedule}
-            />
-          </div>
-        )}
-      </AnimatePresence>
+      <Unfold open={isScheduleOpen} className="rem-under">
+        <SchedulePicker
+          value={schedule ?? null}
+          onChange={(next) => onUpdateSchedule(id, next)}
+          onClear={() => onUpdateSchedule(id, null)}
+          onClose={onCloseSchedule}
+        />
+      </Unfold>
 
       {!completed && (
-        <OftenMoved
-          reminder={reminder}
-          onAddStep={onAddSub}
-          onLetGo={onDeletePrimary}
-          onFocusTask={onFocusTask}
-        />
+        <OftenMoved reminder={reminder} onAddStep={onAddSub} onLetGo={onDeletePrimary} onFocusTask={onFocusTask} />
       )}
 
       <SubReminderTree
-        parentId={reminder.id}
-        subReminders={reminder.subReminders}
+        parentId={id}
+        subReminders={steps}
         isComposerOpen={isSubComposerOpen}
         parentCompleted={completed}
         onToggleSub={onToggleSub}
@@ -348,6 +288,55 @@ export function ReminderCard({
         onFocusSub={onFocusTask ? (subTitle) => onFocusTask(`${title}: ${subTitle}`) : undefined}
         onCloseComposer={onCloseSubComposer}
       />
-    </m.div>
+    </div>
+  );
+}
+
+interface WhenProps {
+  reminder: ReminderItem;
+  now: Date;
+  place?: ListedReminder;
+  above?: SaidAbove;
+  postponeCount: number;
+  onPress: () => void;
+}
+
+/** When it is, right behind the title, and the way to change it. */
+function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps) {
+  const { completed, schedule } = reminder;
+  const change = 'Edit reminder schedule';
+
+  if (completed || !place) {
+    const words = inSentence(scheduleWords(schedule, now));
+    const done = completed ? doneWords(reminder, now) : '';
+    return (
+      <>
+        {words && (
+          <button type="button" className="row-when" title={change} onClick={onPress}>
+            {words}
+          </button>
+        )}
+        {done && <span className="row-when">{done}</span>}
+      </>
+    );
+  }
+
+  const words = whenInLine(place, now, above);
+  const mayMatter = place.day === null && looksImportant(reminder);
+  const moved = postponeCount >= 2 ? `. Moved ${postponeCount} times so far` : '';
+  return (
+    <>
+      {(words || mayMatter) && (
+        <button
+          type="button"
+          className={`row-when${place.late ? ' is-late' : ''}${words ? '' : ' is-ask'}`}
+          title={`${words ? whenInFull(place, now) + moved : 'No day yet'}. Press to change`}
+          onClick={onPress}
+        >
+          {words || 'pick a day'}
+        </button>
+      )}
+      {mayMatter && <Ai>looks important</Ai>}
+    </>
   );
 }

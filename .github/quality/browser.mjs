@@ -155,15 +155,23 @@ try {
     async function verifyTrash(kind, title, back) {
       const remove = page.getByLabel(`Delete ${kind}: ${title}`, { exact: true });
       await remove.click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByText(title, { exact: true }).waitFor();
-      // This robot is quicker than a page can change. Give the row the time to open, which it must not.
-      await page.waitForTimeout(300);
-      assert.equal(await remove.count(), 1, `The ${kind} stays in its list behind the question`);
-      await page.keyboard.press('Escape');
-      await dialog.waitFor({ state: 'detached' });
-      await remove.click();
-      await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+      if (kind === 'reminder') {
+        // It goes at once. The quiet line takes it back, and without that it waits in the bin.
+        await remove.waitFor({ state: 'detached' });
+        const quiet = page.getByRole('status').filter({ hasText: `Moved to the Recycle Bin: ${title}` });
+        await quiet.getByRole('button', { name: 'Undo' }).click();
+        await remove.click();
+      } else {
+        const dialog = page.getByRole('dialog');
+        await dialog.getByText(title, { exact: true }).waitFor();
+        // This robot is quicker than a page can change. Give the row the time to open, which it must not.
+        await page.waitForTimeout(300);
+        assert.equal(await remove.count(), 1, `The ${kind} stays in its list behind the question`);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        await remove.click();
+        await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+      }
       await remove.waitFor({ state: 'detached' });
       await page.locator('.bin-open-btn').click();
       const row = page.locator('.recycle-item').filter({ hasText: title });
@@ -229,6 +237,7 @@ try {
     await verifyTrash('reminder', 'Review release', 'Back to Reminders');
     const toggle = page.getByLabel('Toggle reminder: Review release');
     await toggle.click();
+    await page.getByRole('button', { name: /^Completed/ }).click();
     await page.locator('.completed-drawer').getByText('Review release', { exact: true }).waitFor();
     assert.equal(await page.locator('.completed-drawer [aria-label^="Focus on reminder"]').count(), 0);
     await page.locator('.completed-drawer').getByLabel('Toggle reminder: Review release').click();

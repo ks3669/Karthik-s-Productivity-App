@@ -217,8 +217,6 @@ async function roomForFingers(browser, origin, errors) {
   assert(menu.x >= 0 && menu.x + menu.width <= 390, `The menu is on the screen: ${JSON.stringify(menu)}`);
   await tooSmall('a menu', '.menu');
   await page.locator('.menu').getByRole('button', { name: 'Urgent' }).tap();
-  // On a busy machine the menu is still there for a moment, and it lies over the place of the chip.
-  await page.locator('.menu').waitFor({ state: 'detached' });
 
   // The button inside a chip is the one that reacts. Such a chip only comes from the model on the
   // device, so this puts one in its place.
@@ -227,6 +225,8 @@ async function roomForFingers(browser, origin, errors) {
     chip.className = 'chip chip-fill';
     chip.innerHTML = 'Bills <button class="rem-picked-clear">x</button>';
     document.querySelector('.reminder-composer').after(chip);
+    // The tool that taps for us sometimes scrolls the page first. Nothing can be pressed off the screen.
+    chip.scrollIntoView({ block: 'center', behavior: 'instant' });
     const { left, top, width, height } = chip.lastChild.getBoundingClientRect();
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
     const reached = hit === chip.lastChild;
@@ -240,7 +240,7 @@ async function roomForFingers(browser, origin, errors) {
   await page.getByRole('button', { name: 'Add', exact: true }).tap();
   await page.getByRole('button', { name: 'Keep both' }).dblclick();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.rem-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
+  assert.equal(await page.locator('.reminders .row-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
   await context.close();
   console.log('Room for a finger passed');
 }

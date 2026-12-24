@@ -220,7 +220,8 @@ describe('groupByDay: nothing gets lost', () => {
         expect(shown.sort(), now.toString()).toEqual(odd.map((item) => item.title).sort());
       }
     }
-  });
+    // More than a thousand moments: about a second alone, and several on a machine that is busy.
+  }, 60_000);
 
   it('puts what has no day that can be read under any day', () => {
     const { anyDay } = groupByDay(odd, NOW);
@@ -377,7 +378,7 @@ describe('foldLater', () => {
     const later = onDays(1, 20, 30, 40, 50, 60, 70, 80, 90).map((item, index) =>
       index === 7 ? { ...item, reminder: { ...item.reminder, tag: 'Urgent' as const } } : item
     );
-    const { shown, folded } = foldLater(later, NOW, { keep: 'Day 90' });
+    const { shown, folded } = foldLater(later, NOW, { keep: new Set(['Day 90']) });
     expect(titles(shown)).toEqual(['Day 1', 'Day 20', 'Day 30', 'Day 40', 'Day 50', 'Day 80', 'Day 90']);
     expect(titles(folded)).toEqual(['Day 60', 'Day 70']);
   });

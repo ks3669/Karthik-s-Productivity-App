@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Timer, Trash2 } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import type { SubReminder } from '../../../domain/reminders/types';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
+import { Unfold } from '../../../core/ui/Unfold';
+import type { SubReminder } from '../../../domain/reminders/types';
+import { Rename } from './Rename';
 
 interface SubReminderTreeProps {
   parentId: string;
@@ -17,7 +18,7 @@ interface SubReminderTreeProps {
   onCloseComposer: () => void;
 }
 
-/** The steps of a reminder, one plain row each. */
+/** The steps of a reminder, one small line each. */
 export function SubReminderTree({
   parentId,
   subReminders,
@@ -30,45 +31,12 @@ export function SubReminderTree({
   onFocusSub,
   onCloseComposer
 }: SubReminderTreeProps) {
-  const [subDraft, setSubDraft] = useState('');
-  const [editingSubId, setEditingSubId] = useState<string | null>(null);
-  const [editingDraft, setEditingDraft] = useState('');
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const editRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (isComposerOpen) {
-      inputRef.current?.focus();
-    } else {
-      setSubDraft('');
-    }
-  }, [isComposerOpen]);
-
-  useEffect(() => {
-    if (editingSubId) {
-      editRef.current?.focus();
-      editRef.current?.select();
-    }
-  }, [editingSubId]);
-
-  if (subReminders.length === 0 && !isComposerOpen) {
-    return null;
-  }
-
-  const commitSubEdit = (subId: string) => {
-    const clean = editingDraft.trim();
-    if (clean && onEditSub) {
-      onEditSub(parentId, subId, clean);
-    }
-    setEditingSubId(null);
-  };
-
   const actionsFor = (sub: SubReminder): RowAction[] => [
     ...(!parentCompleted && !sub.completed && onFocusSub
       ? [
           {
             icon: Timer,
-            label: 'Open in Focus Timer',
+            label: 'Focus',
             name: `Focus on sub-reminder: ${sub.title}`,
             run: () => onFocusSub(sub.title)
           }
@@ -84,97 +52,74 @@ export function SubReminderTree({
   ];
 
   return (
-    <div className="sub-tree">
-      <AnimatePresence initial={false}>
-        {subReminders.map((sub) => (
-          <m.div
-            key={sub.id}
-            layout
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className={`sub-item hover-row${sub.completed ? ' completed' : ''}`}
-          >
-            <input
-              type="checkbox"
-              className="tick rem-check"
-              checked={sub.completed}
-              aria-label={`Toggle sub-reminder: ${sub.title}`}
-              onChange={() => onToggleSub(parentId, sub.id)}
-            />
-
-            {editingSubId === sub.id ? (
+    <>
+      {subReminders.length > 0 && (
+        <div>
+          {subReminders.map((sub) => (
+            <div key={sub.id} className={`sub hover-row${sub.completed ? ' is-done' : ''}`}>
               <input
-                ref={editRef}
-                type="text"
-                maxLength={120}
-                value={editingDraft}
-                onChange={(e) => setEditingDraft(e.target.value)}
-                onBlur={() => commitSubEdit(sub.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitSubEdit(sub.id);
-                  } else if (e.key === 'Escape') {
-                    setEditingSubId(null);
-                  }
-                }}
-                aria-label="Edit sub-reminder title"
-                className="rem-title rem-edit"
+                type="checkbox"
+                className="tick"
+                checked={sub.completed}
+                aria-label={`Toggle sub-reminder: ${sub.title}`}
+                onChange={() => onToggleSub(parentId, sub.id)}
               />
-            ) : !parentCompleted && onEditSub ? (
-              <button
-                type="button"
-                aria-description="Edit step"
-                onClick={() => {
-                  setEditingSubId(sub.id);
-                  setEditingDraft(sub.title);
-                }}
-                className="rem-title"
-              >
-                {sub.title}
-              </button>
-            ) : (
-              <span className="rem-title">{sub.title}</span>
-            )}
-
-            <RowActions actions={actionsFor(sub)} label={`More for: ${sub.title}`} />
-          </m.div>
-        ))}
-      </AnimatePresence>
-
-      {isComposerOpen && !parentCompleted && (
-        <form
-          className="sub-composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!subDraft.trim()) return;
-            onAddSub(parentId, subDraft);
-            setSubDraft('');
-            onCloseComposer();
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            maxLength={120}
-            value={subDraft}
-            onChange={(e) => setSubDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                onCloseComposer();
-              }
-            }}
-            placeholder="A smaller step"
-            aria-label="New step"
-            className="field"
-          />
-          <button type="submit" className="btn">
-            Add
-          </button>
-        </form>
+              <div className="row-words">
+                <Rename
+                  words={sub.title}
+                  label="Edit sub-reminder title"
+                  max={120}
+                  onSave={!parentCompleted && onEditSub ? (next) => onEditSub(parentId, sub.id, next) : undefined}
+                />
+                <span className="row-info">
+                  <RowActions actions={actionsFor(sub)} label={`More for: ${sub.title}`} />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
-    </div>
+      <Unfold open={isComposerOpen && !parentCompleted} className="rem-under">
+        <NewStep onAdd={(title) => onAddSub(parentId, title)} onClose={onCloseComposer} />
+      </Unfold>
+    </>
+  );
+}
+
+/** One line to write a step. */
+function NewStep({ onAdd, onClose }: { onAdd: (title: string) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus({ preventScroll: true }), []);
+
+  return (
+    <form
+      className="sub-composer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.trim()) return;
+        onAdd(draft);
+        onClose();
+      }}
+    >
+      <input
+        ref={field}
+        type="text"
+        maxLength={120}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          onClose();
+        }}
+        placeholder="A smaller step"
+        aria-label="New step"
+        className="field"
+      />
+      <button type="submit" className="btn plain is-strong">
+        Add
+      </button>
+    </form>
   );
 }

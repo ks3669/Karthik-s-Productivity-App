@@ -1,0 +1,99 @@
+/** Where the parts of a list stood before something changed. */
+export interface Places {
+  box: DOMRect;
+  parts: Map<HTMLElement, DOMRect>;
+}
+
+const partsOf = (box: HTMLElement) =>
+  [...box.children].filter((part): part is HTMLElement => part instanceof HTMLElement && !part.classList.contains('ghost'));
+
+export function placesIn(box: HTMLElement | null): Places | null {
+  if (!box?.isConnected || !box.offsetParent) return null;
+  return {
+    box: box.getBoundingClientRect(),
+    parts: new Map(partsOf(box).map((part) => [part, part.getBoundingClientRect()]))
+  };
+}
+
+/** Which part of the list the keyboard is in, or -1. */
+export function whereFocusIs(box: HTMLElement | null): number {
+  return box ? partsOf(box).findIndex((part) => part.contains(document.activeElement)) : -1;
+}
+
+/** When the row with the keyboard is gone, the next one has it, and not the top of the page. */
+export function keepFocus(box: HTMLElement | null, was: number): void {
+  if (!box || was < 0 || (document.activeElement && document.activeElement !== document.body)) return;
+  const rows = partsOf(box);
+  const next = [...rows.slice(was), ...rows.slice(0, was).reverse()].find((part) => part.matches('.row'));
+  next?.querySelector<HTMLElement>('.tick, [role="button"]')?.focus({ preventScroll: true });
+}
+
+/**
+ * The most parts that kept their order among each other. They slide to their new place. All others
+ * leave where they were and appear where they land, so that nothing slides across other lines.
+ */
+export function keptOrder<Part>(before: readonly Part[], after: readonly Part[]): Set<Part> {
+  const oldPlace = new Map(before.map((part, index) => [part, index]));
+  const both = after.filter((part) => oldPlace.has(part));
+  // `ends[n]` is where the best row of n + 1 parts ends, `previous` leads back through it.
+  const ends: number[] = [];
+  const previous: number[] = [];
+  both.forEach((part, index) => {
+    const place = oldPlace.get(part)!;
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (oldPlace.get(both[ends[middle]])! < place) low = middle + 1;
+      else high = middle;
+    }
+    previous[index] = low > 0 ? ends[low - 1] : -1;
+    ends[low] = index;
+  });
+  const kept = new Set<Part>();
+  for (let index = ends.at(-1) ?? -1; index >= 0; index = previous[index]) kept.add(both[index]);
+  return kept;
+}
+
+/** The same curve as `--soft`. */
+const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
+const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
+
+/** Closes the list up and opens it softly from where everything stood to where it stands now. */
+export function settle(box: HTMLElement | null, before: Places | null): void {
+  if (!box || !before || !box.animate || isStill() || !box.offsetParent) return;
+  const parts = partsOf(box);
+  const kept = keptOrder([...before.parts.keys()], parts);
+  const animations = parts.flatMap((part) => part.getAnimations?.() ?? []);
+  animations.forEach((animation) => animation.id === 'settle' && animation.cancel());
+
+  for (const [part, was] of before.parts) {
+    if (kept.has(part) || !was.height) continue;
+    // One that is gone fades by itself. Of one that stands elsewhere now, a picture of it does.
+    const ghost = part.isConnected ? (part.cloneNode(true) as HTMLElement) : part;
+    ghost.classList.add('ghost');
+    ghost.classList.remove('just-found');
+    // It is only paint: nobody can press it, hear it or find it by its name.
+    ghost.inert = true;
+    ghost.removeAttribute('data-reminder-id');
+    ghost.querySelectorAll('[aria-label]').forEach((part) => part.removeAttribute('aria-label'));
+    ghost.style.cssText = `left:${was.left - before.box.left}px;top:${was.top - before.box.top}px;width:${was.width}px`;
+    box.append(ghost);
+    ghost.animate({ opacity: [1, 0] }, { duration: 110, fill: 'forwards' }).onfinish = () => ghost.remove();
+  }
+
+  const slide = { id: 'settle', duration: 280, delay: 60, fill: 'backwards', easing: SOFT } as const;
+  for (const part of parts) {
+    const was = before.parts.get(part);
+    if (!was || !kept.has(part)) {
+      part.animate({ opacity: [0, 1] }, { id: 'settle', duration: 260, delay: 130, fill: 'backwards', easing: 'ease-out' });
+      continue;
+    }
+    const way = was.top - part.getBoundingClientRect().top;
+    if (Math.abs(way) > 0.5) part.animate({ transform: [`translateY(${way}px)`, 'none'] }, slide);
+  }
+  const height = box.getBoundingClientRect().height;
+  if (Math.abs(height - before.box.height) > 0.5) {
+    box.animate({ height: [`${before.box.height}px`, `${height}px`] }, slide);
+  }
+}

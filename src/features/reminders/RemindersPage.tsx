@@ -6,8 +6,10 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { Notice } from '../../core/ui/Notice';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
+import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
+import { canTradePlaces, groupByDay, inOneList, type ListedReminder } from '../../domain/reminders/listGroups';
 import {
   getOverdueReminders,
   type OverdueTarget,
@@ -35,16 +37,22 @@ import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { ReminderCard } from './components/ReminderCard';
-import { ReminderResults, type CardMode, type ReminderDisplayMode } from './components/ReminderResults';
+import { ReminderResults, type ReminderDisplayMode, type RenderRow } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
+import { useNow } from './hooks/useNow';
 import { usePendingSprint } from './hooks/usePendingSprint';
+import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
+import { useHeldRows, useLitRows } from './hooks/useRowMoments';
 import './reminders.css';
+
+/** How long a ticked row stays, so that the tick can be seen. */
+const TICK_MS = 620;
 
 const TARGET_LABELS: Record<OverdueTarget, string> = {
   today: 'Today',
@@ -156,21 +164,29 @@ export function RemindersPage({
 }) {
   const saved = useReminders();
   const { reminders, activeReminders, completedReminders, toggleReminder, rescheduleReminders } = saved;
+  const now = useNow();
+  const say = useSay();
+  const { lit, light, unfolded, unfold } = useLitRows();
+  const { changes, shown, onItsWay } = useReminderChanges(saved, {
+    say,
+    light,
+    learnCategory: recordPersonalCategoryFeedback
+  });
+  const { placed, held, hold, letGo } = useHeldRows(shown);
   const auth = useOptionalAuth();
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
 
   const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
   const [weekOffset, setWeekOffset] = useState(0);
-  const [showCompleted, setShowCompleted] = useState(true);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [completedOpen, setCompletedOpen] = useState(false);
+  const [dragged, setDragged] = useState<ListedReminder | null>(null);
   const [openStepsId, setOpenStepsId] = useState<string | null>(null);
   const [openScheduleId, setOpenScheduleId] = useState<string | null>(null);
 
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [ignitionId, setIgnitionId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
   const [triageUndo, setTriageUndo] = useState<{
@@ -191,8 +207,9 @@ export function RemindersPage({
   const draft = useReminderDraft(saved, recordPersonalCategoryFeedback);
   const filters = useReminderFilters({
     reminders,
-    activeReminders,
-    completedReminders,
+    activeReminders: useMemo(() => placed.filter((one) => !one.completed), [placed]),
+    completedReminders: useMemo(() => placed.filter((one) => one.completed), [placed]),
+    now,
     scopeId,
     modelReadyTick
   });
@@ -203,9 +220,26 @@ export function RemindersPage({
     }
   }, [binOpen]);
 
+  /** Makes sure that one reminder can be seen, wherever it stands and whatever is open now. */
+  const reveal = (id: string) => {
+    const target = reminders.find((one) => one.id === id);
+    if (!target) return;
+    setBinOpen(false);
+    setDisplayMode('list');
+    if (![...filters.active, ...filters.completed].some((one) => one.id === id)) {
+      filters.showFilter('all');
+      filters.setSearchQuery('');
+    }
+    if (target.completed) setCompletedOpen(true);
+    else unfold([id]);
+  };
   const { highlightedId, clearHighlight } = useScrollAndHighlight(
     'reminder',
-    (id) => (id ? `[data-reminder-id="${id}"]` : '.reminder-card'),
+    (id) => {
+      // This is asked once a link to a reminder has come in, right before it is looked for.
+      if (id) reveal(id);
+      return id ? `[data-reminder-id="${id}"]` : '.reminder-card';
+    },
     activeReminders.length + completedReminders.length
   );
 
@@ -216,6 +250,7 @@ export function RemindersPage({
   }, [binOpen]);
 
   const overdueReminders = useMemo(() => getOverdueReminders(activeReminders), [activeReminders]);
+  const isSearching = filters.searchQuery.trim() !== '';
   const weeklyMirror = useMemo(() => buildWeeklyMirror(reminders), [reminders]);
 
   const moveAllOverdue = (target: OverdueTarget) => {
@@ -233,68 +268,90 @@ export function RemindersPage({
     onLaunchPomodoro();
   };
 
-  const clearCategory = (id: string) => {
-    const target = reminders.find((r) => r.id === id);
-    let feedback: ReminderItem['categoryFeedback'] = null;
-    if (target?.category) {
-      feedback = { s: 'removed', c: target.category, t: Date.now() };
-      void recordPersonalCategoryFeedback({
-        title: target.title,
-        category: target.category,
-        action: 'removed',
-        updatedAt: feedback.t
-      });
+  const find = (id: string) => reminders.find((one) => one.id === id);
+
+  const tick = (reminder: ReminderItem) => {
+    if (reminder.completed) letGo(reminder.id);
+    else hold(reminder, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TICK_MS);
+    changes.tick(reminder);
+  };
+
+  // While the calendar is open every press counts at once, and the row stays where it is. When it
+  // closes, the row goes to its new place, and that is said once.
+  const closeSchedule = () => {
+    if (!openScheduleId) return;
+    const before = held.get(openScheduleId);
+    setOpenScheduleId(null);
+    letGo(openScheduleId);
+    if (before) changes.scheduledSince(before);
+  };
+  const toggleSchedule = (reminder: ReminderItem) => {
+    closeSchedule();
+    if (openScheduleId === reminder.id) return;
+    hold(reminder);
+    setOpenScheduleId(reminder.id);
+  };
+
+  const remove = (reminder: ReminderItem) => {
+    if (openScheduleId === reminder.id) {
+      setOpenScheduleId(null);
+      letGo(reminder.id);
     }
-    saved.updateReminderCategory(id, null, feedback);
+    if (openStepsId === reminder.id) setOpenStepsId(null);
+    changes.remove(reminder);
   };
 
-  const moveToBin = (id: string) => {
-    if (openScheduleId === id) setOpenScheduleId(null);
-    if (openStepsId === id) setOpenStepsId(null);
-    saved.moveReminderToTrash(id);
-    setDeletingId(null);
-  };
-
-  function renderCard(rem: ReminderItem, mode: CardMode) {
+  const renderRow: RenderRow = (listed, mode, place, above) => {
     const completed = mode === 'completed';
+    // One that is held stands where it was, but it says what it is now.
+    const isHeld = held.has(listed.id);
+    const rem = (isHeld && find(listed.id)) || listed;
+    const isTicking = !completed && rem.completed;
+    const placeNow = isHeld && !isTicking ? inOneList(groupByDay([rem], now))[0] : place;
+    const isMoved = isHeld && rem.schedule !== listed.schedule;
     return (
       <ReminderCard
         key={rem.id}
         reminder={rem}
-        isHighlighted={highlightedId === rem.id}
+        now={now}
+        place={placeNow}
+        above={isMoved ? undefined : above}
+        isTicking={isTicking}
+        isOnItsWay={onItsWay.has(rem.id)}
+        isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
         onStopHighlight={clearHighlight}
         draggableEnabled={mode === 'active' && filters.canReorder}
-        onDragStartCard={mode === 'active' ? setDraggedId : undefined}
-        onDropOnCard={mode === 'active' ? (targetId) => {
-          if (draggedId && draggedId !== targetId) {
-            saved.reorderActiveReminders(draggedId, targetId);
-          }
-          setDraggedId(null);
-        } : undefined}
+        onDragStartCard={() => setDragged(place ?? null)}
+        canDropHere={Boolean(dragged && place && dragged !== place && canTradePlaces(dragged, place))}
+        onDropOnCard={(targetId) => {
+          if (dragged) changes.reorder(dragged.reminder.id, targetId);
+          setDragged(null);
+        }}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && openStepsId === rem.id}
         isScheduleOpen={openScheduleId === rem.id}
-        onTogglePrimary={toggleReminder}
-        onDeletePrimary={setDeletingId}
-        onToggleSubComposer={(id) => {
-          if (!completed) setOpenStepsId((cur) => (cur === id ? null : id));
-        }}
-        onCloseSubComposer={() => { if (!completed) setOpenStepsId(null); }}
-        onToggleSchedule={(id) => setOpenScheduleId((cur) => (cur === id ? null : id))}
-        onCloseSchedule={() => setOpenScheduleId(null)}
+        onTogglePrimary={() => tick(rem)}
+        onDeletePrimary={() => remove(rem)}
+        onToggleSubComposer={(id) => setOpenStepsId((cur) => (cur === id ? null : id))}
+        onCloseSubComposer={() => setOpenStepsId(null)}
+        onToggleSchedule={() => toggleSchedule(rem)}
+        onCloseSchedule={closeSchedule}
         onUpdateSchedule={saved.updateReminderSchedule}
-        onClearCategory={clearCategory}
-        onAdvanceRecurring={saved.advanceRecurringReminder}
+        onClearCategory={() => changes.setCategory(rem, null)}
+        onAdvanceRecurring={changes.bringBack}
         onAddSub={saved.addSubReminder}
         onEditSubTitle={completed ? undefined : saved.editSubReminderTitle}
         onToggleSub={saved.toggleSubReminder}
-        onDeleteSub={saved.deleteSubReminder}
+        onDeleteSub={(_, stepId) => {
+          const step = rem.subReminders.find((one) => one.id === stepId);
+          if (step) changes.removeStep(rem, step);
+        }}
         onOpenNote={onOpenNote}
         onStartIgnition={completed ? undefined : (item) => setIgnitionId(item.id)}
         onFocusTask={completed ? undefined : openInTimer}
       />
     );
-  }
+  };
 
   return (
     <section className="page" aria-label="Reminder">
@@ -318,6 +375,8 @@ export function RemindersPage({
         <div key="workspace" className="reminders fade-in">
           <ScrollPlace name="list" />
           <RemindersHeader
+            activeCount={activeReminders.length}
+            doneCount={completedReminders.length}
             sampleReminder={activeReminders[0]}
             alertsHelpOpen={alertsHelpOpen}
             onAlertsHelp={setAlertsHelpOpen}
@@ -373,7 +432,10 @@ export function RemindersPage({
               stats={weeklyMirror}
               onStartIgnition={(rem) => setIgnitionId(rem.id)}
               onShrink={(rem, stepTitle) => saved.addSubReminder(rem.id, stepTitle)}
-              onLetGo={setDeletingId}
+              onLetGo={(id) => {
+                const reminder = find(id);
+                if (reminder) remove(reminder);
+              }}
               onClose={() => setMirrorOpen(false)}
             />
           )}
@@ -404,19 +466,26 @@ export function RemindersPage({
               setPendingHighlightTarget('reminder', id);
               setDisplayMode('list');
             }}
-            filteredActive={filters.active}
-            filteredCompleted={filters.completed}
-            hasActive={activeReminders.length > 0}
-            showCompleted={showCompleted}
-            onToggleCompleted={() => setShowCompleted((v) => !v)}
-            renderCard={renderCard}
+            now={now}
+            active={filters.active}
+            completed={filters.completed}
+            flat={isSearching || !['all', 'today', 'scheduled'].includes(filters.filter)}
+            alwaysToday={!isSearching && filters.filter === 'all'}
+            query={filters.searchQuery}
+            openCount={activeReminders.length}
+            keep={unfolded}
+            completedOpen={completedOpen}
+            onToggleCompleted={() => setCompletedOpen((open) => !open)}
+            renderRow={renderRow}
           />
 
-          <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
-            <Trash2 size={15} aria-hidden="true" />
-            Recycle Bin
-            {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
-          </button>
+          <div className="drawer">
+            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+              <Trash2 size={15} aria-hidden="true" />
+              Recycle Bin
+              {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
+            </button>
+          </div>
         </div>
       )}
 
@@ -430,9 +499,6 @@ export function RemindersPage({
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
         draft={draft}
-        deleting={reminders.find((r) => r.id === deletingId) ?? null}
-        onDelete={moveToBin}
-        onCancelDelete={() => setDeletingId(null)}
       />
     </section>
   );
