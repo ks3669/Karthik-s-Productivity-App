@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
@@ -23,6 +23,12 @@ function setInputValue(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   setter?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** The notes of somebody who has deleted the starter ones. */
+function noNotes() {
+  window.localStorage.setItem(STORAGE_KEYS.NOTES, '[]');
+  window.localStorage.setItem(STORAGE_KEYS.NOTES_SEED_VERSION, 'done');
 }
 
 describe('UniversalSearchBar', () => {
@@ -49,7 +55,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={onNavigate} />);
+      root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]');
@@ -100,7 +106,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} />);
+      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
@@ -119,8 +125,16 @@ describe('UniversalSearchBar', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
 
-    expect(host.textContent).toContain('Reminders (0)');
-    expect(host.textContent).toContain('No matching reminders');
+    // The starter notes still match, so only the group of the reminders is empty.
+    expect(host.querySelector('[aria-label="Reminders (0)"]')!.textContent).toBe('');
+    expect(host.textContent).not.toContain('Plan your daily workflow');
+
+    noNotes();
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('playground:notes-updated'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(host.textContent).toContain('No matching notes or reminders for “scrip”');
 
     act(() => {
       root.unmount();
@@ -139,7 +153,7 @@ describe('UniversalSearchBar', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<UniversalSearchBar onNavigate={vi.fn()} />);
+      root.render(<UniversalSearchBar onNavigate={vi.fn()} onAdd={vi.fn()} />);
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
@@ -165,7 +179,7 @@ describe('UniversalSearchBar', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} />));
+    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={vi.fn()} />));
     await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
     const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
     expect(action()!.textContent).toBe('Turn on smart search');
@@ -184,5 +198,148 @@ describe('UniversalSearchBar', () => {
     expect(host.querySelector('input')!.value).toBe('teeth');
     expect(onNavigate).not.toHaveBeenCalled();
     act(() => root.unmount());
+  });
+});
+
+describe('the white line, with the keyboard and for adding', () => {
+  const saved = (id: string, title: string) => ({ id, title, tag: 'General', completed: false, schedule: null, subReminders: [] });
+  const onAdd = vi.fn<(words: string) => Promise<boolean>>();
+  const onNavigate = vi.fn();
+  let root: Root;
+  let host: HTMLElement;
+
+  const input = () => host.querySelector('input')!;
+  const lines = () => [...host.querySelectorAll('.universal-result-btn .found-title')].map((line) => line.textContent);
+  const lit = () => host.querySelector('.universal-result-btn.is-active .found-title')?.textContent;
+  const isOpen = () => host.querySelector('.universal-search-results')!.classList.contains('is-on');
+  const type = (words: string) => act(async () => setInputValue(input(), words));
+  const key = (name: string, more: KeyboardEventInit = {}) =>
+    act(async () => void input().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more })));
+
+  beforeEach(async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 9, 40) });
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([saved('a', 'Call the plumber'), saved('b', 'Call mom')]));
+    noNotes();
+    runtime.available.mockResolvedValue(false);
+    onAdd.mockReset().mockResolvedValue(true);
+    onNavigate.mockReset();
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    await act(async () => root.render(<UniversalSearchBar onNavigate={onNavigate} onAdd={onAdd} />));
+    await act(async () => input().focus());
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    consumePendingHighlightTarget('reminder');
+    window.localStorage.clear();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('goes through all lines with the arrow keys, round and round, and Enter opens the lit one', async () => {
+    await type('call');
+    expect(lines()).toHaveLength(3);
+    expect(lines()[2]).toBe('Remind me: Call');
+    const seen = [lit()];
+    for (let i = 0; i < 3; i += 1) {
+      await key('ArrowDown');
+      seen.push(lit());
+    }
+    expect(seen).toEqual([...lines(), lines()[0]]);
+    await key('ArrowUp');
+    expect(lit()).toBe('Remind me: Call');
+    // A screen reader hears which one it is, and when.
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Remind me: Call, Today');
+
+    await key('ArrowUp');
+    const id = lit() === 'Call mom' ? 'b' : 'a';
+    await key('Enter');
+    expect(onNavigate).toHaveBeenCalledWith('reminder');
+    expect(consumePendingHighlightTarget('reminder')).toEqual({ id });
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(input().value).toBe('');
+  });
+
+  it('starts at the top again with other words', async () => {
+    await type('call');
+    await key('ArrowDown');
+    await key('ArrowDown');
+    await type('call m');
+    expect(lit()).toBe(lines()[0]);
+  });
+
+  it('puts adding first when a day was typed, says what it understood, and adds it once', async () => {
+    await type('Call Sam Friday 3pm');
+    expect(lines()[0]).toBe('Remind me: Call Sam');
+    expect(host.querySelector('.universal-result-btn.is-active')!.textContent).toContain('Friday, 3:00 PM');
+
+    let done = (_: boolean) => {};
+    onAdd.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    await key('Enter', { repeat: true });
+    expect(onAdd).not.toHaveBeenCalled();
+    await key('Enter');
+    await key('Enter');
+    expect(onAdd.mock.calls).toEqual([['Call Sam Friday 3pm']]);
+    expect(input().value).toBe('Call Sam Friday 3pm');
+    await act(async () => done(true));
+    expect(input().value).toBe('');
+    expect(isOpen()).toBe(false);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the words when they could not be saved, and tries again', async () => {
+    onAdd.mockResolvedValue(false);
+    await type('Buy stamps tomorrow');
+    await key('Enter');
+    expect(input().value).toBe('Buy stamps tomorrow');
+    expect(isOpen()).toBe(true);
+    onAdd.mockResolvedValue(true);
+    await key('Enter');
+    expect(onAdd).toHaveBeenCalledTimes(2);
+    expect(input().value).toBe('');
+  });
+
+  it('leaves alone what was typed while the words before were being saved', async () => {
+    let done = (_: boolean) => {};
+    onAdd.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    await type('Buy stamps tomorrow');
+    await key('Enter');
+    await type('Wash windows');
+    await act(async () => done(true));
+    expect(input().value).toBe('Wash windows');
+    onAdd.mockResolvedValue(true);
+    await key('Enter');
+    expect(onAdd).toHaveBeenLastCalledWith('Wash windows');
+  });
+
+  it('does not take the Enter that ends a word written with an input method', async () => {
+    await type('Buy stamps tomorrow');
+    await key('Enter', { isComposing: true });
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('empties with Escape or the cross, and leaves the line with a second Escape', async () => {
+    await type('call');
+    await key('Escape');
+    expect([input().value, isOpen(), document.activeElement]).toEqual(['', false, input()]);
+    await type('call');
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click());
+    expect([input().value, isOpen(), document.activeElement]).toEqual(['', false, input()]);
+    await key('Escape');
+    expect(document.activeElement).not.toBe(input());
+  });
+
+  it('closes when the keyboard goes somewhere else, and opens with the same words', async () => {
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    await type('call');
+    await act(async () => elsewhere.focus());
+    expect([isOpen(), input().value]).toEqual([false, 'call']);
+    await act(async () => input().focus());
+    expect([isOpen(), lines().length]).toEqual([true, 3]);
+    elsewhere.remove();
   });
 });

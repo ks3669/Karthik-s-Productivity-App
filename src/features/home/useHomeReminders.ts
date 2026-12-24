@@ -30,10 +30,16 @@ export function useHomeReminders() {
     [say]
   );
   const saved = useReminders();
-  const { changes, shown } = useReminderChanges(saved, { say: sayAll, light: notHere, learnCategory: notLearned });
+  const { changes, shown } = useReminderChanges(saved, {
+    say: sayAll,
+    light: notHere,
+    show: notHere,
+    learnCategory: notLearned
+  });
   // The example for somebody new belongs to its page. It is also what is there while an account is
   // still being read, and nothing may be changed then.
-  const reminders = saved.reminders === DEFAULT_REMINDERS ? NONE : shown;
+  const isExample = saved.reminders.every((reminder) => DEFAULT_REMINDERS.includes(reminder));
+  const reminders = isExample ? NONE : shown;
 
   /** The last of several things that belong together. Without a change only the words are said. */
   const finish = useCallback(
