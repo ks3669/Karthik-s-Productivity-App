@@ -92,6 +92,15 @@
     margin: 20px 0 0;
     text-align: center;
   }
+  /* Room for a finger around the way to the other side of the window. */
+  .auth-foot button {
+    position: relative;
+  }
+  .auth-foot button::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
   .auth-foot + .auth-foot {
     margin-top: 12px;
     padding-top: 12px;

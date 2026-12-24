@@ -300,7 +300,13 @@ export function AuthModal() {
               </span>
             </label>
 
-            <button type="submit" disabled={busy || (isSignUp && !strength.valid)} className="btn btn-primary btn-lg">
+            {/* The button of the other side is gone, so the keyboard goes on to the next step. */}
+            <button
+              type="submit"
+              autoFocus={Boolean(created)}
+              disabled={busy || (isSignUp && !strength.valid)}
+              className="btn btn-primary btn-lg"
+            >
               {isSignUp ? (busy ? 'Creating your account…' : 'Create account') : busy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>

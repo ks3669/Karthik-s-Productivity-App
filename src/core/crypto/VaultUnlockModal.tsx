@@ -28,20 +28,14 @@ export function VaultBoundary({ children }: { children: ReactNode }) {
   const { status, user, syncStatus, signOut, syncNow } = useAuth();
   const snapshot = useSyncExternalStore(subscribeE2eeState, getE2eeState);
   const loaded = useSyncExternalStore(subscribeAccountLoaded, isAccountLoaded);
-  if (status === 'loading') return null;
+  if (status === 'loading') return <Loading usuallyShort />;
   const locked = Boolean(user && isVaultLockedForUser(user.id));
   if (!user || (!locked && (loaded || !isCloudSyncConfigured()))) return <>{children}</>;
   if (locked && snapshot.userId === user.id && snapshot.status === 'locked') {
     return <VaultUnlockModal key={user.id} userId={user.id} />;
   }
   // Never show an account as empty just because it has not arrived yet.
-  if (!locked && syncStatus.state !== 'error') {
-    return (
-      <main className="gate">
-        <p role="status" className="hint m-auto">Loading your workspace…</p>
-      </main>
-    );
-  }
+  if (!locked && syncStatus.state !== 'error') return <Loading />;
   return (
     <main className="gate">
       <div role="alert">
@@ -52,6 +46,20 @@ export function VaultBoundary({ children }: { children: ReactNode }) {
         <button type="button" className="btn btn-primary btn-lg" onClick={() => void syncNow()}>Retry sync</button>
         <button type="button" className="btn btn-ghost btn-lg" onClick={() => void signOut('local')}>Sign out here</button>
       </div>
+    </main>
+  );
+}
+
+/** What is usually short stays without words for a second, so they do not flash by at every visit. */
+function Loading({ usuallyShort = false }: { usuallyShort?: boolean }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <main className="gate">
+      <p role="status" className="hint m-auto">{(late || !usuallyShort) && 'Loading your workspace…'}</p>
     </main>
   );
 }

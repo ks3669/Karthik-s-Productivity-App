@@ -77,7 +77,12 @@ it('shows the app only to a guest or when the account is there', async () => {
     await show();
     return [host.querySelector('h1, [role="status"]')?.textContent ?? host.textContent, [...host.querySelectorAll('button')].map((one) => one.textContent)];
   };
+  vi.useFakeTimers();
   expect(await shown({}, { status: 'loading' })).toEqual(['', []]);
+  // On a slow connection nobody has to look at an empty page.
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(host.textContent).toBe('Loading your workspace…');
+  vi.useRealTimers();
   expect(await shown({ locked: false }, { status: 'authenticated', syncStatus: { state: 'syncing' } })).toEqual(['Loading your workspace…', []]);
   expect(await shown({}, { syncStatus: { state: 'error' } })).toEqual(['Your workspace could not be loaded', ['Retry sync', 'Sign out here']]);
   expect(host.textContent).toContain('It is safe online, and changes saved on this device are still here.');
