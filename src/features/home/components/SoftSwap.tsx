@@ -41,9 +41,10 @@ export class SoftSwap extends Component<SoftSwapProps> {
   componentDidUpdate(_props: SoftSwapProps, _state: unknown, before: Before | null) {
     const box = this.box.current;
     if (!before || !box) return;
-    // The button that was pressed may be gone. The keyboard goes on with what stands there now.
+    // The button that was pressed may be gone. The keyboard goes on with what stands there now, and
+    // when that is nothing, Tab still goes on from here and not from the top of the page.
     if (before.hadKeyboard && !box.contains(document.activeElement)) {
-      box.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
+      (box.querySelector<HTMLElement>('[data-first]') ?? box).focus({ preventScroll: true });
     }
     if (!box.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -72,7 +73,7 @@ export class SoftSwap extends Component<SoftSwapProps> {
 
   render() {
     return (
-      <div ref={this.box} className="start-place">
+      <div ref={this.box} className="start-place" tabIndex={-1}>
         {this.props.children}
       </div>
     );
