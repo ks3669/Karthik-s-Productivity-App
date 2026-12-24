@@ -54,13 +54,12 @@ import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
 import { useHeldRows, useLitRows } from './hooks/useRowMoments';
+import { useRowPart } from './hooks/useRowPart';
 import { useTwoPages } from './hooks/useTwoPages';
 import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */
 const TICK_MS = 620;
-
-type RowPart = 'date' | 'category' | 'step';
 
 /** The model that knows categories, handed to the hook that uses it. */
 const categoryModel: CategoryModel = {
@@ -93,9 +92,12 @@ export function RemindersPage({
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
     say,
     light,
+    show: (id) => setPendingHighlightTarget('reminder', id),
     learnCategory: recordPersonalCategoryFeedback
   });
-  const { placed, held, hold, letGo } = useHeldRows(shown);
+  const rows = useHeldRows(shown);
+  const { placed, held, hold, letGo } = rows;
+  const below = useRowPart(rows, changes.scheduledSince);
   const auth = useOptionalAuth();
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
@@ -104,8 +106,6 @@ export function RemindersPage({
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
   const [dragged, setDragged] = useState<ListedReminder | null>(null);
-  /** What is open below a row. Only one thing at a time, so that the list stays calm. */
-  const [opened, setOpened] = useState<{ id: string; part: RowPart } | null>(null);
 
   const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
@@ -217,27 +217,8 @@ export function RemindersPage({
     changes.tick(reminder);
   };
 
-  // While the calendar is open every press counts at once, and the row stays where it is. When it
-  // closes, the row goes to its new place, and that is said once.
-  const closePart = () => {
-    setOpened(null);
-    if (opened?.part !== 'date') return;
-    const before = held.get(opened.id);
-    letGo(opened.id);
-    if (before) changes.scheduledSince(before);
-  };
-  const togglePart = (reminder: ReminderItem, part: RowPart) => {
-    closePart();
-    if (opened?.id === reminder.id && opened.part === part) return;
-    if (part === 'date') hold(reminder);
-    setOpened({ id: reminder.id, part });
-  };
-
   const remove = (reminder: ReminderItem) => {
-    if (opened?.id === reminder.id) {
-      setOpened(null);
-      letGo(reminder.id);
-    }
+    below.forget(reminder.id);
     changes.remove(reminder);
   };
 
@@ -249,7 +230,7 @@ export function RemindersPage({
     const isTicking = !completed && rem.completed;
     const placeNow = isHeld && !isTicking ? inOneList(groupByDay([rem], now))[0] : place;
     const isMoved = isHeld && rem.schedule !== listed.schedule;
-    const open = opened?.id === rem.id ? opened.part : null;
+    const open = below.openPart(rem.id);
     return (
       <ReminderCard
         key={rem.id}
@@ -276,13 +257,13 @@ export function RemindersPage({
         isCategoryOpen={open === 'category'}
         onTogglePrimary={() => tick(rem)}
         onDeletePrimary={() => remove(rem)}
-        onToggleSubComposer={() => togglePart(rem, 'step')}
-        onCloseSubComposer={closePart}
-        onToggleSchedule={() => togglePart(rem, 'date')}
-        onCloseSchedule={closePart}
+        onToggleSubComposer={() => below.toggle(rem, 'step')}
+        onCloseSubComposer={below.close}
+        onToggleSchedule={() => below.toggle(rem, 'date')}
+        onCloseSchedule={below.close}
         onUpdateSchedule={saved.updateReminderSchedule}
         onClearCategory={() => setCategory(rem, null)}
-        onToggleCategory={() => togglePart(rem, 'category')}
+        onToggleCategory={() => below.toggle(rem, 'category')}
         onChooseCategory={(_, category) => setCategory(rem, category)}
         onAdvanceRecurring={changes.bringBack}
         onAddSub={saved.addSubReminder}
@@ -310,7 +291,10 @@ export function RemindersPage({
           pendingIds={saved.pendingTrashIds}
           notice={saved.trashNotice}
           onDismissNotice={saved.dismissTrashNotice}
-          onRestore={(id) => void saved.restoreFromTrash(id)}
+          onRestore={(id) => {
+            const reminder = saved.trashedReminders.find((one) => one.id === id);
+            if (reminder) void changes.putBack(reminder);
+          }}
           onDeletePermanently={(id, forcePurge) => void saved.deletePermanently(id, forcePurge)}
           onBack={() => {
             saved.dismissTrashNotice();

@@ -75,17 +75,10 @@ describe('the category of a reminder', () => {
     expect(choose).toHaveBeenLastCalledWith('r1', null);
   });
 
-  it('begins at the one it has now, and Escape leaves it as it is', () => {
-    const { choose, toggle } = show();
+  it('begins at the one it has now, or at "No category"', () => {
+    show();
     expect(document.activeElement?.textContent).toBe('Finance');
-    act(() => {
-      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    expect(toggle).toHaveBeenCalledTimes(1);
-    expect(choose).not.toHaveBeenCalled();
-  });
-
-  it('begins at "No category" when it has none', () => {
+    act(() => root.render(null));
     show({ category: undefined });
     expect(document.activeElement?.textContent).toBe('No category');
   });

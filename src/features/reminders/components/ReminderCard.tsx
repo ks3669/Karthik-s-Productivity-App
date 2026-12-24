@@ -317,7 +317,6 @@ export function ReminderCard({
             onToggleCategory?.(id);
             onChooseCategory?.(id, next);
           }}
-          onClose={() => onToggleCategory?.(id)}
         />
       </Unfold>
 

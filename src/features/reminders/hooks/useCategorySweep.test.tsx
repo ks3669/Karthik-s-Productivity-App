@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReminderItem } from '../../domain/reminders/types';
-import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
-import { useOverdueTogether } from './hooks/useOverdueTogether';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import { useCategorySweep, type CategoryModel } from './useCategorySweep';
+import { useOverdueTogether } from './useOverdueTogether';
 
 let root: Root;
 beforeEach(() => {

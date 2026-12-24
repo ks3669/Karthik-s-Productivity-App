@@ -31,6 +31,8 @@ interface ChangeOptions {
   say: (words: string, options?: { undo?: () => void; also?: { label: string; run: () => void } }) => void;
   /** Lights up the rows that stand somewhere else now, so that the eye finds them again. */
   light: (ids: string[]) => void;
+  /** Goes to one reminder, wherever it stands. */
+  show: (id: string) => void;
   /** Remembers on this device which category somebody chose or refused for these words. */
   learnCategory: (input: {
     title: string;
@@ -166,6 +168,12 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
             else at().say('It was deleted for good on another device');
           }
         });
+      },
+
+      /** From the Recycle Bin. When it does not work, the bin itself says why. */
+      async putBack(reminder: ReminderItem) {
+        if (!(await at().putBack(reminder, []))) return;
+        at().say(`Put back: ${reminder.title}`, { also: { label: 'Show it', run: () => at().show(reminder.id) } });
       },
 
       /** Another day, time or rhythm, chosen with one press. */
