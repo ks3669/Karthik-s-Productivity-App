@@ -275,7 +275,7 @@ async function account(browser, origin) {
   assert.equal(await row('Sync').locator('.is-late').count(), 1, 'the reason has the colour of something that waits');
   await press('Reload');
   await press('Yes, reload');
-  await says('Reload from the cloud', 'Loading did not work. Please try again in a moment.');
+  await isRed(row('Reload from the cloud').getByText(/^Cloud pull HTTP 503/));
   assert.equal(await page.locator('.said-words').getByText('Everything is loaded again').count(), 0, 'it never says that it worked');
   server.fails = false;
   await press('Retry sync');

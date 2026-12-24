@@ -42,11 +42,9 @@ export function DataGroup() {
     setReloadAnswer(null);
     await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
     await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
-    if (getSyncStatus().state === 'error') {
-      setReloadAnswer({ words: 'Loading did not work. Please try again in a moment.', failed: true });
-    } else {
-      say('Everything is loaded again');
-    }
+    const { state, lastError } = getSyncStatus();
+    if (state === 'error') setReloadAnswer({ words: lastError || 'Sync unavailable', failed: true });
+    else say('Everything is loaded again');
   };
 
   return (

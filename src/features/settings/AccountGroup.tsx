@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { AuthUser } from '../../core/auth/AuthAdapter';
 import { useAuth } from '../../core/auth/AuthContext';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
@@ -7,24 +8,26 @@ import { SettingRow, type Answer } from './SettingRow';
 
 /** Who you are here, your devices, the private vault and the password. */
 export function AccountGroup({ onBackHome }: { onBackHome: () => void }) {
-  const { status, user, providerName, syncStatus, syncNow, openAuthModal, signOut } = useAuth();
+  const { status, user, openAuthModal } = useAuth();
+  // With another account it starts anew, so nobody reads an address or a key of somebody else.
+  if (status === 'authenticated' && user) return <Account key={user.id} user={user} onBackHome={onBackHome} />;
+  return (
+    <section className="settings-group">
+      <div className="settings-who">
+        <h2 className="settings-name">Guest session</h2>
+        <p className="hint">Your work is saved on this device only. Sign in to have it on your other devices too.</p>
+        <button type="button" onClick={() => openAuthModal('signin')} className="btn btn-primary">
+          Sign in or sign up
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Account({ user, onBackHome }: { user: AuthUser; onBackHome: () => void }) {
+  const { providerName, syncStatus, syncNow, signOut } = useAuth();
   const [resetBusy, setResetBusy] = useState(false);
   const [resetAnswer, setResetAnswer] = useState<Answer | null>(null);
-
-  if (status !== 'authenticated' || !user) {
-    return (
-      <section className="settings-group">
-        <div className="settings-who">
-          <h2 className="settings-name">Guest session</h2>
-          <p className="hint">Your work is saved on this device only. Sign in to have it on your other devices too.</p>
-          <button type="button" onClick={() => openAuthModal('signin')} className="btn btn-primary">
-            Sign in or sign up
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   const inCloud = user.provider === 'supabase';
   const syncing = syncStatus.state === 'syncing';
   const syncFailed = syncStatus.state === 'error';
@@ -49,7 +52,7 @@ export function AccountGroup({ onBackHome }: { onBackHome: () => void }) {
   return (
     <section className="settings-group">
       <div className="settings-who has-picture">
-        <AvatarEditor key={user.id} uid={user.id} />
+        <AvatarEditor uid={user.id} />
         <h2 className="settings-name">@{user.username}</h2>
         <p className="hint">{user.email}</p>
         <button

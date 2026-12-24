@@ -7,7 +7,7 @@ import { ClearGuestWorkspace, DataGroup } from './DataGroup';
 
 const app = vi.hoisted(() => ({
   user: null as { id: string } | null,
-  sync: 'synced',
+  sync: { state: 'synced' } as { state: string; lastError?: string },
   removed: [] as string[],
   reload: vi.fn<(uid: string, how: object) => Promise<void>>(),
   runExport: vi.fn<(scope: string, format: string) => Promise<string>>(),
@@ -19,7 +19,7 @@ vi.mock('../../core/auth/AuthContext', () => ({
 vi.mock('../../core/storage/localStore', () => ({
   localStore: { remove: async (key: string) => void app.removed.push(key) },
   syncUserWorkspaceNow: app.reload,
-  getSyncStatus: () => ({ state: app.sync })
+  getSyncStatus: () => app.sync
 }));
 vi.mock('../../core/export/runExport', () => ({ runExport: app.runExport }));
 vi.mock('../../core/ui/useSay', () => ({ useSay: () => app.say }));
@@ -39,7 +39,7 @@ const said = (name: string) => row(name)!.querySelector('[role="status"]')!;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(app, { user: null, sync: 'synced', removed: [] });
+  Object.assign(app, { user: null, sync: { state: 'synced' }, removed: [] });
   app.reload.mockReset().mockResolvedValue();
   app.runExport.mockReset().mockResolvedValue('productivity-hub-2026-12-23.json');
   app.say.mockReset();
@@ -103,11 +103,11 @@ it('reloads from the cloud only after a yes, and never says it worked when it di
   expect(app.say).toHaveBeenCalledExactlyOnceWith('Everything is loaded again');
   expect(document.activeElement).toBe(button('Reload'));
 
-  app.sync = 'error';
+  app.sync = { state: 'error', lastError: 'Could not reach your account. Check your connection and retry.' };
   await press('Reload');
   await press('Yes, reload');
   expect(app.say).toHaveBeenCalledOnce();
-  expect(said('Reload from the cloud').textContent).toBe('Loading did not work. Please try again in a moment.');
+  expect(said('Reload from the cloud').textContent).toBe('Could not reach your account. Check your connection and retry.');
   expect(said('Reload from the cloud').className).toContain('is-wrong');
 });
 
