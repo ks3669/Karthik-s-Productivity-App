@@ -681,6 +681,14 @@
     gap: 2px;
     margin: -3px -7px -3px 0;
   }
+  /* Several things in one notice: each has a line of its own, with its answers on the right. */
+  .notice-line {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: inherit;
+  }
   .notice-actions .icon-btn {
     width: 28px;
     height: 28px;
