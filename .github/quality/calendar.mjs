@@ -201,7 +201,8 @@ async function aDay(browser, origin, screen) {
   await isSeen();
   await picked.locator('[data-reminder-id="cal-milk"] button.row-when').click();
   await picked.locator('.when-words').getByRole('button', { name: 'Tomorrow', exact: true }).click();
-  await page.keyboard.press('Escape');
+  // Closing the whole day closes the words in it too.
+  await (name === 'phone' ? page.keyboard.press('Escape') : button('Close day reminders').click());
   await entry('2026-12-24', 'Buy milk').waitFor();
   assert.deepEqual(await on('2026-12-23'), ['3 PM Call the dentist'], `${name}: it does not stand on its old day any more`);
   assert.deepEqual(await on('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train', 'Buy milk']);
