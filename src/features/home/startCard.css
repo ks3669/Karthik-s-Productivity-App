@@ -63,15 +63,16 @@
     text-wrap: wrap;
     overflow-wrap: anywhere;
   }
+  /* "Urgent" stands behind the words, or below them on a narrow phone. There it begins where they begin. */
   .start-detail {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
     margin: 0;
     color: var(--pal-text-muted);
     font-size: var(--text-sm);
     line-height: 1.375rem;
     overflow-wrap: anywhere;
-  }
-  .start-detail > .tag {
-    margin-inline-start: 10px;
   }
   .start-acts {
     display: flex;
@@ -185,12 +186,14 @@
     .is-question .start-acts {
       display: contents;
     }
+    /* As far out as a button is wide around its word, so that also a day that wraps begins at the edge. */
     .is-question .start-move {
       grid-column: 1 / -1;
       justify-self: start;
+      margin-inline-start: -10px;
     }
     .start-acts .or {
-      padding-inline: 0 2px;
+      padding-inline: 10px 2px;
     }
   }
 

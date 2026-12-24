@@ -66,10 +66,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .found-title.is-done {
-    color: var(--pal-text-muted);
-    text-decoration: line-through;
-  }
   /* A long title gives way first, so the time can be read. */
   .found-line > small {
     max-width: 62%;

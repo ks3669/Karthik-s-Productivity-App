@@ -11,14 +11,12 @@ import { Days } from './components/Days';
 import { Doors, type HomeTimer } from './components/Doors';
 import { DoNowCard } from './components/DoNowCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
-import { calmOffers, type Offer } from './offers';
+import { calmOffers } from './offers';
 import type { HomeReminders } from './reminders';
 import { useStartCard } from './useStartCard';
 import './home.css';
 import './startCard.css';
 import './days.css';
-
-const NOTHING: Offer[] = [];
 
 interface HomePageProps {
   reminders: HomeReminders;
@@ -31,8 +29,8 @@ interface HomePageProps {
 export function HomePage({ reminders, timer, prefetchService, onSelect, onOpenPalette }: HomePageProps) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
-  const { now, all, isRead, canChange } = reminders;
-  const offers = useMemo(() => (canChange ? calmOffers(all, now) : NOTHING), [canChange, all, now]);
+  const { now, all, isRead } = reminders;
+  const offers = useMemo(() => calmOffers(all, now), [all, now]);
   const card = useStartCard(offers, reminders, toIsoDate(now));
   // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
@@ -52,7 +50,7 @@ export function HomePage({ reminders, timer, prefetchService, onSelect, onOpenPa
         <h1 className="home-greeting">{greeting}</h1>
       </header>
 
-      <UniversalSearchBar onNavigate={onSelect} onAdd={reminders.add} />
+      <UniversalSearchBar reminders={all} onNavigate={onSelect} onAdd={reminders.add} />
       <NotificationButton placement="home" />
 
       <DoNowCard

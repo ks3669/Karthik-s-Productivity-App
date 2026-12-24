@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorView } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
+import { LinePlaces } from '../utils/linePlaces';
 import { endOfWords, moveInList, showText } from '../utils/noteEditor';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
 
@@ -39,9 +40,9 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   // Given to the editor once. It takes every new object for a change, and would look at the whole text again.
   const [settings] = useState(() => ({
     content: normalizeLegacyNoteHtml(html),
-    extensions: createNoteTipTapExtensions('Write something…'),
+    extensions: [...createNoteTipTapExtensions('Write something…'), LinePlaces],
     editorProps: {
-      attributes: () => ({ class: 'note-editor', 'aria-label': writing.current ? 'Note body' : 'Note contents' }),
+      attributes: () => ({ class: 'note-editor has-bells', 'aria-label': writing.current ? 'Note body' : 'Note contents' }),
       handleKeyDown: (view: EditorView, event: KeyboardEvent) => {
         const { editor } = view.dom as HTMLElement & { editor?: Editor };
         if (event.key !== 'Tab' || !editor || !moveInList(editor, !event.shiftKey)) return false;

@@ -163,8 +163,14 @@ it('changes one person without touching the others', async () => {
   await center(null);
   expect(host.querySelectorAll('.cn-card')).toHaveLength(1);
   await click('Allow @ben to edit');
+  expect(host.textContent).toContain('Allow @ben to edit and delete shared lines?');
+  expect(only('permission')).toHaveLength(0);
+  await click('Allow editing');
   expect(only('permission')[0].args).toEqual({ id: 'ben', access: 'write' });
   await click('Stop sharing with @ann');
+  expect(host.textContent).toContain('End access for @ann? Other people keep theirs.');
+  expect(only('revoke')).toHaveLength(0);
+  await click('Stop sharing');
   expect(only('revoke')[0].args).toEqual({ id: 'ann' });
   await click('Remove @cat from this list');
   expect(only('delete')[0].args).toEqual({ id: 'cat' });

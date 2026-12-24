@@ -11,7 +11,7 @@ import { Urgent } from './Urgent';
 const TICK_MS = 620;
 
 interface DaysProps {
-  reminders: Pick<HomeReminders, 'now' | 'all' | 'order' | 'canChange' | 'tick'>;
+  reminders: Pick<HomeReminders, 'now' | 'all' | 'order' | 'tick'>;
   /** The one on the start card. It is not listed again. */
   onCard: ReminderItem | null;
   /** Opens the Reminders page, at this one or from the top. */
@@ -22,7 +22,7 @@ interface DaysProps {
 
 /** Today and tomorrow: what is still open, to be ticked right here. */
 export function Days({ reminders, onCard, onOpen, onNear }: DaysProps) {
-  const { now, all, order, canChange } = reminders;
+  const { now, all, order } = reminders;
   const { placed, held, hold, letGo } = useHeldRows(all);
   const { today, tomorrow, said } = useMemo(
     () => homeDays(placed, now, { onCard, order }),
@@ -86,7 +86,7 @@ export function Days({ reminders, onCard, onOpen, onNear }: DaysProps) {
           <h2>Today</h2>
           {said && today.length > 0 && <p className="day-said">{said}</p>}
         </div>
-        {listOf('Today', today, canChange)}
+        {listOf('Today', today, true)}
         {said && today.length === 0 && <p className="day-said fade-in">{said}</p>}
       </div>
       <div className="day is-tomorrow">

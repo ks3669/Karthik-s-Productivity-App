@@ -1,0 +1,105 @@
+/* What the calendar does while a reminder is carried in it. */
+@layer components {
+  .cal-held {
+    display: none;
+  }
+  /* The room for it: the entry itself without its words, so nothing moves when it is let go. */
+  .cal-gap {
+    position: relative;
+  }
+  .cal-gap > .cal-ev > * {
+    visibility: hidden;
+  }
+  .cal-gap::after {
+    content: '';
+    position: absolute;
+    inset: 1px 4px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--pal-accent) 14%, transparent);
+  }
+  /* No faint line beside the room, and none above the first entry when the hidden one is in front of it. */
+  .cal-gap > .cal-ev::before,
+  .cal-gap + li > .cal-ev::before,
+  .cal-gap + .cal-held + li > .cal-ev::before,
+  .cal-held:first-child + li > .cal-ev::before {
+    display: none;
+  }
+
+  /* Nobody saw it land, so for a moment a shade says where it is now. */
+  .cal-lit > .cal-ev::after {
+    opacity: 1;
+  }
+
+  /* The day under the hand is lit, and what is over steps back, because nothing can be put there. */
+  .cal-carrying .cal-day.is-under {
+    background: linear-gradient(var(--wash), transparent 90%);
+  }
+  .cal-carrying .cal-day.is-past:not(.is-under) {
+    opacity: 0.45;
+  }
+  /* Held at a side, the arrow there leans first, and then the next week comes. */
+  .cal-edge {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    color: var(--pal-text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s var(--soft);
+  }
+  .cal-edge.is-left {
+    left: -34px;
+  }
+  .cal-edge.is-right {
+    right: -34px;
+  }
+  .cal-carrying .cal-edge {
+    opacity: 0.55;
+  }
+  .cal-carrying .cal-edge.is-on {
+    color: var(--pal-accent);
+    opacity: 1;
+  }
+  .cal-edge.is-on > svg {
+    animation: cal-lean 0.65s var(--soft) infinite alternate;
+  }
+  .cal-edge.is-left.is-on > svg {
+    animation-name: cal-lean-back;
+  }
+  @keyframes cal-lean {
+    to {
+      transform: translateX(6px);
+    }
+  }
+  @keyframes cal-lean-back {
+    to {
+      transform: translateX(-6px);
+    }
+  }
+  @media (max-width: 959px) {
+    .cal-edge {
+      width: 28px;
+    }
+    /* No further out than the edge of the page, or the page would be wider than the phone. */
+    .cal-edge.is-left {
+      left: -22px;
+    }
+    .cal-edge.is-right {
+      right: -22px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cal-edge.is-on > svg {
+      animation: none;
+    }
+  }
+
+  /* The hand is full, so nothing says that it can be pressed. */
+  .cal-carrying :is(.cal-any, .cal-in) {
+    pointer-events: none;
+  }
+}

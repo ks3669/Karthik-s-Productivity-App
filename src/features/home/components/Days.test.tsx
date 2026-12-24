@@ -25,10 +25,10 @@ const tick = vi.fn();
 let root: Root | null = null;
 
 /** The two days with a list that changes when something in it is ticked, as the real one does. */
-function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>> & { canChange?: boolean }) {
+function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>>) {
   const [all, setAll] = useState(start);
   const reminders = {
-    now: NOW, all, order: {}, canChange: more.canChange ?? true,
+    now: NOW, all, order: {},
     tick: (one: ReminderItem) => {
       tick(one);
       setAll((list) => list.map((other) => (other === one ? { ...one, completed: !one.completed } : other)));
@@ -138,16 +138,10 @@ describe('today and tomorrow on Home', () => {
     expect(onOpen).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('has nothing to tick for tomorrow, and nowhere when the list can only be looked at', async () => {
+  it('has something to tick for today, and nothing for tomorrow', async () => {
     await show([LUNCH, DENTIST]);
+    expect(circle('Lunch')).not.toBeNull();
     expect(list('Tomorrow').querySelector('input')).toBeNull();
-    await act(async () => root!.unmount());
-    document.body.innerHTML = '';
-    await show([LUNCH, DENTIST], { canChange: false });
-    expect(read()).toEqual(['Lunch 12:30 PM']);
-    expect(document.querySelector('input')).toBeNull();
-    act(() => words('Lunch').click());
-    expect(onOpen).toHaveBeenLastCalledWith('Lunch');
   });
 
   it('draws two saved ones with the same id as two lines', async () => {

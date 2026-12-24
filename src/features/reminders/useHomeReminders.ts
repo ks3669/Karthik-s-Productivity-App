@@ -94,5 +94,5 @@ export function useHomeReminders() {
     [changes, say]
   );
 
-  return { now, all, isRead, canChange: true, order, tick: changes.tick, move, finish, add };
+  return { now, all, isRead, order, tick: changes.tick, move, finish, add };
 }
