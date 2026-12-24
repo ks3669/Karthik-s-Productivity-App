@@ -42,6 +42,8 @@ let said: Said[] = [];
 let lit: string[][] = [];
 const learnCategory = vi.fn(async () => undefined);
 const show = vi.fn();
+/** Whether the page can see a row without scrolling. */
+const inSight = vi.fn((_id: string) => true);
 let page: ReturnType<typeof useReminderChanges> & {
   saved: ReturnType<typeof useReminders>;
   own: ReturnType<typeof useOwnOrder>;
@@ -54,7 +56,7 @@ function Page() {
   const saved = useReminders();
   const own = useOwnOrder(saved.reminders, NOW);
   const say = (words: string, options: Omit<Said, 'words'> = {}) => void said.push({ words, ...options });
-  const all = { ...own, say, light: (ids: string[]) => void lit.push(ids), show, learnCategory };
+  const all = { ...own, say, light: (ids: string[]) => void lit.push(ids), show, inSight, learnCategory };
   const changes = useReminderChanges(saved, onlySays ? { say } : all);
   page = { ...changes, saved, own };
   return null;
@@ -108,6 +110,8 @@ beforeEach(() => {
   lit = [];
   onlySays = false;
   learnCategory.mockClear();
+  show.mockClear();
+  inSight.mockReset().mockReturnValue(true);
 });
 
 afterEach(async () => {
@@ -249,6 +253,9 @@ describe('a change on the page', () => {
     await act(async () => page.changes.putBack(page.saved.trashedReminders[0]));
     expect(last().words).toBe('Put back: Task b');
     expect(last().also).toBeUndefined();
+    act(() => page.changes.merge(get('a'), { schedule: on('2026-12-28') }, 'Updated'));
+    expect(last().undo).toBeDefined();
+    expect(last().also).toBeUndefined();
   });
 
   it('adds one and can take it away again', async () => {
@@ -262,6 +269,78 @@ describe('a change on the page', () => {
     await wait();
     expect((await inStore()).map((one) => one.id)).toEqual(['a']);
     expect((await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS_TRASH, [])).map((one) => one.id)).toEqual([id]);
+  });
+
+  it('leads to a new one that cannot be seen, and offers the rest after that', async () => {
+    await start(reminder('a'));
+    // Asked once it is drawn: before that there is no row, and nobody could know.
+    const wasThere: boolean[] = [];
+    inSight.mockImplementation((id) => {
+      wasThere.push(page.saved.reminders.some((one) => one.id === id));
+      return false;
+    });
+    const keep = { label: 'Keep my words', run: () => undefined };
+    let id = '';
+    act(() => {
+      id = page.saved.addReminder('New', 'General', on('2026-12-24', '15:00'))!;
+      page.changes.added(reminder(id, { schedule: on('2026-12-24', '15:00') }), keep);
+    });
+    expect(wasThere).toEqual([true]);
+    expect(said).toHaveLength(1);
+    expect(last()).toMatchObject({ words: 'Added for tomorrow, 3:00 PM', also: { label: 'Show it' } });
+
+    act(() => last().also!.run());
+    expect(show).toHaveBeenLastCalledWith(id);
+    expect(last()).toMatchObject({ words: 'Added for tomorrow, 3:00 PM', also: keep });
+    undo();
+    await wait();
+    expect((await inStore()).map((one) => one.id)).toEqual(['a']);
+  });
+
+  it('puts the words back as they were typed, and leads to where that is now', async () => {
+    await start(reminder('a', { schedule: on('2026-12-24', '15:00') }));
+    act(() => page.changes.keepWords('a', 'Task a tomorrow 3pm'));
+    expect(get('a')).toMatchObject({ title: 'Task a tomorrow 3pm', schedule: null });
+    expect(last()).toMatchObject({ words: 'Kept the way you typed it' });
+    expect(last().also).toBeUndefined();
+    inSight.mockReturnValue(false);
+    act(() => page.changes.keepWords('a', 'Task a, tomorrow 3pm'));
+    expect(last().also?.label).toBe('Show it');
+    expect(lit.at(-1)).toEqual(['a']);
+  });
+
+  it('gives what is new about a double to the one that is there', async () => {
+    await start(
+      reminder('a', { schedule: on('2026-12-10', '09:00'), postponeCount: 2, lastPostponedAt: 5, category: null, categoryFeedback: null }),
+      reminder('b')
+    );
+    const news = { schedule: on('2026-12-28'), tag: 'General', category: 'finance', categoryFeedback: { s: 'applied', c: 'finance', t: 7 } } as const;
+    const changed = await thereAndBack(() => page.changes.merge(get('a'), news, 'Updated “Task a”'), 'Updated “Task a”');
+    expect(changed[0]).toMatchObject({ category: 'finance', schedule: { date: '2026-12-28', time: null } });
+    expect(lit.at(-1)).toEqual(['a']);
+
+    // It can stand anywhere. After looking at it, the way back is still there.
+    act(() => page.changes.merge(get('a'), news, 'Updated “Task a”'));
+    expect(last().also?.label).toBe('Show it');
+    act(() => last().also!.run());
+    expect(show).toHaveBeenLastCalledWith('a');
+    expect(last().words).toBe('Updated “Task a”');
+    undo();
+    expect(get('a').schedule).toEqual(on('2026-12-10', '09:00'));
+  });
+
+  it('promises no way back that would not bring back everything', async () => {
+    await start(reminder('a', { schedule: on('2026-12-10') }), reminder('b', { schedule: on('2026-12-10') }), reminder('c'));
+    const schedule = on('2026-12-28');
+    act(() => page.changes.merge(get('a'), { schedule, tag: 'Urgent' }, 'Updated'));
+    expect(get('a').tag).toBe('Urgent');
+    expect(last()).toMatchObject({ undo: undefined, also: { label: 'Show it' } });
+    act(() => page.changes.merge(get('b'), { schedule, sourceNote: { noteId: 'n', noteTitle: 'Note' } }, 'Updated'));
+    expect(get('b').sourceNoteId).toBe('n');
+    expect(last().undo).toBeUndefined();
+    // Nothing about when is different, so there is nothing to take back.
+    act(() => page.changes.merge(get('c'), { schedule: null, tag: 'General' }, 'It is there'));
+    expect(last()).toMatchObject({ undo: undefined, also: { label: 'Show it' } });
   });
 
   it('changes the category and unlearns it when that was a mistake', async () => {

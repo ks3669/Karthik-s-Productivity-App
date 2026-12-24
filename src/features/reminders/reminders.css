@@ -16,6 +16,9 @@
   .rem-calendar {
     margin-top: 18px;
   }
+  .rem-calendar > .grp {
+    margin: 0 0 8px;
+  }
   .reminders > .drawer {
     margin-top: 14px;
   }
@@ -66,7 +69,7 @@
   .voice-mic-icon-btn.is-unsupported {
     opacity: 0.5;
   }
-  /* How important it is takes the place of the microphone while somebody types. */
+  /* How important it is stands with the microphone and the calendar while somebody types. */
   .reminder-composer > .menu-wrap > .icon-btn {
     width: 34px;
     height: 34px;
@@ -363,25 +366,33 @@
       width: 40px;
       height: 40px;
     }
+    .reminder-composer > .rem-kept-tag {
+      min-height: 40px;
+    }
   }
 
   /* ---------- Phones ---------- */
   @media (max-width: 700px) {
-    /* The words have the first line for themselves. How important it is and what was understood
-       share the second one. */
-    .reminder-composer > .menu-wrap {
+    /* The first line never changes: the words, the microphone, the calendar. So nothing jumps away
+       from a finger while somebody types or speaks. How important it is, what was understood and Add
+       come below it. */
+    .reminder-composer::after {
+      content: '';
+      order: 7;
+      flex: 0 0 100%;
+    }
+    .reminder-composer > :is(.menu-wrap, .rem-kept-tag) {
       order: 8;
       margin-inline-start: calc(var(--step) - 10px);
     }
-    .reminder-composer.has-words > .menu-wrap ~ .icon-btn {
-      margin-inline-start: 0;
-    }
-    .reminder-composer.has-words > input {
-      flex-basis: 40%;
-    }
     .reminder-composer.has-words > .understood {
-      flex: 1 1 50%;
+      flex: 1 1 0;
+      min-width: 0;
+      max-height: 40px;
       padding: 0;
+    }
+    .reminder-composer > .go {
+      order: 10;
     }
 
     /* The calendar needs the whole width. */

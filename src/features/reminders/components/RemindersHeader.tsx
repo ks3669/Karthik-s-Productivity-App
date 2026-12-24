@@ -1,4 +1,4 @@
-import { BellOff, CalendarDays, List, Rows3 } from 'lucide-react';
+import { BellOff, CalendarDays, List, Rows3, Trash2 } from 'lucide-react';
 import { ExportChoices } from '../../../core/export/ExportChoices';
 import { FindBox } from '../../../core/ui/FindBox';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
@@ -16,7 +16,7 @@ const LAYOUTS = [
 
 /**
  * The top line: the title, how many there are, finding, list or calendar, and the menu of the page
- * with alerts, the weekly mirror and downloads.
+ * with alerts, the weekly mirror, the Recycle Bin and downloads.
  */
 export function RemindersHeader({
   filters,
@@ -28,7 +28,9 @@ export function RemindersHeader({
   alertsHelpOpen,
   onAlertsHelp,
   mirrorOpen,
-  onMirror
+  onMirror,
+  binCount,
+  onOpenBin
 }: {
   filters: ReminderFilters;
   displayMode: ReminderDisplayMode;
@@ -41,6 +43,9 @@ export function RemindersHeader({
   onAlertsHelp: (open: boolean) => void;
   mirrorOpen: boolean;
   onMirror: (open: boolean) => void;
+  binCount: number;
+  /** The bin also stands below the list, but the end of a long one is far away. */
+  onOpenBin: () => void;
 }) {
   const { alertsEnabled, toggleAlertsMuted } = useReminderAlerts();
 
@@ -100,6 +105,18 @@ export function RemindersHeader({
             >
               <Rows3 size={16} aria-hidden="true" />
               <span>Weekly Mirror</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                close();
+                onOpenBin();
+              }}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              <span>Recycle Bin</span>
+              {binCount > 0 && <span className="menu-end">{binCount}</span>}
             </button>
             <div className="menu-line" />
             <ExportChoices label="Download all reminders" scope="reminders" onDone={close} />

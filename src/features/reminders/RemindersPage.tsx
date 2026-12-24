@@ -52,6 +52,7 @@ import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
 import { useRowPart } from './hooks/useRowPart';
+import { isInSight } from './utils/inSight';
 import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */
@@ -86,9 +87,11 @@ export function RemindersPage({
   const say = useSay();
   const { lit, light, unfolded, unfold } = useLitRows();
   const { ownOrder, giveOrder, isInOwnOrder } = useOwnOrder(reminders, now);
+  const page = useRef<HTMLElement>(null);
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
     say,
     light,
+    inSight: (id) => isInSight(page.current, id),
     ownOrder,
     giveOrder,
     show: (id) => setPendingHighlightTarget('reminder', id),
@@ -104,8 +107,9 @@ export function RemindersPage({
   const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
+  /** A search shows at once what it finds among the finished ones. */
+  const [foundOpen, setFoundOpen] = useState(true);
 
-  const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);
@@ -155,8 +159,9 @@ export function RemindersPage({
       filters.showFilter('all');
       filters.setSearchQuery('');
     }
-    if (target.completed) setCompletedOpen(true);
-    else unfold([id]);
+    if (!target.completed) return unfold([id]);
+    setCompletedOpen(true);
+    setFoundOpen(true);
   };
   const { highlightedId, clearHighlight } = useScrollAndHighlight(
     'reminder',
@@ -176,6 +181,9 @@ export function RemindersPage({
 
   const late = useOverdueTogether(activeReminders, saved);
   const isSearching = filters.searchQuery.trim() !== '';
+  useEffect(() => {
+    if (!isSearching) setFoundOpen(true);
+  }, [isSearching]);
   const layout = ((): ListLayout => {
     if (isSearching || ['urgent', 'energy', 'batch'].includes(filters.filter)) return 'flat';
     if (filters.sort === 'category' && filters.filter !== 'category') return 'categories';
@@ -319,6 +327,8 @@ export function RemindersPage({
             onAlertsHelp={setAlertsHelpOpen}
             mirrorOpen={mirrorOpen}
             onMirror={setMirrorOpen}
+            binCount={saved.trashedReminders.length}
+            onOpenBin={() => setBinOpen(true)}
           />
 
           <div className="rem-top">
@@ -410,7 +420,7 @@ export function RemindersPage({
             layout={layout}
             ownOrder={ownOrder}
             heading={
-              !isSearching && ['batch', 'energy'].includes(filters.filter) && (
+              ['batch', 'energy'].includes(filters.filter) && (
                 <ListHeading filters={filters} onDoTogether={(ids) => setSprint(startSprint(ids))} />
               )
             }
@@ -423,11 +433,13 @@ export function RemindersPage({
               draft.submit(filters.searchQuery);
               filters.setSearchQuery('');
             }}
+            isElsewhere={filters.isElsewhere}
+            onLookEverywhere={() => filters.showFilter('all')}
             openCount={activeReminders.length}
             roomy={roomy}
             keep={unfolded}
-            completedOpen={completedOpen}
-            onToggleCompleted={() => setCompletedOpen((open) => !open)}
+            completedOpen={isSearching ? foundOpen : completedOpen}
+            onToggleCompleted={() => (isSearching ? setFoundOpen : setCompletedOpen)((open) => !open)}
             renderRow={renderRow}
           />
 
