@@ -806,6 +806,10 @@
       height: 34px;
       margin-inline-end: 3px;
     }
+    /* In two lines, a finger must not hit the wrong one: each word reacts 3px above and below itself. */
+    .words {
+      row-gap: 6px;
+    }
     .word,
     .plain {
       position: relative;

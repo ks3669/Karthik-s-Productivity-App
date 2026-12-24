@@ -91,10 +91,13 @@ describe('MoreMenu', () => {
     await show(menu);
     document.body.addEventListener('keydown', outer);
     await press(button('More'));
-    await key('Escape');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => document.activeElement!.dispatchEvent(escape));
     document.body.removeEventListener('keydown', outer);
     expect(button('Import')).toBeUndefined();
     expect(outer).not.toHaveBeenCalled();
+    // A window of the browser itself asks only this.
+    expect(escape.defaultPrevented).toBe(true);
   });
 
   it('closes when anything else is pressed or reached with the keyboard', async () => {

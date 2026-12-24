@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Circle } from 'lucide-react';
+import { useSavedReminders } from '../../../core/bridge/useSavedReminders';
 import { WORKSPACE_SERVICE_ICONS } from '../../../core/theme/workspaceServices';
 import { tasksToChoose, type TaskToChoose } from '../tasks';
-import { useSavedReminders } from '../useSavedReminders';
 
 const Sign = WORKSPACE_SERVICE_ICONS.pomodoro;
 const NONE: TaskToChoose[] = [];
