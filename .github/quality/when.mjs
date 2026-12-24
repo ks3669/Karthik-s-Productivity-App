@@ -94,6 +94,18 @@ async function openGuest(browser, origin, { name, ...screen }) {
     closed: () => page.waitForFunction(() => !document.querySelector('.when-words')),
     says: words => page.locator('.said-words').getByText(words, { exact: true }).waitFor(),
     undo: () => page.getByRole('button', { name: 'Undo', exact: true }).click(),
+    /** Waits until a part has come to rest. How long an opening takes depends on the machine. */
+    atRest: async part => {
+      for (let last, tries = 0; tries < 40; tries += 1) {
+        const place = JSON.stringify(await part.boundingBox());
+        if (place === last) return;
+        last = place;
+        await page.waitForTimeout(150);
+      }
+      throw new Error(`${name}: it never stands still`);
+    },
+    /** Waits until the keyboard is on this day. */
+    onDay: date => page.waitForFunction(wanted => document.activeElement?.dataset.date === wanted, date),
     /** Waits until this is what is really saved for the reminder. */
     isSavedAs: async (id, schedule) => {
       const now = () => page.evaluate(([key, one]) => JSON.parse(localStorage.getItem(key)).find(r => r.id === one).schedule, [REMINDERS, `when-${id}`]);
@@ -112,7 +124,7 @@ async function openGuest(browser, origin, { name, ...screen }) {
 
 /** One press on a word is the whole answer. */
 async function oneWord(browser, origin, screen) {
-  const { page, row, time, word, words, closed, says, undo, isSavedAs, done } = await openGuest(browser, origin, screen);
+  const { page, row, time, word, words, closed, says, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
   const isPhone = screen.name === 'phone';
 
   await time('invoice').click();
@@ -121,6 +133,7 @@ async function oneWord(browser, origin, screen) {
   // They begin right below what was pressed, so the hand stays where it is. A phone has no room for
   // that. There they begin where the words of the line do.
   await page.waitForTimeout(450);
+  await atRest(word('Today'));
   const place = locator => locator.boundingBox();
   const [pressed, first] = [await place(time('invoice')), await place(word('Today'))];
   const inset = await word('Today').evaluate(one => parseFloat(getComputedStyle(one).paddingLeft));
@@ -179,7 +192,7 @@ async function oneWord(browser, origin, screen) {
 
 /** The calendar stays open, every press counts at once, and what has changed is said when it closes. */
 async function withCalendar(browser, origin, screen) {
-  const { page, row, time, word, words, picker, day, press, shows, closed, says, undo, isSavedAs, done } = await openGuest(browser, origin, screen);
+  const { page, row, time, word, words, picker, day, press, shows, closed, says, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
   const isPhone = screen.name === 'phone';
 
   await time('invoice').click();
@@ -190,6 +203,7 @@ async function withCalendar(browser, origin, screen) {
   // It comes into sight by itself, as far as there is room for it below the line it is for. On a phone
   // the end can stay below the edge, so the way out is on top, and all days are in sight.
   await page.waitForTimeout(900);
+  await atRest(row('invoice'));
   const edges = await row('invoice').evaluate(one => {
     const stage = one.closest('.ws-stage-body').getBoundingClientRect();
     const under = part => part.getBoundingClientRect().bottom - stage.bottom;
@@ -277,7 +291,7 @@ async function withCalendar(browser, origin, screen) {
 
 /** What the app says by itself: only what it has counted, in pink, one thing at a time. */
 async function withHints(browser, origin, screen) {
-  const { page, row, time, word, picker, day, press, closed, undo, isSavedAs, done } = await openGuest(browser, origin, screen);
+  const { page, row, time, word, picker, day, press, closed, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
   const isPhone = screen.name === 'phone';
   const colour = part => part.evaluate(one => getComputedStyle(one).color);
   const tip = picker.locator('.when-tip');
@@ -309,9 +323,11 @@ async function withHints(browser, origin, screen) {
   assert.notEqual(pink, muted);
   assert.equal(await colour(friday), pink, `${screen.name}: with the calendar it is the same question`);
   await page.waitForTimeout(700);
+  const anyTime = picker.getByRole('button', { name: 'Any time' });
+  await atRest(anyTime);
   // On a phone the line of the row above can get shorter with the new day. The hint itself moves nothing.
   const placeOfTimes = async () => {
-    const [words, times] = [await word('Monday').boundingBox(), await picker.getByRole('button', { name: 'Any time' }).boundingBox()];
+    const [words, times] = [await word('Monday').boundingBox(), await anyTime.boundingBox()];
     return [times.x - words.x, times.y - words.y];
   };
   const before = await placeOfTimes();
@@ -319,6 +335,7 @@ async function withHints(browser, origin, screen) {
   await day('2026-12-28').click();
   await tip.getByText('nothing else at 9 AM', { exact: true }).waitFor();
   await page.waitForTimeout(400);
+  await atRest(anyTime);
   assert.deepEqual([await colour(tip.locator('.ai')), await colour(friday)], [pink, muted], `${screen.name}: one hint at a time`);
   assert.deepEqual(await placeOfTimes(), before, `${screen.name}: nothing moves when it comes`);
   if (isPhone) {
@@ -377,7 +394,7 @@ async function addWithCalendar(browser, origin, screen) {
 
 /** Everything works without a mouse, and the keyboard never gets lost. */
 async function withKeyboard(browser, origin, screen) {
-  const { page, time, word, shows, closed, says, isSavedAs, done } = await openGuest(browser, origin, screen);
+  const { page, time, word, shows, closed, says, isSavedAs, onDay, done } = await openGuest(browser, origin, screen);
   const focus = () => page.evaluate(() => {
     const { dataset, ariaLabel, textContent } = document.activeElement;
     return dataset.date ?? ariaLabel ?? textContent.trim();
@@ -397,8 +414,7 @@ async function withKeyboard(browser, origin, screen) {
   await page.keyboard.press('Enter');
   await word('Choose a date').focus();
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(450);
-  assert.equal(await focus(), '2026-12-22', 'the calendar begins at the day it has');
+  await onDay('2026-12-22'); // The calendar begins at the day it has.
   // Day by day, week by week and month by month. The page follows, and nothing is chosen by that.
   await keys('ArrowRight', 'ArrowDown');
   assert.equal(await focus(), '2026-12-30');
@@ -421,7 +437,7 @@ async function withKeyboard(browser, origin, screen) {
   await page.keyboard.press('Enter');
   await word('Choose a date').focus();
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(450);
+  await onDay('2026-12-22');
   await page.keyboard.press('Escape');
   await closed();
   assert.equal(await focus(), 'since yesterday', 'and from the calendar too');
