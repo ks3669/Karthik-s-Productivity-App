@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addNewer, mergeChange, type ListState } from './mergeChange';
+import { addNewer, dropSpares, mergeChange, type ListState } from './mergeChange';
 import type { SyncIdItem } from './syncMerge';
 
 type Any = SyncIdItem & Record<string, unknown>;
@@ -128,6 +128,12 @@ it('brings an item back from the bin when it is changed after another tab delete
   expect(ids(result.bin)).toEqual(['old']);
 });
 
+it('leaves an item alone that another tab changed after it was removed here', () => {
+  const state = { items: start, bin: [bin(reminder('x')), bin(reminder('y'))] };
+  const later = { ...state, bin: [bin(reminder('x'), 70), state.bin[1]] };
+  expect(mergeChange(state, { items: start, bin: [] }, later).bin).toEqual([later.bin[0]]);
+});
+
 it('keeps an item once when both tabs delete it or put it back', () => {
   const state = { items: start, bin: [] };
   const deleted = (at: number) => ({ items: without(start, 'a'), bin: [bin(start[0], at)] });
@@ -224,6 +230,83 @@ it('makes one extra note, however long both tabs go on writing', () => {
   }
   expect(saved.items!.map((item) => (item as Any).html)).toEqual(['<p>two 6</p>', '<p>one 5</p>']);
   expect(saved.items!.map((item) => (item as Any).title)).toEqual(['n', 'n (other version)']);
+});
+
+/** Two texts of one note, and what is left when a tab in which one of them grew drops the other. */
+function otherVersion(more: object = {}, now = '<p>Later</p>') {
+  const notes = [note('n', '<p>Plan</p>')];
+  const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
+  const [kept, extra] = bothChange({ items: notes }, write('<p>Plan one</p>', 5), write('<p>Later</p>', 6)).items as Any[];
+  const grown = note('n', '<p>Plan one more</p>', { updatedAt: 9 });
+  const here = { items: [{ ...kept, html: now }, { ...extra, ...more }] };
+  return { extra, here, result: mergeChange({ items: [grown, here.items[1]] }, { items: [grown] }, here).items };
+}
+
+it('drops an extra note only where another note has all of its words', () => {
+  const { here, result } = otherVersion();
+  expect(result).toEqual(here.items);
+  expect(ids(otherVersion({}, '<p>And: Plan one, two</p>').result)).toHaveLength(2);
+  const grown = otherVersion({}, '<p>Plan one more</p>');
+  expect(ids(grown.result)).toEqual(['n']);
+  // Nobody said that it was removed, but another tab can do without it.
+  const n = { items: [here.items[0]] };
+  expect(dropSpares(here, n)).toBe(here);
+  expect(ids(dropSpares(grown.here, n).items)).toEqual(['n']);
+  expect(dropSpares(grown.here, here)).toBe(grown.here);
+});
+
+it.each([
+  ['Buy 5', 'Buy 5 apples', 1], ['Buy 5', 'Buy 55', 1], ['Buy 5', 'Buy 15', 2], ['Buy 5', 'Buy big 5', 1],
+  ['Ä', 'ÖÄ', 2], ['A and C', 'A, B and C', 1], ['A, B and C', 'A and C', 2], ['A and C', 'A or C', 2]
+])('needs for "%s" and the later "%s" %i note(s)', (first, later, count) => {
+  const notes = [note('n', '<p>Start</p>')];
+  const write = (text: string, updatedAt: number) => ({ items: edit(notes, 'n', { html: `<p>${text}</p>`, updatedAt }) });
+  expect(eitherWay({ items: notes }, write(first, 5), write(later, 6)).items).toHaveLength(count);
+});
+
+it('never takes away an extra note that somebody worked on, but follows a change of it', () => {
+  const { extra, here } = otherVersion({}, '<p>Plan one more</p>');
+  const written = { items: [here.items[0], { ...extra, html: '<p>Plan</p>', updatedAt: 9 }] };
+  // Another tab still has it as it was, and drops it.
+  expect(mergeChange(here, { items: [here.items[0]] }, written).items).toEqual(written.items);
+  // It has the words of the note above now, and somebody writes in both tabs again.
+  const both = (html: string, updatedAt: number) => ({ items: edit(written.items, 'n', { html, updatedAt }) });
+  const again = bothChange(written, both('<p>Plan one more A</p>', 20), both('<p>Plan one more B</p>', 21)).items as Any[];
+  expect(again.map(({ html }) => html)).toEqual(['<p>Plan one more B</p>', '<p>Plan one more A</p>', '<p>Plan</p>']);
+  for (const more of [{ title: 'My other plan' }, { shareIds: ['s'] }]) {
+    const named = { items: [here.items[0], { ...extra, ...more }] };
+    const next = bothChange(named, { items: edit(named.items, 'n', { html: '<p>Plan one more A</p>', updatedAt: 20 }) },
+      { items: edit(named.items, 'n', { html: '<p>Plan one more B</p>', updatedAt: 21 }) });
+    expect(ids(next.items)).toContain(extra.id);
+  }
+});
+
+it('lists an extra note once when the other tab has made it too', () => {
+  const notes = [note('n', '<p>Plan</p>'), note('m', '<p>Other</p>')];
+  const [one, two] = ['one', 'two'].map((word, i) => ({ items: edit(notes, 'n', { html: `<p>${word}</p>`, updatedAt: 5 + i }) }));
+  const [n, extra, m] = bothChange({ items: notes }, one, two).items!;
+  // The other tab tells the later text and the extra note together, and moved the notes as well.
+  expect(mergeChange({ items: notes }, { items: [n, extra, m] }, one).items).toEqual([n, extra, m]);
+  expect(mergeChange({ items: notes }, { items: [m, n, extra] }, one).items).toEqual([m, n, extra]);
+});
+
+it('goes on from the text on the page, so a deleted letter leaves no extra note', () => {
+  const notes = [note('n', '<p>Plan</p>')];
+  const typed = { items: edit(notes, 'n', { html: '<p>Plan ones</p>', updatedAt: 5 }) };
+  const saved = bothChange({ items: notes }, typed, { items: edit(notes, 'n', { html: '<p>Later</p>', updatedAt: 6 }) });
+  const { items } = mergeChange(typed, { items: edit(notes, 'n', { html: '<p>Plan one</p>', updatedAt: 7 }) }, saved);
+  expect(items!.map((item) => (item as Any).html)).toEqual(['<p>Plan one</p>', '<p>Later</p>']);
+});
+
+it('keeps the other text in the bin when the note was deleted meanwhile', () => {
+  const notes = [note('n', '<p>Plan</p>')];
+  const typed = { items: edit(notes, 'n', { html: '<p>One</p>', updatedAt: 5 }), bin: [] };
+  const deleted = { items: [], bin: [bin({ ...notes[0], html: '<p>Two</p>', updatedAt: 6 })] };
+  const result = eitherWay({ items: notes, bin: [] }, typed, deleted);
+  expect(result.items).toEqual([]);
+  expect(result.bin).toEqual([
+    deleted.bin[0], note(expect.stringMatching(/^n-\w+$/), '<p>One</p>', { title: 'n (other version)', updatedAt: 5, deletedAt: 50 })
+  ]);
 });
 
 it('keeps every text when three tabs wrote at the same moment', () => {

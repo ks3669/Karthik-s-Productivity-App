@@ -25,8 +25,8 @@ const BIN_FIELDS = ['deletedAt', 'purged', 'purgedAt'];
  * - Different items: both changes stay.
  * - Different things about one item (a tick here, a new title there): both stay.
  * - The same thing about one item: the later change counts.
- * - The text of one note: the later text stays in the note. The other text becomes a note of its
- *   own right behind it, because no words may be lost.
+ * - The text of one note: the later text stays in the note. If the other text has words that the
+ *   later one does not have, it becomes a note of its own right behind it.
  * - One tab deletes an item and the other changes it: the later change says whether it is in the
  *   list or in the bin, and it has both changes. It is never in both.
  *
@@ -40,29 +40,36 @@ export function mergeChange(before: ListState, after: ListState, saved: ListStat
   const there = byId({ items: saved.items ?? before.items, bin: saved.bin ?? before.bin });
   const result = { items: new Map(there.items), bin: new Map(there.bin) };
   const order = { items: [...now.items.keys()], bin: [...now.bin.keys()] };
+  const removed: SyncIdItem[] = [];
 
   for (const id of new Set([was, now].flatMap(({ items, bin }) => [...items.keys(), ...bin.keys()]))) {
     if (sameJson(was.items.get(id), now.items.get(id)) && sameJson(was.bin.get(id), now.bin.get(id))) continue;
     const [old, mine] = [was, now].map(({ items, bin }) => items.get(id) ?? bin.get(id));
-    const theirs = newestOf(there, id);
+    const theirs = newestOf(result, id);
     if (!mine) {
-      // Removed here. If another tab moved it to the other part meanwhile, it stays there.
-      result[was.items.has(id) ? 'items' : 'bin'].delete(id);
+      // Removed here. It stays if another tab moved or changed it meanwhile.
+      const left = result[was.items.has(id) ? 'items' : 'bin'].get(id);
+      if (old && left && itemTimestamp(left) <= itemTimestamp(old)) removed.push(left);
       continue;
     }
     // Undoing something brings back an older version. That counts too, if nobody else changed the item.
     const mineIsLater = !theirs || sameJson(old, theirs) || isLater(mine, theirs);
-    // Added here and somewhere else too, like a sample note. The newest one counts.
-    if (!old && !mineIsLater) continue;
-    const part = (mineIsLater ? now.items.has(id) : there.items.get(id) === theirs) ? 'items' : 'bin';
-    result.items.delete(id);
-    result.bin.delete(id);
-    result[part].set(id, old && theirs ? mergeItem(old, mine, theirs, mineIsLater) : mine);
-    const other = old && theirs && otherText(old, mine, theirs, mineIsLater, result, part);
-    if (!other) continue;
-    result[part].set(other.id, other);
+    const part = (mineIsLater ? now.items.has(id) : result.items.get(id) === theirs) ? 'items' : 'bin';
+    // Added here and somewhere else too, like a sample note: the newest one counts.
+    if (old || mineIsLater) {
+      result.items.delete(id);
+      result.bin.delete(id);
+      result[part].set(id, old && theirs ? mergeItem(old, mine, theirs, mineIsLater) : mine);
+    }
+    const extra = settleTexts(old, mine, theirs, mineIsLater, result, part);
+    if (!extra || order[part].includes(extra)) continue;
     if (!order[part].includes(id)) order[part].push(id);
-    order[part].splice(order[part].indexOf(id) + 1, 0, other.id);
+    order[part].splice(order[part].indexOf(id) + 1, 0, extra);
+  }
+  for (const left of removed) {
+    if (result.bin.get(left.id) === left) result.bin.delete(left.id);
+    // Where it was removed, another note had the words of an extra one. That must be so here too.
+    else if (!isExtra(left) || isSpare(left, result.items)) result.items.delete(left.id);
   }
 
   const arranged = (part: Part) => {
@@ -188,24 +195,92 @@ function isList(value: unknown): value is SyncIdItem[] {
   return Array.isArray(value) && value.every((item) => typeof item?.id === 'string');
 }
 
-const textOf = (item: SyncIdItem) => (item as { html?: string }).html;
+type Note = SyncIdItem & { title?: string; html?: string; shareIds?: string[] };
+const textOf = (item: SyncIdItem | undefined) => (item as Note | undefined)?.html;
+const OTHER_VERSION = ' (other version)';
 
-/** The earlier text of a note, as a note of its own, when two tabs changed that text. */
-function otherText(
-  was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIsLater: boolean, result: Record<Part, Items>, part: Part
-): SyncIdItem | undefined {
-  const other = mineIsLater ? theirs : mine;
+/**
+ * Two tabs changed the text of one note, and the later text is in it now. The other text becomes a
+ * note of its own, or some words would be lost. Returns the id of that note.
+ *
+ * Tabs can go on writing for a while before they hear of each other. So everything that came from
+ * one note belongs together, and an extra note goes again as soon as another one has all of its
+ * words. That leaves one for each text somebody wrote, not one for every key they pressed. Only an
+ * extra note that is still as it was made here can go, never one that somebody worked on.
+ */
+function settleTexts(
+  was: SyncIdItem | undefined, mine: SyncIdItem, theirs: SyncIdItem | undefined, mineIsLater: boolean,
+  result: Record<Part, Items>, part: Part
+): string | undefined {
+  const old = textOf(was);
+  const conflict = theirs && new Set([old, textOf(mine), textOf(theirs)]).size === 3;
+  const source = mine.id.replace(/-[0-9a-f]+$/, '');
+  const first = result.items.has(source) || result.bin.has(source) ? source : mine.id;
+  // A change like any other, a new note, or a sample note that both tabs added.
+  if (was ? !conflict : first === mine.id) return undefined;
+
+  const idOf = (text: string) => `${first}-${hashEmbeddingText(text)}`;
+  const versions: Note[] = [...result.items.values(), ...result.bin.values()]
+    .filter(({ id }) => id === first || id.startsWith(`${first}-`));
+  const other: Note | undefined = conflict ? (mineIsLater ? theirs : mine) : undefined;
   const text = textOf(other);
-  if (!text || new Set([was, mine, theirs].map(textOf)).size < 3) return undefined;
-  // Links to people belong to the first note.
-  const { shareIds: _s, deletedAt: _d, purged: _p, purgedAt: _a, title, ...rest } =
-    other as SyncIdItem & { shareIds?: string[]; title?: string };
-  // Named after the text, so that every tab finds the same name, and hearing of it twice adds nothing.
-  const id = `${rest.id}-${hashEmbeddingText(text)}`;
-  const others = [...result.items.values(), ...result.bin.values()].filter((item) => item.id.startsWith(`${rest.id}-`));
-  if (others.some((item) => item.id === id || textOf(item) === text)) return undefined;
-  // While both tabs go on writing, one extra note is enough. What this tab wrote before is part
-  // of what it wrote now.
-  const known = others.find((item) => result[part].has(item.id) && textOf(item) === textOf(was));
-  return { ...rest, id: known?.id ?? id, title: `${title?.trim() || 'Untitled Note'} (other version)` } as SyncIdItem;
+  let extra: Note | undefined;
+  if (other && text && !versions.some((note) => hasAllOf(textOf(note), text))) {
+    let id = idOf(text);
+    while (versions.some((note) => note.id === id)) id = idOf(id + text);
+    // Links to people belong to the first note.
+    const { shareIds: _s, deletedAt: _d, purged: _p, purgedAt: _a, title, ...rest } = other;
+    extra = {
+      ...rest, id, title: `${title?.replace(OTHER_VERSION, '').trim() || 'Untitled Note'}${OTHER_VERSION}`,
+      ...(part === 'bin' && { deletedAt: result.bin.get(mine.id)?.deletedAt })
+    };
+    result[part].set(id, extra);
+    versions.push(extra);
+  }
+
+  for (const note of versions) {
+    // Whoever made this change went on from exactly this text.
+    const isOld = textOf(note) === old && isExtra(note);
+    if (result.items.get(note.id) === note && (isOld || isSpare(note, result.items))) result.items.delete(note.id);
+  }
+  return extra?.id;
+}
+
+/** Leaves out extra notes that another tab does not have, as long as another note here has their words. */
+export function dropSpares(here: ListState, there: ListState): ListState {
+  if (!here.items || !there.items) return here;
+  const known = new Set(there.items.map(({ id }) => id));
+  const listed = byId(here).items;
+  for (const note of here.items) if (!known.has(note.id) && isSpare(note, listed)) listed.delete(note.id);
+  return listed.size === here.items.length ? here : { ...here, items: here.items.filter(({ id }) => listed.has(id)) };
+}
+
+/** An extra note that is still as it was made here. As soon as somebody works on it, it is a note like any other. */
+function isExtra(note: Note): boolean {
+  return Boolean(note.html && note.title?.endsWith(OTHER_VERSION) && !note.shareIds &&
+    note.id.endsWith(`-${hashEmbeddingText(note.html)}`));
+}
+
+/** True when another version of the note is in the list and has all words of this extra one. */
+function isSpare(note: Note, listed: Items): boolean {
+  const { html } = note;
+  if (!html || !isExtra(note)) return false;
+  const first = note.id.slice(0, note.id.lastIndexOf('-'));
+  return [...listed.values()].some((one) =>
+    one !== note && (one.id === first || one.id.startsWith(`${first}-`)) && hasAllOf(textOf(one), html));
+}
+
+/**
+ * True when `long` has all words of `text`. It is the same text with one piece more, because that is
+ * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there.
+ */
+function hasAllOf(long: string | undefined, text: string): boolean {
+  if (long === undefined || long.length < text.length) return false;
+  let start = 0;
+  while (start < text.length && long[start] === text[start]) start += 1;
+  let end = 0;
+  while (end < text.length - start && long[long.length - 1 - end] === text[text.length - 1 - end]) end += 1;
+  const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);
+  const startsOtherWord = !isLetter(text[start - 1]) && isLetter(text[start]) && isLetter(long[long.length - end - 1]);
+  return start + end === text.length && !startsOtherWord;
 }

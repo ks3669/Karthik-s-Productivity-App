@@ -1,9 +1,9 @@
 import { changeAccountValue, getAccountValue, getUnsent, markUnsent, putAccountValue } from './accountStore';
 import { BIN_OF, LIST_KEYS, type ListKey } from './keys';
-import { addNewer, mergeChange, type ListState } from './mergeChange';
+import { addNewer, dropSpares, mergeChange, type ListState } from './mergeChange';
 import { onAccountLeft } from './scope';
 import { sameJson, toList, type SyncIdItem } from './syncMerge';
-import { tellOtherTabs, type TabRow } from './workspaceTabs';
+import { asTold, beforeChange, tellOtherTabs, type TabRow } from './workspaceTabs';
 
 /**
  * Lists with a Recycle Bin of a signed-in account. Every tab has its own copy in memory, and the
@@ -44,21 +44,21 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
 
 /** Takes over what another tab said about one list and its bin. Returns true if this tab's copy changed. */
 export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow>): boolean {
-  const [before, after]: ListState[] = [{}, {}];
+  const mine = readLists(uid, key);
+  const [before, after, told]: ListState[] = [{}, {}, {}];
   for (const part of PARTS) {
     const row = sent.get(nameOf(key, part));
-    const list = toList(row?.value);
-    if (!list) continue;
-    const now = new Map(list.map((item) => [item.id, item]));
-    after[part] = list;
-    before[part] = row?.was?.flatMap((old) => (typeof old === 'string' ? now.get(old) : old) ?? []) ?? list;
+    after[part] = toList(row?.value);
+    before[part] = after[part] && beforeChange(after[part], row?.was);
+    told[part] = mine[part] && asTold(nameOf(key, part), mine[part]);
   }
   if (!after.items && !after.bin) return false;
   changedElsewhere.set(key, Date.now());
-  const mine = readLists(uid, key);
   // First exactly what was changed there. Then whatever else is newer there, because this tab may
-  // have missed something.
-  const lists = addNewer(mergeChange(before, after, mine), after, 'saved');
+  // have missed something. The other tab cannot know what was changed here since this one told its
+  // lists last. So that goes on top, just as the other tab will do it.
+  const theirs = addNewer(mergeChange(before, after, told), after, 'saved');
+  const lists = dropSpares(mergeChange(told, mine, theirs), after);
   let changed = false;
   let knowsMore = false;
   for (const part of PARTS) {

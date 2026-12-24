@@ -62,6 +62,18 @@ export function tellOtherTabs(base: string, change?: { before: SyncIdItem[]; aft
   timer ??= window.setTimeout(sendNow, SEND_AFTER_MS);
 }
 
+/** A list as the other tabs know it, without what was changed here since they last heard of it. */
+export function asTold(base: string, list: SyncIdItem[]): SyncIdItem[] {
+  return beforeChange(list, changed.get(base)?.values());
+}
+
+/** A list as it was before a change. */
+export function beforeChange(list: SyncIdItem[], was?: Iterable<SyncIdItem | string>): SyncIdItem[] {
+  if (!was) return list;
+  const now = new Map(list.map((item) => [item.id, item]));
+  return [...was].flatMap((old) => (typeof old === 'string' ? now.get(old) : old) ?? []);
+}
+
 /** Two rows about one list, as one. The first one knows how everything was before. */
 export function joinRows(first: TabRow | undefined, second: TabRow): TabRow {
   if (!first?.was || !second.was) return { ...second, was: first?.was ?? second.was };
