@@ -483,10 +483,13 @@ async function theDoors(browser, origin) {
   return { context, errors, left };
 }
 
-/** "Start a note" in the white line: it opens with these words as its title, and what is written then is saved. */
+/** What the white line finds says its day like a person. A note started there opens, and what is written is saved. */
 async function aStartedNote(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  await field.fill('invoice');
+  assert.equal(await page.locator('.universal-result-btn', { hasText: 'Send invoice' }).locator('small').innerText(),
+    'Yesterday, 5:00 PM, Urgent');
   const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
   await field.fill('lunch  with the plumber');
   await offer.waitFor();

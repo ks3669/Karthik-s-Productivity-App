@@ -23,6 +23,9 @@ export interface FoundLine {
   below?: string;
 }
 
+/** A done one is struck through for the eyes. Somebody who hears the page has to be told as well. */
+export const needsDone = ({ isDone, side }: FoundLine) => Boolean(isDone) && side !== 'Done';
+
 /** What the search writes before the words below. It is said behind the title instead. */
 const RELATED = /^Related (by meaning|· )/;
 /** A part of the note below it shows what it is about, so one word is enough then. */
@@ -73,8 +76,8 @@ function noteLine(hit: UniversalNoteHit): FoundLine {
 /**
  * Everything that fits what was typed, the way Cmd+K sorts it. "Call mom Friday 3pm" is something to
  * add and not to find, so the offer to add it comes first, unless something has all of these words.
- * To write a note about it is always the last thing to choose. The search knows of the examples for
- * somebody new too, which are not among the saved ones. Of those it says itself when they are.
+ * To write a note about it is always the last thing to choose. Only the search knows the examples for
+ * somebody new, so its own words say when one of those is.
  */
 export function foundLines(
   typed: string,

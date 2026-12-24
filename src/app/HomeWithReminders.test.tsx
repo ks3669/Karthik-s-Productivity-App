@@ -405,11 +405,19 @@ describe('Home with what is really saved', () => {
   });
 
   it('says of a saved one that was found when it is due, the way a person would', async () => {
-    await openHome(task('Water the plants', '2026-12-22', '17:00'), task('Repot the plants', '2026-12-25'));
+    await openHome(
+      task('Water the plants', '2026-12-22', '17:00'),
+      task('Repot the plants', '2026-12-25'),
+      task('Sell the old plants', '2026-12-21', null, { completed: true })
+    );
     await type('plants');
     const found = [...document.querySelectorAll('.universal-result-btn')].map((line) => line.textContent);
     expect(found.find((words) => words!.includes('Water'))).toContain('Yesterday, 5:00 PM');
     expect(found.find((words) => words!.includes('Repot'))).toContain('Friday');
+    // A done one is struck through for the eyes. Somebody who hears the page is told as well.
+    expect(found.find((words) => words!.includes('Sell'))).toContain('Done, Dec 21');
+    await type('sell the old');
+    expect(document.querySelector('.home-search .sr-only[role="status"]')!.textContent).toBe('Sell the old plants, Done, Dec 21');
   });
 
   it('shows at once what was typed into its line, and what was added or ticked somewhere else', async () => {

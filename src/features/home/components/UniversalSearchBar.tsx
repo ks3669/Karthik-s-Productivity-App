@@ -9,7 +9,7 @@ import type { AppView } from '../../../core/theme/ThemeContext';
 import { Ai, Stars } from '../../../core/ui/Ai';
 import { useSay } from '../../../core/ui/useSay';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { foundLines, type FoundLine } from '../foundLines';
+import { foundLines, needsDone, type FoundLine } from '../foundLines';
 import { FoundButton, FoundPanel } from './FoundPanel';
 
 /** With a finger the letters on the screen go away, or they would cover the line that says it was added. */
@@ -193,7 +193,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
       </div>
       {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
       <span className="sr-only" role="status">
-        {open && words && chosen && [chosen.title, chosen.side].filter(Boolean).join(', ')}
+        {open && words && chosen && [chosen.title, needsDone(chosen) && 'Done', chosen.side].filter(Boolean).join(', ')}
       </span>
     </div>
   );

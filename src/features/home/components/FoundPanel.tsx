@@ -3,7 +3,7 @@ import { FileText, Plus } from 'lucide-react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import { WORKSPACE_SERVICE_ICONS } from '../../../core/theme/workspaceServices';
 import { Ai } from '../../../core/ui/Ai';
-import type { FoundLine } from '../foundLines';
+import { needsDone, type FoundLine } from '../foundLines';
 
 const ICONS = { reminder: WORKSPACE_SERVICE_ICONS.reminder, note: WORKSPACE_SERVICE_ICONS.notes, add: Plus, write: FileText };
 
@@ -73,7 +73,12 @@ export function FoundButton({ line, isActive, onPick, onRun }: FoundButtonProps)
           <span className={`found-title${line.isDone ? ' is-done' : ''}`}>
             <HighlightedText text={line.title} terms={line.terms} />
           </span>
-          {line.side && <small title={line.sideHint}>{line.side}</small>}
+          {line.side && (
+            <small title={line.sideHint}>
+              {needsDone(line) && <span className="sr-only">Done, </span>}
+              {line.side}
+            </small>
+          )}
           {line.related && (
             <small>
               <Ai>{line.related}</Ai>

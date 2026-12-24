@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
-import { foundLines } from './foundLines';
+import { foundLines, needsDone } from './foundLines';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
 const NOW = new Date(2026, 11, 23, 9, 40);
@@ -45,6 +45,12 @@ describe('the lines below the white line', () => {
     expect(side(null, null)).toBe('Any day');
     expect(side('2026-12-22', '17:00', 'none', true)).toBe('Yesterday, 5:00 PM');
     expect(side(null, null, 'none', true)).toBe('Done');
+  });
+
+  it('leave "Done" to be said only where it is not written', () => {
+    const says = (scheduleLabel: string, completed = true) =>
+      needsDone(foundLines('call', { reminders: [reminder({ scheduleLabel, completed })], notes: [] }, NOW, []).reminders[0]);
+    expect([says('Dec 22 · 5:00 PM'), says(''), says('Dec 22 · 5:00 PM', false)]).toEqual([true, false, false]);
   });
 
   it('keep whose note it is, and what only the owner can see', () => {
