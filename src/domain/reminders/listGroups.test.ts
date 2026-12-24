@@ -220,7 +220,8 @@ describe('groupByDay: nothing gets lost', () => {
         expect(shown.sort(), now.toString()).toEqual(odd.map((item) => item.title).sort());
       }
     }
-  });
+    // More than a thousand moments: about a second alone, and several on a machine that is busy.
+  }, 60_000);
 
   it('puts what has no day that can be read under any day', () => {
     const { anyDay } = groupByDay(odd, NOW);
