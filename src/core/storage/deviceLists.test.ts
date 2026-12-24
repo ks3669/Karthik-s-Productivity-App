@@ -63,7 +63,8 @@ async function openPage(key: ListKey = K.REMINDERS) {
     localStore,
     shown: { items: [], bin: [] } as Lists,
     async read(): Promise<Lists> {
-      const [items, bin] = await Promise.all([localStore.get<Item[]>(key, []), localStore.get<Item[]>(BIN_OF[key], [])]);
+      const { shown } = page;
+      const [items, bin] = await Promise.all([localStore.get<Item[]>(key, [], shown), localStore.get<Item[]>(BIN_OF[key], [], shown)]);
       return page.shown = { items, bin };
     },
     change(update: (now: Lists) => Partial<Lists>): Promise<void> {
@@ -76,6 +77,25 @@ async function openPage(key: ListKey = K.REMINDERS) {
   return page;
 }
 const saved = async (key?: ListKey) => (await openPage(key)).shown;
+
+/** Closes a tab right after a change. The database never gets it. */
+async function closeDuring(change: Promise<void>) {
+  disk.state.answers = false;
+  let saved = false;
+  void change.then(() => { saved = true; });
+  await wait();
+  disk.state.answers = true;
+  expect(saved).toBe(false);
+}
+
+/** No room in localStorage for a longer value than the one that is there. */
+function fillUp(full: string) {
+  const save = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
+    if (name === full && value.length > (this.getItem(name) ?? '').length) throw new DOMException('full', 'QuotaExceededError');
+    save.call(this, name, value);
+  });
+}
 
 /** How often an open page is told to read a list again. */
 function countNews(key: ListKey = K.REMINDERS) {
@@ -160,9 +180,7 @@ describe.each([['with the database', true], ['when the database does not work', 
 
   it('keeps a change when its tab is closed before the database has it', async () => {
     const [a, b] = [await openPage(), await openPage()];
-    disk.state.answers = false;
-    void a.change(add('typed last'));
-    disk.state.answers = true;
+    await closeDuring(a.change(add('typed last')));
     await b.change(edit('one', { completed: true }));
     const { items } = await saved();
     expect(ids(items)).toEqual(['typed last', 'one', 'two', 'three']);
@@ -235,11 +253,7 @@ it('reads back a new value that only fits into the database, although a closed t
   await openPage();
   const { localStore } = await import('./localStore');
   expect(await localStore.get(K.POMODORO_HISTORY, {})).toEqual({ monday: 1 });
-  const save = Storage.prototype.setItem;
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
-    if (name === K.POMODORO_HISTORY) throw new DOMException('full', 'QuotaExceededError');
-    save.call(this, name, value);
-  });
+  fillUp(K.POMODORO_HISTORY);
   await localStore.set(K.POMODORO_HISTORY, { monday: 1, tuesday: 2 });
   expect(await localStore.get(K.POMODORO_HISTORY, {})).toEqual({ monday: 1, tuesday: 2 });
 });
@@ -258,6 +272,25 @@ it('moves everything into the database once that works again', async () => {
   expect(Object.keys(localStorage)).toEqual([K.REMINDERS]);
 });
 
+it('keeps what other tabs saved when an older tab goes on without the database', async () => {
+  const [a, b] = [await openPage(), await openPage()];
+  await a.change(() => ({ items: [item('one'), item('two')] }));
+  await b.read();
+  await a.change(edit('one', { title: 'Renamed', updatedAt: 11 }));
+  await a.change(discard('two', 12));
+  disk.state.works = false;
+  // This tab was in the background. It still has the old name, and the deleted one.
+  await b.change(edit('one', { completed: true, updatedAt: 13 }));
+  await b.change(edit('two', { title: 'Still needed', updatedAt: 14 }));
+  const isRight = ({ items, bin }: Lists) => {
+    expect(items).toMatchObject([{ title: 'Renamed', completed: true }, { title: 'Still needed' }]);
+    expect(bin).toEqual([]);
+  };
+  isRight(await a.read());
+  disk.state.works = true;
+  isRight(await saved());
+});
+
 it('reports a save that failed everywhere, and saves that work with the next change', async () => {
   const page = await openPage();
   await page.change(() => ({ items: [item('one')] }));
@@ -270,4 +303,83 @@ it('reports a save that failed everywhere, and saves that work with the next cha
   const { items } = await saved();
   expect(ids(items)).toEqual(['while full', 'one']);
   expect(items[1]).toMatchObject({ completed: true });
+});
+
+it('follows what other tabs delete and put back while the database fails', async () => {
+  const [a, b] = [await openPage(), await openPage()];
+  await a.change(() => ({ items: [item('newest', { updatedAt: 10 }), item('one')], bin: [item('two', { deletedAt: 2 })] }));
+  await b.read();
+  await a.change(({ items }) => ({ items: [...items, item('two', { updatedAt: 11 })], bin: [] }));
+  disk.state.works = false;
+  const seen = async () => {
+    const { items, bin } = await b.read();
+    return [ids(items), ids(bin)];
+  };
+  // The bin of the last change is only in the database.
+  expect(await seen()).toEqual([['newest', 'one', 'two'], []]);
+  await a.change(discard('two'));
+  expect(await seen()).toEqual([['newest', 'one'], ['two']]);
+  await a.change(discard('newest', 21));
+  await a.change(deleteForGood('newest'));
+  expect(await seen()).toEqual([['one'], ['two']]);
+});
+
+describe('a list that was too large for localStorage', () => {
+  const words = `<p>${'Everything I wrote this week. '.repeat(9)}</p>`;
+  /** The database has the words, and the copy in localStorage is still the one from before. */
+  async function writeALot() {
+    const page = await openPage(K.NOTES);
+    await page.change(() => ({ items: [item('one', { html: '<p>Old</p>' }), item('two')], bin: [item('three', { deletedAt: 2 })] }));
+    const full = fillUp(K.NOTES);
+    await page.change(edit('one', { html: words, updatedAt: 11 }));
+    await page.change(discard('two', 12));
+    await page.change(deleteForGood('two'));
+    full.mockRestore();
+    expect(localStorage.getItem(K.NOTES)).toContain('Old');
+    return page;
+  }
+  const textAndTitle = ({ items }: Lists) => items.map(({ html, title }) => [html, title]);
+
+  it('keeps the words when a small change fits again and its tab is closed at once', async () => {
+    const page = await writeALot();
+    await closeDuring(page.change(edit('one', { title: 'New name', updatedAt: 13 })));
+    const next = await saved(K.NOTES);
+    expect(textAndTitle(next)).toEqual([[words, 'New name']]);
+    expect(ids(next.bin)).toEqual(['three']);
+  });
+
+  it('keeps the words when the database fails for a while', async () => {
+    const page = await writeALot();
+    disk.state.works = false;
+    // An open page goes on showing what it shows, also when it looks again.
+    const { shown } = page;
+    expect(await page.read()).toEqual(shown);
+    await page.change(edit('one', { title: 'New name', updatedAt: 13 }));
+    expect(textAndTitle(await page.read())).toEqual([[words, 'New name']]);
+    disk.state.works = true;
+    const next = await saved(K.NOTES);
+    expect(textAndTitle(next)).toEqual([[words, 'New name']]);
+    expect(ids(next.bin)).toEqual(['three']);
+  });
+
+  it('can still change the Recycle Bin when the list does not fit and the database fails', async () => {
+    const page = await writeALot();
+    disk.state.works = false;
+    fillUp(K.NOTES);
+    await page.change(deleteForGood('three'));
+    expect(textAndTitle(await page.read())).toEqual([[words, 'one']]);
+    // The old copy has nothing new, so nobody may take it for the newest one.
+    expect(Object.keys(JSON.parse(localStorage.getItem(MARKS)!))).toEqual([K.NOTES_TRASH]);
+  });
+
+  it('shows what another tab could save meanwhile, and nothing older', async () => {
+    const page = await writeALot();
+    const other = await openPage(K.NOTES);
+    disk.state.works = false;
+    await other.change(add('from the other tab'));
+    expect(textAndTitle(await page.read())).toEqual([[undefined, 'from the other tab'], [words, 'one']]);
+    await page.change(edit('one', { pinned: true }));
+    disk.state.works = true;
+    expect(textAndTitle(await saved(K.NOTES))).toEqual([[undefined, 'from the other tab'], [words, 'one']]);
+  });
 });

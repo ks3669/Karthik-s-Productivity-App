@@ -2,7 +2,7 @@ import { getDb, STORE_NAME } from './database';
 import { clearPendingIdbKey, markPendingIdbKey, readDevice, readPendingIdbMap, serializeWrite } from './deviceStore';
 import { BIN_OF, LIST_KEYS } from './keys';
 import { addNewer, mergeChange, sameVersions, type ListState } from './mergeChange';
-import { toList, type SyncIdItem } from './syncMerge';
+import { itemTimestamp, toList, type SyncIdItem } from './syncMerge';
 
 /**
  * Lists with a Recycle Bin in this browser's storage. All open tabs share them, so a tab never
@@ -11,7 +11,8 @@ import { toList, type SyncIdItem } from './syncMerge';
  *
  * localStorage holds a second copy of the list. It is written at once, so a page that is closed
  * right after a change still has it, and it is all there is when the database fails. A mark
- * (`markPendingIdbKey`) says that the database does not have this copy yet.
+ * (`markPendingIdbKey`) says that the database does not have this copy yet. A list can be too
+ * large for localStorage. Then the last copy that fitted stays there, without a mark.
  */
 interface ListNames { items: string; bin: string }
 
@@ -36,7 +37,7 @@ export function changeList(names: ListNames, before: ListState, after: ListState
   if (last && 'after' in last && last.after === before) steps.splice(-1, 1, { before: last.before, after });
   else steps.push({ before, after });
   waiting.set(names.items, steps);
-  const copies = readCopies(names);
+  const copies = readCopies(names, before);
   const { items } = mergeChange(before, after, copies);
   if (items && items !== copies.items && writeCopy(names.items, items)) {
     ownMarks.set(names.items, markPendingIdbKey(names.items));
@@ -44,21 +45,25 @@ export function changeList(names: ListNames, before: ListState, after: ListState
   return serializeWrite(() => save(names));
 }
 
-/** Reads one saved value. A list includes work that is not in the database yet. */
-export async function readSaved(name: string): Promise<unknown> {
+/**
+ * Reads one saved value. A list includes work that is not in the database yet. `shown` is what the
+ * page shows now. It stays as long as the database fails and localStorage only has something older.
+ */
+export async function readSaved(name: string, shown: ListState = {}): Promise<unknown> {
   const names = namesOf(name);
   if (!names) return readDevice(name);
-  const stored = async (one: string) => {
+  const stored = async (part: keyof ListState) => {
     try {
-      return toList(await (await getDb()).get(STORE_NAME, one)) ?? readCopy(one);
+      return toList(await (await getDb()).get(STORE_NAME, names[part])) ?? readCopy(names[part]);
     } catch {
-      return readCopy(one);
+      return readCopies(names, shown)[part];
     }
   };
+  const wanted = name === names.items ? 'items' : 'bin';
   const unsaved = () => [...findLeftover(names), ...waiting.get(names.items) ?? []];
-  if (!unsaved().length) return stored(name);
-  const lists = { items: await stored(names.items), bin: await stored(names.bin) };
-  return unsaved().reduce(apply, lists)[name === names.items ? 'items' : 'bin'];
+  if (!unsaved().length) return stored(wanted);
+  const lists = { items: await stored('items'), bin: await stored('bin') };
+  return unsaved().reduce(apply, lists)[wanted];
 }
 
 /** Before a list is removed: work that could not be saved must not bring it back. */
@@ -105,20 +110,22 @@ async function save(names: ListNames): Promise<SavedChange> {
 /** Keeps everything in localStorage until the database works again. */
 function saveWithoutDatabase(names: ListNames): SavedChange {
   const steps = take(names);
-  const copies = readCopies(names);
+  const last = steps.at(-1);
+  const copies = readCopies(names, last && 'before' in last ? last.before : {});
   const next = steps.reduce(apply, copies);
   // The list itself was copied when the change was made.
-  const changed = ownMarks.has(names.items) || next.items !== copies.items || next.bin !== copies.bin;
+  const isNew = (part: keyof ListState) =>
+    next[part] !== copies[part] || (part === 'items' && ownMarks.has(names.items));
   // The bin goes first, because a deleted item must never be missing from both.
-  if ((next.bin && !writeCopy(names.bin, next.bin)) || (next.items && !writeCopy(names.items, next.items))) {
+  const parts = (['bin', 'items'] as const).filter(isNew);
+  if (!parts.every((part) => writeCopy(names[part], next[part] ?? []))) {
     putBack(names, steps);
     throw new Error('Device storage is full.');
   }
   // From here on no tab calls this copy its own, so the next one that can use the database adds it.
-  if (next.bin) markPendingIdbKey(names.bin);
-  if (next.items) markPendingIdbKey(names.items);
+  parts.forEach((part) => markPendingIdbKey(names[part]));
   ownMarks.delete(names.items);
-  return { changed, asShown: isShown(steps, next) };
+  return { changed: parts.length > 0, asShown: isShown(steps, next) };
 }
 
 function isShown(steps: Step[], next: ListState): boolean {
@@ -158,7 +165,22 @@ function namesOf(name: string): ListNames | undefined {
   return undefined;
 }
 
-const readCopies = (names: ListNames): ListState => ({ items: readCopy(names.items), bin: readCopy(names.bin) });
+/**
+ * What localStorage has, for a tab that shows `shown`. When the list became too large, the copy
+ * there is an old one. A small change on top of it would give old words a new time, and later they
+ * would win over the newer ones in the database. So then the change goes on top of what this tab
+ * shows. A copy with a mark has unsaved work, so it did fit.
+ */
+function readCopies(names: ListNames, shown: ListState): ListState {
+  const copy = readCopy(names.items);
+  const isOld = readPendingIdbMap()[names.items] === undefined && newestTime(copy) < newestTime(shown.items);
+  const items = isOld ? shown.items : copy ?? shown.items;
+  const listed = new Set(items?.map(({ id }) => id));
+  // The bin only has a copy here if it changed while the database failed.
+  return { items, bin: readCopy(names.bin) ?? shown.bin?.filter(({ id }) => !listed.has(id)) };
+}
+
+const newestTime = (items: SyncIdItem[] = []) => items.reduce((newest, item) => Math.max(newest, itemTimestamp(item)), 0);
 
 function readCopy(name: string): SyncIdItem[] | undefined {
   try {

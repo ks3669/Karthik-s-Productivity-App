@@ -134,6 +134,23 @@ it('reads again when the tab comes to the front, in case it missed something', a
   expect(titles()).toEqual(['Changed while asleep', 'Two']);
 });
 
+it('goes on showing what it shows while the storage can only read something older', async () => {
+  await act(async () => {
+    await page.change(({ items }) => ({ items: [{ ...items[0], html: '<p>A long text</p>', updatedAt: 10 }], bin: [{ ...items[1], deletedAt: 11 }] }));
+  });
+  const { items, bin } = page;
+  // As if the text was too long for localStorage, and the database, which has everything, failed.
+  localStorage.clear();
+  localStorage.setItem(KEY, JSON.stringify([one, two]));
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await wait();
+  expect(page).toMatchObject({ items, bin });
+  // But never in the workspace of somebody else.
+  await act(async () => setActiveUserScopeId('somebody'));
+  await wait();
+  expect(page).toMatchObject({ items: EXAMPLES, bin: [] });
+});
+
 it('never puts the lists of one account into another workspace', async () => {
   await act(async () => {
     setActiveUserScopeId('somebody');

@@ -753,7 +753,7 @@ export async function migrateGuestWorkspaceToUser(
  * account's work stays in memory, is saved encrypted until uploaded, and syncs per key.
  */
 export const localStore: StorageAdapter = {
-  async get<T>(key: string, fallback: T): Promise<T> {
+  async get<T>(key: string, fallback: T, shown?: ListState): Promise<T> {
     const uid = getPrivateAccountId(key);
     if (uid) {
       await accountSettled();
@@ -763,7 +763,7 @@ export const localStore: StorageAdapter = {
     }
     const scoped = getScopedStorageKey(key);
     await deviceSettled();
-    const value = await readSaved(scoped);
+    const value = await readSaved(scoped, shown);
     return value === undefined || getScopedStorageKey(key) !== scoped ? fallback : value as T;
   },
 

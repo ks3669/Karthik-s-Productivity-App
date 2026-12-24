@@ -69,8 +69,10 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
         while (again && mounted) {
           again = false;
           const [old, scope] = [shown.current, getActiveUserScopeId()];
+          // After signing in or out, the page still shows the lists of the other workspace.
+          const mine = owner.current === scope ? old : undefined;
           const [items, bin] = await Promise.all([
-            localStore.get<unknown>(key, null), localStore.get<unknown>(BIN_OF[key], null)
+            localStore.get<unknown>(key, null, mine), localStore.get<unknown>(BIN_OF[key], null, mine)
           ]);
           // What was read may be from before a change that was made here meanwhile.
           if (shown.current !== old || getActiveUserScopeId() !== scope) again = true;

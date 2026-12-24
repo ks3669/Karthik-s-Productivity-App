@@ -7,7 +7,8 @@ import type { ListState } from './mergeChange';
  * can later be swapped or synced with a cloud API without rewriting UI components.
  */
 export interface StorageAdapter {
-  get<T>(key: string, fallback: T): Promise<T>;
+  /** `shown` is what the page shows now. It stays while this browser can only read something older. */
+  get<T>(key: string, fallback: T, shown?: ListState): Promise<T>;
   set<T>(key: string, value: T): Promise<void>;
   /**
    * Saves a change to a list that has a Recycle Bin: what this tab had, and what it has now.
