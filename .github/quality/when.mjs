@@ -43,12 +43,17 @@ const SCREENS = [
 ];
 
 export async function checkWhen(browser, origin) {
-  // Each walk has a workspace of its own, so all of them can go at the same time.
+  // Each walk has a workspace of its own, so they can go at the same time. Two of them are short. They go
+  // one after the other, because more pages at once would be too much for a slow computer.
+  const shortOnes = async (...on) => {
+    await oneWord(...on);
+    await withHints(...on);
+  };
   await Promise.all([
-    ...SCREENS.flatMap(screen => [oneWord, withCalendar, addWithCalendar].map(walk => walk(browser, origin, screen))),
+    ...SCREENS.flatMap(screen => [shortOnes, withCalendar, addWithCalendar].map(walk => walk(browser, origin, screen))),
     withKeyboard(browser, origin, SCREENS[0])
   ]);
-  console.log('When: the days in words below the row and the calendar behind them, on a desktop, on a phone and with the keyboard passed');
+  console.log('When: the days in words below the row, the calendar behind them and the hints, on a desktop, on a phone and with the keyboard passed');
 }
 
 /** Opens Reminders for a guest at 9:40, and gives the tools every walk uses. */
@@ -112,7 +117,7 @@ async function oneWord(browser, origin, screen) {
 
   await time('invoice').click();
   await word('Choose a date').waitFor();
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
+  assert.deepEqual(await words(), ['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
   // They begin right below what was pressed, so the hand stays where it is. A phone has no room for
   // that. There they begin where the words of the line do.
   await page.waitForTimeout(450);
@@ -164,7 +169,8 @@ async function oneWord(browser, origin, screen) {
     await last.hover();
     await last.getByRole('button', { name: 'Schedule reminder: Sort the photos' }).click();
   }
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Choose a date']);
+  // Today has two, one of them late, and tomorrow has nine. So the first day with less is Friday.
+  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Friday nothing yet', 'Saturday', 'Monday', 'Choose a date']);
   await word('Monday').click();
   const { date } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).find(r => r.id === 'when-last').schedule, REMINDERS);
   assert.equal(date, '2026-12-28');
@@ -180,7 +186,7 @@ async function withCalendar(browser, origin, screen) {
   const before = await word('Today').boundingBox();
   await word('Choose a date').click();
   await picker.getByRole('button', { name: 'Done' }).waitFor();
-  assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Monday', 'Any day', ...(isPhone ? ['Done'] : [])]);
+  assert.deepEqual(await words(), ['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Any day', ...(isPhone ? ['Done'] : [])]);
   // It comes into sight by itself, as far as there is room for it below the line it is for. On a phone
   // the end can stay below the edge, so the way out is on top, and all days are in sight.
   await page.waitForTimeout(900);
@@ -269,6 +275,77 @@ async function withCalendar(browser, origin, screen) {
   await done();
 }
 
+/** What the app says by itself: only what it has counted, in pink, one thing at a time. */
+async function withHints(browser, origin, screen) {
+  const { page, row, time, word, picker, day, press, closed, undo, isSavedAs, done } = await openGuest(browser, origin, screen);
+  const isPhone = screen.name === 'phone';
+  const colour = part => part.evaluate(one => getComputedStyle(one).color);
+  const tip = picker.locator('.when-tip');
+
+  // One press does what it says.
+  await time('invoice').click();
+  await word('Today').locator('.ai').getByText('only 1 thing', { exact: true }).waitFor();
+  await word('Today').click();
+  await closed();
+  await isSavedAs('invoice', once('2026-12-23', '17:00'));
+  await undo();
+  await isSavedAs('invoice', once('2026-12-22', '17:00'));
+
+  // First it is about the day. Once there is one it is about the time, and the other words step back.
+  const passport = row('passport');
+  await passport.scrollIntoViewIfNeeded();
+  if (isPhone) {
+    await passport.getByRole('button', { name: 'More for: Renew my passport' }).click();
+    await passport.getByRole('button', { name: 'Pick a day', exact: true }).click();
+  } else {
+    await passport.hover();
+    await passport.getByRole('button', { name: 'Schedule reminder: Renew my passport' }).click();
+  }
+  const friday = word('Friday').locator('.ai');
+  const pink = await colour(friday);
+  await word('Choose a date').click();
+  await picker.getByRole('button', { name: 'Done' }).waitFor();
+  const muted = await colour(picker.getByRole('heading', { name: 'Time', exact: true }));
+  assert.notEqual(pink, muted);
+  assert.equal(await colour(friday), pink, `${screen.name}: with the calendar it is the same question`);
+  await page.waitForTimeout(700);
+  // On a phone the line of the row above can get shorter with the new day. The hint itself moves nothing.
+  const placeOfTimes = async () => {
+    const [words, times] = [await word('Monday').boundingBox(), await picker.getByRole('button', { name: 'Any time' }).boundingBox()];
+    return [times.x - words.x, times.y - words.y];
+  };
+  const before = await placeOfTimes();
+  // Yoga is at 6 PM on Monday, so not all times of that day are the same.
+  await day('2026-12-28').click();
+  await tip.getByText('nothing else at 9 AM', { exact: true }).waitFor();
+  await page.waitForTimeout(400);
+  assert.deepEqual([await colour(tip.locator('.ai')), await colour(friday)], [pink, muted], `${screen.name}: one hint at a time`);
+  assert.deepEqual(await placeOfTimes(), before, `${screen.name}: nothing moves when it comes`);
+  if (isPhone) {
+    const high = await tip.evaluate(one => one.offsetHeight - 2 * parseFloat(getComputedStyle(one, '::before').top));
+    assert.ok(high >= 44, `a finger has ${high} px for the hint`);
+    await tip.tap();
+  } else {
+    await tip.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '9 AM', 'the keyboard goes on with the time');
+  }
+  await isSavedAs('passport', { ...once('2026-12-28', '09:00'), weeklyDays: [], customEvery: 2, customUnit: 'days' });
+  assert.equal(await tip.count(), 0, 'it has said what it had to say');
+  await press('Done');
+  await closed();
+
+  // What has its day already gets no hint.
+  await time('dentist').click();
+  await word('Choose a date').click();
+  await day('2026-12-28').click();
+  await isSavedAs('dentist', once('2026-12-28', '15:00'));
+  await press('Any time');
+  await isSavedAs('dentist', once('2026-12-28'));
+  assert.equal(await picker.locator('.ai').count(), 0);
+  await done();
+}
+
 /** In the line to add a reminder it waits for "Add" what was chosen. */
 async function addWithCalendar(browser, origin, screen) {
   const { page, word, picker, day, press, done } = await openGuest(browser, origin, screen);
@@ -282,6 +359,8 @@ async function addWithCalendar(browser, origin, screen) {
   await day('2026-12-28').click();
   await understood('Monday');
   assert.equal(await word('Monday').count(), 0, 'a day in words can be typed here');
+  await press('nothing else at 9 AM');
+  await understood('Monday, 9:00 AM');
   await picker.getByLabel('Another time').fill('noon');
   await picker.getByLabel('Another time').press('Enter');
   await understood('Monday, 12:00 PM');
