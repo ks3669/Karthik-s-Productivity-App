@@ -82,7 +82,7 @@ it('offers no Skip button on its own', () => {
     root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
   });
   const labels = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
-  expect(labels).toEqual(['Pause', 'Done', 'Park it']);
+  expect(labels).toEqual(['Done', 'Pause', 'Park it']);
   expect(host.textContent).toContain('2-Minute Ignition');
   expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
     '2-Minute Ignition for File quarterly taxes'
@@ -113,8 +113,8 @@ it('as one step of a quick sprint, says where it is, leaves Done to the sprint, 
   const button = (label: string) =>
     Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
   expect(Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual([
-    'Pause',
     'Done',
+    'Pause',
     'Skip',
     'Stop sprint'
   ]);
@@ -142,7 +142,7 @@ it('takes the keyboard as one step of a sprint, and leaves it alone on its own',
     });
     const alone = host.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(alone.hasAttribute('tabindex')).toBe(false);
-    expect(alone.className).toBe('dialog-backdrop');
+    expect(alone.classList.contains('sprint-step')).toBe(false);
     expect(document.activeElement).toBe(document.body);
 
     act(() => {
@@ -157,6 +157,7 @@ it('takes the keyboard as one step of a sprint, and leaves it alone on its own',
     });
     const step = host.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(step.getAttribute('tabindex')).toBe('-1');
+    expect(step.classList.contains('sprint-step')).toBe(true);
     expect(document.activeElement).toBe(step);
   } finally {
     host.remove();

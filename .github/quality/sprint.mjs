@@ -192,7 +192,7 @@ async function walk(browser, origin, screen) {
   // was. A double tap on either must not pick a day, answer for the task or stop the sprint.
   for (const height of [0.25, 0.75]) {
     await doubleTap(meeting, 'Move it', height);
-    await meeting.getByText('Move it to:', { exact: true }).waitFor();
+    await meeting.getByText('Move it to', { exact: true }).waitFor();
     await doubleTap(meeting, 'Back', height);
     await meeting.getByText(QUESTION, { exact: true }).waitFor();
     await page.waitForTimeout(450);
