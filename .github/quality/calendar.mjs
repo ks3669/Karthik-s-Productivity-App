@@ -52,6 +52,8 @@ export async function checkCalendar(browser, origin) {
     aMonth(browser, origin, DESKTOP),
     aMonth(browser, origin, PHONE),
     onTwoPages(browser, origin, WIDE),
+    besideTheList(browser, origin, DESKTOP),
+    besideTheList(browser, origin, PHONE),
     withKeys(browser, origin, DESKTOP),
     withoutMovement(browser, origin, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' })
   ]);
@@ -258,6 +260,30 @@ async function aMonth(browser, origin, screen) {
   await done();
 }
 
+/** The list and the calendar are two looks at the same reminders. What is searched for counts in both. */
+async function besideTheList(browser, origin, screen) {
+  const { page, name, button, heading, on, done } = await openCalendar(browser, origin, screen);
+  const titles = () => page.locator('.cal-title').allInnerTexts();
+  // The week stays where it is while somebody looks at the list. The calendar begins with a week again.
+  await button('Next week').click();
+  const next = await heading();
+  await button('Month').click();
+  await button('List').click();
+  await button('Calendar').click();
+  assert.equal(await heading(), next, `${name}: the week is still there after a look at the list`);
+
+  await page.getByRole('tab', { name: 'Urgent', exact: true }).click();
+  assert.deepEqual(await titles(), ['Renew my passport'], `${name}: a filter counts in the calendar too`);
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
+  await page.getByLabel('Search reminders').fill('chapter 3');
+  await page.waitForFunction(() => document.querySelectorAll('.cal-title').length === 1);
+  assert.deepEqual(await on('2026-12-29'), ['Read chapter 3']);
+  await page.getByLabel('Search reminders').fill('nothing like this');
+  await page.waitForFunction(() => document.querySelectorAll('.cal-title').length === 0);
+  assert.equal(await page.locator('.cal-day').count(), 7);
+  await done();
+}
+
 /** The days take both pages. The day that is open stands on the left one, where the white line is. */
 async function onTwoPages(browser, origin, screen) {
   const { page, picked, button, rested, done } = await openCalendar(browser, origin, screen);
@@ -288,11 +314,18 @@ async function withKeys(browser, origin, screen) {
 }
 
 async function withoutMovement(browser, origin, screen) {
-  const { page, picked, button, done } = await openCalendar(browser, origin, screen);
-  await button('Next week').click();
-  await button(/^Tue Dec 29/).click();
-  await picked.waitFor();
-  const moving = await page.locator('.cal-shell').evaluate(part => part.getAnimations({ subtree: true }).filter(one => one.effect.getTiming().duration > 20).length);
-  assert.equal(moving, 0, 'nothing moves for somebody who asked for less movement');
+  const { page, picked, done } = await openCalendar(browser, origin, screen);
+  /** Presses a button and says how much moves in the very next picture. */
+  const movesAfter = selector => page.evaluate(async selector => {
+    document.querySelector(selector).click();
+    await new Promise(done => requestAnimationFrame(done));
+    const all = document.querySelector('.cal-shell').getAnimations({ subtree: true });
+    return all.filter(one => one.effect.getTiming().duration > 20).length;
+  }, selector);
+  for (const selector of ['[aria-label="Next week"]', '[data-day="2026-12-29"] .cal-num', '[data-day="2026-12-28"] .cal-num', '.cal-range > :last-child']) {
+    assert.equal(await movesAfter(selector), 0, `nothing moves after ${selector} for somebody who asked for less movement`);
+  }
+  await page.getByLabel('Month Calendar').waitFor();
+  assert.equal(await picked.count(), 0);
   await done();
 }
