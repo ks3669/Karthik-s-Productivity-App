@@ -362,4 +362,15 @@ describe('with the keyboard', () => {
     ]);
     expect(stops).toHaveLength(5 + 35);
   });
+
+  it('is back at its day when what was open is closed', () => {
+    show([reminder('Read', '2026-12-24'), reminder('Renew my passport')]);
+    for (const day of [/^Tomorrow Thu/, /^Any day/]) {
+      press(button(day));
+      act(() => button('Close day reminders')!.focus());
+      press(button('Close day reminders'));
+      expect(opened()).toBeNull();
+      expect(document.activeElement).toBe(button(day));
+    }
+  });
 });

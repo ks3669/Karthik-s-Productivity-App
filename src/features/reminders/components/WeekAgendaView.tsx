@@ -73,6 +73,12 @@ export function WeekAgendaView({
     if (opened && !open) setOpened(null);
   }, [opened, open]);
 
+  const shell = useRef<HTMLDivElement>(null);
+  const close = () => {
+    // The keyboard goes back to the day, and not to what happened to be in front of the open part.
+    shell.current?.querySelector<HTMLElement>('.cal-any-name[aria-pressed="true"], .cal-num[aria-pressed="true"]')?.focus({ preventScroll: true });
+    setOpened(null);
+  };
   const press = (key: string, by: string | null = null) => {
     const isAgain = opened?.key === key && (by === null || by === opened.by);
     setOpened(isAgain ? null : { key, by });
@@ -84,7 +90,12 @@ export function WeekAgendaView({
   const [first, last] = [days[0].date, days[days.length - 1].date];
 
   return (
-    <div className="cal-shell" role="group" aria-label={view === 'week' ? 'Current Week Calendar' : 'Month Calendar'}>
+    <div
+      ref={shell}
+      className="cal-shell"
+      role="group"
+      aria-label={view === 'week' ? 'Current Week Calendar' : 'Month Calendar'}
+    >
       <div className="cal-head">
         {view === 'week' ? (
           <h2>
@@ -171,7 +182,7 @@ export function WeekAgendaView({
             items={drawn.items}
             now={now}
             onAdd={onAddOn && !drawn.isOver ? () => onAddOn(drawn.date ? drawn.key : null) : undefined}
-            onClose={() => setOpened(null)}
+            onClose={close}
             renderReminder={renderReminderCard}
           />
         )}
@@ -187,14 +198,20 @@ function useSoftTurn(view: CalendarView, offset: number) {
   useLayoutEffect(() => {
     const box = frame.current!;
     const was = before.current;
+    const moving = box.getAnimations?.() ?? [];
+    const isSameView = was.view === view;
+    const isTurned = !isSameView || was.offset !== offset;
+    if (!isTurned && moving.length > 0) return;
+    // Turned again on the way, it goes on from where it is.
+    const from = moving.length > 0 ? box.offsetHeight : was.height;
+    for (const movement of moving) movement.cancel();
     const height = box.offsetHeight;
     before.current = { view, offset, height };
-    const isSameView = was.view === view;
-    if ((isSameView && was.offset === offset) || !box.animate || isStill()) return;
+    if (!isTurned || !box.animate || isStill()) return;
     const soft = { duration: 260, easing: 'cubic-bezier(0.3, 0.6, 0.25, 1)' };
     const x = isSameView ? Math.sign(offset - was.offset) * 14 : 0;
     box.firstElementChild!.animate({ opacity: [0, 1], transform: [`translateX(${x}px)`, 'none'] }, soft);
-    box.animate({ height: [`${was.height}px`, `${height}px`], overflow: ['clip', 'clip'] }, soft);
+    box.animate({ height: [`${from}px`, `${height}px`], overflow: ['clip', 'clip'] }, soft);
   });
   return frame;
 }
