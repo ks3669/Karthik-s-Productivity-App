@@ -480,6 +480,14 @@
   }
 
   @media (pointer: coarse) {
+    .start-acts > .btn-primary {
+      min-height: 44px;
+    }
+    /* Words react a little beyond their edge, so two lines of them need this much between them. */
+    .start-acts,
+    .start-move {
+      row-gap: 6px;
+    }
     .briefing-point-btn,
     .home-footer-links :is(a, button) {
       min-height: 40px;

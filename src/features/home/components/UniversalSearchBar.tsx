@@ -164,10 +164,6 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
             {notes.map(drawLine)}
           </div>
           {add && !addFirst && drawLine(add)}
-          {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
-          <span className="sr-only" role="status">
-            {chosen && [chosen.title, chosen.side].filter(Boolean).join(', ')}
-          </span>
           {words.length >= 3 && (
             <SmartSearchStatus
               phase={results.phase} onEnable={results.enableSmartSearch} onDecline={results.declineSmartSearch}
@@ -175,6 +171,10 @@ export function UniversalSearchBar({ onNavigate, onAdd }: UniversalSearchBarProp
           )}
         </FoundPanel>
       </div>
+      {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
+      <span className="sr-only" role="status">
+        {open && words && chosen && [chosen.title, chosen.side].filter(Boolean).join(', ')}
+      </span>
     </div>
   );
 }

@@ -74,9 +74,9 @@ export function FoundButton({ line, isActive, onPick, onRun }: FoundButtonProps)
             <HighlightedText text={line.title} terms={line.terms} />
           </span>
           {line.side && <small title={line.sideHint}>{line.side}</small>}
-          {line.isRelated && (
+          {line.related && (
             <small>
-              <Ai>Related by meaning</Ai>
+              <Ai>{line.related}</Ai>
             </small>
           )}
         </span>

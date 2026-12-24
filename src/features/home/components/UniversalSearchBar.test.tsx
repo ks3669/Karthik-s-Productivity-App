@@ -253,7 +253,7 @@ describe('the white line, with the keyboard and for adding', () => {
     await key('ArrowUp');
     expect(lit()).toBe('Remind me: Call');
     // A screen reader hears which one it is, and when.
-    expect(host.querySelector('[role="status"]')!.textContent).toBe('Remind me: Call, Today');
+    expect(host.querySelector('.sr-only[role="status"]')!.textContent).toBe('Remind me: Call, Today');
 
     await key('ArrowUp');
     const id = lit() === 'Call mom' ? 'b' : 'a';

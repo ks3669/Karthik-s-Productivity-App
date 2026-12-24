@@ -11,8 +11,8 @@ export interface FoundLine {
   /** The words that were searched for and are in the line. */
   terms?: string[];
   isDone?: boolean;
-  /** Found by what it means and not by its words. */
-  isRelated?: boolean;
+  /** Said in pink for one that was found by what it means and not by its words. */
+  related?: string;
   /** Right behind the title: when it is, or whose. */
   side?: string;
   sideHint?: string;
@@ -20,8 +20,11 @@ export interface FoundLine {
   below?: string;
 }
 
-/** What the search calls a hit without the words. It is said once, in pink, behind the title. */
+/** What the search writes before the words below. It is said behind the title instead. */
 const RELATED = /^Related (by meaning|· )/;
+/** A part of the note below it shows what it is about, so one word is enough then. */
+const relatedWords = (hit: { related?: boolean }, below = '') =>
+  hit.related ? (below ? 'Related' : 'Related by meaning') : undefined;
 
 const isComplete = (hit: { related?: boolean; partial?: boolean }) => !hit.related && !hit.partial;
 
@@ -30,28 +33,30 @@ function reminderLine(hit: UniversalReminderHit): FoundLine {
   const noDay = hit.completed ? 'Done' : hit.tag === 'General' ? 'Any day' : 'Today';
   const when = hit.scheduleLabel.replaceAll(' · ', ', ') || noDay;
   const tag = hit.tag === 'General' || when.startsWith(hit.tag) ? '' : hit.tag;
+  const below = hit.subMatch?.replace(RELATED, '');
   return {
     id: `reminder-${hit.id}`,
     kind: 'reminder',
     title: hit.title,
     terms: hit.matchedTerms,
     isDone: hit.completed,
-    isRelated: hit.related,
+    related: relatedWords(hit, below),
     side: [when, tag].filter(Boolean).join(', '),
-    below: hit.subMatch?.replace(RELATED, '')
+    below
   };
 }
 
 function noteLine(hit: UniversalNoteHit): FoundLine {
+  const below = hit.excerpt.replace(RELATED, '');
   return {
     id: `note-${hit.id}`,
     kind: 'note',
     title: hit.title,
     terms: hit.matchedTerms,
-    isRelated: hit.related,
+    related: relatedWords(hit, below),
     side: hit.shared ? `Shared${hit.sharedPeer ? ` · @${hit.sharedPeer}` : ''}` : hit.privateOriginal ? 'Private original' : '',
     sideHint: hit.privateOriginal ? 'Only you can see this version' : undefined,
-    below: hit.excerpt.replace(RELATED, '')
+    below
   };
 }
 

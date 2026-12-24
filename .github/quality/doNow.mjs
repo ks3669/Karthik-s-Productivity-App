@@ -173,6 +173,14 @@ async function openGuest(browser, origin, screen, reminders) {
   const stored = id => page.evaluate(([key, wanted]) =>
     JSON.parse(localStorage.getItem(key) || '[]').find(item => item && item.id === wanted), [REMINDERS, id]);
   /** The page the app is on. */
+  /** Opens another page, waits until Home is really gone, runs `there`, and comes back. */
+  const leaveAndComeBack = async (there = async () => {}) => {
+    await page.locator('.service-btn[data-target="notes"]').click();
+    await page.locator('.home').waitFor({ state: 'detached' });
+    await there();
+    await page.goto(origin + '/#home');
+    await card.waitFor();
+  };
   const pageOpen = () => page.evaluate(() => document.body.getAttribute('data-view'));
   /** Checks that the walk raised no error and sent nothing off the device, then closes it. */
   const close = async () => {
@@ -180,12 +188,12 @@ async function openGuest(browser, origin, screen, reminders) {
     assert.deepEqual(left, [], `${screen.name}: the card sent nothing off the device`);
     await context.close();
   };
-  return { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, close };
+  return { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close };
 }
 
 /** Every offer in turn, a double tap on "Pick another", and a batch started from Home. */
 async function offersAndStarts(browser, origin, screen) {
-  const { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, close } =
+  const { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close } =
     await openGuest(browser, origin, screen, saved());
   const before = await everything();
 
@@ -265,10 +273,7 @@ async function offersAndStarts(browser, origin, screen) {
   const two = { title: '2 Quick Calls', detail: 'Call mom back, Call the plumber', buttons: [...TOP, 'Start 2 minutes'] };
   assert.deepEqual(await shows(), two, `${screen.name}: after "Stop" the batch no longer holds the call that was ticked`);
   // The same after a visit to another page, where the first offer is up again.
-  await page.locator('.service-btn[data-target="notes"]').click();
-  await page.waitForFunction(() => document.body.getAttribute('data-view') === 'notes');
-  await page.goto(origin + '/#home');
-  await card.waitFor();
+  await leaveAndComeBack();
   await press('Pick another');
   assert.deepEqual(await shows(), two, `${screen.name}: and the same after a visit to another page`);
   await close();
@@ -288,6 +293,13 @@ async function missedMeeting(browser, origin, screen) {
     `${screen.name}: a missed meeting is done or moves, and has no "Start 2 minutes" button`);
   assert.equal(await card.getByRole('timer').count(), 0, `${screen.name}: and no clock`);
   assert.equal(await everything(), before, `${screen.name}: looking at it changed nothing`);
+  // The short answer stands beside the words, on a phone too, and the days are never above it.
+  const place = one => one.evaluate(part => part.getBoundingClientRect().toJSON());
+  const [words, done, day] = [card.locator('.start-words'), card.locator('.is-main'), card.getByRole('button', { name: 'Today', exact: true })];
+  const [wordsAt, doneAt, dayAt] = [await place(words), await place(done), await place(day)];
+  assert(doneAt.left >= wordsAt.right && doneAt.top < wordsAt.bottom && doneAt.bottom > wordsAt.top,
+    `${screen.name}: "Done" stands beside the words: ${JSON.stringify({ wordsAt, doneAt })}`);
+  assert(screen.name === 'desktop' || dayAt.top >= doneAt.bottom, `${screen.name}: the days stand below it`);
 
   // "Tomorrow": the meeting moves, the quiet line says so, and "Undo" brings it back.
   await press('Tomorrow');
@@ -335,7 +347,8 @@ async function missedInBatch(browser, origin, screen) {
 
 /** Two minutes of one task, right in the card, and on from there in the Focus Timer. */
 async function twoMinutes(browser, origin, screen) {
-  const { page, card, shows, press, everything, pageOpen, close } = await openGuest(browser, origin, screen, saved());
+  const { page, card, shows, press, everything, pageOpen, leaveAndComeBack, close } =
+    await openGuest(browser, origin, screen, saved());
   const before = await everything();
   const seconds = async () => {
     const [minutes, rest] = (await card.getByRole('timer').innerText()).split(':').map(Number);
@@ -351,11 +364,7 @@ async function twoMinutes(browser, origin, screen) {
   assert(left < 120 && left > 110, `${screen.name}: the clock runs, ${left} seconds are left`);
 
   // It goes on while another page is open. Paused, it waits.
-  await page.locator('.service-btn[data-target="notes"]').click();
-  await page.waitForFunction(() => document.body.getAttribute('data-view') === 'notes');
-  await page.waitForTimeout(1100);
-  await page.goto(origin + '/#home');
-  await card.getByRole('timer').waitFor();
+  await leaveAndComeBack(() => page.waitForTimeout(1100));
   assert(await seconds() < left, `${screen.name}: the clock went on while another page was open`);
   await press('Pause');
   const paused = await seconds();
@@ -440,7 +449,10 @@ async function holdsBackPresses(browser, origin, screen) {
   const { page, card, shows, everything, pageOpen, close } = await openGuest(browser, origin, screen, saved());
   const before = await everything();
   await card.waitFor();
-  await page.locator('.do-now-shield').waitFor({ state: 'detached' });
+  // The card is there as soon as Home opens. Nothing moved, so nothing is covered, and only its own
+  // buttons wait a moment.
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator('.do-now-shield').count(), 0, `${screen.name}: nothing is covered while nothing changes`);
   assert.equal((await shows()).title, 'Water the plants');
 
   // All in one go, so the moment cannot pass in between: "Pick another", a look at the cover,

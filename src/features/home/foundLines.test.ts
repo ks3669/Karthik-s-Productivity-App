@@ -41,8 +41,8 @@ describe('the lines below the white line', () => {
       reminders: [reminder({ related: true, subMatch: 'Related by meaning' })],
       notes: [note({ related: true, excerpt: 'Related · Plant the bulbs' })]
     }, NOW);
-    expect(found.reminders[0]).toMatchObject({ isRelated: true, below: '' });
-    expect(found.notes[0]).toMatchObject({ isRelated: true, below: 'Plant the bulbs' });
+    expect(found.reminders[0]).toMatchObject({ related: 'Related by meaning', below: '' });
+    expect(found.notes[0]).toMatchObject({ related: 'Related', below: 'Plant the bulbs' });
   });
 
   it('offer to add the words with the day and time in them, in the words of Cmd+K', () => {
