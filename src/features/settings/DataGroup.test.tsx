@@ -109,6 +109,13 @@ it('reloads from the cloud only after a yes, and never says it worked when it di
   expect(app.say).toHaveBeenCalledOnce();
   expect(said('Reload from the cloud').textContent).toBe('Could not reach your account. Check your connection and retry.');
   expect(said('Reload from the cloud').className).toContain('is-wrong');
+
+  // The next account finds neither the answer nor an open question of the one before.
+  await press('Reload');
+  app.user = { id: 'ben' };
+  await show(<DataGroup />);
+  expect(said('Reload from the cloud').textContent).toContain('Clears stale cached summaries');
+  expect(button('Reload').getAttribute('aria-expanded')).toBe('false');
 });
 
 it('makes one file at a time, and says which one, or that it did not work', async () => {

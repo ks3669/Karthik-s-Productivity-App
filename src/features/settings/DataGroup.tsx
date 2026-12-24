@@ -17,7 +17,6 @@ export function DataGroup() {
   const [cleared, setCleared] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [backupAnswer, setBackupAnswer] = useState<Answer | null>(null);
-  const [reloadAnswer, setReloadAnswer] = useState<Answer | null>(null);
   const uid = status === 'authenticated' ? user?.id : undefined;
 
   const handleClearAiCache = async () => {
@@ -36,15 +35,6 @@ export function DataGroup() {
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleReload = async (userId: string) => {
-    setReloadAnswer(null);
-    await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
-    await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
-    const { state, lastError } = getSyncStatus();
-    if (state === 'error') setReloadAnswer({ words: lastError || 'Sync unavailable', failed: true });
-    else say('Everything is loaded again');
   };
 
   return (
@@ -73,20 +63,37 @@ export function DataGroup() {
           {cleared ? 'Cleared' : 'Clear'}
         </button>
       </SettingRow>
-      {uid && (
-        <SettingQuestion
-          name="Reload from the cloud"
-          hint="Clears stale cached summaries and reloads fresh data from Supabase."
-          answer={reloadAnswer}
-          press="Reload"
-          question="Load everything again?"
-          yes="Yes, reload"
-          no="Not now"
-          working="Loading…"
-          run={() => handleReload(uid)}
-        />
-      )}
+      {/* With another account it starts anew, so an old answer is not taken for a new one. */}
+      {uid && <ReloadFromCloud key={uid} uid={uid} />}
     </SettingGroup>
+  );
+}
+
+function ReloadFromCloud({ uid }: { uid: string }) {
+  const say = useSay();
+  const [answer, setAnswer] = useState<Answer | null>(null);
+
+  const handleReload = async () => {
+    setAnswer(null);
+    await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
+    await syncUserWorkspaceNow(uid, { forceDispatch: true, fullRefresh: true });
+    const { state, lastError } = getSyncStatus();
+    if (state === 'error') setAnswer({ words: lastError || 'Sync unavailable', failed: true });
+    else say('Everything is loaded again');
+  };
+
+  return (
+    <SettingQuestion
+      name="Reload from the cloud"
+      hint="Clears stale cached summaries and reloads fresh data from Supabase."
+      answer={answer}
+      press="Reload"
+      question="Load everything again?"
+      yes="Yes, reload"
+      no="Not now"
+      working="Loading…"
+      run={handleReload}
+    />
   );
 }
 
