@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettlingList } from '../../../core/ui/SettlingList';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { ReminderCard } from './ReminderCard';
 import { ReminderResults } from './ReminderResults';
@@ -253,6 +254,14 @@ describe('the two pages', () => {
       expect(lists()[1], layout).toBe(right);
       expect(rowOf('Slides'), layout).toBe(slides);
     }
+  });
+
+  it('also move when the same rows get a heading above them, or lose it', () => {
+    const oldPlaces = vi.spyOn(SettlingList.prototype, 'getSnapshotBeforeUpdate');
+    show(today, { layout: 'flat' });
+    show(today, { layout: 'flat', heading: <h2>Match my energy</h2> });
+    expect(oldPlaces.mock.results[0].value).not.toBeNull();
+    oldPlaces.mockRestore();
   });
 
   it('are both there before the first one comes later, and after the last one has gone', () => {

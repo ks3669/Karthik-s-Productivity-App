@@ -273,5 +273,6 @@ export function inOneLine({ groups, much, inHand, renderRow, heading }: LayoutPr
     ),
     ...items.map((place) => renderRow(place.reminder, 'active', place))
   ];
-  return <Pages left={{ order: orderOf(items), lines }} much={much} inHand={inHand} />;
+  // The same rows can stand below a heading and without one. Then they move too.
+  return <Pages left={{ order: `${Boolean(heading)};${orderOf(items)}`, lines }} much={much} inHand={inHand} />;
 }
