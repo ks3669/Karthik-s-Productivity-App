@@ -42,11 +42,11 @@ describe('what the start card offers', () => {
   });
 
   it('falls back to what has no day, but only when nothing else is there', () => {
-    // New ones are saved at the front. The one that waits longest is offered first, as on the Reminders page.
+    // What stands first on the Reminders page is offered first.
     const anyDay = [task('shelf', 'Fix the shelf'), task('milk', 'Buy milk')];
     expect(lines(anyDay)).toEqual([
-      'any | Buy milk | Any day is fine, even today',
-      'any | Fix the shelf | Any day is fine, even today'
+      'any | Fix the shelf | Any day is fine, even today',
+      'any | Buy milk | Any day is fine, even today'
     ]);
     expect(lines([...anyDay, task('a', 'Write the report', on('2026-12-23', '15:00'))])).toEqual([
       'next | Write the report | Today at 3:00 PM'

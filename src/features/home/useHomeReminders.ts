@@ -12,6 +12,7 @@ import { useReminderChanges } from '../reminders/hooks/useReminderChanges';
 import { useReminders } from '../reminders/hooks/useReminders';
 
 const NONE: ReminderItem[] = [];
+const NO_ORDER = {};
 const notHere = () => {};
 const notLearned = async () => {};
 const readSaved = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, NONE);
@@ -34,6 +35,8 @@ export function useHomeReminders() {
     say: sayAll,
     light: notHere,
     show: notHere,
+    ownOrder: NO_ORDER,
+    giveOrder: notHere,
     learnCategory: notLearned
   });
   // The example for somebody new belongs to its page. It is also what is there while an account is

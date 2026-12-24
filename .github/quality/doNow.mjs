@@ -77,20 +77,13 @@ const SCREENS = [
 ];
 
 export async function checkDoNow(browser, origin) {
-  for (const screen of SCREENS) {
-    await offersAndStarts(browser, origin, screen);
-    await missedMeeting(browser, origin, screen);
-    await missedInBatch(browser, origin, screen);
-    await twoMinutes(browser, origin, screen);
-  }
+  // The desktop and the phone at the same time. Each walk has a workspace of its own.
+  const onBothScreens = walks => Promise.all(SCREENS.map(async screen => {
+    for (const walk of walks) await walk(browser, origin, screen);
+  }));
+  await onBothScreens([offersAndStarts, missedMeeting, missedInBatch, twoMinutes]);
   console.log('Start card: the late task, the batch and the next task, two minutes right in the card, with a question for a missed meeting, on a desktop and a phone passed');
-  for (const screen of SCREENS) {
-    await notToday(browser, origin, screen);
-    await nothingUseful(browser, origin, screen);
-    await holdsBackPresses(browser, origin, screen);
-    await keyboardStaysPut(browser, origin, screen);
-    await alertStaysInReach(browser, origin, screen);
-  }
+  await onBothScreens([notToday, nothingUseful, holdsBackPresses, keyboardStaysPut, alertStaysInReach]);
   console.log('Start card: hidden until the next day, no card when nothing is useful, presses held back right after a change, the keyboard left where it is, and an alert stays on top, on a desktop and a phone passed');
 }
 
