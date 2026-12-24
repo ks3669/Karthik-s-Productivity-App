@@ -1,14 +1,24 @@
-/* Choosing a date, a time and how often. */
+/* Choosing a date, a time and how often. It opens inside the line it belongs to, without a window. */
 @layer components {
+  /* ---------- The days in words ----------
+     They begin right below what was pressed (--at), or as far that way as there is room for them. */
+  .when-words.is-alone {
+    margin-inline-start: calc(max(var(--from, 0px), min(var(--at, 0px), 100% - var(--wide, 100%))) - 11px);
+  }
+  .when-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
   /* ---------- Date, time and repeat ---------- */
-  .sched {
+  .sched-cal {
     display: flex;
     flex-direction: column;
     gap: 14px;
     max-width: 640px;
-    padding: 14px 16px;
+    padding-top: 10px;
   }
-  .sched-quick,
   .sched-chips {
     display: flex;
     flex-wrap: wrap;
