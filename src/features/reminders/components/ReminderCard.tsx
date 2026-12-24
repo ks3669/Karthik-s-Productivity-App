@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
@@ -19,6 +19,7 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../../domain/reminders/types';
+import type { RowDrag } from '../hooks/useDragToPlace';
 import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
 import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
@@ -46,11 +47,8 @@ interface ReminderCardProps {
   isSubComposerOpen: boolean;
   isScheduleOpen: boolean;
   isCategoryOpen?: boolean;
-  draggableEnabled?: boolean;
-  onDragStartCard?: (id: string) => void;
-  /** The one that is being dragged can stand here. */
-  canDropHere?: boolean;
-  onDropOnCard?: (targetId: string) => void;
+  /** Only there while it can be dragged to another place. */
+  drag?: RowDrag;
   onTogglePrimary: (id: string) => void;
   onEditPrimaryTitle?: (id: string, nextTitle: string) => void;
   onDeletePrimary: (id: string) => void;
@@ -89,10 +87,7 @@ export function ReminderCard({
   isSubComposerOpen,
   isScheduleOpen,
   isCategoryOpen = false,
-  draggableEnabled = false,
-  onDragStartCard,
-  canDropHere = false,
-  onDropOnCard,
+  drag,
   onTogglePrimary,
   onEditPrimaryTitle,
   onDeletePrimary,
@@ -115,14 +110,13 @@ export function ReminderCard({
   onOpenNote
 }: ReminderCardProps) {
   const [editing, setEditing] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
   const row = useRef<HTMLDivElement>(null);
-  useSeenWhenOpen(row, isScheduleOpen || isCategoryOpen || isSubComposerOpen);
+  const isOpen = isScheduleOpen || isCategoryOpen || isSubComposerOpen;
+  useSeenWhenOpen(row, isOpen);
 
   const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
   const steps = reminder.subReminders;
   const isRepeating = Boolean(schedule && schedule.repeat !== 'none');
-  const canDrag = draggableEnabled && !completed;
 
   const actions: RowAction[] = [];
   if (!completed) {
@@ -188,33 +182,17 @@ export function ReminderCard({
       ref={row}
       data-reminder-id={id}
       inert={isOnItsWay}
-      draggable={canDrag && !editing && !isScheduleOpen && !isSubComposerOpen && !isCategoryOpen}
-      onDragStart={(event: DragEvent) => {
-        if (!canDrag) return;
-        event.dataTransfer.effectAllowed = 'move';
-        onDragStartCard?.(id);
-      }}
-      onDragOver={(event) => {
-        if (!canDropHere) return;
-        event.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(event) => {
-        if (!canDropHere) return;
-        event.preventDefault();
-        setDragOver(false);
-        onDropOnCard?.(id);
-      }}
+      draggable={Boolean(drag) && !editing && !isOpen}
+      {...drag?.handlers}
       onPointerEnter={() => {
         if (isHighlighted) onStopHighlight?.();
       }}
       className={`row reminder-card${completed && !isTicking ? ' is-done' : ''}${isTicking ? ' is-ticking' : ''}${
         isHighlighted ? ' just-found' : ''
-      }${dragOver ? ' is-drop' : ''}`}
+      }${drag?.look ?? ''}`}
     >
       <div className="row-line hover-row">
-        {canDrag && (
+        {drag && (
           <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
             <GripVertical size={14} />
           </span>

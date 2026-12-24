@@ -39,7 +39,10 @@ export function partsOfToday(today: readonly ListedReminder[], now: Date): Parte
     parts: PARTS.map(({ id, name }, index) => ({
       id,
       name,
-      items: today.filter((item) => hasItsHour(item) && partAt(item.minutes ?? 0) === index),
+      // Here the clock decides, also when somebody gave "Today" an order of their own.
+      items: today
+        .filter((item) => hasItsHour(item) && partAt(item.minutes ?? 0) === index)
+        .sort((a, b) => (a.minutes ?? 0) - (b.minutes ?? 0)),
       ahead: index > here
     })),
     anyTime: today.filter((item) => !hasItsHour(item))

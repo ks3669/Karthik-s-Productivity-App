@@ -8,8 +8,14 @@ import type { ReminderFilters } from '../hooks/useReminderFilters';
 export const categoryLabel = (category: ReminderCategory | null) =>
   category ? REMINDER_CATEGORY_LABELS[category] : 'No category';
 
-/** Everything by day or by category, or one category alone. */
-export function SortMenu({ filters }: { filters: ReminderFilters }) {
+interface SortMenuProps {
+  filters: ReminderFilters;
+  /** Only there when something stands where somebody put it, and not where the clock has it. */
+  onForgetOrder?: () => void;
+}
+
+/** Everything by day or by category, or one category alone. And the way back to the order of the clock. */
+export function SortMenu({ filters, onForgetOrder }: SortMenuProps) {
   const { filter, sort, category, categoryCounts, openCount } = filters;
   const isOne = filter === 'category';
   const isByCategory = sort === 'category' && !isOne;
@@ -27,7 +33,7 @@ export function SortMenu({ filters }: { filters: ReminderFilters }) {
         }
       >
         {(close) => {
-          const line = (words: string, count: number, isChosen: boolean, choose: () => void, sign?: ReactNode) => (
+          const line = (words: string, count: number, isChosen: boolean | undefined, choose: () => void, sign?: ReactNode) => (
             <button
               key={words}
               type="button"
@@ -58,6 +64,12 @@ export function SortMenu({ filters }: { filters: ReminderFilters }) {
                   () => filters.showCategory(one),
                   <i className={one ? 'dot' : 'dot is-none'} data-kind={one ?? undefined} />
                 )
+              )}
+              {onForgetOrder && (
+                <>
+                  <div className="menu-line" />
+                  {line('Forget my own order', 0, undefined, onForgetOrder)}
+                </>
               )}
             </>
           );

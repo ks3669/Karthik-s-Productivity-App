@@ -32,7 +32,7 @@ const GROUPS = [
   group('Similar: Book', 2, 'fuzzy')
 ];
 
-const show = (more: Partial<ReminderFilters> = {}) => {
+const show = (more: Partial<ReminderFilters> = {}, onForgetOrder?: () => void) => {
   const filters = {
     filter: 'all',
     sort: 'day',
@@ -49,7 +49,7 @@ const show = (more: Partial<ReminderFilters> = {}) => {
     dismissBatches: vi.fn(),
     ...more
   } as unknown as ReminderFilters;
-  act(() => root.render(<FilterLine filters={filters} />));
+  act(() => root.render(<FilterLine filters={filters} onForgetOrder={onForgetOrder} />));
   return filters;
 };
 const words = (within = '') => [...box.querySelectorAll(`${within} button`)].map((one) => one.textContent);
@@ -108,6 +108,17 @@ describe('the line of filters', () => {
     press('Sort');
     press('No category2');
     expect(showCategory).toHaveBeenCalledWith(null);
+  });
+
+  it('offers to forget the own order only when there is one', () => {
+    show();
+    press('Sort');
+    expect(words('.menu')).not.toContain('Forget my own order');
+    const forget = vi.fn();
+    show({}, forget);
+    press('Forget my own order');
+    expect(forget).toHaveBeenCalledOnce();
+    expect(box.querySelector('.menu')).toBeNull();
   });
 
   it('takes the keyboard when what was pressed is gone, but never by itself', () => {
