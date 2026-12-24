@@ -79,14 +79,6 @@
   .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
     opacity: 1;
   }
-  .note-none {
-    display: grid;
-    justify-items: center;
-    gap: 12px;
-  }
-  .note-none > p {
-    margin: 0;
-  }
 
   /* Two pages side by side: the notes go from the left one to the right one and back, line by line. */
   @container stage (min-width: 1560px) {

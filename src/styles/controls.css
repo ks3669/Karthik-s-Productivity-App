@@ -722,10 +722,16 @@
     height: 28px;
   }
 
+  /* Nothing is here yet. That stands where the first line would begin, with a button right beside it. */
   .empty {
-    padding: 40px 16px;
-    text-align: center;
+    padding-block: 14px;
     color: var(--pal-text-muted);
+  }
+  .empty:has(> .btn) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
   }
 
   .kbd {
