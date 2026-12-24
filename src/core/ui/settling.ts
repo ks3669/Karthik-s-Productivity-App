@@ -38,6 +38,8 @@ export function whereFocusIs(box: HTMLElement | null): Focus | null {
 export function keepFocus(box: HTMLElement | null, was: Focus | null): void {
   if (!box || !was || (document.activeElement && document.activeElement !== document.body)) return;
   const parts = partsOf(box);
+  // A heading only goes when something in it was pressed, and that has shown something else.
+  if (!was.part.matches('.row') && !parts.includes(was.part)) return;
   // One that is gone can be on the page once more as its own fading picture, so only `parts` count.
   const row = [was.part, ...parts.slice(was.at), ...parts.slice(0, was.at).reverse()].find(
     (part) => parts.includes(part) && part.matches('.row')

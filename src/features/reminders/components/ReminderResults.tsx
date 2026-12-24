@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
 import { SettlingList } from '../../../core/ui/SettlingList';
 import { groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
@@ -6,7 +6,7 @@ import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrde
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
 import { WeekAgendaView } from './WeekAgendaView';
-import { ByCategory, ByDay, ByPartOfDay, InOneLine, type RenderRow } from './listLayouts';
+import { byCategory, byDay, byPartOfDay, inOneLine, type RenderRow } from './listLayouts';
 
 export type ReminderDisplayMode = 'list' | 'agenda';
 
@@ -98,6 +98,9 @@ export function ReminderResults({
   };
   const list = { now, much, inHand, renderRow: rowOnce } as const;
   const words = query.trim();
+  // What comes much later is folded away again once the list is put together in another way.
+  const [isUnfolded, setUnfolded] = useState(false);
+  useEffect(() => setUnfolded(false), [displayMode, layout]);
 
   return (
     <>
@@ -135,21 +138,23 @@ export function ReminderResults({
           </div>
         )
       ) : layout === 'flat' ? (
-        <InOneLine {...list} groups={groups} heading={heading} />
+        inOneLine({ ...list, groups, heading })
       ) : layout === 'parts' ? (
-        <ByPartOfDay {...list} groups={days} />
+        byPartOfDay({ ...list, groups: days })
       ) : layout === 'categories' ? (
-        <ByCategory {...list} groups={groups} ownOrder={ownOrder} onShowCategory={onShowCategory} />
+        byCategory({ ...list, groups, ownOrder, onShowCategory })
       ) : (
-        <ByDay
-          {...list}
-          groups={days}
-          alwaysToday={alwaysToday}
-          needsDay={needsDay}
-          roomy={roomy}
-          keep={keep}
-          onShowParts={alwaysToday ? onShowParts : undefined}
-        />
+        byDay({
+          ...list,
+          groups: days,
+          alwaysToday,
+          needsDay,
+          roomy,
+          keep,
+          isUnfolded,
+          onUnfold: () => setUnfolded(true),
+          onShowParts: alwaysToday ? onShowParts : undefined
+        })
       )}
 
       {completed.length > 0 && (
