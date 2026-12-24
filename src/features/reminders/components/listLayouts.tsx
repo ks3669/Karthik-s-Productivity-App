@@ -74,6 +74,11 @@ function Pages({ left, right, much, inHand }: { left: ListPage; right?: ListPage
   );
 }
 
+/** No row at all, and what is said about that. The rows that stood here leave as softly as from any other list. */
+export function nothing({ much, inHand, words }: Pick<LayoutProps, 'much' | 'inHand'> & { words: ReactNode }) {
+  return <Pages left={{ order: words ? 'nothing' : '', lines: [words] }} much={much} inHand={inHand} />;
+}
+
 /** The rows of one group. Where the one in the hand would land, they make room. */
 function rowsOf(
   group: PlaceGroup,

@@ -301,7 +301,7 @@ export function RemindersPage({
       {binOpen ? (
         <RecycleBinPanel
           service="reminder"
-          renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} deletedAt={deletedAt} />}
+          renderPreview={(item, deletedAt) => <ReminderTrashPreview item={item} now={now} deletedAt={deletedAt} />}
           key="bin"
           items={saved.trashedReminders}
           pendingIds={saved.pendingTrashIds}
@@ -383,11 +383,13 @@ export function RemindersPage({
             {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
               <ImportReview
                 items={emailFinds.reviewState.items}
-                onEdit={(id, patch) => void emailFinds.updateCandidate(id, patch)}
-                onAdd={(id) => void emailFinds.approveCandidate(id)}
-                onAddAll={() => void emailFinds.approveAllCandidates()}
-                onDismiss={(id) => void emailFinds.dismissCandidate(id)}
-                onDismissAll={() => void emailFinds.clearReviewQueue()}
+                now={now}
+                say={say}
+                onEdit={(id, change) => void emailFinds.updateCandidate(id, change)}
+                onAdd={emailFinds.approveCandidate}
+                onAddAll={emailFinds.approveAllCandidates}
+                onDismiss={emailFinds.dismissCandidate}
+                onDismissAll={emailFinds.clearReviewQueue}
               />
             )}
           </div>
