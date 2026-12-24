@@ -19,9 +19,8 @@ import {
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
-import { parseSpokenReminder } from '../core/voice/voiceCleaner';
+import { heardSchedule, parseSpokenReminder, saysWhen } from '../core/voice/voiceCleaner';
 import { scheduleWords } from '../domain/reminders/inWords';
-import { createEmptySchedule, toIsoDate } from '../domain/reminders/schedule';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -43,6 +42,9 @@ interface PaletteAction {
   found?: string[];
   /** Found by what it means and not by its words. */
   related?: boolean;
+  /** When a related one is. For all others the hint says it. */
+  when?: string;
+  isDone?: boolean;
   /** Has only some of the words. */
   partial?: boolean;
   icon: LucideIcon;
@@ -152,23 +154,28 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
       .map((a) => ({ ...a, found: [trimmed] }));
     if (!activeSearch) return fitting;
 
-    const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
-      id: `hit-rem-${rem.id}`,
-      label: rem.title,
-      found: rem.matchedTerms,
-      related: rem.related,
-      partial: rem.partial,
-      ...(rem.related
-        ? { hint: 'Related reminder' }
-        : rem.scheduleLabel
-          ? { kind: 'Reminder', hint: rem.scheduleLabel.replaceAll(' · ', ', ') }
-          : { hint: 'Reminder' }),
-      icon: WORKSPACE_SERVICE_ICONS.reminder,
-      run: () => {
-        setPendingHighlightTarget('reminder', rem.id);
-        go('reminder')();
-      }
-    }));
+    const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => {
+      const when = rem.scheduleLabel.replaceAll(' · ', ', ');
+      const kind = rem.completed ? 'Done reminder' : 'Reminder';
+      return {
+        id: `hit-rem-${rem.id}`,
+        label: rem.title,
+        found: rem.matchedTerms,
+        related: rem.related,
+        partial: rem.partial,
+        isDone: rem.completed,
+        ...(rem.related
+          ? { when, kind: rem.completed ? 'Done' : undefined, hint: 'Related reminder' }
+          : when
+            ? { kind, hint: when }
+            : { hint: kind }),
+        icon: WORKSPACE_SERVICE_ICONS.reminder,
+        run: () => {
+          setPendingHighlightTarget('reminder', rem.id);
+          go('reminder')();
+        }
+      };
+    });
     const noteMatches: PaletteAction[] = hits.notes.map((n) => {
       const share = hits.sharedById.get(n.id);
       return {
@@ -208,7 +215,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     const add: PaletteAction = {
       id: 'quick-rem',
       label: `Remind me: ${understood.title || trimmed}`,
-      hint: scheduleWords({ ...createEmptySchedule(), date: understood.date ?? toIsoDate(now), time: understood.time }, now),
+      hint: scheduleWords(heardSchedule(understood, now), now),
       icon: Plus,
       run: async () => {
         await createReminderFromText(trimmed);
@@ -232,8 +239,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     // changes a setting comes after them, so Enter never does that by surprise.
     const named = fitting.filter((a) => places.some(({ id }) => id === a.id) && a.label.toLowerCase().startsWith(q));
     // "Call mom Friday 3pm" is something to add, not to find. Only what has all of these words stays before it.
-    const saysWhen = Boolean(understood.date || understood.time) && understood.title.toLowerCase() !== q;
-    const addFirst = saysWhen && complete.length === 0;
+    const addFirst = saysWhen(understood) && understood.title.toLowerCase() !== q && complete.length === 0;
     return [
       ...(addFirst ? [add] : []),
       ...named,
@@ -326,12 +332,13 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
                   onClick={() => void answer(action)}
                   onPointerMove={() => setPicked(action.id)}
                   onFocus={() => setPicked(action.id)}
-                  className={`hit cmd-item${index === current ? ' is-active' : ''}`}
+                  className={`hit cmd-item${index === current ? ' is-active' : ''}${action.id.startsWith('go-') ? ' is-place' : ''}`}
                 >
                   <action.icon size={17} aria-hidden="true" />
-                  <span className="cmd-label">
+                  <span className={`cmd-label${action.isDone ? ' is-done' : ''}`}>
                     <HighlightedText text={action.label} terms={action.found} />
                   </span>{' '}
+                  {action.when && <small>{action.when} </small>}
                   <small>
                     {action.kind && <span className="sr-only">{action.kind}, </span>}
                     {action.related ? <Ai>{action.hint}</Ai> : action.hint}

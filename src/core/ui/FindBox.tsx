@@ -46,6 +46,7 @@ export function FindBox({ value, onChange, label }: FindBoxProps) {
         type="button"
         className="icon-btn"
         aria-label="Clear search"
+        title="Clear search"
         onClick={(event) => {
           onChange('');
           // A press with the keyboard goes on in the field. With a finger that would open the keyboard again.

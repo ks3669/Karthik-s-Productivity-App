@@ -237,7 +237,7 @@
     box-shadow: var(--ring);
   }
 
-  /* A field made of several parts, with a plain input inside. */
+  /* A field made of several parts, with a plain input inside. It stands in windows, so it has their tint. */
   .field-box {
     display: flex;
     align-items: center;
@@ -245,11 +245,14 @@
     min-height: 46px;
     padding: 5px 7px 5px var(--hang);
     border-radius: 23px;
-    background: var(--pal-card);
-    box-shadow: inset 0 1px 0 var(--edge);
-    transition: box-shadow var(--in) var(--soft);
+    background: var(--tint);
+    transition: background-color var(--in) var(--soft), box-shadow var(--in) var(--soft);
+  }
+  .field-box:hover:not(:focus-within) {
+    background-color: color-mix(in srgb, var(--pal-text) 5%, var(--tint));
   }
   .field-box:focus-within {
+    background-color: var(--above);
     box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent);
   }
   .field-box > input {
@@ -689,9 +692,12 @@
     min-height: 28px;
     padding: 3px 9px;
   }
-  /* On the quiet fill of the line itself a filled button needs its own shade. */
-  .notice:not(.is-bare) .notice-actions .btn:not(.btn-ghost, .btn-primary) {
+  /* On the quiet fill of the line itself a filled button needs its own shade, also under the mouse. */
+  .notice:not(.is-bare) .notice-actions .btn:not(.btn-ghost, .btn-primary, .btn-danger) {
     background: var(--pal-press);
+  }
+  .notice:not(.is-bare) .notice-actions .btn:hover:not(.btn-ghost, .btn-primary, .btn-danger, :disabled) {
+    background: color-mix(in srgb, var(--pal-text) 8%, var(--pal-press));
   }
   /* Only words: they stand right below the words of the line above, and the stars below its sign.
      The answers stand at the end of the last line, or below it when there is no room left. */
