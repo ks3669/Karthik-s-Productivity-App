@@ -22,13 +22,20 @@ export async function checkSigning(browser, origin) {
   console.log('Signing in and up, the first name, a page that does not load, the vault, downloads and small pages passed');
 }
 
+/** How far every field and button is below the title, also when the window was scrolled. */
+const placesIn = part => part.evaluate(all => {
+  const top = one => one.getBoundingClientRect().top;
+  const title = top(all.querySelector('h1, h2'));
+  return [...all.querySelectorAll('input, textarea, button, a')].map(one => Math.round(top(one) - title)).join();
+});
+
 /** What the window for signing in needs in every walk. */
 async function openWindow(...how) {
   const opened = await open(...how);
   const { page, isRed } = opened;
   const dialog = page.getByRole('dialog');
   const field = name => dialog.getByLabel(name, { exact: true });
-  const places = () => dialog.evaluate(all => [...all.querySelectorAll('input, button, a')].map(one => Math.round(one.getBoundingClientRect().top)).join());
+  const places = () => placesIn(dialog);
   return {
     ...opened, dialog, field,
     named: name => page.getByRole('dialog', { name, exact: true }).waitFor(),
@@ -315,7 +322,7 @@ async function vault(browser, origin) {
   const { page, server, press, button, isRed, hasKeyboard, done } = opened;
   const key = await lockVault(opened);
   const gate = page.locator('.vault-unlock-card');
-  const places = () => gate.evaluate(all => [...all.querySelectorAll('input, textarea, button')].map(one => Math.round(one.getBoundingClientRect().top)).join());
+  const places = () => placesIn(gate);
   const refused = async (name, words) => {
     const before = await places();
     await press(name);
@@ -430,6 +437,11 @@ async function phones(browser, origin) {
 
     const account = await open(browser, origin, screen, true);
     await account.press('Change profile picture');
+    await account.page.getByText('Or pick one of 50 landscapes', { exact: true }).waitFor();
+    assert(await account.page.locator('.picture-grid').evaluate(all => {
+      const { bottom } = all.getBoundingClientRect();
+      return [...all.children].some(one => one.getBoundingClientRect().top < bottom - 6 && one.getBoundingClientRect().bottom > bottom + 6);
+    }), 'one sees that there are more pictures below');
     await fits(account.page, '.picture-dialog', 'choosing a picture');
     await account.press('Close');
     await lockVault(account);

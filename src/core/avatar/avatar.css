@@ -46,11 +46,12 @@
   .picture-dialog > section .is-wrong {
     color: var(--pal-danger);
   }
+  /* The lower edge cuts through a row, so one sees that there are more below. */
   .picture-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
     gap: 4px;
-    max-height: min(32dvh, 248px);
+    max-height: min(32dvh, 266px);
     margin: 6px -4px 0;
     padding: 4px;
     overflow-y: auto;

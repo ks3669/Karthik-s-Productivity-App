@@ -65,7 +65,7 @@ export function AvatarEditor({ uid }: { uid: string }) {
               : <p key="rule" className="hint">JPG, PNG or WebP, up to 10 MB</p>}
           </div>
         </section>
-        <h3 className="section-label">Or pick a landscape</h3>
+        <h3 className="section-label">Or pick one of {options.length} landscapes</h3>
         <div className="picture-grid">
           {options.map(({ name, id }) => (
             <button key={id} type="button" title={name} aria-label={name} aria-pressed={draft === id}
