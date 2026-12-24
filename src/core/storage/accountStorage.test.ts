@@ -336,7 +336,10 @@ it('does not let a default set before loading replace a saved choice', async () 
 });
 
 const titles = (value: unknown) => (value as { title: string }[]).map(({ title }) => title).sort();
-const wait = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
+/** In small steps. On a busy computer one long pause can end before a message that was sent during it arrives. */
+const wait = async (ms = 120) => {
+  for (let step = 0; step < 4; step += 1) await new Promise((resolve) => setTimeout(resolve, ms / 4));
+};
 
 it('tells the screen when saved work appears only after a later key request succeeds', async () => {
   const before = await openTab(ANN);

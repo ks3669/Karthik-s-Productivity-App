@@ -48,7 +48,10 @@ vi.mock('../bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
 const cloud = new Map<string, { value: unknown; at: string }>();
 const closers: (() => Promise<void>)[] = [];
-const wait = (ms = 60) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+/** In small steps, so that a busy computer still delivers every message meanwhile. */
+const wait = () => act(async () => {
+  for (let step = 0; step < 4; step += 1) await new Promise((resolve) => setTimeout(resolve, 15));
+});
 const RealChannel = globalThis.BroadcastChannel;
 
 /** Opens the pages. Tabs on one `device` hear each other. */
