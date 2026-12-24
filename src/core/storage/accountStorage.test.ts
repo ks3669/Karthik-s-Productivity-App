@@ -465,13 +465,17 @@ async function finalNotes(...tabs: Tab[]): Promise<Notes> {
   await wait();
   for (const tab of tabs) await tab.flushPendingUserSync();
   await wait();
-  const lists = [K.NOTES, K.NOTES_TRASH].map((key) => (cloud.get(ANN)!.get(key) ?? []) as Note[]);
+  const onServer = () => [K.NOTES, K.NOTES_TRASH].map((key) => (cloud.get(ANN)!.get(key) ?? []) as Note[]);
+  const lists = onServer();
   for (const tab of tabs) {
     expect(await tab.localStore.get(K.NOTES, [])).toEqual(lists[0]);
     expect(await tab.localStore.get(K.NOTES_TRASH, [])).toEqual(lists[1]);
     await tab.syncUserWorkspaceNow(ANN);
     expect(await tab.localStore.get(K.NOTES, [])).toEqual(lists[0]);
   }
+  // And it stays that way. No tab has something older on its way.
+  await wait();
+  expect(onServer()).toEqual(lists);
   return { items: lists[0], bin: lists[1] };
 }
 
