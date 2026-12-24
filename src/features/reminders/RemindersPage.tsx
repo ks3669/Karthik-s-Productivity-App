@@ -9,14 +9,20 @@ import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
-import { canTradePlaces, groupByDay, inOneList, type ListedReminder } from '../../domain/reminders/listGroups';
+import {
+  canTradePlaces,
+  categoryOf,
+  groupByDay,
+  inOneList,
+  type ListedReminder
+} from '../../domain/reminders/listGroups';
 import {
   getOverdueReminders,
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../domain/reminders/overdue';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
-import type { ReminderItem } from '../../domain/reminders/types';
+import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import { useEmailReview } from '../gmail/useEmailReview';
 import {
@@ -35,6 +41,7 @@ import {
 import { AddReminder } from './components/AddReminder';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
+import { ListHeading } from './components/ListHeading';
 import { OverdueTriageBar, type TriageUndoNotice } from './components/OverdueTriageBar';
 import { ReminderCard } from './components/ReminderCard';
 import { ReminderResults, type ReminderDisplayMode, type RenderRow } from './components/ReminderResults';
@@ -184,6 +191,7 @@ export function RemindersPage({
   const [openStepsId, setOpenStepsId] = useState<string | null>(null);
   const [openScheduleId, setOpenScheduleId] = useState<string | null>(null);
 
+  const page = useRef<HTMLElement>(null);
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
@@ -204,7 +212,12 @@ export function RemindersPage({
     scopeId,
     saved.applyCategoriesBatch
   );
-  const draft = useReminderDraft(saved, recordPersonalCategoryFeedback);
+  const draft = useReminderDraft(saved, {
+    say,
+    light,
+    changes,
+    learnCategory: recordPersonalCategoryFeedback
+  });
   const filters = useReminderFilters({
     reminders,
     activeReminders: useMemo(() => placed.filter((one) => !one.completed), [placed]),
@@ -251,6 +264,11 @@ export function RemindersPage({
 
   const overdueReminders = useMemo(() => getOverdueReminders(activeReminders), [activeReminders]);
   const isSearching = filters.searchQuery.trim() !== '';
+  const layout = isSearching || ['urgent', 'energy', 'batch'].includes(filters.filter)
+    ? 'flat'
+    : filters.sort === 'category' && filters.filter !== 'category'
+      ? 'categories'
+      : 'days';
   const weeklyMirror = useMemo(() => buildWeeklyMirror(reminders), [reminders]);
 
   const moveAllOverdue = (target: OverdueTarget) => {
@@ -269,6 +287,18 @@ export function RemindersPage({
   };
 
   const find = (id: string) => reminders.find((one) => one.id === id);
+
+  /** Shows one category alone, from the top. Pressed again it shows everything, with this one lit. */
+  const pressCategory = (category: ReminderCategory | null, from?: string) => {
+    if (filters.filter === 'category' && filters.category === category) {
+      filters.showFilter('all');
+      if (from) setPendingHighlightTarget('reminder', from);
+      return;
+    }
+    filters.showCategory(category);
+    const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    page.current?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
+  };
 
   const tick = (reminder: ReminderItem) => {
     if (reminder.completed) letGo(reminder.id);
@@ -315,7 +345,9 @@ export function RemindersPage({
         reminder={rem}
         now={now}
         place={placeNow}
-        above={isMoved ? undefined : above}
+        above={isMoved && above !== 'category' ? undefined : above}
+        isCategoryAlone={filters.filter === 'category'}
+        onPressCategory={() => pressCategory(categoryOf(rem), rem.id)}
         isTicking={isTicking}
         isOnItsWay={onItsWay.has(rem.id)}
         isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
@@ -354,7 +386,7 @@ export function RemindersPage({
   };
 
   return (
-    <section className="page" aria-label="Reminder">
+    <section ref={page} className="page" aria-label="Reminder">
       {binOpen ? (
         <RecycleBinPanel
           service="reminder"
@@ -375,6 +407,9 @@ export function RemindersPage({
         <div key="workspace" className="reminders fade-in">
           <ScrollPlace name="list" />
           <RemindersHeader
+            filters={filters}
+            displayMode={displayMode}
+            onDisplayMode={setDisplayMode}
             activeCount={activeReminders.length}
             doneCount={completedReminders.length}
             sampleReminder={activeReminders[0]}
@@ -385,7 +420,7 @@ export function RemindersPage({
           />
 
           <div className="rem-top">
-            <AddReminder draft={draft}>
+            <AddReminder draft={draft} now={now}>
               <SmartScheduleChip
                 title={draft.title}
                 currentSchedule={draft.schedule}
@@ -451,12 +486,7 @@ export function RemindersPage({
             />
           )}
 
-          <FilterLine
-            filters={filters}
-            displayMode={displayMode}
-            onDisplayMode={setDisplayMode}
-            onDoTogether={(ids) => setSprint(startSprint(ids))}
-          />
+          <FilterLine filters={filters} />
 
           <ReminderResults
             displayMode={displayMode}
@@ -469,9 +499,19 @@ export function RemindersPage({
             now={now}
             active={filters.active}
             completed={filters.completed}
-            flat={isSearching || !['all', 'today', 'scheduled'].includes(filters.filter)}
+            layout={layout}
+            heading={
+              !isSearching && ['batch', 'energy'].includes(filters.filter) && (
+                <ListHeading filters={filters} onDoTogether={(ids) => setSprint(startSprint(ids))} />
+              )
+            }
+            onShowCategory={pressCategory}
             alwaysToday={!isSearching && filters.filter === 'all'}
             query={filters.searchQuery}
+            onAddQuery={() => {
+              draft.submit(filters.searchQuery);
+              filters.setSearchQuery('');
+            }}
             openCount={activeReminders.length}
             keep={unfolded}
             completedOpen={completedOpen}

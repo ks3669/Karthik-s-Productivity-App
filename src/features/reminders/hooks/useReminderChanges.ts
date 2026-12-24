@@ -224,6 +224,18 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
         });
       },
 
+      addStep(id: string, title: string, step: string) {
+        const known = new Set(find(id)?.subReminders.map((one) => one.id));
+        at().addSubReminder(id, step);
+        at().light([id]);
+        at().say(`Added as a step to “${title}”`, {
+          undo: () => {
+            const added = find(id)?.subReminders.find((one) => !known.has(one.id) && one.title === step);
+            if (added) at().deleteSubReminder(id, added.id);
+          }
+        });
+      },
+
       removeStep(reminder: ReminderItem, step: SubReminder) {
         const stepsOf = () => find(reminder.id)?.subReminders ?? [];
         at().deleteSubReminder(reminder.id, step.id);

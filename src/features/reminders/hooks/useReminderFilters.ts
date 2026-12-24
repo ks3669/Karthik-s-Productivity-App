@@ -4,11 +4,14 @@ import { createRemindersSearchIndex } from '../../../core/search/searchEngine';
 import { getBatchClusters } from '../../../domain/reminders/batchMode';
 import { planDay } from '../../../domain/reminders/dayPlan';
 import { getEnergyMatches } from '../../../domain/reminders/energyMatch';
+import { categoryOf } from '../../../domain/reminders/listGroups';
 import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
-import type { ReminderItem } from '../../../domain/reminders/types';
+import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 
-export type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch';
+export type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch' | 'category';
+/** How the whole list is put into groups. */
+export type ReminderSort = 'day' | 'category';
 
 export type ReminderFilters = ReturnType<typeof useReminderFilters>;
 
@@ -29,6 +32,8 @@ export function useReminderFilters({
   modelReadyTick: number;
 }) {
   const [filter, setFilter] = useState<ReminderFilter>('all');
+  const [category, setCategory] = useState<ReminderCategory | null>(null);
+  const [sort, setSort] = useState<ReminderSort>('day');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [dismissedBatchIds, setDismissedBatchIds] = useState<Set<string>>(() => new Set());
@@ -102,10 +107,11 @@ export function useReminderFilters({
       if (filter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (filter === 'energy' && !energyMatches?.matchedIds.has(rem.id)) return false;
       if (filter === 'batch' && !activeBatchCluster?.matchedIds.has(rem.id)) return false;
+      if (filter === 'category' && categoryOf(rem) !== category) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [filter, activeReminders, todayIds, energyMatches, activeBatchCluster, matchedSearchIds]);
+  }, [filter, category, activeReminders, todayIds, energyMatches, activeBatchCluster, matchedSearchIds]);
 
   const completed = useMemo(() => {
     if (filter === 'energy' || filter === 'batch') return [];
@@ -113,13 +119,21 @@ export function useReminderFilters({
       if (filter === 'today' && rem.tag !== 'Today' && !occursOnDate(rem.schedule, now)) return false;
       if (filter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (filter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
+      if (filter === 'category' && categoryOf(rem) !== category) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [filter, completedReminders, matchedSearchIds, now]);
+  }, [filter, category, completedReminders, matchedSearchIds, now]);
+
+  /** How many open ones each category has. Null counts the ones without. */
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<ReminderCategory | null, number>();
+    for (const rem of activeReminders) counts.set(categoryOf(rem), (counts.get(categoryOf(rem)) ?? 0) + 1);
+    return counts;
+  }, [activeReminders]);
 
   /** Shows what one filter lets through. A chosen batch is left behind. */
-  const showFilter = (next: Exclude<ReminderFilter, 'batch'>) => {
+  const showFilter = (next: Exclude<ReminderFilter, 'batch' | 'category'>) => {
     setFilter(next);
     setSelectedBatchId(null);
   };
@@ -127,6 +141,19 @@ export function useReminderFilters({
   const showBatch = (id: string) => {
     setSelectedBatchId(id);
     setFilter('batch');
+  };
+
+  /** One category alone, also from a search for something else. */
+  const showCategory = (next: ReminderCategory | null) => {
+    setSelectedBatchId(null);
+    setSearchQuery('');
+    setCategory(next);
+    setFilter('category');
+  };
+
+  const sortBy = (next: ReminderSort) => {
+    showFilter('all');
+    setSort(next);
   };
 
   const dismissBatches = () => {
@@ -141,6 +168,13 @@ export function useReminderFilters({
   return {
     filter,
     showFilter,
+    /** Only means something while the filter is `category`. */
+    category,
+    showCategory,
+    categoryCounts,
+    sort,
+    sortBy,
+    openCount: activeReminders.length,
     searchQuery,
     setSearchQuery,
     canSearch: reminders.length > 0 || searchQuery.length > 0,
@@ -152,6 +186,6 @@ export function useReminderFilters({
     active,
     completed,
     /** The order can only be changed while every reminder is there to be seen. */
-    canReorder: filter === 'all' && !searchQuery.trim() && active.length > 1
+    canReorder: filter === 'all' && sort === 'day' && !searchQuery.trim() && active.length > 1
   };
 }
