@@ -279,11 +279,12 @@ export function RemindersPage({
       if (parsed.title) {
         setDraftTitle(parsed.title);
       }
-      if (parsed.date || parsed.time) {
+      if (parsed.date || parsed.time || parsed.repeat) {
         setDraftSchedule({
           date: parsed.date || toIsoDate(new Date()),
           time: parsed.time,
-          repeat: 'none'
+          repeat: parsed.repeat ?? 'none',
+          ...(parsed.weeklyDays && { weeklyDays: parsed.weeklyDays })
         });
       }
       if (parsed.tag !== 'General') {
