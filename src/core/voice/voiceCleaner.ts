@@ -1,14 +1,20 @@
 import {
   cleanConversationalNoiseLine,
   cleanReminderTitle,
-  detectDateAndTag
+  detectDateAndTag,
+  parseReminderDraft
 } from '../../domain/reminders/parseReminder';
+import type { RepeatFrequency } from '../../domain/reminders/types';
 
 export interface ParsedSpokenReminder {
   title: string;
   date: string | null;
   time: string | null;
   tag: 'General' | 'Today' | 'Urgent';
+  /** Only there when it comes again, as in "every Monday" or "daily". */
+  repeat?: Exclude<RepeatFrequency, 'none'>;
+  /** The weekdays it comes on, 0 (Sun) to 6 (Sat), when they were named. */
+  weeklyDays?: number[];
 }
 
 function normalizeSpokenCommon(raw: string): string {
@@ -81,10 +87,21 @@ export function parseSpokenReminder(
     ? strippedTag.charAt(0).toUpperCase() + strippedTag.slice(1)
     : noiseTrimmed;
 
-  return {
+  const once = {
     title: cleanedTitle.slice(0, 140),
     date: meta.date,
     time: meta.time,
     tag: meta.tag
+  };
+
+  // The words for how often it comes are not in the title any more, so they have to be kept here.
+  // It is read like a line typed on the Reminders page, so both start on the same day.
+  const { schedule } = parseReminderDraft(noiseTrimmed, refDate);
+  if (!schedule || schedule.repeat === 'none') return once;
+  return {
+    ...once,
+    date: schedule.date,
+    repeat: schedule.repeat,
+    ...(schedule.weeklyDays && { weeklyDays: schedule.weeklyDays })
   };
 }

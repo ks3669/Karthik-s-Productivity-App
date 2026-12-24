@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseReminderDraft } from '../../domain/reminders/parseReminder';
 import { cleanSpokenNoteText, parseSpokenReminder } from './voiceCleaner';
 
 describe('Zero-cost voice transcription cleaners', () => {
@@ -32,5 +33,43 @@ describe('Zero-cost voice transcription cleaners', () => {
       time: '07:30',
       tag: 'Today'
     });
+  });
+
+  it('keeps the rhythm of something that comes again', () => {
+    const tuesday = new Date(2026, 11, 15, 10, 0);
+    expect(parseSpokenReminder('uh remind me to water the plants every Monday', tuesday)).toEqual({
+      title: 'Water the plants',
+      date: '2026-12-21',
+      time: null,
+      tag: 'General',
+      repeat: 'weekly',
+      weeklyDays: [1]
+    });
+    // At ten in the morning, seven o'clock is over for today.
+    expect(parseSpokenReminder('take vitamins every day at 7 a.m.', tuesday)).toMatchObject({
+      date: '2026-12-16', time: '07:00', repeat: 'daily'
+    });
+    expect(parseSpokenReminder('take vitamins every day at 7 p.m.', tuesday)).toMatchObject({
+      date: '2026-12-15', time: '19:00', repeat: 'daily'
+    });
+    expect(parseSpokenReminder('Swim on Monday', tuesday)).toEqual({
+      title: 'Swim', date: '2026-12-21', time: null, tag: 'General'
+    });
+  });
+
+  it.each([
+    'Take vitamins daily',
+    'Stand up every weekday at 9am',
+    'Clean the kitchen every week',
+    'Pay the rent every month at 8pm',
+    'Pay the rent monthly on Jan 31',
+    'Renew the insurance yearly',
+    'Water the plants every Sun'
+  ])('understands "%s" like the line on the Reminders page', (words) => {
+    const now = new Date(2026, 11, 15, 10, 0);
+    const { title, schedule } = parseReminderDraft(words, now);
+    const heard = parseSpokenReminder(words, now);
+    expect(schedule?.repeat).not.toBe('none');
+    expect(heard).toEqual({ title, tag: 'General', ...schedule });
   });
 });
