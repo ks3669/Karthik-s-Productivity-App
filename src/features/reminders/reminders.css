@@ -301,7 +301,7 @@
     white-space: nowrap;
   }
   /* On a narrow phone the title needs this room, and more so with a bell or two beside it. */
-  @media (max-width: 374px) {
+  @media (max-width: 379px) {
     .rem-numbers {
       display: none;
     }
