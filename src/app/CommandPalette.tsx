@@ -339,14 +339,16 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
                   className={`hit cmd-item${index === current ? ' is-active' : ''}${action.id.startsWith('go-') ? ' is-place' : ''}`}
                 >
                   <action.icon size={17} aria-hidden="true" />
-                  <span className={`cmd-label${action.isDone ? ' is-done' : ''}`}>
-                    <HighlightedText text={action.label} terms={action.found} />
-                  </span>{' '}
-                  {action.when && <small>{action.when} </small>}
-                  <small>
-                    {action.kind && <span className="sr-only">{action.kind}, </span>}
-                    {action.related ? <Ai>{action.hint}</Ai> : action.hint}
-                  </small>
+                  <span className="cmd-words">
+                    <span className={`cmd-label${action.isDone ? ' is-done' : ''}`}>
+                      <HighlightedText text={action.label} terms={action.found} />
+                    </span>{' '}
+                    {action.when && <small>{action.when} </small>}
+                    <small>
+                      {action.kind && <span className="sr-only">{action.kind}, </span>}
+                      {action.related ? <Ai>{action.hint}</Ai> : action.hint}
+                    </small>
+                  </span>
                 </button>
               ))}
               {/* Tells a screen reader which line Enter would run while the arrow keys move. */}

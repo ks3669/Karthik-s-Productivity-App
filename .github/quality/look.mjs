@@ -173,8 +173,9 @@ const measure = () => {
 /** Every page keeps to the width of the screen, from a small phone to a wide window. */
 async function staysInside(browser, origin, errors, phone = false) {
   const open = at => ({ id: 'open-' + at, title: 'Open ' + at, tag: 'Home', completed: false, createdAt: lastWeek, subReminders: [], schedule: null });
+  const invoice = { ...open(0), title: 'Send the December invoice', schedule: { date: '2099-12-22', time: '17:00', repeat: 'none' } };
   const context = await openContext(browser, origin, errors, {
-    isMobile: phone, hasTouch: phone, saved: { [NOTES]: notes, [REMINDERS]: Array.from({ length: 12 }, (_, at) => open(at)) }
+    isMobile: phone, hasTouch: phone, saved: { [NOTES]: notes, [REMINDERS]: [invoice, ...Array.from({ length: 11 }, (_, at) => open(at + 1))] }
   });
   const page = await context.newPage();
   // The fullest top line there is: how many there are, and the sign that alerts are muted.
@@ -206,7 +207,7 @@ async function staysInside(browser, origin, errors, phone = false) {
     // Cmd+K names the places to go to. Where there is little room, what they are about gives way.
     await page.keyboard.press('Control+k');
     await page.locator('.is-place').nth(4).waitFor();
-    assert.deepEqual(await page.locator('.is-place > .cmd-label').evaluateAll(names =>
+    assert.deepEqual(await page.locator('.is-place .cmd-label').evaluateAll(names =>
       names.filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent)), [], `The name of a place is whole at ${width}`);
 
     // With more lines than fit, the panel stays on the screen, and on a phone above its keyboard.
@@ -219,6 +220,14 @@ async function staysInside(browser, origin, errors, phone = false) {
     });
     assert(line.left >= 8 && line.right <= width - 8 && line.top >= 8, `Cmd+K is on the screen at ${width}: ${JSON.stringify(line)}`);
     assert(panel.top >= line.bottom && panel.bottom <= height * (width <= 700 ? 0.61 : 1) - (width <= 700 ? 0 : 20), `What it finds stays above the keyboard at ${width}: ${JSON.stringify(panel)}`);
+    // The words somebody looks for are whole, and so is the time. On a phone it stands right below them.
+    const found = await page.locator('.cmd-item', { hasText: invoice.title }).locator('.cmd-label, small').evaluateAll(parts => parts.map(part => {
+      const { left, top, bottom } = part.getBoundingClientRect();
+      return { words: part.textContent, isWhole: part.scrollWidth <= part.clientWidth, left, top, bottom };
+    }));
+    const [title, time] = found;
+    assert(found.length === 2 && title.isWhole && time.isWhole &&
+      (width < 500 ? time.left === title.left && Math.abs(time.top - title.bottom) < 4 : time.left > title.left), `What it found at ${width}: ${JSON.stringify(found)}`);
     await page.keyboard.press('Escape');
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
 
@@ -563,6 +572,15 @@ async function pressing(browser, origin, errors) {
   await button('Back to Notes').click();
   await row('Note 25').waitFor();
   assert.equal(await scrolled(), place, 'The list is where it was left');
+  // Every other page starts at its top, however far down the last one was left. The first time a page
+  // has to be loaded, and that alone goes to the top. So each of them is opened twice.
+  for (const name of ['Settings', 'Notes', 'Settings', 'Notes']) {
+    await page.locator('.ws-stage-body').evaluate(body => { body.scrollTop = 600; });
+    assert(await scrolled() > 200, 'There is something to scroll');
+    await button(name).click();
+    await page.locator(`.page[aria-label="${name}"]`).waitFor();
+    assert.equal(await scrolled(), 0, `${name} starts at its top`);
+  }
 
   // The keys of the timer also work right after a press with the mouse. Only when the keyboard
   // went to a button, Space presses that one.
@@ -613,7 +631,11 @@ async function pressing(browser, origin, errors) {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Day and night, and another look, change at once: no part of the page fades there in its own time.
-  // The mouse stays where it is, so nothing else can be fading.
+  // The page has just moved below the mouse, and what the mouse leaves or enters may fade. So it first
+  // goes to the empty edge, until all is still.
+  await page.mouse.move(1270, 400);
+  await until(page, 'Nothing fades under the mouse any more', () =>
+    !document.querySelector('.look:hover') && !document.getAnimations().some(({ transitionProperty }) => transitionProperty));
   for (const choice of [button('Dark'), page.locator('.look').nth(2), button('Light')]) {
     const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const fading = await choice.evaluate(async button => {

@@ -56,12 +56,18 @@ function ViewFallback() {
   );
 }
 
+/**
+ * Stands before a page, so the page starts at its top, and a field in it that takes the keyboard still
+ * comes into sight after that. The other way round, somebody would write in a field far below the screen.
+ */
+function PageStarts() {
+  useLayoutEffect(scrollPageToTop, []);
+  return null;
+}
+
 /** Stands behind a page, so it speaks up when the page is really there, also when it had to be loaded. */
 function PageArrived() {
-  useLayoutEffect(() => {
-    scrollPageToTop();
-    arriveOnPage();
-  }, []);
+  useLayoutEffect(arriveOnPage, []);
   return null;
 }
 
@@ -198,6 +204,7 @@ export function App() {
                   onSearch={() => setPaletteOpen(true)}
                 >
                   <Suspense fallback={<ViewFallback />}>
+                    <PageStarts key={`top of ${view}`} />
                     {view === 'home' && (
                       <HomeWithTimer
                         prefetchService={prefetchService}

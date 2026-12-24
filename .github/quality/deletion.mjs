@@ -270,8 +270,21 @@ async function withGoogle(browser, origin) {
   device.cookie = server.start(ids.ann);
   server.chosen = 'ann';
   await page.reload();
-  await leave();
-  await panel(page).getByLabel('To delete this account').waitFor();
+  // Back from Google the last step is on the screen, far down a long page, and the next key goes into its field.
+  for (const [width, height] of [[375, 667], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await leave();
+    const field = panel(page).getByLabel('To delete this account');
+    await field.waitFor();
+    await profile(page).getByText('@ann').waitFor();
+    await page.waitForTimeout(400);
+    const place = await field.evaluate(one => {
+      const { left, width, top, height } = one.getBoundingClientRect();
+      return { top, hasKeyboard: document.activeElement === one, isSeen: document.elementFromPoint(left + width / 2, top + height / 2) === one };
+    });
+    assert(place.hasKeyboard && place.isSeen, `The last step at ${width} x ${height}: ${JSON.stringify(place)}`);
+    if (width === 375) await press(page, 'Cancel');
+  }
   assert.deepEqual(server.deletions, [], 'returning from Google deleted something');
   // Waiting too long after returning is explained, and signing in once more continues.
   server.sessions.forEach(session => { session.fresh = false; });
