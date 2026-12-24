@@ -38,15 +38,19 @@ afterEach(() => {
 });
 
 /** The page around it: the line to type in with its button, the question, and something else. */
-const show = (asked: Conflict | null, line = 'Call mom tomorrow 5pm') =>
+const show = (asked: Conflict | null, line = 'Call mom tomorrow 5pm', list = [TIMES.existing]) =>
   act(() =>
     root.render(
-      <>
-        <input aria-label="line" />
-        <button className="go">Add</button>
-        <DuplicateQuestion conflict={asked} line={line} now={NOW} {...did} />
+      <div className="rem-top">
+        <form className="reminder-composer">
+          <input aria-label="line" />
+          <button type="button" className="go">
+            Add
+          </button>
+        </form>
+        <DuplicateQuestion conflict={asked} line={line} reminders={list} now={NOW} {...did} />
         <button>Something else</button>
-      </>
+      </div>
     )
   );
 const button = (name: string) => [...box.querySelectorAll('button')].find((one) => one.textContent!.startsWith(name))!;
@@ -82,7 +86,7 @@ it.each([
   [conflict('conflicting-repeat', at('2027-01-01', null, 'monthly'), at('2026-12-23', null, 'weekly')), 'but it repeats differently', 'Jan 1, monthly', 'today, weekly'],
   [conflict('conflicting-time', at('2026-12-24', '15:00'), at('2026-12-24', '17:00'), 1), 'at another time', 'tomorrow, 3:00 PM · 1 step', 'tomorrow, 5:00 PM · keeps the steps']
 ])('says what is different: %#', (asked, words, was, is) => {
-  show(asked);
+  show(asked, undefined, [asked.existing]);
   expect(box.querySelector('p')!.textContent).toBe(`“Call mom” is in your list already, ${words}. Which one do you want?`);
   expect(button('Keep the one you have').textContent).toBe(`Keep the one you have ${was}`);
   expect(button('Use the new one').textContent).toBe(`Use the new one ${is}`);
@@ -107,6 +111,7 @@ it('goes away with Escape and with a press on something else, but not with anoth
   expect(did.onCancel).toHaveBeenCalledTimes(1);
   act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   expect(did.onCancel).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(box.querySelector('input'));
   expect(did.onKeepExisting).not.toHaveBeenCalled();
 });
 
@@ -115,6 +120,21 @@ it('goes away when somebody writes on in the line, because an answer would empty
   show({ ...TIMES });
   expect(did.onCancel).not.toHaveBeenCalled();
   show(TIMES, 'Call mom tomorrow 5pm about Sunday');
+  expect(did.onCancel).toHaveBeenCalledTimes(1);
+});
+
+it.each<[string, (was: ReminderItem) => ReminderItem[]]>([
+  ['was taken back with Undo', () => []],
+  ['is done', (was) => [{ ...was, completed: true }]],
+  ['was moved', (was) => [{ ...was, schedule: at('2026-12-26', '15:00') }]],
+  ['has another name', (was) => [{ ...was, title: 'Call dad' }]]
+])('goes away when the one it is about %s, because an answer would lose the new words', (_, list) => {
+  const was = TIMES.existing;
+  show(TIMES);
+  // Read again from the storage, with a step done: it is still the same.
+  show(TIMES, undefined, [{ ...was, id: 'other' }, { ...was, subReminders: was.subReminders.slice(1), schedule: { ...was.schedule! } }]);
+  expect(did.onCancel).not.toHaveBeenCalled();
+  show(TIMES, undefined, list(was));
   expect(did.onCancel).toHaveBeenCalledTimes(1);
 });
 

@@ -211,22 +211,21 @@ async function findsOnPhones(browser, origin) {
   }
 }
 
-/** What the question says, from its first word to "Cancel". */
 const questionOf = page => page.getByRole('group', { name: /is in your list already/ });
 
 async function doubles(browser, origin) {
-  const tomorrow = (time) => ({ date: '2026-12-24', time, repeat: 'none' });
   const steps = [{ id: 's1', title: 'Find the number', completed: true }, { id: 's2', title: 'Ask about Sunday', completed: false }];
-  const opened = await open(browser, origin, { viewport: { width: 1920, height: 1000 } }, false, '/#reminder',
-    { now: NOW, saved: { [REMINDERS]: [one('Call mom', { schedule: tomorrow('15:00'), subReminders: steps }), one('Read chapter 1')] } });
+  const mom = one('Call mom', { schedule: { date: '2026-12-24', time: '15:00', repeat: 'none' }, category: 'home', subReminders: steps });
+  const opened = await open(browser, origin, { viewport: { width: 1920, height: 1000 } }, false, '/#reminder', { now: NOW, saved: { [REMINDERS]: [mom, one('Read chapter 1')] } });
   const { page, button, press, toast, hasKeyboard, done: close } = opened;
-  const line = page.getByLabel('New primary reminder'), question = questionOf(page);
+  const line = page.getByLabel('New primary reminder'), question = questionOf(page), top = page.locator('.rem-top');
   const rows = page.locator('.reminder-card:not(.ghost)').filter({ has: page.locator('.row-title').getByText('Call mom', { exact: true }) });
-  const times = async () => (await rows.locator('.row-when').allInnerTexts()).map(words => words.split(', ').at(-1)).sort();
-  const top = page.locator('.rem-top');
+  /** Each "Call mom" in the list with all that belongs to it. */
+  const list = async () => (await rows.locator('.row-words:not(.sub *)').allInnerTexts()).map(words => words.replace(/\s+/g, ' ').trim()).sort();
+  const AS_IT_WAS = 'Call mom tomorrow, 3:00 PM Home 1 of 2 done';
   const atRest = (await top.boundingBox()).height;
-  const ask = async () => {
-    await line.fill('Call mom tomorrow 5pm');
+  const ask = async (words = 'Call mom tomorrow 5pm') => {
+    await line.fill(words);
     await line.press('Enter');
     await question.waitFor();
     await hasKeyboard(question.getByRole('button').first());
@@ -247,7 +246,8 @@ async function doubles(browser, origin) {
     await leave();
     await question.waitFor({ state: 'detached' });
     assert.equal(await line.inputValue(), 'Call mom tomorrow 5pm', `${way} keeps the words`);
-    assert.deepEqual(await times(), ['3:00 PM'], `${way} changes nothing`);
+    if (way !== 'A press beside it') await hasKeyboard(line);
+    assert.deepEqual(await list(), [AS_IT_WAS], `${way} changes nothing`);
     await ask();
   }
   // Whoever writes on has something else in mind.
@@ -261,33 +261,48 @@ async function doubles(browser, origin) {
   await question.getByRole('button', { name: /^Keep the one you have/ }).click();
   await toast('Kept existing “Call mom”.');
   await hasKeyboard(line);
-  assert.deepEqual([await line.inputValue(), await times()], ['', ['3:00 PM']]);
+  assert.deepEqual([await line.inputValue(), await list()], ['', [AS_IT_WAS]]);
+  // What the new one does not say stays: the category and the steps.
   await ask();
   await question.getByRole('button', { name: /^Use the new one/ }).click();
   await toast('Updated to tomorrow, 5:00 PM: Call mom');
-  assert.deepEqual([await times(), await rows.locator('.sub').count()], [['5:00 PM'], 2], 'the steps stay');
+  assert.deepEqual([await line.inputValue(), await list()], ['', ['Call mom tomorrow, 5:00 PM Home 1 of 2 done']]);
   await press('Undo');
-  await until(async () => (await times()).join() === '3:00 PM', 'the old time is back');
+  await until(async () => (await list()).join() === AS_IT_WAS, 'the old time is back');
   await ask();
   await button('Keep both').dblclick();
   await toast('Kept both reminders for “Call mom”.');
-  assert.deepEqual(await times(), ['3:00 PM', '5:00 PM'], 'the new one is there once');
+  assert.deepEqual(await list(), [AS_IT_WAS, 'Call mom tomorrow, 5:00 PM'], 'the new one is there once, with nothing from the old one');
   await until(async () => (await top.boundingBox()).height === atRest, 'closed it leaves no trace');
+
+  // The page is not covered. With "Undo" the one it asks about can go, and then the new words must not go as well.
+  await line.fill('Water the roses tomorrow 3pm');
+  await line.press('Enter');
+  await toast('Added for tomorrow, 3:00 PM');
+  await ask('Water the roses tomorrow 5pm');
+  await page.keyboard.press('Control+z');
+  await question.waitFor({ state: 'detached' });
+  assert.equal(await line.inputValue(), 'Water the roses tomorrow 5pm');
   await close();
 }
 
 async function doublesOnPhones(browser, origin) {
-  for (const width of [320, 390]) {
+  const weekly = { date: '2026-12-24', time: '15:00', repeat: 'weekly', weeklyDays: [1, 2, 4, 6] };
+  for (const [width, title] of [[320, LONG], [390, LONG], [390, 'Call mom']]) {
+    const mine = one(title, title === LONG ? { schedule: weekly, subReminders: [{ id: 's', title: 'Find the policy', completed: false }] }
+      : { schedule: { date: '2026-12-24', time: '15:00', repeat: 'none' } });
     const { page, done: close } = await open(browser, origin, { viewport: { width, height: 700 }, hasTouch: true, isMobile: true }, false, '/#reminder',
-      { now: NOW, saved: { [REMINDERS]: [one(LONG, { schedule: { date: '2026-12-24', time: '15:00', repeat: 'weekly', weeklyDays: [1, 2, 4, 6] }, subReminders: [{ id: 's', title: 'Find the policy', completed: false }] })] } });
+      { now: NOW, saved: { [REMINDERS]: [mine] } });
     // The calendar of the line would lie over the question, so it closes.
-    await page.getByLabel('New primary reminder').fill(`${LONG} tomorrow 5pm`);
+    await page.getByLabel('New primary reminder').fill(`${title} tomorrow 5pm`);
     await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).tap();
     await page.locator('.reminder-composer .unfold.is-on').waitFor();
     await page.getByRole('button', { name: 'Add', exact: true }).tap();
     await questionOf(page).waitFor();
     await page.waitForTimeout(400);
-    assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question can be read and pressed at ${width}`);
+    assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question about "${title.slice(0, 8)}" can be read and pressed at ${width}`);
+    const heights = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).map(one => one.getBoundingClientRect().height));
+    assert(heights.every(height => height >= 44), `a thumb has room on both answers at ${width}, not only ${heights}`);
     await close();
   }
 }

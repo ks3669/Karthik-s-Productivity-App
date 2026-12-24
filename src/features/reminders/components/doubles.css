@@ -1,9 +1,5 @@
 /* A new reminder with the words of one in the list: the question opens right below the white line. */
 @layer components {
-  /* Closed it takes no room, not even the distance to that line. */
-  .doubles:not(.is-on) {
-    margin-top: -8px;
-  }
   .doubles-sign {
     flex: none;
     width: 18px;
@@ -43,11 +39,17 @@
     line-height: var(--text-row--line-height);
   }
 }
-/* A finger may land anywhere in the line. */
+/* A finger may land anywhere in the line. The first answer has the keyboard, so that a screen reader says
+   it. Here it is lit for that and not framed, because nobody has pressed a key. */
 @media (pointer: coarse) {
   @layer components {
     .doubles-answer {
       width: calc(100% + 24px);
+      padding-block: 10px;
+    }
+    .doubles-answer:focus-visible {
+      outline: none;
+      background: color-mix(in srgb, var(--pal-accent) 16%, transparent);
     }
   }
 }

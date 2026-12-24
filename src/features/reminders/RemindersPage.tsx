@@ -347,6 +347,7 @@ export function RemindersPage({
               <DuplicateQuestion
                 conflict={draft.duplicate}
                 line={draft.title}
+                reminders={reminders}
                 now={now}
                 onAsk={() => draft.setScheduleOpen(false)}
                 onKeepExisting={draft.answerDuplicate.keepExisting}

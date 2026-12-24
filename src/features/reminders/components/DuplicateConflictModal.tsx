@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { Copy } from 'lucide-react';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
-import type { DuplicateConflictReason } from '../../../domain/reminders/dedupe';
+import { schedulesEqual, type DuplicateConflictReason } from '../../../domain/reminders/dedupe';
 import { inSentence, scheduleWords } from '../../../domain/reminders/inWords';
 import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from '../../../domain/reminders/types';
@@ -24,6 +24,7 @@ interface DuplicateQuestionProps {
   conflict: PendingDuplicateConflict | null;
   /** What stands in the white line now. */
   line: string;
+  reminders: readonly ReminderItem[];
   now: Date;
   /** It opens. What lies over its place has to go. */
   onAsk: () => void;
@@ -43,7 +44,7 @@ const REASONS: Record<DuplicateConflictReason, string> = {
  * Asked right below the white line when a new reminder has the same words as one in the list but
  * says something else. Until there is an answer nothing changes, and the words stay in the line.
  */
-export function DuplicateQuestion({ conflict, line, now, onAsk, onCancel, ...answers }: DuplicateQuestionProps) {
+export function DuplicateQuestion({ conflict, line, reminders, now, onAsk, onCancel, ...answers }: DuplicateQuestionProps) {
   const isAsking = conflict !== null;
   const box = useRef<HTMLDivElement>(null);
   // It can still be read while it closes.
@@ -63,8 +64,22 @@ export function DuplicateQuestion({ conflict, line, now, onAsk, onCancel, ...ans
     else if (line !== askedFor.current) onCancel();
   }, [isAsking, line]);
 
+  // "Undo" or another device can take away the one it is about. With an answer the new words would be lost then.
+  const isTrue = !conflict || reminders.some((reminder) => isAsItWas(reminder, conflict.existing));
+  useEffect(() => {
+    if (!isTrue) onCancel();
+  }, [isTrue]);
+
   // Another press on "Add" asks the same question again, so it stays.
-  useCloseOutside(isAsking, (part) => part === box.current || part.matches('.go'), () => onCancel());
+  useCloseOutside(
+    isAsking,
+    (part) => part === box.current || part.matches('.go'),
+    ({ byKey }) => {
+      onCancel();
+      // The words wait in the line, and so does the keyboard.
+      if (byKey) box.current?.closest('.rem-top')?.querySelector<HTMLElement>('.reminder-composer > input')?.focus();
+    }
+  );
 
   return (
     <Unfold open={isAsking} className="doubles">
@@ -81,13 +96,16 @@ export function DuplicateQuestion({ conflict, line, now, onAsk, onCancel, ...ans
   );
 }
 
+const isAsItWas = (is: ReminderItem, was: ReminderItem) =>
+  is.id === was.id && !is.completed && is.title === was.title && schedulesEqual(is.schedule, was.schedule);
+
 /** When it comes next, with its time and how often, as the list says it. */
 function whenOf(reminder: ReminderItem, now: Date): string {
   const day = inOneList(groupByDay([reminder], now))[0]?.day ?? null;
   return inSentence(scheduleWords(reminder.schedule && { ...reminder.schedule, date: day }, now)) || 'any day';
 }
 
-type QuestionProps = Omit<DuplicateQuestionProps, 'conflict' | 'line' | 'onAsk'> & { conflict: PendingDuplicateConflict };
+type QuestionProps = Omit<DuplicateQuestionProps, 'conflict' | 'line' | 'reminders' | 'onAsk'> & { conflict: PendingDuplicateConflict };
 
 function Question({ conflict, now, onKeepExisting, onUseIncoming, onKeepBoth, onCancel }: QuestionProps) {
   const id = useId();
