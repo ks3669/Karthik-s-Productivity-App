@@ -41,6 +41,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The name of a place stays whole, and what it is about gives way. */
+  .cmd-item.is-place > .cmd-label {
+    flex: none;
+  }
+  .cmd-item.is-place > small {
+    flex: 0 1 auto;
+    max-width: none;
+  }
   /* What smart search has to say stands below the words, as quietly as the times. */
   .cmd-panel > .smart-search-status {
     padding: 10px 12px 6px 39px;

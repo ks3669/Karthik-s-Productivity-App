@@ -131,22 +131,16 @@ describe('Home of an account', () => {
     expect([saved('account-a')[0].completed, saved('account-b')[0].completed]).toEqual([false, true]);
   });
 
-  it('stays up when an entry of the saved list is empty, and still shows what is for today', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('works as always when entries of the saved list are damaged', async () => {
     save('account-c', [null, 7, { id: 'x', title: 'Pay the rent', completed: false, tag: 'Today' }, task('Call', TODAY, '10:30')]);
     setActiveUserScopeId('account-c');
     await draw();
     await settle();
-    expect(document.querySelector('.home-greeting')).not.toBeNull();
-    expect(day('Today')).toEqual(['Call 10:30 AM', 'Pay the rent']);
-    // Changing it would need the list that cannot be read, so there is nothing to tick and no start card.
-    expect([isUp(), document.querySelector('.days input')]).toEqual([false, null]);
-    await passTime(16 * 60_000);
-    expect(day('Today')).toEqual(['Call since 10:30 AM', 'Pay the rent']);
-    // Nobody tells this page about a change, so it looks again with every minute.
-    save('account-c', [null, task('Call', TODAY, '10:30')]);
-    await passTime(60_000);
-    expect(day('Today')).toEqual(['Call since 10:30 AM']);
+    expect([title(), detail(), day('Today')]).toEqual(['Call', 'Today at 10:30 AM', ['Pay the rent']]);
+    await press('Already done');
+    await passTime(0);
+    expect((await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, [])).map(({ id, completed }) => [id, completed]))
+      .toEqual([['x', false], ['Call', true]]);
   });
 });
 

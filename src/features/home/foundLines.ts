@@ -1,7 +1,6 @@
 import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
-import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
+import { heardSchedule, parseSpokenReminder, saysWhen } from '../../core/voice/voiceCleaner';
 import { scheduleWords } from '../../domain/reminders/inWords';
-import { createEmptySchedule, toIsoDate } from '../../domain/reminders/schedule';
 
 /** One line below the white line on Home: something that was found, or the offer to add the words. */
 export interface FoundLine {
@@ -74,14 +73,12 @@ export function foundLines(
   const notes = found.notes.map(noteLine);
   if (words.length < 2) return { reminders, notes, add: null, addFirst: false };
 
-  const { title, date, time } = parseSpokenReminder(words, now);
-  // One without a day counts for today.
-  const schedule = { ...createEmptySchedule(), date: date ?? toIsoDate(now), time };
-  const saysWhen = Boolean(date || time) && title.toLowerCase() !== words.toLowerCase();
+  const heard = parseSpokenReminder(words, now);
+  const isMore = saysWhen(heard) && heard.title.toLowerCase() !== words.toLowerCase();
   return {
     reminders,
     notes,
-    add: { id: 'add', kind: 'add', title: `Remind me: ${title || words}`, side: scheduleWords(schedule, now) },
-    addFirst: saysWhen && ![...found.reminders, ...found.notes].some(isComplete)
+    add: { id: 'add', kind: 'add', title: `Remind me: ${heard.title || words}`, side: scheduleWords(heardSchedule(heard, now), now) },
+    addFirst: isMore && ![...found.reminders, ...found.notes].some(isComplete)
   };
 }

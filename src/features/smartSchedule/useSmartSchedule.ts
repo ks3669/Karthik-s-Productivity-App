@@ -27,7 +27,6 @@ export interface SmartScheduleState {
   downloadProgress: number;
   canEnable: boolean;
   enableModel: () => void;
-  dismiss: () => void;
 }
 
 export function useSmartSchedule(
@@ -36,9 +35,10 @@ export function useSmartSchedule(
 ): SmartScheduleState {
   const [status, setStatus] = useState<SmartScheduleState['status']>('idle');
   const [suggestion, setSuggestion] = useState<ScheduleSuggestion | null>(null);
-  const [dismissedFor, setDismissedFor] = useState<string>('');
   const [modelState, setModelState] = useState<ModelLoadState>({ status: 'disabled' });
   const [optInTick, setOptInTick] = useState(0);
+  /** The words everything below is about. Right after a new letter it is still about the words before. */
+  const [about, setAbout] = useState('');
 
   const reqSeqRef = useRef(0);
   const trimmed = title.trim();
@@ -50,7 +50,8 @@ export function useSmartSchedule(
 
   useEffect(() => {
     const reqId = ++reqSeqRef.current;
-    if (!enabled || trimmed.length < MIN_TITLE_LENGTH || dismissedFor === trimmed) {
+    setAbout(trimmed);
+    if (!enabled || trimmed.length < MIN_TITLE_LENGTH) {
       setStatus('idle');
       setSuggestion(null);
       return;
@@ -130,7 +131,7 @@ export function useSmartSchedule(
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [trimmed, enabled, dismissedFor, optInTick, loadFailed]);
+  }, [trimmed, enabled, optInTick, loadFailed]);
 
   const enableModel = useCallback(() => {
     const reqId = ++reqSeqRef.current;
@@ -145,24 +146,18 @@ export function useSmartSchedule(
       });
   }, []);
 
-  const dismiss = useCallback(() => {
-    setDismissedFor(trimmed);
-    setStatus('idle');
-    setSuggestion(null);
-  }, [trimmed]);
-
   const downloadProgress = modelState.status === 'downloading' ? modelState.progress : 0;
-  const waiting = enabled && trimmed.length >= MIN_TITLE_LENGTH && dismissedFor !== trimmed &&
+  const waiting = enabled && trimmed.length >= MIN_TITLE_LENGTH &&
     (status === 'needs-opt-in' || status === 'idle' || status === 'downloading');
   const effectiveStatus = waiting && modelState.status === 'downloading' ? 'downloading' : status;
   const canEnable = !isLocalMlEnabled() && modelState.status !== 'downloading';
 
+  const isStale = about !== trimmed;
   return {
-    status: effectiveStatus,
-    suggestion,
+    status: isStale ? 'idle' : effectiveStatus,
+    suggestion: isStale ? null : suggestion,
     downloadProgress,
     canEnable,
-    enableModel,
-    dismiss
+    enableModel
   };
 }

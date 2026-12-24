@@ -4,8 +4,10 @@ import {
   pushUserWorkspaceToServer,
   syncUserWorkspaceNow
 } from './localStore';
+import type { ListKey } from './keys';
+import { separate } from './mergeChange';
 import { getActiveUserScopeId } from './scope';
-import type { SyncIdItem } from './syncMerge';
+import { toList, type SyncIdItem } from './syncMerge';
 
 const TOMBSTONE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const TOMBSTONE_MAX_COUNT = 100;
@@ -67,6 +69,12 @@ export async function syncRecycleBinOnOpen(): Promise<boolean> {
   return syncUserWorkspaceNow(uid, { forceDispatch: true });
 }
 
+/** Both lists as an open page shows them. */
+async function readLists<TActive extends ActiveLikeItem, TTrash extends TrashLikeItem>(activeKey: ListKey, trashKey: string) {
+  const [items, bin] = await Promise.all([localStore.get(activeKey, null), localStore.get(trashKey, null)]);
+  return separate({ items: toList<TActive>(items) ?? [], bin: toList<TTrash>(bin) ?? [] });
+}
+
 /**
  * Restores a trashed note/reminder while detecting if another device already
  * permanently deleted it newer, and stamps `updatedAt` + pushes immediately (<1s).
@@ -76,7 +84,7 @@ export async function executeConfirmedRestore<
   TTrash extends TrashLikeItem
 >(params: {
   id: string;
-  activeKey: string;
+  activeKey: ListKey;
   trashKey: string;
   toActiveItem: (trashed: TTrash, restoredAt: number) => TActive;
 }): Promise<TrashActionResult> {
@@ -87,14 +95,7 @@ export async function executeConfirmedRestore<
     await hydrateUserWorkspaceFromServer(uid, { forceDispatch: true });
   }
 
-  const [freshTrash, freshActive] = await Promise.all([
-    localStore.get<TTrash[]>(trashKey, []),
-    localStore.get<TActive[]>(activeKey, [])
-  ]);
-
-  const trashList = Array.isArray(freshTrash) ? freshTrash : [];
-  const activeList = Array.isArray(freshActive) ? freshActive : [];
-
+  const { items: activeList, bin: trashList } = await readLists<TActive, TTrash>(activeKey, trashKey);
   const targetTrash = trashList.find((t) => t.id === id);
   const existingActive = activeList.find((a) => a.id === id);
 
@@ -134,10 +135,13 @@ export async function executeConfirmedRestore<
   const nextActive = [restoredItem, ...activeList.filter((a) => a.id !== id)];
   const nextTrash = trashList.filter((t) => t.id !== id);
 
-  await Promise.all([
-    localStore.set(trashKey, nextTrash),
-    localStore.set(activeKey, nextActive)
-  ]);
+  await localStore.change(
+    activeKey,
+    { items: activeList, bin: trashList },
+    { items: nextActive, bin: nextTrash }
+  );
+  // The open page shows it now. The server may take long, or not answer at all.
+  notifyScopeUpdated(uid);
 
   if (uid) {
     const pushed = await pushUserWorkspaceToServer(uid, { onlyKeys: [trashKey, activeKey] });
@@ -154,7 +158,6 @@ export async function executeConfirmedRestore<
     }
   }
 
-  notifyScopeUpdated(uid);
   return { status: 'ok' };
 }
 
@@ -167,36 +170,28 @@ export async function executeConfirmedPermanentDelete<
   TTrash extends TrashLikeItem
 >(params: {
   id: string;
-  activeKey: string;
+  activeKey: ListKey;
   trashKey: string;
   forcePurge?: boolean;
 }): Promise<TrashActionResult> {
   const { id, activeKey, trashKey, forcePurge = false } = params;
   const uid = getActiveUserScopeId();
 
+  const known = await readLists<TActive, TTrash>(activeKey, trashKey);
+
   // Guest mode has no remote DB — delete immediately in 0ms.
   if (!uid) {
-    const currentTrash = await localStore.get<TTrash[]>(trashKey, []);
-    const nextTrash = (Array.isArray(currentTrash) ? currentTrash : []).filter((t) => t.id !== id);
-    await localStore.set(trashKey, nextTrash);
+    await localStore.change(activeKey, known, { ...known, bin: known.bin.filter((t) => t.id !== id) });
     notifyScopeUpdated(null);
     return { status: 'ok' };
   }
 
-  const preTrash = await localStore.get<TTrash[]>(trashKey, []);
-  const preTrashItem = (Array.isArray(preTrash) ? preTrash : []).find((t) => t.id === id);
+  const preTrashItem = known.bin.find((t) => t.id === id);
 
   // Pull fresh remote state first so we catch cross-device Restores within <1s.
   const pulledOkOrSkipped = await hydrateUserWorkspaceFromServer(uid, { forceDispatch: true });
 
-  const [freshTrash, freshActive] = await Promise.all([
-    localStore.get<TTrash[]>(trashKey, []),
-    localStore.get<TActive[]>(activeKey, [])
-  ]);
-
-  const trashList = Array.isArray(freshTrash) ? freshTrash : [];
-  const activeList = Array.isArray(freshActive) ? freshActive : [];
-
+  const { items: activeList, bin: trashList } = await readLists<TActive, TTrash>(activeKey, trashKey);
   const targetTrash = trashList.find((t) => t.id === id);
   const remoteRestored = activeList.find((a) => a.id === id);
   const title = getItemTitle(remoteRestored ?? targetTrash ?? preTrashItem);
@@ -265,20 +260,16 @@ export async function executeConfirmedPermanentDelete<
   const nextActive = activeList.filter((a) => a.id !== id);
   const changedActive = nextActive.length !== activeList.length;
 
-  await localStore.set(trashKey, nextTrash);
-  if (changedActive) {
-    await localStore.set(activeKey, nextActive);
-  }
+  const before = { items: activeList, bin: trashList };
+  const after = { items: nextActive, bin: nextTrash };
+  await localStore.change(activeKey, before, after);
 
   const keysToPush = changedActive ? [trashKey, activeKey] : [trashKey];
   const pushed = await pushUserWorkspaceToServer(uid, { onlyKeys: keysToPush });
 
   if (!pushed) {
     // DB rejected or offline: roll back so permanent deletion only completes when DB reflects it.
-    await localStore.set(trashKey, trashList);
-    if (changedActive) {
-      await localStore.set(activeKey, activeList);
-    }
+    await localStore.change(activeKey, after, before);
     notifyScopeUpdated(uid);
     return {
       status: 'error',
