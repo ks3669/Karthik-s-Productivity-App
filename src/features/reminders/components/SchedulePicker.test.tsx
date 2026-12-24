@@ -205,9 +205,13 @@ describe('the calendar behind "Choose a date"', () => {
     expect(buttonNamed('Any day')).toBeUndefined();
     await press(dayCell('2026-12-25'));
     // An empty choice is a choice too. Without it "friday" in the typed words would come back.
-    await press(buttonNamed('Any day'));
+    buttonNamed('Any day')!.focus();
+    await press(document.activeElement);
     expect(saved()).toEqual(createEmptySchedule());
     expect(onClear).not.toHaveBeenCalled();
+    // It is gone now, so the keyboard goes on right beside it.
+    expect(buttonNamed('Any day')).toBeUndefined();
+    expect(focused()).toBe('Done');
   });
 
   it('begins with this week, and says every day in full with how much is on it', async () => {
@@ -455,8 +459,16 @@ describe('how often', () => {
     expect(saved()).toMatchObject({ customEvery: 40 });
     await act(async () => number().blur());
     expect(number().value).toBe('40');
-    await type(number(), '1');
-    expect((labelled('One less') as HTMLButtonElement).disabled).toBe(true);
+    await type(number(), '2');
+    labelled('One less').focus();
+    await press(document.activeElement);
+    expect(saved()).toMatchObject({ customEvery: 1 });
     expect(buttonNamed('week')).toBeTruthy();
+    // Below one there is nothing. The button stays where the keyboard is, and does nothing.
+    onChange.mockClear();
+    expect(document.activeElement).toBe(labelled('One less'));
+    expect(labelled('One less').getAttribute('aria-disabled')).toBe('true');
+    await press(document.activeElement);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

@@ -111,7 +111,7 @@ function Interval({ value, now, onChange }: RepeatWordsProps) {
   return (
     <div className="when-every">
       <span>Every</span>
-      <button type="button" className="icon-btn" aria-label="One less" disabled={every <= 1} onClick={() => change(every - 1)}>
+      <button type="button" className="icon-btn" aria-label="One less" aria-disabled={every <= 1} onClick={() => change(every - 1)}>
         <Minus size={14} aria-hidden="true" />
       </button>
       <input
@@ -132,7 +132,7 @@ function Interval({ value, now, onChange }: RepeatWordsProps) {
           if (event.key === 'Enter') event.preventDefault();
         }}
       />
-      <button type="button" className="icon-btn" aria-label="One more" disabled={every >= MOST} onClick={() => change(every + 1)}>
+      <button type="button" className="icon-btn" aria-label="One more" aria-disabled={every >= MOST} onClick={() => change(every + 1)}>
         <Plus size={14} aria-hidden="true" />
       </button>
       <div className="words" role="group" aria-label="Custom repeat unit">

@@ -181,6 +181,8 @@
   .when-months {
     position: absolute;
     inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     padding-top: 6px;
   }
   .when-months > b {
@@ -189,6 +191,8 @@
   .when-months > div {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    align-items: center;
     gap: 6px 2px;
     margin: 8px -10px 0;
   }
@@ -200,6 +204,7 @@
   }
 
   .when-side {
+    container: side / inline-size;
     display: grid;
     flex: 1 1 250px;
     align-content: start;
@@ -292,8 +297,19 @@
     background: var(--tint);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-accent) 42%, transparent);
   }
+  .when-every > [aria-disabled='true'] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
   .when-every > .words {
     margin-inline-start: 4px;
+  }
+  /* Without room beside the number they get their own line, and begin where all other words begin. */
+  @container side (max-width: 400px) {
+    .when-every > .words {
+      flex-basis: 100%;
+      margin-inline-start: -11px;
+    }
   }
   .when-end {
     display: flex;

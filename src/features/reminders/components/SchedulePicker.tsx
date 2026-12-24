@@ -45,6 +45,7 @@ export function SchedulePicker({
   const now = useNow();
   const isNarrow = useNarrow();
   const [wantsCalendar, setWantsCalendar] = useState(false);
+  const wayOut = useRef<HTMLButtonElement>(null);
   const hasWords = opensWith === 'words';
 
   const save = (next: ReminderSchedule | null) => {
@@ -59,7 +60,7 @@ export function SchedulePicker({
     onClose();
   };
   const done = (
-    <button type="button" className="btn btn-primary when-done" onClick={onClose}>
+    <button ref={wayOut} type="button" className="btn btn-primary when-done" onClick={onClose}>
       Done
     </button>
   );
@@ -75,8 +76,16 @@ export function SchedulePicker({
           <div className="when-end">
             {done}
             {!hasWords && hasActiveSchedule(value) && (
-              // It counts instead of a day that stands in the typed words, so it is a choice as well.
-              <button type="button" className="btn plain" onClick={() => onChange(createEmptySchedule())}>
+              <button
+                type="button"
+                className="btn plain"
+                onClick={() => {
+                  // It counts instead of a day in the typed words, so it is a choice as well.
+                  onChange(createEmptySchedule());
+                  // There is nothing left to take off, so this button goes. The keyboard stays here.
+                  wayOut.current?.focus({ preventScroll: true });
+                }}
+              >
                 Any day
               </button>
             )}
