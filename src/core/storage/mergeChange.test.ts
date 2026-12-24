@@ -77,6 +77,20 @@ it('takes the later change when both tabs changed the same thing', () => {
   expect(items![0]).toMatchObject({ title: 'Second', schedule: { date: null, time: '09:00' } });
 });
 
+// In both orders of the alphabet, because a step has no time that could decide.
+it.each([['Buy oat milk', 'Buy almond milk'], ['Buy almond milk', 'Buy oat milk']])(
+  'takes the later name when both tabs renamed the same step (%s, then %s)', (first, second) => {
+    const steps = (title: string, completed = false) => [
+      { id: 's1', title, completed }, { id: 's2', title: 'Removed later', completed: false }];
+    const one = [reminder('a', { subReminders: steps('Buy milk') })];
+    const { items } = eitherWay(
+      { items: one },
+      { items: edit(one, 'a', { subReminders: steps(first, true), updatedAt: 5 }) },
+      { items: edit(one, 'a', { subReminders: steps(second).slice(0, 1), updatedAt: 6 }) }
+    );
+    expect((items![0] as Any).subReminders).toEqual([{ id: 's1', title: second, completed: true }]);
+  });
+
 it('ticks once when both tabs tick the same item', () => {
   const ticked = { items: edit(start, 'a', { completed: true }) };
   expect(bothChange({ items: start }, ticked, ticked).items![0]).toMatchObject({ completed: true });

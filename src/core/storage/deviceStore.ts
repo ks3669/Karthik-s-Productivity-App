@@ -200,12 +200,15 @@ export async function saveDevice(
   // Mirror synchronously to localStorage and mark dirty immediately so an instant page
   // refresh (0ms after clicking Undo / Keep original) never loses the edit.
   let pendingSeq: number | undefined;
+  let olderSeq: number | undefined;
   if (typeof window !== 'undefined' && !isIdbOnlyScopedKey(scoped)) {
     try {
       window.localStorage.setItem(scoped, JSON.stringify(value));
       pendingSeq = markPendingIdbKey(scoped);
     } catch {
-      // Ignore quota errors; IDB write below still runs.
+      // No room for a copy. The database still gets it below. After that, an older copy that a
+      // closed tab left behind must not count as the newest any more.
+      olderSeq = readPendingIdbMap()[scoped];
     }
     if (accountId) markKeyDirty(accountId, key);
   }
@@ -226,7 +229,8 @@ export async function saveDevice(
       }
     }
     await writeDevice(scoped, value);
-    if (pendingSeq !== undefined) clearPendingIdbKey(scoped, pendingSeq);
+    const seq = pendingSeq ?? olderSeq;
+    if (seq !== undefined) clearPendingIdbKey(scoped, seq);
     onSaved();
   });
 }

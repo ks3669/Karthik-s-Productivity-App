@@ -31,9 +31,12 @@ const BIN_FIELDS = ['deletedAt', 'purged', 'purgedAt'];
  *   list or in the bin, and it has both changes. It is never in both.
  *
  * The times of the changes decide, not the order in which they arrive. So two tabs that tell
- * each other what they changed end up with the same lists.
+ * each other what they changed end up with the same lists. `afterIsLater` is for items that have
+ * no time of their own.
  */
-export function mergeChange(before: ListState, after: ListState, saved: ListState): ListState {
+export function mergeChange(
+  before: ListState, after: ListState, saved: ListState, afterIsLater = false
+): ListState {
   const was = byId({ items: before.items ?? after.items, bin: before.bin ?? after.bin });
   const now = byId({ items: after.items ?? before.items, bin: after.bin ?? before.bin });
   // Nothing saved yet means that this tab shows the examples everybody starts with.
@@ -53,7 +56,7 @@ export function mergeChange(before: ListState, after: ListState, saved: ListStat
       continue;
     }
     // Undoing something brings back an older version. That counts too, if nobody else changed the item.
-    const mineIsLater = !theirs || sameJson(old, theirs) || isLater(mine, theirs);
+    const mineIsLater = !theirs || sameJson(old, theirs) || afterIsLater || isLater(mine, theirs);
     const part = (mineIsLater ? now.items.has(id) : result.items.get(id) === theirs) ? 'items' : 'bin';
     // Added here and somewhere else too, like a sample note: the newest one counts.
     if (old || mineIsLater) {
@@ -183,8 +186,9 @@ function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): S
     if (!BIN_FIELDS.includes(field) && sameJson(old[field], top[field])) continue;
     if (top[field] === undefined) delete merged[field];
     else if (isList(top[field]) && isList(merged[field])) {
+      // A step has no time. It was changed when its reminder was.
       const steps = isList(old[field]) ? old[field] : [];
-      merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }).items;
+      merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }, true).items;
     } else merged[field] = top[field];
   }
   return merged as unknown as SyncIdItem;

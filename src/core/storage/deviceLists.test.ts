@@ -229,6 +229,21 @@ it('takes over the save of a tab that still runs the version before this one', a
   expect(localStorage.getItem(MARKS)).toBeNull();
 });
 
+it('reads back a new value that only fits into the database, although a closed tab left an older copy', async () => {
+  localStorage.setItem(K.POMODORO_HISTORY, JSON.stringify({ monday: 1 }));
+  localStorage.setItem(MARKS, JSON.stringify({ [K.POMODORO_HISTORY]: 7 }));
+  await openPage();
+  const { localStore } = await import('./localStore');
+  expect(await localStore.get(K.POMODORO_HISTORY, {})).toEqual({ monday: 1 });
+  const save = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
+    if (name === K.POMODORO_HISTORY) throw new DOMException('full', 'QuotaExceededError');
+    save.call(this, name, value);
+  });
+  await localStore.set(K.POMODORO_HISTORY, { monday: 1, tuesday: 2 });
+  expect(await localStore.get(K.POMODORO_HISTORY, {})).toEqual({ monday: 1, tuesday: 2 });
+});
+
 it('moves everything into the database once that works again', async () => {
   disk.state.works = false;
   const page = await openPage();
