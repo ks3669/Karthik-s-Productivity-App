@@ -1,5 +1,5 @@
 import { groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
-import { afterMove, dayKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
+import { afterMove, dayKey, putWhere, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { PutDown } from '../../../domain/reminders/putDown';
 import { putOnDay } from '../../../domain/reminders/putOnDay';
 import { parseIsoDate } from '../../../domain/reminders/schedule';
@@ -34,14 +34,6 @@ export interface CalendarNow {
   reminders: readonly ReminderItem[];
   ownOrder: OwnOrder;
   now: Date;
-}
-
-/** Takes one out and puts it where another one stands, exactly as `reorderActiveReminders` does. */
-function putWhere(reminders: ReminderItem[], id: string, targetId: string): ReminderItem[] {
-  const to = reminders.findIndex((one) => one.id === targetId);
-  const others = reminders.filter((one) => one.id !== id);
-  others.splice(to, 0, ...reminders.filter((one) => one.id === id));
-  return others;
 }
 
 /**
