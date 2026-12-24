@@ -338,8 +338,10 @@
   }
 
   /* An open diary: from here on there is room for two pages side by side. A page asks for them with
-     .spread. Its parts stand on the left page, unless they are .on-right or go across .on-both.
-     The last row takes what the right page is longer, so nothing on the left is pulled apart. */
+     .spread, on itself. Its parts stand on the left page, unless they are .on-right or go across
+     .on-both. The last row takes what the right page is longer, so nothing on the left is pulled
+     apart. Between the parts are margins, no gap: it would count for all the empty rows as well.
+     Written a little stronger than the page's own layout, which is loaded later. */
   @container stage (min-width: 1560px) {
     .ws-bar,
     .ws-stage-body,
@@ -350,25 +352,25 @@
     .ws-stage:has(.spread) :is(.ws-bar, .ws-stage-body, .snow) {
       --page-width: 108rem;
     }
-    .spread {
+    .ws-stage-body > .spread {
       position: relative;
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: repeat(39, auto) 1fr;
-      column-gap: 88px;
+      gap: 0 88px;
       align-content: start;
     }
-    .spread > * {
+    .ws-stage-body > .spread > * {
       grid-column: 1;
     }
-    .spread > .on-right {
+    .ws-stage-body > .spread > .on-right {
       grid-area: 1 / 2 / span 40;
     }
-    .spread > .on-both {
+    .ws-stage-body > .spread > .on-both {
       grid-column: 1 / -1;
     }
     /* The fold between the two pages. */
-    .spread:has(> .on-right)::after {
+    .ws-stage-body > .spread:has(> .on-right)::after {
       content: '';
       position: absolute;
       top: var(--fold-top, 78px);
