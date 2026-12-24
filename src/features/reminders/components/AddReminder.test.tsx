@@ -288,7 +288,7 @@ describe('one that is in the list already', () => {
 
     await ask();
     act(() => draft.answerDuplicate.keepBoth());
-    expect(last().words).toBe('Kept both reminders for “Pay rent”.');
+    expect(last().words).toBe('Kept both reminders for “Pay rent”');
     expect(reminders.map((one) => one.schedule?.time)).toEqual(['17:00', '09:00']);
     act(() => last().undo!());
     expect(reminders.map((one) => one.schedule?.time)).toEqual(['09:00']);

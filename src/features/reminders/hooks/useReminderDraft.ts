@@ -303,7 +303,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
       const id = addReminder(title, tag, schedule, category, sourceNote, feedback);
       if (!id) return;
       const added = { id, title, tag, schedule, completed: false, subReminders: [] };
-      changes.added(added, undefined, `Kept both reminders for “${title}”.`);
+      changes.added(added, undefined, `Kept both reminders for “${title}”`);
       light([existing.id, id]);
     }),
     cancel: () => setDuplicate(null)

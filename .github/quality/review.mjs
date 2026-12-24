@@ -271,7 +271,7 @@ async function doubles(browser, origin) {
   await until(async () => (await list()).join() === AS_IT_WAS, 'the old time is back');
   await ask();
   await button('Keep both').dblclick();
-  await toast('Kept both reminders for “Call mom”.');
+  await toast('Kept both reminders for “Call mom”');
   assert.deepEqual(await list(), [AS_IT_WAS, 'Call mom tomorrow, 5:00 PM'], 'the new one is there once, with nothing from the old one');
   await until(async () => (await top.boundingBox()).height === atRest, 'closed it leaves no trace');
 
