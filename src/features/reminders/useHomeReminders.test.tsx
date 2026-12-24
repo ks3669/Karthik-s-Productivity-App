@@ -7,7 +7,7 @@ import { localStore } from '../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../core/storage/scope';
 import { theWord } from '../../core/ui/useSay';
 import type { ReminderItem } from '../../domain/reminders/types';
-import { useHomeReminders, type HomeReminders } from './useHomeReminders';
+import { useHomeReminders } from './useHomeReminders';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
 const NOW = new Date(2026, 11, 23, 9, 40);
@@ -23,7 +23,7 @@ const reminder = (id: string, date: string | null = null, time: string | null = 
   subReminders: []
 });
 
-let home: HomeReminders;
+let home: ReturnType<typeof useHomeReminders>;
 let root: Root | null = null;
 function Page() {
   home = useHomeReminders();
@@ -32,7 +32,7 @@ function Page() {
 
 const wait = (ms = 20) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const inStore = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
-const titles = () => home.reminders.map(({ title }) => title);
+const titles = () => home.all.map(({ title }) => title);
 const said = () => theWord.now()?.words;
 
 async function open(reminders?: ReminderItem[]) {
@@ -69,7 +69,7 @@ afterEach(async () => {
 describe('the reminders on Home', () => {
   it('are the saved ones, and the example of the Reminders page is not among them', async () => {
     await open();
-    expect(home.reminders).toEqual([]);
+    expect(home.all).toEqual([]);
     expect(await inStore()).toEqual([]);
     await leave();
 
@@ -81,7 +81,7 @@ describe('the reminders on Home', () => {
     await open([reminder('a')]);
     await act(async () => setActiveUserScopeId('account-b'));
     await wait();
-    expect(home.reminders).toEqual([]);
+    expect(home.all).toEqual([]);
   });
 
   it('saves typed words with the day and time in them, says so, and takes it back', async () => {
@@ -130,14 +130,14 @@ describe('the reminders on Home', () => {
   it('moves a late one with its time, and to today without the time that is over', async () => {
     const before = [reminder('a', '2026-12-22', '08:00')];
     await open(before);
-    await act(async () => home.move(home.reminders[0], '2026-12-24'));
+    await act(async () => home.move(home.all[0], '2026-12-24'));
     await wait();
     expect((await inStore())[0]).toMatchObject({ postponeCount: 1, schedule: { date: '2026-12-24', time: '08:00' } });
     expect(said()).toBe('Moved to tomorrow');
     await undo();
     expect((await inStore())[0].schedule).toEqual(before[0].schedule);
 
-    await act(async () => home.move(home.reminders[0], '2026-12-23'));
+    await act(async () => home.move(home.all[0], '2026-12-23'));
     await wait();
     expect((await inStore())[0]).toMatchObject({ schedule: { date: '2026-12-23', time: null } });
     expect(said()).toBe('Moved to today');
@@ -147,16 +147,16 @@ describe('the reminders on Home', () => {
 
   it('counts "some time today" as moved once more, like any other day', async () => {
     await open([reminder('a', '2026-12-23', '08:00')]);
-    await act(async () => home.move(home.reminders[0], '2026-12-23'));
+    await act(async () => home.move(home.all[0], '2026-12-23'));
     await wait();
     expect((await inStore())[0]).toMatchObject({ postponeCount: 1, schedule: { date: '2026-12-23', time: null } });
   });
 
   it('says what happened to all of several behind the last change, once', async () => {
     await open([reminder('a'), reminder('b')]);
-    act(() => home.finish('Both done', () => home.changes.tick(home.reminders[0])));
+    act(() => home.finish('Both done', () => home.tick(home.all[0])));
     expect(said()).toBe('Done: Task a. Both done');
-    act(() => home.changes.tick(home.reminders[1]));
+    act(() => home.tick(home.all[1]));
     expect(said()).toBe('Done: Task b');
     await undo();
     expect((await inStore()).map(({ completed }) => completed)).toEqual([true, false]);

@@ -1,16 +1,12 @@
 // @vitest-environment jsdom
-import { act, StrictMode, useMemo, type ReactNode } from 'react';
+import { act, StrictMode, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumePendingFocusTask } from '../../../core/bridge/playgroundBridge';
-import { STORAGE_KEYS } from '../../../core/storage/keys';
-import { localStore } from '../../../core/storage/localStore';
-import { announceWorkspace, setActiveUserScopeId } from '../../../core/storage/scope';
+import { setActiveUserScopeId } from '../../../core/storage/scope';
 import { theWord } from '../../../core/ui/useSay';
-import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { calmOffers, type Offer } from '../offers';
-import { useHomeReminders, type HomeReminders } from '../useHomeReminders';
+import type { Offer } from '../offers';
 import { DoNowCard } from './DoNowCard';
 import { rememberNotToday } from './notToday';
 
@@ -56,7 +52,7 @@ const draw = async (page: ReactNode) => {
 const card = (offers: readonly Offer[], day = TODAY, reminders = TASKS, pageArea?: HTMLElement) => (
   <DoNowCard
     offers={offers}
-    home={{ now: new Date(), reminders, changes: { tick } as unknown as HomeReminders['changes'], finish, move }}
+    reminders={{ now: new Date(), all: reminders, tick, finish, move }}
     day={day}
     pageArea={pageArea}
     prefetchService={prefetchService}
@@ -857,208 +853,5 @@ describe('what the start card keeps showing as the tasks change', () => {
 
     await show([CALLS]);
     expect(title()).toBe('3 Quick Calls');
-  });
-});
-
-describe('the start card with what is really saved', () => {
-  const save = (reminders: unknown[]) => window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(reminders));
-  const inStore = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
-  const one = (words: string, date?: string | null, time?: string, more?: Partial<ReminderItem>) => task(words, words, date, time, more);
-
-  /** The lines of Home that feed the card. */
-  function CardOnHome() {
-    const home = useHomeReminders();
-    const offers = useMemo(() => calmOffers(home.reminders, home.now), [home.reminders, home.now]);
-    return (
-      <DoNowCard
-        offers={offers} home={home} day={toIsoDate(home.now)} prefetchService={prefetchService} onOpenService={onOpenService}
-      />
-    );
-  }
-  const openHome = async (...reminders: unknown[]) => {
-    save(reminders);
-    await draw(<CardOnHome />);
-    await passTime(0);
-  };
-
-  it('offers a late task first, then the batch, then the next task, then the other late one', async () => {
-    await openHome(
-      one('Write the report', TODAY, '15:00'),
-      one('Call the dentist'), one('Call mom back'), one('Call the plumber'),
-      one('Team meeting', TODAY, '08:00'),
-      one('Water the plants', '2026-12-22')
-    );
-    const seen: Array<[string | null, string | null, string | null]> = [];
-    for (let i = 0; i < 4; i += 1) {
-      seen.push([title(), detail(), buttons()[2]]);
-      await settle();
-      await press('Pick another');
-    }
-    expect(seen).toEqual([
-      ['Water the plants', 'Since yesterday', 'Start 2 minutes'],
-      ['3 Quick Calls', 'Call the dentist, Call mom back, Call the plumber', 'Start 2 minutes'],
-      ['Write the report', 'Today at 3:00 PM', 'Start 2 minutes'],
-      ['Team meeting', 'Since 8:00 AM', 'Done']
-    ]);
-    expect(title()).toBe('Water the plants');
-  });
-
-  it('moves one that repeats with its time and its rhythm, and not to "Today", where it would be late again', async () => {
-    const daily = { date: '2026-12-01', time: '08:00', repeat: 'daily' as const };
-    await openHome(one('Water the garden', null, undefined, { schedule: daily }));
-    expect([title(), detail()]).toEqual(['Water the garden', 'Since 8:00 AM, daily']);
-    expect(buttons().slice(1)).toEqual(['Done', 'Tomorrow', 'Saturday', 'Monday']);
-    await settle();
-    await press('Tomorrow');
-    await passTime(0);
-    expect((await inStore())[0].schedule).toEqual({ ...daily, date: TOMORROW });
-    await undo();
-    await passTime(0);
-    expect((await inStore())[0].schedule).toEqual(daily);
-  });
-
-  it('starts the tasks it names, saves each tick, and says at the end that all are done', async () => {
-    await openHome(one('Call the dentist'), one('Call mom back'), one('Buy milk'));
-    expect(title()).toBe('2 Quick Calls');
-    const before = await inStore();
-    await settle();
-    await press('Start 2 minutes');
-    await settle();
-    expect(await inStore()).toEqual(before);
-
-    const first = title();
-    await press('Done');
-    expect(theWord.now()!.words).toBe(`Done: ${first}`);
-    await settle();
-    const second = title();
-    expect([first, second].sort()).toEqual(['Call mom back', 'Call the dentist']);
-    await press('Done');
-    expect(theWord.now()!.words).toBe(`Done: ${second}. Both done`);
-    expect((await inStore()).filter(({ completed }) => completed)).toHaveLength(2);
-
-    // What has no day comes next, and "Undo" brings the last call back.
-    expect(title()).toBe('Buy milk');
-    await undo();
-    expect((await inStore()).filter(({ completed }) => completed).map(({ title: words }) => words)).toEqual([first]);
-  });
-
-  it('does not count one as done that was taken back on the way', async () => {
-    await openHome(one('Call the dentist'), one('Call mom back'));
-    await settle();
-    await press('Start 2 minutes');
-    await settle();
-    await press('Done');
-    await undo();
-    await settle();
-    await press('Skip');
-    expect(theWord.now()!.words).toBe('1 skipped');
-    expect((await inStore()).some(({ completed }) => completed)).toBe(false);
-  });
-
-  it('offers something without a day when nothing else is there, and nothing that is for later', async () => {
-    await openHome(one('Buy milk'), one('Dentist', TOMORROW, '14:30'));
-    expect([title(), detail(), buttons()]).toEqual([
-      'Buy milk', 'Any day is fine, even today', ['Hide until tomorrow', 'Start 2 minutes', 'Already done']
-    ]);
-    await settle();
-    await press('Already done');
-    expect(isUp()).toBe(false);
-    expect(theWord.now()!.words).toBe('Done: Buy milk');
-  });
-
-  it('is not there when nothing is saved, and offers nobody the example of the Reminders page', async () => {
-    await openHome();
-    expect(isUp()).toBe(false);
-    await leave();
-    window.localStorage.clear();
-    await draw(<CardOnHome />);
-    await passTime(0);
-    expect(isUp()).toBe(false);
-  });
-
-  it('turns the next task into a missed one by itself, the minute after its time', async () => {
-    await openHome(one('Team meeting', TODAY, '10:30'));
-    expect([title(), detail(), buttons()]).toEqual([
-      'Team meeting', 'Today at 10:30 AM', ['Hide until tomorrow', 'Start 2 minutes', 'Already done']
-    ]);
-
-    await passTime(16 * 60_000);
-    expect([title(), detail(), buttons()]).toEqual([
-      'Team meeting', 'Since 10:30 AM', ['Hide until tomorrow', 'Done', 'Today', 'Tomorrow', 'Saturday']
-    ]);
-  });
-
-  it('does not offer "Start 2 minutes" for a missed time with no day, and shows the next thing instead', async () => {
-    // A time but no day, tagged Today: its time has passed, but a run would start the clock.
-    await openHome(one('Morning pages', null, '08:00', { tag: 'Today' }), one('Write the report', TODAY, '15:00'));
-    expect([title(), detail(), buttons()]).toEqual([
-      'Write the report', 'Today at 3:00 PM', ['Hide until tomorrow', 'Start 2 minutes', 'Already done']
-    ]);
-  });
-
-  it('leaves the keyboard alone after hiding when the same account is told to read its data again', async () => {
-    await openHome(one('Water the plants', '2026-12-22'), one('Write the report', TODAY, '15:00'));
-    await settle();
-    await press('Hide until tomorrow');
-    expect(isUp()).toBe(false);
-    const box = typeElsewhere();
-
-    // What a save in another tab or a cloud download sends: the same account, read again.
-    for (let times = 0; times < 2; times += 1) {
-      await act(async () => announceWorkspace(null));
-      await passTime(600);
-      expect(document.activeElement).toBe(box);
-      expect(isUp()).toBe(false);
-    }
-  });
-
-  it('drops a task that was just ticked somewhere else', async () => {
-    const report = one('Write the report', TODAY, '15:00');
-    await openHome(one('Water the plants', '2026-12-22'), report);
-    expect(title()).toBe('Water the plants');
-
-    save([one('Water the plants', '2026-12-22', undefined, { completed: true }), report]);
-    await act(async () => {
-      window.dispatchEvent(new CustomEvent('playground:reminders-updated', { detail: { external: true } }));
-    });
-    await passTime(0);
-    expect(title()).toBe('Write the report');
-  });
-
-  it('is not there when this browser lets nothing be read, and goes away when that begins later', async () => {
-    const blocked = () => {
-      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
-      vi.spyOn(localStore, 'get').mockImplementation(async (_key, fallback) => fallback);
-    };
-    save([one('Water the plants', '2026-12-22')]);
-    blocked();
-    await draw(<CardOnHome />);
-    await passTime(0);
-    expect(isUp()).toBe(false);
-    await leave();
-    vi.restoreAllMocks();
-
-    await draw(<CardOnHome />);
-    await passTime(0);
-    expect(title()).toBe('Water the plants');
-    blocked();
-    await act(async () => {
-      window.dispatchEvent(new CustomEvent('playground:reminders-updated', { detail: { external: true } }));
-    });
-    await passTime(0);
-    expect(isUp()).toBe(false);
-  });
-
-  it('starts a new day at midnight: hiding is over, and what was for yesterday says so', async () => {
-    vi.setSystemTime(at(23, 59, 30));
-    await openHome(one('Write the report', TODAY));
-    expect([title(), detail()]).toEqual(['Write the report', 'Any time today']);
-
-    await settle();
-    await press('Hide until tomorrow');
-    expect(isUp()).toBe(false);
-
-    await passTime(40_000);
-    expect([title(), detail()]).toEqual(['Write the report', 'Since yesterday']);
   });
 });

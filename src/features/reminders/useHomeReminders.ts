@@ -7,9 +7,9 @@ import { withDay } from '../../domain/reminders/choosing';
 import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import type { ReminderItem } from '../../domain/reminders/types';
-import { useNow } from '../reminders/hooks/useNow';
-import { useReminderChanges } from '../reminders/hooks/useReminderChanges';
-import { useReminders } from '../reminders/hooks/useReminders';
+import { useNow } from './hooks/useNow';
+import { useReminderChanges } from './hooks/useReminderChanges';
+import { useReminders } from './hooks/useReminders';
 
 const NONE: ReminderItem[] = [];
 const NO_ORDER = {};
@@ -18,8 +18,8 @@ const notLearned = async () => {};
 const readSaved = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, NONE);
 
 /**
- * The reminders for Home, and the only way to them from here. Home keeps no list of its own: it reads
- * and changes the one of the Reminders page, so both always say the same, with the same words and Undo.
+ * The reminders for Home. It has no list of its own: it reads and changes the one of the Reminders page,
+ * so both always say the same, with the same words and Undo. The app layer hands them over to it.
  */
 export function useHomeReminders() {
   const now = useNow();
@@ -42,7 +42,7 @@ export function useHomeReminders() {
   // The example for somebody new belongs to its page. It is also what is there while an account is
   // still being read, and nothing may be changed then.
   const isExample = saved.reminders.every((reminder) => DEFAULT_REMINDERS.includes(reminder));
-  const reminders = isExample ? NONE : shown;
+  const all = isExample ? NONE : shown;
 
   /** The last of several things that belong together. Without a change only the words are said. */
   const finish = useCallback(
@@ -84,17 +84,5 @@ export function useHomeReminders() {
     [changes, say]
   );
 
-  return { now, reminders, changes, finish, move, add };
+  return { now, all, tick: changes.tick, move, finish, add };
 }
-
-export type HomeReminders = ReturnType<typeof useHomeReminders>;
-
-/** Home without them, for a saved list that `useReminders` cannot read. */
-export const useNoReminders = (): HomeReminders => ({
-  now: useNow(),
-  reminders: NONE,
-  changes: {} as HomeReminders['changes'],
-  finish: notHere,
-  move: notHere,
-  add: async () => false
-});

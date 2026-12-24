@@ -12,8 +12,8 @@ import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import { advanceSprint, startSprint, type SprintOutcome } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import type { Offer } from '../offers';
+import type { HomeReminders } from '../reminders';
 import { nextRun, restOrGoOn, runSummary, secondsLeft, useStartRun, TWO_MINUTES, type StartRun } from '../startRun';
-import type { HomeReminders } from '../useHomeReminders';
 import { notTodayFor, rememberNotToday, type OneDay } from './notToday';
 import { SoftSwap } from './SoftSwap';
 import { useSettled } from './useSettled';
@@ -23,7 +23,7 @@ const sameDay = (a: OneDay | null, b: OneDay) => a !== null && a.day === b.day &
 interface DoNowCardProps {
   /** What to offer, the most pressing first. Empty when nothing is worth offering. */
   offers: readonly Offer[];
-  home: Pick<HomeReminders, 'now' | 'reminders' | 'changes' | 'finish' | 'move'>;
+  reminders: Omit<HomeReminders, 'add'>;
   /** Today as YYYY-MM-DD. "Hide until tomorrow" and "Pick another" hold until this changes. */
   day: string;
   /**
@@ -40,8 +40,8 @@ interface DoNowCardProps {
  * today, and if there is none of them, one that has no day. Two minutes of it run right in the card,
  * and it empties slowly. One whose time has passed is never started: it is done, or it moves.
  */
-export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
-  const { now, reminders, changes, finish, move } = home;
+export function DoNowCard({ offers, reminders, day, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
+  const { now, all, tick, finish, move } = reminders;
   const say = useSay();
   const today: OneDay = { scope: getActiveUserScopeId(), day };
   const [hiddenFor, setHiddenFor] = useState<OneDay | null>(notTodayFor);
@@ -51,7 +51,7 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
   const [run, keepRun] = useStartRun();
   const titleId = useId();
 
-  const find = (id: string) => reminders.find((one) => one.id === id && !one.completed);
+  const find = (id: string) => all.find((one) => one.id === id && !one.completed);
   const running = run && find(run.id);
   // What "Pick another" chose stays up for the day while it is still on offer. Otherwise the most
   // pressing one is shown.
@@ -66,8 +66,8 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
 
   // One that was ticked or deleted somewhere else is passed over.
   useLayoutEffect(() => {
-    if (run && !running && reminders.length > 0) keepRun(nextRun(run.sprint, reminders, new Date()));
-  }, [run, running, reminders, keepRun]);
+    if (run && !running && all.length > 0) keepRun(nextRun(run.sprint, all, new Date()));
+  }, [run, running, all, keepRun]);
 
   const pickAnother = () => {
     const at = offers.findIndex((one) => one.key === offer?.key);
@@ -87,8 +87,8 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
   /** Says what happened to the one that is up, and goes on with the next of the run. */
   const goOn = (at: StartRun, outcome: SprintOutcome, change?: () => void) => {
     const sprint = advanceSprint(at.sprint, at.id, outcome);
-    const next = nextRun(sprint, reminders, new Date());
-    const isDone = (id: string) => (id === at.id ? outcome === 'done' : reminders.some((one) => one.id === id && one.completed));
+    const next = nextRun(sprint, all, new Date());
+    const isDone = (id: string) => (id === at.id ? outcome === 'done' : all.some((one) => one.id === id && one.completed));
     finish(next ? '' : runSummary(sprint, isDone), change);
     keepRun(next);
   };
@@ -103,7 +103,7 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
         now={now}
         titleId={titleId}
         press={press}
-        onDone={() => goOn(run, 'done', () => changes.tick(running))}
+        onDone={() => goOn(run, 'done', () => tick(running))}
         onMove={(to) => goOn(run, 'moved', () => move(running, to))}
         onSkip={() => goOn(run, 'skipped')}
         onRest={() => keepRun(restOrGoOn(run, Date.now()))}
@@ -118,7 +118,7 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
     );
   } else if (offer) {
     const one = offer.kind === 'batch' ? undefined : find(offer.ids[0]);
-    const done = one && (() => changes.tick(one));
+    const done = one && (() => tick(one));
     card = (
       <StartCard
         key="card"
@@ -153,7 +153,7 @@ export function DoNowCard({ offers, home, day, pageArea, prefetchService, onOpen
           className="btn btn-primary do-now-btn is-main"
           data-first
           aria-describedby={titleId}
-          onClick={press(offer.missed && done ? done : () => keepRun(nextRun(startSprint(offer.ids), reminders, new Date())))}
+          onClick={press(offer.missed && done ? done : () => keepRun(nextRun(startSprint(offer.ids), all, new Date())))}
         >
           {offer.missed ? 'Done' : 'Start 2 minutes'}
         </button>

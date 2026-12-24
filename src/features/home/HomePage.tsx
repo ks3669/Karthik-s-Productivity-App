@@ -1,8 +1,7 @@
-import { Component, useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
 import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import { NotificationButton } from '../../core/contributions/Contributions';
-import { getActiveUserScopeId } from '../../core/storage/scope';
 import type { AppView, ServiceKey } from '../../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../../core/theme/workspaceServices';
 import { SEARCH_KEYS } from '../../core/ui/searchKeys';
@@ -12,13 +11,8 @@ import { BriefingCard } from './components/BriefingCard';
 import { DoNowCard } from './components/DoNowCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
 import { calmOffers } from './offers';
-import { useHomeReminders, useNoReminders, type HomeReminders } from './useHomeReminders';
+import type { HomeReminders } from './reminders';
 import './home.css';
-
-const onAccount = (tell: () => void) => {
-  window.addEventListener('playground:storage-scope-changed', tell);
-  return () => window.removeEventListener('playground:storage-scope-changed', tell);
-};
 
 /** What waits behind each of the three doors, or what it is for while nothing does. */
 function aboutService(id: ServiceKey, openReminders: number, toReview: number, timeLeft?: string): string {
@@ -29,6 +23,7 @@ function aboutService(id: ServiceKey, openReminders: number, toReview: number, t
 }
 
 interface HomePageProps {
+  reminders: HomeReminders;
   /** What is left on the focus timer while it runs. */
   timeLeft?: string;
   prefetchService: (service: ServiceKey) => void;
@@ -36,34 +31,11 @@ interface HomePageProps {
   onOpenPalette: () => void;
 }
 
-/** Every account gets a page of its own, so nothing of the one before can stay on it for a moment. */
-export function HomePage(props: HomePageProps) {
-  const account = useSyncExternalStore(onAccount, getActiveUserScopeId);
-  return <HomeOfAccount key={account ?? 'guest'} {...props} />;
-}
-
-const WithReminders = (props: HomePageProps) => <Home home={useHomeReminders()} {...props} />;
-const WithoutReminders = (props: HomePageProps) => <Home home={useNoReminders()} {...props} />;
-
-/**
- * `useReminders` cannot read a saved list with an empty entry in it. The rest of the first page must
- * not go away with it. Once `useReminders` skips such an entry, this class can go.
- */
-class HomeOfAccount extends Component<HomePageProps, { isUnreadable: boolean }> {
-  state = { isUnreadable: false };
-  static getDerivedStateFromError() {
-    return { isUnreadable: true };
-  }
-  render() {
-    return this.state.isUnreadable ? <WithoutReminders {...this.props} /> : <WithReminders {...this.props} />;
-  }
-}
-
-function Home({ home, timeLeft, prefetchService, onSelect, onOpenPalette }: HomePageProps & { home: HomeReminders }) {
+export function HomePage({ reminders, timeLeft, prefetchService, onSelect, onOpenPalette }: HomePageProps) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
-  const { now, reminders } = home;
-  const offers = useMemo(() => calmOffers(reminders, now), [reminders, now]);
+  const { now, all } = reminders;
+  const offers = useMemo(() => calmOffers(all, now), [all, now]);
   const { briefing, openReminders, isRefreshing, refresh } = useDailyBriefing();
   // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
@@ -84,12 +56,12 @@ function Home({ home, timeLeft, prefetchService, onSelect, onOpenPalette }: Home
         <h1 className="home-greeting">{greeting}</h1>
       </header>
 
-      <UniversalSearchBar onNavigate={onSelect} onAdd={home.add} />
+      <UniversalSearchBar onNavigate={onSelect} onAdd={reminders.add} />
       <NotificationButton placement="home" />
 
       <DoNowCard
         offers={offers}
-        home={home}
+        reminders={reminders}
         day={toIsoDate(now)}
         pageArea={pageArea}
         prefetchService={prefetchService}
