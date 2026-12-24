@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 
 // Choosing when, right below the line it is for. The days in words are the whole answer: one press
 // saves and closes, the row goes to its new place, and one quiet line says so with an "Undo". The
-// calendar comes with "Pick a date" and stays open. The workspace is a guest with made-up reminders
-// and its own clock.
+// calendar comes with "Pick a date" and stays open. Escape and a press elsewhere close both. The
+// workspace is a guest with made-up reminders and its own clock.
 
 /** Wednesday December 23, 2026. The device is set to UTC. */
 const at = (hour, minute) => new Date(Date.UTC(2026, 11, 23, hour, minute));
@@ -42,11 +42,11 @@ const SCREENS = [
 ];
 
 export async function checkWhen(browser, origin) {
-  for (const screen of SCREENS) {
-    await oneWord(browser, origin, screen);
-    await withCalendar(browser, origin, screen);
-  }
-  await withKeyboard(browser, origin, SCREENS[0]);
+  // Each walk has a workspace of its own, so all of them can go at the same time.
+  await Promise.all([
+    ...SCREENS.flatMap(screen => [oneWord(browser, origin, screen), withCalendar(browser, origin, screen)]),
+    withKeyboard(browser, origin, SCREENS[0])
+  ]);
   console.log('When: the days in words below the row and the calendar behind them, on a desktop, on a phone and with the keyboard passed');
 }
 
@@ -188,14 +188,14 @@ async function withCalendar(browser, origin, screen) {
   await undo();
   await isSavedAs('invoice', once('2026-12-22', '17:00'));
 
-  // The time of another row closes this one and opens that one.
+  // The time of another row closes this one and opens that one. A press on something else only closes.
   await time('invoice').click();
   await word('Pick a date').waitFor();
   await time('dentist').click();
   await row('dentist').locator('.when-words').waitFor();
   await row('invoice').locator('.when-words').waitFor({ state: 'detached' });
   assert.deepEqual(await words(), ['Tomorrow', 'Saturday', 'Monday', 'No date', 'Pick a date']);
-  await time('dentist').click();
+  await page.getByRole('heading', { name: 'Reminders', exact: true }).click();
   await closed();
   await isSavedAs('dentist', once('2026-12-23', '15:00'));
 
@@ -218,14 +218,18 @@ async function withKeyboard(browser, origin, screen) {
   await page.keyboard.press('Enter');
   await word('Pick a date').waitFor();
   assert.equal(await focus(), 'Today');
+  await page.keyboard.press('Escape');
+  await closed();
+  assert.equal(await focus(), 'since yesterday', 'Escape brings the keyboard back to where it came from');
+
+  await page.keyboard.press('Enter');
   await word('Pick a date').focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(450);
   assert.equal(await focus(), '2026-12-22', 'the calendar begins at the day it has');
-  await page.getByRole('button', { name: 'Done', exact: true }).focus();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await closed();
-  assert.equal(await focus(), 'since yesterday', 'the keyboard is where it came from');
+  assert.equal(await focus(), 'since yesterday', 'and from the calendar too');
 
   await page.keyboard.press('Enter');
   await word('Pick a date').waitFor();

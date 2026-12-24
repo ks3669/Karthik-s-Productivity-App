@@ -29,7 +29,7 @@ export function WhenWords({ value, now, onChoose, onPickDate }: WhenWordsProps) 
     if (!isAlone || !line.current) return;
     beginUnderPress(line.current);
     // Who came with the keyboard goes on right here, and not through all the other signs of the row.
-    if (document.activeElement?.matches(':focus-visible')) {
+    if (document.activeElement?.matches('button:focus-visible')) {
       line.current.querySelector('button')?.focus({ preventScroll: true });
     }
   }, [isAlone]);

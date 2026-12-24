@@ -53,7 +53,8 @@ const QUICK_TIMES = [
  */
 export function SchedulePicker({ value, onChange, onClear, onClose, opensWith = 'words' }: SchedulePickerProps) {
   const now = useNow();
-  const [showsCalendar, setShowsCalendar] = useState(opensWith === 'calendar');
+  const [wantsCalendar, setWantsCalendar] = useState(false);
+  const showsCalendar = wantsCalendar || opensWith === 'calendar';
 
   const save = (next: ReminderSchedule | null) => (next ? onChange(next) : onClear());
   const answer = (next: ReminderSchedule | null) => {
@@ -68,7 +69,7 @@ export function SchedulePicker({ value, onChange, onClear, onClose, opensWith = 
         value={value}
         now={now}
         onChoose={showsCalendar ? save : answer}
-        onPickDate={showsCalendar ? undefined : () => setShowsCalendar(true)}
+        onPickDate={showsCalendar ? undefined : () => setWantsCalendar(true)}
       />
       <Unfold open={showsCalendar}>
         <Calendar value={value} now={now} onChange={onChange} onClear={onClear} onClose={onClose} />
