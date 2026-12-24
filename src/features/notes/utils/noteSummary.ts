@@ -85,7 +85,8 @@ export function changedLabel(ts: number): string {
 
 export const createdLabel = (ts: number): string => `Created ${shortDate(ts)}`;
 
-export const wordsLabel = (count: number): string => `${count} ${count === 1 ? 'word' : 'words'}`;
+/** The number stays with its word at the end of a line. */
+export const wordsLabel = (count: number): string => `${count}\u00a0${count === 1 ? 'word' : 'words'}`;
 
 /** What a note is called where its title is needed, also when it has none. */
 export const noteName = ({ title }: { title: string }): string => title.trim() || 'Untitled Note';
