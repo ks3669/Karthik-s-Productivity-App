@@ -47,17 +47,15 @@ let page: ReturnType<typeof useReminderChanges> & {
   own: ReturnType<typeof useOwnOrder>;
 };
 let root: Root | null = null;
+/** A page like Home gives nothing but a way to say it. */
+let onlySays = false;
 
 function Page() {
   const saved = useReminders();
   const own = useOwnOrder(saved.reminders, NOW);
-  const changes = useReminderChanges(saved, {
-    ...own,
-    say: (words, options = {}) => said.push({ words, ...options }),
-    light: (ids) => lit.push(ids),
-    show,
-    learnCategory
-  });
+  const say = (words: string, options: Omit<Said, 'words'> = {}) => void said.push({ words, ...options });
+  const all = { ...own, say, light: (ids: string[]) => void lit.push(ids), show, learnCategory };
+  const changes = useReminderChanges(saved, onlySays ? { say } : all);
   page = { ...changes, saved, own };
   return null;
 }
@@ -108,6 +106,7 @@ beforeEach(() => {
   setActiveUserScopeId(null);
   said = [];
   lit = [];
+  onlySays = false;
   learnCategory.mockClear();
 });
 
@@ -237,6 +236,19 @@ describe('a change on the page', () => {
     expect((await inStore()).map(({ id }) => id).sort()).toEqual(['a', 'b']);
     last().also!.run();
     expect(show).toHaveBeenCalledWith('a');
+  });
+
+  it('works on a page that can only say it, and offers nothing there that would do nothing', async () => {
+    onlySays = true;
+    await start(reminder('a', { schedule: on('2026-12-24'), category: 'home', categoryFeedback: null }), reminder('b'));
+    await thereAndBack(() => page.changes.schedule(get('a'), on('2026-12-26')), 'Moved to Saturday');
+    await thereAndBack(() => page.changes.setCategory(get('a'), 'work'), 'Now in Work');
+    await thereAndBack(() => putDown('b', 'later', 'a', null), 'Set for tomorrow');
+    act(() => page.changes.remove(get('b')));
+    await wait();
+    await act(async () => page.changes.putBack(page.saved.trashedReminders[0]));
+    expect(last().words).toBe('Put back: Task b');
+    expect(last().also).toBeUndefined();
   });
 
   it('adds one and can take it away again', async () => {

@@ -89,6 +89,7 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
     // It is only paint: nobody can press it, hear it or find it by its name.
     ghost.inert = true;
     ghost.removeAttribute('data-reminder-id');
+    ghost.removeAttribute('data-note-id');
     ghost.querySelectorAll('[aria-label]').forEach((part) => part.removeAttribute('aria-label'));
     ghost.style.cssText = `left:${was.left - before.box.left}px;top:${was.top - before.box.top}px;width:${was.width}px`;
     box.append(ghost);

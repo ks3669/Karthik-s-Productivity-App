@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Sunrise } from 'lucide-react';
+import { SettlingList } from '../../../core/ui/SettlingList';
 import { pressable } from '../../../core/ui/pressable';
 import { partsOfToday, timeInPart, type DayPart } from '../../../domain/reminders/dayParts';
 import { clockTime, dayTitle, onDay, type SaidAbove } from '../../../domain/reminders/inWords';
@@ -16,7 +17,6 @@ import type { PlaceGroup } from '../../../domain/reminders/putDown';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import type { InListHand } from '../carry/useCarryInList';
-import { SettlingList } from './SettlingList';
 import { categoryLabel } from './SortMenu';
 
 /* The ways the list can be put together. Each is one list, or two that stand on two pages where

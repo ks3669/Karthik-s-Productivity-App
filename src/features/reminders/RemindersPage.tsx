@@ -6,8 +6,10 @@ import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { Notice } from '../../core/ui/Notice';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
+import { useHeldRows } from '../../core/ui/useHeldRows';
 import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
+import { useTwoPages } from '../../core/ui/useTwoPages';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
@@ -40,6 +42,7 @@ import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import type { RenderRow } from './components/listLayouts';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
+import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
 import { useOverdueTogether } from './hooks/useOverdueTogether';
 import { useOwnOrder } from './hooks/useOwnOrder';
@@ -48,9 +51,7 @@ import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
-import { useHeldRows, useLitRows } from './hooks/useRowMoments';
 import { useRowPart } from './hooks/useRowPart';
-import { useTwoPages } from './hooks/useTwoPages';
 import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */

@@ -1,0 +1,30 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/** As long as the light of a found row takes to come and go. */
+const LIT_MS = 2900;
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Lights up rows that stand somewhere else now, so that the eye finds them again. `unfolded` are all
+ * that were lit or looked for since the page was opened: they are never folded away.
+ */
+export function useLitRows() {
+  const [lit, setLit] = useState(NONE);
+  const [unfolded, setUnfolded] = useState(NONE);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const unfold = useCallback((ids: string[]) => setUnfolded((before) => new Set([...before, ...ids])), []);
+  const light = useCallback(
+    (ids: string[]) => {
+      window.clearTimeout(timer.current);
+      setLit(new Set(ids));
+      unfold(ids);
+      timer.current = window.setTimeout(() => setLit(NONE), LIT_MS);
+    },
+    [unfold]
+  );
+
+  return { lit, light, unfolded, unfold };
+}

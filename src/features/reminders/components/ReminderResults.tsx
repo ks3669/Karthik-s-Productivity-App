@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode, type RefObject } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
+import { SettlingList } from '../../../core/ui/SettlingList';
 import { groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
-import { SettlingList } from './SettlingList';
 import { WeekAgendaView } from './WeekAgendaView';
 import { ByCategory, ByDay, ByPartOfDay, InOneLine, type RenderRow } from './listLayouts';
 

@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useHeldRows } from '../../../core/ui/useHeldRows';
 import { theWord, useSay } from '../../../core/ui/useSay';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { useHeldRows } from './useRowMoments';
 import { useRowPart } from './useRowPart';
 
 const reminder = (id: string): ReminderItem => ({

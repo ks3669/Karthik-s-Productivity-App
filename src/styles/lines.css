@@ -533,6 +533,15 @@
     margin-inline-start: -9px;
   }
 
+  /* The picture of a row that just left (`SettlingList`). It fades where it was and is in nobody's way.
+     This comes after the headings, because the picture of a heading must not keep their distance. */
+  .rows > .ghost {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    pointer-events: none;
+  }
+
   /* ---------- Opening in place ----------
      `Unfold` opens a part of the page where it belongs, and what is below makes room. Its sides
      keep space for what hangs out, so a shade is never cut off. */

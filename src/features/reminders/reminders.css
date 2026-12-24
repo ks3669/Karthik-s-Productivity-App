@@ -329,13 +329,6 @@
     border-radius: 50%;
     opacity: 0.8;
   }
-  /* The picture of a row that just left. It fades where it was and is in nobody's way. */
-  .reminders .rows > .ghost {
-    position: absolute;
-    box-sizing: border-box;
-    margin: 0;
-    pointer-events: none;
-  }
 
   .rem-numbers {
     margin-inline-end: 8px;
