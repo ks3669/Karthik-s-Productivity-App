@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { AccountNotice } from '../auth/AccountNotice';
+import { AS_TYPED } from '../auth/asTyped';
 import { useAuth } from '../auth/AuthContext';
 import { DeleteAccount } from '../auth/DeleteAccount';
 import {
@@ -138,6 +139,8 @@ function VaultUnlockModal({ userId }: { userId: string }) {
               Recovery key
               <textarea
                 rows={2}
+                {...AS_TYPED}
+                autoComplete="off"
                 required
                 autoFocus
                 value={recoveryKey}
@@ -150,6 +153,7 @@ function VaultUnlockModal({ userId }: { userId: string }) {
               New vault passphrase (optional)
               <input
                 type="password"
+                {...AS_TYPED}
                 autoComplete="new-password"
                 value={newPassphrase}
                 onChange={(e) => setNewPassphrase(e.target.value)}
@@ -170,6 +174,7 @@ function VaultUnlockModal({ userId }: { userId: string }) {
               Vault passphrase
               <input
                 type="password"
+                {...AS_TYPED}
                 required
                 autoFocus
                 autoComplete="off"

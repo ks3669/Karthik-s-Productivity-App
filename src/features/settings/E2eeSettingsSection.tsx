@@ -11,6 +11,7 @@ import {
   type E2eeKeyring
 } from '../../core/crypto/e2eeVault';
 import { enableAccountE2ee, saveBeforeLeaving } from '../../core/storage/localStore';
+import { AS_TYPED } from '../../core/auth/asTyped';
 import '../../core/auth/auth.css';
 import { SettingRow } from './SettingRow';
 
@@ -208,6 +209,7 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
                 {name}
                 <input
                   type="password"
+                  {...AS_TYPED}
                   required
                   autoComplete="new-password"
                   value={value}

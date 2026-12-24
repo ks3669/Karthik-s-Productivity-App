@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Dialog } from '../ui/Dialog';
+import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
 import { evaluatePasswordStrength, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
@@ -185,6 +186,7 @@ export function AuthModal() {
               Username
               <input
                 type="text"
+                {...AS_TYPED}
                 required
                 autoFocus
                 autoComplete="username"
@@ -247,6 +249,7 @@ export function AuthModal() {
                   Username
                   <input
                     type="text"
+                    {...AS_TYPED}
                     required
                     autoComplete="username"
                     value={username}
@@ -271,6 +274,7 @@ export function AuthModal() {
                 {isCloud ? 'Email' : 'Username or email'}
                 <input
                   type={isCloud ? 'email' : 'text'}
+                  {...AS_TYPED}
                   required
                   autoComplete={isCloud ? 'email' : 'username'}
                   value={identifier}

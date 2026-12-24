@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import { AS_TYPED } from './asTyped';
 
 interface PasswordFieldProps {
   label: string;
@@ -19,6 +20,7 @@ export function PasswordField({ label, value, onChange, isNew = false, described
       <span className="auth-secret">
         <input
           type={shown ? 'text' : 'password'}
+          {...AS_TYPED}
           required
           autoComplete={isNew ? 'new-password' : 'current-password'}
           value={value}

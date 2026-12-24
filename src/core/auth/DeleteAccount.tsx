@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { runExport } from '../export/runExport';
+import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
 import { DeletionError, getIdentityMethods, type IdentityMethod } from './accountDeletion';
 import './auth.css';
@@ -136,7 +137,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
           <label className="field-label">
             <span className="font-normal">To delete this account, type your username: <strong>{user.username}</strong></span>
             <input className="field" value={typed} onChange={(event) => setTyped(event.target.value)}
-              autoFocus required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+              {...AS_TYPED} autoFocus required disabled={busy} autoComplete="off" />
           </label>
           <div className="delete-account-row">
             <button type="submit" className="btn btn-danger" disabled={busy}>
@@ -151,7 +152,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
           {methods.includes('password') && (
             <label className="field-label">
               <span className="font-normal">Password for {user.email}</span>
-              <input className="field" type="password" value={password} autoFocus required disabled={busy}
+              <input className="field" type="password" {...AS_TYPED} value={password} autoFocus required disabled={busy}
                 autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} />
             </label>
           )}
