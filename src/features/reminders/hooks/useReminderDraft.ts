@@ -14,7 +14,7 @@ import type {
   ReminderSchedule,
   ReminderTag
 } from '../../../domain/reminders/types';
-import type { PendingDuplicateConflict } from '../components/DuplicateConflictModal';
+import type { PendingDuplicateConflict } from '../components/DuplicateQuestion';
 import type { ReminderChanges, useReminderChanges } from './useReminderChanges';
 import type { useReminders } from './useReminders';
 

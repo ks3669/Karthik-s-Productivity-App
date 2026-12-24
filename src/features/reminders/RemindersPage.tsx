@@ -32,7 +32,7 @@ import {
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { AddReminder } from './components/AddReminder';
-import { DuplicateQuestion } from './components/DuplicateConflictModal';
+import { DuplicateQuestion } from './components/DuplicateQuestion';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
