@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { theWord, useSay } from '../../../core/ui/useSay';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useHeldRows } from './useRowMoments';
 import { useRowPart } from './useRowPart';
@@ -24,12 +25,15 @@ const onScheduled = vi.fn();
 
 function Page() {
   const rows = useHeldRows(list);
+  const say = useSay();
   const below = useRowPart(rows, onScheduled);
   return (
     <>
       {list.map((one) => (
-        <div key={one.id} data-reminder-id={one.id}>
+        // A row keeps a press on its tools for itself.
+        <div key={one.id} data-reminder-id={one.id} onClick={(event) => event.stopPropagation()}>
           <button onClick={() => below.toggle(one, 'date')}>date {one.id}</button>
+          <button onClick={() => say(`Done: ${one.id}`)}>tick {one.id}</button>
           <button onClick={() => below.toggle(one, 'category')}>category {one.id}</button>
           <button onClick={() => below.forget(one.id)}>delete {one.id}</button>
           {below.openPart(one.id) && <em>{`${below.openPart(one.id)} of ${one.id}`}</em>}
@@ -55,14 +59,17 @@ function DayThatGoes() {
   );
 }
 
-const press = (name: string) =>
+const press = (name: string) => {
   act(() => [...box.querySelectorAll('button')].find((one) => one.textContent === name)!.click());
+  act(() => vi.runAllTimers());
+};
 const key = (name: string) =>
   act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
 const open = () => [...box.querySelectorAll('em')].map((one) => one.textContent);
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers();
   list = LIST;
   onScheduled.mockClear();
   box = document.body.appendChild(document.createElement('div'));
@@ -72,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   box.remove();
+  vi.useRealTimers();
 });
 
 describe('what is open below a row', () => {
@@ -114,6 +122,14 @@ describe('what is open below a row', () => {
     press('somewhere else');
     expect(onScheduled).toHaveBeenLastCalledWith(LIST[1]);
     expect(onScheduled).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the last word to what was pressed, because that is what Undo should take back', () => {
+    press('date a');
+    press('tick b');
+    expect(open()).toEqual([]);
+    expect(theWord.now()?.words).toBe('Done: b');
+    expect(onScheduled).not.toHaveBeenCalled();
   });
 
   it('says nothing about the day of a reminder that is deleted', () => {

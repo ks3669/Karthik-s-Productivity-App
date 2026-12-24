@@ -17,21 +17,21 @@ export function useRowPart(
   onScheduled: (before: ReminderItem) => void
 ) {
   const [opened, setOpened] = useState<{ id: string; part: RowPart } | null>(null);
-  // One press can close one thing and open another, so this is right before the page is drawn again.
+  // One press can close one thing and open another, before the page is drawn again.
   const now = useRef(opened);
   const change = (next: typeof opened) => {
     now.current = next;
     setOpened(next);
   };
 
-  const close = () => {
+  const close = ({ isQuiet = false } = {}) => {
     const was = now.current;
     if (!was) return;
     change(null);
     if (was.part !== 'date') return;
     const before = held.get(was.id);
     letGo(was.id);
-    if (before) onScheduled(before);
+    if (before && !isQuiet) onScheduled(before);
   };
   const toggle = (reminder: ReminderItem, part: RowPart) => {
     const wasOpen = now.current?.id === reminder.id && now.current.part === part;
@@ -49,5 +49,5 @@ export function useRowPart(
 
   useCloseOutside(opened !== null, (part) => part.dataset.reminderId === now.current?.id, close);
 
-  return { openPart: (id: string) => (opened?.id === id ? opened.part : null), toggle, close, forget };
+  return { openPart: (id: string) => (opened?.id === id ? opened.part : null), toggle, close: () => close(), forget };
 }

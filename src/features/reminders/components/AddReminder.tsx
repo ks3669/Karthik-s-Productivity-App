@@ -38,7 +38,7 @@ export function AddReminder({
   useCloseOutside(
     draft.scheduleOpen,
     (part) => part === line.current,
-    (byKey) => {
+    ({ byKey }) => {
       draft.setScheduleOpen(false);
       if (byKey) field.current?.focus();
     }
