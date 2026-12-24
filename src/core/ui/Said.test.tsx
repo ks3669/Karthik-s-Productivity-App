@@ -136,6 +136,24 @@ it('keeps the words but not the buttons when the page that said it is gone', asy
   expect(undo).not.toHaveBeenCalled();
 });
 
+it('speaks in the window that is open, and goes on in the page when that closes', async () => {
+  const frame = (inWindow: ReactNode) => show(<><Page /><Said /><div>{inWindow}</div></>);
+  const lines = () => [...host.querySelectorAll('[role="status"]')].map((el) => el.textContent);
+  await frame(null);
+  await tell('Moved to tomorrow', { undo: vi.fn() });
+  await frame(<Said />);
+  // What the page said before stays where it was.
+  expect(lines()).toEqual(['Moved to tomorrowUndo', '']);
+
+  const undo = vi.fn();
+  await tell('Moved to Friday', { undo });
+  expect(lines()).toEqual(['', 'Moved to FridayUndo']);
+  await frame(null);
+  expect(lines()).toEqual(['Moved to FridayUndo']);
+  await press('Undo');
+  expect(undo).toHaveBeenCalledOnce();
+});
+
 it('says nothing about one account to the next', async () => {
   await tell('Moved to the Recycle Bin: Call the lawyer', { undo: vi.fn() });
   await act(async () => setActiveUserScopeId('somebody-else'));

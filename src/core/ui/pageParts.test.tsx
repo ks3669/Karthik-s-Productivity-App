@@ -8,6 +8,7 @@ import { MoreMenu } from './MoreMenu';
 import { Notice } from './Notice';
 import { HeaderSlotProvider, PageHeader } from './PageHeader';
 import { RowActions } from './RowActions';
+import { useSay } from './useSay';
 
 let host: HTMLElement;
 let root: Root;
@@ -110,7 +111,9 @@ describe('MoreMenu', () => {
 
 describe('Dialog', () => {
   const closed = vi.fn();
+  let say: ReturnType<typeof useSay>;
   function Page() {
+    say = useSay();
     const [open, setOpen] = useState(false);
     const close = () => { closed(); setOpen(false); };
     return (
@@ -148,6 +151,20 @@ describe('Dialog', () => {
     await key('Escape');
     expect(closed).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(button('Open'));
+  });
+
+  it('has a quiet line of its own, which the keyboard reaches', async () => {
+    const undo = vi.fn();
+    await act(async () => say('Moved to tomorrow', { undo }));
+    const answers = () => [...window_().querySelectorAll('button')].map((el) => el.textContent || el.getAttribute('aria-label'));
+    expect(answers()).toEqual(['Choose a file', 'Close import', 'Undo']);
+    // The keyboard goes round inside the window, and the line is part of it.
+    button('Undo')?.focus();
+    await key('Tab');
+    expect(document.activeElement).toBe(button('Choose a file'));
+    await press(button('Undo'));
+    expect(undo).toHaveBeenCalledOnce();
+    expect(closed).not.toHaveBeenCalled();
   });
 
   it('closes on a press next to it, but not when a selection ends there', async () => {

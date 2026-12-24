@@ -197,6 +197,10 @@ async function roomForFingers(browser, origin, errors) {
   await page.getByRole('button', { name: 'More for: Packing' }).tap();
   await page.waitForTimeout(300);
   await page.locator('.menu').getByRole('button', { name: 'Pin to top' }).waitFor();
+  assert(await page.locator('.menu .menu-item').last().evaluate(item => {
+    const { left, top, width, height } = item.getBoundingClientRect();
+    return item.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  }), 'The menu of a note lies over the notes below it');
   assert.equal(await page.locator('.note-library-card').count(), inList, 'The menu of a note does not open the note');
   await page.keyboard.press('Escape');
   await page.locator('.note-library-title').getByText('Packing', { exact: true }).click();

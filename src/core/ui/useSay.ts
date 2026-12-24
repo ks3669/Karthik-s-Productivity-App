@@ -13,6 +13,8 @@ export interface Word extends SayOptions {
   words: string;
   /** Who said it. Its buttons only work as long as that part of the page is there. */
   by: object;
+  /** The line it stands in: the one of the page, or the one of the window that was open. */
+  line?: object;
 }
 
 // One line for the whole app, so it lives next to React and not inside of it: windows and alerts are
@@ -20,6 +22,8 @@ export interface Word extends SayOptions {
 let word: Word | null = null;
 let count = 0;
 const listeners = new Set<() => void>();
+/** The lines that are there. The page has one, and each open window one of its own, on top. */
+const lines: object[] = [];
 
 const tell = (next: Word | null) => {
   word = next;
@@ -34,6 +38,14 @@ export const theWord = {
     return () => {
       listeners.delete(listener);
       if (!listeners.size) word = null;
+    };
+  },
+  /** Adds a line. When it goes, what it says goes on in the one below, so a closing window takes no Undo along. */
+  addLine(line: object) {
+    lines.push(line);
+    return () => {
+      lines.splice(lines.indexOf(line), 1);
+      if (word?.line === line) tell({ ...word, line: lines.at(-1) });
     };
   }
 };
@@ -58,7 +70,7 @@ export function useSay() {
     [by]
   );
   return useCallback(
-    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by }),
+    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by, line: lines.at(-1) }),
     [by]
   );
 }

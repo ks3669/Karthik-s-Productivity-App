@@ -517,7 +517,9 @@
   }
   @media (max-width: 640px) {
     .dialog-backdrop {
-      align-items: flex-end;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-end;
       padding: 0;
     }
     dialog.dialog {
