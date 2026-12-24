@@ -172,6 +172,8 @@ interface ThemeContextValue {
   setPreviewPalette: (palette: ThemePalette | null) => void;
   setPalette: (palette: ThemePalette) => void;
   setMode: (choice: ModeChoice) => void;
+  /** Light or dark with one press: always the one that is not there now. */
+  switchMode: () => void;
   updateAccountSettings: (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => void;
 }
 
@@ -187,9 +189,8 @@ export function ThemeProvider({
   const [settings, setSettings] = useState<AccountSettings>(readSyncSettingsHint);
   const [previewPalette, setPreviewPalette] = useState<ThemePalette | null>(null);
   const effectivePalette = previewPalette ?? settings.palette;
-  const deviceDark = useDeviceDark();
-  const mode: ThemeMode =
-    settings.homeMode === 'system' ? (deviceDark ? 'dark' : 'light') : settings.homeMode;
+  const device: ThemeMode = useDeviceDark() ? 'dark' : 'light';
+  const mode = settings.homeMode === 'system' ? device : settings.homeMode;
 
   useEffect(() => {
     let mounted = true;
@@ -257,6 +258,13 @@ export function ThemeProvider({
     [updateAccountSettings]
   );
 
+  // Back to what the device shows also means to follow it again. Otherwise pressing twice in the
+  // daytime would keep the app light at night.
+  const switchMode = useCallback(
+    () => setMode(mode !== device ? 'system' : mode === 'dark' ? 'light' : 'dark'),
+    [mode, device, setMode]
+  );
+
   return (
     <ThemeContext.Provider
       value={{
@@ -267,6 +275,7 @@ export function ThemeProvider({
         setPreviewPalette,
         setPalette,
         setMode,
+        switchMode,
         updateAccountSettings
       }}
     >

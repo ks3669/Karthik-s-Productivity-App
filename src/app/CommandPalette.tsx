@@ -125,7 +125,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
               label: `Switch to ${themeCtx.mode === 'dark' ? 'light' : 'dark'} mode`,
               hint: 'Theme',
               icon: Moon,
-              run: change(() => themeCtx.setMode(themeCtx.mode === 'dark' ? 'light' : 'dark'))
+              run: change(themeCtx.switchMode)
             },
             ...THEME_PALETTE_OPTIONS.map((pal) => ({
               id: `theme-${pal.id}`,

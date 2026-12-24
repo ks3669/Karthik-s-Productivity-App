@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
@@ -19,6 +19,7 @@ function PaletteHarness() {
     setPreviewPalette,
     setPalette,
     setMode,
+    switchMode,
     updateAccountSettings
   } = useAppTheme();
   return (
@@ -36,6 +37,9 @@ function PaletteHarness() {
       </button>
       <button type="button" onClick={() => setMode('dark')}>
         dark
+      </button>
+      <button type="button" onClick={switchMode}>
+        the other one
       </button>
       <button
         type="button"
@@ -104,27 +108,61 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     }
   });
 
-  it('follows the device until light or dark is chosen', async () => {
+  describe('on a device that is light by day and dark by night', () => {
     const device = Object.assign(new EventTarget(), { matches: true });
-    vi.stubGlobal('matchMedia', () => device);
     const turn = (dark: boolean) =>
       act(async () => {
         device.matches = dark;
         device.dispatchEvent(new Event('change'));
       });
-    const host = document.createElement('div');
-    const root = createRoot(host);
-    await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
     const mode = () => document.body.getAttribute('data-active-mode');
-    expect(mode()).toBe('dark');
-    await turn(false);
-    expect(mode()).toBe('light');
+    let host: HTMLElement;
+    let root: Root;
+    const press = (name: string) =>
+      act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
 
-    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'dark')?.click());
-    await turn(false);
-    expect(mode()).toBe('dark');
-    await act(async () => root.unmount());
-    vi.unstubAllGlobals();
+    beforeEach(async () => {
+      device.matches = true;
+      vi.stubGlobal('matchMedia', () => device);
+      host = document.createElement('div');
+      root = createRoot(host);
+      await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+    });
+    afterEach(async () => {
+      await act(async () => root.unmount());
+      vi.unstubAllGlobals();
+    });
+
+    it('follows the device until light or dark is chosen', async () => {
+      expect(mode()).toBe('dark');
+      await turn(false);
+      expect(mode()).toBe('light');
+
+      await press('dark');
+      await turn(false);
+      expect(mode()).toBe('dark');
+    });
+
+    it('shows the other one with one press, and with the next it follows the device again', async () => {
+      await turn(false);
+      await press('the other one');
+      expect(mode()).toBe('dark');
+      await turn(true);
+      await turn(false);
+      expect(mode()).toBe('dark');
+
+      await press('the other one');
+      expect(mode()).toBe('light');
+      await turn(true);
+      expect(mode()).toBe('dark');
+
+      // It also works while the device is dark.
+      await press('the other one');
+      expect(mode()).toBe('light');
+      await turn(false);
+      await turn(true);
+      expect(mode()).toBe('light');
+    });
   });
 
   // The script draws the page before the app has loaded. If the two disagreed, colours would jump.

@@ -124,8 +124,9 @@ export function TooltipLayer() {
       hideNow();
     };
 
+    // After a press the button may have another name.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') hideNow();
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') hideNow();
     };
 
     document.addEventListener('pointerover', onPointerOver, true);

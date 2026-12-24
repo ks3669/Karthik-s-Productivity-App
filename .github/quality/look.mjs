@@ -39,6 +39,9 @@ async function openContext(browser, origin, errors, { saved = {}, ...options } =
   return context;
 }
 
+/** Waits until something is so. On a busy machine that takes a moment longer than here. */
+const until = (page, what, isSo, arg) => page.waitForFunction(isSo, arg).catch(() => assert.fail(what));
+
 /** The colours before the app has started are the colours it starts with. */
 async function noFlash(browser, origin, errors) {
   const colours = () => {
@@ -545,8 +548,32 @@ async function pressing(browser, origin, errors) {
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
   }
 
-  // A sidebar that was opened for a moment gives the keyboard back.
+  // One press in the sidebar does it too. Its sign shows when the mouse or the keyboard gets there, and
+  // the narrow sidebar opens for it.
+  const mode = (now, name) => until(page, `One press for light and dark: ${now}, "${name}"`, ([now, name]) => {
+    const sign = document.querySelector('.ws-mode');
+    const edge = part => part.getBoundingClientRect().right;
+    return document.body.dataset.activeMode === now && sign.getAttribute('aria-label') === name &&
+      getComputedStyle(sign).opacity === '1' && edge(sign) < edge(document.querySelector('.ws-sidebar'));
+  }, [now, name]);
+  await button('Settings').hover();
+  await mode('light', 'Dark mode');
+  await button('Dark mode').click();
+  await mode('dark', 'Light mode');
+  await button('Light mode').click();
   await button('Collapse sidebar').click();
+  await page.mouse.move(900, 300);
+  await until(page, 'No second sign in the narrow sidebar', () => getComputedStyle(document.querySelector('.ws-mode')).opacity === '0');
+  await button('Settings').focus();
+  await page.keyboard.press('Tab');
+  await mode('light', 'Dark mode');
+  await page.keyboard.press('Enter');
+  await mode('dark', 'Light mode');
+  assert.equal(await focused(), 'Light mode', 'The keyboard stays on it');
+  await page.keyboard.press('Space');
+  await mode('light', 'Dark mode');
+
+  // A sidebar that was opened for a moment gives the keyboard back.
   await page.locator('.ws-sidebar').hover();
   await button('Hide sidebar').click();
   await button('Open sidebar').press('Enter');

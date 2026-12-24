@@ -109,7 +109,12 @@
     flex: none;
     color: var(--area, currentColor);
   }
-  .ws-nav-item:hover {
+  /* The picture of an account is a little bigger than a sign. Its words stand below the others all the same. */
+  .ws-nav-item > :is(img, svg:not(.lucide)) {
+    margin-inline: -1px;
+  }
+  .ws-nav-item:hover,
+  :where(.ws-nav-row:hover) > .ws-nav-item {
     background: var(--pal-hover);
     color: var(--pal-text);
     transition-duration: 0.12s;
@@ -123,6 +128,27 @@
     margin-inline-start: auto;
     font-size: var(--text-xs);
     font-weight: 400;
+  }
+  /* A line with one more sign at its end, for the mouse and the keyboard when they get there. Words at
+     the end leave it its room, so nothing has to move. */
+  .ws-nav-row {
+    position: relative;
+  }
+  .ws-nav-row .ws-nav-end {
+    margin-inline-end: 26px;
+  }
+  .ws-mode {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+  }
+  .ws-nav-row:hover > .ws-mode,
+  .ws-mode:focus-visible {
+    opacity: 1;
+    transition-duration: 0.12s;
   }
   .ws-nav {
     display: flex;
