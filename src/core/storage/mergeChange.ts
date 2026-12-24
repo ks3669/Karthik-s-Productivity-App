@@ -1,0 +1,312 @@
+import { hashEmbeddingText } from '../search/similarity';
+import { itemTimestamp, sameJson, type SyncIdItem } from './syncMerge';
+
+/** A list whose items have an id, with its Recycle Bin. A part that is left out did not change. */
+export interface ListState {
+  items?: SyncIdItem[];
+  bin?: SyncIdItem[];
+}
+
+const PARTS = ['items', 'bin'] as const;
+type Part = (typeof PARTS)[number];
+/** Every item is in one place, in the list or in the bin. */
+type Places = Map<string, { item: SyncIdItem; part: Part }>;
+type Fields = Record<string, unknown>;
+
+/** Only items in the Recycle Bin have these. */
+const BIN_FIELDS = ['deletedAt', 'purged', 'purgedAt'];
+
+/**
+ * Puts a change made in one tab on top of what is saved now.
+ *
+ * Every open tab shows its own copy of a list, and another tab may have saved something since.
+ * So a tab never saves its whole copy. It says what it had before the change and what it has
+ * now, and only the difference goes into the saved list. When two tabs change something without
+ * having seen each other:
+ *
+ * - Different items: both changes stay.
+ * - Different things about one item (a tick here, a new title there): both stay.
+ * - The same thing about one item: the later change counts.
+ * - The text of one note: the later text stays in the note. If the other text has words that the
+ *   later one does not have, it becomes a note of its own right behind it.
+ * - One tab deletes an item and the other changes it: the later change says whether it is in the
+ *   list or in the bin, and it has both changes. It is never in both.
+ *
+ * The times of the changes decide, not the order in which they arrive. So two tabs that tell
+ * each other what they changed end up with the same lists. `afterIsLater` is for items that have
+ * no time of their own.
+ */
+export function mergeChange(
+  before: ListState, after: ListState, saved: ListState, afterIsLater = false
+): ListState {
+  if (before.items === after.items && before.bin === after.bin) return saved;
+  // Nothing saved yet means that this tab shows the examples everybody starts with.
+  const start = { items: saved.items ?? before.items, bin: saved.bin ?? before.bin };
+  const [was, now, there] = [
+    { items: before.items ?? after.items, bin: before.bin ?? after.bin },
+    { items: after.items ?? before.items, bin: after.bin ?? before.bin }, start
+  ].map(placesOf);
+  const result = new Map(there);
+  const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
+
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const [old, mine, theirs] = [was, now, there].map((places) => places.get(id));
+    if (old?.part === mine?.part && sameJson(old?.item, mine?.item)) continue;
+    // Nobody else changed it, so what this tab shows counts. Undoing something may even bring back an older version.
+    const untouched = old && old.part === theirs?.part && sameContent(old.item, theirs.item);
+    if (!mine) {
+      // Removed here. It stays if another tab changed it meanwhile.
+      if (untouched || (old?.part === theirs?.part && !isNewer(theirs?.item, old?.item))) result.delete(id);
+      continue;
+    }
+    if (!theirs) {
+      result.set(id, mine);
+      continue;
+    }
+    const mineIsLater = untouched || afterIsLater || isLater(mine.item, theirs.item);
+    const later = mineIsLater ? mine : theirs;
+    // Added here and somewhere else too, like a sample note: the newest one counts.
+    if (!old) {
+      result.set(id, later);
+      continue;
+    }
+    // What is saved can be older than what this tab had. Then this tab just knows more.
+    const base = (theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item;
+    result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater) });
+    const extra = keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
+    const ids = order[later.part];
+    if (!extra || ids.includes(extra)) continue;
+    if (!ids.includes(id)) ids.push(id);
+    ids.splice(ids.indexOf(id) + 1, 0, extra);
+  }
+
+  return arrange(saved, start, result, (part) => {
+    const ids = idsIn(there, part);
+    return changedOrder(idsIn(was, part), order[part]) ? weave(order[part], ids) : weave(ids, order[part]);
+  });
+}
+
+/**
+ * Adds what another copy of the lists has, when nobody knows what was changed there: its tab was
+ * closed before it could save, or this tab missed something. The newest version of every item
+ * stays, in the list or the bin it was last in. A pin and the order have no time of their own.
+ * `equal` says which copy counts for those.
+ */
+export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'other'): ListState {
+  const [there, here] = [placesOf(saved), placesOf(other)];
+  const result = new Map(there);
+  for (const [id, theirs] of here) {
+    const ours = there.get(id);
+    if (!ours) result.set(id, theirs);
+    if (!ours || (ours.part === theirs.part && sameJson(ours.item, theirs.item))) continue;
+    const newer = newerBy(theirs.item, ours.item);
+    const [later, earlier] = newer > 0 || (newer === 0 && equal === 'other') ? [theirs, ours] : [ours, theirs];
+    result.set(id, { part: later.part, item: withNewerWords(later.item, earlier.item) });
+  }
+  return arrange(saved, saved, result, (part) => {
+    const [ids, others] = [idsIn(there, part), idsIn(here, part)];
+    return equal === 'other' && changedOrder(ids, others) ? weave(others, ids) : weave(ids, others);
+  });
+}
+
+/** Somebody deleted an item, and did not know that it was changed before. It takes that along into the bin. */
+function withNewerWords(later: SyncIdItem, earlier: SyncIdItem): SyncIdItem {
+  if (later.purged || (later.updatedAt ?? 0) >= (earlier.updatedAt ?? 0)) return later;
+  return { ...earlier, deletedAt: later.deletedAt, updatedAt: itemTimestamp(later) + 1 };
+}
+
+/**
+ * Gives every item an id of its own. An older version of the app, two devices or an import can
+ * leave one item in the list and in the bin at once. Those are two versions of it, often with
+ * different words, and a change to one of them must never touch the other. The one in the list
+ * keeps the id. An item that was deleted for good is only a marker, and no older version stays.
+ */
+export function separate<Lists extends ListState>(lists: Lists): Lists {
+  const all = [...lists.items ?? [], ...lists.bin ?? []];
+  const keepers = new Map<string, SyncIdItem>();
+  for (const item of all) {
+    const first = keepers.get(item.id);
+    const isRival = first && (item.purged || first.purged || Boolean(item.deletedAt) === Boolean(first.deletedAt));
+    if (!first || (isRival && isNewer(item, first))) keepers.set(item.id, item);
+  }
+  if (keepers.size === all.length) return lists;
+  const own = (item: SyncIdItem) => {
+    const keeper = keepers.get(item.id)!;
+    if (item === keeper) return item;
+    if (item.purged || keeper.purged || sameContent(item, keeper)) return [];
+    // Links to people belong to the one that keeps the id.
+    const { shareIds: _s, ...rest } = item as Note;
+    return { ...rest, id: `${item.id}-${itemTimestamp(item)}` };
+  };
+  // Again, in case one of the new ids is taken as well.
+  return separate({ ...lists, ...(lists.items && { items: lists.items.flatMap(own) }), ...(lists.bin && { bin: lists.bin.flatMap(own) }) });
+}
+
+/** True when a page that shows `shown` has nothing to catch up with. Cheap, because typing asks it for every key. */
+export function sameVersions(shown: ListState, saved: ListState): boolean {
+  return PARTS.every((part) => {
+    const [left, right] = [shown[part], saved[part] ?? []];
+    return !left || (left.length === right.length &&
+      left.every((item, i) => item.id === right[i].id && item.updatedAt === right[i].updatedAt));
+  });
+}
+
+function placesOf(lists: ListState): Places {
+  const { items = [], bin = [] } = lists;
+  const places: Places = new Map();
+  for (const item of items) places.set(item.id, { item, part: 'items' });
+  for (const item of bin) places.set(item.id, { item, part: 'bin' });
+  return places.size === items.length + bin.length ? places : placesOf(separate(lists));
+}
+
+const idsIn = (places: Places, part: Part) => [...places].flatMap(([id, place]) => (place.part === part ? id : []));
+
+/** The two lists after a change. One without anything new is the very same as in `saved`. */
+function arrange(saved: ListState, start: ListState, places: Places, idsOf: (part: Part) => string[]): ListState {
+  const [items, bin] = PARTS.map((part) => {
+    const next = idsOf(part).flatMap((id) => (places.get(id)?.part === part ? places.get(id)!.item : []));
+    const old = start[part] ?? [];
+    return next.length === old.length && next.every((item, i) => item === old[i]) ? saved[part] : next;
+  });
+  return { items, bin };
+}
+
+/** The same but for the time. A saved item can have a newer time than the page that made it knows. */
+function sameContent(a: SyncIdItem, b: SyncIdItem): boolean {
+  return sameJson({ ...a, updatedAt: 0 }, { ...b, updatedAt: 0 });
+}
+
+/**
+ * Above zero when `a` is the newer version. With equal times, the one in the bin is newer: deleting
+ * an item leaves the time of its words alone, and a wrong clock can have put that in the future.
+ * A marker of something deleted for good has no words, so it is the older one. Every tab has to say
+ * the same here, or one saves the list without the item and another one the bin without it.
+ */
+function newerBy(a: SyncIdItem | undefined, b: SyncIdItem | undefined): number {
+  const [time, other] = [a, b].map((item) => (item ? itemTimestamp(item) : 0));
+  const [place, otherPlace] = [a, b].map((item) => (!item || item.purged ? 0 : item.deletedAt ? 2 : 1));
+  return time - other || place - otherPlace;
+}
+
+const isNewer = (a: SyncIdItem | undefined, b: SyncIdItem | undefined) => newerBy(a, b) > 0;
+
+/** A pin has no time of its own. Then any rule will do, as long as every tab picks the same one. */
+function isLater(a: SyncIdItem, b: SyncIdItem): boolean {
+  const newer = newerBy(a, b);
+  return newer > 0 || (newer === 0 && JSON.stringify(a) > JSON.stringify(b));
+}
+
+/** True when this tab moved items that it had before and still has. */
+function changedOrder(was: string[], now: string[]): boolean {
+  const [before, after] = [new Set(was), new Set(now)];
+  const left = was.filter((id) => after.has(id));
+  const right = now.filter((id) => before.has(id));
+  return left.some((id, i) => id !== right[i]);
+}
+
+/** Adds what only `others` has to `ids`, each one behind the one it follows there. */
+function weave(ids: string[], others: string[]): string[] {
+  const woven = [...ids];
+  const known = new Set(ids);
+  let previous: string | undefined;
+  for (const id of others) {
+    if (!known.has(id)) {
+      woven.splice(previous === undefined ? 0 : woven.indexOf(previous) + 1, 0, id);
+      known.add(id);
+    }
+    previous = id;
+  }
+  return woven;
+}
+
+/** Field by field: what the later change did, on top of the earlier one. */
+function mergeItem(was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIsLater: boolean): SyncIdItem {
+  const [earlier, later] = mineIsLater ? [theirs, mine] : [mine, theirs];
+  // An item that was deleted for good has no content, and must not get any back.
+  const merged = earlier.purged || later.purged ? later : mergeFields(was, earlier, later);
+  // Only a pin leaves the time alone, because it is not an edit.
+  const isEdit = [mine, theirs].some(({ updatedAt }) => updatedAt !== was.updatedAt);
+  if (sameJson(merged, theirs) && (!isEdit || isNewest(theirs, mine))) return theirs;
+  if (!isEdit || (sameJson(merged, mine) && isNewest(mine, theirs))) return merged;
+  return { ...merged, updatedAt: Math.max(itemTimestamp(mine), itemTimestamp(theirs)) + 1 };
+}
+
+/** What is saved has to be newer than every version it was made from, or it counts as old later. */
+function isNewest(item: SyncIdItem, other: SyncIdItem): boolean {
+  if (sameJson(item, other)) return true;
+  return isNewer(item, other) && (item.purged || (item.updatedAt ?? 0) >= (other.updatedAt ?? 0));
+}
+
+function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): SyncIdItem {
+  const [old, top, merged] = [was, later, { ...earlier }] as unknown as Fields[];
+  for (const field of new Set([...Object.keys(old), ...Object.keys(top), ...BIN_FIELDS])) {
+    if (!BIN_FIELDS.includes(field) && sameJson(old[field], top[field])) continue;
+    if (top[field] === undefined) delete merged[field];
+    else if (isList(top[field]) && isList(merged[field])) {
+      // A step has no time. It was changed when its reminder was.
+      const steps = isList(old[field]) ? old[field] : [];
+      merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }, true).items;
+    } else merged[field] = top[field];
+  }
+  return merged as unknown as SyncIdItem;
+}
+
+/** The steps inside a reminder are a list of their own. */
+function isList(value: unknown): value is SyncIdItem[] {
+  return Array.isArray(value) && value.every((item) => typeof item?.id === 'string');
+}
+
+type Note = SyncIdItem & { title?: string; html?: string; shareIds?: string[] };
+const textOf = (item: SyncIdItem) => (item as Note).html;
+const OTHER_VERSION = ' (other version)';
+
+/**
+ * Two tabs changed the text of one note, and the later text is in it now. The other text becomes a
+ * note of its own, unless another version of the note has all of its words. Returns its id. An
+ * extra note is only made here, never taken away. Better one too many than a word too few.
+ */
+function keepOtherText(
+  was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIsLater: boolean, result: Places, part: Part
+): string | undefined {
+  const other: Note = mineIsLater ? theirs : mine;
+  const text = textOf(other);
+  // Only one of the two changed it, or both wrote the same.
+  if (new Set([was, mine, theirs].map(textOf)).size < 3) return undefined;
+  const versions: Note[] = [...result.values()].map(({ item }) => item)
+    .filter(({ id }) => id === mine.id || String(id).startsWith(`${mine.id}-`));
+  if (!text || versions.some((note) => hasAllOf(textOf(note), text))) return undefined;
+  const idOf = (name: string) => `${mine.id}-${hashEmbeddingText(name)}`;
+  let id = idOf(text);
+  while (versions.some((note) => note.id === id)) id = idOf(id + text);
+  // Links to people belong to the first note.
+  const { shareIds: _s, deletedAt: _d, purged: _p, purgedAt: _a, title, ...rest } = other;
+  const extra: Note = {
+    ...rest, id, title: `${title?.replace(OTHER_VERSION, '').trim() || 'Untitled Note'}${OTHER_VERSION}`,
+    ...(part === 'bin' && { deletedAt: result.get(mine.id)?.item.deletedAt })
+  };
+  result.set(id, { item: extra, part });
+  return id;
+}
+
+/**
+ * True when `long` has all words of `text`. It is the same text with one piece more, because that is
+ * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there. And
+ * "Tom" is not in "Tim from", although a piece in the middle of the word is all they differ in.
+ */
+function hasAllOf(long: string | undefined, text: string): boolean {
+  if (long === undefined || long.length < text.length) return false;
+  let start = 0;
+  while (start < text.length && long[start] === text[start]) start += 1;
+  let end = 0;
+  while (end < text.length && long[long.length - 1 - end] === text[text.length - 1 - end]) end += 1;
+  // The piece can be at any of these places: what is before it and what is behind it are the same.
+  for (let at = start; at >= text.length - end; at -= 1) {
+    const piece = long.slice(at, at + long.length - text.length);
+    const inWord = isLetter(text[at - 1]) && isLetter(text[at]);
+    const beforeWord = !inWord && isLetter(text[at]);
+    if (inWord ? !/[^\p{L}\p{N}]/u.test(piece) : !(beforeWord && isLetter(piece.at(-1)))) return true;
+  }
+  return false;
+}
+
+const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);

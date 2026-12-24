@@ -47,6 +47,39 @@ it('shows a change that arrives from another tab and keeps it on the next edit',
   expect(stored()).toEqual(['From elsewhere', 'Typing']);
 });
 
+it('keeps what is typed while the page is still reading', async () => {
+  const get = localStore.get.bind(localStore);
+  let answer!: () => void;
+  const late = new Promise<void>((resolve) => { answer = resolve; });
+  const slow = vi.spyOn(localStore, 'get').mockImplementation(async (key, fallback) => {
+    const value = await get(key, fallback);
+    await late;
+    return value;
+  });
+  await act(async () => { window.dispatchEvent(new Event('playground:storage-scope-changed')); });
+  act(() => page.updateNote('1', { title: 'Typed meanwhile' }));
+  await act(async () => answer());
+  slow.mockRestore();
+  await settle();
+  expect(page.notes.map(({ title }) => title)).toEqual(['Typed meanwhile', 'Two']);
+  // The next letter is saved together with the title, so the page must not have gone back.
+  act(() => page.updateNote('1', { html: '<p>And on</p>' }));
+  expect(stored()).toEqual(['Two', 'Typed meanwhile']);
+});
+
+it('stays in a note that is still empty when another tab saves something', async () => {
+  let draft = '';
+  act(() => { draft = page.createBlankNote(); });
+  await localStore.change(STORAGE_KEYS.NOTES, { items: [] }, { items: [note('3', 'From elsewhere', 5)] });
+  await act(async () => { window.dispatchEvent(new CustomEvent('playground:notes-updated', { detail: { external: true } })); });
+  await settle();
+  expect(page.notes.map(({ title }) => title)).toContain('From elsewhere');
+  expect(page.activeNote?.id).toBe(draft);
+  act(() => page.updateNote(draft, { title: 'First words' }));
+  expect(page.activeNote).toMatchObject({ id: draft, title: 'First words' });
+  expect(stored()).toEqual(['First words', 'From elsewhere', 'One', 'Two']);
+});
+
 it('never saves an account\'s last words into the guest workspace', async () => {
   act(() => page.updateNote('1', { title: 'Private words' }));
   await act(async () => { setActiveUserScopeId(null); });

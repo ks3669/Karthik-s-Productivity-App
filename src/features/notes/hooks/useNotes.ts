@@ -12,6 +12,7 @@ import {
   getScopedStorageKey
 } from '../../../core/storage/scope';
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
+import { useSavedLists } from '../../../core/storage/useSavedLists';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import { SEED_NOTES_10 } from '../../../domain/notes/seedNotes';
@@ -29,52 +30,36 @@ function createBlankNoteItem(): NoteItem {
   };
 }
 
-function mergeSeedNotesOnce(existing: NoteItem[]): { merged: NoteItem[]; changed: boolean } {
-  // Only seed sample notes for Guest workspace so signed-up accounts stay cleanly isolated.
-  if (getActiveUserScopeId()) {
-    return { merged: existing, changed: false };
-  }
+/** A first-time guest starts with sample notes. Accounts start empty. */
+function addSampleNotesOnce(): void {
+  if (getActiveUserScopeId()) return;
   try {
     const seedKey = getScopedStorageKey(STORAGE_KEYS.NOTES_SEED_VERSION);
-    if (window.localStorage.getItem(seedKey) === 'done') {
-      return { merged: existing, changed: false };
-    }
-    const existingIds = new Set(existing.map((n) => n.id));
-    const missingSeeds = SEED_NOTES_10.filter((seed) => !existingIds.has(seed.id));
+    if (window.localStorage.getItem(seedKey) === 'done') return;
     window.localStorage.setItem(seedKey, 'done');
-    if (missingSeeds.length === 0) {
-      return { merged: existing, changed: false };
-    }
-    return { merged: [...existing, ...missingSeeds], changed: true };
+    const saved = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES, []);
+    const items = Array.isArray(saved) ? (saved as NoteItem[]) : [];
+    const known = new Set(items.map((n) => n.id));
+    const samples = SEED_NOTES_10.filter((seed) => !known.has(seed.id));
+    void localStore.change(STORAGE_KEYS.NOTES, { items }, { items: [...items, ...samples] }).catch(() => {});
   } catch {
-    return { merged: existing, changed: false };
+    // Without storage there are no samples.
   }
 }
 
+const NO_NOTES: NoteItem[] = [];
+
 export function useNotes() {
-  const [notes, setNotes] = useState<NoteItem[]>(() => {
-    const raw = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES, []);
-    const base = Array.isArray(raw) ? (raw as NoteItem[]) : [];
-    const { merged, changed } = mergeSeedNotesOnce(base);
-    if (changed) {
-      try {
-        window.localStorage.setItem(getScopedStorageKey(STORAGE_KEYS.NOTES), JSON.stringify(merged));
-      } catch {
-        // Quota fallback.
-      }
-    }
-    return merged;
-  });
+  // Only on the first render, and before the list below is read, so that it has the samples.
+  useState(addSampleNotesOnce);
+  const { items: notes, bin: trashedNotes, loaded, change } =
+    useSavedLists<NoteItem, TrashedNoteItem>(STORAGE_KEYS.NOTES, NO_NOTES);
 
   const [activeNoteId, setActiveNoteId] = useState<string>(() => notes[0]?.id ?? '');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedLabel, setSavedLabel] = useState('Saved locally');
   const [draftNote, setDraftNote] = useState<NoteItem | null>(null);
   const draftNoteRef = useRef<NoteItem | null>(null);
-  const [trashedNotes, setTrashedNotes] = useState<TrashedNoteItem[]>(() => {
-    const raw = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES_TRASH, []);
-    return Array.isArray(raw) ? (raw as TrashedNoteItem[]) : [];
-  });
 
   const restoreNoteMapper = useCallback((trashed: TrashedNoteItem, restoredAt: number): NoteItem => {
     const { deletedAt: _d, purged: _p, purgedAt: _pa, ...restored } = trashed;
@@ -94,126 +79,38 @@ export function useNotes() {
     onRestored: setActiveNoteId
   });
 
-  const pendingSaveRef = useRef<NoteItem[] | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
+  const save = useCallback(
+    (...args: Parameters<typeof change>) => {
+      void change(...args);
+      setSavedLabel('Saved');
+    },
+    [change]
+  );
 
-  const flushNotesPersist = useCallback(() => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const pending = pendingSaveRef.current;
-    if (!pending) return;
-    pendingSaveRef.current = null;
-    void localStore.set(STORAGE_KEYS.NOTES, pending);
+  useEffect(() => {
+    if (!loaded) return;
     void localBridgeFetch('/api/notes', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: pending })
+      body: JSON.stringify({ notes })
     });
-    setSavedLabel('Saved');
-  }, []);
+  }, [loaded, notes]);
+
+  // Stay on the open note, and on a new one that is still empty, when something else changes.
+  useEffect(() => {
+    setActiveNoteId((current) =>
+      current === draftNoteRef.current?.id || notes.some((n) => n.id === current) ? current : notes[0]?.id ?? ''
+    );
+  }, [notes]);
 
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flushNotesPersist();
+    const onUpdate = (event: Event) => {
+      const id = (event as CustomEvent<{ activeId?: string }>).detail?.activeId;
+      if (id) setActiveNoteId(id);
     };
-    window.addEventListener('playground:before-vault-lock', flushNotesPersist);
-    window.addEventListener('pagehide', flushNotesPersist);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('playground:before-vault-lock', flushNotesPersist);
-      window.removeEventListener('pagehide', flushNotesPersist);
-      document.removeEventListener('visibilitychange', onVisibility);
-      flushNotesPersist();
-    };
-  }, [flushNotesPersist]);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadFromStore = (preferredId?: string) => {
-      localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []).then((loaded) => {
-        if (!mounted) return;
-        const base = Array.isArray(loaded) ? loaded : [];
-        const existingIds = new Set(base.map((n) => n.id));
-        // Also merge any missing seed notes if IndexedDB already had an older list.
-        setNotes((current) => {
-          const extras = current.filter((n) => !existingIds.has(n.id));
-          const combined = base.length > 0 ? [...base, ...extras] : current;
-          if (extras.length > 0 && combined.length > base.length) {
-            void localStore.set(STORAGE_KEYS.NOTES, combined);
-          }
-          if (preferredId && combined.some((n) => n.id === preferredId)) {
-            setActiveNoteId(preferredId);
-          } else if (combined[0]) {
-            setActiveNoteId((cur) => (combined.some((n) => n.id === cur) ? cur : combined[0].id));
-          }
-          if (combined.length > 0) {
-            void localBridgeFetch('/api/notes', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ notes: combined })
-            });
-          }
-          return combined;
-        });
-      });
-      localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, []).then((loadedTrash) => {
-        if (!mounted) return;
-        if (Array.isArray(loadedTrash)) {
-          setTrashedNotes(loadedTrash);
-        }
-      });
-    };
-
-    loadFromStore();
-
-    const onExternalUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<{ external?: boolean; activeId?: string }>).detail;
-      if (detail?.external) {
-        loadFromStore(detail.activeId);
-      }
-    };
-    const onScopeChange = () => {
-      localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []).then((loaded) => {
-        if (!mounted) return;
-        const next = Array.isArray(loaded) ? loaded : [];
-        setNotes(next);
-        // Stay on the open note when another tab or device changed something.
-        setActiveNoteId((current) => next.some((n) => n.id === current) ? current : next[0]?.id ?? '');
-      });
-      localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, []).then((loadedTrash) => {
-        if (mounted) setTrashedNotes(Array.isArray(loadedTrash) ? loadedTrash : []);
-      });
-    };
-
-    window.addEventListener('playground:notes-updated', onExternalUpdate);
-    window.addEventListener('playground:storage-scope-changed', onScopeChange);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener('playground:notes-updated', onExternalUpdate);
-      window.removeEventListener('playground:storage-scope-changed', onScopeChange);
-    };
+    window.addEventListener('playground:notes-updated', onUpdate);
+    return () => window.removeEventListener('playground:notes-updated', onUpdate);
   }, []);
-
-  const persistNotes = useCallback(
-    (nextNotes: NoteItem[], { immediate = false } = {}) => {
-      pendingSaveRef.current = nextNotes;
-      if (immediate) {
-        flushNotesPersist();
-        return;
-      }
-      setSavedLabel('Saving...');
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-      saveTimerRef.current = window.setTimeout(() => {
-        flushNotesPersist();
-      }, 250);
-    },
-    [flushNotesPersist]
-  );
 
   const activeNote = useMemo(() => {
     if (draftNote && activeNoteId === draftNote.id) {
@@ -281,45 +178,28 @@ export function useNotes() {
 
   const updateNote = useCallback(
     (id: string, patch: Partial<Pick<NoteItem, 'title' | 'html'>>) => {
-      const pendingDraft = draftNoteRef.current;
-      if (pendingDraft && pendingDraft.id === id) {
-        const merged: NoteItem = { ...pendingDraft, ...patch, updatedAt: Date.now() };
-        if (isNoteEffectivelyEmpty(merged.title, merged.html)) {
-          draftNoteRef.current = merged;
-          setDraftNote(merged);
-          return;
-        }
-        draftNoteRef.current = null;
-        setDraftNote(null);
-        setNotes((prev) => {
-          const next = [merged, ...prev];
-          persistNotes(next, { immediate: true });
-          return next;
-        });
+      const draft = draftNoteRef.current;
+      if (draft?.id === id) {
+        const written: NoteItem = { ...draft, ...patch, updatedAt: Date.now() };
+        const empty = isNoteEffectivelyEmpty(written.title, written.html);
+        draftNoteRef.current = empty ? written : null;
+        setDraftNote(draftNoteRef.current);
+        if (!empty) save(({ items }) => ({ items: [written, ...items] }), id);
         return;
       }
-
-      setNotes((prev) => {
-        const next = prev.map((n) =>
-          n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n
-        );
-        persistNotes(next, { immediate: true });
-        return next;
-      });
+      save(({ items }) => ({
+        items: items.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n))
+      }), id);
     },
-    [persistNotes]
+    [save]
   );
 
   const linkShare = (id: string, shareId: string) => {
-    setNotes(current => {
-      const source = current.find(note => note.id === id);
-      if (!source || source.shareIds?.includes(shareId)) return current;
-      const next = current.map(note => note.id === id
+    save(({ items }) => ({
+      items: items.map((note) => note.id === id && !note.shareIds?.includes(shareId)
         ? { ...note, shareIds: [...(note.shareIds ?? []), shareId] }
-        : note);
-      persistNotes(next, { immediate: true });
-      return next;
-    });
+        : note)
+    }));
   };
 
   const createBlankNote = useCallback(() => {
@@ -342,15 +222,11 @@ export function useNotes() {
       };
       draftNoteRef.current = null;
       setDraftNote(null);
-      setNotes((prev) => {
-        const next = [created, ...prev];
-        persistNotes(next, { immediate: true });
-        return next;
-      });
+      save(({ items }) => ({ items: [created, ...items] }));
       setActiveNoteId(created.id);
       return created.id;
     },
-    [persistNotes]
+    [save]
   );
 
   const discardDraft = useCallback(() => {
@@ -362,41 +238,22 @@ export function useNotes() {
   }, [notes]);
 
   const togglePinNote = useCallback(
-    (id: string) => {
-      setNotes((prev) => {
-        const next = prev.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
-        persistNotes(next, { immediate: true });
-        return next;
-      });
-    },
-    [persistNotes]
+    (id: string) =>
+      save(({ items }) => ({ items: items.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)) })),
+    [save]
   );
 
-  const persistTrash = useCallback((nextTrash: TrashedNoteItem[]) => {
-    void localStore.set(STORAGE_KEYS.NOTES_TRASH, nextTrash);
-  }, []);
-
   const moveNoteToTrash = useCallback(
-    (id: string) => {
-      const target = notes.find((n) => n.id === id);
-      if (!target) return;
-
-      const nextNotes = notes.filter((n) => n.id !== id);
-      setNotes(nextNotes);
-      persistNotes(nextNotes, { immediate: true });
-
-      if (activeNoteId === id) {
-        setActiveNoteId(nextNotes[0]?.id ?? '');
-      }
-
-      const nextTrash: TrashedNoteItem[] = [
-        { ...target, deletedAt: Date.now() },
-        ...trashedNotes.filter((t) => t.id !== id)
-      ];
-      setTrashedNotes(nextTrash);
-      persistTrash(nextTrash);
-    },
-    [activeNoteId, notes, persistNotes, persistTrash, trashedNotes]
+    (id: string) =>
+      save(({ items, bin }) => {
+        const target = items.find((n) => n.id === id);
+        if (!target) return {};
+        return {
+          items: items.filter((n) => n.id !== id),
+          bin: [{ ...target, deletedAt: Date.now() }, ...bin.filter((t) => t.id !== id)]
+        };
+      }),
+    [save]
   );
 
   const visibleTrashedNotes = useMemo(

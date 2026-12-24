@@ -13,6 +13,26 @@ function isIdItem(val: unknown): val is SyncIdItem {
   return Boolean(val && typeof val === 'object' && typeof (val as SyncIdItem).id === 'string');
 }
 
+/**
+ * What was saved as a list, or undefined when nothing usable was saved. An entry with a damaged id
+ * stays, because it can still have somebody's words. An empty one is left out.
+ */
+export function toList<Item extends SyncIdItem>(value: unknown): Item[] | undefined {
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : undefined;
+}
+
+/** The database reorders object keys, so comparing text would report changes that did not happen. */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  // JSON drops undefined values, so ignore them here too.
+  const keys = (value: object) => Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined);
+  const left = keys(a);
+  return left.length === keys(b).length && left.every((key) =>
+    Object.prototype.hasOwnProperty.call(b, key) &&
+    sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
 export function itemTimestamp(item: SyncIdItem): number {
   return Math.max(
     typeof item.purgedAt === 'number' ? item.purgedAt : 0,

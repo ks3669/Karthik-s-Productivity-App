@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
-import { localStore } from '../../../core/storage/localStore';
-import { getLocalStorageJson } from '../../../core/storage/scope';
 import { isVisibleTrashItem } from '../../../core/storage/syncMerge';
+import { useSavedLists } from '../../../core/storage/useSavedLists';
 import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import { DEFAULT_REMINDERS } from '../../../domain/reminders/defaultReminders';
@@ -29,16 +28,8 @@ const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;
 
 export function useReminders() {
-  const [reminders, setReminders] = useState<ReminderItem[]>(() => {
-    const parsed = getLocalStorageJson<unknown>(REMINDER_STORAGE_KEY, null);
-    if (Array.isArray(parsed)) return parsed as ReminderItem[];
-    return DEFAULT_REMINDERS;
-  });
-
-  const [trashedReminders, setTrashedReminders] = useState<TrashedReminderItem[]>(() => {
-    const parsed = getLocalStorageJson<unknown>(REMINDER_TRASH_KEY, []);
-    return Array.isArray(parsed) ? (parsed as TrashedReminderItem[]) : [];
-  });
+  const { items: reminders, bin: trashedReminders, loaded, change } =
+    useSavedLists<ReminderItem, TrashedReminderItem>(REMINDER_STORAGE_KEY, DEFAULT_REMINDERS);
 
   const restoreReminderMapper = useCallback(
     (trashed: TrashedReminderItem, restoredAt: number): ReminderItem => {
@@ -61,76 +52,26 @@ export function useReminders() {
   });
 
   useEffect(() => {
-    let mounted = true;
-    const reload = () => {
-      localStore.get<ReminderItem[]>(REMINDER_STORAGE_KEY, DEFAULT_REMINDERS).then((loaded) => {
-        if (mounted && Array.isArray(loaded)) {
-          setReminders(loaded);
-        }
-      });
-      localStore.get<TrashedReminderItem[]>(REMINDER_TRASH_KEY, []).then((loadedTrash) => {
-        if (mounted && Array.isArray(loadedTrash)) {
-          setTrashedReminders(loadedTrash);
-        }
-      });
-    };
-
-    localStore.get<ReminderItem[]>(REMINDER_STORAGE_KEY, DEFAULT_REMINDERS).then((loaded) => {
-      if (mounted && Array.isArray(loaded)) {
-        setReminders(loaded);
-        void localBridgeFetch('/api/reminders', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reminders: loaded })
-        });
-      }
+    if (!loaded) return;
+    void localBridgeFetch('/api/reminders', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reminders })
     });
-    localStore.get<TrashedReminderItem[]>(REMINDER_TRASH_KEY, []).then((loadedTrash) => {
-      if (mounted && Array.isArray(loadedTrash)) {
-        setTrashedReminders(loadedTrash);
-      }
-    });
+  }, [loaded, reminders]);
 
-    const onExternalUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<{ external?: boolean }>).detail;
-      if (detail?.external) {
-        reload();
-      }
-    };
-    window.addEventListener('playground:reminders-updated', onExternalUpdate);
-    window.addEventListener('playground:storage-scope-changed', reload);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener('playground:reminders-updated', onExternalUpdate);
-      window.removeEventListener('playground:storage-scope-changed', reload);
-    };
-  }, []);
-
-  const persist = useCallback((updater: (prev: ReminderItem[]) => ReminderItem[]) => {
-    setReminders((prev) => {
-      const next = updater(prev);
-      void localStore.set(REMINDER_STORAGE_KEY, next).then(() => {
+  const save = useCallback(
+    (update: Parameters<typeof change>[0]) => {
+      void change(update).then(() => {
         window.dispatchEvent(new CustomEvent('playground:reminders-updated'));
       });
-      void localBridgeFetch('/api/reminders', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reminders: next })
-      });
-      return next;
-    });
-  }, []);
-
-  const persistTrash = useCallback(
-    (updater: (prev: TrashedReminderItem[]) => TrashedReminderItem[]) => {
-      setTrashedReminders((prev) => {
-        const next = updater(prev);
-        void localStore.set(REMINDER_TRASH_KEY, next);
-        return next;
-      });
     },
-    []
+    [change]
+  );
+
+  const persist = useCallback(
+    (updater: (prev: ReminderItem[]) => ReminderItem[]) => save(({ items }) => ({ items: updater(items) })),
+    [save]
   );
 
   const addReminder = useCallback(
@@ -248,24 +189,23 @@ export function useReminders() {
       const now = new Date();
       const targetIso = resolveOverdueTargetDate(target, now);
       const snapshot: RescheduleSnapshotEntry[] = [];
-      for (const rem of reminders) {
-        if (!idSet.has(rem.id)) continue;
-        snapshot.push({
-          id: rem.id,
-          schedule: rem.schedule ?? null,
-          postponeCount: rem.postponeCount,
-          lastPostponedAt: rem.lastPostponedAt,
-          updatedAt: rem.updatedAt
-        });
-      }
-      if (snapshot.length === 0) return [];
       // Single batched persist -> 1 local write + 1 cloud sync upsert regardless of count.
       persist((prev) =>
-        prev.map((rem) => (idSet.has(rem.id) ? applyPostponeToReminder(rem, targetIso, now) : rem))
+        prev.map((rem) => {
+          if (!idSet.has(rem.id)) return rem;
+          snapshot.push({
+            id: rem.id,
+            schedule: rem.schedule ?? null,
+            postponeCount: rem.postponeCount,
+            lastPostponedAt: rem.lastPostponedAt,
+            updatedAt: rem.updatedAt
+          });
+          return applyPostponeToReminder(rem, targetIso, now);
+        })
       );
       return snapshot;
     },
-    [persist, reminders]
+    [persist]
   );
 
   const undoReschedule = useCallback(
@@ -330,16 +270,16 @@ export function useReminders() {
   );
 
   const moveReminderToTrash = useCallback(
-    (id: string) => {
-      const target = reminders.find((r) => r.id === id);
-      if (!target) return;
-      persist((prev) => prev.filter((rem) => rem.id !== id));
-      persistTrash((prev) => [
-        { ...target, deletedAt: Date.now() },
-        ...prev.filter((t) => t.id !== id)
-      ]);
-    },
-    [persist, persistTrash, reminders]
+    (id: string) =>
+      save(({ items, bin }) => {
+        const target = items.find((r) => r.id === id);
+        if (!target) return {};
+        return {
+          items: items.filter((rem) => rem.id !== id),
+          bin: [{ ...target, deletedAt: Date.now() }, ...bin.filter((t) => t.id !== id)]
+        };
+      }),
+    [save]
   );
 
   const addSubReminder = useCallback(

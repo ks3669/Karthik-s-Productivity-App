@@ -1,6 +1,6 @@
 import { clearMemory, readMemory } from './accountMemory';
 import { isCloudSyncConfigured } from './cloudSyncAdapter';
-import { STORAGE_KEYS } from './keys';
+import { STORAGE_KEYS, type ListKey } from './keys';
 
 const ACTIVE_USER_HINT_KEY = 'karthik_playground_active_uid_v1';
 
@@ -69,6 +69,14 @@ export function setActiveUserScopeId(userId: string | null): void {
 /** Tells open pages to read their data again. */
 export function announceWorkspace(userId: string | null): void {
   window.dispatchEvent(new CustomEvent('playground:storage-scope-changed', { detail: { userId } }));
+}
+
+export const listEvent = (key: ListKey) =>
+  key === STORAGE_KEYS.NOTES ? 'playground:notes-updated' : 'playground:reminders-updated';
+
+/** Tells open pages that something outside them changed one list. Lighter than the above. */
+export function announceList(key: ListKey): void {
+  window.dispatchEvent(new CustomEvent(listEvent(key), { detail: { external: true } }));
 }
 
 export function getScopedStorageKey(baseKey: string, userIdOverride?: string | null): string {

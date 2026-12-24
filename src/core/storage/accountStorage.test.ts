@@ -13,6 +13,7 @@ const keys = new Map<string, string>();
 let pushFails: boolean;
 let pullFails = false;
 let duringPush: (() => void) | undefined;
+let slowPush: Promise<void> | undefined;
 let duringPull: (() => Promise<void>) | undefined;
 let signedIn: string;
 
@@ -27,6 +28,8 @@ const old = (uid: string, key: string, value: unknown) => localStorage.setItem(`
 let channels: BroadcastChannel[] = [];
 let keyFails: boolean;
 const closeTabs = () => channels.splice(0).forEach((channel) => channel.close());
+/** Their timers go on running in this file, so they would upload into the next test. */
+const signOutTabs: (() => void)[] = [];
 
 /** Loads the app's storage code again, exactly as a new tab would. Earlier tabs count as closed. */
 async function openTab(uid: string | null, { sync = true, keepOthers = false } = {}) {
@@ -42,6 +45,7 @@ async function openTab(uid: string | null, { sync = true, keepOthers = false } =
       user: { id: uid, email: 'test@example.invalid' }
     }));
   }
+  signOutTabs.push(() => scope.setActiveUserScopeId(null));
   scope.setActiveUserScopeId(uid);
   if (uid && sync) await store.syncUserWorkspaceNow(uid, { fullRefresh: true });
   return { ...store, ...scope, ...account, ...leftovers };
@@ -57,6 +61,7 @@ beforeEach(() => {
   }
   pushFails = keyFails = false;
   duringPush = undefined;
+  slowPush = undefined;
   duringPull = undefined;
   const Channel = globalThis.BroadcastChannel;
   vi.stubGlobal('BroadcastChannel', class extends Channel {
@@ -82,6 +87,7 @@ beforeEach(() => {
       if (pushFails) throw new TypeError('offline');
       const rows = JSON.parse(String(init.body));
       duringPush?.();
+      await slowPush;
       for (const row of rows) cloud.get(row.user_id)!.set(row.key, row.value);
       return new Response(null, { status: 201 });
     }
@@ -94,6 +100,7 @@ beforeEach(() => {
 
 afterEach(() => {
   closeTabs();
+  signOutTabs.splice(0).forEach((signOut) => signOut());
   pullFails = false;
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -329,7 +336,10 @@ it('does not let a default set before loading replace a saved choice', async () 
 });
 
 const titles = (value: unknown) => (value as { title: string }[]).map(({ title }) => title).sort();
-const wait = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
+/** In small steps. On a busy computer one long pause can end before a message that was sent during it arrives. */
+const wait = async (ms = 120) => {
+  for (let step = 0; step < 4; step += 1) await new Promise((resolve) => setTimeout(resolve, ms / 4));
+};
 
 it('tells the screen when saved work appears only after a later key request succeeds', async () => {
   const before = await openTab(ANN);
@@ -389,6 +399,15 @@ it('keeps fresh work when a tab was left open for more than 30 days', async () =
   expect(savedCopies()).toHaveLength(1);
 });
 
+type Tab = Awaited<ReturnType<typeof openTab>>;
+type Note = ReturnType<typeof note> & { pinned?: boolean; deletedAt?: number };
+type Notes = { items: Note[]; bin: Note[] };
+/** Changes notes the way the Notes page does: from the lists it shows. */
+async function changeNotes(tab: Tab, change: (shown: Notes) => Partial<Notes>) {
+  const [items, bin] = await Promise.all([tab.localStore.get<Note[]>(K.NOTES, []), tab.localStore.get<Note[]>(K.NOTES_TRASH, [])]);
+  await tab.localStore.change(K.NOTES, { items, bin }, { items, bin, ...change({ items, bin }) });
+}
+
 it.each([['during a download', false], ['after a failed download', true]])('keeps edits from two tabs made %s', async (_, fails) => {
   cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
   const a = await openTab(ANN);
@@ -424,11 +443,259 @@ it('lets another tab restore an item from the Recycle Bin, but not bring back an
   cloud.get(ANN)!.set(K.NOTES, [note('Newest', 50, 'n1')]);
   cloud.get(ANN)!.set(K.NOTES_TRASH, [{ ...note('Binned', 5, 'n2'), deletedAt: 20 }]);
   const tab = await openTab(ANN);
-  expect(tab.mergeTabValue(ANN, K.NOTES_TRASH, [])).toBe(true);
-  tab.mergeTabValue(ANN, K.NOTES, [note('Binned', 60, 'n2'), note('Older', 40, 'n1')]);
+  const other = await openTab(ANN, { keepOthers: true });
+  await wait();
+  other.putAccountValue(ANN, K.NOTES, [note('Older', 40, 'n1')]);
+  await changeNotes(other, ({ items }) => ({ items: [note('Binned', 60, 'n2'), ...items], bin: [] }));
+  await wait();
   expect(titles(await tab.localStore.get(K.NOTES, []))).toEqual(['Binned', 'Newest']);
+  expect(await tab.localStore.get(K.NOTES_TRASH, null)).toEqual([]);
   await tab.flushPendingUserSync();
   expect(titles(cloud.get(ANN)!.get(K.NOTES))).toEqual(['Binned', 'Newest']);
+});
+
+/** Two tabs that know each other, as in a real browser: nobody takes the work of an open tab for a leftover. */
+async function openTwo(): Promise<[Tab, Tab]> {
+  const held: { name: string }[] = [];
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: {
+    request: async (name: string) => { held.push({ name }); }, query: async () => ({ held })
+  } }));
+  return [await openTab(ANN), await openTab(ANN, { keepOthers: true })];
+}
+
+/** What both tabs and the server have in the end. They always have to agree. */
+async function finalNotes(...tabs: Tab[]): Promise<Notes> {
+  await wait();
+  for (const tab of tabs) await tab.flushPendingUserSync();
+  await wait();
+  const onServer = () => [K.NOTES, K.NOTES_TRASH].map((key) => (cloud.get(ANN)!.get(key) ?? []) as Note[]);
+  const lists = onServer();
+  for (const tab of tabs) {
+    expect(await tab.localStore.get(K.NOTES, [])).toEqual(lists[0]);
+    expect(await tab.localStore.get(K.NOTES_TRASH, [])).toEqual(lists[1]);
+    await tab.syncUserWorkspaceNow(ANN);
+    expect(await tab.localStore.get(K.NOTES, [])).toEqual(lists[0]);
+  }
+  // And it stays that way. No tab has something older on its way.
+  await wait();
+  expect(onServer()).toEqual(lists);
+  return { items: lists[0], bin: lists[1] };
+}
+
+const change = (id: string, patch: object) => ({ items }: Notes) =>
+  ({ items: items.map((item) => item.id === id ? { ...item, ...patch } : item) });
+const discard = (id: string, deletedAt: number) => ({ items, bin }: Notes) => ({
+  items: items.filter((item) => item.id !== id), bin: [{ ...items.find((item) => item.id === id)!, deletedAt }, ...bin]
+});
+
+it('keeps two changes made in two tabs at the same moment', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  await Promise.all([
+    changeNotes(a, ({ items }) => ({ items: [note('Added', 10, 'n3'), ...items] })),
+    changeNotes(b, change('n1', { title: 'One, changed', updatedAt: 11 }))
+  ]);
+  expect((await finalNotes(a, b)).items.map(({ title }) => title)).toEqual(['Added', 'One, changed', 'Two']);
+});
+
+it('keeps a new note when a tab that opened during its upload changes something else', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Old', 1, 'n1')]);
+  const [a, closed] = await openTwo();
+  void closed;
+  let uploaded!: () => void;
+  slowPush = new Promise((resolve) => { uploaded = resolve; });
+  await changeNotes(a, ({ items }) => ({ items: [note('Brand new', 10, 'n0'), ...items] }));
+  const upload = a.flushPendingUserSync();
+  await wait();
+  // The server does not have the new note yet, and nobody told this tab about it.
+  const late = await openTab(ANN, { keepOthers: true });
+  uploaded();
+  slowPush = undefined;
+  await upload;
+  await wait();
+  expect(titles(await late.localStore.get(K.NOTES, []))).toEqual(['Brand new', 'Old']);
+  await changeNotes(late, change('n1', { title: 'Old, changed', updatedAt: 20 }));
+  expect((await finalNotes(a, late)).items.map(({ title }) => title)).toEqual(['Brand new', 'Old, changed']);
+});
+
+it('keeps a pin that is set while the other tab has unsent work', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  pushFails = true;
+  await changeNotes(b, change('n2', { title: 'Two, typed', updatedAt: 10 }));
+  await wait();
+  await changeNotes(a, change('n1', { pinned: true }));
+  await wait();
+  pushFails = false;
+  expect((await finalNotes(a, b)).items).toEqual([{ ...note('One', 1, 'n1'), pinned: true }, { ...note('Two', 1, 'n2'), title: 'Two, typed', updatedAt: 10 }]);
+});
+
+it('keeps both texts of one note, once, when two tabs wrote in it without knowing', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Plan', 1, 'n1'), note('Other', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  await Promise.all([
+    changeNotes(a, change('n1', { html: '<p>Words from A</p>', updatedAt: 10 })),
+    changeNotes(b, change('n1', { html: '<p>Words from B</p>', updatedAt: 11 }))
+  ]);
+  expect((await finalNotes(a, b)).items.map(({ title, html }) => [title, html])).toEqual([
+    ['Plan', '<p>Words from B</p>'], ['Plan (other version)', '<p>Words from A</p>'], ['Other', '<p>Other</p>']
+  ]);
+});
+
+it('agrees where an item is when one tab deletes it and the other changes it', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2'), note('Three', 1, 'n3')]);
+  const [a, b] = await openTwo();
+  await Promise.all([changeNotes(a, discard('n1', 20)), changeNotes(b, change('n1', { title: 'Changed before', updatedAt: 10 }))]);
+  await wait();
+  await Promise.all([changeNotes(a, discard('n2', 30)), changeNotes(b, change('n2', { title: 'Changed after', updatedAt: 40 }))]);
+  const { items, bin: binned } = await finalNotes(a, b);
+  expect(items.map(({ title }) => title)).toEqual(['Changed after', 'Three']);
+  expect(binned.map(({ title }) => title)).toEqual(['Changed before']);
+});
+
+it('takes over a new order, and keeps it when the other tab changes something', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2'), note('Three', 1, 'n3')]);
+  const [a, b] = await openTwo();
+  await changeNotes(a, ({ items: [one, two, three] }) => ({ items: [three, one, two] }));
+  await wait();
+  expect((await b.localStore.get<Note[]>(K.NOTES, [])).map(({ title }) => title)).toEqual(['Three', 'One', 'Two']);
+  await changeNotes(b, change('n1', { pinned: true }));
+  expect((await finalNotes(a, b)).items.map(({ title }) => title)).toEqual(['Three', 'One', 'Two']);
+});
+
+/** The next upload stays on its way until the returned function is called. */
+function holdUpload() {
+  let release!: () => void;
+  slowPush = new Promise((resolve) => { release = resolve; });
+  return () => {
+    slowPush = undefined;
+    release();
+  };
+}
+
+it('keeps what the other tab just changed when a download still has the older list', async () => {
+  // Somebody types in one tab, goes to the other one, and closes the first.
+  cloud.get(ANN)!.set(K.NOTES, [note('Draft', 1, 'n1'), note('Other', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  const release = holdUpload();
+  await changeNotes(a, change('n1', { title: 'Finished', updatedAt: 10 }));
+  const upload = a.flushPendingUserSync();
+  await wait();
+  await b.syncUserWorkspaceNow(ANN);
+  expect(titles(await b.localStore.get(K.NOTES, []))).toEqual(['Finished', 'Other']);
+  release();
+  await upload;
+  channels[0].close();
+  channels.shift();
+  await changeNotes(b, change('n2', { pinned: true }));
+  expect(titles((await finalNotes(b)).items)).toEqual(['Finished', 'Other']);
+});
+
+it('does not bring back what the other tab just deleted when a download still has the older list', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  const release = holdUpload();
+  await changeNotes(a, discard('n1', 10));
+  const upload = a.flushPendingUserSync();
+  await wait();
+  // The server does not have a bin yet, so it only sends the list.
+  await b.syncUserWorkspaceNow(ANN);
+  expect(titles(await b.localStore.get(K.NOTES, []))).toEqual(['Other']);
+  expect(titles(await b.localStore.get(K.NOTES_TRASH, []))).toEqual(['Deleted']);
+  release();
+  await upload;
+  const { items, bin } = await finalNotes(a, b);
+  expect([titles(items), titles(bin)]).toEqual([['Other'], ['Deleted']]);
+});
+
+it('uploads the bin together with words typed here, when a phone saved its older bin just before', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2'), note('Deleted on my phone', 1, 'n3')]);
+  const [a, b] = await openTwo();
+  await changeNotes(a, discard('n1', 10));
+  await a.flushPendingUserSync();
+  await wait();
+  // The phone has not heard of that yet. It saves its whole list and its whole bin.
+  cloud.get(ANN)!.set(K.NOTES, [note('Deleted', 1, 'n1'), note('Other', 1, 'n2')])
+    .set(K.NOTES_TRASH, [{ ...note('Deleted on my phone', 1, 'n3'), deletedAt: 20 }]);
+  await changeNotes(b, change('n2', { title: 'Typed here', updatedAt: 30 }));
+  await b.syncUserWorkspaceNow(ANN);
+  const [items, bin] = [K.NOTES, K.NOTES_TRASH].map((key) => titles(cloud.get(ANN)!.get(key)));
+  expect([items, bin.sort()]).toEqual([['Typed here'], ['Deleted', 'Deleted on my phone']]);
+});
+
+it('keeps both changes when the first upload arrives last', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  const release = holdUpload();
+  await changeNotes(a, change('n1', { title: 'One, changed', updatedAt: 10 }));
+  const upload = a.flushPendingUserSync();
+  await wait();
+  slowPush = undefined;
+  await changeNotes(b, change('n2', { title: 'Two, changed', updatedAt: 11 }));
+  await b.flushPendingUserSync();
+  await wait();
+  release();
+  await upload;
+  expect(titles((await finalNotes(a, b)).items)).toEqual(['One, changed', 'Two, changed']);
+});
+
+it('keeps work from another device that only one of the tabs has downloaded', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1')]);
+  const [a, b] = await openTwo();
+  cloud.get(ANN)!.set(K.NOTES, [note('From my phone', 5, 'n2'), note('One', 1, 'n1')]);
+  await b.syncUserWorkspaceNow(ANN);
+  await changeNotes(a, change('n1', { pinned: true }));
+  await wait();
+  expect(titles(await a.localStore.get(K.NOTES, []))).toEqual(['From my phone', 'One']);
+  expect(titles((await finalNotes(a, b)).items)).toEqual(['From my phone', 'One']);
+});
+
+it.each([['has them', 1], ['has not downloaded them yet', 0]])('keeps the words from a phone when somebody pins and renames the note in the tab that %s', async (_name, who) => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Plan', 1, 'n1')]);
+  const tabs = await openTwo();
+  const written = { ...note('Plan', 50, 'n1'), html: '<p>Words from my phone</p>', shareIds: ['shared there'] };
+  cloud.get(ANN)!.set(K.NOTES, [written]);
+  // Only the tab in front downloads.
+  await tabs[1].syncUserWorkspaceNow(ANN);
+  await changeNotes(tabs[who], change('n1', { pinned: true }));
+  await wait();
+  await changeNotes(tabs[who], change('n1', { title: 'Renamed', updatedAt: 60 }));
+  const { items, bin } = await finalNotes(...tabs);
+  expect(items).toMatchObject([{ id: 'n1', title: 'Renamed', html: written.html, shareIds: written.shareIds, pinned: true }]);
+  expect([items.length, bin.length]).toEqual([1, 0]);
+});
+
+it('lets two tabs rest once they agree', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
+  const [a, b] = await openTwo();
+  await Promise.all([changeNotes(a, change('n1', { pinned: true })), changeNotes(b, change('n2', { pinned: true }))]);
+  await finalNotes(a, b);
+  const sent = channels.map((channel) => vi.spyOn(channel, 'postMessage'));
+  const uploads = vi.mocked(fetch).mock.calls.length;
+  await wait(300);
+  sent.forEach((post) => expect(post).not.toHaveBeenCalled());
+  expect(fetch).toHaveBeenCalledTimes(uploads);
+});
+
+it('takes over a list from a tab that still runs the version before this one', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1')]);
+  const tab = await openTab(ANN);
+  await changeNotes(tab, ({ items }) => ({ items: [note('Only here', 5, 'n2'), ...items] }));
+  // That version sends its whole list and does not say what it changed.
+  const older = new BroadcastChannel('playground-workspace-v1');
+  older.postMessage({ uid: ANN, from: 'older', rows: [{ key: K.NOTES, value: [note('One, changed', 10, 'n1')] }] });
+  await wait();
+  expect(titles(await tab.localStore.get(K.NOTES, []))).toEqual(['One, changed', 'Only here']);
+});
+
+it('keeps what was typed just before another tab answers with a newer text of the same note', async () => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Plan', 1, 'n1')]);
+  const tab = await openTab(ANN);
+  await changeNotes(tab, change('n1', { html: '<p>Words from here</p>', updatedAt: 10 }));
+  // An answer does not say what was changed, and the other tab has not heard of these words yet.
+  const other = new BroadcastChannel('playground-workspace-v1');
+  other.postMessage({ uid: ANN, from: 'other', rows: [{ key: K.NOTES, value: [{ ...note('Plan', 20, 'n1'), html: '<p>From there</p>' }] }] });
+  expect((await finalNotes(tab)).items.map(({ html }) => html)).toEqual(['<p>From there</p>', '<p>Words from here</p>']);
 });
 
 it('reports work lost when the account is closed from elsewhere, and only once', async () => {

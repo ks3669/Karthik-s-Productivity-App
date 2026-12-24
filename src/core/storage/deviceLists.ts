@@ -1,0 +1,234 @@
+import { getDb, STORE_NAME } from './database';
+import { clearPendingIdbKey, markPendingIdbKey, readDevice, readPendingIdbMap, serializeWrite } from './deviceStore';
+import { BIN_OF, LIST_KEYS } from './keys';
+import { addNewer, mergeChange, sameVersions, type ListState } from './mergeChange';
+import { itemTimestamp, toList, type SyncIdItem } from './syncMerge';
+
+/**
+ * Lists with a Recycle Bin in this browser's storage. All open tabs share them, so a tab never
+ * writes its whole copy. It puts its change on top of what is saved, in one database
+ * transaction. The browser runs those one after another for all tabs, so no change gets lost.
+ *
+ * localStorage holds a second copy of the list. It is written at once, so a page that is closed
+ * right after a change still has it, and it is all there is when the database fails. A mark
+ * (`markPendingIdbKey`) says that the database does not have this copy yet. A list can be too
+ * large for localStorage. Then the last copy that fitted stays there, without a mark.
+ */
+interface ListNames { items: string; bin: string }
+
+/** The bin goes first, because a deleted item must never be missing from both. */
+const PARTS = ['bin', 'items'] as const;
+
+type Step = { before: ListState; after: ListState } | { leftover: ListState; marks: Record<string, number> };
+
+/** `changed`: other tabs have something new to show. `asShown`: this tab does not. */
+export interface SavedChange { changed: boolean; asShown: boolean }
+
+/** What this tab still has to save, by the name of the list. */
+const waiting = new Map<string, Step[]>();
+/** The mark on a copy in localStorage that this tab wrote and has not saved yet. Any other mark is another tab's. */
+const ownMarks = new Map<string, number>();
+
+const apply = (saved: ListState, step: Step): ListState =>
+  'leftover' in step ? addNewer(saved, step.leftover, 'other') : mergeChange(step.before, step.after, saved);
+
+/** Saves a change. Everything until the change is in localStorage happens at once. */
+export function changeList(names: ListNames, before: ListState, after: ListState): Promise<SavedChange> {
+  const steps = [...findLeftover(names), ...waiting.get(names.items) ?? []];
+  const last = steps.at(-1);
+  // While the database is busy, one change right after another becomes one bigger change.
+  if (last && 'after' in last && last.after === before) steps.splice(-1, 1, { before: last.before, after });
+  else steps.push({ before, after });
+  waiting.set(names.items, steps);
+  const copies = readCopies(names, before);
+  const next = mergeChange(before, after, copies);
+  for (const part of PARTS) {
+    // While the database fails the bin has a copy there as well, and the two always belong together.
+    // The version before this one left that copy without a mark. Beside a new list, an old bin
+    // would still have an item that was put back.
+    const isKept = part === 'items' || readCopy(names.bin) !== undefined;
+    const list = next[part];
+    if (isKept && list && list !== copies[part] && writeCopy(names[part], list)) {
+      ownMarks.set(names[part], markPendingIdbKey(names[part]));
+    }
+  }
+  return serializeWrite(() => save(names));
+}
+
+/**
+ * Reads one saved value. A list includes work that is not in the database yet. `shown` is what the
+ * page shows now. It stays as long as the database fails and localStorage only has something older.
+ */
+export async function readSaved(name: string, shown: ListState = {}): Promise<unknown> {
+  const names = namesOf(name);
+  if (!names) return readDevice(name);
+  const [wanted, other] = name === names.items ? ['items', 'bin'] as const : ['bin', 'items'] as const;
+  const unsaved = () => [...findLeftover(names), ...waiting.get(names.items) ?? []];
+  let lists: ListState;
+  try {
+    const db = await getDb();
+    const read = async (part: keyof ListState) => toList(await db.get(STORE_NAME, names[part]));
+    const found = await read(wanted);
+    if (!unsaved().length) return found ?? readCopy(names[wanted]);
+    lists = addCopies(names, { [wanted]: found, [other]: await read(other) });
+  } catch {
+    lists = readCopies(names, shown);
+  }
+  return unsaved().reduce(apply, lists)[wanted];
+}
+
+/** Before a list is removed: work that could not be saved must not bring it back. */
+export function forgetUnsaved(name: string): void {
+  waiting.delete(namesOf(name)?.items ?? name);
+}
+
+async function save(names: ListNames): Promise<SavedChange> {
+  // It was saved together with the change before it.
+  if (!waiting.has(names.items)) return { changed: false, asShown: true };
+  let steps: Step[] = [];
+  try {
+    const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
+    const stored = { items: toList(await tx.store.get(names.items)), bin: toList(await tx.store.get(names.bin)) };
+    steps = take(names);
+    const next = steps.reduce(apply, addCopies(names, stored));
+    const writes = PARTS
+      .filter((part) => next[part] && next[part] !== stored[part])
+      .map((part) => tx.store.put(next[part], names[part]));
+    // Still inside the transaction, so that the tabs write this copy in the same order. A copy
+    // with another tab's mark stays: it has a change that this tab does not know yet.
+    const marks = readPendingIdbMap();
+    const own = PARTS.map((part) => names[part]).filter((name) => marks[name] !== undefined && marks[name] === ownMarks.get(name));
+    if (next.items && (marks[names.items] === undefined || own.includes(names.items))) writeCopy(names.items, next.items);
+    await Promise.all([...writes, tx.done]);
+    for (const name of own) {
+      clearPendingIdbKey(name, marks[name]);
+      if (ownMarks.get(name) === marks[name]) ownMarks.delete(name);
+    }
+    for (const step of steps) {
+      if ('marks' in step) for (const [name, seen] of Object.entries(step.marks)) clearPendingIdbKey(name, seen);
+    }
+    // Bins can be large, so localStorage only holds them while the database fails.
+    if (readPendingIdbMap()[names.bin] === undefined) dropCopy(names.bin);
+    return { changed: writes.length > 0, asShown: isShown(steps, next) };
+  } catch {
+    putBack(names, steps);
+    return saveWithoutDatabase(names);
+  }
+}
+
+/** Keeps everything in localStorage until the database works again. */
+function saveWithoutDatabase(names: ListNames): SavedChange {
+  const steps = take(names);
+  const last = steps.at(-1);
+  const copies = readCopies(names, last && 'before' in last ? last.before : {});
+  const next = steps.reduce(apply, copies);
+  // Some of it was copied when the change was made.
+  const parts = PARTS.filter((part) => next[part] !== copies[part] || ownMarks.has(names[part]));
+  if (!parts.every((part) => writeCopy(names[part], next[part] ?? []))) {
+    putBack(names, steps);
+    throw new Error('Device storage is full.');
+  }
+  // From here on no tab calls this copy its own, so the next one that can use the database adds it.
+  for (const part of parts) {
+    markPendingIdbKey(names[part]);
+    ownMarks.delete(names[part]);
+  }
+  return { changed: parts.length > 0, asShown: isShown(steps, next) };
+}
+
+function isShown(steps: Step[], next: ListState): boolean {
+  const last = steps.at(-1);
+  return !last || !('after' in last) || sameVersions(last.after, next);
+}
+
+function take(names: ListNames): Step[] {
+  const steps = waiting.get(names.items) ?? [];
+  waiting.delete(names.items);
+  return steps;
+}
+
+function putBack(names: ListNames, steps: Step[]): void {
+  if (steps.length) waiting.set(names.items, [...steps, ...waiting.get(names.items) ?? []]);
+}
+
+/** Work in localStorage that the database does not have, and that is not this tab's own. */
+function findLeftover(names: ListNames): Step[] {
+  const all = readPendingIdbMap();
+  const marked = [names.items, names.bin].filter((name) => all[name] !== undefined && all[name] !== ownMarks.get(name));
+  if (!marked.length) return [];
+  const copyOf = (name: string) => (marked.includes(name) ? readCopy(name) : undefined);
+  return [{
+    leftover: { items: copyOf(names.items), bin: copyOf(names.bin) },
+    marks: Object.fromEntries(marked.map((name) => [name, all[name]]))
+  }];
+}
+
+function namesOf(name: string): ListNames | undefined {
+  for (const items of LIST_KEYS) {
+    const base = [items, BIN_OF[items]].find((key) => name === key || name.endsWith(`::${key}`));
+    if (!base) continue;
+    const owner = name.slice(0, -base.length);
+    return { items: owner + items, bin: owner + BIN_OF[items] };
+  }
+  return undefined;
+}
+
+/**
+ * The database may have only one of the two lists, because nothing was ever deleted, or because
+ * somebody cleared the other one. Then the copy in localStorage counts. If that one has a mark, it
+ * is from a later moment, and an item may have moved since: the newest version says where it is.
+ */
+function addCopies(names: ListNames, stored: ListState): ListState {
+  const missing = PARTS.filter((part) => !stored[part]);
+  const copies: ListState = Object.fromEntries(missing.map((part) => [part, readCopy(names[part])]));
+  const [part] = missing;
+  const isLater = missing.length === 1 && copies[part] && readPendingIdbMap()[names[part]] !== undefined;
+  return isLater ? addNewer({ ...stored, [part]: [] }, copies, 'other') : { ...stored, ...copies };
+}
+
+/**
+ * What localStorage has, for a tab that shows `shown`. When the list became too large, the copy
+ * there is an old one. A small change on top of it would give old words a new time, and later they
+ * would win over the newer ones in the database. So then the change goes on top of what this tab
+ * shows. A copy with a mark has unsaved work, so it did fit. And no copy at all means that nothing
+ * was saved, or that somebody cleared it. Then nothing of what is on the page may come back.
+ */
+function readCopies(names: ListNames, shown: ListState): ListState {
+  const [copy, bin] = [readCopy(names.items), readCopy(names.bin)];
+  if (!copy) return { bin };
+  const [times, newest] = [new Map(copy.map((item) => [item.id, itemTimestamp(item)])), newestTime(copy)];
+  // Item by item: one note with a time in the future must not make the whole copy look new.
+  const isOld = readPendingIdbMap()[names.items] === undefined
+    && shown.items?.some((item) => itemTimestamp(item) > (times.get(item.id) ?? newest));
+  const items = isOld ? shown.items : copy;
+  const listed = new Set(items?.map(({ id }) => id));
+  // The bin only has a copy here if it changed while the database failed.
+  return { items, bin: bin ?? shown.bin?.filter(({ id }) => !listed.has(id)) };
+}
+
+const newestTime = (items: SyncIdItem[]) => items.reduce((newest, item) => Math.max(newest, itemTimestamp(item)), 0);
+
+function readCopy(name: string): SyncIdItem[] | undefined {
+  try {
+    return toList(JSON.parse(window.localStorage.getItem(name) ?? 'null'));
+  } catch {
+    return undefined;
+  }
+}
+
+function writeCopy(name: string, list: SyncIdItem[]): boolean {
+  try {
+    window.localStorage.setItem(name, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function dropCopy(name: string): void {
+  try {
+    window.localStorage.removeItem(name);
+  } catch {
+    // Ignore storage errors.
+  }
+}

@@ -129,7 +129,7 @@ it('makes one note when the connection drops after saving', async () => {
 
 it('never ends the shared text when the note could not be saved', async () => {
   await center([notice()], ['Changed']);
-  vi.spyOn(localStore, 'set').mockResolvedValue();
+  vi.spyOn(localStore, 'change').mockResolvedValue();
   await click('Save as a note');
   expect(host.textContent).toContain('Nothing was deleted.');
   expect(only('notice_done')).toHaveLength(0);

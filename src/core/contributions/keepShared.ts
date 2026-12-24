@@ -37,7 +37,8 @@ export async function saveAsNote(uid: string, doc: string, title: string, lines:
   if (!notes.some((note) => note.id === id)) {
     const now = Date.now();
     const html = lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
-    await localStore.set(STORAGE_KEYS.NOTES, [{ id, title, html, createdAt: now, updatedAt: now }, ...notes]);
+    const note = { id, title, html, createdAt: now, updatedAt: now };
+    await localStore.change(STORAGE_KEYS.NOTES, { items: notes }, { items: [note, ...notes] });
     // A locked vault or full storage does not report a failed save.
     if (!(await readNotes(STORAGE_KEYS.NOTES)).some((note) => note.id === id))
       throw new Error('Could not save the note on this device. Nothing was deleted.');
