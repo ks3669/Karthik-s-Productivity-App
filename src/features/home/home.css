@@ -194,6 +194,14 @@
     flex-wrap: wrap;
     align-items: center;
   }
+  /* Easy to hit with a mouse, without making the card higher. Fingers get more, see lines.css. */
+  @media not (pointer: coarse) {
+    .start :is(.plain, .icon-btn) {
+      min-width: 36px;
+      min-height: 36px;
+      margin-block: -3px;
+    }
+  }
   .start-clock {
     padding-inline-end: 14px;
     font-size: var(--text-clock-sm);
@@ -217,6 +225,12 @@
   @keyframes start-run {
     to {
       transform: scaleX(0);
+    }
+  }
+  /* Without movement the light stays as it is, and the clock says how much is left. */
+  @media (prefers-reduced-motion: reduce) {
+    .start-run {
+      animation: none;
     }
   }
   @container start (max-width: 730px) {

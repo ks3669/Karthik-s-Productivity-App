@@ -84,3 +84,13 @@ export function useHomeReminders() {
 }
 
 export type HomeReminders = ReturnType<typeof useHomeReminders>;
+
+/** Home without them, for a saved list that `useReminders` cannot read. */
+export const useNoReminders = (): HomeReminders => ({
+  now: useNow(),
+  reminders: NONE,
+  changes: {} as HomeReminders['changes'],
+  finish: notHere,
+  move: notHere,
+  add: async () => false
+});

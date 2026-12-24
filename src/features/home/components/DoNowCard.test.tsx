@@ -515,6 +515,7 @@ describe('a double tap on the start card', () => {
 
   it('covers the page for a moment whenever the card comes, changes or goes', async () => {
     // Comes: the rest of Home moves down.
+    await show([]);
     await show(ALL);
     expect(shield()).not.toBeNull();
     await passTime(349);
@@ -536,7 +537,14 @@ describe('a double tap on the start card', () => {
     expect(shield()).toBeNull();
   });
 
+  it('covers nothing when the card is there as soon as the page opens, because nothing moved', async () => {
+    await show(ALL);
+    expect(isUp()).toBe(true);
+    expect(shield()).toBeNull();
+  });
+
   it('keeps the page covered for the whole wait when the card changes twice in a row', async () => {
+    await show([]);
     await show([REPORT]);
     await passTime(200);
     await show([MEETING, REPORT]);
@@ -553,6 +561,7 @@ describe('a double tap on the start card', () => {
     const bar = document.createElement('nav');
     document.body.append(bar, home);
     root = createRoot(home.appendChild(document.createElement('div')));
+    await draw(card([], TODAY, TASKS, home));
     await draw(card(ALL, TODAY, TASKS, home));
 
     expect(shield()?.parentElement).toBe(home);
@@ -563,6 +572,8 @@ describe('a double tap on the start card', () => {
   });
 
   it('lifts the cover in development mode too, where every effect is run twice when the card is first drawn', async () => {
+    await draw(<StrictMode>{card([])}</StrictMode>);
+    expect(shield()).toBeNull();
     await draw(<StrictMode>{card(ALL)}</StrictMode>);
     expect(shield()).not.toBeNull();
     await passTime(349);
@@ -581,6 +592,7 @@ describe('a double tap on the start card', () => {
   });
 
   it('cannot be seen or reached by a screen reader, and takes no keyboard focus', async () => {
+    await show([]);
     await show(ALL);
     expect(shield()?.getAttribute('aria-hidden')).toBe('true');
     expect(shield()?.textContent).toBe('');
@@ -595,6 +607,7 @@ describe('a double tap on the start card', () => {
   });
 
   it('stops its clocks when Home is left', async () => {
+    await show([]);
     await show(ALL);
     expect(vi.getTimerCount()).toBe(1);
     await settle();

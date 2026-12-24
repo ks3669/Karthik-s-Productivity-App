@@ -69,3 +69,14 @@ it('shows another account its own page from the first moment, and nothing of the
   const saved = (account: string) => JSON.parse(window.localStorage.getItem(getScopedStorageKey(STORAGE_KEYS.REMINDERS, account))!);
   expect([saved('account-a')[0].completed, saved('account-b')[0].completed]).toEqual([false, true]);
 });
+
+it('stays up when an entry of the saved list is empty, and still shows what is for today', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const list = [null, 7, { id: 'x', title: 'Pay the rent', completed: false, tag: 'Today' }];
+  window.localStorage.setItem(getScopedStorageKey(STORAGE_KEYS.REMINDERS, 'account-c'), JSON.stringify(list));
+  act(() => setActiveUserScopeId('account-c'));
+  await passTime(400);
+  expect(document.querySelector('.home-greeting')).not.toBeNull();
+  expect(document.querySelector('.briefing-card')!.textContent).toContain('Pay the rent');
+  vi.restoreAllMocks();
+});

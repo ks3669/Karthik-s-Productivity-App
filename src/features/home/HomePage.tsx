@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Component, useMemo, useState, useSyncExternalStore } from 'react';
 import { useDailyBriefing } from '../../core/ai/useDailyBriefing';
 import { useAuth } from '../../core/auth/AuthContext';
 import { NotificationButton } from '../../core/contributions/Contributions';
@@ -12,7 +12,7 @@ import { BriefingCard } from './components/BriefingCard';
 import { DoNowCard } from './components/DoNowCard';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
 import { calmOffers } from './offers';
-import { useHomeReminders } from './useHomeReminders';
+import { useHomeReminders, useNoReminders, type HomeReminders } from './useHomeReminders';
 import './home.css';
 
 const onAccount = (tell: () => void) => {
@@ -42,10 +42,26 @@ export function HomePage(props: HomePageProps) {
   return <HomeOfAccount key={account ?? 'guest'} {...props} />;
 }
 
-function HomeOfAccount({ timeLeft, prefetchService, onSelect, onOpenPalette }: HomePageProps) {
+const WithReminders = (props: HomePageProps) => <Home home={useHomeReminders()} {...props} />;
+const WithoutReminders = (props: HomePageProps) => <Home home={useNoReminders()} {...props} />;
+
+/**
+ * `useReminders` cannot read a saved list with an empty entry in it. The rest of the first page must
+ * not go away with it. Once `useReminders` skips such an entry, this class can go.
+ */
+class HomeOfAccount extends Component<HomePageProps, { isUnreadable: boolean }> {
+  state = { isUnreadable: false };
+  static getDerivedStateFromError() {
+    return { isUnreadable: true };
+  }
+  render() {
+    return this.state.isUnreadable ? <WithoutReminders {...this.props} /> : <WithReminders {...this.props} />;
+  }
+}
+
+function Home({ home, timeLeft, prefetchService, onSelect, onOpenPalette }: HomePageProps & { home: HomeReminders }) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
-  const home = useHomeReminders();
   const { now, reminders } = home;
   const offers = useMemo(() => calmOffers(reminders, now), [reminders, now]);
   const { briefing, openReminders, isRefreshing, refresh } = useDailyBriefing();

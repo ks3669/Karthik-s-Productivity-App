@@ -59,6 +59,7 @@ export class SoftSwap extends Component<SoftSwapProps> {
         ['role', 'aria-live', 'aria-label', 'data-first'].forEach((name) => part.removeAttribute(name));
         part.classList.remove(...[...part.classList].filter((name) => name.startsWith('do-now')));
       }
+      ghost.querySelector('.start-title')?.removeAttribute('id');
       (card ?? box).append(ghost);
       ghost.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' }).onfinish = () => ghost.remove();
     }

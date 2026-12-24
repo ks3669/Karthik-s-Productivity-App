@@ -10,19 +10,21 @@ const SETTLE_MS = 350;
 /**
  * Holds back every press for a moment whenever `view` changes, by a press or by fresh data. `cover` lies
  * over all that moves then. A press that needs no finger, such as Enter, is not stopped by a cover, so
- * the buttons of the card ask `settled` as well.
+ * the buttons of the card ask `settled` as well. A card that is there when the page opens moves nothing:
+ * then only its own buttons wait, for the second press of whatever led here.
  */
 export function useSettled(view: string | null, area?: HTMLElement | null) {
   /** When the card last came, went or changed. Null once that moment has passed. */
   const [heldSince, setHeldSince] = useState<number | null>(null);
   const changedAt = useRef<number | null>(null);
-  const lastView = useRef<string | null>(null);
+  const lastView = useRef<string | null>(undefined);
 
   useLayoutEffect(() => {
     if (lastView.current === view) return;
+    const isOpening = lastView.current === undefined;
     lastView.current = view;
     changedAt.current = Date.now();
-    setHeldSince(changedAt.current);
+    if (!isOpening) setHeldSince(changedAt.current);
   }, [view]);
 
   // Another change during the wait starts it again. The clock belongs to this effect alone, which also
