@@ -97,6 +97,15 @@ async function pressing(browser, origin, screen) {
   await press('Tomorrow');
   await question.waitFor({ state: 'detached' });
   await fits();
+  for (const text of ['Buy soil', LONG.slice(0, 20)]) {
+    const stands = await bell(text).evaluate(el => {
+      const [line, icon] = [document.createRange(), el.querySelector('svg').getBoundingClientRect()];
+      line.selectNodeContents(el.closest('p').firstChild);
+      const [first, last] = [[...line.getClientRects()][0], [...line.getClientRects()].at(-1)];
+      return { isBelow: icon.top >= last.bottom - 2, behind: icon.left - last.right, in: icon.left - first.left };
+    });
+    assert(Math.abs(stands.isBelow ? stands.in : stands.behind - 14) < 2, `Behind the words or right below their start: ${JSON.stringify(stands)}`);
+  }
 
   // What is saved is the same as before, and after a reload the bells are still set.
   assert.deepEqual(await stored('Trip'), before);

@@ -22,7 +22,13 @@
   }
   .line-tools:has(> .is-set) {
     max-width: 100%;
-    margin-inline-end: 0;
+    margin-inline: -6px 0;
+  }
+  /* A space is gone where a line breaks. So on a line of its own the bell begins where the words begin. */
+  .line-remind:has(.is-set)::before {
+    content: ' ';
+    white-space: pre-wrap;
+    word-spacing: 9.5px;
   }
   .line-bell {
     appearance: none;
