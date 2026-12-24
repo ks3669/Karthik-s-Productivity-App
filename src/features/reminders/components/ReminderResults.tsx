@@ -114,6 +114,8 @@ export function ReminderResults({
             onChangeWeekOffset={onChangeWeekOffset}
             onLight={carrying.show}
             onAddOn={onAddOn}
+            carrying={carrying}
+            ownOrder={ownOrder}
             renderReminderCard={(reminder, place) =>
               renderRow(reminder, 'agenda', place, place.day ? 'thisDay' : 'anyDay')
             }
