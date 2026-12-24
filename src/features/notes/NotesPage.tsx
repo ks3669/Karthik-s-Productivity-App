@@ -1,7 +1,11 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { createReminderFromText, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
+import {
+  createReminderFromText,
+  onPendingHighlightTarget,
+  setPendingHighlightTarget
+} from '../../core/bridge/playgroundBridge';
 import { inviteEvent, type Invitation, type Share } from '../../core/contributions/api';
 import { SharedNote } from '../../core/contributions/SharedNote';
 import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
@@ -66,7 +70,10 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   // A guest has no shared notes, and no button to leave them.
   const sharedOnly = onlyShared && Boolean(workspace);
   const [importOpen, setImportOpen] = useState(false);
-  const typed = useRef('');
+  // What is typed in the white line stays while a note is read, but never for the next account.
+  const account = workspace?.uid;
+  const typed = useRef({ account, words: '' });
+  if (typed.current.account !== account) typed.current = { account, words: '' };
 
   const listOpen = !workspace?.page && !binOpen && view === 'list';
   const changes = useNoteChanges(saved, { isOpen: listOpen, show: showInList });
@@ -87,9 +94,13 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     setSharedOnly(false);
     setSearchQuery('');
   };
+  // A search or a link leads to its note once. Whatever is opened after that stays open.
+  const isAsked = useRef(true);
+  useEffect(() => onPendingHighlightTarget(() => { isAsked.current = true; }), []);
   /** Makes sure that this note can be seen in the list, whatever is open or chosen now. */
   const reveal = (id: string) => {
-    if (!notes.some((note) => note.id === id)) return;
+    if (!isAsked.current || !notes.some((note) => note.id === id)) return;
+    isAsked.current = false;
     if (workspace?.page) workspace.openNote();
     setBinOpen(false);
     backToList();
@@ -98,7 +109,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   const { highlightedId: highlightedNoteId, clearHighlight } = useScrollAndHighlight(
     'notes',
     (id) => {
-      // This is asked once a search or a link has led here, right before the note is looked for.
+      // This is asked right before the note is looked for, and again when notes come in.
       if (id) reveal(id);
       return id ? `[data-note-id="${id}"]` : '.note-library-card';
     },
@@ -246,7 +257,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             canDownload={notes.length > 0}
             onImport={() => setImportOpen(true)}
           />
-          <WriteNote typed={typed} onStart={newNote} />
+          <WriteNote key={account} typed={typed} onStart={newNote} />
           <NotesLibrary
             rows={rows}
             sharing={sharing}

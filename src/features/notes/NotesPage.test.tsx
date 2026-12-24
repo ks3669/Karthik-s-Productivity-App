@@ -118,6 +118,15 @@ describe('the list', () => {
     expect(field('Write a note').value).toBe('half a tho');
   });
 
+  it('never shows one account what another one typed', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    const account = (uid: string) => ({ uid, openNote: vi.fn(), refresh: 0 });
+    await open([note('1', 'Trip')], account('alice'));
+    await type(field('Write a note'), 'private words');
+    await open([note('1', 'Trip')], account('bob'));
+    expect(field('Write a note').value).toBe('');
+  });
+
   it('offers to write what a search did not find', async () => {
     await open([note('1', 'Trip')]);
     await type(field('Search notes'), 'xylophone lessons');
@@ -237,6 +246,19 @@ describe('a note that was asked for elsewhere', () => {
     await find('2');
     expect(field('Search notes').value).toBe('soup');
     expect(row('Soup').classList).toContain('just-found');
+  });
+
+  it('is led to once, and what is opened after that stays open', async () => {
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await press(button('Delete note: Soup'));
+    await press(button('Undo'));
+    await wait(1);
+    // Deleted again before it was lit, and put back from the bin.
+    await press(button('Delete note: Soup'));
+    await press(document.querySelector('.bin-open-btn')!);
+    await press(button('Put it back: Soup'));
+    await wait(300);
+    expect(button('Back to Notes')).toBeTruthy();
   });
 
   it('is shown instead of a note that somebody shared', async () => {

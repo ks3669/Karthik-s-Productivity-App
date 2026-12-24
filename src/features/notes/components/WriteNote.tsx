@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 
 interface WriteNoteProps {
   /** What is typed here. The page keeps it, so it is still there after another note was opened. */
-  typed: RefObject<string>;
+  typed: RefObject<{ words: string }>;
   onStart: (title: string) => void;
 }
 
@@ -18,9 +18,9 @@ export function titleFrom(words: string): string {
 
 /** The white line: Enter starts a note with these words as its title. Without words it starts an empty one. */
 export function WriteNote({ typed, onStart }: WriteNoteProps) {
-  const [words, setWords] = useState(typed.current);
+  const [words, setWords] = useState(typed.current.words);
   const type = (next: string) => {
-    typed.current = next;
+    typed.current.words = next;
     setWords(next);
   };
   const start = () => {
