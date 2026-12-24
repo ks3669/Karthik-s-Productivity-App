@@ -147,11 +147,13 @@ it('offers the shared text when the original was deleted, even if nobody changed
 it('asks before deleting a shared version, and mentions earlier copies', async () => {
   await center([notice({ earlier: 2 })], ['Changed']);
   expect(host.textContent).toContain('earlier copies (2)');
-  vi.mocked(confirm).mockReturnValue(false);
+  await click('Delete shared version');
+  expect(host.textContent).toContain('Permanently delete the shared version? This cannot be undone.');
+  await click('Keep it');
+  expect(only('notice_done')).toHaveLength(0);
   await click('Delete shared version');
   expect(only('notice_done')).toHaveLength(0);
-  vi.mocked(confirm).mockReturnValue(true);
-  await click('Delete shared version');
+  await click('Delete for good');
   expect(only('notice_done')).toHaveLength(1);
   expect(await savedNotes()).toEqual([mine]);
 });

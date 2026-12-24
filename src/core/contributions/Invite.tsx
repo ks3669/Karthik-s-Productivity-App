@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Eye, Pencil, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { explain, isActive, names, rpc, type Access, type Invitation, type Share, type Snapshot } from './api';
+import { More, Trouble } from './parts';
 
 type Person = { id: string; name: string; email: string | null; avatar: unknown };
 function Profile({ person }: { person: Person }) {
@@ -134,9 +135,9 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         <div className="cn-person">
           <Profile person={person} />
           <button
-            className="btn btn-ghost"
-            disabled={busy}
             type="button"
+            className="btn plain"
+            disabled={busy}
             onClick={() => {
               select(undefined);
               setText('');
@@ -148,41 +149,34 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
           </button>
         </div>
       )}
-      <div className="cn-card">
-        <h3>{joined ? joined[0].title : note.title}</h3>
+      <div className="cn-what">
+        <h3 className="row-title">{joined ? joined[0].title : note.title}</h3>
         <p>{joined ? (joined.some(isActive)
           ? 'Joins the shared copy with ' + names(joined.filter(isActive)) + '.'
           : 'Uses the old shared copy. Nobody else is on it.') : note.summary}</p>
-        <details>
-          <summary>Preview shared text</summary>
-          {current.error ? (
-            <div className="notice is-error" role="alert">
-              <span className="notice-text">{current.error}</span>
-              <div className="notice-actions">
-                <button className="btn" type="button" onClick={() => retry((n) => n + 1)}>Retry</button>
-              </div>
-            </div>
-          ) : <pre>{lines?.join('\n') ?? 'Opening…'}</pre>}
-        </details>
+        <More words="Preview shared text">
+          {current.error ? <Trouble retry={() => retry((n) => n + 1)}>{current.error}</Trouble>
+            : <pre className="cn-text">{lines?.join('\n') ?? 'Opening…'}</pre>}
+        </More>
       </div>
       {person && (
         <fieldset disabled={busy}>
           <legend className="section-label">Access</legend>
-          <div className="cn-access">
-            {(['read', 'write'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={access === mode}
-                onClick={() => choose(mode)}
-              >
-                {mode === 'read' ? <Eye size={16} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
-                <span>{mode === 'read' ? 'Viewer' : 'Editor'}</span>
-                {access === mode && <Check size={16} aria-hidden="true" />}
-                <small>{mode === 'read' ? 'Read only' : 'Add, change and delete lines'}</small>
-              </button>
-            ))}
-          </div>
+          {(['read', 'write'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className="cn-choice hover-row"
+              aria-pressed={access === mode}
+              // The match that was pressed is gone. The keyboard goes on here, where Enter gives nothing away.
+              autoFocus={access === mode}
+              onClick={() => choose(mode)}
+            >
+              <span className="cn-dot" />
+              <span>{mode === 'read' ? 'Viewer' : 'Editor'}</span>
+              <small>{mode === 'read' ? 'Read only' : 'Add, change and delete lines'}</small>
+            </button>
+          ))}
           <p className="hint">
             {joined
               ? 'Everyone on the shared copy reads and edits the same text. Later changes to your private original are not included.'
@@ -192,11 +186,12 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         </fieldset>
       )}
       <footer className="dialog-actions">
-        <button type="button" className="btn btn-lg" disabled={busy} onClick={cancel}>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>
           Cancel
         </button>
         {person && (
-          <button type="submit" className="btn btn-lg btn-primary" disabled={busy || !lines}>
+          // Not switched off while it works: the keyboard would lose its place. A second press does nothing.
+          <button type="submit" className="btn btn-primary" disabled={!lines}>
             {busy ? 'Sending…' : 'Confirm invite'}
           </button>
         )}
