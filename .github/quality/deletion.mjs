@@ -167,6 +167,7 @@ async function withPassword(browser, origin) {
   assert.equal(await panel(page).getByRole('button', { name: 'Delete forever' }).count(), 0);
   const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Download backup (.json)')]);
   assert.match(await readFile(await download.path(), 'utf8'), /Words of ann/);
+  await panel(page).getByText(`Downloaded ${download.suggestedFilename()}. Check that you can open it.`).waitFor();
   await shot(page, 'delete-1-desktop');
   await press(page, 'Continue');
   assert.equal(await panel(page).getByRole('button', { name: /Google|Microsoft/ }).count(), 0);

@@ -128,7 +128,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
           </button>
         </div>
       )}
-      {/* Right above every step, so its answer is seen and moves nothing. */}
+      {/* Right above every step, where an answer is seen. */}
       <AuthText wrong={error} done={backup}>
         {locked ? 'Your vault is locked, so a backup is not possible here. To make one, unlock your vault first.'
           : 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}
