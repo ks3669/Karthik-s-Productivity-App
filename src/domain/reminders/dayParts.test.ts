@@ -44,6 +44,13 @@ describe('partsOfToday', () => {
     expect(titles(parted(at(9, 40)).anyTime)).toEqual(['Yesterday at five', 'Milk', 'Urgent']);
   });
 
+  it('goes by the clock, also when "Today" has an order of its own, which only counts for what has no time', () => {
+    const own = [...groupByDay(reminders, at(9, 40)).today].reverse();
+    const { parts, anyTime } = partsOfToday(own, at(9, 40));
+    expect(parts.map((part) => titles(part.items))).toEqual(parted(at(9, 40)).parts.map((part) => titles(part.items)));
+    expect(titles(anyTime)).toEqual(['Urgent', 'Milk', 'Yesterday at five']);
+  });
+
   it('knows which parts have not begun', () => {
     const ahead = (now: Date) => parted(now).parts.map((part) => part.ahead);
     expect(ahead(at(0))).toEqual([false, true, true, true]);

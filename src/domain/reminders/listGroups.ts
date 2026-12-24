@@ -30,7 +30,7 @@ export interface ListedReminder {
 export interface ListGroups {
   /** Late ones first, the oldest on top. Then by the clock, and last what has no time. */
   today: ListedReminder[];
-  /** What looks important first, then what has waited longest. */
+  /** As the saved list has them, so a new one is on top and a dragged one stays where it was put. */
   anyDay: ListedReminder[];
   /** Day by day, each day by the clock. */
   later: ListedReminder[];
@@ -59,7 +59,7 @@ const MINUTES_IN_DAY = 24 * 60;
 const IMPORTANT_WORDS =
   /\b(passports?|visas?|tax(es)?|insurance|licen[cs]es?|permits?|deadlines?|exams?|doctors?|hospital|medicines?|prescriptions?|contracts?|lease|loans?|mortgage)\b|\b(pay|parking)\b.*\bfines?\b/i;
 
-/** A guess from the words of a title, to be offered as a guess and never as a fact. */
+/** A guess from the words of a title, to be offered as a guess and never as a fact. It moves nothing. */
 export function looksImportant(reminder: ReminderItem): boolean {
   return IMPORTANT_WORDS.test(reminder.title);
 }
@@ -76,8 +76,9 @@ function byDayThenTime(a: ListedReminder, b: ListedReminder): number {
  * its day cannot be read it stands under "Any day", where it is seen.
  *
  * The order of the saved list is the order a person gave by dragging. It decides wherever the
- * clock has nothing to say. New reminders are put at the front of that list, so what has waited
- * longest is at its end, and "Any day" is read from there.
+ * clock has nothing to say, and it is always read from the top: read in any other way, a list that
+ * somebody sorted would stand upside down. What somebody put in another place than the clock would
+ * is not decided here but in `ownOrder.ts`.
  */
 export function groupByDay(reminders: unknown, now: Date): ListGroups {
   const open = (Array.isArray(reminders) ? reminders : []).filter(isOpenReminder);
@@ -97,8 +98,6 @@ export function groupByDay(reminders: unknown, now: Date): ListGroups {
     else anyDay.push({ ...item, group: 'anyDay', day: null });
   }
 
-  anyDay.reverse();
-  anyDay.sort((a, b) => Number(looksImportant(b.reminder)) - Number(looksImportant(a.reminder)));
   later.sort(byDayThenTime);
   return { today, anyDay, later };
 }
@@ -137,16 +136,6 @@ export function onTwoPages<Group extends { items: readonly unknown[] }>(groups: 
     if (uneven(cut) < uneven(best)) best = cut;
   }
   return [groups.slice(0, best), groups.slice(best)];
-}
-
-/**
- * True when only the person's own order decides which of the two stands first. Then one can be
- * dragged to the place of the other. Everywhere else the clock would put it back.
- */
-export function canTradePlaces(a: ListedReminder, b: ListedReminder): boolean {
-  if (a.group !== b.group) return false;
-  if (a.group === 'anyDay') return looksImportant(a.reminder) === looksImportant(b.reminder);
-  return a.day === b.day && a.minutes === b.minutes;
 }
 
 /**

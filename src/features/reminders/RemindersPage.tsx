@@ -9,13 +9,8 @@ import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
-import {
-  canTradePlaces,
-  categoryOf,
-  groupByDay,
-  inOneList,
-  type ListedReminder
-} from '../../domain/reminders/listGroups';
+import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
+import { categoryKey, dayKey } from '../../domain/reminders/ownOrder';
 import { startSprint, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
@@ -46,8 +41,10 @@ import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import type { RenderRow } from './components/listLayouts';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
+import { useDragToPlace } from './hooks/useDragToPlace';
 import { useNow } from './hooks/useNow';
 import { useOverdueTogether } from './hooks/useOverdueTogether';
+import { useOwnOrder } from './hooks/useOwnOrder';
 import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
@@ -89,9 +86,12 @@ export function RemindersPage({
   const now = useNow();
   const say = useSay();
   const { lit, light, unfolded, unfold } = useLitRows();
+  const { ownOrder, giveOrder, isInOwnOrder } = useOwnOrder(reminders, now);
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
     say,
     light,
+    ownOrder,
+    giveOrder,
     show: (id) => setPendingHighlightTarget('reminder', id),
     learnCategory: recordPersonalCategoryFeedback
   });
@@ -105,7 +105,7 @@ export function RemindersPage({
   const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
-  const [dragged, setDragged] = useState<ListedReminder | null>(null);
+  const dragToPlace = useDragToPlace(changes.reorder);
 
   const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
@@ -231,6 +231,7 @@ export function RemindersPage({
     const placeNow = isHeld && !isTicking ? inOneList(groupByDay([rem], now))[0] : place;
     const isMoved = isHeld && rem.schedule !== listed.schedule;
     const open = below.openPart(rem.id);
+    const group = place && (above === 'category' ? categoryKey(categoryOf(listed)) : dayKey(place));
     return (
       <ReminderCard
         key={rem.id}
@@ -244,13 +245,7 @@ export function RemindersPage({
         isOnItsWay={onItsWay.has(rem.id)}
         isHighlighted={highlightedId === rem.id || lit.has(rem.id)}
         onStopHighlight={clearHighlight}
-        draggableEnabled={mode === 'active' && filters.canReorder}
-        onDragStartCard={() => setDragged(place ?? null)}
-        canDropHere={Boolean(dragged && place && dragged !== place && canTradePlaces(dragged, place))}
-        onDropOnCard={(targetId) => {
-          if (dragged) changes.reorder(dragged.reminder.id, targetId);
-          setDragged(null);
-        }}
+        drag={group && filters.canReorder && !rem.completed ? dragToPlace(rem.id, group) : undefined}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}
@@ -390,7 +385,7 @@ export function RemindersPage({
             )}
           </div>
 
-          <FilterLine filters={filters} />
+          <FilterLine filters={filters} onForgetOrder={isInOwnOrder ? changes.forgetOrder : undefined} />
 
           <ReminderResults
             displayMode={displayMode}
@@ -404,6 +399,7 @@ export function RemindersPage({
             active={filters.active}
             completed={filters.completed}
             layout={layout}
+            ownOrder={ownOrder}
             heading={
               !isSearching && ['batch', 'energy'].includes(filters.filter) && (
                 <ListHeading filters={filters} onDoTogether={(ids) => setSprint(startSprint(ids))} />

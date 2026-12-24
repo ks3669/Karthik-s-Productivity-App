@@ -72,6 +72,7 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         active={active}
         completed={[]}
         layout="days"
+        ownOrder={{}}
         onShowCategory={vi.fn()}
         alwaysToday
         onShowParts={nothing}
@@ -116,8 +117,8 @@ describe('the list in its three groups', () => {
       'Send the invoice | since yesterday',
       'Buy milk | any time',
       '# Any day',
-      'Renew my passport | pick a day',
       'Call mom | ',
+      'Renew my passport | pick a day',
       '# You can forget these for now',
       'Read | tomorrow'
     ]);
@@ -156,6 +157,15 @@ describe('the list in its three groups', () => {
   it('is one list without headings for a search, and each line says its day', () => {
     show([reminder('Read', '2026-12-24'), reminder('Call mom')], { layout: 'flat', alwaysToday: false, query: 'x' });
     expect(read()).toEqual(['Call mom | any day', 'Read | tomorrow']);
+  });
+
+  it('shows a group in the order somebody gave it, and a search by the clock', () => {
+    const two = [reminder('Milk', '2026-12-23'), reminder('Invoice', '2026-12-22'), reminder('Read', '2026-12-24')];
+    const ownOrder = { today: ['Milk', 'Invoice'] };
+    show(two, { ownOrder });
+    expect(read().slice(0, 3)).toEqual(['# Today', 'Milk | any time', 'Invoice | since yesterday']);
+    show(two, { ownOrder, layout: 'flat', query: 'i' });
+    expect(read()).toEqual(['Invoice | since yesterday', 'Milk | today', 'Read | tomorrow']);
   });
 
   it('has friendly words when there is nothing', () => {
@@ -253,6 +263,18 @@ describe('the list by category', () => {
     ]);
     press(box.querySelector('h2 > button'));
     expect(onShowCategory).toHaveBeenCalledWith('work');
+  });
+
+  it('gives each category the order somebody gave it, and not the one of the day', () => {
+    const rows = [
+      reminder('Rent', '2026-12-23', { category: 'finance' }),
+      reminder('Bill', '2026-12-22', { category: 'finance' }),
+      reminder('Mom', '2026-12-23')
+    ];
+    show(rows, { layout: 'categories', ownOrder: { today: ['Mom', 'Rent', 'Bill'] } });
+    expect(read()).toEqual(['# Finance', 'Bill | since yesterday', 'Rent | today', '# No category', 'Mom | today']);
+    show(rows, { layout: 'categories', ownOrder: { 'category:finance': ['Rent', 'Bill'] } });
+    expect(read()).toEqual(['# Finance', 'Rent | today', 'Bill | since yesterday', '# No category', 'Mom | today']);
   });
 });
 

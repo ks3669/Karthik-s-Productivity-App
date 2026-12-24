@@ -7,7 +7,7 @@ import {
   type OverdueTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
-import { wayBack } from '../../../domain/reminders/ownOrder';
+import { afterMove, wayBack, type OrderKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import {
   addedWords,
   comesBackWords,
@@ -33,6 +33,9 @@ interface ChangeOptions {
   light: (ids: string[]) => void;
   /** Goes to one reminder, wherever it stands. */
   show: (id: string) => void;
+  /** The order somebody gave the groups by hand, and how to give them another one. */
+  ownOrder: OwnOrder;
+  giveOrder: (next: OwnOrder) => void;
   /** Remembers on this device which category somebody chose or refused for these words. */
   learnCategory: (input: {
     title: string;
@@ -220,16 +223,27 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
         });
       },
 
-      /** Puts one where another one stands. */
-      reorder(id: string, targetId: string) {
+      /** Puts one where another one of its group stands, also where the clock would not put it. */
+      reorder(id: string, targetId: string, group: OrderKey) {
+        const { ownOrder, reminders } = at();
         const order = idsNow();
-        at().reorderActiveReminders(id, targetId);
+        const { own, savedTarget } = afterMove(ownOrder, reminders, { id, targetId, key: group }, new Date());
+        at().giveOrder(own);
+        if (savedTarget) at().reorderActiveReminders(id, savedTarget);
         at().say('Order changed', {
           undo: () => {
+            at().giveOrder(ownOrder);
             const target = wayBack(id, order, idsNow());
             if (target) at().reorderActiveReminders(id, target);
           }
         });
+      },
+
+      /** The clock decides again. What has no time keeps the order of the saved list. */
+      forgetOrder() {
+        const { ownOrder } = at();
+        at().giveOrder({});
+        at().say('In the order of the clock again', { undo: () => at().giveOrder(ownOrder) });
       },
 
       addStep(id: string, title: string, step: string) {
