@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS as K } from './keys';
 
 /**
@@ -54,6 +54,8 @@ async function openTab(me: number) {
       const before = current();
       lists.changeAccountList('ann', K.NOTES, before, { ...before, ...update(before) });
     },
+    /** What this tab makes of the lists it gets from the server. */
+    download: ({ items, bin }: Lists) => lists.keepRecentChanges('ann', [{ key: K.NOTES, value: items }, { key: K.NOTES_TRASH, value: bin }])[0].value as Note[],
     /** Uploads the lists that this tab has to, over what is in the cloud. Returns how many. */
     upload(cloud: Lists): number {
       const { items, bin } = structuredClone(current());
@@ -299,6 +301,51 @@ describe('a note whose time is in the future, because a clock was wrong once', (
       }
     }
   });
+});
+
+describe('a pin from the phone, after a while', () => {
+  let one: Tab, two: Tab;
+  const HOUR = 3_600_000;
+  const pass = (time: number, clockIsSetBack = 0) => {
+    vi.setSystemTime(Date.now() - clockIsSetBack);
+    vi.advanceTimersByTime(time);
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    [one, two] = tabs;
+    [one, two].forEach((tab) => tab.begin());
+    one.change(edit('n1', { title: 'New name', updatedAt: 10 }));
+    hearEverything([one, two]);
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    ['half a minute', () => pass(31_000)],
+    ['half a minute in which somebody set the clock back', () => pass(31_000, HOUR)],
+    // While a Mac or a phone sleeps, `performance.now()` stands still.
+    ['a night in which the computer slept', () => vi.setSystemTime(Date.now() + 8 * HOUR)]
+  ])('counts when it comes from the server after %s, because the other tab must have uploaded its change', (_name, wait) => {
+    const pinned = { ...two.lists(), items: two.saved().map((item) => ({ ...item, pinned: true })) };
+    // For a moment, what the server has can be older than what the other tab just said.
+    expect(two.download(pinned)[0].pinned).toBeUndefined();
+    // Not for a tab that was just opened, and has not heard of any change.
+    tabs[2].begin(two.lists());
+    expect(tabs[2].download(pinned)[0].pinned).toBe(true);
+    wait();
+    expect(two.download(pinned)[0].pinned).toBe(true);
+  });
+
+  it.each([['', 0], [', also when somebody set the clock back', HOUR]])(
+    'is taken over from another tab as it is, because that tab must have heard everything%s', (_name, clockIsSetBack) => {
+      pass(2000, clockIsSetBack);
+      two.begin({ items: one.saved().map((item) => ({ ...item, pinned: item.id === 'n1' })), bin: [] });
+      two.change(edit('n2', { title: 'Another name', updatedAt: 20 }));
+      one.upload({ items: [], bin: [] });
+      hearEverything([one, two]);
+      expect(one.saved()[0]).toEqual({ ...start[0], title: 'New name', updatedAt: 10, pinned: true });
+      expect(one.upload({ items: [], bin: [] })).toBe(0);
+    }
+  );
 });
 
 it.each([['empty', []], ['not empty', [{ ...start[1], id: 'n3', deletedAt: 5 }]]])(

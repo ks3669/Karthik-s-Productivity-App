@@ -80,8 +80,8 @@ it('shows a change at once, and keeps what another tab saved meanwhile', async (
   expect(await read()).toEqual(titles());
 });
 
-it('leaves a note alone while somebody is typing in it, and catches up after a pause', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+it.each([['', 0], [', also when the clock is set back an hour meanwhile', 3_600_000]])('leaves a note alone while somebody is typing in it, and catches up after a pause%s', async (_name, back) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
   await act(async () => { await page.change(edit('1', { html: '<p>One more w</p>', updatedAt: 10 }), '1'); });
   const typedIn = page.items[0];
   // Another tab changes this note and the other one.
@@ -91,7 +91,9 @@ it('leaves a note alone while somebody is typing in it, and catches up after a p
   expect(titles()).toEqual(['One', 'Two, renamed']);
   expect(page.items[0]).toBe(typedIn);
   // The next word is saved on top of the new title, which this page does not show yet.
-  await act(async () => { await page.change(edit('1', { html: '<p>One more word</p>', updatedAt: 12 }), '1'); await vi.advanceTimersByTimeAsync(1900); });
+  await act(async () => { await page.change(edit('1', { html: '<p>One more word</p>', updatedAt: 12 }), '1'); });
+  vi.setSystemTime(Date.now() - back);
+  await act(async () => { announceList(KEY); await vi.advanceTimersByTimeAsync(1900); });
   expect(titles()).toEqual(['One', 'Two, renamed']);
   await act(async () => { await vi.advanceTimersByTimeAsync(200); });
   expect(page.items[0]).toMatchObject({ title: 'One, renamed', html: '<p>One more word</p>' });
@@ -99,7 +101,7 @@ it('leaves a note alone while somebody is typing in it, and catches up after a p
 });
 
 it('does not take away a note that another tab deletes while somebody is typing in it', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
   await act(async () => { await page.change(edit('1', { html: '<p>One m</p>', updatedAt: 10 }), '1'); });
   await localStore.change(KEY, { items: [one, two], bin: [] }, { items: [two], bin: [{ ...one, deletedAt: 11 }] });
   await act(async () => { announceList(KEY); await vi.advanceTimersByTimeAsync(100); });

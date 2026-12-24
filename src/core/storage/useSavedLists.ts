@@ -24,7 +24,8 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
   const [loaded, setLoaded] = useState(false);
   const shown = useRef(lists);
   const owner = useRef(getActiveUserScopeId());
-  const typing = useRef({ id: '', at: 0 });
+  // Not `Date.now()`, because somebody can set the clock of the computer.
+  const typing = useRef({ id: '', at: -Infinity });
 
   /** `typedIn` is the item somebody is typing in, if that is what made this change. */
   const change = useCallback(async (update: (now: Shown) => Partial<Shown>, typedIn?: string) => {
@@ -33,7 +34,7 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
     if (owner.current !== getActiveUserScopeId()) return;
     const before = shown.current;
     const after = { ...before, ...update(before) };
-    if (typedIn) typing.current = { id: typedIn, at: Date.now() };
+    if (typedIn) typing.current = { id: typedIn, at: performance.now() };
     shown.current = after;
     setLists(after);
     // A failed save is reported by the storage, and is part of the next one.
@@ -47,7 +48,7 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
     let pause: number | undefined;
 
     const show = (next: Shown, scope: string | null) => {
-      const rest = typing.current.at + TYPING_PAUSE_MS - Date.now();
+      const rest = typing.current.at + TYPING_PAUSE_MS - performance.now();
       const writing = rest > 0 && owner.current === scope && document.hasFocus();
       window.clearTimeout(pause);
       if (writing) pause = window.setTimeout(load, rest);

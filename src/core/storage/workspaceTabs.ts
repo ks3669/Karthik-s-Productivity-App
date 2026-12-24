@@ -89,7 +89,8 @@ export function asTold(base: string, list: SyncIdItem[], known: SyncIdItem[] = [
   return oldest.map((item) => heard.get(item.id) ?? item);
 }
 
-const recentlySent = (base: string) => (justSent.get(base) ?? []).filter(({ at }) => Date.now() - at < HEARD_AFTER_MS);
+// Not `Date.now()`, because somebody can set the clock. While the computer sleeps, no tab hears anything.
+const recentlySent = (base: string) => (justSent.get(base) ?? []).filter(({ at }) => performance.now() - at < HEARD_AFTER_MS);
 
 /** A list as it was before a change. */
 export function beforeChange(list: SyncIdItem[], was?: Iterable<SyncIdItem | string>): SyncIdItem[] {
@@ -113,6 +114,6 @@ export function sendNow(): void {
   const rows = uid ? [...changed].map(([key, was]) => ({ key, value: getAccountValue(uid, key), was: was && [...was.values()] })) : [];
   changed.clear();
   const present = rows.filter(({ value }) => value !== undefined);
-  for (const { key, was } of present) if (was) justSent.set(key, [...recentlySent(key), { was, at: Date.now() }]);
+  for (const { key, was } of present) if (was) justSent.set(key, [...recentlySent(key), { was, at: performance.now() }]);
   if (uid && present.length) channel?.postMessage({ uid, from: sender, rows: present });
 }

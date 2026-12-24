@@ -14,9 +14,11 @@ const PARTS = ['bin', 'items'] as const;
 
 /** After this long, the tab that made a change has uploaded it. */
 const UPLOADED_AFTER_MS = 30_000;
-const changedHere = new Map<ListKey, number>();
-const changedElsewhere = new Map<ListKey, number>();
-const isRecent = (time = 0) => Date.now() - time < UPLOADED_AFTER_MS;
+const changedHere = new Map<ListKey, number[]>();
+const changedElsewhere = new Map<ListKey, number[]>();
+// Somebody can set the first clock back, and the second one can stand still while the computer sleeps.
+const clocks = () => [Date.now(), performance.now()];
+const isRecent = (then?: number[]) => then !== undefined && clocks().every((now, index) => now - then[index] < UPLOADED_AFTER_MS);
 onAccountLeft(() => {
   changedHere.clear();
   changedElsewhere.clear();
@@ -39,7 +41,7 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
     return true;
   }).map((part) => nameOf(key, part));
   if (keys.length) {
-    changedHere.set(key, Date.now());
+    changedHere.set(key, clocks());
     // The other tabs always hear both. An item that is not in the list any more may be in the bin.
     tellLists(key);
   }
@@ -57,7 +59,7 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     told[part] = mine[part] && asTold(nameOf(key, part), mine[part], before[part]);
   }
   if (!after.items && !after.bin) return false;
-  changedElsewhere.set(key, Date.now());
+  changedElsewhere.set(key, clocks());
   // This tab may have missed something, for example what a phone did, because only the tab in front
   // downloads. So first comes everything that one of the two tabs knew, and then what both changed.
   // The other tab does the same with the answer, so both end up with the same lists.
