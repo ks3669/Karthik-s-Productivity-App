@@ -45,7 +45,7 @@
   @layer components {
     .doubles-answer {
       width: calc(100% + 24px);
-      padding-block: 10px;
+      padding-block: 11px;
     }
     .doubles-answer:focus-visible {
       outline: none;

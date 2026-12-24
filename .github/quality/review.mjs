@@ -259,7 +259,7 @@ async function doubles(browser, origin) {
   // Each answer does what it says, says so, and empties the line. The keyboard is back in it.
   await ask();
   await question.getByRole('button', { name: /^Keep the one you have/ }).click();
-  await toast('Kept existing “Call mom”.');
+  await toast('Kept existing “Call mom”');
   await hasKeyboard(line);
   assert.deepEqual([await line.inputValue(), await list()], ['', [AS_IT_WAS]]);
   // What the new one does not say stays: the category and the steps.
