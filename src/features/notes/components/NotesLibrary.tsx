@@ -3,10 +3,10 @@ import type { useSharedLibrary } from '../../../core/contributions/sharedLibrary
 import { SharedWorkspace } from '../../../core/contributions/workspace';
 import type { NoteSearchHit } from '../../../core/search/searchEngine';
 import { Notice } from '../../../core/ui/Notice';
+import { titleFrom } from '../../../domain/notes/title';
 import { useKeptRow } from '../hooks/useKeptRow';
 import type { LibraryRow } from '../utils/libraryRows';
 import { OwnRow, SharedRow } from './NoteRow';
-import { titleFrom } from './WriteNote';
 
 interface NotesLibraryProps {
   rows: LibraryRow[];

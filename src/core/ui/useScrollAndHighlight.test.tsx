@@ -30,6 +30,7 @@ describe('useScrollAndHighlight', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
 
@@ -100,6 +101,28 @@ describe('useScrollAndHighlight', () => {
     expect(lit(host)).toBe('rem-1');
     act(() => root.unmount());
   });
+
+  it.each([[false, 'smooth', ''], [true, undefined, 'rem-far']])(
+    'glides to a target that is out of sight, and is there at once with less motion: %s',
+    (isStill, behavior, litAtOnce) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: isStill }));
+      addRow('rem-far');
+      const row = document.querySelector<HTMLElement>('[data-reminder-id="rem-far"]')!;
+      row.getBoundingClientRect = () => ({ top: 5000, bottom: 5040, left: 40, right: 440, width: 400, height: 40 }) as DOMRect;
+      row.scrollIntoView = vi.fn();
+      setPendingHighlightTarget('reminder', 'rem-far');
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => root.render(<Harness />));
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith(behavior ? { behavior, block: 'center' } : { block: 'center' });
+      expect(lit(host)).toBe(litAtOnce);
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(lit(host)).toBe('rem-far');
+      act(() => root.unmount());
+    }
+  );
 
   it('lights up a target that is asked for while the page is open, and only that one', () => {
     addRow('rem-1');

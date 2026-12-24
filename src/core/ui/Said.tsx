@@ -57,6 +57,30 @@ export function Said() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [undo]);
 
+  // F6 is the key for the next part of a window. It takes the keyboard here from anywhere, however long
+  // the list between is, and a second press takes it back. With nothing to press it stays the browser's.
+  const offers = !leaving && Boolean(word?.undo || word?.also);
+  useEffect(() => {
+    if (!offers) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'F6' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      // Somebody who types Japanese changes the letters with it.
+      if (event.defaultPrevented || event.isComposing) return;
+      const inFront = [...document.querySelectorAll('[aria-modal="true"], dialog[open]')].at(-1);
+      if (inFront && !inFront.contains(line.current)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      const here = document.activeElement;
+      if (!line.current?.contains(here)) {
+        cameFrom.current = null;
+        line.current?.querySelector('button')?.focus();
+      } else if (cameFrom.current?.isConnected) cameFrom.current.focus({ preventScroll: true });
+      else if (here instanceof HTMLElement) here.blur();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [offers]);
+
   return (
     // Always there, so a screen reader notices when words come in.
     <div ref={place} role="status" className="said-place">
