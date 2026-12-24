@@ -260,6 +260,13 @@ describe('one that is in the list already', () => {
     expect(get('Send the invoice').schedule).toBeNull();
   });
 
+  it('is kept when it says more than the new one, with its day in the words of the list', async () => {
+    await open(reminder('Pay rent', { date: '2026-12-29', time: '18:00' }));
+    add('pay rent');
+    expect(last()).toMatchObject({ words: 'Kept existing “Pay rent” (Tuesday, 6:00 PM)', also: { label: 'Show it' } });
+    expect(get('Pay rent').schedule).toMatchObject({ date: '2026-12-29', time: '18:00' });
+  });
+
   it('asks when both say something else, and every answer can be found again', async () => {
     const start = () => [reminder('Pay rent', { date: '2026-12-28', time: '09:00' })];
     const ask = async () => {
@@ -269,7 +276,7 @@ describe('one that is in the list already', () => {
     await open(...start());
     await ask();
     act(() => draft.answerDuplicate.keepExisting());
-    expect(last()).toMatchObject({ words: 'Kept existing “Pay rent”.', also: { label: 'Show it' } });
+    expect(last()).toMatchObject({ words: 'Kept existing “Pay rent”', also: { label: 'Show it' } });
     expect(get('Pay rent').schedule?.time).toBe('09:00');
 
     await ask();
