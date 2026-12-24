@@ -25,7 +25,11 @@ beforeEach(() => {
       moved.push([this.className || this.tagName, frames[0]]);
     },
     getAnimations(this: Element) {
-      return [{ cancel: () => stopped.push(this.className || this.tagName) }];
+      const name = this.className || this.tagName;
+      return [
+        { animationName: 'fade-in', cancel: () => stopped.push(name) },
+        { cancel: () => stopped.push(name + ', moved by code') }
+      ];
     }
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -54,6 +58,24 @@ it('lets the white line glide to its new place while everything around it comes 
   // Its words are new, the parts beside it come up, and nothing it stands in may fade.
   expect(names().sort()).toEqual(['H2', 'I', 'INPUT', 'P', 'UL', 'pill']);
   expect(stopped.sort()).toEqual(['page', 'top']);
+});
+
+it('brings up what comes a moment later, but not what comes much later', async () => {
+  vi.useFakeTimers();
+  show(page(200));
+  leavePage();
+  show(page(70));
+  arriveOnPage();
+  moved = [];
+  document.querySelector('.page')!.append('words', document.createElement('dl'));
+  document.querySelector('ul')!.append(document.createElement('li'));
+  await Promise.resolve();
+  expect(names()).toEqual(['DL']);
+  vi.advanceTimersByTime(400);
+  document.querySelector('.page')!.append(document.createElement('dl'));
+  await Promise.resolve();
+  expect(names()).toEqual(['DL']);
+  vi.useRealTimers();
 });
 
 it('changes the width of the line on the way when the new page is wider', () => {

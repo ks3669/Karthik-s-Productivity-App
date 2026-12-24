@@ -49,10 +49,20 @@ function parseViewFromHash(): AppView {
   return VALID_VIEWS.has(raw) ? raw : 'home';
 }
 
+/** Says so only when it takes a moment. Most pages are there before anybody could read it. */
 function ViewFallback() {
   return (
-    <div className="empty">Loading…</div>
+    <div className="empty ws-waiting">Loading…</div>
   );
+}
+
+/** Stands behind a page, so it speaks up when the page is really there, also when it had to be loaded. */
+function PageArrived() {
+  useLayoutEffect(() => {
+    scrollPageToTop();
+    arriveOnPage();
+  }, []);
+  return null;
 }
 
 /** Home shows the running timer. Features may not use each other, so the app hands the time over. */
@@ -144,11 +154,6 @@ export function App() {
     return prefetchAllIdle();
   }, []);
 
-  useLayoutEffect(() => {
-    scrollPageToTop();
-    arriveOnPage();
-  }, [view]);
-
   // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {
     if (view === 'home') document.title = 'Productivity Hub';
@@ -210,6 +215,7 @@ export function App() {
                     {view === 'notes' && (
                       <NotesPage onOpenReminders={() => navigateTo('reminder')} />
                     )}
+                    <PageArrived key={view} />
                   </Suspense>
                 </AppShell>
               </ErrorBoundary>

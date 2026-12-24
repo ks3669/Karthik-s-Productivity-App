@@ -8,8 +8,12 @@
 const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
 const RISING: Keyframe[] = [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }];
 
+/** Only what a style sheet started. A part that code is moving would be left where it was stopped. */
+const settle = (part: Element) => {
+  for (const own of part.getAnimations()) if ('animationName' in own) own.cancel();
+};
 const still = () => !Element.prototype.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const rise = (part: Element) => part.animate(RISING, { duration: 240, easing: SOFT, fill: 'backwards' });
+const rise = (part: Element, delay = 0) => part.animate(RISING, { duration: 240, delay, easing: SOFT, fill: 'backwards' });
 
 /** The page on the screen, and its white line if that can be seen. */
 function look() {
@@ -36,16 +40,23 @@ export function arriveOnPage() {
   if (!was || !page) return;
 
   if (!was.place || !line || !place) {
-    page.getAnimations().forEach((own) => own.cancel());
+    settle(page);
     rise(page);
     return;
   }
   // The line must not fade with the parts it stands in. So everything beside it comes up, on each
-  // level, and what these parts would do by themselves is left out.
+  // level, and what these parts would do by themselves is left out. The line gets a little head start,
+  // so it does not cross the new words. What waits for its data comes up as soon as it is there.
+  const late = new MutationObserver((changes) => {
+    for (const { addedNodes } of changes) for (const part of addedNodes) if (part instanceof Element) rise(part);
+  });
   for (let part: HTMLElement = line; part !== page; part = part.parentElement!) {
-    part.parentElement!.getAnimations().forEach((own) => own.cancel());
-    for (const beside of part.parentElement!.children) if (beside !== part) rise(beside);
+    const around = part.parentElement!;
+    settle(around);
+    for (const beside of around.children) if (beside !== part) rise(beside, 70);
+    late.observe(around, { childList: true });
   }
+  window.setTimeout(() => late.disconnect(), 400);
   const from: Keyframe = { transform: `translate(${was.place.left - place.left}px, ${was.place.top - place.top}px)` };
   if (Math.abs(was.place.width - place.width) > 1) from.width = `${was.place.width}px`;
   line.animate([from, { transform: 'none', ...(from.width && { width: `${place.width}px` }) }], { duration: 280, easing: SOFT });

@@ -186,11 +186,7 @@ export function AppShell({
                       aria-label={item.label}
                       aria-current={active ? 'page' : undefined}
                       className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
-                      onMouseEnter={() => {
-                        if (item.id === 'pomodoro' || item.id === 'reminder' || item.id === 'notes') {
-                          prefetchService(item.id);
-                        }
-                      }}
+                      onMouseEnter={() => prefetchService(item.id)}
                       onClick={() => onNavigate(item.id)}
                     >
                       <Icon size={16} aria-hidden="true" />
@@ -216,6 +212,7 @@ export function AppShell({
                 )}
                 <button
                   type="button"
+                  onMouseEnter={() => prefetchService('settings')}
                   onClick={() => onNavigate('settings')}
                   aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
                   aria-current={activeView === 'settings' ? 'page' : undefined}
