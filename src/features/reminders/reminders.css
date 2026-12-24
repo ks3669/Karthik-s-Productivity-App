@@ -123,12 +123,21 @@
   .rem-note-link > svg {
     flex: none;
   }
+  /* The cross to take a category off stands where its dot is, so nothing moves and nothing is covered. */
+  .rem-tag {
+    position: relative;
+  }
   .rem-cat-clear-btn {
-    margin-inline: -4px -20px;
+    position: absolute;
+    top: calc(50% - 10px);
+    left: -6.5px;
     opacity: 0;
   }
   .rem-cat-clear-btn:focus-visible {
     opacity: 1;
+  }
+  .rem-tag:has(> .rem-cat-clear-btn:focus-visible) > .dot {
+    opacity: 0;
   }
   .rem-drag-handle {
     position: absolute;
@@ -146,6 +155,9 @@
     }
     .rem-tag:hover > .rem-cat-clear-btn {
       opacity: 1;
+    }
+    .rem-tag:has(> .rem-cat-clear-btn):hover > .dot {
+      opacity: 0;
     }
   }
   @media (hover: none) {
