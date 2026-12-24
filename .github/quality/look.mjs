@@ -211,8 +211,6 @@ async function roomForFingers(browser, origin, errors) {
   const field = page.getByLabel('New primary reminder');
   await field.fill('Call Sam tomorrow 6pm');
   await page.getByRole('button', { name: 'Priority: General' }).tap();
-  // It moves in for a moment. Pressing it before it stands still makes Playwright scroll the page.
-  await page.locator('.menu').evaluate(menu => Promise.all(menu.getAnimations().map(animation => animation.finished)));
   const menu = await page.locator('.menu').boundingBox();
   assert(menu.x >= 0 && menu.x + menu.width <= 390, `The menu is on the screen: ${JSON.stringify(menu)}`);
   await tooSmall('a menu', '.menu');
