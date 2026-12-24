@@ -355,21 +355,23 @@ async function smallScreens(browser, origin) {
       await menu.getByLabel('Focus minutes').fill('1');
     });
 
-    // The question after a round comes in, and covers nothing.
+    // Reminders come due, and then the question after a round comes in as well. Neither may cover the button.
+    // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
+    const makesRoom = async when => {
+      const body = page.locator('.ws-stage-body');
+      await until(() => body.evaluate(one => parseFloat(getComputedStyle(one).paddingBottom) > 100), `${at}: the page gets longer`);
+      if (height < 660) await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
+      await fits(when);
+    };
+    await later(MINUTE);
+    await page.locator('.alert-toast-box').waitFor();
+    await makesRoom('while three reminders are due');
     await press('Start');
     await later(MINUTE);
     assert.equal(await shows(), 'Short break 05:00 Ready Start 100%');
-    await page.locator('.alert-toast-box').waitFor();
-    // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
-    if (height < 660) {
-      const body = page.locator('.ws-stage-body');
-      await until(() => body.evaluate(one => parseFloat(getComputedStyle(one).paddingBottom) > 100), `${at}: the page gets longer`);
-      await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
-    }
-    await fits('while three reminders are due');
+    await makesRoom('beside the reminders and the question');
     await press('Clear all');
     await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
-    await later(1000);
     await isInReach(button('Save to Notes'), 'the question can be answered');
     await fits('beside the question');
     await kind('Focus');
