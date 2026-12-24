@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { daysToOffer, placeOf, quickDays, withDay } from '../../../../domain/reminders/choosing';
 import { dayName, dayTitle } from '../../../../domain/reminders/inWords';
@@ -13,10 +13,12 @@ interface WhenWordsProps {
   onChoose: (next: ReminderSchedule | null) => void;
   /** Opens the calendar. Left out once it is there: then all days stay, and the chosen one is lit. */
   onPickDate?: () => void;
+  /** What else stands at the end of the line. */
+  children?: ReactNode;
 }
 
-/** The days that can be said in one word, in one line: "Today, Tomorrow, Saturday, Monday, No date". */
-export function WhenWords({ value, now, onChoose, onPickDate }: WhenWordsProps) {
+/** The days that can be said in one word, in one line: "Today, Tomorrow, Saturday, Monday, Any day". */
+export function WhenWords({ value, now, onChoose, onPickDate, children }: WhenWordsProps) {
   const line = useRef<HTMLDivElement>(null);
   const isAlone = Boolean(onPickDate);
   const hasOne = hasActiveSchedule(value);
@@ -60,15 +62,16 @@ export function WhenWords({ value, now, onChoose, onPickDate }: WhenWordsProps) 
           aria-pressed={isAlone ? undefined : !hasOne}
           onClick={() => onChoose(null)}
         >
-          No date
+          Any day
         </button>
       )}
       {onPickDate && (
         <button type="button" className="word when-pick" onClick={onPickDate}>
           <CalendarDays size={14} aria-hidden="true" />
-          Pick a date
+          Choose a date
         </button>
       )}
+      {children}
     </div>
   );
 }
