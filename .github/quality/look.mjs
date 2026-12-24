@@ -563,6 +563,9 @@ async function pressing(browser, origin, errors) {
   await button('Back to Notes').click();
   await row('Note 25').waitFor();
   assert.equal(await scrolled(), place, 'The list is where it was left');
+  await button('Settings').click();
+  await page.locator('.page.settings').waitFor();
+  assert.equal(await scrolled(), 0, 'Another page starts at its top');
 
   // The keys of the timer also work right after a press with the mouse. Only when the keyboard
   // went to a button, Space presses that one.
