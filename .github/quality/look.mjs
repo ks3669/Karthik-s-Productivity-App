@@ -89,6 +89,8 @@ async function noFlash(browser, origin, errors) {
   assert.equal(await page.evaluate(() => document.body), null, 'No page is there before its colours are known');
   arrive();
   await page.locator('.ws-shell').waitFor();
+  // On a busy machine the app is there a moment before the browser paints it.
+  await page.waitForFunction(() => performance.getEntriesByName('first-paint').length);
   const [painted, ran] = await page.evaluate(() => [
     performance.getEntriesByName('first-paint')[0].startTime,
     performance.getEntriesByType('resource').find(entry => entry.name.endsWith('/theme-init.js')).responseEnd
