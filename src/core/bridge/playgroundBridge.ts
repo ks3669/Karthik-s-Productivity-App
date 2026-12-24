@@ -1,3 +1,4 @@
+import { titleFrom } from '../../domain/notes/title';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
@@ -45,11 +46,11 @@ export function consumePendingHighlightTarget(
 }
 
 /**
- * How long a sprint that was asked for waits for the Reminders page to open. The page opens
- * right after the press. A request older than this was never picked up (the page failed to
- * load, say), and must not start a sprint out of nowhere when Reminders is opened much later.
+ * How long something that one page asked for waits for the other page to open. That happens right
+ * after the press. A request older than this was never picked up (the page failed to load, say), and
+ * must not start a sprint or open a note out of nowhere when that page is opened much later.
  */
-const PENDING_SPRINT_MS = 15_000;
+const PENDING_MS = 15_000;
 let pendingSprint: { ids: string[]; askedAt: number } | null = null;
 
 /**
@@ -66,7 +67,7 @@ export function consumePendingSprint(): string[] | null {
   pendingSprint = null;
   if (!pending) return null;
   // A device clock that was set back must not throw a fresh request away.
-  return Date.now() - pending.askedAt <= PENDING_SPRINT_MS ? pending.ids : null;
+  return Date.now() - pending.askedAt <= PENDING_MS ? pending.ids : null;
 }
 
 interface MinimalReminder {
@@ -286,7 +287,56 @@ interface MinimalNote {
   id: string;
   title: string;
   html: string;
+  createdAt?: number;
   updatedAt: number;
+}
+
+let noteToOpen: { id: string; isWriting: boolean; askedAt: number } | null = null;
+
+/** Asks for a note to open, to read or to write in. Go to Notes after that. */
+export function askToOpenNote(id: string, isWriting = false): void {
+  noteToOpen = { id, isWriting, askedAt: Date.now() };
+}
+
+/**
+ * The note that another page asked for, once, as soon as `isThere` says that it is in the list. One
+ * that was deleted meanwhile, or that belongs to somebody else, never is, and is soon forgotten.
+ */
+export function consumeNoteToOpen(isThere: (id: string) => boolean): { id: string; isWriting: boolean } | null {
+  const asked = noteToOpen;
+  if (!asked) return null;
+  const isOld = Date.now() - asked.askedAt > PENDING_MS;
+  if (!isOld && !isThere(asked.id)) return null;
+  noteToOpen = null;
+  return isOld ? null : { id: asked.id, isWriting: asked.isWriting };
+}
+
+/**
+ * Saves a new note with these words as its title. Go to Notes after that: it opens there, ready to
+ * write in. Gives back the id of the note, or null when there were no words or it was not saved.
+ */
+export async function startNote(words: string): Promise<string | null> {
+  const title = titleFrom(words);
+  if (!title) return null;
+  const readNotes = async () => {
+    const saved = await localStore.get<MinimalNote[]>(NOTES_STORAGE_KEY, []);
+    return Array.isArray(saved) ? saved : [];
+  };
+  const now = Date.now();
+  const note: MinimalNote = { id: uid(), title, html: '', createdAt: now, updatedAt: now };
+  const list = [note, ...(await readNotes())];
+  await localStore.set(NOTES_STORAGE_KEY, list);
+  if (!(await readNotes()).some(({ id }) => id === note.id)) return null;
+  askToOpenNote(note.id, true);
+  void localBridgeFetch('/api/notes', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes: list })
+  });
+  window.dispatchEvent(
+    new CustomEvent('playground:notes-updated', { detail: { external: true } })
+  );
+  return note.id;
 }
 
 export async function appendFocusLogToNotes(taskLabel: string, minutes: number): Promise<string> {

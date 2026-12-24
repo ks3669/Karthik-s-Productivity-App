@@ -42,7 +42,7 @@ export function DejaVuStrip({
               : 'Similar task';
 
         return (
-          <div key={`${match.kind}:${match.itemId}`} className="dejavu-row">
+          <div key={`${match.kind}:${match.itemId}`} className="notice-line">
             <span className="notice-text">
               <Ai>{hint}:</Ai>{' '}
               {match.title}
