@@ -48,6 +48,9 @@ vi.mock('../../../core/storage/localStore', () => ({
     },
     async set(key: string, value: unknown) {
       fake.saved.set(savedKey(key), structuredClone(value));
+    },
+    async change(key: string, _before: unknown, after: { items: unknown }) {
+      fake.saved.set(savedKey(key), structuredClone(after.items));
     }
   }
 }));

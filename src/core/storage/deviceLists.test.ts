@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BIN_OF, STORAGE_KEYS as K, type ListKey } from './keys';
+
+/**
+ * The database of this browser. All tabs share it, and like the real one it runs one writing
+ * transaction after another.
+ */
+const disk = vi.hoisted(() => {
+  const values = new Map<string, unknown>();
+  const state = { works: true, answers: true };
+  let last: Promise<unknown> = Promise.resolve();
+  const soon = () => new Promise((resolve) => setTimeout(resolve));
+  const get = async (name: string) => soon().then(() => structuredClone(values.get(name)));
+  const put = async (value: unknown, name: string) => soon().then(() => void values.set(name, structuredClone(value)));
+  const remove = async (name: string) => soon().then(() => void values.delete(name));
+  const transaction = () => {
+    const turn = last;
+    let finish!: () => void;
+    last = new Promise<void>((resolve) => { finish = resolve; });
+    const work: Promise<unknown>[] = [];
+    const inTurn = <T,>(job: () => Promise<T>) => {
+      const result = turn.then(job);
+      work.push(result);
+      return result;
+    };
+    return {
+      store: { get: (name: string) => inTurn(() => get(name)), put: (value: unknown, name: string) => inTurn(() => put(value, name)) },
+      get done() { return Promise.all(work).then(finish); }
+    };
+  };
+  const open = async () => {
+    if (!state.answers) await new Promise(() => {});
+    if (!state.works) throw new Error('no database');
+    return { get: (_: string, name: string) => get(name), put: (_: string, value: unknown, name: string) => put(value, name),
+      delete: (_: string, name: string) => remove(name), transaction };
+  };
+  return { values, state, open };
+});
+vi.mock('./database', () => ({ STORE_NAME: 'kv', getDb: disk.open }));
+
+interface Item { id: string; title: string; html?: string; completed?: boolean; pinned?: boolean; updatedAt?: number; deletedAt?: number }
+interface Lists { items: Item[]; bin: Item[] }
+const item = (id: string, more: Partial<Item> = {}): Item => ({ id, title: id, updatedAt: 1, ...more });
+const ids = (list: Item[]) => list.map(({ id }) => id);
+const add = (id: string) => ({ items }: Lists) => ({ items: [item(id, { updatedAt: 10 }), ...items] });
+const edit = (id: string, change: Partial<Item>) => ({ items }: Lists) =>
+  ({ items: items.map((one) => one.id === id ? { ...one, ...change } : one) });
+const discard = (id: string, deletedAt = 20) => ({ items, bin }: Lists) =>
+  ({ items: items.filter((one) => one.id !== id), bin: [{ ...items.find((one) => one.id === id)!, deletedAt }, ...bin] });
+const deleteForGood = (id: string) => ({ bin }: Lists) => ({ bin: bin.filter((one) => one.id !== id) });
+
+const channels: BroadcastChannel[] = [];
+const closeTabs = () => channels.splice(0).forEach((channel) => channel.close());
+const MARKS = 'karthik_pg_pending_idb_v1';
+const wait = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A page in a new tab. It goes on showing what it read, until it reads again. */
+async function openPage(key: ListKey = K.REMINDERS) {
+  vi.resetModules();
+  const { localStore } = await import('./localStore');
+  const page = {
+    localStore,
+    shown: { items: [], bin: [] } as Lists,
+    async read(): Promise<Lists> {
+      const [items, bin] = await Promise.all([localStore.get<Item[]>(key, []), localStore.get<Item[]>(BIN_OF[key], [])]);
+      return page.shown = { items, bin };
+    },
+    change(update: (now: Lists) => Partial<Lists>): Promise<void> {
+      const before = page.shown;
+      page.shown = { ...before, ...update(before) };
+      return localStore.change(key, before, page.shown);
+    }
+  };
+  await page.read();
+  return page;
+}
+const saved = async (key?: ListKey) => (await openPage(key)).shown;
+
+/** How often an open page is told to read a list again. */
+function countNews(key: ListKey = K.REMINDERS) {
+  const heard = vi.fn();
+  const listen = (event: Event) => { if ((event as CustomEvent).detail?.external) heard(); };
+  window.addEventListener(key === K.NOTES ? 'playground:notes-updated' : 'playground:reminders-updated', listen);
+  return heard;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  disk.values.clear();
+  Object.assign(disk.state, { works: true, answers: true });
+  const Channel = globalThis.BroadcastChannel;
+  vi.stubGlobal('BroadcastChannel', class extends Channel {
+    constructor(name: string) {
+      super(name);
+      channels.push(this);
+    }
+  });
+});
+
+afterEach(() => {
+  closeTabs();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe.each([['with the database', true], ['when the database does not work', false]])('%s', (_name, works) => {
+  beforeEach(async () => {
+    disk.state.works = works;
+    for (const key of [K.REMINDERS, K.NOTES] as const) {
+      await (await openPage(key)).change(() => ({ items: [item('one'), item('two'), item('three')] }));
+    }
+    closeTabs();
+  });
+
+  it.each([K.REMINDERS, K.NOTES] as const)('keeps what one tab added when an older tab changes something else (%s)', async (key) => {
+    const [a, b] = [await openPage(key), await openPage(key)];
+    await b.change(add('new'));
+    await a.change(edit('two', { completed: true, updatedAt: 11 }));
+    const { items } = await saved(key);
+    expect(ids(items)).toEqual(['new', 'one', 'two', 'three']);
+    expect(items[2]).toMatchObject({ completed: true });
+  });
+
+  it('keeps changes made in three tabs at the same moment', async () => {
+    const [a, b, c] = [await openPage(), await openPage(), await openPage()];
+    await Promise.all([a.change(add('new')), b.change(edit('one', { completed: true })), c.change(discard('two'))]);
+    const { items, bin } = await saved();
+    expect(ids(items)).toEqual(['new', 'one', 'three']);
+    expect(items[1]).toMatchObject({ completed: true });
+    expect(ids(bin)).toEqual(['two']);
+  });
+
+  it.each([K.REMINDERS, K.NOTES] as const)('keeps the Recycle Bin right when older tabs use it too (%s)', async (key) => {
+    const [a, b, c] = [await openPage(key), await openPage(key), await openPage(key)];
+    await a.change(discard('one'));
+    await b.change(discard('two'));
+    expect(ids((await saved(key)).items)).toEqual(['three']);
+    expect(ids((await saved(key)).bin).sort()).toEqual(['one', 'two']);
+    // Deleted for good stays deleted, whatever an older tab does next.
+    await a.read();
+    await b.read();
+    await a.change(deleteForGood('one'));
+    await b.change(({ items, bin }) => ({ items: [{ ...bin.find(({ id }) => id === 'two')!, deletedAt: undefined, updatedAt: 30 }, ...items], bin: bin.filter(({ id }) => id !== 'two') }));
+    await c.change(edit('three', { title: 'Renamed' }));
+    const { items, bin } = await saved(key);
+    expect(items.map(({ title }) => title)).toEqual(['two', 'Renamed']);
+    expect(bin).toEqual([]);
+  });
+
+  it('keeps both texts of one note, the later one in the note', async () => {
+    const [a, b] = [await openPage(K.NOTES), await openPage(K.NOTES)];
+    await a.change(edit('one', { html: 'Later words', updatedAt: 12 }));
+    await b.change(edit('one', { html: 'Earlier words', updatedAt: 11 }));
+    const { items } = await saved(K.NOTES);
+    expect(items.map(({ title, html }) => [title, html])).toEqual([
+      ['one', 'Later words'], ['one (other version)', 'Earlier words'], ['two', undefined], ['three', undefined]
+    ]);
+  });
+
+  it('keeps a change when its tab is closed before the database has it', async () => {
+    const [a, b] = [await openPage(), await openPage()];
+    disk.state.answers = false;
+    void a.change(add('typed last'));
+    disk.state.answers = true;
+    await b.change(edit('one', { completed: true }));
+    const { items } = await saved();
+    expect(ids(items)).toEqual(['typed last', 'one', 'two', 'three']);
+    expect(items[1]).toMatchObject({ completed: true });
+  });
+
+  it('tells the other tab once, and only what it does not show yet', async () => {
+    const [a, b] = [await openPage(), await openPage()];
+    void b;
+    const heard = countNews();
+    await a.change(add('new'));
+    await wait();
+    expect(heard).toHaveBeenCalledTimes(1);
+    // The older tab saves, and has to read as well. The first tab hears of that.
+    await b.change(edit('one', { completed: true }));
+    await wait();
+    expect(heard).toHaveBeenCalledTimes(3);
+    await a.change((now) => now);
+    await wait();
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not bring back lists that were cleared', async () => {
+    const [a, b] = [await openPage(), await openPage()];
+    await a.change(discard('one'));
+    const heard = countNews();
+    for (const key of [K.REMINDERS_TRASH, K.REMINDERS]) await b.localStore.remove(key);
+    expect(await saved()).toEqual({ items: [], bin: [] });
+    await wait();
+    expect(heard).toHaveBeenCalled();
+  });
+});
+
+it('tells the other tabs about the very first save', async () => {
+  const [a, b] = [await openPage(), await openPage()];
+  void b;
+  const heard = countNews();
+  await a.change(add('first'));
+  await wait();
+  expect(heard).toHaveBeenCalledTimes(1);
+});
+
+it('saves the same plain lists as before, and leaves nothing else behind', async () => {
+  disk.values.set(K.NOTES, [item('from the older version')]);
+  localStorage.setItem(K.NOTES, JSON.stringify([item('from the older version')]));
+  const page = await openPage(K.NOTES);
+  await page.change(add('new'));
+  await page.change(discard('from the older version'));
+  expect(disk.values.get(K.NOTES)).toEqual([item('new', { updatedAt: 10 })]);
+  expect(disk.values.get(K.NOTES_TRASH)).toEqual([item('from the older version', { deletedAt: 20 })]);
+  expect(JSON.parse(localStorage.getItem(K.NOTES)!)).toEqual(disk.values.get(K.NOTES));
+  // Bins can be large, so they are only in the database.
+  expect(Object.keys(localStorage)).toEqual([K.NOTES]);
+});
+
+it('takes over the save of a tab that still runs the version before this one', async () => {
+  const page = await openPage();
+  await page.change(() => ({ items: [item('one'), item('two')] }));
+  // That version writes its whole list to localStorage first, with a mark, and was closed then.
+  localStorage.setItem(K.REMINDERS, JSON.stringify([item('three', { updatedAt: 5 }), item('one'), item('two')]));
+  localStorage.setItem(MARKS, JSON.stringify({ [K.REMINDERS]: 7 }));
+  await page.change(edit('one', { completed: true }));
+  expect(ids((await saved()).items)).toEqual(['three', 'one', 'two']);
+  expect(localStorage.getItem(MARKS)).toBeNull();
+});
+
+it('moves everything into the database once that works again', async () => {
+  disk.state.works = false;
+  const page = await openPage();
+  await page.change(() => ({ items: [item('one'), item('two')] }));
+  await page.change(discard('one'));
+  expect(disk.values.size).toBe(0);
+  disk.state.works = true;
+  expect(ids((await saved()).bin)).toEqual(['one']);
+  await page.change(add('new'));
+  expect(ids(disk.values.get(K.REMINDERS) as Item[])).toEqual(['new', 'two']);
+  expect(ids(disk.values.get(K.REMINDERS_TRASH) as Item[])).toEqual(['one']);
+  expect(Object.keys(localStorage)).toEqual([K.REMINDERS]);
+});
+
+it('reports a save that failed everywhere, and saves that work with the next change', async () => {
+  const page = await openPage();
+  await page.change(() => ({ items: [item('one')] }));
+  disk.state.works = false;
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+  await expect(page.change(add('while full'))).rejects.toThrow('Device storage is full.');
+  full.mockRestore();
+  disk.state.works = true;
+  await page.change(edit('one', { completed: true }));
+  const { items } = await saved();
+  expect(ids(items)).toEqual(['while full', 'one']);
+  expect(items[1]).toMatchObject({ completed: true });
+});

@@ -4,6 +4,7 @@ import {
   pushUserWorkspaceToServer,
   syncUserWorkspaceNow
 } from './localStore';
+import type { ListKey } from './keys';
 import { getActiveUserScopeId } from './scope';
 import type { SyncIdItem } from './syncMerge';
 
@@ -76,7 +77,7 @@ export async function executeConfirmedRestore<
   TTrash extends TrashLikeItem
 >(params: {
   id: string;
-  activeKey: string;
+  activeKey: ListKey;
   trashKey: string;
   toActiveItem: (trashed: TTrash, restoredAt: number) => TActive;
 }): Promise<TrashActionResult> {
@@ -134,10 +135,11 @@ export async function executeConfirmedRestore<
   const nextActive = [restoredItem, ...activeList.filter((a) => a.id !== id)];
   const nextTrash = trashList.filter((t) => t.id !== id);
 
-  await Promise.all([
-    localStore.set(trashKey, nextTrash),
-    localStore.set(activeKey, nextActive)
-  ]);
+  await localStore.change(
+    activeKey,
+    { items: activeList, bin: trashList },
+    { items: nextActive, bin: nextTrash }
+  );
 
   if (uid) {
     const pushed = await pushUserWorkspaceToServer(uid, { onlyKeys: [trashKey, activeKey] });
@@ -167,7 +169,7 @@ export async function executeConfirmedPermanentDelete<
   TTrash extends TrashLikeItem
 >(params: {
   id: string;
-  activeKey: string;
+  activeKey: ListKey;
   trashKey: string;
   forcePurge?: boolean;
 }): Promise<TrashActionResult> {
@@ -176,9 +178,8 @@ export async function executeConfirmedPermanentDelete<
 
   // Guest mode has no remote DB — delete immediately in 0ms.
   if (!uid) {
-    const currentTrash = await localStore.get<TTrash[]>(trashKey, []);
-    const nextTrash = (Array.isArray(currentTrash) ? currentTrash : []).filter((t) => t.id !== id);
-    await localStore.set(trashKey, nextTrash);
+    const bin = await localStore.get<TTrash[]>(trashKey, []);
+    await localStore.change(activeKey, { bin }, { bin: bin.filter((t) => t.id !== id) });
     notifyScopeUpdated(null);
     return { status: 'ok' };
   }
@@ -265,20 +266,16 @@ export async function executeConfirmedPermanentDelete<
   const nextActive = activeList.filter((a) => a.id !== id);
   const changedActive = nextActive.length !== activeList.length;
 
-  await localStore.set(trashKey, nextTrash);
-  if (changedActive) {
-    await localStore.set(activeKey, nextActive);
-  }
+  const before = { items: activeList, bin: trashList };
+  const after = { items: nextActive, bin: nextTrash };
+  await localStore.change(activeKey, before, after);
 
   const keysToPush = changedActive ? [trashKey, activeKey] : [trashKey];
   const pushed = await pushUserWorkspaceToServer(uid, { onlyKeys: keysToPush });
 
   if (!pushed) {
     // DB rejected or offline: roll back so permanent deletion only completes when DB reflects it.
-    await localStore.set(trashKey, trashList);
-    if (changedActive) {
-      await localStore.set(activeKey, activeList);
-    }
+    await localStore.change(activeKey, after, before);
     notifyScopeUpdated(uid);
     return {
       status: 'error',
