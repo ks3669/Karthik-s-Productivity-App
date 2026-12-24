@@ -124,7 +124,7 @@ async function staysInside(browser, origin, errors) {
   await page.getByRole('button', { name: 'Alerts on' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
-  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
+  for (const [width, height] of [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
     const starts = new Set();
     for (const view of PAGES) {
@@ -164,6 +164,20 @@ async function staysInside(browser, origin, errors) {
     assert(panel.top >= line.bottom && panel.bottom <= height * (width <= 700 ? 0.61 : 1) - (width <= 700 ? 0 : 20), `What it finds stays above the keyboard at ${width}: ${JSON.stringify(panel)}`);
     await page.keyboard.press('Escape');
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
+
+    // On a phone a window fills the width at the bottom, also one that is narrower on a computer.
+    if (width > 640) continue;
+    await page.goto(origin + '/#reminder');
+    await page.getByText('Open 11', { exact: true }).hover();
+    await page.getByRole('button', { name: 'Start 2-minute ignition for: Open 11' }).click();
+    const sheet = await page.locator('.dialog').evaluate(window => {
+      const { left, right, bottom } = window.getBoundingClientRect();
+      return [left, right, bottom].map(Math.round);
+    });
+    assert.deepEqual(sheet, [0, width, height], `A window fills the width at the bottom at ${width}`);
+    await page.keyboard.press('Escape');
+    await page.locator('.dialog').waitFor({ state: 'detached' });
+    await page.mouse.move(0, 0);
   }
   await context.close();
   console.log('Every page keeps to the width of the screen passed');
@@ -277,6 +291,19 @@ async function roomForFingers(browser, origin, errors) {
   await page.getByRole('button', { name: 'Keep both' }).dblclick();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.reminders .row-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
+
+  // A phone held sideways has little room. There the menu of the page lies over the buttons at the bottom.
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  assert.deepEqual(await page.locator('.menu').evaluate(menu => {
+    const { left, right, bottom } = menu.getBoundingClientRect();
+    const covered = bottom > document.querySelector('.ws-mobile-dock').getBoundingClientRect().top ? [] : ['The menu ends above them'];
+    for (let x = left + 24; x < right - 24; x += 6) {
+      const seen = document.elementFromPoint(x, bottom - 6);
+      if (!menu.contains(seen)) covered.push(seen?.className);
+    }
+    return covered;
+  }), [], 'Nothing covers the menu of the page');
   await context.close();
   console.log('Room for a finger passed');
 }

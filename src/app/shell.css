@@ -492,10 +492,13 @@
   }
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
+  /* On a low screen a menu from the top line lies over them. */
+  .ws-shell[data-sidebar='dock'] .ws-stage {
+    z-index: 1;
+  }
   .ws-mobile-dock {
     display: grid;
     flex: none;
-    z-index: 40;
     /* One column per button, so adding or removing one never leaves a gap.
        The cap keeps them grouped in the middle on tablets. */
     grid-auto-columns: minmax(0, 112px);
