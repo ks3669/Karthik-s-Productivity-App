@@ -10,10 +10,10 @@ import { AppShell } from './app/AppShell';
 import { arriveOnPage, leavePage } from './core/ui/glide';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
+import { HomeWithReminders } from './app/HomeWithReminders';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { TooltipLayer } from './core/ui/TooltipLayer';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
-import { HomePage } from './features/home';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
@@ -66,9 +66,9 @@ function PageArrived() {
 }
 
 /** Home shows the running timer. Features may not use each other, so the app hands the time over. */
-function HomeWithTimer(props: Omit<ComponentProps<typeof HomePage>, 'timeLeft'>) {
+function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'timeLeft'>) {
   const timer = usePomodoroContext();
-  return <HomePage {...props} timeLeft={timer.isRunning ? timer.formattedTime : undefined} />;
+  return <HomeWithReminders {...props} timeLeft={timer.isRunning ? timer.formattedTime : undefined} />;
 }
 
 export function App() {

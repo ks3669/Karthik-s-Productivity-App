@@ -145,6 +145,33 @@
     cursor: text;
     text-decoration: none;
   }
+  /* The row whose calendar is open lies in a soft light, so it is clear what belongs together. */
+  .reminders .row:has(.when-parts) {
+    isolation: isolate;
+  }
+  .reminders .row:has(.when-parts)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 calc(var(--hang) * -1);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--pal-card) 72%, transparent) 6% 82%,
+      transparent
+    );
+    mask-image: linear-gradient(transparent, var(--pal-text) 12px calc(100% - 30px), transparent);
+    pointer-events: none;
+    animation: rem-lit 0.32s var(--soft);
+  }
+  .reminders .row:has(.when-parts) > .hover-row::after {
+    display: none;
+  }
+  @keyframes rem-lit {
+    from {
+      opacity: 0;
+    }
+  }
   /* Something that seems to matter has no day yet. */
   .reminders .row-when.is-ask {
     text-decoration-style: dotted;

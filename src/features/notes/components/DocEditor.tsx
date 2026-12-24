@@ -116,7 +116,6 @@ export function DocEditor({
     },
     onCreate: ({ editor: ed }) => {
       editorRef.current = ed;
-      written.current = storedHtml(ed);
       measure(ed);
     },
     onUpdate: ({ editor: ed }) => {
@@ -149,6 +148,9 @@ export function DocEditor({
     // After a list the editor adds an empty last line with its first step. On iPhones and Android that step
     // would come in the middle of `focus`, and the app would stop with an error. So it is taken before.
     editor?.view.dispatch(editor.state.tr);
+    // Whatever changes from here on, the person wrote. The editor's own "create" comes a moment too late
+    // for that: words typed before it would be seen in the note, but never saved.
+    if (editor) written.current = storedHtml(editor);
     if (note.title.trim()) editor?.commands.focus('start', { scrollIntoView: false });
     else titleRef.current?.focus();
   }, [editor]);

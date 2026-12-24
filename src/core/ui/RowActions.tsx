@@ -29,7 +29,8 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
   const stay = (event: MouseEvent) => event.stopPropagation();
   const signs = actions.filter((action) => !action.menuOnly);
 
-  // At the edge of the page the names stand above the signs instead of behind them.
+  // At the edge of the page the names stand above the signs instead of behind them. This listens to
+  // "over", because "enter" does not come when a new page appears under a mouse that stands still.
   const measure = ({ currentTarget: box }: SyntheticEvent<HTMLElement>) => {
     const page = box.closest('.ws-stage-body');
     const edge = page ? page.getBoundingClientRect().left + page.clientWidth : window.innerWidth;
@@ -39,7 +40,7 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
 
   return (
     <>
-      <span className={`row-actions${tight ? ' is-tight' : ''}`} onClick={stay} onPointerEnter={measure} onFocus={measure}>
+      <span className={`row-actions${tight ? ' is-tight' : ''}`} onClick={stay} onPointerOver={measure} onFocus={measure}>
         {signs.map(({ icon: Icon, label: text, name, run, expanded }) => (
           <button
             key={text}

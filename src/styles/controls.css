@@ -522,6 +522,11 @@
       justify-content: flex-end;
       padding: 0;
     }
+    /* A window's own width is meant for bigger screens. */
+    .dialog-backdrop > .dialog,
+    dialog.dialog {
+      max-width: none;
+    }
     dialog.dialog {
       margin: auto 0 0;
     }

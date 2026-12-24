@@ -304,12 +304,29 @@
       max-width: 0;
       opacity: 0;
     }
-    .page-bar:has(.find:is(:focus-within, .has-words)) .page-actions {
-      flex: 1;
-      min-width: 0;
-    }
     .page-bar .find:is(:focus-within, .has-words) {
       margin-inline-start: calc(var(--hang) * -1);
+    }
+    /* All that stands in the line shares one room, with small gaps. Only the name could become shorter. */
+    .page-bar {
+      gap: 4px;
+    }
+    .page-bar-start {
+      margin-inline-end: auto;
+    }
+    .page-actions {
+      display: contents;
+    }
+    .page-actions > * {
+      flex: none;
+    }
+    /* Words beside a button go on in a second line before they reach the way back. */
+    .page-actions > .note-saved {
+      flex: 0 99 auto;
+      line-height: 1.25;
+      text-align: end;
+      text-wrap: balance;
+      white-space: normal;
     }
   }
 
@@ -435,7 +452,7 @@
     }
     /* A last icon has empty space around it. Without that space it ends where the page ends. */
     .ws-bar-end:has(> .icon-btn:last-child),
-    .ws-bar:has(.ws-bar-end:empty) .page-actions:has(> :is(.icon-btn, .menu-wrap):last-child) {
+    .ws-bar:has(.ws-bar-end:empty) .page-bar:has(> .page-actions > :is(.icon-btn, .menu-wrap):last-child) {
       margin-inline-end: -8px;
     }
     .ws-bar-end:not(:empty) {
@@ -446,18 +463,33 @@
     display: flex;
     gap: 4px;
   }
-  /* On a very small phone the buttons need the room more than the name. */
+  /* On a small phone what stands in the top line moves closer together. */
+  @media (max-width: 389px) {
+    .page-bar {
+      gap: 2px;
+    }
+    .ws-bar-end:not(:empty) {
+      padding: 0;
+    }
+  }
+  /* On a very small one the buttons are narrower too, and they need the room more than the app's name. */
   @media (max-width: 349px) {
     .ws-bar .ws-brand > span {
       display: none;
     }
+    .ws-bar :is(.ws-bar-end, .page-actions, .menu-wrap) > .icon-btn {
+      width: 36px;
+    }
   }
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
+  /* On a low screen a menu from the top line lies over them. */
+  .ws-shell[data-sidebar='dock'] .ws-stage {
+    z-index: 1;
+  }
   .ws-mobile-dock {
     display: grid;
     flex: none;
-    z-index: 40;
     /* One column per button, so adding or removing one never leaves a gap.
        The cap keeps them grouped in the middle on tablets. */
     grid-auto-columns: minmax(0, 112px);
