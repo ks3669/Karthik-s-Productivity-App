@@ -1,7 +1,9 @@
-import { Component, useSyncExternalStore, type ComponentProps } from 'react';
-import { getActiveUserScopeId } from '../core/storage/scope';
+import { Component, useMemo, useSyncExternalStore, type ComponentProps } from 'react';
+import { STORAGE_KEYS } from '../core/storage/keys';
+import { getActiveUserScopeId, getLocalStorageJson } from '../core/storage/scope';
+import { isOpenReminder } from '../domain/reminders/dayPlan';
 import { HomePage } from '../features/home';
-import { useNow } from '../features/reminders/hooks/useNow';
+import { useHomeNow } from '../features/reminders/useHomeNow';
 import { useHomeReminders } from '../features/reminders/useHomeReminders';
 
 type HomeProps = Omit<ComponentProps<typeof HomePage>, 'reminders'>;
@@ -23,16 +25,25 @@ export function HomeWithReminders(props: HomeProps) {
 const With = (props: HomeProps) => <HomePage {...props} reminders={useHomeReminders()} />;
 
 const nothing = () => {};
-const Without = (props: HomeProps) => (
-  <HomePage
-    {...props}
-    reminders={{ now: useNow(), all: [], tick: nothing, move: nothing, finish: nothing, add: async () => false }}
-  />
-);
+const ONLY_TO_LOOK_AT = {
+  isRead: true, canChange: false, order: {},
+  tick: nothing, move: nothing, finish: nothing, add: async () => false
+};
+
+/** The good ones of a damaged list. They can be opened, but not changed here. */
+function Without(props: HomeProps) {
+  const now = useHomeNow();
+  // Read again with every minute, because nobody tells this page about a change.
+  const all = useMemo(() => {
+    const saved = now && getLocalStorageJson<unknown>(STORAGE_KEYS.REMINDERS, null);
+    return Array.isArray(saved) ? saved.filter(isOpenReminder) : [];
+  }, [now]);
+  return <HomePage {...props} reminders={{ ...ONLY_TO_LOOK_AT, now, all }} />;
+}
 
 /**
- * `useReminders` cannot read a saved list with an empty entry in it. The rest of the first page must
- * not go away with it. Once `useReminders` skips such an entry, this class and `Without` can go.
+ * `useReminders` cannot read a saved list with an empty entry in it. The first page must not go away
+ * with it. Once `useReminders` skips such an entry, this class and `Without` can go.
  */
 class WithOrWithout extends Component<HomeProps, { isUnreadable: boolean }> {
   state = { isUnreadable: false };

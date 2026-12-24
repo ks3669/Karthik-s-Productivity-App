@@ -1,3 +1,4 @@
+import type { OwnOrder } from '../../domain/reminders/ownOrder';
 import type { ReminderItem } from '../../domain/reminders/types';
 
 /**
@@ -9,6 +10,12 @@ export interface HomeReminders {
   now: Date;
   /** The saved ones, also what is done. None as long as there is only the example for somebody new. */
   all: ReminderItem[];
+  /** False until they were read. Before that nothing may be said about the day: a full one would look empty. */
+  isRead: boolean;
+  /** False when they can only be looked at. */
+  canChange: boolean;
+  /** The order somebody gave them by hand on the Reminders page. */
+  order: OwnOrder;
   /** Ticks it, or takes the tick away again. */
   tick: (reminder: ReminderItem) => void;
   /** To another day (YYYY-MM-DD), with the time and the rhythm it has. */

@@ -106,313 +106,46 @@
     color: var(--ai);
   }
 
-  /* ---------- One good thing to begin with ---------- */
-  .start-place {
-    position: relative;
-    display: flow-root;
-  }
-  .start {
-    position: relative;
-    margin: 12px calc(var(--hang) * -1) 0;
-    border-radius: var(--box);
-    background: var(--pal-card);
-    box-shadow: inset 0 1px 0 var(--edge);
-    overflow: hidden;
-    container: start / inline-size;
-  }
-  .start-in {
-    position: relative;
-    z-index: 1;
-    padding: 13px var(--hang) 17px;
-  }
-  /* The picture of what was there. It fades where it was and is in nobody's way. */
-  .start.ghost,
-  .start-in.ghost {
-    position: absolute;
-    inset: 0 0 auto;
-    pointer-events: none;
-  }
-  .start-top {
-    display: flex;
-    align-items: center;
-    min-height: 30px;
-    margin-inline-end: -8px;
-    font-size: var(--text-ui);
-  }
-  .start-top > :first-child {
-    margin-inline-end: auto;
-  }
-  .start-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 20px;
-  }
-  .start-words {
-    flex: 1 1 260px;
-    min-width: 0;
-  }
-  /* The keyboard rests here for a moment, so that the words are read. It is nothing to press. */
-  .start-place:focus,
-  .start-words:focus {
-    outline: none;
-  }
-  .start-title {
-    margin: 0;
-    font-family: var(--head);
-    font-size: var(--text-xl);
-    line-height: 1.75rem;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    text-wrap: wrap;
-    overflow-wrap: anywhere;
-  }
-  .start-detail {
-    margin: 0;
-    color: var(--pal-text-muted);
-    font-size: var(--text-sm);
-    line-height: 1.375rem;
-    overflow-wrap: anywhere;
-  }
-  .start-detail.is-late {
-    color: var(--late);
-  }
-  .start-acts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    margin-inline-end: -8px;
-  }
-  .start-acts > .btn-primary {
-    min-height: 38px;
-    margin-inline-end: 4px;
-    padding-inline: 18px;
-    font-size: var(--text-sm);
-  }
-  .start-move {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  /* Easy to hit with a mouse, without making the card higher. Fingers get more, see lines.css. */
-  @media not (pointer: coarse) {
-    .start :is(.plain, .icon-btn) {
-      min-width: 36px;
-      min-height: 36px;
-      margin-block: -3px;
-    }
-  }
-  .start-clock {
-    padding-inline-end: 14px;
-    font-size: var(--text-clock-sm);
-    line-height: var(--text-clock-sm--line-height);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-  }
-  /* The light behind the words. It leaves slowly while the two minutes go by. */
-  .start-run {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
-      transparent
-    );
-    transform-origin: 0 0;
-    animation: start-run 120s linear both;
-  }
-  @keyframes start-run {
-    to {
-      transform: scaleX(0);
-    }
-  }
-  /* Without movement the light stays as it is, and the clock says how much is left. */
-  @media (prefers-reduced-motion: reduce) {
-    .start-run {
-      animation: none;
-    }
-  }
-  @container start (max-width: 730px) {
-    .start-main {
-      gap: 12px 8px;
-    }
-    .start-words {
-      flex-basis: 200px;
-    }
-    .start-title {
-      font-size: var(--text-snug);
-    }
-    .start-acts > .btn-primary {
-      padding-inline: 16px;
-    }
-    .start-acts .plain {
-      padding-inline: 7px;
-    }
-    .start-acts .or {
-      padding-inline: 4px 0;
-    }
-  }
-  /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
-  .do-now-shield {
-    position: absolute;
-    z-index: 50;
-    inset: 0;
-  }
-
-  /* ---------- Today and tomorrow ---------- */
-  .briefing-card {
-    margin-top: 28px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px 16px;
-  }
-  .briefing-table {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 40px;
-  }
-  .briefing-col-header {
-    margin-bottom: 6px;
-    font-size: var(--text-row);
-    font-weight: 600;
-  }
-  .briefing-points-list {
-    margin-inline: -10px;
-  }
-  .briefing-point-btn {
-    appearance: none;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    min-height: 36px;
-    padding: 6px 10px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-  }
-  .briefing-point-btn:hover {
-    background: var(--pal-hover);
-  }
-  .briefing-point-btn:focus-visible {
-    outline-offset: -2px;
-  }
-  .briefing-point-label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .briefing-point-due {
-    flex: none;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    font-variant-numeric: tabular-nums;
-  }
-  .briefing-point-due.is-late {
-    color: var(--late);
-  }
-  .briefing-card > p {
-    margin: 0;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-  }
-  .briefing-tools {
-    grid-column: 2;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  /* ---------- The three ways in ---------- */
-  .home-spaces {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 28px;
-  }
-  .service-btn {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 64px;
-    padding: 12px 16px;
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-lg);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    transition: background-color 0.12s ease;
-  }
-  .service-btn:hover {
-    background: var(--pal-hover);
-  }
-  .service-btn > svg {
-    flex: none;
-    color: var(--pal-text-muted);
-  }
-  .service-card-title {
-    display: block;
-    font-weight: 500;
-  }
-  .service-card-desc {
-    display: block;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-  }
-
   /* ---------- Foot ---------- */
   .home-footer-row {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin-top: 28px;
-    padding-top: 20px;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 26px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
   }
-  .home-tip-btn {
-    font-weight: 400;
-  }
-  /* Three equal parts, so the creator stays in the middle whatever the two links say. */
+  /* The two links take the same width, so the creator stands in the middle, whatever they say. Their
+     words begin and end right beside it. */
   .home-footer-links {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-items: center;
-    gap: 8px;
-    width: 100%;
-    max-width: 460px;
   }
-  .home-footer-links :is(a, button) {
+  .home-footer-links > :first-child {
+    justify-content: flex-end;
+  }
+  .home-footer-row :is(a, button) {
     appearance: none;
     display: inline-flex;
     align-items: center;
     gap: 8px;
     min-height: 32px;
-    padding: 4px 6px;
+    padding: 4px 12px;
     border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
+    border-radius: var(--round);
+    background: none;
     color: inherit;
     font: inherit;
-    text-align: center;
     text-decoration: none;
   }
-  .home-footer-links :is(a, button):hover {
+  .home-footer-row :is(a, button):hover {
     color: var(--pal-text);
+  }
+  .home-tip-btn .kbd {
+    margin-inline: -3px;
   }
   .home-about-avatar {
     width: 22px;
@@ -423,7 +156,7 @@
 
   /* Keyboard shortcuts only help on computers: a full-size window with a mouse or trackpad. */
   @media not all and (min-width: 960px) and (hover: hover) and (pointer: fine) {
-    .home-tip-btn {
+    .home-footer-row > .home-tip-btn {
       display: none;
     }
   }
@@ -442,87 +175,49 @@
     .home-search .panel {
       max-height: 52dvh;
     }
-    .start-in {
-      padding-bottom: 15px;
+  }
+
+  /* Too narrow for all three beside each other: the creator gets a line of its own. */
+  @media (max-width: 480px) {
+    .home-footer-links {
+      grid-template-columns: 1fr 1fr;
     }
-    .start-main {
-      gap: 12px;
+    .home-footer-links > :first-child {
+      justify-content: center;
     }
-    .start-acts {
-      flex-basis: 100%;
-      margin-inline-end: 0;
-    }
-    .start-acts > .btn-primary {
-      margin-inline-end: 0;
-    }
-    .start-acts .plain {
-      padding-inline: 10px;
-    }
-    /* "Done" is short, so it stands beside the words, and the days get the line below. */
-    .is-question > .start-in {
-      padding-bottom: 11px;
-    }
-    .is-question .start-main {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 8px 12px;
-    }
-    .is-question .start-acts {
-      display: contents;
-    }
-    .is-question .start-move {
-      grid-column: 1 / -1;
-      justify-self: start;
-    }
-    .start-acts .or {
-      padding-inline: 0 2px;
+    .home-footer-links > .home-about-btn {
+      grid-area: 2 / 1 / auto / -1;
+      justify-self: center;
     }
   }
 
   @media (pointer: coarse) {
-    .start-acts > .btn-primary {
-      min-height: 40px;
-    }
-    /* Words react a little beyond their edge, so two lines of them need this much between them. */
-    .start-acts,
-    .start-move {
-      row-gap: 6px;
-    }
-    .briefing-point-btn,
-    .home-footer-links :is(a, button) {
+    .home-footer-row :is(a, button) {
       min-height: 40px;
     }
   }
 
-  @media (max-width: 640px) {
-    .briefing-table,
-    .home-spaces {
+  /* Two pages: on the left what to begin with and the ways in, on the right the two days. The links go
+     across, below the longer of the two. */
+  @container stage (min-width: 1560px) {
+    .home.spread {
+      --fold-top: 34px;
+      --fold-bottom: 92px;
+    }
+    .home.spread > .days {
       grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: 30px;
+      margin-top: 2.125rem;
     }
-    /* One list of three rows, like the settings of a phone. */
-    .home-spaces {
-      gap: 0;
-      border: 1px solid var(--pal-border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
+    .home.spread > .days::after {
+      display: none;
     }
-    .service-btn {
-      min-height: 52px;
-      border: 0;
-      border-radius: 0;
+    .home.spread > .home-footer-row {
+      margin-top: 40px;
     }
-    .service-btn + .service-btn {
-      border-top: 1px solid var(--pal-border);
-    }
-    .service-btn:focus-visible {
-      outline-offset: -2px;
-    }
-    .service-btn > span {
-      display: flex;
-      flex: 1;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
+    .home.spread > .do-now-shield {
+      grid-column: 1 / -1;
     }
   }
 }

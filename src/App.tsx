@@ -65,10 +65,21 @@ function PageArrived() {
   return null;
 }
 
-/** Home shows the running timer. Features may not use each other, so the app hands the time over. */
-function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'timeLeft'>) {
+/** Home shows the focus timer. Features may not use each other, so the app hands over what Home says about it. */
+function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'timer'>) {
   const timer = usePomodoroContext();
-  return <HomeWithReminders {...props} timeLeft={timer.isRunning ? timer.formattedTime : undefined} />;
+  return (
+    <HomeWithReminders
+      {...props}
+      timer={{
+        timeLeft: timer.isRunning ? timer.formattedTime : undefined,
+        minutesToday: timer.todayFocusMinutes,
+        task: timer.taskLabel,
+        rounds: timer.completedFocusSessions,
+        minutes: timer.durations.focus
+      }}
+    />
+  );
 }
 
 export function App() {

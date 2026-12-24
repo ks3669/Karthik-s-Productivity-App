@@ -1,0 +1,204 @@
+/* The start card on Home: one good thing to begin with, and two minutes of it. */
+@layer components {
+  .start-place {
+    position: relative;
+    display: flow-root;
+  }
+  .start {
+    position: relative;
+    margin: 12px calc(var(--hang) * -1) 0;
+    border-radius: var(--box);
+    background: var(--pal-card);
+    box-shadow: inset 0 1px 0 var(--edge);
+    overflow: hidden;
+    container: start / inline-size;
+  }
+  .start-in {
+    position: relative;
+    z-index: 1;
+    padding: 13px var(--hang) 17px;
+  }
+  /* The picture of what was there. It fades where it was and is in nobody's way. */
+  .start.ghost,
+  .start-in.ghost {
+    position: absolute;
+    inset: 0 0 auto;
+    pointer-events: none;
+  }
+  .start-top {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    margin-inline-end: -8px;
+    font-size: var(--text-ui);
+  }
+  .start-top > :first-child {
+    margin-inline-end: auto;
+  }
+  .start-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .start-words {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  /* The keyboard rests here for a moment, so that the words are read. It is nothing to press. */
+  .start-place:focus,
+  .start-words:focus {
+    outline: none;
+  }
+  .start-title {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    text-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .start-detail {
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+    overflow-wrap: anywhere;
+  }
+  .start-detail > .tag {
+    margin-inline-start: 10px;
+  }
+  .start-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline-end: -8px;
+  }
+  .start-acts > .btn-primary {
+    min-height: 38px;
+    margin-inline-end: 4px;
+    padding-inline: 18px;
+    font-size: var(--text-sm);
+  }
+  .start-move {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  /* Easy to hit with a mouse, without making the card higher. Fingers get more, see lines.css. */
+  @media not (pointer: coarse) {
+    .start :is(.plain, .icon-btn) {
+      min-width: 36px;
+      min-height: 36px;
+      margin-block: -3px;
+    }
+  }
+  .start-clock {
+    padding-inline-end: 14px;
+    font-size: var(--text-clock-sm);
+    line-height: var(--text-clock-sm--line-height);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* The light behind the words. It leaves slowly while the two minutes go by. */
+  .start-run {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
+      transparent
+    );
+    transform-origin: 0 0;
+    animation: start-run 120s linear both;
+  }
+  @keyframes start-run {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  /* Without movement the light stays as it is, and the clock says how much is left. */
+  @media (prefers-reduced-motion: reduce) {
+    .start-run {
+      animation: none;
+    }
+  }
+  @container start (max-width: 730px) {
+    .start-main {
+      gap: 12px 8px;
+    }
+    .start-words {
+      flex-basis: 200px;
+    }
+    .start-title {
+      font-size: var(--text-snug);
+    }
+    .start-acts > .btn-primary {
+      padding-inline: 16px;
+    }
+    .start-acts .plain {
+      padding-inline: 7px;
+    }
+    .start-acts .or {
+      padding-inline: 4px 0;
+    }
+  }
+  /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
+  .do-now-shield {
+    position: absolute;
+    z-index: 50;
+    inset: 0;
+  }
+
+  @media (max-width: 700px) {
+    .start-in {
+      padding-bottom: 15px;
+    }
+    .start-main {
+      gap: 12px;
+    }
+    .start-acts {
+      flex-basis: 100%;
+      margin-inline-end: 0;
+    }
+    .start-acts > .btn-primary {
+      margin-inline-end: 0;
+    }
+    .start-acts .plain {
+      padding-inline: 10px;
+    }
+    /* "Done" is short, so it stands beside the words, and the days get the line below. */
+    .is-question > .start-in {
+      padding-bottom: 11px;
+    }
+    .is-question .start-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 12px;
+    }
+    .is-question .start-acts {
+      display: contents;
+    }
+    .is-question .start-move {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .start-acts .or {
+      padding-inline: 0 2px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .start-acts > .btn-primary {
+      min-height: 40px;
+    }
+    /* Words react a little beyond their edge, so two lines of them need this much between them. */
+    .start-acts,
+    .start-move {
+      row-gap: 6px;
+    }
+  }
+}

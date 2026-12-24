@@ -7,6 +7,7 @@ import { setActiveUserScopeId } from '../../../core/storage/scope';
 import { theWord } from '../../../core/ui/useSay';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import type { Offer } from '../offers';
+import { useStartCard } from '../useStartCard';
 import { DoNowCard } from './DoNowCard';
 import { rememberNotToday } from './notToday';
 
@@ -48,16 +49,27 @@ const draw = async (page: ReactNode) => {
   await act(async () => root!.render(page));
 };
 
-/** The card with these offers. Nothing it does is saved, only noted. */
+interface CardProps {
+  offers: readonly Offer[];
+  day: string;
+  reminders: ReminderItem[];
+  pageArea?: HTMLElement;
+}
+/** The card as Home draws it. Nothing it does is saved, only noted. */
+function Card({ offers, day, reminders, pageArea }: CardProps) {
+  return (
+    <DoNowCard
+      card={useStartCard(offers, { all: reminders, finish }, day)}
+      reminders={{ now: new Date(), tick, move }}
+      pageArea={pageArea}
+      prefetchService={prefetchService}
+      onOpenService={onOpenService}
+    />
+  );
+}
+/** The card with these offers. */
 const card = (offers: readonly Offer[], day = TODAY, reminders = TASKS, pageArea?: HTMLElement) => (
-  <DoNowCard
-    offers={offers}
-    reminders={{ now: new Date(), all: reminders, tick, finish, move }}
-    day={day}
-    pageArea={pageArea}
-    prefetchService={prefetchService}
-    onOpenService={onOpenService}
-  />
+  <Card offers={offers} day={day} reminders={reminders} pageArea={pageArea} />
 );
 /** Draws the card with these offers. Called again, it hands the same card new ones. */
 const show = (offers: readonly Offer[], day?: string, reminders?: ReminderItem[]) => draw(card(offers, day, reminders));
@@ -127,11 +139,19 @@ afterEach(async () => {
 });
 
 describe('the start card on Home', () => {
+  it('says beside the time that something is urgent, not in the colour of what is late', async () => {
+    await show([PLANTS], TODAY, [task('plants', 'Water the plants', '2026-12-22', null, { tag: 'Urgent' })]);
+    expect(detail()).toBe('Since yesterday Urgent');
+    expect(document.querySelector('.do-now-detail .is-late')?.textContent).toBe('Since yesterday');
+    await show([PLANTS]);
+    expect(detail()).toBe('Since yesterday');
+  });
+
   it('offers the most pressing thing, what to do with it, and the way to another one', async () => {
     await show(ALL);
     expect(document.querySelector('.do-now-card')?.getAttribute('aria-label')).toBe('A good place to start');
     expect([title(), detail()]).toEqual(['Water the plants', 'Since yesterday']);
-    expect(document.querySelector('.do-now-detail')?.classList.contains('is-late')).toBe(true);
+    expect(document.querySelector('.do-now-detail .is-late')?.textContent).toBe('Since yesterday');
     expect(buttons()).toEqual([
       'Pick another', 'Hide until tomorrow', 'Start 2 minutes', 'Already done', 'Today', 'Tomorrow', 'Saturday'
     ]);
