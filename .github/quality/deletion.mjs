@@ -130,7 +130,7 @@ async function deleteForever(page, name = 'ann') {
   await panel(page).getByLabel('To delete this account').fill(name);
   await press(page, 'Delete forever');
 }
-const profile = page => page.locator('.settings-card').first();
+const profile = page => page.locator('.settings-who');
 const isGuest = page => page.getByText('Guest session', { exact: true }).waitFor();
 const deleted = page => page.getByText('Your account was deleted, together with everything in it.').waitFor();
 const closedHere = page => page.getByText('This account was deleted, so it was closed on this device.').waitFor();

@@ -115,14 +115,7 @@ export function SettingQuestion({ press, question, yes, no, working, danger, run
       {...row}
       open={isAsking}
       more={
-        <div
-          className="settings-ask"
-          role="group"
-          aria-label={question}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !isWorking) setIsAsking(false);
-          }}
-        >
+        <div className="settings-ask" role="group" aria-label={question}>
           <span>{question}</span>
           {/* Not switched off while it works: the keyboard would lose its place. */}
           <button type="button" className={`btn${danger ? ' btn-danger' : ''}`} onClick={() => void answer()}>

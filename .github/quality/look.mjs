@@ -574,7 +574,7 @@ async function pressing(browser, origin, errors) {
   await button('Clear data').waitFor();
   assert(await kept(), 'A double press deletes nothing');
   await button('Clear data').click();
-  await button('Delete everything').click();
+  await button('Delete reminders and notes').click();
   await button('Clear data').waitFor();
   await becomes(kept, false, 'The answer deletes');
 

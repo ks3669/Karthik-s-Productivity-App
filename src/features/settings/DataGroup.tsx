@@ -43,7 +43,7 @@ export function DataGroup() {
     await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
     await syncUserWorkspaceNow(userId, { forceDispatch: true, fullRefresh: true });
     if (getSyncStatus().state === 'error') {
-      setReloadAnswer({ words: 'It could not be loaded. Everything here stays as it was.', failed: true });
+      setReloadAnswer({ words: 'Loading did not work. Please try again in a moment.', failed: true });
     } else {
       say('Everything is loaded again');
     }
@@ -53,7 +53,7 @@ export function DataGroup() {
     <SettingGroup name="Your data">
       <SettingRow
         name="Backup"
-        hint="All your notes and reminders in one file, without the Recycle Bin or notes shared with you."
+        hint="Download all your notes and reminders in one file."
         answer={backupAnswer}
         wide
       >
@@ -70,10 +70,7 @@ export function DataGroup() {
           </button>
         ))}
       </SettingRow>
-      <SettingRow
-        name="Home summary"
-        hint="Home makes its list fresh every time. This clears a saved copy from an older version."
-      >
+      <SettingRow name="Home summary" hint="Forgets the saved summary, so Home makes a new one.">
         <button type="button" onClick={() => void handleClearAiCache()} className="btn">
           {cleared ? 'Cleared' : 'Clear'}
         </button>
@@ -81,7 +78,7 @@ export function DataGroup() {
       {uid && (
         <SettingQuestion
           name="Reload from the cloud"
-          hint="Loads all your work again from your account. What was not uploaded yet is kept."
+          hint="Clears stale cached summaries and reloads fresh data from Supabase."
           answer={reloadAnswer}
           press="Reload"
           question="Load everything again?"
@@ -110,9 +107,9 @@ export function ClearGuestWorkspace() {
     <SettingQuestion
       apart
       name="Clear guest workspace"
-      hint="Deletes the reminders and notes on this device for good and sets the timer back. What is in the Recycle Bin stays there."
+      hint="Deletes the guest reminders and notes on this device and sets the timer back. The Recycle Bin stays as it is."
       press="Clear data"
-      question="This cannot be taken back."
+      question="This cannot be undone."
       yes="Delete reminders and notes"
       no="Keep them"
       working="Deleting…"

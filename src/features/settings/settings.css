@@ -102,6 +102,12 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 16px;
   }
+  .settings-who > :is(.settings-name, .hint) {
+    grid-column: 1;
+  }
+  .settings-who.has-picture > :is(.settings-name, .hint) {
+    grid-column: 2;
+  }
   .settings-who > .profile-picture {
     grid-row: 1 / span 2;
   }
@@ -278,6 +284,12 @@
       margin-top: 10px;
     }
     /* A long name or address needs the whole line, so the button goes below it. */
+    .settings-who {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings-who.has-picture {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
     .settings-who > .btn {
       grid-area: auto / 1 / auto / -1;
       justify-self: start;
