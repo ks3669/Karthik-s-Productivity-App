@@ -2,6 +2,7 @@
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSay } from '../../../core/ui/useSay';
 import { startSprint, type SprintState } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { QuickSprint } from './QuickSprint';
@@ -384,6 +385,30 @@ describe('a quick sprint', () => {
       escape();
       expect(log).toEqual(['close']);
     }
+  });
+
+  it('has a line in each of its windows for what is said meanwhile, for example by an alert card', () => {
+    let say!: ReturnType<typeof useSay>;
+    const Card = () => {
+      say = useSay();
+      return null;
+    };
+    const card = createRoot(document.createElement('div'));
+    act(() => card.render(<Card />));
+    const saidInWindow = (words: string) => {
+      act(() => say(words));
+      return dialog()!.querySelector('.said')?.textContent;
+    };
+
+    start([meeting(), calls()[0]]);
+    expect(saidInWindow('It comes back in 15 minutes')).toBe('It comes back in 15 minutes');
+    press('Skip');
+    expect(clock()).toBeTruthy();
+    expect(saidInWindow('It comes back in 1 hour')).toBe('It comes back in 1 hour');
+    press('Skip');
+    expect(dialogName()).toBe('Quick sprint finished');
+    expect(saidInWindow('Moved to tomorrow')).toBe('Moved to tomorrow');
+    act(() => card.unmount());
   });
 
   it("is drawn in the app's own layer: outside the page that started it, and not on the document itself", () => {

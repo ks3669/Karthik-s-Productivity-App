@@ -9,11 +9,11 @@
     z-index: 70;
     right: var(--edge-side);
     bottom: var(--edge-below);
-    max-width: min(560px, calc(100vw - 2 * var(--edge-side)));
+    min-width: 400px;
+    max-width: 560px;
   }
   .alert-toast-box {
     --row-pad: 11px;
-    min-width: min(420px, 100%);
     max-height: calc(100dvh - var(--edge-below, 0px) - 76px);
     padding-inline: var(--hang);
     overflow: hidden auto;
@@ -243,10 +243,9 @@
   }
   .alert-help-sign {
     margin-inline-start: auto;
-    transition: transform 0.2s var(--soft);
   }
   .alert-help-sign:is([aria-expanded='true'] > *) {
-    transform: rotate(180deg);
+    visibility: hidden;
   }
 
   /* ---------- Around the cards ----------
@@ -268,9 +267,20 @@
       bottom: 22px;
     }
   }
-  /* A window has its answers at its lower right. The cards stay beside it. */
+  /* A window has its answers at its lower right. The cards stay beside it, and there the words of a
+     card have a line of their own. */
   .alert-toast-stack:has(~ .dialog-backdrop) {
-    max-width: max(320px, calc(50vw - 264px));
+    min-width: 0;
+    max-width: max(360px, calc(50vw - 264px));
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-box:not(.is-several) .alert-toast-words {
+    flex-wrap: wrap;
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-title {
+    max-width: 100%;
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-count {
+    display: none;
   }
 
   /* Phones and touch tablets: right above the five buttons, which stay free. */
@@ -283,6 +293,10 @@
       right: 16px;
       bottom: calc(var(--alerts-high) + 18px);
     }
+    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+      right: 16px;
+      bottom: calc(var(--alerts-high) + 90px + env(safe-area-inset-bottom));
+    }
     .alert-toast-stack ~ .ws-shell .ws-stage-body {
       padding-bottom: calc(var(--alerts-high) + 28px);
       scroll-padding-bottom: calc(var(--alerts-high) + 18px);
@@ -291,18 +305,29 @@
   @media (max-width: 700px) {
     .alert-toast-stack {
       left: var(--edge-side);
+      min-width: 0;
       max-width: none;
     }
     .alert-toast-box.is-several {
       width: auto;
     }
   }
-  /* There a window stands at the bottom itself, so the cards go up to the strip that it leaves free. */
+  /* There a window stands at the bottom itself, so the cards go up to the strip that it leaves free,
+     and what the window says stands right below them. */
   @media (max-width: 640px) {
     .alert-toast-stack:has(~ .dialog-backdrop) {
       top: max(8px, env(safe-area-inset-top));
       bottom: auto;
       max-width: none;
+    }
+    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+      position: absolute;
+      top: calc(max(8px, env(safe-area-inset-top)) + var(--alerts-high) + 8px);
+      right: 16px;
+      bottom: auto;
+      left: 16px;
+      height: auto;
+      margin: 0;
     }
   }
 }
