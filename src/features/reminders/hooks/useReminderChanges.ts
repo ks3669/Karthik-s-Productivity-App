@@ -1,5 +1,6 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { pickHigherTag, schedulesEqual } from '../../../domain/reminders/dedupe';
 import { groupByDay } from '../../../domain/reminders/listGroups';
 import {
   applyPostponeToReminder,
@@ -27,14 +28,22 @@ import {
 import { usePutBack } from './usePutBack';
 import type { useReminders } from './useReminders';
 
+/** What the quiet line offers next to its words: the way back, and one more thing. */
+interface Offers {
+  undo?: () => void;
+  also?: { label: string; run: () => void };
+}
+
 /** Only `say` has to be given. What a page leaves out just does not happen there. */
 interface ChangeOptions {
   /** Says it in the quiet line at the bottom. This is what `useSay()` gives. */
-  say: (words: string, options?: { undo?: () => void; also?: { label: string; run: () => void } }) => void;
+  say: (words: string, offers?: Offers) => void;
   /** Lights up the rows that stand somewhere else now, so that the eye finds them again. */
   light?: (ids: string[]) => void;
   /** Goes to one reminder, wherever it stands. "Show it" is only offered with this. */
   show?: (id: string) => void;
+  /** Whether a reminder can be seen right now. With this, a new one that cannot gets "Show it" too. */
+  inSight?: (id: string) => boolean;
   /** The order somebody gave the groups by hand, and how to give them another one. */
   ownOrder?: OwnOrder;
   giveOrder?: (next: OwnOrder) => void;
@@ -48,6 +57,9 @@ interface ChangeOptions {
 }
 
 export type ReminderChanges = ReturnType<typeof useReminderChanges>['changes'];
+
+/** What a new reminder says that is the same as one in the list. */
+type News = Parameters<ReturnType<typeof useReminders>['mergeDuplicateReminder']>[1];
 
 /** What `undoReschedule` needs to put one reminder back to the time it had. */
 const timeOf = (reminder: ReminderItem): RescheduleSnapshotEntry => ({
@@ -70,11 +82,23 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
   useLayoutEffect(() => {
     latest.current = { ...saved, ...options, putBack };
   });
+  /** Waits until the page is drawn with the change in it, and still comes before anybody sees it. */
+  const [onceDrawn, setOnceDrawn] = useState<{ run: () => void } | null>(null);
+  useLayoutEffect(() => onceDrawn?.run(), [onceDrawn]);
 
   const changes = useMemo(() => {
     const at = () => latest.current;
     const find = (id: string) => at().reminders.find((reminder) => reminder.id === id);
     const idsNow = () => at().reminders.map(({ id }) => id);
+
+    /** For one that can stand anywhere in the list. Once it was shown, the rest is still offered. */
+    const sayWithWay = (id: string, words: string, rest: Offers = {}) => {
+      const run = () => {
+        at().show?.(id);
+        if (rest.undo || rest.also) at().say(words, rest);
+      };
+      at().say(words, at().show ? { undo: rest.undo, also: { label: 'Show it', run } } : rest);
+    };
 
     /** Moves several to one day, in one go where that is possible. Returns the way back. */
     const moveTo = (reminders: ReminderItem[], day: string, now: Date) => {
@@ -163,12 +187,37 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
 
     return {
       /** Says that a new one is there and where. `also` is one more offer, for example the first words again. */
-      added(reminder: ReminderItem, also?: { label: string; run: () => void }) {
-        at().say(addedWords(reminder, new Date()), {
-          undo: () => at().moveReminderToTrash(reminder.id),
-          also
-        });
-        at().light?.([reminder.id]);
+      added(reminder: ReminderItem, also?: Offers['also'], words = addedWords(reminder, new Date())) {
+        const { id } = reminder;
+        const rest = { undo: () => at().moveReminderToTrash(id), also };
+        at().light?.([id]);
+        if (!at().inSight) return at().say(words, rest);
+        setOnceDrawn({ run: () => (at().inSight?.(id) ? at().say(words, rest) : sayWithWay(id, words, rest)) });
+      },
+
+      /** Says something about one that is there already, and leads to it. */
+      pointTo(id: string, words: string) {
+        sayWithWay(id, words);
+        at().light?.([id]);
+      },
+
+      /**
+       * A new one that is the same as this one: this one takes over what is new about it. There is no
+       * way to make it less urgent again or to take a linked note away. So then "Undo" is not offered.
+       */
+      merge(reminder: ReminderItem, news: News, words: string) {
+        const { id, tag, category, categoryFeedback, sourceNoteId } = reminder;
+        const staysChanged =
+          pickHigherTag(tag, news.tag ?? tag) !== tag || (!sourceNoteId && Boolean(news.sourceNote?.noteId));
+        const isMoved = !schedulesEqual(reminder.schedule, news.schedule);
+        const isSorted = (!category && news.category) || (!categoryFeedback && news.categoryFeedback);
+        const undo = () => {
+          at().undoReschedule([timeOf(reminder)]);
+          if (isSorted) at().updateReminderCategory(id, category ?? null, categoryFeedback ?? null);
+        };
+        at().mergeDuplicateReminder(id, news);
+        sayWithWay(id, words, { undo: isMoved && !staysChanged ? undo : undefined });
+        at().light?.([id]);
       },
 
       /** Ticks it, or takes the tick away again. */
@@ -201,9 +250,7 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
 
       /** From the Recycle Bin. When it does not work, the bin itself says why. */
       async putBack(reminder: ReminderItem) {
-        if (!(await at().putBack(reminder, []))) return;
-        const also = at().show && { label: 'Show it', run: () => at().show?.(reminder.id) };
-        at().say(`Put back: ${reminder.title}`, { also });
+        if (await at().putBack(reminder, [])) sayWithWay(reminder.id, `Put back: ${reminder.title}`);
       },
 
       /** Another day, time or rhythm, chosen with one press. */

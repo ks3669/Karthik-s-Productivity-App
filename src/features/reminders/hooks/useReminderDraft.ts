@@ -4,6 +4,7 @@ import { parseSpokenReminder } from '../../../core/voice/voiceCleaner';
 import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
 import { parseReminderDraft } from '../../../domain/reminders/parseReminder';
 import { formatScheduleSummary, toIsoDate } from '../../../domain/reminders/schedule';
+import { addSpoken } from '../../../domain/reminders/spokenWords';
 import type {
   CategoryFeedbackAction,
   ReminderCategory,
@@ -12,7 +13,7 @@ import type {
   ReminderTag
 } from '../../../domain/reminders/types';
 import type { PendingDuplicateConflict } from '../components/DuplicateConflictModal';
-import type { ReminderChanges } from './useReminderChanges';
+import type { ReminderChanges, useReminderChanges } from './useReminderChanges';
 import type { useReminders } from './useReminders';
 
 export interface SourceNote {
@@ -27,14 +28,11 @@ type WaitingDuplicate = PendingDuplicateConflict & {
   feedback: ReminderItem['categoryFeedback'];
 };
 
-type SavedReminders = Pick<
-  ReturnType<typeof useReminders>,
-  'reminders' | 'addReminder' | 'mergeDuplicateReminder' | 'restoreOriginalReminder'
->;
+type SavedReminders = Pick<ReturnType<typeof useReminders>, 'reminders' | 'addReminder' | 'restoreOriginalReminder'>;
 
 /** What becomes of a new reminder is said in the quiet line at the bottom. */
 interface DraftOptions {
-  say: (words: string) => void;
+  say: Parameters<typeof useReminderChanges>[1]['say'];
   /** Lights up rows, so that the eye finds them. */
   light: (ids: string[]) => void;
   changes: ReminderChanges;
@@ -59,10 +57,20 @@ const OFFER_MS = 8000;
  * what was chosen for it.
  */
 export function useReminderDraft(saved: SavedReminders, { say, light, changes, learnCategory }: DraftOptions) {
-  const { reminders, addReminder, mergeDuplicateReminder, restoreOriginalReminder } = saved;
+  const { reminders, addReminder, restoreOriginalReminder } = saved;
   const [title, setTitle] = useState('');
-  /** Null as long as nobody chose one. Then the words decide: "urgent" makes it urgent. */
-  const [tag, setTag] = useState<ReminderTag | null>(null);
+  /**
+   * Null as long as nobody chose one. Then the words decide: "urgent" makes it urgent. One that was
+   * chosen stays for the next ones, so that several urgent ones can be added in a row.
+   */
+  const [chosenTag, setChosenTag] = useState<ReminderTag | null>(null);
+  /** Said into the microphone. It is only for this one, like a typed "urgent". */
+  const [saidTag, setSaidTag] = useState<ReminderTag | null>(null);
+  const tag = saidTag ?? chosenTag;
+  const setTag = (next: ReminderTag | null) => {
+    setChosenTag(next);
+    setSaidTag(null);
+  };
   const [category, setCategory] = useState<ReminderCategory | null>(null);
   const [sourceNote, setSourceNote] = useState<SourceNote | null>(null);
   const [schedule, setSchedule] = useState<ReminderSchedule | null>(null);
@@ -79,34 +87,64 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   const lastSuggestedCategory = useRef<{ title: string; category: ReminderCategory } | null>(null);
   const categoryFeedback = useRef<ReminderItem['categoryFeedback']>(null);
 
-  const voice = useSpeechToText({
+  /** A whole reminder that was said into an empty line. */
+  const takeSpoken = (spoken: string) => {
+    const parsed = parseSpokenReminder(spoken);
+    if (parsed.title) {
+      setTitle(parsed.title);
+    }
+    if (parsed.date || parsed.time) {
+      setSchedule({
+        date: parsed.date || toIsoDate(new Date()),
+        time: parsed.time,
+        repeat: 'none'
+      });
+    }
+    if (parsed.tag !== 'General') {
+      setSaidTag(parsed.tag);
+    }
+  };
+
+  /** What stood in the line when somebody began to speak. It stays, and what is said comes after it. */
+  const wordsBefore = useRef('');
+  const microphone = useSpeechToText({
     continuous: false,
     onInterim: (interim) => {
-      setTitle(interim.slice(0, 140));
+      setTitle(`${wordsBefore.current} ${interim}`.trim().slice(0, 140));
     },
     onFinal: (spoken) => {
-      const parsed = parseSpokenReminder(spoken);
-      if (parsed.title) {
-        setTitle(parsed.title);
-      }
-      if (parsed.date || parsed.time) {
-        setSchedule({
-          date: parsed.date || toIsoDate(new Date()),
-          time: parsed.time,
-          repeat: 'none'
-        });
-      }
-      if (parsed.tag !== 'General') {
-        setTag(parsed.tag);
-      }
+      const before = { title: wordsBefore.current, schedule };
+      if (!before.title) return takeSpoken(spoken);
+      const together = addSpoken(before, spoken, new Date());
+      setTitle(together.title.slice(0, 140));
+      setSchedule(together.schedule);
+      if (together.title === before.title) return;
+      say('Added to your words', {
+        undo: () => {
+          setTitle(before.title);
+          setSchedule(before.schedule);
+        },
+        // After something was heard wrong it is said once more, and then the first words have to go.
+        also: { label: 'Keep only the new ones', run: () => takeSpoken(spoken) }
+      });
     }
   });
+  const voice = {
+    ...microphone,
+    toggle: () => {
+      if (!microphone.listening) wordsBefore.current = title.trim();
+      microphone.toggle();
+    }
+  };
 
   const reset = () => {
+    // What is heard after this would come back into the empty line.
+    microphone.stop();
     categoryFeedback.current = null;
     lastSuggestedCategory.current = null;
     setTitle('');
-    setTag(null);
+    setSaidTag(null);
+    setChosenTag((chosen) => (chosen === 'General' ? null : chosen));
     setCategory(null);
     setSourceNote(null);
     setSchedule(null);
@@ -163,24 +201,16 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     }
 
     if (decision.kind === 'auto-replace') {
-      mergeDuplicateReminder(decision.existing.id, {
-        schedule: decision.nextSchedule,
-        tag: finalTag,
-        category,
-        sourceNote,
-        categoryFeedback: feedback
-      });
-      const when = formatScheduleSummary(decision.nextSchedule);
-      if (decision.reason === 'same-schedule') {
-        say(`“${decision.existing.title}” is already in your list.`);
-      } else if (decision.reason === 'newer-date') {
-        say(`Updated “${decision.existing.title}” from an older date to ${when}.`);
-      } else if (decision.reason === 'more-info') {
-        say(`Updated existing “${decision.existing.title}” to ${when}.`);
-      } else {
-        say(`Kept existing “${decision.existing.title}”${when ? ` (${when})` : ''}.`);
-      }
-      light([decision.existing.id]);
+      const { existing, nextSchedule } = decision;
+      const when = formatScheduleSummary(nextSchedule);
+      const words = {
+        'same-schedule': `“${existing.title}” is already in your list.`,
+        'newer-date': `Updated “${existing.title}” from an older date to ${when}.`,
+        'more-info': `Updated existing “${existing.title}” to ${when}.`,
+        'keep-existing-richer': `Kept existing “${existing.title}”${when ? ` (${when})` : ''}.`
+      }[decision.reason];
+      const news = { schedule: nextSchedule, tag: finalTag, category, sourceNote, categoryFeedback: feedback };
+      changes.merge(existing, news, words);
       reset();
       return;
     }
@@ -257,43 +287,29 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     reset();
   };
 
-  const settleDuplicate = (words: string) => {
-    say(words);
-    if (duplicate) light([duplicate.existing.id]);
+  const settle = (answer: (asked: WaitingDuplicate) => void) => () => {
+    if (!duplicate) return;
+    answer(duplicate);
     setDuplicate(null);
     reset();
   };
 
   /** The three answers to "this one is there already", and leaving the question open. */
   const answerDuplicate = {
-    keepExisting: () => {
-      if (duplicate) settleDuplicate(`Kept existing “${duplicate.existing.title}”.`);
-    },
-    takeNew: () => {
-      if (!duplicate) return;
-      mergeDuplicateReminder(duplicate.existing.id, {
-        schedule: duplicate.incoming.schedule,
-        tag: duplicate.incoming.tag,
-        category: duplicate.category,
-        sourceNote: duplicate.sourceNote,
-        categoryFeedback: duplicate.feedback
-      });
-      const when = formatScheduleSummary(duplicate.incoming.schedule);
-      settleDuplicate(`Updated “${duplicate.existing.title}”${when ? ` to ${when}` : ''}.`);
-    },
-    keepBoth: () => {
-      if (!duplicate) return;
-      const { incoming } = duplicate;
-      addReminder(
-        incoming.title,
-        incoming.tag,
-        incoming.schedule,
-        duplicate.category,
-        duplicate.sourceNote,
-        duplicate.feedback
-      );
-      settleDuplicate(`Kept both reminders for “${incoming.title}”.`);
-    },
+    keepExisting: settle(({ existing }) => changes.pointTo(existing.id, `Kept existing “${existing.title}”.`)),
+    takeNew: settle(({ existing, incoming, category, sourceNote, feedback }) => {
+      const when = formatScheduleSummary(incoming.schedule);
+      const news = { schedule: incoming.schedule, tag: incoming.tag, category, sourceNote, categoryFeedback: feedback };
+      changes.merge(existing, news, `Updated “${existing.title}”${when ? ` to ${when}` : ''}.`);
+    }),
+    keepBoth: settle(({ existing, incoming, category, sourceNote, feedback }) => {
+      const { title, tag, schedule } = incoming;
+      const id = addReminder(title, tag, schedule, category, sourceNote, feedback);
+      if (!id) return;
+      const added = { id, title, tag, schedule, completed: false, subReminders: [] };
+      changes.added(added, undefined, `Kept both reminders for “${title}”.`);
+      light([existing.id, id]);
+    }),
     cancel: () => setDuplicate(null)
   };
 

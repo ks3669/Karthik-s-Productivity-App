@@ -52,6 +52,7 @@ import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
 import { useReminders } from './hooks/useReminders';
 import { useRowPart } from './hooks/useRowPart';
+import { isInSight } from './utils/inSight';
 import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */
@@ -86,9 +87,11 @@ export function RemindersPage({
   const say = useSay();
   const { lit, light, unfolded, unfold } = useLitRows();
   const { ownOrder, giveOrder, isInOwnOrder } = useOwnOrder(reminders, now);
+  const page = useRef<HTMLElement>(null);
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
     say,
     light,
+    inSight: (id) => isInSight(page.current, id),
     ownOrder,
     giveOrder,
     show: (id) => setPendingHighlightTarget('reminder', id),
@@ -105,7 +108,6 @@ export function RemindersPage({
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
 
-  const page = useRef<HTMLElement>(null);
   const roomy = useTwoPages(page);
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);

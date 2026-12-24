@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { CalendarClock, Mic, Plus, Square, X } from 'lucide-react';
 import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -10,7 +10,7 @@ import type { ReminderDraft } from '../hooks/useReminderDraft';
 import { getDesktopAlertsState } from '../utils/alertPlan';
 import { useReminderAlerts } from './ReminderAlertsContext';
 import { SchedulePicker } from './SchedulePicker';
-import { TagDropdown } from './TagDropdown';
+import { KeptTag, TagDropdown } from './TagDropdown';
 
 /** With a finger the field is left alone, or the letters would come up on the screen again. */
 const hasKeyboard = () => !window.matchMedia?.('(pointer: coarse)').matches;
@@ -47,15 +47,6 @@ export function AddReminder({
     }
   );
 
-  // The microphone goes once there are words. When it had the keyboard, that goes on in the field.
-  const wasListening = useRef(false);
-  useEffect(() => {
-    if (wasListening.current && !voice.listening && document.activeElement === document.body && hasKeyboard()) {
-      field.current?.focus();
-    }
-    wasListening.current = voice.listening;
-  }, [voice.listening]);
-
   return (
     <>
       <form
@@ -89,25 +80,35 @@ export function AddReminder({
           {when}
         </span>
 
-        {(!hasWords || voice.listening) && (
-          <button
-            type="button"
-            onClick={() => voice.toggle()}
-            aria-pressed={voice.listening}
-            aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
-            title={
-              !voice.supported
-                ? 'On-device dictation unavailable in this browser'
-                : voice.listening
-                  ? 'Stop listening'
-                  : 'Say it, on this device'
-            }
-            className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
-          >
-            {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
-          </button>
+        {hasWords ? (
+          <TagDropdown value={draft.tag} onChange={draft.setTag} />
+        ) : (
+          draft.tag !== 'General' && (
+            <KeptTag
+              value={draft.tag}
+              onClear={() => {
+                draft.setTag(null);
+                if (hasKeyboard()) field.current?.focus();
+              }}
+            />
+          )
         )}
-        {hasWords && <TagDropdown value={draft.tag} onChange={draft.setTag} />}
+        <button
+          type="button"
+          onClick={voice.toggle}
+          aria-pressed={voice.listening}
+          aria-label={voice.listening ? 'Stop voice dictation' : 'Dictate reminder by voice'}
+          title={
+            !voice.supported
+              ? 'On-device dictation unavailable in this browser'
+              : voice.listening
+                ? 'Stop listening'
+                : 'Say it, on this device'
+          }
+          className={`icon-btn voice-mic-icon-btn${voice.supported ? '' : ' is-unsupported'}`}
+        >
+          {voice.listening ? <Square size={14} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+        </button>
         <button
           type="button"
           aria-expanded={draft.scheduleOpen}

@@ -1,4 +1,4 @@
-import { Check, Flag } from 'lucide-react';
+import { Check, Flag, X } from 'lucide-react';
 import type { ReminderTag } from '../../../domain/reminders/types';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { useNarrow } from '../hooks/useNarrow';
@@ -12,21 +12,20 @@ interface TagDropdownProps {
 
 /** How important a new one is: a quiet sign, or the word once it is more than usual. */
 export function TagDropdown({ value, onChange }: TagDropdownProps) {
-  // On a phone it has a line of its own, so there is room for the word.
+  // On a phone it stands at the beginning of the second line.
   const isNarrow = useNarrow();
   const isUsual = value === 'General';
-  const isSign = isUsual && !isNarrow;
   return (
     <MoreMenu
       label={`Priority: ${value}`}
-      className={isSign ? 'icon-btn' : 'btn plain'}
+      className={isUsual ? 'icon-btn' : 'btn plain'}
       align={isNarrow ? 'start' : 'end'}
       icon={
-        isSign ? (
+        isUsual ? (
           <Flag size={16} aria-hidden="true" />
         ) : (
           <span className="tag">
-            {isUsual ? <Flag size={14} aria-hidden="true" /> : <i className="dot" data-kind={value} aria-hidden="true" />}
+            <i className="dot" data-kind={value} aria-hidden="true" />
             {value}
           </span>
         )
@@ -51,5 +50,19 @@ export function TagDropdown({ value, onChange }: TagDropdownProps) {
         ))
       }
     </MoreMenu>
+  );
+}
+
+/** It stays on for the next one. While nothing is typed there is nothing to choose, so one press turns it off. */
+export function KeptTag({ value, onClear }: { value: ReminderTag; onClear: () => void }) {
+  const words = `${value} stays on for the next one. Turn it off`;
+  return (
+    <button type="button" className="btn plain rem-kept-tag" aria-label={words} title={words} onClick={onClear}>
+      <span className="tag">
+        <i className="dot" data-kind={value} aria-hidden="true" />
+        {value}
+        <X size={12} aria-hidden="true" />
+      </span>
+    </button>
   );
 }
