@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { titleFrom } from './WriteNote';
+import { titleFrom } from './title';
 
 it('begins a title with a capital letter, and leaves names and links as they are', () => {
   for (const [typed, title] of [

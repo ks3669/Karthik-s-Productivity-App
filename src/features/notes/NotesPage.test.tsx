@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
+import { setPendingHighlightTarget, startNote } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
@@ -224,5 +224,28 @@ describe('a note that was asked for elsewhere', () => {
     await press(row('Trip'));
     await find('gone');
     expect(button('Edit note')).toBeTruthy();
+  });
+});
+
+describe('a note that was started on Home', () => {
+  it('opens with its title, ready to write in, and stands in the list after that', async () => {
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([note('1', 'Trip')]));
+    await startNote('call the plumber');
+    await open(stored());
+    expect(noteTitle()?.value).toBe('Call the plumber');
+    expect(document.activeElement).toBe(document.querySelector('.ProseMirror'));
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Call the plumber', 'Trip']);
+  });
+
+  it('opens also when Notes is on the screen already, and only once', async () => {
+    await open([note('1', 'Trip')]);
+    await press(document.querySelector('.bin-open-btn')!);
+    await act(async () => void (await startNote('call the plumber')));
+    await wait();
+    expect(noteTitle()?.value).toBe('Call the plumber');
+    await press(button('Back to Notes'));
+    await press(button('Pin note: Trip'));
+    expect(titles()).toEqual(['Trip', 'Call the plumber']);
   });
 });
