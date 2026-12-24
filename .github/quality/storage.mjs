@@ -40,6 +40,7 @@ export async function checkStorage(browser, origin) {
   let session = null;
   let online = true;
   let uploads = true;
+  let slowUpload = null;
   const stamp = () => new Date().toISOString();
   await context.route('**/*', async route => {
     const request = route.request();
@@ -65,6 +66,7 @@ export async function checkStorage(browser, origin) {
           .map(([key, row]) => ({ key, value: row.value, updated_at: row.at })) });
       }
       if (!uploads) return route.abort();
+      await slowUpload;
       for (const { key, value } of request.postDataJSON()) account.rows.set(key, { value, at: stamp() });
       return route.fulfill({ status: 201 });
     }
@@ -179,7 +181,45 @@ export async function checkStorage(browser, origin) {
     await second.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await until(() => /fromfirsttab/.test(cloudText('ann')) && /fromsecondtab/.test(cloudText('ann')), 'both tabs upload');
+
+    // Both write in this note at the same moment. One text stays in it, the other becomes a note of its own.
+    const onServer = key => accounts.ann.rows.get(key).value;
+    const before = onServer(NOTES).length;
+    await page.waitForTimeout(2200);
+    await Promise.all([page.keyboard.type(' leftwords', { delay: 40 }), second.keyboard.type(' rightwords', { delay: 40 })]);
+    const kept = words => onServer(NOTES).some(({ html }) => html.includes(words));
+    await until(() => kept('leftwords') && kept('rightwords') && onServer(NOTES).length === before + 1, 'both texts are kept, with one extra note');
+
+    // A third tab opens while the first one is still uploading. The server cannot tell it of the new reminder yet.
+    const openReminders = async tab => {
+      await tab.goto('about:blank');
+      await tab.goto(origin + '/#reminder');
+      await tab.getByLabel('New primary reminder').waitFor();
+    };
+    const add = async (tab, title) => {
+      await tab.getByLabel('New primary reminder').fill(title);
+      await tab.getByLabel('New primary reminder').press('Enter');
+    };
+    const box = (tab, title) => tab.getByLabel('Toggle reminder: ' + title, { exact: true });
+    await openReminders(page);
+    await openReminders(second);
+    await Promise.all([add(page, 'Added on the left'), add(second, 'Added on the right')]);
+    for (const tab of [page, second]) for (const side of ['left', 'right']) await box(tab, 'Added on the ' + side).waitFor();
+    let arrives;
+    slowUpload = new Promise(resolve => { arrives = resolve; });
+    await add(page, 'Still on its way');
+    const third = await context.newPage();
+    await openReminders(third);
+    await box(third, 'Still on its way').waitFor();
+    slowUpload = null;
+    arrives();
+    await box(third, 'Added on the left').click();
+    await until(() => onServer(REMINDERS).some(({ completed }) => completed), 'the tick uploads');
+    assert.deepEqual(onServer(REMINDERS).map(({ title }) => title).sort(), ['Added on the left', 'Added on the right', 'Still on its way']);
+    await third.close();
     await second.close();
+    await openNotes(page);
+    await openOnly(page);
     console.log('Two tabs of one account keep both edits');
 
     // With localStorage full, the same edit goes to IndexedDB, still encrypted.

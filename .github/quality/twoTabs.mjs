@@ -151,12 +151,19 @@ async function checkNotes(browser, origin) {
     await tab.getByRole('button', { name: 'Edit Note' }).first().click();
     await editor(tab).waitFor();
   };
-  // Keys that jump to the start or end of a line differ between a Mac and other computers.
-  const putCursor = (tab, after) => editor(tab).evaluate((field, after) => {
-    field.focus();
-    const text = document.createTreeWalker(field, NodeFilter.SHOW_TEXT).nextNode();
-    getSelection().collapse(text, after ? text.data.indexOf(after) + after.length : text.length);
-  }, after);
+  /** Clicks behind these words, or behind the last one. Keys that jump there differ between computers. */
+  const clickBehind = async (tab, words) => {
+    const { x, y } = await editor(tab).evaluate((field, words) => {
+      const text = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+      let rest = words ? field.textContent.indexOf(words) + words.length : field.textContent.length;
+      while (text.nextNode() && rest > text.currentNode.length) rest -= text.currentNode.length;
+      const range = document.createRange();
+      range.setStart(text.currentNode, rest);
+      const box = range.getBoundingClientRect();
+      return { x: box.x, y: box.y + box.height / 2 };
+    }, words);
+    await tab.mouse.click(x, y);
+  };
   const [a, b] = [await openTab(), await openTab()];
   await card(a, 'Garden').waitFor();
   await card(b, 'Garden').waitFor();
@@ -176,7 +183,7 @@ async function checkNotes(browser, origin) {
   // Somebody writes in the middle of a note while the other tab changes that note and others.
   // Setting the content of the editor again would move the cursor to the end or lose letters.
   await write(a, 'Garden');
-  await putCursor(a, 'Plant the bulbs');
+  await clickBehind(a, 'Plant the bulbs');
   const words = ' and the tulips and also all of the other flowers from the shop';
   const others = (async () => {
     for (const title of ['Books', 'Garden', 'Recipes', 'Garden', 'Books']) {
@@ -199,8 +206,8 @@ async function checkNotes(browser, origin) {
 
   // Both write in it at the same moment. One text stays in the note, the other becomes a note of its own.
   await b.waitForTimeout(2200);
-  await putCursor(a);
-  await putCursor(b);
+  await clickBehind(a);
+  await clickBehind(b);
   await Promise.all([a.keyboard.type(' Written on the left.', { delay: 20 }), b.keyboard.type(' Written on the right.', { delay: 20 })]);
   await until(async () => {
     const all = (await saved(a, NOTES)).filter(({ title }) => title.startsWith('Garden'));
