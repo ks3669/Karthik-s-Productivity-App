@@ -1,12 +1,13 @@
 import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
 import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
+import { titleFrom } from '../../domain/notes/title';
 import { scheduleWords } from '../../domain/reminders/inWords';
 import { createEmptySchedule, toIsoDate } from '../../domain/reminders/schedule';
 
-/** One line below the white line on Home: something that was found, or the offer to add the words. */
+/** One line below the white line on Home: something that was found, or an offer to do something with the words. */
 export interface FoundLine {
   id: string;
-  kind: 'reminder' | 'note' | 'add';
+  kind: 'reminder' | 'note' | 'add' | 'write';
   title: string;
   /** The words that were searched for and are in the line. */
   terms?: string[];
@@ -63,16 +64,17 @@ function noteLine(hit: UniversalNoteHit): FoundLine {
 /**
  * Everything that fits what was typed, the way Cmd+K sorts it. "Call mom Friday 3pm" is something to
  * add and not to find, so the offer to add it comes first, unless something has all of these words.
+ * To write a note about it is always the last thing to choose.
  */
 export function foundLines(
   typed: string,
   found: { reminders: UniversalReminderHit[]; notes: UniversalNoteHit[] },
   now: Date
-): { reminders: FoundLine[]; notes: FoundLine[]; add: FoundLine | null; addFirst: boolean } {
+): { reminders: FoundLine[]; notes: FoundLine[]; add: FoundLine | null; addFirst: boolean; write: FoundLine | null } {
   const words = typed.trim();
   const reminders = found.reminders.map(reminderLine);
   const notes = found.notes.map(noteLine);
-  if (words.length < 2) return { reminders, notes, add: null, addFirst: false };
+  if (words.length < 2) return { reminders, notes, add: null, addFirst: false, write: null };
 
   const { title, date, time } = parseSpokenReminder(words, now);
   // One without a day counts for today.
@@ -82,6 +84,7 @@ export function foundLines(
     reminders,
     notes,
     add: { id: 'add', kind: 'add', title: `Remind me: ${title || words}`, side: scheduleWords(schedule, now) },
-    addFirst: saysWhen && ![...found.reminders, ...found.notes].some(isComplete)
+    addFirst: saysWhen && ![...found.reminders, ...found.notes].some(isComplete),
+    write: { id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` }
   };
 }

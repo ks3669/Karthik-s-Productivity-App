@@ -54,6 +54,15 @@ describe('the lines below the white line', () => {
     expect(add('   ')).toBeNull();
   });
 
+  it('offer to write a note, with the title that it gets', () => {
+    const write = (words: string) => foundLines(words, NOTHING, NOW).write;
+    expect(write('  call   the plumber ')).toEqual({ id: 'write', kind: 'write', title: 'Start a note: Call the plumber' });
+    expect(write('iPhone case')!.title).toBe('Start a note: iPhone case');
+    // Only a reminder takes the day out of the words.
+    expect(write('Call Sam Friday 3pm')!.title).toBe('Start a note: Call Sam Friday 3pm');
+    expect(write('b')).toBeNull();
+  });
+
   it('put the offer behind something that has all of the words', () => {
     const first = (more: Partial<UniversalReminderHit>) => foundLines('Call Friday', { reminders: [reminder(more)], notes: [] }, NOW).addFirst;
     expect(first({})).toBe(false);

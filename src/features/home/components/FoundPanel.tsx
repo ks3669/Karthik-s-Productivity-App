@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { FileText, Plus } from 'lucide-react';
 import { HighlightedText } from '../../../core/search/HighlightedText';
 import { WORKSPACE_SERVICE_ICONS } from '../../../core/theme/workspaceServices';
 import { Ai } from '../../../core/ui/Ai';
 import type { FoundLine } from '../foundLines';
 
-const ICONS = { reminder: WORKSPACE_SERVICE_ICONS.reminder, note: WORKSPACE_SERVICE_ICONS.notes, add: Plus };
+const ICONS = { reminder: WORKSPACE_SERVICE_ICONS.reminder, note: WORKSPACE_SERVICE_ICONS.notes, add: Plus, write: FileText };
 
 /**
  * What falls open below the white line. When it closes it keeps its last lines until it has faded away,
