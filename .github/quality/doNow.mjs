@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 
-// Home's "Do this now" card. It offers one thing at a time: an overdue task first, then the
-// best batch, then the next task of today, then the other overdue tasks. "Start 2 minutes"
-// opens a quick sprint on the Reminders page, a missed meeting gets "Done or move it" and the
-// sprint's question, "Pick another" moves on, and "Not today" hides the card until the next
-// day. The workspace is a guest with made-up reminders and its own clock. Each walk is made
-// twice, on a desktop screen and on a phone, and every button that changes or closes the card
-// gets a real double tap.
+// The start card on Home. It offers one thing at a time: a late task first, then the best batch,
+// then the next task of today, then the other late tasks, and what has no day only when none of
+// them is there. "Start 2 minutes" runs right in the card, a missed meeting is done or moves to
+// another day, "Pick another" moves on, and the cross hides the card until the next day. The
+// workspace is a guest with made-up reminders and its own clock. Each walk is made twice, on a
+// desktop screen and on a phone, and every button that changes or closes the card gets a real
+// double tap.
 //
 // Each walk has a workspace of its own, and moves between pages before its clock is jumped:
 // a jump leaves that clock ahead of the browser's own animation clock, and a page opened after
@@ -30,15 +30,18 @@ const saved = () => [
   open('now-dentist', 'Call the dentist'),
   open('now-mom', 'Call mom back'),
   open('now-plumber', 'Call the plumber'),
-  // Overdue, with a time of day: a meeting at 8:00 this morning that was missed.
+  // Late, with a time of day: a meeting at 8:00 this morning that was missed.
   open('now-meeting', 'Team meeting', once('2026-12-23', '08:00')),
-  // Overdue, with no time of day: it was for yesterday.
+  // Late, with no time of day: it was for yesterday.
   open('now-plants', 'Water the plants', once('2026-12-22'))
 ];
 
-/** Nothing here is overdue, due today or part of a batch. */
+/** The same, but the time of the first call has passed: nine this morning. */
+const savedWithMissedCall = () =>
+  saved().map(item => (item.id === 'now-dentist' ? { ...item, schedule: once('2026-12-23', '09:00') } : item));
+
+/** Nothing here is late, for today, for any day or part of a batch. */
 const nothingToOffer = () => [
-  open('now-milk', 'Buy milk'),
   open('now-checkup', 'Yearly check-up', once('2026-12-24', '14:30')),
   open('now-done', 'Send the invoice', once('2026-12-22'), { completed: true, completedAt: at(9, 0).getTime() })
 ];
@@ -50,7 +53,10 @@ const savedWithAlert = () => [
   open('now-standup', 'Stand-up', once('2026-12-23', '10:17'))
 ];
 
-const QUESTION = 'Its time has passed. Is it done, or should it move?';
+const QUESTION = 'Is it done, or should it move?';
+/** Where a late one can go. The days are the ones of a Wednesday. */
+const DAYS = ['Today', 'Tomorrow', 'Saturday'];
+const TOP = ['Pick another', 'Hide until tomorrow'];
 
 /** Runs in the page before the app starts. Saves the made-up reminders once, as a guest's own. */
 function saveAsGuest([key, reminders]) {
@@ -74,8 +80,10 @@ export async function checkDoNow(browser, origin) {
   for (const screen of SCREENS) {
     await offersAndStarts(browser, origin, screen);
     await missedMeeting(browser, origin, screen);
+    await missedInBatch(browser, origin, screen);
+    await twoMinutes(browser, origin, screen);
   }
-  console.log('Do this now: the overdue task, the batch and the next task, started from Home, with a question for a missed meeting, on a desktop and a phone passed');
+  console.log('Start card: the late task, the batch and the next task, two minutes right in the card, with a question for a missed meeting, on a desktop and a phone passed');
   for (const screen of SCREENS) {
     await notToday(browser, origin, screen);
     await nothingUseful(browser, origin, screen);
@@ -83,7 +91,7 @@ export async function checkDoNow(browser, origin) {
     await keyboardStaysPut(browser, origin, screen);
     await alertStaysInReach(browser, origin, screen);
   }
-  console.log('Do this now: "Not today" until the next day, no card when nothing is useful, presses held back right after a change, the keyboard left where it is, and an alert stays on top, on a desktop and a phone passed');
+  console.log('Start card: hidden until the next day, no card when nothing is useful, presses held back right after a change, the keyboard left where it is, and an alert stays on top, on a desktop and a phone passed');
 }
 
 /** Opens Home for a guest with these reminders at 10:15, and gives the tools every walk uses. */
@@ -112,12 +120,13 @@ async function openGuest(browser, origin, screen, reminders) {
   // The phone has the navigation bar at the bottom. The desktop does not.
   assert.equal(await page.locator('.ws-mobile-dock').count(), screen.name === 'phone' ? 1 : 0, `${screen.name}: the bottom bar`);
 
-  const card = page.getByRole('region', { name: 'Do this now', exact: true });
-  /** What the card says: the offer, the line under it, and its buttons in order. */
+  const card = page.getByRole('region', { name: 'A good place to start', exact: true });
+  /** What the card says: the offer, the line under it, and its buttons in order. The cross has only a name. */
   const shows = async () => ({
     title: await card.locator('.do-now-title').innerText(),
     detail: await card.locator('.do-now-detail').innerText(),
-    buttons: await card.getByRole('button').allInnerTexts()
+    buttons: await card.locator('.start-in:not(.ghost) button').evaluateAll(buttons =>
+      buttons.map(button => button.getAttribute('aria-label') ?? button.innerText))
   });
   /**
    * Presses a button of the card. The card ignores a press that comes right after it changed
@@ -149,14 +158,14 @@ async function openGuest(browser, origin, screen, reminders) {
     await page.waitForTimeout(gap);
     await page.mouse.click(...spot);
   };
-  /** The sprint's window on the Reminders page while it shows task `position` of `total`. */
-  const step = (position, total, title) =>
-    page.getByRole('dialog', { name: `Quick sprint, task ${position} of ${total}: ${title}`, exact: true });
-  /** Presses a button of the sprint's window, after the moment it takes to accept a press. */
-  const answer = async (dialog, name) => {
-    await dialog.waitFor();
-    await page.waitForTimeout(450);
-    await dialog.getByRole('button', { name, exact: true }).click();
+  /** The card while it is on task `position` of `total` of a batch. */
+  const step = (position, total, title) => card
+    .filter({ has: page.getByRole('status').filter({ hasText: ` · ${position} of ${total}` }) })
+    .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  /** Presses a button of the card once it is on that task, after the moment it takes to accept a press. */
+  const answer = async (task, name) => {
+    await task.waitFor();
+    await press(name);
   };
   /** Everything that is really saved, to see that nothing changed. */
   const everything = () => page.evaluate(key => localStorage.getItem(key), REMINDERS);
@@ -180,11 +189,11 @@ async function offersAndStarts(browser, origin, screen) {
     await openGuest(browser, origin, screen, saved());
   const before = await everything();
 
-  // The overdue task first, with the three buttons.
+  // The late task first, with everything that can be done with it.
   assert.deepEqual(await shows(), {
     title: 'Water the plants',
-    detail: 'Overdue · yesterday',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
+    detail: 'Since yesterday',
+    buttons: [...TOP, 'Start 2 minutes', 'Already done', ...DAYS]
   }, `${screen.name}: the card offers the task left over from yesterday first`);
 
   // The card sits above the three pages, and the bottom bar of a phone covers none of its buttons.
@@ -202,7 +211,7 @@ async function offersAndStarts(browser, origin, screen) {
       })
     };
   });
-  assert.deepEqual(reach, { aboveThePages: true, buttons: [true, true, true] },
+  assert.deepEqual(reach, { aboveThePages: true, buttons: Array(7).fill(true) },
     `${screen.name}: the card is above the three pages and all its buttons can be pressed`);
 
   // A double tap on "Pick another" moves on by one, not by two. The batch is next.
@@ -210,105 +219,162 @@ async function offersAndStarts(browser, origin, screen) {
   assert.deepEqual(await shows(), {
     title: '3 Quick Calls',
     detail: 'Call the dentist, Call mom back, Call the plumber',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
+    buttons: [...TOP, 'Start 2 minutes']
   }, `${screen.name}: a double tap on "Pick another" moves on to the batch, and no further`);
 
   await doubleTap('Pick another', 0.75);
   assert.deepEqual(await shows(), {
     title: 'Write the report',
-    detail: 'Next up today at 3:00 PM',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
+    detail: 'Today at 3:00 PM',
+    buttons: [...TOP, 'Start 2 minutes', 'Already done']
   }, `${screen.name}: then the next task of today, and again no further`);
 
-  // The other overdue task comes last. It is a missed meeting, so it is never offered "Start 2 minutes".
+  // The other late task comes last. It is a missed meeting, so it is never offered "Start 2 minutes".
   await press('Pick another');
   assert.deepEqual(await shows(), {
     title: 'Team meeting',
-    detail: 'Overdue · today at 8:00 AM',
-    buttons: ['Done or move it', 'Pick another', 'Not today']
-  }, `${screen.name}: then the missed meeting, with "Done or move it"`);
+    detail: 'Since 8:00 AM',
+    buttons: [...TOP, 'Done', ...DAYS]
+  }, `${screen.name}: then the missed meeting, which is done or moves to another day`);
 
   await press('Pick another');
   assert.equal((await shows()).title, 'Water the plants', `${screen.name}: after the last offer the first one comes again`);
   assert.equal(await pageOpen(), 'home', `${screen.name}: picking another offer opens nothing`);
   assert.equal(await everything(), before, `${screen.name}: picking another offer changes nothing that is saved`);
 
-  // Back to the batch, and start it with two taps on the same spot. The second one lands on
-  // the Reminders page, where the sprint's window is already up and holds it back.
+  // Back to the batch, and start it with two taps on the same spot. The second one lands on what
+  // the card shows by then, for example on "Done".
   await press('Pick another');
   assert.equal((await shows()).title, '3 Quick Calls');
   await tapTwice('Start 2 minutes', 220);
   await step(1, 3, 'Call the dentist').waitFor();
-  assert.equal(await pageOpen(), 'reminder', `${screen.name}: "Start 2 minutes" opens the Reminders page`);
+  assert.equal(await pageOpen(), 'home', `${screen.name}: "Start 2 minutes" runs right in the card`);
   await page.waitForTimeout(700);
-  assert.equal(await step(1, 3, 'Call the dentist').count(), 1, `${screen.name}: the second tap did not close the sprint or skip a task`);
+  assert.equal(await step(1, 3, 'Call the dentist').count(), 1, `${screen.name}: the second tap did not finish, stop or skip a task`);
   assert.equal(await everything(), before, `${screen.name}: starting the batch changes nothing that is saved`);
 
-  // The sprint is the real one: "Done" ticks the first call and moves on to the second.
+  // "Done" ticks the first call and moves on to the second.
   await answer(step(1, 3, 'Call the dentist'), 'Done');
   await step(2, 3, 'Call mom back').waitFor();
-  assert.equal((await stored('now-dentist')).completed, true, `${screen.name}: "Done" in the sprint ticks the task`);
+  assert.equal((await stored('now-dentist')).completed, true, `${screen.name}: "Done" in the card ticks the task`);
   assert.equal((await stored('now-mom')).completed, false);
-  await answer(step(2, 3, 'Call mom back'), 'Stop sprint');
+  await answer(step(2, 3, 'Call mom back'), 'Stop');
   await step(2, 3, 'Call mom back').waitFor({ state: 'detached' });
 
-  // Home again. The card has caught up: the batch is down to the two calls that are left.
+  // The card has caught up: the batch is down to the two calls that are left.
+  const two = { title: '2 Quick Calls', detail: 'Call mom back, Call the plumber', buttons: [...TOP, 'Start 2 minutes'] };
+  assert.deepEqual(await shows(), two, `${screen.name}: after "Stop" the batch no longer holds the call that was ticked`);
+  // The same after a visit to another page, where the first offer is up again.
+  await page.locator('.service-btn[data-target="notes"]').click();
+  await page.waitForFunction(() => document.body.getAttribute('data-view') === 'notes');
   await page.goto(origin + '/#home');
   await card.waitFor();
   await press('Pick another');
-  assert.deepEqual(await shows(), {
-    title: '2 Quick Calls',
-    detail: 'Call mom back, Call the plumber',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
-  }, `${screen.name}: back on Home the batch no longer holds the call that was ticked`);
+  assert.deepEqual(await shows(), two, `${screen.name}: and the same after a visit to another page`);
   await close();
 }
 
-/** A missed meeting is handed to the sprint's question, not to the timer. */
+/** A missed meeting is done or moves. It never gets the clock. */
 async function missedMeeting(browser, origin, screen) {
-  const { page, card, shows, press, doubleTap, step, answer, stored, pageOpen, close } =
+  const { page, card, shows, press, doubleTap, everything, stored, pageOpen, close } =
     await openGuest(browser, origin, screen, saved());
+  const before = await everything();
 
-  for (let i = 0; i < 3; i += 1) await press('Pick another');
-  assert.equal((await shows()).title, 'Team meeting');
-  assert.equal(await card.getByRole('button', { name: 'Start 2 minutes', exact: true }).count(), 0,
-    `${screen.name}: a missed meeting has no "Start 2 minutes" button`);
-
-  // A double tap on its button opens the question once, and answers nothing.
-  await doubleTap('Done or move it', 0.5);
-  const meeting = step(1, 1, 'Team meeting');
-  await meeting.waitFor();
-  assert.equal(await pageOpen(), 'reminder', `${screen.name}: "Done or move it" opens the Reminders page`);
-  assert.equal(await meeting.getByText(QUESTION).count(), 1, `${screen.name}: the missed meeting gets the question`);
-  assert.equal(await meeting.locator('.ignition-clock').count(), 0, `${screen.name}: and no 2-minute timer`);
+  for (let i = 0; i < 2; i += 1) await press('Pick another');
+  // A double tap brings the meeting up, and answers nothing.
+  await doubleTap('Pick another', 0.5);
   await page.waitForTimeout(500);
-  assert.equal(await meeting.count(), 1, `${screen.name}: the double tap left the question open`);
-  assert.deepEqual([(await stored('now-meeting')).completed, (await stored('now-meeting')).schedule.date], [false, '2026-12-23'],
-    `${screen.name}: opening the question changed nothing`);
+  assert.deepEqual(await shows(), { title: 'Team meeting', detail: 'Since 8:00 AM', buttons: [...TOP, 'Done', ...DAYS] },
+    `${screen.name}: a missed meeting is done or moves, and has no "Start 2 minutes" button`);
+  assert.equal(await card.getByRole('timer').count(), 0, `${screen.name}: and no clock`);
+  assert.equal(await everything(), before, `${screen.name}: looking at it changed nothing`);
 
-  // "Move it", then "Tomorrow": the meeting moves, and the sprint of one is finished.
-  await answer(meeting, 'Move it');
-  await answer(meeting, 'Tomorrow');
-  const finished = page.getByRole('dialog', { name: 'Quick sprint finished', exact: true });
-  await finished.waitFor();
-  assert.equal((await stored('now-meeting')).schedule.date, '2026-12-24', `${screen.name}: "Tomorrow" moves the meeting to tomorrow`);
-  await answer(finished, 'Close');
-  await finished.waitFor({ state: 'detached' });
+  // "Tomorrow": the meeting moves, the quiet line says so, and "Undo" brings it back.
+  await press('Tomorrow');
+  const line = page.getByRole('status').filter({ hasText: 'Moved to tomorrow' });
+  await line.waitFor();
+  assert.deepEqual([(await stored('now-meeting')).completed, (await stored('now-meeting')).schedule], [false, once('2026-12-24', '08:00')],
+    `${screen.name}: "Tomorrow" moves the meeting to tomorrow, at its time`);
+  await line.getByRole('button', { name: 'Undo', exact: true }).click();
+  await line.waitFor({ state: 'detached' });
+  assert.deepEqual((await stored('now-meeting')).schedule, once('2026-12-23', '08:00'), `${screen.name}: "Undo" brings it back`);
+  assert.equal(await pageOpen(), 'home');
 
-  // Home again: the meeting is no longer overdue, so the card no longer offers it.
-  await page.goto(origin + '/#home');
-  await card.waitFor();
+  // Moved again: it is no longer late, so the card no longer offers it.
+  for (let i = 0; i < 4 && (await shows()).title !== 'Team meeting'; i += 1) await press('Pick another');
+  await press('Tomorrow');
+  await page.waitForTimeout(500);
   const offered = [];
   for (let i = 0; i < 4; i += 1) {
     offered.push((await shows()).title);
     await press('Pick another');
   }
   assert.deepEqual(offered, ['Water the plants', '3 Quick Calls', 'Write the report', 'Water the plants'],
-    `${screen.name}: back on Home the meeting that was moved is no longer offered`);
+    `${screen.name}: the meeting that was moved is no longer offered`);
   await close();
 }
 
-/** "Not today" hides the card for the rest of the day, and a double tap on it opens nothing. */
+/** In a batch, one whose time has passed gets the question, and the others get the clock. */
+async function missedInBatch(browser, origin, screen) {
+  const { page, card, shows, press, step, answer, stored, close } = await openGuest(browser, origin, screen, savedWithMissedCall());
+  await card.waitFor();
+  for (let i = 0; i < 4 && (await shows()).title !== '3 Quick Calls'; i += 1) await press('Pick another');
+  await press('Start 2 minutes');
+  const first = step(1, 3, 'Call the dentist');
+  await first.waitFor();
+  assert.equal(await first.getByText(QUESTION).count(), 1, `${screen.name}: the missed call gets the question`);
+  assert.equal(await first.getByRole('timer').count(), 0, `${screen.name}: and no clock`);
+  assert.deepEqual((await shows()).buttons, ['Skip', 'Stop', 'Done', ...DAYS], `${screen.name}: with the days it can move to`);
+  await answer(first, 'Tomorrow');
+  const second = step(2, 3, 'Call mom back');
+  await second.waitFor();
+  assert.equal((await stored('now-dentist')).schedule.date, '2026-12-24', `${screen.name}: the call was moved to tomorrow`);
+  assert.equal(await second.getByRole('timer').count(), 1, `${screen.name}: the next one gets the clock`);
+  await close();
+}
+
+/** Two minutes of one task, right in the card, and on from there in the Focus Timer. */
+async function twoMinutes(browser, origin, screen) {
+  const { page, card, shows, press, everything, pageOpen, close } = await openGuest(browser, origin, screen, saved());
+  const before = await everything();
+  const seconds = async () => {
+    const [minutes, rest] = (await card.getByRole('timer').innerText()).split(':').map(Number);
+    return minutes * 60 + rest;
+  };
+  await press('Start 2 minutes');
+  await card.getByRole('timer').waitFor();
+  assert.deepEqual(await shows(), {
+    title: 'Water the plants', detail: 'Only start. You can stop whenever you like.', buttons: ['Stop', 'Done', 'Pause', 'Keep going']
+  }, `${screen.name}: the two minutes run in the card`);
+  await page.waitForTimeout(1300);
+  const left = await seconds();
+  assert(left < 120 && left > 110, `${screen.name}: the clock runs, ${left} seconds are left`);
+
+  // It goes on while another page is open. Paused, it waits.
+  await page.locator('.service-btn[data-target="notes"]').click();
+  await page.waitForFunction(() => document.body.getAttribute('data-view') === 'notes');
+  await page.waitForTimeout(1100);
+  await page.goto(origin + '/#home');
+  await card.getByRole('timer').waitFor();
+  assert(await seconds() < left, `${screen.name}: the clock went on while another page was open`);
+  await press('Pause');
+  const paused = await seconds();
+  await page.waitForTimeout(1300);
+  assert.equal(await seconds(), paused, `${screen.name}: a paused clock waits`);
+  assert.equal(await page.locator('.start-run').evaluate(light => getComputedStyle(light).animationPlayState), 'paused',
+    `${screen.name}: and so does the light in the card`);
+  assert.equal(await everything(), before, `${screen.name}: none of it changes anything that is saved`);
+
+  await press('Keep going');
+  await page.waitForFunction(() => document.body.getAttribute('data-view') === 'pomodoro');
+  await page.getByLabel('Current focus task').waitFor();
+  assert.deepEqual([await pageOpen(), await page.getByLabel('Current focus task').inputValue()], ['pomodoro', 'Water the plants'],
+    `${screen.name}: "Keep going" opens the Focus Timer with the task`);
+  assert.equal(await everything(), before);
+  await close();
+}
+
+/** The cross hides the card for the rest of the day, and a double tap on it opens nothing. */
 async function notToday(browser, origin, screen) {
   const { page, card, shows, doubleTap, everything, pageOpen, close } =
     await openGuest(browser, origin, screen, saved());
@@ -317,12 +383,12 @@ async function notToday(browser, origin, screen) {
 
   // The card goes, and the three pages move up to where the button was. The second tap of a
   // double tap must not open one of them.
-  await doubleTap('Not today', 0.5);
+  await doubleTap('Hide until tomorrow', 0.5);
   await card.waitFor({ state: 'detached' });
   await page.waitForTimeout(600);
-  assert.equal(await pageOpen(), 'home', `${screen.name}: a double tap on "Not today" opens no other page`);
+  assert.equal(await pageOpen(), 'home', `${screen.name}: a double tap on "Hide until tomorrow" opens no other page`);
   assert.equal(await page.getByRole('dialog').count(), 0, `${screen.name}: and no window`);
-  assert.equal(await everything(), before, `${screen.name}: "Not today" changes nothing that is saved`);
+  assert.equal(await everything(), before, `${screen.name}: hiding the card changes nothing that is saved`);
   // The rest of Home is still there and works: the pages, and the "Today & Tomorrow" card.
   assert.equal(await page.locator('.service-btn').count(), 3);
   assert.equal(await page.locator('.briefing-card').count(), 1);
@@ -335,19 +401,26 @@ async function notToday(browser, origin, screen) {
   await page.waitForTimeout(500);
   assert.equal(await card.count(), 0, `${screen.name}: the card stays away after a visit to another page`);
 
-  // The next day it is back by itself, with what is overdue by then.
+  // The next day it is back by itself, with what is late by then.
   await page.clock.fastForward('14:00:00');
   await card.waitFor();
   assert.deepEqual(await shows(), {
     title: 'Water the plants',
-    detail: 'Overdue · Dec 22',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
+    detail: 'Since Dec 22',
+    buttons: [...TOP, 'Start 2 minutes', 'Already done', ...DAYS]
   }, `${screen.name}: the card is back the next day`);
   await close();
 }
 
-/** With nothing overdue, nothing due today and no batch, Home has no such card. */
+/** With nothing late, nothing for today or any day and no batch, Home has no such card. */
 async function nothingUseful(browser, origin, screen) {
+  const milk = await openGuest(browser, origin, screen, [open('now-milk', 'Buy milk'), ...nothingToOffer()]);
+  await milk.card.waitFor();
+  assert.deepEqual(await milk.shows(), {
+    title: 'Buy milk', detail: 'Any day is fine, even today', buttons: ['Hide until tomorrow', 'Start 2 minutes', 'Already done']
+  }, `${screen.name}: what has no day is offered when nothing else is there`);
+  await milk.close();
+
   const { page, card, close } = await openGuest(browser, origin, screen, nothingToOffer());
   await page.waitForTimeout(500);
   assert.equal(await card.count(), 0, `${screen.name}: the card is not there when nothing is worth offering`);
@@ -374,7 +447,8 @@ async function holdsBackPresses(browser, origin, screen) {
   // and then every button of the card pressed the way the Enter key presses it.
   const held = await page.evaluate(async () => {
     const shown = document.querySelector('.do-now-card');
-    const named = name => [...shown.querySelectorAll('button')].find(button => button.textContent.trim() === name);
+    const named = name => [...shown.querySelectorAll('button')].find(button =>
+      (button.getAttribute('aria-label') ?? button.textContent.trim()) === name);
     const box = element => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return [x, y, width, height].map(Math.round).join(' ');
@@ -392,7 +466,7 @@ async function holdsBackPresses(browser, origin, screen) {
       barIsOutside: !home.contains(document.querySelector('.ws-mobile-dock'))
     };
     shown.querySelector('.do-now-btn.is-main').click();
-    named('Not today').click();
+    named('Hide until tomorrow').click();
     named('Pick another').click();
     return look;
   });
@@ -405,12 +479,13 @@ async function holdsBackPresses(browser, origin, screen) {
   }, `${screen.name}: right after the card changes, a cover lies over all of Home and nothing else`);
 
   await page.waitForTimeout(700);
-  assert.equal(await pageOpen(), 'home', `${screen.name}: a press on the main button right after the change starts nothing`);
+  assert.equal(await pageOpen(), 'home', `${screen.name}: a press on the main button right after the change opens nothing`);
+  assert.equal(await card.getByRole('timer').count(), 0, `${screen.name}: and starts nothing`);
   assert.equal(await page.getByRole('dialog').count(), 0, `${screen.name}: and opens no window`);
   assert.deepEqual(await shows(), {
     title: '3 Quick Calls',
     detail: 'Call the dentist, Call mom back, Call the plumber',
-    buttons: ['Start 2 minutes', 'Pick another', 'Not today']
+    buttons: [...TOP, 'Start 2 minutes']
   }, `${screen.name}: the card is still there, on the offer it had just moved to`);
   assert.equal(await page.locator('.do-now-shield').count(), 0, `${screen.name}: the cover is gone again after the moment`);
   assert.equal(await everything(), before, `${screen.name}: none of it changed anything that is saved`);
@@ -418,13 +493,13 @@ async function holdsBackPresses(browser, origin, screen) {
 }
 
 /**
- * "Not today" by keyboard puts the keyboard on a line that says where the card went. After
+ * Hiding the card by keyboard puts the keyboard on a line that says where it went. After
  * that the keyboard stays wherever the person puts it, also when this account's data is read
  * again, which a save in another tab or a download from the cloud asks for at any moment.
  */
 async function keyboardStaysPut(browser, origin, screen) {
   const { page, card, close } = await openGuest(browser, origin, screen, saved());
-  const LINE = '“Do this now” is hidden for today.';
+  const LINE = '“A good place to start” is hidden until tomorrow.';
   /** What the app sends to its open pages to make them read their data again (scope.ts, announceWorkspace). */
   const readAgain = async () => {
     await page.evaluate(() => {
@@ -439,10 +514,10 @@ async function keyboardStaysPut(browser, origin, screen) {
 
   await card.waitFor();
   await page.waitForTimeout(450);
-  await card.getByRole('button', { name: 'Not today', exact: true }).focus();
+  await card.getByRole('button', { name: 'Hide until tomorrow', exact: true }).focus();
   await page.keyboard.press('Enter');
   await card.waitFor({ state: 'detached' });
-  assert.equal(await keyboardIsOn(), LINE, `${screen.name}: after "Not today" the keyboard is on the line that says where the card went`);
+  assert.equal(await keyboardIsOn(), LINE, `${screen.name}: after hiding the card the keyboard is on the line that says where the card went`);
 
   // Home reads its data again. The line is not taken away under the keyboard.
   await readAgain();
@@ -450,7 +525,7 @@ async function keyboardStaysPut(browser, origin, screen) {
 
   // The person moves on to the search box and types. Reading the data again, twice, must not
   // pull the keyboard out of the box.
-  const search = page.getByPlaceholder(/Search notes/).first();
+  const search = page.getByPlaceholder(/Find or add/).first();
   await search.click();
   await page.keyboard.type('abc');
   for (const typed of ['abcdef', 'abcdefdef']) {
