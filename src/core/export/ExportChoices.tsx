@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { notInPdf } from './pdfLetters';
 import { runExport } from './runExport';
 import type { ExportFormat, ExportScope } from './types';
 
@@ -20,13 +21,17 @@ interface ExportChoicesProps {
 /** One line of file types. A press downloads the file at once. */
 export function ExportChoices({ label, scope, note, onDone }: ExportChoicesProps) {
   const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
+  const [missing, setMissing] = useState<string[]>([]);
 
   const save = async (format: ExportFormat) => {
     setState('busy');
+    setMissing([]);
     try {
-      await runExport(scope, format, { singleNoteId: note?.id, singleNoteTitle: note?.title });
+      const file = await runExport(scope, format, { singleNoteId: note?.id, singleNoteTitle: note?.title });
       setState('ready');
-      onDone?.();
+      setMissing(file.missing);
+      // With something missing the menu stays: it says so, and the other kinds are right there.
+      if (!file.missing.length) onDone?.();
     } catch {
       setState('failed');
     }
@@ -36,7 +41,13 @@ export function ExportChoices({ label, scope, note, onDone }: ExportChoicesProps
     <div role="group" aria-label={label}>
       {/* Says how it goes in the place of the name, so nothing in the menu moves. */}
       <div role="status" className={`menu-label${state === 'failed' ? ' text-danger' : ''}`}>
-        {state === 'busy' ? 'Making the file…' : state === 'failed' ? 'That did not work. Try again.' : label}
+        {state === 'busy'
+          ? 'Making the file…'
+          : state === 'failed'
+            ? 'That did not work. Try again.'
+            : missing.length
+              ? notInPdf(missing)
+              : label}
       </div>
       <div className="flex flex-wrap gap-1 px-1.5 pb-1.5">
         {EXPORT_FORMATS.map(({ id, label: name }) => (

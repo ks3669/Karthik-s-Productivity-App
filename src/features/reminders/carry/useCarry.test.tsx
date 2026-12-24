@@ -10,6 +10,8 @@ const PLACES: CarryPlace[] = [
   { key: 'friday', words: 'Friday' },
   { key: 'past', refuses: 'That day is over' }
 ];
+/** Where it stands before it is lifted. */
+let home: CarryPlace;
 const placeAt = vi.fn(({ x }: { x: number }) => PLACES[Math.floor(x / 100)] ?? null);
 const putDown = vi.fn();
 const show = vi.fn();
@@ -23,7 +25,7 @@ function Page() {
   const page = useRef<HTMLElement>(null);
   inHand = useCarry(page, {
     pick: (on, by) =>
-      by === 'mouse' && on.closest('button') ? null : { id: 'milk', words: box.querySelector('b')!, place: PLACES[0] },
+      by === 'mouse' && on.closest('button') ? null : { id: 'milk', words: box.querySelector('b')!, place: home },
     placeAt,
     placeBeside: (from, way) => (way === 1 && from === PLACES[0] ? PLACES[1] : null),
     putDown,
@@ -67,6 +69,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
   vi.clearAllMocks();
+  home = PLACES[0];
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
   act(() => root.render(<Page />));
@@ -103,6 +106,20 @@ describe('with a mouse', () => {
     expect(inHand).toBeNull();
     // Nothing moves in this test, so nobody saw it land.
     expect(show).toHaveBeenCalledExactlyOnceWith('milk');
+  });
+
+  it('has a small capsule from the start where there is little room', async () => {
+    hand('pointerdown');
+    hand('pointermove', 20);
+    expect(capsule()!.matches('.is-small')).toBe(false);
+    hand('pointerup', 20);
+
+    home = { ...PLACES[0], room: 104 };
+    hand('pointerdown');
+    hand('pointermove', 20);
+    expect(capsule()!.matches('.is-small')).toBe(true);
+    expect(capsule()!.textContent).toBe('Buy milk');
+    hand('pointerup', 20);
   });
 
   it('does not press what lies below at the end, but takes the next press', async () => {

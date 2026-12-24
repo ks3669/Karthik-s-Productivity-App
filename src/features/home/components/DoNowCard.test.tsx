@@ -98,6 +98,11 @@ const title = () => document.querySelector('.do-now-title')?.textContent ?? null
 const detail = () => document.querySelector('.do-now-detail')?.textContent ?? null;
 const clock = () => document.querySelector('[role="timer"]')?.textContent ?? null;
 const status = () => document.querySelector('.do-now-card [role="status"]')?.textContent ?? null;
+/** The light behind the words: where it began, and whether it moves. */
+const light = () => {
+  const style = document.querySelector<HTMLElement>('.do-now-card .two-minute-light')?.style;
+  return style ? [style.animationDelay, style.animationPlayState] : null;
+};
 const nameOf = (one: Element) => one.getAttribute('aria-label') ?? one.textContent;
 const buttons = () => [...document.querySelectorAll('.do-now-card button')].map(nameOf);
 const shield = () => document.querySelector('.do-now-shield');
@@ -251,7 +256,7 @@ describe('two minutes in the card', () => {
     expect([clock(), status()]).toEqual(['0:01', 'Just two minutes']);
     await passTime(1000);
     expect([clock(), status()]).toEqual([null, 'Two minutes are over. Well started.']);
-    expect(document.querySelector('.start-run')).toBeNull();
+    expect(light()).toBeNull();
     expect(buttons()).toEqual(['Stop', 'Done', 'Keep going']);
     expect(tick).not.toHaveBeenCalled();
   });
@@ -268,6 +273,31 @@ describe('two minutes in the card', () => {
     await press('Resume');
     await passTime(10_000);
     expect([clock(), status()]).toEqual(['1:20', 'Just two minutes']);
+  });
+
+  it('have a light that is as far as the clock from its first moment, and rests with it', async () => {
+    await show([CALLS]);
+    await settle();
+    await press('Start 2 minutes');
+    expect([clock(), light()]).toEqual(['2:00', ['0s', 'running']]);
+    await passTime(40_000);
+    // Moving on by itself is up to the light. Told again where to begin, it would jump.
+    expect([clock(), light()]).toEqual(['1:20', ['0s', 'running']]);
+    await press('Done');
+    expect([title(), clock(), light()]).toEqual(['Call mom back', '2:00', ['0s', 'running']]);
+
+    await passTime(30_000);
+    await press('Pause');
+    expect([clock(), light()]).toEqual(['1:30', ['0s', 'paused']]);
+    // Another page was open meanwhile. The card is drawn anew, and the light has to catch up.
+    await leave();
+    await passTime(5000);
+    await show([CALLS]);
+    expect([clock(), light()]).toEqual(['1:30', ['-30s', 'paused']]);
+    await settle();
+    await press('Resume');
+    await passTime(10_000);
+    expect([clock(), light()]).toEqual(['1:20', ['-30s', 'running']]);
   });
 
   it('name one tiny step to begin with: the first open one, or one that fits the words', async () => {

@@ -363,7 +363,7 @@ async function twoMinutes(browser, origin, screen) {
   const paused = await seconds();
   await page.waitForTimeout(1300);
   assert.equal(await seconds(), paused, `${screen.name}: a paused clock waits`);
-  assert.equal(await page.locator('.start-run').evaluate(light => getComputedStyle(light).animationPlayState), 'paused',
+  assert.equal(await card.locator('.two-minute-light').evaluate(light => getComputedStyle(light).animationPlayState), 'paused',
     `${screen.name}: and so does the light in the card`);
   assert.equal(await everything(), before, `${screen.name}: none of it changes anything that is saved`);
 

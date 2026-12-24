@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { suggestDoNow } from '../../domain/reminders/doNow';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
+import { homeDays } from './days';
 import { calmOffers } from './offers';
 
 /** Wednesday December 23, 2026, 10:15 in the morning. */
@@ -53,6 +54,27 @@ describe('what the start card offers', () => {
     ]);
     // What is for another day has its day already.
     expect(lines([...anyDay, task('a', 'Dentist', on('2026-12-24', '14:30'))])).toHaveLength(2);
+  });
+
+  it('agrees with the list below it on what is late, to the minute and over midnight', () => {
+    const all = [task('meeting', 'Team meeting', on('2026-12-23', '10:15')), task('milk', 'Buy milk', on('2026-12-23'))];
+    const late = (now: Date) => [
+      calmOffers(all, now).filter(({ kind }) => kind === 'late').map(({ title }) => title),
+      homeDays(all, now).today.filter(({ isLate }) => isLate).map(({ words }) => words)
+    ];
+    expect(late(new Date(2026, 11, 23, 10, 15, 59))).toEqual([[], []]);
+    expect(late(new Date(2026, 11, 23, 10, 16))).toEqual([['Team meeting'], ['Team meeting']]);
+    expect(late(new Date(2026, 11, 23, 23, 59, 59))).toEqual([['Team meeting'], ['Team meeting']]);
+    expect(late(new Date(2026, 11, 24))).toEqual([['Team meeting', 'Buy milk'], ['Team meeting', 'Buy milk']]);
+  });
+
+  it('still offers the others when some are damaged', () => {
+    const damaged = [null, 'Buy milk', { id: 'x' }, { id: 'b', title: 'Broken', completed: false, schedule: { date: 20261223 } }];
+    expect(lines([...damaged, task('plants', 'Water the plants', on('2026-12-22'))])).toEqual([
+      'late | Water the plants | Since yesterday'
+    ]);
+    // Its day cannot be read, so it counts as one without a day.
+    expect(lines(damaged)).toEqual(['any | Broken | Any day is fine, even today']);
   });
 
   it('offers nothing when everything is done, for later, without words or damaged', () => {

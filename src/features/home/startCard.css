@@ -107,29 +107,6 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
-  /* The light behind the words. It leaves slowly while the two minutes go by. */
-  .start-run {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
-      transparent
-    );
-    transform-origin: 0 0;
-    animation: start-run 120s linear both;
-  }
-  @keyframes start-run {
-    to {
-      transform: scaleX(0);
-    }
-  }
-  /* Without movement the light stays as it is, and the clock says how much is left. */
-  @media (prefers-reduced-motion: reduce) {
-    .start-run {
-      animation: none;
-    }
-  }
   @container start (max-width: 730px) {
     .start-main {
       gap: 12px 8px;

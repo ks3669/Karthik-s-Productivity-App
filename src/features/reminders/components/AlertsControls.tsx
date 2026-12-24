@@ -94,7 +94,7 @@ export function DesktopAlertsHelp({ onClose }: { onClose: () => void }) {
         while it is open. To also get them when this tab is hidden, open the site settings next to
         the web address, set Notifications to Allow, then reload this page.
       </p>
-      <button type="button" className="icon-btn" aria-label="Close desktop alerts help" onClick={onClose}>
+      <button type="button" className="icon-btn" aria-label="Close desktop alerts help" data-tooltip="Close" onClick={onClose}>
         <X size={15} aria-hidden="true" />
       </button>
     </div>

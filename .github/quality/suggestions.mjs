@@ -303,7 +303,7 @@ async function nothingCovered(browser, origin, screen) {
 }
 
 /** Words in the way of a button, buttons on each other, and what is not on the screen. */
-const inTheWay = part => part.evaluate(one => {
+export const inTheWay = part => part.evaluate(one => {
   const seen = [...one.querySelectorAll('button, input')].filter(each => each.offsetParent && !each.closest('[inert]'));
   const pressed = seen.map(each => ({ name: each.ariaLabel ?? each.innerText, at: each.getBoundingClientRect() }));
   const words = [];

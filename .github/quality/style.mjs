@@ -111,6 +111,9 @@ const MENU_PAIRS = [
   ...['pal-accent', 'area-1', 'area-2', 'area-3'].map(sign => [sign, ['pal-sidebar'], 3])
 ];
 
+/** In a menu or a window at night. The quiet fill of a button has to stand out from what it lies on. */
+const WINDOW_PAIRS = [...PAIRS, ['tint', ['above'], 1.15]];
+
 /** Under the mouse a button has another fill. Its words have to stay readable there. */
 const UNDER_THE_MOUSE = { '.btn': 'pal-text', '.btn-primary': 'pal-accent-contrast', '.btn-danger': 'pal-danger' };
 
@@ -153,6 +156,7 @@ export function faintWords(tokens, controls) {
     };
     measure(page, [...PAIRS, ...pressed], '');
     measure({ ...page, ...Object.fromEntries(values(chosen + ' .ws-sidebar', false)) }, MENU_PAIRS, ' in the left menu');
+    if (dark) measure({ ...page, ...Object.fromEntries(values(`body${night} :is(.menu, .dialog, .panel)`)) }, [...WINDOW_PAIRS, ...pressed], ' in a window');
   }
   return problems;
 }

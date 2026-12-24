@@ -259,14 +259,6 @@
       display: none;
     }
   }
-  .rem-empty {
-    display: grid;
-    justify-items: center;
-    gap: 12px;
-  }
-  .rem-empty > p {
-    margin: 0;
-  }
 
   /* A step is a small row of its own. */
   .reminders .sub > .row-words,

@@ -173,6 +173,8 @@ export function useCarry<Place extends CarryPlace>(
       document.body.classList.add('is-carrying');
       if (hand.isFinger) navigator.vibrate?.(8);
       carry = { thing, place: thing.place, from: hand, isStirred: false, capsule: liftOff(thing.words, thing.kind, hand) };
+      // In a narrow place it is small from the start.
+      carry.capsule.say('', { room: thing.place.room });
       flushSync(() => setInHand({ id: thing.id, place: thing.place }));
       frame = requestAnimationFrame(loop(performance.now()));
     };

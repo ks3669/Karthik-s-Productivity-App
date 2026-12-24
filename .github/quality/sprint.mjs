@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { inTheWay } from './suggestions.mjs';
 
 // The quick sprint in Reminders. "Do these now" on a batch and "Do it now" for the late ones walk
 // through the tasks one at a time with the 2-minute timer. A late task that has a time of day
@@ -64,6 +65,8 @@ const SCREENS = [
 export async function checkSprint(browser, origin) {
   for (const screen of SCREENS) await walk(browser, origin, screen);
   console.log('Quick sprint: a batch and the late tasks, one at a time, with a question for a missed meeting, on a desktop and a phone passed');
+  for (const width of [1240, 390, 320]) await nothingJumps(browser, origin, width);
+  console.log('Quick sprint and two minutes: nothing covers anything, and no answer moves the window, down to 320 wide passed');
   for (const screen of SCREENS) await alertsStayInReach(browser, origin, screen);
   console.log('Quick sprint: an alert that comes due stays on top of every window of the sprint, on a desktop and a phone passed');
 }
@@ -72,7 +75,8 @@ export async function checkSprint(browser, origin) {
 async function openGuest(browser, origin, screen, reminders) {
   const errors = [];
   const left = [];
-  const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', viewport: screen.viewport });
+  const { viewport, hasTouch = false, isMobile = false } = screen;
+  const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', viewport, hasTouch, isMobile });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   await context.addInitScript(saveAsGuest, [REMINDERS, reminders]);
@@ -144,8 +148,10 @@ async function walk(browser, origin, screen) {
   await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
   await page.getByRole('button', { name: 'Do these now', exact: true }).click();
 
-  // The lowest button can be pressed, and stopping changes nothing.
+  // The lowest buttons can be pressed, and stopping changes nothing.
   await step(1, 3, 'Call the dentist').locator('.ignition-clock').waitFor();
+  await answer(step(1, 3, 'Call the dentist'), 'Pause');
+  await answer(step(1, 3, 'Call the dentist'), 'Resume');
   await answer(step(1, 3, 'Call the dentist'), 'Stop sprint');
   await step(1, 3, 'Call the dentist').waitFor({ state: 'detached' });
   assert.equal((await stored('sprint-dentist')).completed, false, `${screen.name}: stopping the sprint ticked nothing`);
@@ -192,7 +198,7 @@ async function walk(browser, origin, screen) {
   // was. A double tap on either must not pick a day, answer for the task or stop the sprint.
   for (const height of [0.25, 0.75]) {
     await doubleTap(meeting, 'Move it', height);
-    await meeting.getByText('Move it to:', { exact: true }).waitFor();
+    await meeting.getByText('Move it to', { exact: true }).waitFor();
     await doubleTap(meeting, 'Back', height);
     await meeting.getByText(QUESTION, { exact: true }).waitFor();
     await page.waitForTimeout(450);
@@ -222,6 +228,70 @@ async function walk(browser, origin, screen) {
   assert.equal(movedMeeting.postponeCount, 1, 'The move was counted as one postponement');
   assert.equal((await stored('sprint-plants')).completed, true, 'Done ticked the late task');
   await late.waitFor({ state: 'detached' });
+  await close();
+}
+
+/**
+ * Every window of the sprint, and the two minutes alone: no button lies on words or on another
+ * button, all of them are on the screen, and the window stays as it is when only its answers change.
+ * If it grew at "Pause", another button would come up under the finger, and a double tap would press it.
+ */
+async function nothingJumps(browser, origin, width) {
+  const screen = { name: width < 700 ? 'phone' : 'desktop', viewport: { width, height: 720 }, ...(width < 700 && { hasTouch: true, isMobile: true }) };
+  const { page, step, finished, answer, stored, batches, late, close } = await openGuest(browser, origin, screen, saved());
+  /** Waits until it stands still, looks for anything that is covered, and gives back its height. */
+  const height = async (dialog, what) => {
+    await dialog.waitFor();
+    await page.waitForTimeout(400);
+    const card = dialog.locator('.dialog');
+    assert.deepEqual(await inTheWay(card), [], `${width} wide, ${what}: nothing covers anything`);
+    const box = await card.boundingBox();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 720.5, `${width} wide, ${what}: all of it is on the screen`);
+    return Math.round(box.height);
+  };
+
+  await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
+  await page.getByRole('button', { name: 'Do these now', exact: true }).click();
+  const timer = step(1, 3, 'Call the dentist');
+  const running = await height(timer, 'the clock runs');
+  const light = timer.locator('.two-minute-light');
+  assert.equal(await light.evaluate(one => getComputedStyle(one).animationPlayState), 'running');
+  await answer(timer, 'Pause');
+  assert.equal(await height(timer, 'paused'), running, `${width} wide: the window stays as it is when the clock rests`);
+  assert.equal(await light.evaluate(one => getComputedStyle(one).animationPlayState), 'paused', 'The light rests with the clock');
+  await answer(timer, 'Done');
+  await answer(step(2, 3, 'Call mom back'), 'Skip');
+  await answer(step(3, 3, 'Call the plumber'), 'Skip');
+  await height(finished, 'the end');
+  await answer(finished, 'Close');
+  await finished.waitFor({ state: 'detached' });
+
+  // The two minutes alone, from the row itself: a sign next to the words, or behind ⋯ for a finger.
+  const row = page.locator('[data-reminder-id="sprint-mom"]');
+  if (screen.hasTouch) {
+    await row.locator('.row-more button').first().click();
+    await row.getByRole('button', { name: '2 minutes', exact: true }).click();
+  } else {
+    await row.hover();
+    await row.getByRole('button', { name: 'Start 2-minute ignition for: Call mom back', exact: true }).click();
+  }
+  const alone = page.getByRole('dialog', { name: '2-Minute Ignition for Call mom back', exact: true });
+  const before = await height(alone, 'two minutes alone');
+  await answer(alone, 'Pause');
+  assert.equal(await height(alone, 'two minutes alone, paused'), before, `${width} wide: that window stays as it is, too`);
+  await answer(alone, 'Park it');
+  await alone.waitFor({ state: 'detached' });
+  assert.equal((await stored('sprint-mom')).completed, false, 'Putting it aside ticked nothing');
+
+  await late.getByRole('button', { name: '2 from earlier', exact: true }).click();
+  await late.getByRole('button', { name: 'Do it now', exact: true }).click();
+  const meeting = step(1, 2, 'Team meeting');
+  await meeting.getByText('Since 8:00 AM', { exact: true }).waitFor();
+  const question = await height(meeting, 'the question');
+  await answer(meeting, 'Move it');
+  assert.equal(await height(meeting, 'the days'), question, `${width} wide: the window stays as it is when the days come up`);
+  await answer(meeting, 'Back');
+  await answer(meeting, 'Stop sprint');
   await close();
 }
 

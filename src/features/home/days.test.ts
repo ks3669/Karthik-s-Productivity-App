@@ -109,6 +109,10 @@ describe('a day that is too long', () => {
       'At 15, since 3:00 PM *', 'At 16, since 4:00 PM *', 'At 17, since 5:00 PM *', 'At 19, 7:00 PM', '1 more today'
     ]);
     expect(said(hourly(11, 19), at(18, 30))).toBe('Next at 7:00 PM: At 19');
+    // With every hour behind us that is one without a time. The sentence names it, so the list has it too.
+    const evening = [task('Buy milk', TODAY), ...hourly(9, 17)];
+    expect(today(evening, at(18, 30)).slice(-3)).toEqual(['At 15, since 3:00 PM *', 'Buy milk', '2 more today']);
+    expect(said(evening, at(18, 30))).toBe('Any time today: Buy milk');
   });
 
   it('never only counts the first urgent one, however far down or far back it is', () => {
@@ -205,6 +209,14 @@ describe('damaged data', () => {
     expect(read(lines).slice(0, 3)).toEqual(['Morning copy, since 8:00 AM *', 'Afternoon copy, 3:00 PM', 'Odd, 3:30 PM']);
     expect(new Set(lines.map(({ key }) => key)).size).toBe(lines.length);
     expect(homeDays(all, NOW).said).toBe('Next at 3:00 PM: Afternoon copy');
+
+    // Tomorrow too, also when a saved id is just what the second of the others is called by then.
+    const copies = ['a', 'a', 'a', 'a+'].map((id, i) => task(`Copy ${i + 1}`, TOMORROW, `0${i + 1}:00`, { id }));
+    const ahead = homeDays(copies, NOW).tomorrow;
+    expect(ahead.map(({ words, reminder }) => [words, reminder!.id])).toEqual([
+      ['Copy 1', 'a'], ['Copy 2', 'a'], ['Copy 3', 'a'], ['Copy 4', 'a+']
+    ]);
+    expect(new Set(ahead.map(({ key }) => key)).size).toBe(4);
   });
 
   it('changes nothing it is given', () => {

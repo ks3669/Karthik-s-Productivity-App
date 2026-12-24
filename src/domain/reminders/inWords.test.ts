@@ -8,6 +8,7 @@ import {
   onDay,
   repeatWords,
   scheduleWords,
+  whenFound,
   whenInFull,
   whenInLine,
   type SaidAbove
@@ -183,6 +184,16 @@ describe('scheduleWords', () => {
     expect(scheduleWords(once(null, '09:00'), NOW)).toBe('9:00 AM');
     expect(scheduleWords(once(null), NOW)).toBe('');
     expect(scheduleWords(null, NOW)).toBe('');
+  });
+});
+
+describe('whenFound', () => {
+  it('says the day it is due, also when it is done or began long ago', () => {
+    const found = (schedule: ReminderSchedule | null, extra?: Partial<ReminderItem>) => whenFound(reminder(schedule, extra), NOW);
+    expect(found(once('2026-12-22', '17:00'))).toBe('Yesterday, 5:00 PM');
+    expect(found(once('2026-12-22', '17:00'), { completed: true })).toBe('Yesterday, 5:00 PM');
+    expect(found({ ...once('2026-11-03', '18:00'), repeat: 'daily' })).toBe('Today, 6:00 PM, daily');
+    expect(found(null)).toBe('');
   });
 });
 

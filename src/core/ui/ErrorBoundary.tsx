@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="page empty" style={{ paddingTop: '20dvh' }}>
+        <div className="page px-4 pb-10 text-center text-muted" style={{ paddingTop: '20dvh' }}>
           <h2 className="dialog-title text-ink">Something went wrong</h2>
           <p className="mb-5">{this.state.message}</p>
           <div className="flex items-center justify-center gap-2">

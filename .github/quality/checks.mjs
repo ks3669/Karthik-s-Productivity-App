@@ -33,6 +33,10 @@ for (const name of ['pal-text-muted', 'pal-accent', 'late', 'ai', 'area-2']) {
 }
 const menu = tokens.indexOf('.ws-sidebar {');
 assert(menu > 0 && faintWords(tokens.slice(0, menu) + tokens.slice(menu).replace('#b7d2dd', '#2d5668'), controls).length, 'faint words in the left menu are found');
+const [quieter, louder] = [2, 40].map(part => tokens.replace('var(--pal-text) 6%, var(--above)', `var(--pal-text) ${part}%, var(--above)`));
+assert(quieter !== tokens && faintWords(quieter, controls).every(problem => problem.includes('tint on above in a window')), 'only the buttons in a window are too quiet');
+assert.equal(faintWords(quieter, controls).length, 6);
+assert(faintWords(louder, controls).some(problem => problem.startsWith('velvet dark: pal-text-muted')), 'faint words in a window are found');
 const redder = controls.replace('var(--pal-danger) 8%', 'var(--pal-danger) 14%');
 assert(redder !== controls && faintWords(tokens, redder).some(problem => problem.startsWith('classic light: pal-danger')), 'faint words under the mouse are found');
 assert.equal(unknownNames([['a.css', '.a { --here: 1px; top: var(--here); left: var(--gone); right: var(--gone, 0); width: var(--set) }']], ["style={{ '--set': 1 }}"]).length, 1);

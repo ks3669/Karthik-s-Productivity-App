@@ -149,13 +149,12 @@ describe('a quick sprint', () => {
     start([meeting(), plants()]);
     expect(dialogName()).toBe('Quick sprint, task 1 of 2: Team meeting');
     expect(text()).toContain('Its time has passed. Is it done, or should it move?');
-    expect(text()).toContain('Was due:');
-    expect(text()).toContain('8:00 AM');
+    expect(text()).toContain('Since 8:00 AM');
     expect(clock()).toBeUndefined();
     expect(buttons()).toEqual(['Done', 'Move it', 'Skip', 'Stop sprint']);
 
     press('Move it');
-    expect(text()).toContain('Move it to:');
+    expect(dialog()!.querySelector('[role="status"]')!.textContent).toBe('Move it to');
     expect(buttons()).toEqual(['Today', 'Tomorrow', 'This weekend', 'Back', 'Stop sprint']);
     press('Back');
     expect(buttons()).toEqual(['Done', 'Move it', 'Skip', 'Stop sprint']);
@@ -168,11 +167,17 @@ describe('a quick sprint', () => {
     // The late task with no time of day gets the timer.
     expect(dialogName()).toBe('Quick sprint, task 2 of 2: Water the plants');
     expect(clock()).toBe('2:00');
-    expect(buttons()).toEqual(['Pause', 'Done', 'Skip', 'Keep going (25m)', 'Stop sprint']);
+    expect(buttons()).toEqual(['Done', 'Pause', 'Keep going (25m)', 'Skip', 'Stop sprint']);
 
     press('Done');
     expect(log).toEqual(['move m tomorrow', 'done p']);
     expect(text()).toContain('1 done · 1 moved');
+  });
+
+  it('says since when a task is late the way the rest of the app does, and never "due"', () => {
+    start([task('i', 'Send the invoice', { schedule: { date: '2026-12-22', time: '17:00', repeat: 'none' } })]);
+    expect(dialog()!.querySelector('.is-late')!.textContent).toBe('Since yesterday, 5:00 PM');
+    expect(text()).not.toMatch(/due|overdue/i);
   });
 
   it('ticks a late task with a time when the answer is Done, and can skip it', () => {
@@ -277,7 +282,7 @@ describe('a quick sprint', () => {
       vi.advanceTimersByTime(400);
     });
     // A press inside the window is not a press outside it.
-    act(() => document.body.querySelector<HTMLElement>('.rem-modal-card')!.click());
+    act(() => document.body.querySelector<HTMLElement>('.dialog')!.click());
     expect(log).toEqual([]);
     act(() => dialog()!.click());
     expect(log).toEqual(['close']);

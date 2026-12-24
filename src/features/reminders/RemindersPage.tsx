@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -32,6 +32,7 @@ import {
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { AddReminder } from './components/AddReminder';
+import { DuplicateQuestion } from './components/DuplicateQuestion';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
@@ -47,7 +48,6 @@ import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
 import { useOwnOrder } from './hooks/useOwnOrder';
-import { usePendingSprint } from './hooks/usePendingSprint';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
@@ -118,11 +118,6 @@ export function RemindersPage({
   const [ignitionId, setIgnitionId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
 
-  // A sprint asked for on Home ("Do this now") starts here once its tasks are on the page.
-  usePendingSprint(
-    activeReminders,
-    useCallback((ids: string[]) => setSprint(startSprint(ids)), [])
-  );
   const { sweepNotice, dismissSweepNotice, modelReadyTick } = useCategorySweep(
     categoryModel,
     reminders,
@@ -343,6 +338,17 @@ export function RemindersPage({
 
           <div className="rem-top">
             <AddReminder draft={draft} now={now} reminders={reminders}>
+              <DuplicateQuestion
+                conflict={draft.duplicate}
+                line={draft.title}
+                reminders={reminders}
+                now={now}
+                onAsk={() => draft.setScheduleOpen(false)}
+                onKeepExisting={draft.answerDuplicate.keepExisting}
+                onUseIncoming={draft.answerDuplicate.takeNew}
+                onKeepBoth={draft.answerDuplicate.keepBoth}
+                onCancel={draft.answerDuplicate.cancel}
+              />
               <SuggestionLine
                 title={draft.title}
                 reminders={reminders}
@@ -465,7 +471,6 @@ export function RemindersPage({
         onDone={toggleReminder}
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
-        draft={draft}
       />
     </section>
   );

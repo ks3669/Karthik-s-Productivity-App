@@ -488,11 +488,26 @@ async function theDoors(browser, origin) {
 
 /** What the white line finds says its day like a person. A note started there opens, and what is written is saved. */
 async function aStartedNote(browser, origin) {
-  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  const late = reminder('Send the December invoice', once('2026-12-22', '17:00'),
+    { tag: 'Urgent', subReminders: [{ id: 'number', title: 'Look up the invoice number', completed: false }] });
+  const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
   await field.fill('invoice');
-  assert.equal(await page.locator('.universal-result-btn', { hasText: 'Send invoice' }).locator('small').innerText(),
-    'Yesterday, 5:00 PM, Urgent');
+  const found = page.locator('.universal-result-btn', { hasText: 'Send the December invoice' });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const parts = await found.locator('.found-title, small').evaluateAll(all => all.map(part => {
+      const { left, top, bottom } = part.getBoundingClientRect();
+      return { words: part.innerText, isWhole: part.scrollWidth <= part.clientWidth, left, top, bottom };
+    }));
+    assert.deepEqual(parts.map(({ words }) => words), ['Send the December invoice', 'Yesterday, 5:00 PM, Urgent', 'Step: Look up the invoice number']);
+    // On a phone the time goes right below the title, so that this can be read, and the step right below the time.
+    const [title, when, step] = parts;
+    const isBelow = (one, other) => one.left === other.left && Math.abs(one.top - other.bottom) < 4;
+    assert(parts.every(part => part.isWhole) && (width < 700 ? isBelow(when, title) && isBelow(step, when) : when.left > title.left && isBelow(step, title)),
+      `At ${width}: ${JSON.stringify(parts)}`);
+    await shot(page, 'home-found-' + width);
+  }
   const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
   await field.fill('lunch  with the plumber');
   await offer.waitFor();
@@ -513,7 +528,7 @@ async function aStartedNote(browser, origin) {
   await page.keyboard.type('Ask about the tap.');
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].html.includes('Ask about the tap.'), NOTES);
   const saved = await page.evaluate(keys => keys.map(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title)), [NOTES, REMINDERS]);
-  assert.deepEqual(saved, [['Lunch with the plumber'], few().map(({ title }) => title)], 'It is one note, and no reminder');
+  assert.deepEqual(saved, [['Lunch with the plumber'], [late, ...few()].map(({ title }) => title)], 'It is one note, and no reminder');
   await page.goBack();
   await page.locator('.doors').getByRole('button', { name: 'Lunch with the plumber Carry on writing' }).waitFor();
   assert.equal(await field.inputValue(), '', 'The field is empty again');
