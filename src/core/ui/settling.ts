@@ -18,17 +18,33 @@ export function placesIn(box: HTMLElement | null): Places | null {
   };
 }
 
-/** Which part of the list the keyboard is in, or -1. */
-export function whereFocusIs(box: HTMLElement | null): number {
-  return box ? partsOf(box).findIndex((part) => part.contains(document.activeElement)) : -1;
+/** The part of the list the keyboard is in, and which one of them that is. */
+export interface Focus {
+  part: HTMLElement;
+  at: number;
 }
 
-/** When the row with the keyboard is gone, the next one has it, and not the top of the page. */
-export function keepFocus(box: HTMLElement | null, was: number): void {
-  if (!box || was < 0 || (document.activeElement && document.activeElement !== document.body)) return;
-  const rows = partsOf(box);
-  const next = [...rows.slice(was), ...rows.slice(0, was).reverse()].find((part) => part.matches('.row'));
-  next?.querySelector<HTMLElement>('.tick, [role="button"]')?.focus({ preventScroll: true });
+export function whereFocusIs(box: HTMLElement | null): Focus | null {
+  const parts = box ? partsOf(box) : [];
+  const at = parts.findIndex((part) => part.contains(document.activeElement));
+  return at < 0 ? null : { part: parts[at], at };
+}
+
+/**
+ * The keyboard stays with its row when the button it was on is gone. When the whole row is gone, the
+ * next one has it, and not the top of the page. There it goes to the circle. A row without a circle
+ * holds it itself if it can: on its title, Space (to scroll) would open it.
+ */
+export function keepFocus(box: HTMLElement | null, was: Focus | null): void {
+  if (!box || !was || (document.activeElement && document.activeElement !== document.body)) return;
+  const parts = partsOf(box);
+  // One that is gone can be on the page once more as its own fading picture, so only `parts` count.
+  const row = [was.part, ...parts.slice(was.at), ...parts.slice(0, was.at).reverse()].find(
+    (part) => parts.includes(part) && part.matches('.row')
+  );
+  const circle = row?.querySelector<HTMLElement>('.tick');
+  const title = row?.querySelector<HTMLElement>('[role="button"]');
+  (circle ?? (row?.hasAttribute('tabindex') ? row : title))?.focus({ preventScroll: true });
 }
 
 /**
