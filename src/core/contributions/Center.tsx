@@ -317,9 +317,9 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       }}
       onClickCapture={(event) => {
         const button = (event.target as Element).closest('button, summary');
-        // The second half of a double click is no wish of its own. A quick finger on two places counts as
-        // one too, so it has to be the same button.
-        if (event.detail > 1 && button === lastButton.current) {
+        // The second half of a double click on a button is no wish of its own. A quick finger on two places
+        // counts as one too, so it has to be the same button.
+        if (event.detail > 1 && button && button === lastButton.current) {
           event.preventDefault();
           event.stopPropagation();
           return;

@@ -233,6 +233,16 @@ async function combining(browser, origin) {
   // Whichever stood first: from here on it is the copy with Sam alone.
   for (const words of ['Ann booked the train', 'Sam books the room'])
     await mia.panel.locator('.cn-copy').filter({ hasText: words }).getByRole('radio').check();
+  // For the browser two quick presses on two of them may be one double click. The last one counts.
+  for (const [words, clickCount] of [['Ann booked the train', 1], ['Sam books the room', 2]]) {
+    const circle = mia.panel.locator('.cn-copy').filter({ hasText: words }).locator('.cn-pick');
+    await circle.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await circle.boundingBox();
+    await mia.page.mouse.move(x + width / 2, y + height / 2);
+    await mia.page.mouse.down({ clickCount });
+    await mia.page.mouse.up({ clickCount });
+    assert(await circle.getByRole('radio').isChecked(), 'Pressed and chosen: ' + words);
+  }
   await mia.panel.locator('.cn-copy').filter({ hasText: 'Ann booked the train' }).locator('mark').getByText('Ann booked the train').waitFor();
   await mia.fits('combining');
   // A copy changes in this moment. Nothing is combined, and the newest texts are there to look at.

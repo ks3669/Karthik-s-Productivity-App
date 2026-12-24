@@ -272,6 +272,21 @@ it('says which one did not work, goes on with the others, and does not close ove
   expect(alert()).toBeUndefined();
 });
 
+it('closes for somebody who has seen what did not work, as soon as the rest is through', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  refuse = 'unavailable';
+  await letGo();
+  refuse = undefined;
+  expect(alert()).toContain('Stop sharing with @sam');
+  await press('Close notifications');
+  expect(close).not.toHaveBeenCalled();
+  await letGo();
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it('shows at everybody on a note that it is about to go', async () => {
   await open(share('ann'), share('ben'), share('cat', { doc: 'other', title: 'Other' }));
   held = [];

@@ -265,6 +265,18 @@ it('survives another copy appearing while reviewing', async () => {
   expect(host.querySelectorAll('input[type=radio]')).toHaveLength(3);
 });
 
+it('chooses the copy that was pressed last, also when the browser takes two quick presses for one double click', async () => {
+  const docs: Record<string, string> = { ann: 'x', ben: 'y', cat: 'z' };
+  answer = ({ action, args }) => action === 'inbox'
+    ? { items: Object.entries(docs).map(([name, doc]) => share(name, doc)) } : text(docs[args.id as string], ['A'], [me]);
+  await center(invitation({ combine: true }));
+  for (const [copy, detail] of [[1, 1], [2, 2]])
+    await act(async () => {
+      host.querySelectorAll('.cn-pick')[copy].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    });
+  expect([...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].map(({ checked }) => checked)).toEqual([false, false, true]);
+});
+
 it('combines once, however often it is pressed', async () => {
   answer = ({ action, args }) => action === 'inbox' ? { items: [share('ann', 'x'), share('ben', 'y')] }
     : text(args.id === 'ann' ? 'x' : 'y', ['A'], [me]);

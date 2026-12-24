@@ -56,7 +56,6 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
       event.returnValue = true;
     };
     window.addEventListener('beforeunload', hold);
-    let isAllWell = true;
     while (changes.current.length) {
       for (let one = next(); one; one = next()) {
         const { at, name, send } = one;
@@ -64,7 +63,8 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
           await send();
           one.isThrough = true;
         } catch (error) {
-          isAllWell = false;
+          // Whoever wanted to leave stays and reads this.
+          leaving.current = undefined;
           const behind = changes.current.filter((other) => other.at === at && other !== one && !other.isThrough);
           const news = [
             { at, name, words: `${name ? 'did not work. ' : ''}${explain(error)}` },
@@ -75,7 +75,7 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
           onFail(news);
         }
       }
-      if (isAllWell) leaving.current?.();
+      leaving.current?.();
       leaving.current = undefined;
       const seen = changes.current;
       if (seen.length) await look();
