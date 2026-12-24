@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, PHONE, REMINDERS, SAVED, openCalendar } from './calendar.mjs';
+import { IN_HAND } from './carry.mjs';
 
 // Carrying a reminder in the calendar: to another day of the week or the month, to "Any day" and back. Its
 // time and how often it comes stay the same. Held at a side, the calendar turns. A mouse pulls and a
@@ -42,7 +43,7 @@ async function openWithHand(browser, origin, screen) {
     lines: iso => place(iso).locator('.cal-items > li:visible').evaluateAll(lines => lines.map(line =>
       line.matches('.cal-gap') ? '----' : line.innerText.replace(/\s+/g, ' ').trim())),
     /** What the capsule at the hand says, or nothing when the hand is empty. */
-    capsule: () => page.locator('.carry').evaluateAll(hands => hands.map(one => one.querySelector('span').textContent).join()),
+    capsule: () => page.locator(IN_HAND).evaluateAll(hands => hands.map(one => one.querySelector('span').textContent).join()),
     async lift(iso, title) {
       const { x, y } = await at(iso, title);
       await page.mouse.move(x, y);
@@ -74,7 +75,7 @@ async function openWithHand(browser, origin, screen) {
       await looked();
     },
     async done() {
-      await page.locator('.carry').waitFor({ state: 'detached' });
+      await page.locator('.carry').first().waitFor({ state: 'detached' });
       const wider = await page.locator('.ws-stage-body').evaluate(stage => stage.scrollWidth - stage.clientWidth);
       assert.ok(wider <= 0, `${name}: the arrows beside the days make the page wider by ${wider} px`);
       await tools.done();
@@ -147,7 +148,7 @@ async function toAnotherDay(browser, origin) {
   await lift('2026-12-23', 'Buy milk');
   await over('2026-12-25');
   await page.keyboard.press('Escape');
-  await page.locator('.carry').waitFor({ state: 'detached' });
+  await page.locator(IN_HAND).waitFor({ state: 'detached' });
   await page.mouse.up();
   await lift('2026-12-23', 'Buy milk');
   await page.mouse.move(60, 600, { steps: 4 });
@@ -247,7 +248,7 @@ async function byFinger(browser, origin) {
   /** Puts the finger down and waits until it has something in the hand. */
   const rest = async point => {
     await touch('touchStart', point);
-    await page.locator('.carry').waitFor();
+    await page.locator(IN_HAND).waitFor();
     await looked();
   };
 
