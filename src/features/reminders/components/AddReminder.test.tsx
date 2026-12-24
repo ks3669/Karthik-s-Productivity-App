@@ -279,3 +279,33 @@ describe('one that is in the list already', () => {
     expect(draft.duplicate).toBeNull();
   });
 });
+
+describe('words that nothing was found for in the search', () => {
+  it('get nothing from what stands in the line, and leave it there', async () => {
+    await open(reminder('Pay rent', { date: '2026-12-28', time: '09:00' }));
+    type('Buy flowers for Nora');
+    act(() => {
+      draft.setTag('Urgent');
+      draft.setSchedule({ date: '2026-12-30', time: null, repeat: 'none' });
+    });
+    const isUntouched = () => {
+      expect(field().value).toBe('Buy flowers for Nora');
+      expect(draft).toMatchObject({ tag: 'Urgent', schedule: { date: '2026-12-30' } });
+    };
+
+    act(() => draft.submit('Green tea tomorrow'));
+    expect(get('Green tea')).toMatchObject({ tag: 'General', schedule: { date: '2026-12-25' } });
+    isUntouched();
+
+    // Also when it has to ask first.
+    act(() => draft.submit('Pay rent Dec 28 5pm'));
+    expect(draft.duplicate).not.toBeNull();
+    act(() => draft.answerDuplicate.keepBoth());
+    expect(reminders.map((one) => one.schedule?.time)).toEqual(['17:00', null, '09:00']);
+    isUntouched();
+
+    add();
+    expect(get('Buy flowers for Nora')).toMatchObject({ tag: 'Urgent', schedule: { date: '2026-12-30' } });
+    expect(field().value).toBe('');
+  });
+});

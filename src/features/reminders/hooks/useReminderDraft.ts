@@ -26,7 +26,18 @@ type WaitingDuplicate = PendingDuplicateConflict & {
   category: ReminderCategory | null;
   sourceNote: SourceNote | null;
   feedback: ReminderItem['categoryFeedback'];
+  /** Whether its words stand in the line to add, which is empty after the answer. */
+  isInLine: boolean;
 };
+
+/** What can be chosen for a new one next to its words. */
+interface Chosen {
+  tag: ReminderTag | null;
+  schedule: ReminderSchedule | null;
+  category: ReminderCategory | null;
+  sourceNote: SourceNote | null;
+}
+const NOTHING_CHOSEN: Chosen = { tag: null, schedule: null, category: null, sourceNote: null };
 
 type SavedReminders = Pick<ReturnType<typeof useReminders>, 'reminders' | 'addReminder'>;
 
@@ -74,6 +85,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   const [category, setCategory] = useState<ReminderCategory | null>(null);
   const [sourceNote, setSourceNote] = useState<SourceNote | null>(null);
   const [schedule, setSchedule] = useState<ReminderSchedule | null>(null);
+  const chosen: Chosen = { tag, schedule, category, sourceNote };
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const [duplicate, setDuplicate] = useState<WaitingDuplicate | null>(null);
@@ -157,16 +169,21 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     [title, schedule]
   );
 
-  /** Adds what is in the line, or other words, for example the ones nothing was found for. */
-  const submit = (words: string = title) => {
-    const cleanTitle = words.trim();
+  /**
+   * Adds what is in the line. Words from somewhere else, for example the ones nothing was found for,
+   * get nothing of what is chosen in the line, and the line stays as it is.
+   */
+  const submit = (elsewhere?: string) => {
+    const isInLine = elsewhere === undefined;
+    const cleanTitle = (elsewhere ?? title).trim();
     if (!cleanTitle) return;
+    const { tag, schedule, category, sourceNote } = isInLine ? chosen : NOTHING_CHOSEN;
     const parsed = !schedule ? parseReminderDraft(cleanTitle) : null;
     const finalTitle = parsed ? parsed.title : cleanTitle;
     const finalSchedule = schedule ?? parsed?.schedule ?? null;
     const finalTag = tag ?? parsed?.tag ?? 'General';
-    let feedback = categoryFeedback.current ?? null;
-    const suggested = lastSuggestedCategory.current;
+    let feedback = isInLine ? categoryFeedback.current ?? null : null;
+    const suggested = isInLine ? lastSuggestedCategory.current : null;
     // Record soft `ignored` signal when a category suggestion was visible
     // for this exact title and the user submitted without clicking Apply or Dismiss.
     if (!feedback && !category && suggested && suggested.title === cleanTitle) {
@@ -195,7 +212,8 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
         },
         category,
         sourceNote,
-        feedback
+        feedback,
+        isInLine
       });
       return;
     }
@@ -211,7 +229,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
       }[decision.reason];
       const news = { schedule: nextSchedule, tag: finalTag, category, sourceNote, categoryFeedback: feedback };
       changes.merge(existing, news, words);
-      reset();
+      if (isInLine) reset();
       return;
     }
 
@@ -226,7 +244,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
       );
     }
     setOffersAlerts(readFromWords);
-    reset();
+    if (isInLine) reset();
   };
 
   const clearCategory = () => {
@@ -284,7 +302,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     if (!duplicate) return;
     answer(duplicate);
     setDuplicate(null);
-    reset();
+    if (duplicate.isInLine) reset();
   };
 
   /** The three answers to "this one is there already", and leaving the question open. */
