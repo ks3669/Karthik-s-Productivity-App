@@ -106,11 +106,12 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     if (parsed.title) {
       setTitle(parsed.title);
     }
-    if (parsed.date || parsed.time) {
+    if (parsed.date || parsed.time || parsed.repeat) {
       setSchedule({
         date: parsed.date || toIsoDate(new Date()),
         time: parsed.time,
-        repeat: 'none'
+        repeat: parsed.repeat ?? 'none',
+        ...(parsed.weeklyDays && { weeklyDays: parsed.weeklyDays })
       });
     }
     if (parsed.tag !== 'General') {

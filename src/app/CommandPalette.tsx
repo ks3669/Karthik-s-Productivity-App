@@ -19,9 +19,8 @@ import {
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
-import { parseSpokenReminder } from '../core/voice/voiceCleaner';
+import { heardSchedule, parseSpokenReminder, saysWhen } from '../core/voice/voiceCleaner';
 import { scheduleWords } from '../domain/reminders/inWords';
-import { createEmptySchedule, toIsoDate } from '../domain/reminders/schedule';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -216,7 +215,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     const add: PaletteAction = {
       id: 'quick-rem',
       label: `Remind me: ${understood.title || trimmed}`,
-      hint: scheduleWords({ ...createEmptySchedule(), date: understood.date ?? toIsoDate(now), time: understood.time }, now),
+      hint: scheduleWords(heardSchedule(understood, now), now),
       icon: Plus,
       run: async () => {
         await createReminderFromText(trimmed);
@@ -240,8 +239,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     // changes a setting comes after them, so Enter never does that by surprise.
     const named = fitting.filter((a) => places.some(({ id }) => id === a.id) && a.label.toLowerCase().startsWith(q));
     // "Call mom Friday 3pm" is something to add, not to find. Only what has all of these words stays before it.
-    const saysWhen = Boolean(understood.date || understood.time) && understood.title.toLowerCase() !== q;
-    const addFirst = saysWhen && complete.length === 0;
+    const addFirst = saysWhen(understood) && understood.title.toLowerCase() !== q && complete.length === 0;
     return [
       ...(addFirst ? [add] : []),
       ...named,
