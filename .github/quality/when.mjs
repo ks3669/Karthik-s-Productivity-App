@@ -330,8 +330,7 @@ async function withHints(browser, origin, screen) {
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), '9 AM', 'the keyboard goes on with the time');
   }
-  const { date, time: at9 } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).find(r => r.id === 'when-passport').schedule, REMINDERS);
-  assert.deepEqual([date, at9], ['2026-12-28', '09:00']);
+  await isSavedAs('passport', { ...once('2026-12-28', '09:00'), weeklyDays: [], customEvery: 2, customUnit: 'days' });
   assert.equal(await tip.count(), 0, 'it has said what it had to say');
   await press('Done');
   await closed();
