@@ -8,6 +8,8 @@ const VIEWPORT_PADDING = 12;
 
 interface TooltipState {
   text: string;
+  /** The browser's own kind of window lies above the whole page, so a hint in it has to be drawn in it. */
+  home: Element;
   anchorCenterX: number;
   x: number;
   y: number;
@@ -54,13 +56,15 @@ export function claimTooltipTarget(el: Element | null): HTMLElement | null {
 
 const tipOf = (target: HTMLElement) => target.getAttribute('data-tooltip')?.trim();
 
-function computePosition(rect: DOMRect, text: string): TooltipState | null {
+function computePosition(target: HTMLElement, text: string): TooltipState | null {
+  const rect = target.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
   const centerX = rect.left + rect.width / 2;
   const showBelow = rect.top < 48;
 
   return {
     text,
+    home: target.closest('dialog') ?? document.body,
     anchorCenterX: centerX,
     x: Math.max(VIEWPORT_PADDING, Math.min(window.innerWidth - VIEWPORT_PADDING, centerX)),
     y: showBelow ? rect.bottom + 8 : rect.top - 8,
@@ -101,7 +105,7 @@ export function TooltipLayer() {
 
     const place = (target: HTMLElement) => {
       const tip = target.isConnected && tipOf(target);
-      return tip ? computePosition(target.getBoundingClientRect(), tip) : null;
+      return tip ? computePosition(target, tip) : null;
     };
 
     const scheduleFor = (target: HTMLElement) => {
@@ -211,6 +215,6 @@ export function TooltipLayer() {
     >
       {tooltip.text}
     </div>,
-    document.body
+    tooltip.home
   );
 }

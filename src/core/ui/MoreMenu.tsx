@@ -65,6 +65,8 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
+      // The browser closes a window of its own with Escape as well, unless it hears that this one was for us.
+      event.preventDefault();
       setOpen(false);
       button.current?.focus({ preventScroll: true });
     };
