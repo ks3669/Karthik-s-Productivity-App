@@ -1,4 +1,5 @@
 import { collectExportBundle } from './collectExportData';
+import { missingInPdf, wordsIn } from './pdfLetters';
 import type { ExportFormat, ExportScope } from './types';
 
 function buildFileName(scope: ExportScope, format: ExportFormat, customBase?: string): string {
@@ -33,11 +34,17 @@ function triggerDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export interface Exported {
+  name: string;
+  /** Signs that are not in the file, the first two of them. Only a PDF ever leaves some out. */
+  missing: string[];
+}
+
 export async function runExport(
   scope: ExportScope,
   format: ExportFormat,
   options?: { singleNoteId?: string; singleNoteTitle?: string }
-): Promise<string> {
+): Promise<Exported> {
   const bundle = await collectExportBundle(scope, options?.singleNoteId);
 
   let blob: Blob;
@@ -57,7 +64,7 @@ export async function runExport(
     blob = generatePdfBlob(bundle);
   }
 
-  const filename = buildFileName(scope, format, options?.singleNoteTitle);
-  triggerDownload(blob, filename);
-  return filename;
+  const name = buildFileName(scope, format, options?.singleNoteTitle);
+  triggerDownload(blob, name);
+  return { name, missing: format === 'pdf' ? missingInPdf(wordsIn(bundle)) : [] };
 }

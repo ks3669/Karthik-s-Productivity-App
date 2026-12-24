@@ -78,7 +78,7 @@ export function AvatarEditor({ uid }: { uid: string }) {
           <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setDraft(defaultAvatar(uid)); setError(''); }}>Use default</button>
           <button type="button" className="btn btn-primary" disabled={busy || draft === saved} onClick={save}>Save changes</button>
         </footer>
-        <button type="button" className="icon-btn dialog-close" disabled={busy} aria-label="Close" onClick={() => dialog.current?.close()}><X size={17} aria-hidden="true" /></button>
+        <button type="button" className="icon-btn dialog-close" disabled={busy} aria-label="Close" data-tooltip="Close" onClick={() => dialog.current?.close()}><X size={17} aria-hidden="true" /></button>
       </dialog>
     </>
   );

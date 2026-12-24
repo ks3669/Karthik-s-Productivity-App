@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
-import { DuplicateQuestion } from './DuplicateConflictModal';
+import { DuplicateQuestion } from './DuplicateQuestion';
 
 type Props = ComponentProps<typeof DuplicateQuestion>;
 type Conflict = NonNullable<Props['conflict']>;

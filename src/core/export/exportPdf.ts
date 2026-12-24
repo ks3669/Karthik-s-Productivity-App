@@ -1,15 +1,6 @@
 import { jsPDF } from 'jspdf';
+import { toPdfSafeText } from './pdfLetters';
 import type { ExportBundle } from './types';
-
-function toPdfSafeText(input: string): string {
-  return String(input ?? '')
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2022/g, '*')
-    .replace(/\u00B7/g, '|')
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
-}
 
 export function generatePdfBlob(bundle: ExportBundle): Blob {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
