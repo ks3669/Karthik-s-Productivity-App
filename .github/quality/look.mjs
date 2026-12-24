@@ -211,7 +211,7 @@ async function roomForFingers(browser, origin, errors) {
   await page.getByRole('button', { name: 'Add', exact: true }).tap();
   await page.getByRole('button', { name: 'Keep both' }).dblclick();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.rem-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
+  assert.equal(await page.locator('.reminders .row-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
   await context.close();
   console.log('Room for a finger passed');
 }

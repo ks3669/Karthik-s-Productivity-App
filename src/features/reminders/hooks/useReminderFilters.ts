@@ -17,12 +17,14 @@ export function useReminderFilters({
   reminders,
   activeReminders,
   completedReminders,
+  now,
   scopeId,
   modelReadyTick
 }: {
   reminders: ReminderItem[];
   activeReminders: ReminderItem[];
   completedReminders: ReminderItem[];
+  now: Date;
   scopeId: string;
   modelReadyTick: number;
 }) {
@@ -40,9 +42,9 @@ export function useReminderFilters({
 
   // "Today" means the same here as on Home: late, due today, or marked Today.
   const todayIds = useMemo(() => {
-    const plan = planDay(activeReminders, new Date());
+    const plan = planDay(activeReminders, now);
     return new Set([...plan.earlier, ...plan.today].map((task) => task.reminder.id));
-  }, [activeReminders]);
+  }, [activeReminders, now]);
 
   const energyMatches = useMemo(() => getEnergyMatches(reminders), [reminders]);
 
@@ -107,15 +109,14 @@ export function useReminderFilters({
 
   const completed = useMemo(() => {
     if (filter === 'energy' || filter === 'batch') return [];
-    const today = new Date();
     return completedReminders.filter((rem) => {
-      if (filter === 'today' && rem.tag !== 'Today' && !occursOnDate(rem.schedule, today)) return false;
+      if (filter === 'today' && rem.tag !== 'Today' && !occursOnDate(rem.schedule, now)) return false;
       if (filter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (filter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (matchedSearchIds && !matchedSearchIds.has(rem.id)) return false;
       return true;
     });
-  }, [filter, completedReminders, matchedSearchIds]);
+  }, [filter, completedReminders, matchedSearchIds, now]);
 
   /** Shows what one filter lets through. A chosen batch is left behind. */
   const showFilter = (next: Exclude<ReminderFilter, 'batch'>) => {

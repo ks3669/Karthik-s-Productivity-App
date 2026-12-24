@@ -48,20 +48,26 @@ export function useHeldRows(reminders: ReminderItem[]) {
   return { placed, held, hold, letGo };
 }
 
-/** Lights up rows that stand somewhere else now, so that the eye finds them again. */
+/**
+ * Lights up rows that stand somewhere else now, so that the eye finds them again. `unfolded` are all
+ * that were lit or looked for since the page was opened: they are never folded away.
+ */
 export function useLitRows() {
   const [lit, setLit] = useState(NONE);
-  const [moved, setMoved] = useState(NONE);
+  const [unfolded, setUnfolded] = useState(NONE);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const light = useCallback((ids: string[]) => {
-    window.clearTimeout(timer.current);
-    setLit(new Set(ids));
-    setMoved((before) => new Set([...before, ...ids]));
-    timer.current = window.setTimeout(() => setLit(NONE), LIT_MS);
-  }, []);
+  const unfold = useCallback((ids: string[]) => setUnfolded((before) => new Set([...before, ...ids])), []);
+  const light = useCallback(
+    (ids: string[]) => {
+      window.clearTimeout(timer.current);
+      setLit(new Set(ids));
+      unfold(ids);
+      timer.current = window.setTimeout(() => setLit(NONE), LIT_MS);
+    },
+    [unfold]
+  );
 
-  /** `moved` are all that were lit since the page was opened. They are not folded away again. */
-  return { lit, moved, light };
+  return { lit, light, unfolded, unfold };
 }

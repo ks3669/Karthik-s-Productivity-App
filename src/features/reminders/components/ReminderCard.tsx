@@ -3,7 +3,14 @@ import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap 
 import { Ai } from '../../../core/ui/Ai';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
-import { doneWords, scheduleWords, whenInFull, whenInLine, type SaidAbove } from '../../../domain/reminders/inWords';
+import {
+  doneWords,
+  inSentence,
+  scheduleWords,
+  whenInFull,
+  whenInLine,
+  type SaidAbove
+} from '../../../domain/reminders/inWords';
 import { looksImportant, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
@@ -300,7 +307,7 @@ function When({ reminder, now, place, above, postponeCount, onPress }: WhenProps
   const change = 'Edit reminder schedule';
 
   if (completed || !place) {
-    const words = scheduleWords(schedule, now);
+    const words = inSentence(scheduleWords(schedule, now));
     const done = completed ? doneWords(reminder, now) : '';
     return (
       <>

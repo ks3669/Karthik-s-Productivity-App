@@ -15,6 +15,19 @@ export function placesIn(box: HTMLElement | null): Places | null {
   };
 }
 
+/** Which part of the list the keyboard is in, or -1. */
+export function whereFocusIs(box: HTMLElement | null): number {
+  return box ? partsOf(box).findIndex((part) => part.contains(document.activeElement)) : -1;
+}
+
+/** When the row with the keyboard is gone, the next one has it, and not the top of the page. */
+export function keepFocus(box: HTMLElement | null, was: number): void {
+  if (!box || was < 0 || (document.activeElement && document.activeElement !== document.body)) return;
+  const rows = partsOf(box);
+  const next = [...rows.slice(was), ...rows.slice(0, was).reverse()].find((part) => part.matches('.row'));
+  next?.querySelector<HTMLElement>('.tick, [role="button"]')?.focus({ preventScroll: true });
+}
+
 /**
  * The most parts that kept their order among each other. They slide to their new place. All others
  * leave where they were and appear where they land, so that nothing slides across other lines.
@@ -60,8 +73,10 @@ export function settle(box: HTMLElement | null, before: Places | null): void {
     const ghost = part.isConnected ? (part.cloneNode(true) as HTMLElement) : part;
     ghost.classList.add('ghost');
     ghost.classList.remove('just-found');
+    // It is only paint: nobody can press it, hear it or find it by its name.
     ghost.inert = true;
     ghost.removeAttribute('data-reminder-id');
+    ghost.querySelectorAll('[aria-label]').forEach((part) => part.removeAttribute('aria-label'));
     ghost.style.cssText = `left:${was.left - before.box.left}px;top:${was.top - before.box.top}px;width:${was.width}px`;
     box.append(ghost);
     ghost.animate({ opacity: [1, 0] }, { duration: 110, fill: 'forwards' }).onfinish = () => ghost.remove();

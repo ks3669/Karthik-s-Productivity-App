@@ -1,5 +1,5 @@
 import { Component, createRef, type ReactNode } from 'react';
-import { placesIn, settle, type Places } from './settling';
+import { keepFocus, placesIn, settle, whereFocusIs, type Places } from './settling';
 
 interface SettlingListProps {
   /** What the list shows, in its order. It only moves when this changes, not with every letter typed. */
@@ -9,6 +9,11 @@ interface SettlingListProps {
   children: ReactNode;
 }
 
+interface Snapshot {
+  places: Places | null;
+  focus: number;
+}
+
 /**
  * A list that closes up and opens softly when something comes, goes or moves. It is a class because
  * only a class is asked right before the page changes, and that is when the old places can be read.
@@ -16,12 +21,15 @@ interface SettlingListProps {
 export class SettlingList extends Component<SettlingListProps> {
   box = createRef<HTMLDivElement>();
 
-  getSnapshotBeforeUpdate(before: SettlingListProps): Places | null {
-    return before.order === this.props.order ? null : placesIn(this.box.current);
+  getSnapshotBeforeUpdate(before: SettlingListProps): Snapshot | null {
+    if (before.order === this.props.order) return null;
+    return { places: placesIn(this.box.current), focus: whereFocusIs(this.box.current) };
   }
 
-  componentDidUpdate(_before: SettlingListProps, _state: unknown, places: Places | null) {
-    settle(this.box.current, places);
+  componentDidUpdate(_before: SettlingListProps, _state: unknown, snapshot: Snapshot | null) {
+    if (!snapshot) return;
+    settle(this.box.current, snapshot.places);
+    keepFocus(this.box.current, snapshot.focus);
   }
 
   render() {

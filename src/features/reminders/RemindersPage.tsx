@@ -166,7 +166,7 @@ export function RemindersPage({
   const { reminders, activeReminders, completedReminders, toggleReminder, rescheduleReminders } = saved;
   const now = useNow();
   const say = useSay();
-  const { lit, moved, light } = useLitRows();
+  const { lit, light, unfolded, unfold } = useLitRows();
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
     say,
     light,
@@ -209,6 +209,7 @@ export function RemindersPage({
     reminders,
     activeReminders: useMemo(() => placed.filter((one) => !one.completed), [placed]),
     completedReminders: useMemo(() => placed.filter((one) => one.completed), [placed]),
+    now,
     scopeId,
     modelReadyTick
   });
@@ -219,9 +220,26 @@ export function RemindersPage({
     }
   }, [binOpen]);
 
+  /** Makes sure that one reminder can be seen, wherever it stands and whatever is open now. */
+  const reveal = (id: string) => {
+    const target = reminders.find((one) => one.id === id);
+    if (!target) return;
+    setBinOpen(false);
+    setDisplayMode('list');
+    if (![...filters.active, ...filters.completed].some((one) => one.id === id)) {
+      filters.showFilter('all');
+      filters.setSearchQuery('');
+    }
+    if (target.completed) setCompletedOpen(true);
+    else unfold([id]);
+  };
   const { highlightedId, clearHighlight } = useScrollAndHighlight(
     'reminder',
-    (id) => (id ? `[data-reminder-id="${id}"]` : '.reminder-card'),
+    (id) => {
+      // This is asked once a link to a reminder has come in, right before it is looked for.
+      if (id) reveal(id);
+      return id ? `[data-reminder-id="${id}"]` : '.reminder-card';
+    },
     activeReminders.length + completedReminders.length
   );
 
@@ -455,7 +473,7 @@ export function RemindersPage({
             alwaysToday={!isSearching && filters.filter === 'all'}
             query={filters.searchQuery}
             openCount={activeReminders.length}
-            keep={moved}
+            keep={unfolded}
             completedOpen={completedOpen}
             onToggleCompleted={() => setCompletedOpen((open) => !open)}
             renderRow={renderRow}
