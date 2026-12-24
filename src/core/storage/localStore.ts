@@ -29,15 +29,19 @@ import {
   removeAccountValue, restoreSaved, takeRestored, trashFirst, VAULT_KEYS
 } from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
+import { changeAccountList, keepRecentChanges, mergeTabList, tellLists, tellRecentChanges, uploadTogether } from './accountLists';
 import { clearScopeDejaVuVectors } from './dejaVuCleanup';
+import { changeList, forgetUnsaved, readSaved } from './deviceLists';
 import {
   clearPushedKeysIfUnchanged, deviceSettled, getDirtySeqMapForUser, isCloudSyncableKey,
-  markKeyDirty, readDevice, removeDevice, saveDevice, writeDevice
+  markKeyDirty, removeDevice, saveDevice, writeDevice
 } from './deviceStore';
-import { PRIVATE_KEYS, E2EE_KEYRING_KEY, STORAGE_KEYS } from './keys';
+import { BIN_OF, PRIVATE_KEYS, E2EE_KEYRING_KEY, LIST_KEYS, STORAGE_KEYS, type ListKey } from './keys';
 import { finishMoving, moveOldWorkspace, noteAccountUsed } from './leftovers';
+import { sameVersions, type ListState } from './mergeChange';
 import type { StorageAdapter } from './StorageAdapter';
 import {
+  announceList,
   announceWorkspace,
   getActiveUserScopeId,
   getPrivateAccountId,
@@ -47,7 +51,7 @@ import {
 } from './scope';
 import { filterActiveByTombstones, mergeConflictValue, type SyncIdItem } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
-import { connectTabs, sendNow, tellOtherTabs, type TabRow } from './workspaceTabs';
+import { askOtherTabs, connectTabs, joinRows, sendNow, tellOtherTabs, tellSaved, type TabRow } from './workspaceTabs';
 
 export { getSyncStatus, subscribeSyncStatus };
 export type { SyncStatusSnapshot };
@@ -59,8 +63,8 @@ let lifecycleHooked = false;
 let migrationUser: string | null = null;
 const blocked = new Set<string>();
 const pendingImports = new Set<string>();
-/** Newest value of each key from each other tab, until it can be applied. */
-const fromTabs = new Map<string, TabRow>();
+/** What each other tab sent, by key, until it can be applied. */
+const fromTabs = new Map<string, Map<string, TabRow>>();
 let pulling = 0;
 
 // With cloud sync, an account lives in memory. Without it (the local development server),
@@ -69,7 +73,7 @@ const unsentKeys = (uid: string) => isCloudSyncConfigured() ? getUnsent(uid) : g
 const hasPendingDirtyKeys = (uid: string) => Object.keys(unsentKeys(uid)).length > 0;
 
 async function readAccount(uid: string, base: string): Promise<unknown> {
-  return isCloudSyncConfigured() ? getAccountValue(uid, base) : readDevice(getScopedStorageKey(base, uid));
+  return isCloudSyncConfigured() ? getAccountValue(uid, base) : readSaved(getScopedStorageKey(base, uid));
 }
 
 // How far this tab has read the cloud's changes. Each tab has its own data, so each needs its own mark.
@@ -108,9 +112,18 @@ function ensureLifecycleFlushHooks(): void {
 }
 
 if (typeof window !== 'undefined') {
-  connectTabs((uid, from, rows) => {
-    for (const row of rows) fromTabs.set(from + row.key, row);
-    applyTabRows(uid);
+  connectTabs({
+    onRows(uid, from, rows) {
+      const sent = fromTabs.get(from) ?? new Map<string, TabRow>();
+      fromTabs.set(from, sent);
+      for (const row of rows) sent.set(row.key, joinRows(sent.get(row.key), row));
+      applyTabRows(uid);
+    },
+    onAsked: tellRecentChanges,
+    onSaved(name) {
+      const key = LIST_KEYS.find((list) => getScopedStorageKey(list) === name);
+      if (key) announceList(key);
+    }
   });
   onAccountLeft(() => fromTabs.clear());
 }
@@ -119,9 +132,19 @@ if (typeof window !== 'undefined') {
 function applyTabRows(uid: string): void {
   if (!fromTabs.size || pulling || migrationUser === uid || !isAccountLoaded() || getActiveUserScopeId() !== uid) return;
   const locked = isVaultLockedForUser(uid);
-  const rows = [...fromTabs.values()].filter(({ key }) => !locked || !VAULT_KEYS.has(key));
+  const senders = [...fromTabs.values()];
   fromTabs.clear();
-  if (applyRows(uid, rows, mergeTabValue)) announceWorkspace(uid);
+  let changed = false;
+  for (const sent of senders) {
+    if (locked) VAULT_KEYS.forEach((key) => sent.delete(key));
+    for (const key of LIST_KEYS) {
+      if (mergeTabList(uid, key, sent)) changed = true;
+      sent.delete(key);
+      sent.delete(BIN_OF[key]);
+    }
+    if (applyRows(uid, [...sent.values()], mergeTabValue)) changed = true;
+  }
+  if (changed) announceWorkspace(uid);
   if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
 }
 
@@ -452,9 +475,12 @@ async function pullWorkspace(
       if (!cursor) await moveOldWorkspace(userId, new Set(decodedRows.map(({ key }) => key)));
       if (!current()) return false;
       const restored = takeRestored();
-      const changed = applyRows(userId, decodedRows) || restored;
+      const changed = applyRows(userId, keepRecentChanges(userId, decodedRows)) || restored;
+      LIST_KEYS.forEach((key) => uploadTogether(userId, key));
       blocked.delete(userId);
       markAccountLoaded();
+      if (!cursor) askOtherTabs(userId);
+      if (restored) LIST_KEYS.forEach(tellLists);
       if (keyReady) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
       else reportSyncError('Connected, but this browser cannot protect unsent changes yet. Keep this page open until they are saved.');
       if (pendingImports.delete(userId)) await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
@@ -482,7 +508,7 @@ async function pullWorkspace(
     for (const baseKey of listCloudSyncBaseKeys()) {
       if (data.kv[baseKey] !== undefined && dirtyNow[baseKey] === undefined) {
         const scopedKey = getScopedStorageKey(baseKey, userId);
-        const current = await readDevice(scopedKey);
+        const current = await readSaved(scopedKey);
         if (JSON.stringify(current) !== JSON.stringify(data.kv[baseKey])) {
           await writeDevice(scopedKey, data.kv[baseKey]);
           changedCount += 1;
@@ -639,6 +665,13 @@ function scheduleSignedInSync(baseKey: string): void {
   scheduleSync(uid);
 }
 
+/** Uploads a change of a local development account, now or when that account is back. */
+function uploadLater(account: string | null, key: string): void {
+  if (!account) return;
+  if (account === getActiveUserScopeId()) scheduleSignedInSync(key);
+  else markKeyDirty(account, key);
+}
+
 function scheduleSync(uid: string): void {
   if (syncTimerId !== null) {
     window.clearTimeout(syncTimerId);
@@ -683,7 +716,7 @@ export async function migrateGuestWorkspaceToUser(
 
   for (const baseKey of listCloudSyncBaseKeys()) {
     const guestKey = getScopedStorageKey(baseKey, null);
-    const guestVal = await readDevice(guestKey);
+    const guestVal = await readSaved(guestKey);
     if (guestVal === undefined || guestVal === null) continue;
 
     const existingVal = options.mergeExisting ? await readAccount(userId, baseKey) : undefined;
@@ -721,7 +754,7 @@ export async function migrateGuestWorkspaceToUser(
  * account's work stays in memory, is saved encrypted until uploaded, and syncs per key.
  */
 export const localStore: StorageAdapter = {
-  async get<T>(key: string, fallback: T): Promise<T> {
+  async get<T>(key: string, fallback: T, shown?: ListState): Promise<T> {
     const uid = getPrivateAccountId(key);
     if (uid) {
       await accountSettled();
@@ -731,7 +764,7 @@ export const localStore: StorageAdapter = {
     }
     const scoped = getScopedStorageKey(key);
     await deviceSettled();
-    const value = await readDevice(scoped);
+    const value = await readSaved(scoped, shown);
     return value === undefined || getScopedStorageKey(key) !== scoped ? fallback : value as T;
   },
 
@@ -748,11 +781,28 @@ export const localStore: StorageAdapter = {
     }
     const scoped = getScopedStorageKey(key);
     const localAccount = scoped !== key && isCloudSyncableKey(key) ? getActiveUserScopeId() : null;
-    return saveDevice(scoped, key, value, localAccount, () => {
-      if (!localAccount) return;
-      if (localAccount === getActiveUserScopeId()) scheduleSignedInSync(key);
-      else markKeyDirty(localAccount, key);
-    });
+    return saveDevice(scoped, key, value, localAccount, () => uploadLater(localAccount, key));
+  },
+
+  async change(key: ListKey, before: ListState, after: ListState): Promise<void> {
+    const bin = BIN_OF[key];
+    const uid = getPrivateAccountId(key);
+    if (uid) {
+      if (VAULT_KEYS.has(key) && isVaultLockedForUser(uid)) return;
+      // Everything here is synchronous on purpose, as in `set`.
+      const { lists, keys } = changeAccountList(uid, key, before, after);
+      keys.forEach(scheduleSignedInSync);
+      if (!sameVersions(after, lists)) announceList(key);
+      return accountSettled();
+    }
+    const names = { items: getScopedStorageKey(key), bin: getScopedStorageKey(bin) };
+    const localAccount = names.items === key ? null : getActiveUserScopeId();
+    const uploads = [key, ...(after.bin && after.bin !== before.bin ? [bin] : [])];
+    if (localAccount) uploads.forEach((name) => markKeyDirty(localAccount, name));
+    const { changed, asShown } = await changeList(names, before, after);
+    uploads.forEach((name) => uploadLater(localAccount, name));
+    if (changed) tellSaved(names.items);
+    if (!asShown && getScopedStorageKey(key) === names.items) announceList(key);
   },
 
   async remove(key: string): Promise<void> {
@@ -762,7 +812,9 @@ export const localStore: StorageAdapter = {
       return;
     }
     const scoped = getScopedStorageKey(key);
+    forgetUnsaved(scoped);
     await removeDevice(scoped);
+    if (LIST_KEYS.some((list) => list === key)) tellSaved(scoped);
     if (scoped !== key && isCloudSyncableKey(key)) scheduleSignedInSync(key);
   }
 };

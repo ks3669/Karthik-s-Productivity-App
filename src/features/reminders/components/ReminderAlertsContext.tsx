@@ -399,7 +399,7 @@ export function ReminderAlertsProvider({
             }
           };
         });
-        await localStore.set(REMINDER_STORAGE_KEY, updated);
+        await localStore.change(REMINDER_STORAGE_KEY, { items: list }, { items: updated });
         window.dispatchEvent(
           new CustomEvent('playground:reminders-updated', { detail: { external: true } })
         );

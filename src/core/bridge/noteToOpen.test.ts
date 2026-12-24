@@ -57,7 +57,7 @@ describe('a note that is started on another page', () => {
   });
 
   it('says so when it was not saved, so that the words can stay where they were typed', async () => {
-    vi.spyOn(localStore, 'set').mockResolvedValue();
+    vi.spyOn(localStore, 'change').mockResolvedValue(undefined);
     expect(await startNote('call the plumber')).toBeNull();
     expect(consumeNoteToOpen(anywhere)).toBeNull();
   });

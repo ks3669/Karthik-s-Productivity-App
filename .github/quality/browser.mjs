@@ -22,6 +22,7 @@ import { checkSettings } from './settings.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
+import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
@@ -713,6 +714,7 @@ try {
     await page.getByText('Unlock your private vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
+    await checkTwoTabs(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
