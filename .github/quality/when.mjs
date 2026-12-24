@@ -202,7 +202,14 @@ async function withCalendar(browser, origin, screen) {
   // In the line to add one, it waits for "Add" what was chosen here.
   await page.getByLabel('New primary reminder').fill('Buy a gift');
   await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).click();
-  await page.locator('.reminder-composer .when-words').getByRole('button', { name: 'Monday' }).click();
+  const composer = page.locator('.reminder-composer');
+  await composer.locator('.when-words').waitFor();
+  const besides = await composer.evaluate(line => {
+    const wordsBegin = one => one.getBoundingClientRect().left + parseFloat(getComputedStyle(one).paddingLeft);
+    return wordsBegin(line.querySelector('.when-words .word')) - wordsBegin(line.querySelector('input'));
+  });
+  assert.ok(Math.abs(besides) < 1.5, `${screen.name}: the days begin ${besides} px beside the words of the field`);
+  await composer.locator('.when-words').getByRole('button', { name: 'Monday' }).click();
   await page.locator('.understood').getByText('Monday', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.locator('.reminder-card').filter({ hasText: 'Buy a gift' }).getByText('Monday', { exact: true }).waitFor();

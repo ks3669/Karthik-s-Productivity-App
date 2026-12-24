@@ -84,7 +84,8 @@ function beginUnderPress(days: HTMLElement) {
   // Safari gives a button no focus when it is clicked. Then it is the time, which this is about.
   const pressed = info?.contains(document.activeElement) ? document.activeElement : info?.querySelector('.row-when');
   const line = home.querySelector('.row-words, input:not([type="checkbox"])');
-  const start = days.parentElement!.getBoundingClientRect().left;
+  const box = days.parentElement!;
+  const start = box.getBoundingClientRect().left + (parseFloat(getComputedStyle(box).paddingLeft) || 0);
   const from = line ? line.getBoundingClientRect().left - start : 0;
   const at = pressed ? pressed.getBoundingClientRect().left - start : from;
   const gap = parseFloat(getComputedStyle(days).columnGap) || 0;
