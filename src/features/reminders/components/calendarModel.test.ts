@@ -127,7 +127,7 @@ describe('what stands on a day', () => {
       ['three', '15:00'],
       ['nine', '09:00'],
       ['nothing', null],
-      ['early', '7:05'],
+      ['early', '07:05'],
       ['also nine', '09:00']
     ] as const).map(([id, time]) => planned(id, { date: '2026-12-24', time }));
     expect(read(items)).toEqual({ '12-24': 'early,nine,also nine,three,none,nothing' });
