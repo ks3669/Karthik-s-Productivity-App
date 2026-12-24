@@ -185,7 +185,7 @@ export function useReminderFilters({
     dismissBatches,
     active,
     completed,
-    /** The order can only be changed while every reminder is there to be seen. */
-    canReorder: filter === 'all' && sort === 'day' && !searchQuery.trim() && active.length > 1
+    /** Only where the list stands in groups. A search and most filters show one long list by the clock. */
+    canReorder: ['all', 'scheduled', 'category'].includes(filter) && !searchQuery.trim() && active.length > 1
   };
 }

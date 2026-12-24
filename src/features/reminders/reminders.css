@@ -210,8 +210,15 @@
   .rem-empty > p {
     margin: 0;
   }
+  /* It lands above this one, or on the way down below it. */
   .reminder-card.is-drop {
     box-shadow: 0 -2px 0 var(--pal-accent);
+  }
+  .reminder-card.is-dragged {
+    opacity: 0.45;
+  }
+  .reminder-card.is-dragged ~ .reminder-card.is-drop {
+    box-shadow: 0 2px 0 var(--pal-accent);
   }
 
   /* A step is a small row of its own. */
