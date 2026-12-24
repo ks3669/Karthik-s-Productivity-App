@@ -105,16 +105,6 @@
     gap: 4px;
     margin-top: 12px;
   }
-  .auth-error {
-    margin: 16px 0 0;
-    padding: 8px 12px;
-    border-radius: var(--radius-md);
-    background: var(--pal-danger-soft);
-    color: var(--pal-danger);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-    overflow-wrap: anywhere;
-  }
 
   /* A whole page shown instead of the app, for example while the vault is locked. */
   .gate {
@@ -153,6 +143,9 @@
   }
   .delete-account :is(p, ul, form) {
     margin: 12px 0 0;
+  }
+  .delete-account > .auth-text {
+    min-height: 0;
   }
   .delete-account > ul {
     padding-inline-start: 18px;

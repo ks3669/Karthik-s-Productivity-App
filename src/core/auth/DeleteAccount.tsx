@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { runExport } from '../export/runExport';
 import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
+import { AuthText } from './AuthText';
 import { DeletionError, getIdentityMethods, type IdentityMethod } from './accountDeletion';
 import './auth.css';
 
@@ -117,9 +118,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
           notice with your username, which is deleted once they have read it.</li>
         <li>Your sign-in, email address and username are deleted. Changes that were not uploaded yet are lost.</li>
       </ul>
-      {locked ? (
-        <p>Your vault is locked, so a backup is not possible here. To make one, unlock your vault first.</p>
-      ) : (
+      {!locked && (
         <div className="delete-account-row">
           <button type="button" className="btn" disabled={busy} onClick={() => void download('md')}>
             Download backup to read (.md)
@@ -127,10 +126,13 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
           <button type="button" className="btn" disabled={busy} onClick={() => void download('json')}>
             Download backup (.json)
           </button>
-          <p role="status" className="hint basis-full">{backup || 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}</p>
         </div>
       )}
-      {error && <p className="auth-error" role="alert">{error}</p>}
+      {/* Right above every step, so its answer is seen and moves nothing. */}
+      <AuthText wrong={error} done={backup}>
+        {locked ? 'Your vault is locked, so a backup is not possible here. To make one, unlock your vault first.'
+          : 'A backup holds your notes and reminders, without the Recycle Bin or notes shared with you.'}
+      </AuthText>
 
       {identityConfirmed ? (
         <form onSubmit={deleteForever}>
