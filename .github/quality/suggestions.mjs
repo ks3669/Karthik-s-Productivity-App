@@ -17,10 +17,10 @@ const open = (id, title, more = {}) => ({
   schedule: { date: '2026-12-24', time: null, repeat: 'none' }, ...more
 });
 const SAVED = [
-  open('dentist', DENTIST),
-  open('invoice', INVOICE, { postponeCount: 2 }),
-  open('landlord', LONG),
-  open('books', 'Return the library books', { completed: true, completedAt: NOW.getTime() - 600_000 })
+  open('dentist', DENTIST, { category: 'health' }),
+  open('invoice', INVOICE, { category: 'finance', postponeCount: 2 }),
+  open('landlord', LONG, { category: 'home' }),
+  open('books', 'Return the library books', { category: 'study', completed: true, completedAt: NOW.getTime() - 600_000 })
 ];
 
 const unit = (vector) => vector.map((x) => x / Math.hypot(...vector));
@@ -85,11 +85,14 @@ function saveAsGuest([key, reminders, isOn]) {
 export async function checkSuggestions(browser, origin) {
   const phone = (width) => ({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
   const computer = (width) => ({ viewport: { width, height: 860 } });
+  // Three pages at a time, which is enough for GitHub's machine.
   await Promise.all([
-    oneAtATime(browser, origin, computer(1240)),
-    ...[computer(1720), computer(820), phone(390), phone(320)].map((screen) => nothingCovered(browser, origin, screen)),
-    turningOn(browser, origin, phone(390))
-  ]);
+    [[oneAtATime, computer(1240)], [turningOn, phone(390)]],
+    [[nothingCovered, computer(1720)], [nothingCovered, phone(390)]],
+    [[nothingCovered, computer(820)], [nothingCovered, phone(320)]]
+  ].map(async walks => {
+    for (const [walk, screen] of walks) await walk(browser, origin, screen);
+  }));
   console.log('Suggestions: one quiet line at a time, on every width without a button on the words passed');
 }
 
@@ -113,6 +116,7 @@ async function openGuest(browser, origin, screen, isOn = true) {
   const field = page.getByLabel('New primary reminder');
   await field.waitFor();
   const line = page.getByRole('status', { name: 'Suggestion' });
+  if (isOn) await hasRead(page, SAVED.length);
   return {
     page, field, line,
     says: words => line.getByText(words).waitFor(),
@@ -125,6 +129,27 @@ async function openGuest(browser, origin, screen, isOn = true) {
       await context.close();
     }
   };
+}
+
+/** Nothing can be like the saved ones before the model has read them, which takes a moment after opening. */
+async function hasRead(page, count) {
+  for (let i = 0; i < 100; i += 1) {
+    const found = await page.evaluate(async () => {
+      if (!(await indexedDB.databases()).some(one => one.name === 'karthik_pg_dejavu_v1')) return 0;
+      const db = await new Promise((resolve, reject) => {
+        const opening = indexedDB.open('karthik_pg_dejavu_v1');
+        opening.onsuccess = () => resolve(opening.result);
+        opening.onerror = () => reject(opening.error);
+      });
+      const counting = db.objectStoreNames.contains('vectors') && db.transaction('vectors').objectStore('vectors').count();
+      const number = counting ? await new Promise(resolve => { counting.onsuccess = () => resolve(counting.result); }) : 0;
+      db.close();
+      return number;
+    });
+    if (found >= count) return;
+    await page.waitForTimeout(100);
+  }
+  throw new Error('The model never read the saved reminders');
 }
 
 async function oneAtATime(browser, origin, screen) {
@@ -242,12 +267,20 @@ async function nothingCovered(browser, origin, screen) {
   await says(`Similar task: ${INVOICE}`);
   await isTidy(line, `${at}, below a chosen category`);
   await look();
-  // Letters come and go, and the page below stays where it is.
-  const list = page.locator('.rem-picks-line');
-  const before = (await list.boundingBox()).y;
-  await field.press('End');
-  await field.pressSequentially(' and then', { delay: 30 });
-  assert.equal((await list.boundingBox()).y, before, `${at}: the page does not jump while somebody writes`);
+  // Nothing is known about new words for a moment, and the page below stays where it is. The letter and
+  // the measuring are one step, or a slow computer would already have the next answer.
+  const [before, after] = await field.evaluate(async one => {
+    const look = () => {
+      const [line, below] = ['.reminder-composer', '.rem-now'].map(name => document.querySelector(name).getBoundingClientRect().top);
+      return { below: Math.round(below - line), said: document.querySelectorAll('.rem-offer .notice').length };
+    };
+    const before = look();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(one, `${one.value}s`);
+    one.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve));
+    return [before, look()];
+  });
+  assert.deepEqual(after, { below: before.below, said: 0 }, `${at}: old words go at once, and the page does not jump`);
   await done();
 }
 

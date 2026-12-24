@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DejaVuMatch } from '../../core/search/similarity';
 import { Ai } from '../../core/ui/Ai';
 import { Notice } from '../../core/ui/Notice';
@@ -19,7 +19,7 @@ import { useSmartSchedule } from './useSmartSchedule';
  */
 const CLOSE_MATCH = 0.72;
 /** The category is known a moment before the similar ones. It waits for them, but never longer. */
-const WAIT_MS = 600;
+const WAIT_MS = 800;
 /** The next one stands where the last one stood, so a double click must not answer both. */
 const SETTLE_MS = 350;
 /** Enough to know which one is meant. All of it shows near the mouse. */
@@ -187,6 +187,16 @@ export function SuggestionLine({
   // What was closed stays closed until this reminder is added.
   if (!words && closed.length) setClosed([]);
 
+  // Nothing is known about new words for a moment. Until then the place stays as high as it was.
+  const place = useRef<HTMLDivElement>(null);
+  const lastHeight = useRef(0);
+  const isEmpty = !shown;
+  useLayoutEffect(() => {
+    if (!place.current) return;
+    place.current.style.minHeight = isEmpty ? `${lastHeight.current}px` : '';
+    if (!isEmpty) lastHeight.current = place.current.offsetHeight;
+  }, [isEmpty, held]);
+
   const visibleCategory = shown && shown.key === offered ? offered : null;
   useEffect(() => {
     onShowCategory?.(visibleCategory);
@@ -195,22 +205,24 @@ export function SuggestionLine({
   return (
     <div className="suggestion" role="status" aria-label="Suggestion">
       <Unfold open={isOpen}>
-        {shown && (
-          <Notice
-            key={`${words} ${shown.key}`}
-            bare
-            role="note"
-            className="fade-in ai-near"
-            closeLabel="Dismiss suggestion"
-            actions={shown.answers}
-            onClose={done(() => {
-              setClosed([...closed, shown.key]);
-              shown.onClose?.();
-            })}
-          >
-            {shown.words}
-          </Notice>
-        )}
+        <div ref={place}>
+          {shown && (
+            <Notice
+              key={`${words} ${shown.key}`}
+              bare
+              role="note"
+              className="fade-in ai-near"
+              closeLabel="Dismiss suggestion"
+              actions={shown.answers}
+              onClose={done(() => {
+                setClosed([...closed, shown.key]);
+                shown.onClose?.();
+              })}
+            >
+              {shown.words}
+            </Notice>
+          )}
+        </div>
       </Unfold>
     </div>
   );

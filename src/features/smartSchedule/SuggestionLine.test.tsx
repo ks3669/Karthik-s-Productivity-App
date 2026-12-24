@@ -63,6 +63,7 @@ afterEach(() => {
   act(() => root.unmount());
   vi.useRealTimers();
   vi.resetAllMocks();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -152,7 +153,7 @@ it('waits a moment for the similar ones, but not forever', () => {
   say([], 'finance', {}, false);
   show({ title: 'Download the other form' });
   expect(words()).toBe('');
-  act(() => { vi.advanceTimersByTime(600); });
+  act(() => { vi.advanceTimersByTime(800); });
   expect(words()).toBe('Finance might fit');
   // Somebody reads this now, so a late one does not take its place.
   say([TAXES], 'finance');
@@ -173,16 +174,22 @@ it('tells which category can be seen, so that nothing is learned from one that n
 });
 
 it('holds its place while somebody writes on, and gives it back after the last answer', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(54);
+  const room = () => host.querySelector<HTMLElement>('.unfold > div > div')?.style.minHeight;
   say([]);
   show();
   expect(isOpen()).toBe(false);
   say([], 'finance');
   show();
-  expect(isOpen()).toBe(true);
+  expect([isOpen(), room()]).toEqual([true, '']);
   // The next letter: nothing is known about the new words yet, and the page below stays where it is.
   say([]);
   show({ title: 'Download 1099 forms' });
-  expect([words(), isOpen()]).toEqual(['', true]);
+  expect([words(), isOpen(), room()]).toEqual(['', true, '54px']);
+  // What comes next takes the room it needs, not the room of the last one.
+  say([], 'work');
+  show();
+  expect([words(), room()]).toEqual(['Work might fit', '']);
   show({ title: '' });
   expect(isOpen()).toBe(false);
 
