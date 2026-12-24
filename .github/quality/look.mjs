@@ -332,12 +332,12 @@ async function roomForFingers(browser, origin, errors) {
   await page.locator('.ProseMirror[contenteditable=true]').waitFor();
   await tooSmall('writing a note');
 
-  // The bin: one press puts back, and only what cannot be taken back is asked first.
+  // The bin: one press puts back, and only what cannot be undone is asked first.
   await page.goto(origin + '/#reminder');
   await page.locator('.bin-open-btn').tap();
   const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
   await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
-  await gone.getByText('This cannot be taken back.').waitFor();
+  await gone.getByText('This cannot be undone.').waitFor();
   await tooSmall('the Recycle Bin');
   await gone.getByRole('button', { name: 'Keep it' }).tap();
   await gone.getByRole('button', { name: 'Put it back' }).tap();

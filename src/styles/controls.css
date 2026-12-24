@@ -689,9 +689,12 @@
     min-height: 28px;
     padding: 3px 9px;
   }
-  /* On the quiet fill of the line itself a filled button needs its own shade. */
-  .notice-actions .btn:not(.btn-ghost, .btn-primary) {
+  /* On the quiet fill of the line itself a filled button needs its own shade, also under the mouse. */
+  .notice-actions .btn:not(.btn-ghost, .btn-primary, .btn-danger) {
     background: var(--pal-press);
+  }
+  .notice-actions .btn:hover:not(.btn-ghost, .btn-primary, .btn-danger, :disabled) {
+    background: color-mix(in srgb, var(--pal-text) 8%, var(--pal-press));
   }
 
   .empty {

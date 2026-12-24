@@ -49,6 +49,12 @@
     text-wrap: balance;
   }
 
+  /* The browser's own bold is a step heavier than any heading here. */
+  b,
+  strong {
+    font-weight: 600;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--pal-text) 20%, transparent) transparent;
