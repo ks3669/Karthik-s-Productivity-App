@@ -49,6 +49,36 @@
     text-wrap: balance;
   }
 
+  /* Where the browser opens something itself, it has the arrow of our drawers and no black triangle. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    margin-inline: 3px 10px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    vertical-align: 1px;
+    transform: rotate(-45deg);
+    transition: transform 0.2s var(--soft);
+  }
+  details[open] > summary::before {
+    transform: rotate(45deg);
+  }
+
+  /* The browser's own bold is a step heavier than any heading here. */
+  b,
+  strong {
+    font-weight: 600;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--pal-text) 20%, transparent) transparent;
