@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import type { Editor } from '@tiptap/react';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STORAGE_KEYS } from '../../core/storage/keys';
+import { localStore } from '../../core/storage/localStore';
+import { getLocalStorageJson } from '../../core/storage/scope';
+import type { NoteItem } from '../../domain/notes/types';
+import type { ReminderItem } from '../../domain/reminders/types';
+import { all, button, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
+
+vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
+vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+
+const text = () => document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor };
+const isWriting = () => text().getAttribute('contenteditable') === 'true';
+const reminders = () => getLocalStorageJson<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+const edit = (run: (editor: Editor) => void) => act(async () => run(text().editor));
+/** Puts the cursor behind these words. */
+const cursorBehind = (words: string) =>
+  edit((editor) => {
+    editor.state.doc.descendants((part, at) => {
+      if (part.isText && part.text!.includes(words)) editor.commands.setTextSelection(at + part.text!.indexOf(words) + words.length);
+    });
+  });
+/** Another tab saved these notes. */
+async function changedElsewhere(notes: NoteItem[], signal = 'playground:notes-updated') {
+  await act(() => localStore.set(STORAGE_KEYS.NOTES, notes));
+  await act(async () => void window.dispatchEvent(new CustomEvent(signal, { detail: { external: true } })));
+  await wait();
+}
+
+beforeEach(setUp);
+afterEach(tearDown);
+
+describe('one open note', () => {
+  it('is one sheet to read and to write: the same text, title and facts', async () => {
+    const changed = new Date(2026, 0, 5).getTime();
+    await open([note('1', 'Trip', { html: '<p>Two words</p>', createdAt: changed, updatedAt: changed })]);
+    await press(row('Trip'));
+    const sheet = text();
+    const facts = document.querySelector('.note-meta')?.textContent;
+    expect(document.querySelector('h1.note-title')?.textContent).toBe('Trip');
+    expect(facts).toMatch(/^Changed .+ · Created .+ · 2 words$/);
+    expect([isWriting(), sheet.getAttribute('aria-label')]).toEqual([false, 'Note contents']);
+
+    await press(button('Edit note'));
+    expect(text()).toBe(sheet);
+    expect([isWriting(), sheet.getAttribute('aria-label')]).toEqual([true, 'Note body']);
+    expect([noteTitle()?.value, document.querySelector('.note-meta')?.textContent]).toEqual(['Trip', facts]);
+
+    await press(button('Done'));
+    expect(text()).toBe(sheet);
+    expect(isWriting()).toBe(false);
+  });
+
+  it('saves words that are typed before the editor says that it is ready, and nothing when a note is only opened', async () => {
+    const before = [note('1', 'Trip', { html: '<p>First</p><ul><li><p>One</p></li></ul>', updatedAt: 5 })];
+    await open(before);
+    // The clock stands still, so the editor's own "I am ready" does not come.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    expect(stored()).toEqual(before);
+    await edit((editor) => editor.commands.insertContentAt(1, 'Tea '));
+    expect(stored()[0].html).toContain('<p>Tea First</p>');
+  });
+
+  it('says that a note is empty, and lets somebody write in it at once', async () => {
+    await open([note('1', ' ', { html: '' })]);
+    await press(row('Untitled Note'));
+    expect(document.querySelector('h1.note-title')?.textContent).toBe('Untitled Note');
+    expect(document.querySelector('.note-blank')?.textContent).toContain('This note is empty.');
+    await press(button('Write in this note'));
+    expect(isWriting()).toBe(true);
+    expect(document.activeElement).toBe(noteTitle());
+  });
+
+  it('has nothing to pin or delete before a first word is written', async () => {
+    await open([]);
+    await press(button('New note'));
+    expect(button('More')).toBeUndefined();
+    await press(button('Done'));
+    expect([stored(), titles()]).toEqual([[], []]);
+
+    await press(button('New note'));
+    await type(noteTitle()!, 'Tea');
+    expect(button('More')).toBeTruthy();
+    // Without a title it can be called by its text later on, but it is kept.
+    await type(noteTitle()!, '');
+    await press(button('Back to Notes'));
+    expect(stored()).toHaveLength(1);
+  });
+
+  it('is ticked while it is read', async () => {
+    const box = (words: string, isDone: boolean) => `<li data-checked="${isDone}" data-type="taskItem"><p>${words}</p></li>`;
+    await open([note('1', 'Packing', { html: `<ul data-type="taskList">${box('Tent', false)}${box('Map', true)}</ul>` })]);
+    await press(row('Packing'));
+    const ticks = () => stored()[0].html.match(/data-checked="\w+"/g)!.map((tick) => tick.includes('true'));
+    const [tent, map] = all('.ProseMirror input');
+    await press(tent);
+    expect(ticks()).toEqual([true, true]);
+    await press(map);
+    expect(ticks()).toEqual([true, false]);
+    expect(isWriting()).toBe(false);
+  });
+
+  it('shows the first level of a list only, and all of it again', async () => {
+    await open([note('1', 'Plan', { html: '<ul><li><p>One</p><ul><li><p>Two</p></li></ul></li></ul>' }), note('2', 'Trip')]);
+    await press(row('Plan'));
+    await press(button('More'));
+    await press(button('Show first level only'));
+    expect(document.querySelector('.outline-collapsed .ProseMirror')).toBeTruthy();
+    await press(button('More'));
+    await press(button('Show all levels'));
+    expect(document.querySelector('.outline-collapsed')).toBeNull();
+    await press(button('Back to Notes'));
+    await press(row('Trip'));
+    await press(button('More'));
+    expect(button('Show first level only')).toBeUndefined();
+  });
+
+  it('is pinned and deleted from its menu, and Undo takes both back', async () => {
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await press(row('Soup'));
+    await press(button('More'));
+    await press(button('Pin to top'));
+    expect([said(), stored()[1].pinned]).toEqual(['Pinned to the top of your notesUndo', true]);
+    await press(button('Undo'));
+    expect(stored()[1].pinned).toBe(false);
+
+    await press(button('More'));
+    await press(button('Delete note: Soup'));
+    expect(titles()).toEqual(['Trip']);
+    await press(button('Undo'));
+    await wait(300);
+    expect(row('Soup').classList).toContain('just-found');
+  });
+});
+
+describe('a note that changes somewhere else', () => {
+  const other = note('2', 'Soup');
+
+  it('shows the new words, and the cursor stays where somebody writes', async () => {
+    const trip = note('1', 'Trip', { html: '<p>First</p><p>Second line</p>' });
+    await open([trip, other]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    await cursorBehind('Second');
+    await changedElsewhere([{ ...trip, html: '<p>First, longer</p><p>Second line, too</p>' }, other]);
+    expect(text().textContent).toBe('First, longerSecond line, too');
+    await edit((editor) => editor.commands.insertContent('!'));
+    expect(stored()[0].html).toBe('<p>First, longer</p><p>Second! line, too</p>');
+    expect(stored()[1]).toEqual(other);
+  });
+
+  it('does not touch what stands there when only other notes change', async () => {
+    const trip = note('1', 'Trip');
+    await open([trip, other]);
+    await press(row('Trip'));
+    const line = text().querySelector('p');
+    await changedElsewhere([note('3', 'Garden'), trip, { ...other, title: 'Lentil soup' }]);
+    expect(text().querySelector('p')).toBe(line);
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Garden', 'Trip', 'Lentil soup']);
+  });
+
+  it('leads back to the list when the note is gone, and never to another note', async () => {
+    await open([note('1', 'Trip'), other]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    await changedElsewhere([other], 'playground:storage-scope-changed');
+    expect(text()).toBeNull();
+    expect(titles()).toEqual(['Soup']);
+  });
+});
+
+describe('what belongs to a note', () => {
+  it('makes a reminder of the line with the cursor, and leads to it', async () => {
+    const openReminders = vi.fn();
+    await open([note('1', 'Garden', { html: '<ul><li><p>Buy soil tomorrow</p></li></ul><p></p>' })], null, openReminders);
+    await press(row('Garden'));
+    await press(button('Edit note'));
+    await cursorBehind('Buy');
+    await press(button('Remind'));
+    await wait();
+    expect(reminders()).toMatchObject([{ title: 'Buy soil', sourceNoteId: '1', sourceNoteTitle: 'Garden' }]);
+    expect(reminders()[0].schedule?.date).toBeTruthy();
+    expect(said()).toBe('Added to RemindersOpen');
+    await press(button('Open'));
+    expect(openReminders).toHaveBeenCalledOnce();
+    // Below the note it can be ticked right away.
+    expect(all('.note-linked').map((line) => line.textContent)).toEqual(['Buy soilTomorrow']);
+
+    await edit((editor) => editor.commands.focus('end'));
+    await press(button('Remind'));
+    expect(said()).toBe('Put the cursor on a line first');
+    expect(reminders()).toHaveLength(1);
+  });
+
+  it('shows related notes also while it is read, marks why, and opens one to read', async () => {
+    await open([
+      note('1', 'Garden plan', { html: '<p>Tomatoes and basil along the southern wall</p>' }),
+      note('2', 'Tomatoes', { html: '<p>Basil keeps tomatoes healthy</p>' })
+    ]);
+    await press(row('Garden plan'));
+    await wait(300);
+    const related = all('.related-note');
+    expect(related.map((one) => one.querySelector('.related-note-title')?.textContent)).toEqual(['Tomatoes']);
+    await act(async () => related[0].focus());
+    expect(all('.note-live-match-word').map((word) => word.textContent)).toEqual(['Tomatoes', 'basil']);
+    expect(stored()[0].html).toBe('<p>Tomatoes and basil along the southern wall</p>');
+    await press(related[0]);
+    expect(document.querySelector('h1.note-title')?.textContent).toBe('Tomatoes');
+    expect(isWriting()).toBe(false);
+  });
+
+  it('writes what is said where the cursor is, and stops listening with Done', async () => {
+    let speech!: Speech;
+    class Speech {
+      onstart?: () => void;
+      onresult?: (event: object) => void;
+      stop = vi.fn();
+      constructor() { speech = this; }
+      get processLocally() { return true; }
+      set processLocally(_on: boolean) { /* It always does. */ }
+      start() { this.onstart?.(); }
+      abort() { /* Nothing runs. */ }
+      hear(transcript: string, isFinal: boolean) {
+        this.onresult?.({ resultIndex: 0, results: [{ isFinal, length: 1, 0: { transcript } }] });
+      }
+    }
+    vi.stubGlobal('SpeechRecognition', Speech);
+    await open([note('1', 'Trip', { html: '<p>Pack the tent</p><p>Last</p>' })]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    await cursorBehind('tent');
+    await press(button('Dictate'));
+    expect(document.querySelector('.note-voice')?.textContent).toContain('Listening…');
+    await act(async () => speech.hear('and the', false));
+    expect(document.querySelector('.note-voice')?.textContent).toBe('and the');
+    await act(async () => speech.hear('and the map', true));
+    expect(stored()[0].html).toBe('<p>Pack the tent And the map</p><p>Last</p>');
+    expect(button('Stop').getAttribute('aria-pressed')).toBe('true');
+    await press(button('Done'));
+    expect(speech.stop).toHaveBeenCalled();
+    expect(document.querySelector('.note-voice')).toBeNull();
+  });
+
+  it('says why it cannot listen, and only until somebody is done', async () => {
+    await open([note('1', 'Trip')]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    await press(button('Dictate'));
+    expect(document.querySelector('.note-voice')?.textContent).toContain('On-device dictation is unavailable here.');
+    await press(button('Done'));
+    expect(document.querySelector('.note-voice')).toBeNull();
+  });
+});

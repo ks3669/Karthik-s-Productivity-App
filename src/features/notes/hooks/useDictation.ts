@@ -16,7 +16,7 @@ export function useDictation(editor: Editor | null, isWriting: boolean) {
         return;
       }
       const { $from } = editor.state.selection;
-      const before = $from.parent.textContent.slice(0, $from.parentOffset);
+      const before = $from.parent.textBetween(0, $from.parentOffset, undefined, ' ');
       editor.chain().focus().insertContent(`${/\S$/.test(before) ? ' ' : ''}${cleaned}`).run();
     }
   });

@@ -1,6 +1,6 @@
 import { createDocument, type Editor } from '@tiptap/core';
-import type { Node } from '@tiptap/pm/model';
-import { Selection, TextSelection } from '@tiptap/pm/state';
+import type { Node, ResolvedPos } from '@tiptap/pm/model';
+import { Selection } from '@tiptap/pm/state';
 
 export type Format = 'h1' | 'h2' | 'bold' | 'italic' | 'underline' | 'ul' | 'ol' | 'checklist';
 
@@ -86,6 +86,21 @@ function emptyLinesAtEnd(text: Node): number {
   return count;
 }
 
+/** Where the cursor belongs in the new text: in the same line, or else in one that begins the same. */
+function behindSameWords(text: Node, cursor: ResolvedPos): number | undefined {
+  const read = (line: Node) => line.textBetween(0, line.content.size, undefined, '\n');
+  const words = read(cursor.parent);
+  const before = words.slice(0, cursor.parentOffset);
+  let best: { place: number; far: number } | undefined;
+  text.descendants((line, at) => {
+    if (!line.isTextblock || !read(line).startsWith(before)) return;
+    const place = at + 1 + cursor.parentOffset;
+    const far = Math.abs(place - cursor.pos) + (read(line) === words ? 0 : text.content.size);
+    if (!best || far < best.far) best = { place, far };
+  });
+  return best?.place;
+}
+
 /**
  * Shows a text that was changed somewhere else, in another tab or on another device. Only what differs
  * is replaced: the cursor stays at its words, the page where it is, and Undo takes back only what was
@@ -103,9 +118,11 @@ export function showText(editor: Editor, html: string) {
   // Letters that are the same on both sides of the change were counted twice.
   const twice = Math.max(0, from - Math.min(to.a, to.b));
   let change = tr.replace(from, to.a + twice, next.slice(from, to.b + twice));
-  if (!change.doc.eq(next)) {
-    change = editor.state.tr.replaceWith(0, doc.content.size, next.content);
-    change.setSelection(TextSelection.near(change.doc.resolve(Math.min(selection.head, change.doc.content.size))));
+  if (!change.doc.eq(next)) change = editor.state.tr.replaceWith(0, doc.content.size, next.content);
+  // In the middle of what is replaced the cursor would lose its place.
+  if (change.mapping.mapResult(selection.head).deleted) {
+    const place = behindSameWords(change.doc, selection.$head) ?? Math.min(selection.head, change.doc.content.size);
+    change.setSelection(Selection.near(change.doc.resolve(place)));
   }
   editor.view.dispatch(change.setMeta('preventUpdate', true).setMeta('addToHistory', false));
 }
