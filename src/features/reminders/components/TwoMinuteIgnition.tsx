@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Said } from '../../../core/ui/Said';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import './moments.css';
@@ -142,6 +143,7 @@ export function TwoMinuteIgnition({
           </button>
         </div>
       </div>
+      <Said />
     </div>
   );
 }

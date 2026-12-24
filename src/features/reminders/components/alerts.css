@@ -1,78 +1,333 @@
-/* The cards that come up when a reminder is due, on every page. */
+/* A reminder that is due, on every page: one line that floats in at the lower edge, like the quiet line
+   that says what just happened. Several are one box with a line for each.
+   It lies over the end of the page. There the page gets that much longer, so nothing stays under it. */
 @layer components {
   .alert-toast-stack {
+    --edge-side: 22px;
+    --edge-below: 22px;
     position: fixed;
     z-index: 70;
-    top: calc(56px + env(safe-area-inset-top));
-    right: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: min(340px, calc(100vw - 24px));
-    max-height: calc(100dvh - 140px);
-    overflow-y: auto;
-    /* Room for the shadows, which the scrolling would cut off. Only the cards take presses. */
-    margin: -24px -20px -48px -24px;
-    padding: 24px 20px 48px 24px;
-    box-sizing: content-box;
-    pointer-events: none;
-    scrollbar-width: none;
+    right: var(--edge-side);
+    bottom: var(--edge-below);
+    min-width: 400px;
+    max-width: 560px;
   }
-  .alert-toast-card {
-    pointer-events: auto;
-    padding: 12px 14px;
-    border-radius: var(--radius-lg);
-    background: var(--pal-card);
+  .alert-toast-box {
+    --row-pad: 11px;
+    max-height: calc(100dvh - var(--edge-below, 0px) - 76px);
+    padding-inline: var(--hang);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-radius: 23px;
+    background: var(--lifted);
     box-shadow: var(--pal-float);
+    animation: alert-comes 0.42s var(--soft);
   }
+  .alert-toast-box.is-several {
+    --row-pad: 8px;
+    width: 440px;
+    max-width: 100%;
+    padding-block: 3px 4px;
+  }
+  @keyframes alert-comes {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  /* The picture of the last card, while it fades. */
+  .alert-toast-box.is-leaving {
+    position: fixed;
+    z-index: 70;
+    min-width: 0;
+    max-width: none;
+    animation: none;
+    pointer-events: none;
+  }
+
+  /* ---------- More than one: how many, and all of them away at once ---------- */
   .alert-toast-summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-block: 5px;
-    padding-inline-end: 6px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
+    margin-inline: -10px;
   }
-  .alert-toast-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: -6px -8px 0 0;
-  }
-  .alert-toast-title {
+  .alert-toast-fold {
+    gap: 15px;
     min-width: 0;
-    font-size: var(--text-row);
-    font-weight: 500;
+    padding-inline: 11px 12px;
   }
-  .alert-toast-steps {
-    margin: 6px 0 0;
-    padding-inline-start: 18px;
-    list-style: disc;
+  .alert-toast-fold > svg {
+    flex: none;
+    transition: transform 0.2s var(--soft);
   }
-  .alert-toast-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    margin-top: 10px;
+  .alert-toast-fold[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
   }
-  .alert-toast-snooze {
-    display: flex;
-    margin-inline: auto -6px;
-  }
-  .alert-snooze-chip {
-    padding-inline: 7px;
+  .alert-toast-fold > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  @media (max-width: 640px) {
+  /* ---------- One line: the circle, the words, when, and what can be done ---------- */
+  .alert-toast-words {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    min-width: 0;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+  }
+  .alert-toast-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .alert-toast-when {
+    flex: none;
+    padding-inline-end: 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .alert-toast-when.is-late {
+    color: var(--late);
+  }
+  .alert-toast-does {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    margin: -5px -10px -5px auto;
+  }
+  .alert-toast-later[aria-expanded='true'] {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .alert-toast-does > .alert-toast-dots {
+    display: none;
+  }
+  /* In a box of several each line is quiet. With the mouse or the keyboard on it, what can be done takes
+     the place of what is only good to know. */
+  @media (min-width: 701px) and (hover: hover) {
+    .alert-toast-box.is-several .alert-toast-card:not(.is-open) .alert-toast-does {
+      position: absolute;
+      top: 50%;
+      right: 0;
+      margin-block: 0;
+      padding-inline-start: 44px;
+      background: linear-gradient(90deg, transparent, var(--lifted) 40px);
+      opacity: 0;
+      transform: translateY(-50%);
+    }
+    .alert-toast-box.is-several .alert-toast-card:not(.is-open) :is(.alert-toast-does, .alert-toast-when) {
+      transition: opacity 0.16s var(--soft);
+    }
+    .alert-toast-box.is-several .alert-toast-line:is(:hover, :focus-within) .alert-toast-does {
+      opacity: 1;
+    }
+    .alert-toast-box.is-several .alert-toast-card:not(.is-open) .alert-toast-line:is(:hover, :focus-within) .alert-toast-when {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- Open: all of the words, the steps, and when to be reminded again ---------- */
+  .alert-toast-card.is-open .alert-toast-words {
+    flex-wrap: wrap;
+  }
+  .alert-toast-card.is-open .alert-toast-title {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .alert-toast-more {
+    /* It takes the room that is there and never makes the line wider. */
+    width: 0;
+    min-width: 100%;
+    padding: 0 0 11px var(--step);
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    /* It opens upwards, so it comes up under the finger that opened it. A second tap in a hurry must not
+       choose something nobody has read yet. */
+    animation: alert-wakes 0.45s;
+  }
+  @keyframes alert-wakes {
+    0%,
+    99% {
+      pointer-events: none;
+    }
+  }
+  .alert-toast-steps {
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+  }
+  .alert-toast-steps > li {
+    padding-block: 2px;
+    overflow-wrap: anywhere;
+  }
+  .alert-toast-again {
+    margin-inline-start: 0;
+  }
+  .alert-toast-again > span {
+    padding-inline-end: 4px;
+  }
+  .alert-toast-also {
+    display: none;
+  }
+
+  /* ---------- Little room, or no mouse to point with: ⋯ opens the rest in place ---------- */
+  @media (max-width: 700px) {
+    .alert-toast-does > :is(.alert-toast-later, .alert-toast-view) {
+      display: none;
+    }
+    .alert-toast-does > .alert-toast-dots {
+      display: inline-grid;
+    }
+    .alert-toast-also {
+      display: flex;
+    }
+    .alert-toast-box:not(.is-several) .alert-toast-also > .alert-toast-seen {
+      display: none;
+    }
+    /* What does not fit behind the words goes below them, as in the list. So they have the whole line. */
+    .alert-toast-box:not(.is-several) .alert-toast-words {
+      flex-wrap: wrap;
+    }
+    .alert-toast-title {
+      max-width: 100%;
+    }
+    .alert-toast-does {
+      margin-block: -8px;
+    }
+    .alert-toast-box.is-several .alert-toast-count {
+      display: none;
+    }
+  }
+  @media (max-width: 700px), (hover: none) {
+    .alert-toast-box.is-several .alert-toast-does {
+      margin-block: -9px;
+    }
+    .alert-toast-box.is-several .alert-toast-does > :not(.alert-toast-dots) {
+      display: none;
+    }
+    .alert-toast-box.is-several .alert-toast-does > .alert-toast-dots {
+      display: inline-grid;
+    }
+    .alert-toast-box.is-several .alert-toast-also {
+      display: flex;
+    }
+  }
+
+  /* ---------- In the menu: why desktop alerts are missing, right below the line that says so ---------- */
+  .alert-help {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 3px 5px 9px 38px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .alert-help > p {
+    flex: 1;
+    margin: 0;
+  }
+  .alert-help > .icon-btn {
+    margin-block: -6px 0;
+  }
+  .alert-help-sign {
+    margin-inline-start: auto;
+  }
+  .alert-help-sign:is([aria-expanded='true'] > *) {
+    visibility: hidden;
+  }
+
+  /* ---------- Around the cards ----------
+     The quiet line with its Undo keeps clear of them: it stands beside them where there is room for
+     both, and else right above. The end of the page can be scrolled out from under them, and so can
+     what the keyboard is on. */
+  .alert-toast-stack ~ .ws-shell .said-place,
+  .alert-toast-stack ~ .dialog-backdrop > .said-place {
+    bottom: calc(var(--alerts-high) + 32px);
+  }
+  .alert-toast-stack ~ .ws-shell .ws-stage-body {
+    padding-bottom: max(72px, calc(var(--alerts-high) + 40px));
+    scroll-padding-bottom: calc(var(--alerts-high) + 32px);
+  }
+  @media (min-width: 1280px) {
+    .alert-toast-stack ~ .ws-shell .said-place,
+    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+      right: calc(var(--alerts-wide) + 34px);
+      bottom: 22px;
+    }
+  }
+  /* A window has its answers at its lower right. The cards stay beside it, and there the words of a
+     card have a line of their own. */
+  .alert-toast-stack:has(~ .dialog-backdrop) {
+    min-width: 0;
+    max-width: max(360px, calc(50vw - 264px));
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-box:not(.is-several) .alert-toast-words {
+    flex-wrap: wrap;
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-title {
+    max-width: 100%;
+  }
+  .alert-toast-stack:has(~ .dialog-backdrop) .alert-toast-count {
+    display: none;
+  }
+
+  /* Phones and touch tablets: right above the five buttons, which stay free. */
+  @media (max-width: 959px), (hover: none), (pointer: coarse) {
     .alert-toast-stack {
-      right: 12px;
-      width: min(420px, calc(100vw - 24px));
-      margin-inline: -12px;
-      padding-inline: 12px;
+      --edge-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+      --edge-below: calc(max(62px, 53px + env(safe-area-inset-bottom)) + 10px);
+    }
+    .alert-toast-stack ~ .ws-shell .said-place {
+      right: 16px;
+      bottom: calc(var(--alerts-high) + 18px);
+    }
+    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+      right: 16px;
+      bottom: calc(var(--alerts-high) + 90px + env(safe-area-inset-bottom));
+    }
+    .alert-toast-stack ~ .ws-shell .ws-stage-body {
+      padding-bottom: calc(var(--alerts-high) + 28px);
+      scroll-padding-bottom: calc(var(--alerts-high) + 18px);
+    }
+  }
+  @media (max-width: 700px) {
+    .alert-toast-stack {
+      left: var(--edge-side);
+      min-width: 0;
+      max-width: none;
+    }
+    .alert-toast-box.is-several {
+      width: auto;
+    }
+  }
+  /* There a window stands at the bottom itself, so the cards go up to the strip that it leaves free,
+     and what the window says stands right below them. */
+  @media (max-width: 640px) {
+    .alert-toast-stack:has(~ .dialog-backdrop) {
+      top: max(8px, env(safe-area-inset-top));
+      bottom: auto;
+      max-width: none;
+    }
+    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+      position: absolute;
+      top: calc(max(8px, env(safe-area-inset-top)) + var(--alerts-high) + 8px);
+      right: 16px;
+      bottom: auto;
+      left: 16px;
+      height: auto;
+      margin: 0;
     }
   }
 }

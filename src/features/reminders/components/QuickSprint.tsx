@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Said } from '../../../core/ui/Said';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import {
@@ -255,6 +256,7 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
           </button>
         </div>
       </div>
+      <Said />
     </div>
   );
 }
@@ -292,6 +294,7 @@ function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose
           </button>
         </div>
       </div>
+      <Said />
     </div>
   );
 }
