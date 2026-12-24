@@ -15,7 +15,7 @@ interface InvitedProps {
 export function Invited({ item, answer, isWaiting, decide }: InvitedProps) {
   const isAccepting = answer?.action === 'accept';
   return (
-    <div className="row cn-card" role="listitem" tabIndex={-1} data-row={item.id}>
+    <div className="row cn-card" role="listitem" tabIndex={-1} data-row={item.doc ?? item.id}>
       <fieldset disabled={isWaiting} className="row-line hover-row">
         <div className="row-words">
           <h4 className="row-title">{item.title}</h4>

@@ -266,6 +266,14 @@ it('says that an answer is on its way, and keeps the invitation when it does not
   expect(button('Accept')).toBeDefined();
 });
 
+it('leaves the keyboard with a note, also when the first person on it is gone', async () => {
+  await open(share('ann'), share('ben'), guest('Soup'));
+  items = [share('ann', { state: 'revoked' }), share('ben'), guest('Soup')];
+  await press('Stop sharing with @ann');
+  await press('Stop sharing');
+  expect(document.activeElement).toBe(host.querySelector('[data-row="trip"]'));
+});
+
 it('leaves the keyboard with the row, or with the next one when the row is gone', async () => {
   await open(guest('Soup', { state: 'revoked', unread: true }), guest('Plan'), guest('List'));
   items = items.slice(1);

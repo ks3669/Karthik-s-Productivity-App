@@ -58,7 +58,7 @@ function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share
     run: () => run(doc ? 'delete_all' : 'delete', { id: first.id })
   };
   return (
-    <div className="row cn-card" role="listitem" tabIndex={-1} data-row={first.id}>
+    <div className="row cn-card" role="listitem" tabIndex={-1} data-row={doc ?? first.id}>
       <fieldset disabled={isWaiting}>
         <div className="row-line hover-row">
           <div className="row-words">
