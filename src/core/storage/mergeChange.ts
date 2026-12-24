@@ -276,15 +276,23 @@ function isSpare(note: Note, listed: Items): boolean {
 
 /**
  * True when `long` has all words of `text`. It is the same text with one piece more, because that is
- * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there.
+ * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there. And
+ * "Tom" is not in "Tim from", although a piece in the middle of the word is all they differ in.
  */
 function hasAllOf(long: string | undefined, text: string): boolean {
   if (long === undefined || long.length < text.length) return false;
   let start = 0;
   while (start < text.length && long[start] === text[start]) start += 1;
   let end = 0;
-  while (end < text.length - start && long[long.length - 1 - end] === text[text.length - 1 - end]) end += 1;
-  const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);
-  const startsOtherWord = !isLetter(text[start - 1]) && isLetter(text[start]) && isLetter(long[long.length - end - 1]);
-  return start + end === text.length && !startsOtherWord;
+  while (end < text.length && long[long.length - 1 - end] === text[text.length - 1 - end]) end += 1;
+  // The piece can be at any of these places: what is before it and what is behind it are the same.
+  for (let at = start; at >= text.length - end; at -= 1) {
+    const piece = long.slice(at, at + long.length - text.length);
+    const inWord = isLetter(text[at - 1]) && isLetter(text[at]);
+    const beforeWord = !inWord && isLetter(text[at]);
+    if (inWord ? !/[^\p{L}\p{N}]/u.test(piece) : !(beforeWord && isLetter(piece.at(-1)))) return true;
+  }
+  return false;
 }
+
+const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);

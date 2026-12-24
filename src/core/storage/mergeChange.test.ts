@@ -271,6 +271,8 @@ it('drops an extra note only where another note has all of its words', () => {
 
 it.each([
   ['Buy 5', 'Buy 5 apples', 1], ['Buy 5', 'Buy 55', 1], ['Buy 5', 'Buy 15', 2], ['Buy 5', 'Buy big 5', 1],
+  ['Call Tom', 'Call Tim from work', 2], ['Call Tom', 'Call Tim or Tom', 1], ['Call Tom', 'Call Tim from', 2],
+  ['Helo', 'Hello', 1], ['milk', 'make milk', 1],
   ['Ä', 'ÖÄ', 2], ['A and C', 'A, B and C', 1], ['A, B and C', 'A and C', 2], ['A and C', 'A or C', 2]
 ])('needs for "%s" and the later "%s" %i note(s)', (first, later, count) => {
   const notes = [note('n', '<p>Start</p>')];
