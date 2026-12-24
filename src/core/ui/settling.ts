@@ -74,6 +74,9 @@ export function keptOrder<Part>(before: readonly Part[], after: readonly Part[])
   return kept;
 }
 
+/** On two pages a part can land on the other one, beside where it was. */
+const isBeside = (was: DOMRect, is: DOMRect) => Math.abs(was.left - is.left) >= Math.min(was.width, is.width);
+
 /** The same curve as `--soft`. */
 const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
 const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
@@ -91,13 +94,19 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
   animations.forEach((animation) => animation.id === 'settle' && animation.cancel());
   // All of it is read before anything moves. In turns the browser would lay out the page for every row.
   const height = box.getBoundingClientRect().height;
+  const end = window.innerHeight;
+  /** What nobody can see neither fades nor appears, so a long list stays quick. */
+  const isInSight = (place: DOMRect) => place.height > 0 && place.top < end && place.top + place.height > 0;
   const ways = parts.map((part) => {
     const was = before.parts.get(part);
-    return was && kept.has(part) ? was.top - part.getBoundingClientRect().top : null;
+    const is = part.getBoundingClientRect();
+    if (was && kept.has(part) && !isBeside(was, is)) return was.top - is.top;
+    kept.delete(part);
+    return isInSight(is) ? null : 0;
   });
 
   for (const [part, was] of before.parts) {
-    if (kept.has(part) || !was.height) continue;
+    if (kept.has(part) || !isInSight(was)) continue;
     // One that is gone fades by itself. Of one that stands elsewhere now, a picture of it does.
     const ghost = part.isConnected ? (part.cloneNode(true) as HTMLElement) : part;
     ghost.classList.add('ghost');
