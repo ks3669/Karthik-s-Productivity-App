@@ -239,6 +239,26 @@ describe('a note that Home asks for', () => {
     expect(row('Soup').classList).toContain('just-found');
   });
 
+  it('is brought into sight on the way back, because nobody has seen the list yet', async () => {
+    document.querySelector('body > div')!.className = 'ws-stage-body';
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.matches('.note-library-title') ? new DOMRect(0, 900, 200, 20) : new DOMRect(0, 0, 800, 600);
+    });
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const isBroughtIn = () => shown.mock.contexts.includes(row('Soup').querySelector('.note-library-title')!);
+
+    askToOpenNote('2');
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await press(button('Back to Notes'));
+    expect(isBroughtIn()).toBe(true);
+
+    // Opened from the list, it leaves the list where it was.
+    shown.mockClear();
+    await press(row('Soup'));
+    await press(button('Back to Notes'));
+    expect(isBroughtIn()).toBe(false);
+  });
+
   it('opens nothing when it was deleted meanwhile or belongs to somebody else, also when it comes back later', async () => {
     askToOpenNote('2');
     await open([note('1', 'Trip')]);
