@@ -90,7 +90,7 @@
     <main>
       <a class="back" href="/">&larr; Back to Productivity Hub</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 22, 2026 &middot; Productivity Hub</p>
+      <p class="updated">Last updated: December 24, 2026 &middot; Productivity Hub</p>
 
       <p>
         Productivity Hub is a personal workspace for focus sessions, reminders, and structured notes. This policy explains what information we collect, how it
@@ -145,6 +145,7 @@
       <div class="callout">
         <strong>We do not send workspace content to external AI services.</strong>
         Daily summaries, note imports, diagrams, and reminder suggestions run in your browser.
+        Smart Search, if you turn it on, runs on our own server.
         Saving an item while signed in still syncs it to your account.
       </div>
       <ul>
@@ -162,6 +163,34 @@
           briefings and selected email excerpts during Gmail imports. This update stops those
           requests. It does not erase earlier submissions, cached results or saved items.
           You can review or dismiss pending imports in Reminders.</li>
+      </ul>
+
+      <h3>Smart Search, on our own server</h3>
+      <p>
+        Smart Search finds what you mean, not only the words you type: &ldquo;check teeth&rdquo;
+        finds your dentist reminder. We run the search model ourselves, so no AI company sees your
+        text. Smart Search is for signed-in accounts without a vault, and it starts only after you say yes.
+      </p>
+      <ul>
+        <li><strong>What our server reads:</strong> the words in your own notes and reminders, and
+          what you type into the search on Home or in the quick search window. A note that you own
+          and share is read together with what others wrote in it. Pictures, and notes that belong to
+          other people, are never sent.</li>
+        <li><strong>It keeps no text.</strong> Our server, hosted by Vercel, turns each text into a
+          row of numbers that stands for its meaning. Then it forgets the text. It does not save it,
+          log it or pass it on.</li>
+        <li><strong>Where the numbers are:</strong> in your account at Supabase, with a short
+          fingerprint that shows when a text has changed, and encrypted on your devices until you sign
+          out. They cannot be read like text, but they can hint at what a note is about, so we
+          protect them like your notes. For shared notes they stay on your device.</li>
+        <li><strong>Your notes never train the model.</strong> It learned from public texts and made-up examples.</li>
+        <li><strong>You stay in control.</strong> You can turn Smart Search off in Account Settings at
+          any time. That deletes the numbers from your account and this device at once, and from your
+          other devices when you next search there. The numbers of a note are also deleted with the
+          note, and all of them when you turn on the vault or delete your account. With the vault on,
+          search never sends anything to our server.</li>
+        <li>With your account we also save your answer, and how much computing time Smart Search used
+          for you that day, so that everyone gets a fair share.</li>
       </ul>
 
       <h2>4. How Your Data Is Protected</h2>
