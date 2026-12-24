@@ -1,0 +1,44 @@
+/* Your week: one more group of the list, with numbers where the other rows have their circles. */
+@layer components {
+  /* It opens right below the white line. Closed it takes no room, not even the distance to that line. */
+  .week:not(.is-on) {
+    margin-top: -8px;
+  }
+  /* The cross stands at the end of the title, also where the words below it need a line of their own. */
+  .week .grp {
+    position: relative;
+    padding-inline-end: 40px;
+  }
+  .week .grp > .icon-btn {
+    position: absolute;
+    top: calc(var(--text-group--line-height) / 2);
+    right: -8px;
+    transform: translateY(-50%);
+  }
+  .week-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* A long number hangs out on both sides, and the words stay where they are. */
+  .week-sign {
+    display: grid;
+    flex: none;
+    justify-content: center;
+    width: 18px;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  svg.week-sign {
+    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
+    color: var(--pal-text-muted);
+  }
+  .week-none {
+    color: var(--pal-text-muted);
+  }
+  .week-most {
+    margin-top: 8px;
+  }
+}
