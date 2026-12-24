@@ -6,7 +6,10 @@ import type { NoteItem } from '../../../domain/notes/types';
 import { noteName } from '../utils/noteSummary';
 import type { useNotes } from './useNotes';
 
-type Saved = Pick<ReturnType<typeof useNotes>, 'moveNoteToTrash' | 'restoreNoteFromTrash' | 'dismissTrashNotice'>;
+type Saved = Pick<
+  ReturnType<typeof useNotes>,
+  'togglePinNote' | 'moveNoteToTrash' | 'restoreNoteFromTrash' | 'dismissTrashNotice'
+>;
 
 interface List {
   isOpen: boolean;
@@ -21,8 +24,8 @@ async function isSaved(id: string): Promise<boolean> {
 }
 
 /**
- * Deleting and putting back. Both happen at once and are said in the quiet line, with the way back or
- * the way there. Use it in the page, because the line drops its buttons when that is gone.
+ * Pinning, deleting and putting back. All of it happens at once and is said in the quiet line, with the
+ * way back or the way there. Use it in the page, because the line drops its buttons when that is gone.
  */
 export function useNoteChanges(saved: Saved, list: List) {
   const say = useSay();
@@ -37,6 +40,13 @@ export function useNoteChanges(saved: Saved, list: List) {
     say(`Put back: ${noteName(note)}`, { also: { label: 'Show it', run: () => latest.current.show(note.id) } });
 
   return {
+    /** For an open note. In the list everybody sees where it goes. */
+    pin(note: NoteItem) {
+      const toggle = () => saved.togglePinNote(note.id);
+      toggle();
+      say(note.pinned ? 'No longer pinned' : 'Pinned to the top of your notes', { undo: toggle });
+    },
+
     remove(note: NoteItem) {
       saved.moveNoteToTrash(note.id);
       say(`Moved to the Recycle Bin: ${noteName(note)}`, {

@@ -1,0 +1,94 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { EditorView } from '@tiptap/pm/view';
+import { useEditor, type Editor } from '@tiptap/react';
+import { endOfWords, moveInList, showText } from '../utils/noteEditor';
+import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+
+/** Ticking a box is the one change that needs no writing. While somebody writes, the box does it by itself. */
+function tick(view: EditorView, event: Event) {
+  const box = event.target as HTMLInputElement;
+  const row = box.closest('li[data-checked]');
+  if (view.editable || !row) return;
+  const inside = view.state.doc.resolve(view.posAtDOM(row, 0));
+  if (inside.parent.type.name !== 'taskItem') return;
+  view.dispatch(
+    view.state.tr.setNodeMarkup(inside.before(), undefined, { ...inside.parent.attrs, checked: box.checked })
+  );
+}
+
+interface NoteText {
+  /** The text as it is saved. */
+  html: string;
+  isWriting: boolean;
+  onChange: (html: string) => void;
+}
+
+/**
+ * The text of one open note. Reading and writing are the same editor, only that it takes no letters
+ * while somebody reads. So pressing "Edit" moves no word, and nothing has to be drawn again.
+ */
+export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor | null {
+  // The text on the screen: what was given, or what was saved last.
+  const known = useRef(html);
+  // The same the way the editor writes it. It differs in small ways, and that is not a change.
+  // Null until the editor is ready: what it changes before that, it did on its own.
+  const written = useRef<string | null>(null);
+  const writing = useRef(isWriting);
+  writing.current = isWriting;
+
+  // Given to the editor once. It takes every new object for a change, and would look at the whole text again.
+  const [settings] = useState(() => ({
+    content: normalizeLegacyNoteHtml(html),
+    extensions: createNoteTipTapExtensions('Write something…'),
+    editorProps: {
+      attributes: () => ({ class: 'note-editor', 'aria-label': writing.current ? 'Note body' : 'Note contents' }),
+      handleKeyDown: (view: EditorView, event: KeyboardEvent) => {
+        const { editor } = view.dom as HTMLElement & { editor?: Editor };
+        if (event.key !== 'Tab' || !editor || !moveInList(editor, !event.shiftKey)) return false;
+        event.preventDefault();
+        return true;
+      },
+      handleDOMEvents: { change: tick }
+    }
+  }));
+
+  const editor = useEditor({
+    ...settings,
+    editable: isWriting,
+    onCreate: ({ editor: ready }) => {
+      written.current = storedHtml(ready);
+    },
+    onUpdate: ({ editor: changed }) => {
+      const now = storedHtml(changed);
+      if (written.current === null || now === written.current) return;
+      written.current = now;
+      known.current = now;
+      onChange(now);
+    }
+  });
+
+  // The cursor waits behind the last word, until somebody presses elsewhere. This has to be the first step
+  // the editor takes: after a list it adds an empty last line along with it. On iPhones and Android that
+  // would else come in the middle of `focus`, and the app would stop with an error.
+  useLayoutEffect(() => {
+    editor?.view.dispatch(editor.state.tr.setSelection(endOfWords(editor.state.doc)));
+  }, [editor]);
+
+  useLayoutEffect(() => {
+    if (!editor || editor.isEditable === isWriting) return;
+    editor.setEditable(isWriting, false);
+    // Closes the keyboard of a phone, too.
+    if (!isWriting) editor.commands.blur();
+  }, [editor, isWriting]);
+
+  // The note was changed somewhere else. This must not run for what was just typed here, or every
+  // letter would be put in twice and move the cursor.
+  useEffect(() => {
+    if (!editor || html === known.current) return;
+    known.current = html;
+    showText(editor, normalizeLegacyNoteHtml(html));
+    written.current = storedHtml(editor);
+  }, [editor, html]);
+
+  return editor;
+}

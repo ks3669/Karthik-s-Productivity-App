@@ -246,10 +246,8 @@ export async function collectExportBundle(
   if (scope === 'all' || scope === 'notes-all' || scope === 'note-single') {
     const rawNotes = await localStore.get<RawNote[]>(NOTES_STORAGE_KEY, []);
     const allNotes = Array.isArray(rawNotes) ? rawNotes : [];
-    const targetNotes =
-      scope === 'note-single' && singleNoteId
-        ? allNotes.filter((n) => n.id === singleNoteId)
-        : allNotes;
+    // Whoever asks for one note never gets all of them, also when it is not known which one.
+    const targetNotes = scope === 'note-single' ? allNotes.filter((n) => n.id === singleNoteId) : allNotes;
 
     bundle.notes = targetNotes.map((n): ExportNoteEntry => ({
       id: n.id,

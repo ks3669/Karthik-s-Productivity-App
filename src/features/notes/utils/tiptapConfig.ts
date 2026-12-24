@@ -9,7 +9,7 @@ import { LiveMatchHighlight } from './liveMatchExtension';
 
 /**
  * Converts legacy `.note-check-row` DOM markup into native TipTap TaskList HTML
- * and sanitizes HTML so older or synced notes render safely in Reader and Editor modes.
+ * and sanitizes HTML so older or synced notes render safely, read or written.
  */
 export function normalizeLegacyNoteHtml(html: string): string {
   if (!html || !html.trim()) return '';
@@ -35,11 +35,9 @@ export function normalizeLegacyNoteHtml(html: string): string {
   return sanitizeRichHtml(doc.body.innerHTML);
 }
 
-export function createNoteTipTapExtensions(
-  placeholderText?: string,
-  { enableLiveMatches = false, tickWhileReading = false }: { enableLiveMatches?: boolean; tickWhileReading?: boolean } = {}
-) {
-  const base = [
+/** `hint` stands in an empty note while somebody writes. */
+export function createNoteTipTapExtensions(hint = '') {
+  return [
     StarterKit.configure({
       underline: false, // Registered explicitly below.
       // The sanitizer drops these, so one made while typing would vanish again.
@@ -52,15 +50,11 @@ export function createNoteTipTapExtensions(
     }),
     Underline,
     TaskList,
-    // Without this answer the library puts a box that is ticked in a read-only note back at once.
-    TaskItem.configure({ nested: true, ...(tickWhileReading && { onReadOnlyChecked: () => true }) }),
-    ...(enableLiveMatches ? [LiveMatchHighlight] : [])
+    // Without this answer the library puts a box that is ticked while reading back at once.
+    TaskItem.configure({ nested: true, onReadOnlyChecked: () => true }),
+    LiveMatchHighlight,
+    Placeholder.configure({ placeholder: hint })
   ];
-
-  if (placeholderText) {
-    return [...base, Placeholder.configure({ placeholder: placeholderText })];
-  }
-  return base;
 }
 
 /** A note's text as it is stored. The empty line the editor keeps at the end is not part of it. */

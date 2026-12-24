@@ -8,6 +8,7 @@ import {
 } from '../../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
+import { pressable } from '../../../core/ui/pressable';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
 
@@ -15,7 +16,7 @@ interface LinkedRemindersProps {
   noteId: string;
   noteTitle: string;
   noteHtml: string;
-  onOpenReminders?: () => void;
+  onOpenReminders: () => void;
 }
 
 /** The reminders made from this note, and an offer to make one of each open checklist item. */
@@ -59,8 +60,12 @@ export function LinkedReminders({ noteId, noteTitle, noteHtml, onOpenReminders }
       {linked.length > 0 && <h2 className="section-label">Reminders from this note</h2>}
       {linked.map((reminder) => {
         const when = formatScheduleSummary(reminder.schedule);
+        const open = () => {
+          setPendingHighlightTarget('reminder', reminder.id);
+          onOpenReminders();
+        };
         return (
-          <div key={reminder.id} className={`note-linked hover-row${reminder.completed ? ' is-done' : ''}`}>
+          <div key={reminder.id} className={`row-line hover-row note-linked${reminder.completed ? ' is-done' : ''}`}>
             <input
               type="checkbox"
               className="tick"
@@ -68,22 +73,16 @@ export function LinkedReminders({ noteId, noteTitle, noteHtml, onOpenReminders }
               onChange={() => void toggleLinkedReminderById(reminder.id)}
               aria-label={`Toggle linked reminder: ${reminder.title}`}
             />
-            {onOpenReminders ? (
-              <button
-                type="button"
-                className="note-linked-title"
-                aria-label={`Open reminder: ${reminder.title}`}
-                onClick={() => {
-                  setPendingHighlightTarget('reminder', reminder.id);
-                  onOpenReminders();
-                }}
-              >
+            <div className="row-words">
+              <span className="row-title" aria-label={`Open reminder: ${reminder.title}`} {...pressable(open)}>
                 {reminder.title}
-              </button>
-            ) : (
-              <span className="note-linked-title">{reminder.title}</span>
-            )}
-            {when && <span className="note-linked-when">{when}</span>}
+              </span>
+              {when && (
+                <span className="row-info">
+                  <span className="row-when">{when}</span>
+                </span>
+              )}
+            </div>
           </div>
         );
       })}
