@@ -6,6 +6,8 @@ export interface DockItem {
   id: AppView;
   mobileLabel: string;
   icon: LucideIcon;
+  /** The class with the colours of its service. */
+  area?: string;
 }
 
 interface MobileDockProps {
@@ -24,19 +26,19 @@ interface MobileDockProps {
 export function MobileDock({
   items, activeView, accountId, settingsLabel, syncIssue = false, timeLeft, onNavigate
 }: MobileDockProps) {
-  const tabProps = (id: AppView) => ({
+  const tabProps = (id: AppView, area = '') => ({
     type: 'button' as const,
     onClick: () => onNavigate(id),
     'aria-current': activeView === id ? ('page' as const) : undefined,
-    className: `ws-mobile-tab${activeView === id ? ' is-active' : ''}`
+    className: `ws-mobile-tab ${area}${activeView === id ? ' is-active' : ''}`
   });
 
   return (
     <nav className="ws-mobile-dock" aria-label="Mobile navigation">
-      {items.map(({ id, mobileLabel, icon: Icon }) => {
+      {items.map(({ id, mobileLabel, icon: Icon, area }) => {
         const running = id === 'pomodoro' ? timeLeft : undefined;
         return (
-          <button key={id} {...tabProps(id)} aria-label={running && `${mobileLabel}, ${running} left`}>
+          <button key={id} {...tabProps(id, area)} aria-label={running && `${mobileLabel}, ${running} left`}>
             <span className="ws-mobile-tab-icon"><Icon size={21} strokeWidth={1.75} aria-hidden="true" /></span>
             <span className={running && 'tabular-nums'}>{running ?? mobileLabel}</span>
           </button>

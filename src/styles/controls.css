@@ -531,6 +531,22 @@
     }
   }
 
+  /* ---------- The three areas ----------
+     Reminders, Notes and the timer each have one colour, the same in the menu, on Home and on phones.
+     What carries the class draws its sign with --area, on --tile. */
+  .area-1 {
+    --area: var(--area-1);
+    --tile: var(--tile-1);
+  }
+  .area-2 {
+    --area: var(--area-2);
+    --tile: var(--tile-2);
+  }
+  .area-3 {
+    --area: var(--area-3);
+    --tile: var(--tile-3);
+  }
+
   /* ---------- Page pieces ---------- */
   .page {
     width: 100%;
@@ -787,7 +803,9 @@
     .notice {
       row-gap: 8px;
     }
+    /* Buttons react a little beyond their edge, so two lines of them need this much between them. */
     .notice-actions {
+      row-gap: 6px;
       margin-block: 0;
     }
     .notice-actions :is(.btn, .icon-btn) {
