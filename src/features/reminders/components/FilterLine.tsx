@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-import { Ai } from '../../../core/ui/Ai';
 import type { ReminderFilters } from '../hooks/useReminderFilters';
 import { SortMenu, categoryLabel } from './SortMenu';
+import { Together } from './Together';
 import '../filters.css';
 
 const FILTERS = [
@@ -11,12 +11,6 @@ const FILTERS = [
   { id: 'urgent', label: 'Urgent' },
   { id: 'scheduled', label: 'Scheduled' }
 ] as const;
-
-const BATCH_REASONS: Record<string, string> = {
-  fuzzy: 'Grouped by shared word or similar spelling',
-  semantic: 'Grouped by meaning, on this device',
-  category: 'Grouped by category'
-};
 
 /** The quiet line above the list: what to look at, what goes together, and how it is sorted. */
 export function FilterLine({ filters }: { filters: ReminderFilters }) {
@@ -78,35 +72,7 @@ export function FilterLine({ filters }: { filters: ReminderFilters }) {
           )}
         </div>
 
-        {batches.length > 0 && filter !== 'category' && (
-          <div className="rem-together" role="region" aria-label="Batch mode suggestions">
-            <Ai>Do together</Ai>
-            {batches.map((cluster) => {
-              const isActive = selectedBatchId === cluster.id;
-              return (
-                <button
-                  key={cluster.id}
-                  type="button"
-                  className={`chip${isActive ? ' is-active' : ''}`}
-                  aria-pressed={isActive}
-                  title={BATCH_REASONS[cluster.kind] ?? 'Grouped by place or action'}
-                  onClick={() => (isActive ? filters.showFilter('all') : filters.showBatch(cluster.id))}
-                >
-                  {cluster.count} {cluster.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              className="icon-btn"
-              title="Not now"
-              aria-label="Dismiss batch suggestions"
-              onClick={filters.dismissBatches}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        {batches.length > 0 && filter !== 'category' && <Together filters={filters} />}
       </div>
       <SortMenu filters={filters} />
     </div>

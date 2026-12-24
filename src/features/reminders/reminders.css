@@ -13,6 +13,12 @@
   .reminders > .rows:has(> :is(.row, .rem-quiet):first-child) {
     margin-top: 10px;
   }
+  .rem-calendar {
+    margin-top: 18px;
+  }
+  .completed-drawer + .drawer {
+    margin-top: 14px;
+  }
   /* The second list follows like one more group. */
   .reminders > .rem-rest > .grp:first-child {
     margin-top: 30px;
