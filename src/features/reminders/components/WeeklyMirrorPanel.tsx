@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import type { WeeklyMirrorStats } from '../../../domain/reminders/weeklyMirror';
+import './moments.css';
 
 interface WeeklyMirrorPanelProps {
   stats: WeeklyMirrorStats;

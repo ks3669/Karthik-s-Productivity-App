@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import './moments.css';
 
 const IGNITION_SECONDS = 120;
 

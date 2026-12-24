@@ -1,5 +1,6 @@
 import { Notice } from '../../../core/ui/Notice';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
+import './moments.css';
 
 export interface TriageUndoNotice {
   count: number;

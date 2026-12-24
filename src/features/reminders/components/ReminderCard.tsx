@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Timer, Trash2, X, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { Notice } from '../../../core/ui/Notice';
-import { getAvoidanceState, suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem, type ReminderSchedule } from '../../../domain/reminders/types';
 import {
   formatShortCompletedDate,
@@ -10,6 +8,7 @@ import {
 } from '../../../domain/reminders/overdue';
 import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
+import { OftenMoved } from './OftenMoved';
 import { SchedulePicker } from './SchedulePicker';
 import { SubReminderTree } from './SubReminderTree';
 
@@ -72,9 +71,6 @@ export function ReminderCard({
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(reminder.title);
   const [dragOver, setDragOver] = useState(false);
-  const [avoidanceOpen, setAvoidanceOpen] = useState(false);
-  const [tinyStepDraft, setTinyStepDraft] = useState('');
-  const [dismissedAvoidCount, setDismissedAvoidCount] = useState<number | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -103,19 +99,9 @@ export function ReminderCard({
   const isRecurring = Boolean(reminder.schedule && reminder.schedule.repeat !== 'none');
   const isOverdue = isReminderOverdue(reminder);
   const postponeCount = reminder.postponeCount ?? 0;
-  const avoidance = getAvoidanceState(reminder);
-  const starterStep = suggestStarterStep(reminder);
-  const showAvoidanceRadar = avoidance.avoided && dismissedAvoidCount !== avoidance.postponeCount;
   const completedLabel =
     completed && reminder.completedAt ? formatShortCompletedDate(reminder.completedAt) : '';
   const canEditTitle = !completed && Boolean(onEditPrimaryTitle);
-
-  /** The tiny-step question is answered: it stays away until the reminder is moved once more. */
-  const closeAvoidance = () => {
-    setTinyStepDraft('');
-    setAvoidanceOpen(false);
-    setDismissedAvoidCount(avoidance.postponeCount);
-  };
 
   const actions: RowAction[] = [];
   if (!completed) {
@@ -341,81 +327,13 @@ export function ReminderCard({
         )}
       </AnimatePresence>
 
-      {showAvoidanceRadar && (
-        <div className="rem-under">
-          <Notice
-            role="region"
-            label="Avoidance Radar"
-            onClose={closeAvoidance}
-            closeLabel="Dismiss avoidance prompt"
-            actions={
-              <>
-                <button type="button" className="btn" onClick={() => setAvoidanceOpen((v) => !v)}>
-                  Tiny 2-min step
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => onDeletePrimary(reminder.id)}>
-                  Let go
-                </button>
-              </>
-            }
-          >
-            {avoidance.message}
-          </Notice>
-
-          {avoidanceOpen && (
-            <form
-              className="avoidance-step-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const step = tinyStepDraft.trim();
-                if (!step) return;
-                onAddSub(reminder.id, step);
-                closeAvoidance();
-              }}
-            >
-              <input
-                type="text"
-                maxLength={120}
-                value={tinyStepDraft}
-                onChange={(e) => setTinyStepDraft(e.target.value)}
-                placeholder="Smallest 2-min first step (e.g. open the folder)"
-                aria-label="Tiny 2-minute first step"
-                className="field"
-              />
-              <button type="submit" className="btn">
-                Add step
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  onAddSub(reminder.id, starterStep);
-                  closeAvoidance();
-                }}
-              >
-                Use: {starterStep}
-              </button>
-              {onFocusTask && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    const step = tinyStepDraft.trim();
-                    if (step) {
-                      onAddSub(reminder.id, step);
-                      onFocusTask(`${title}: ${step}`);
-                    } else {
-                      onFocusTask(title);
-                    }
-                    closeAvoidance();
-                  }}
-                >
-                  Start focus
-                </button>
-              )}
-            </form>
-          )}
-        </div>
+      {!completed && (
+        <OftenMoved
+          reminder={reminder}
+          onAddStep={onAddSub}
+          onLetGo={onDeletePrimary}
+          onFocusTask={onFocusTask}
+        />
       )}
 
       <SubReminderTree

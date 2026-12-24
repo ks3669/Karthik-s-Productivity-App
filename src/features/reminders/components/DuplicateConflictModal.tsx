@@ -2,6 +2,7 @@ import { Dialog } from '../../../core/ui/Dialog';
 import type { DuplicateConflictReason } from '../../../domain/reminders/dedupe';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from '../../../domain/reminders/types';
+import './moments.css';
 
 export interface PendingDuplicateConflict {
   existing: ReminderItem;

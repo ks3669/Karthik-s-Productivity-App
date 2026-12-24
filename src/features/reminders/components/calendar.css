@@ -1,0 +1,218 @@
+/* The calendar on the Reminders page: a week or a month. */
+@layer components {
+  /* ---------- Calendar ---------- */
+  body:has(.cal-shell) {
+    --page-width: 1080px;
+  }
+  .cal-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .cal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .cal-range {
+    flex: 1;
+    margin: 0;
+    font-size: var(--text-row);
+    font-weight: 600;
+  }
+  .cal-nav {
+    display: flex;
+    align-items: center;
+  }
+  .cal-week,
+  .cal-month {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .cal-day {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 8px 12px;
+    border: 0;
+    border-top: 1px solid var(--pal-border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    transition: background-color 0.12s ease;
+  }
+  .cal-day:hover {
+    background: var(--pal-hover);
+  }
+  .cal-day[aria-pressed='true'] {
+    background: var(--pal-accent-soft);
+  }
+  .cal-day:focus-visible {
+    outline-offset: -2px;
+  }
+  .cal-week > .cal-day {
+    min-height: 240px;
+  }
+  .cal-week > .cal-day + .cal-day,
+  .cal-month > .cal-day:not(:nth-child(7n + 1)) {
+    border-inline-start: 1px solid var(--pal-border);
+  }
+  .cal-month > .cal-day {
+    gap: 4px;
+    min-height: 96px;
+    padding: 6px 7px 8px;
+  }
+  .cal-month > .cal-dow {
+    padding: 0 8px 8px;
+  }
+  .cal-day.is-outside {
+    color: var(--pal-text-muted);
+  }
+  .cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .cal-dow {
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+  }
+  .cal-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    margin-inline-start: -4px;
+    border-radius: 50%;
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-month .cal-num {
+    align-self: flex-start;
+  }
+  .cal-day-head .cal-num {
+    margin-inline: 0 -4px;
+  }
+  .is-today .cal-num {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-weight: 600;
+  }
+  .cal-items {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+    line-height: 1rem;
+  }
+  .cal-item {
+    display: flex;
+    gap: 6px;
+  }
+  .cal-item > .dot {
+    width: 6px;
+    height: 6px;
+    margin-top: 5px;
+  }
+  .cal-item-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .cal-month .cal-item-text {
+    -webkit-line-clamp: 1;
+  }
+  .cal-more {
+    color: var(--pal-text-muted);
+  }
+  .cal-picked {
+    padding-top: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  .cal-picked-head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  .cal-undated {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .cal-undated > .chip {
+    max-width: 100%;
+  }
+
+  /* ---------- Phones ---------- */
+  @media (max-width: 760px) {
+    .cal-head > .cal-range {
+      flex-basis: 100%;
+    }
+    .cal-nav {
+      margin-inline: auto -8px;
+    }
+    /* A week as a list of days, so the words have room. */
+    .cal-week {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cal-week > .cal-day {
+      flex-direction: row;
+      gap: 16px;
+      min-height: 52px;
+      padding: 10px 4px;
+    }
+    .cal-week > .cal-day + .cal-day {
+      border-inline-start: 0;
+    }
+    .cal-week .cal-day-head {
+      flex: none;
+      width: 62px;
+      height: 24px;
+    }
+    .cal-week .cal-items {
+      flex: 1;
+      min-width: 0;
+      padding-top: 3px;
+      font-size: var(--text-ui);
+      line-height: 1.125rem;
+    }
+    .cal-month > .cal-day {
+      align-items: center;
+      min-height: 58px;
+      padding: 6px 2px;
+    }
+    .cal-month > .cal-dow {
+      padding-inline: 0;
+      text-align: center;
+    }
+    .cal-month .cal-num {
+      align-self: center;
+      margin: 0;
+    }
+    /* No room for words: a dot for each of the first two, and how many more there are. */
+    .cal-month .cal-items {
+      flex-direction: row;
+      align-items: center;
+      gap: 3px;
+      font-size: var(--text-2xs);
+    }
+    .cal-month .cal-item > .dot {
+      margin-top: 0;
+    }
+    .cal-month :is(.cal-item-text, .cal-more > span) {
+      display: none;
+    }
+  }
+}

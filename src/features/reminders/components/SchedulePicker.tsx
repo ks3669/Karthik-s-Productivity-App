@@ -11,6 +11,7 @@ import {
   parseIsoDate,
   toIsoDate
 } from '../../../domain/reminders/schedule';
+import './when.css';
 
 interface SchedulePickerProps {
   value: ReminderSchedule | null;

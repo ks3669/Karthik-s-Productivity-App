@@ -12,6 +12,7 @@ import {
 } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { TwoMinuteIgnition } from './TwoMinuteIgnition';
+import './moments.css';
 
 interface QuickSprintProps {
   sprint: SprintState;

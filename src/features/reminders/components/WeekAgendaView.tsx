@@ -9,6 +9,7 @@ import {
   buildCalendarWeekDays,
   type CalendarDayBucket
 } from './calendarModel';
+import './calendar.css';
 
 export interface AgendaDayBucket {
   iso: string;

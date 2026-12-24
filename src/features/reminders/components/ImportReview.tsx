@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import type { ReminderTag } from '../../../domain/reminders/types';
+import './moments.css';
 
 interface ImportedReminder {
   id: string;
