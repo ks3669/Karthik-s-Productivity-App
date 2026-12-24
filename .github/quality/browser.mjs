@@ -13,6 +13,7 @@ import { checkSprint } from './sprint.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
+import { checkTwoTabs } from './twoTabs.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
@@ -692,6 +693,7 @@ try {
     await page.getByText('Unlock Encrypted Vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
+    await checkTwoTabs(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);

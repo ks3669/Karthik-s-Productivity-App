@@ -6,7 +6,7 @@ import { dropMemory, readMemory, writeMemory } from './accountMemory';
 import { getDb, STORE_NAME } from './database';
 import { PRIVATE_KEYS, STORAGE_KEYS } from './keys';
 import { announceWorkspace, getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
-import { itemTimestamp, mergeConflictValue, type SyncIdItem } from './syncMerge';
+import { mergeConflictValue, sameJson } from './syncMerge';
 import { reportSyncError } from './syncStatus';
 
 /**
@@ -279,20 +279,11 @@ export function mergeCloudValue(uid: string, base: string, remote: unknown): boo
   return true;
 }
 
-/** Applies a change made in another open tab. Returns true if this tab's value changed. */
+/** Applies a change made in another open tab. Lists have `mergeTabList`. Returns true if this tab's value changed. */
 export function mergeTabValue(uid: string, base: string, incoming: unknown): boolean {
   const current = getAccountValue(uid, base);
   if (unsent.has(base) || current === undefined || !isMergeable(base)) return mergeCloudValue(uid, base, incoming);
-  // The other tab decides which items exist, because it may have deleted or restored some.
-  // It may not have seen the newest version of the others.
-  let next: unknown;
-  if (Array.isArray(incoming) && Array.isArray(current)) {
-    const mine = new Map((current as SyncIdItem[]).map((item) => [item?.id, item]));
-    next = (incoming as SyncIdItem[]).map((item) => {
-      const own = mine.get(item?.id);
-      return own && itemTimestamp(own) > itemTimestamp(item) ? own : item;
-    });
-  } else next = mergeConflictValue(base, incoming, current);
+  const next = mergeConflictValue(base, incoming, current);
   if (sameJson(next, incoming)) return mergeCloudValue(uid, base, incoming);
   const changed = !sameJson(next, current);
   putAccountValue(uid, base, next);
@@ -326,18 +317,6 @@ function isMergeable(base: string): boolean {
   return base === STORAGE_KEYS.POMODORO_HISTORY || base === STORAGE_KEYS.ACCOUNT_SETTINGS ||
     base === STORAGE_KEYS.EMAIL_REVIEW || base === STORAGE_KEYS.NOTES || base === STORAGE_KEYS.NOTES_TRASH ||
     base === STORAGE_KEYS.REMINDERS || base === STORAGE_KEYS.REMINDERS_TRASH;
-}
-
-/** The database reorders object keys, so comparing text would report changes that did not happen. */
-export function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  // JSON drops undefined values, so ignore them here too.
-  const keys = (value: object) => Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined);
-  const left = keys(a);
-  return left.length === keys(b).length && left.every((key) =>
-    Object.prototype.hasOwnProperty.call(b, key) &&
-    sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
 export function browserKeys(): string[] {
