@@ -97,7 +97,7 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
-      leavePage();
+      if (target !== view) leavePage();
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
         if (cur === target) return prev;
@@ -106,7 +106,7 @@ export function App() {
       });
       syncUrlHash(target, pushHash);
     },
-    [syncUrlHash]
+    [syncUrlHash, view]
   );
 
   const goBack = useCallback(() => {
