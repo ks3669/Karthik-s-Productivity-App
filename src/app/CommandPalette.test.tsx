@@ -80,6 +80,16 @@ it('starts at the top again when another word is typed, with a place called by i
   expect(onNavigate).toHaveBeenCalledExactlyOnceWith('settings');
 });
 
+it('finds the settings by "account" too, as their button on phones says, but a note with that name first', async () => {
+  await type('account');
+  await vi.waitFor(() => expect(names()).toEqual(['Settings', 'Remind me: Account', 'Start Focus Timer for: account']));
+  await save({ id: 'bank', title: 'Account numbers', html: '<p>In the blue folder</p>', createdAt: 2, updatedAt: 2 });
+  await vi.waitFor(() => expect(names().slice(0, 2)).toEqual(['Account numbers', 'Settings']));
+  await key('ArrowDown');
+  await key('Enter');
+  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('settings');
+});
+
 it('puts what was found before anything that changes a setting or opens another page', async () => {
   await save({ id: 'trip', title: 'About the trip', html: '<p>Two nights</p>', createdAt: 2, updatedAt: 2 });
   await type('about');

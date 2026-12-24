@@ -1,4 +1,4 @@
-/* Deleted notes and reminders: before they go, and while they wait. */
+/* Deleted notes and reminders, as long as they wait in the bin. */
 @layer components {
   /* No circles here, so the words begin on the first line, and so do the mild lines between them. */
   .bin {
@@ -70,14 +70,6 @@
     margin-inline-end: 8px;
   }
 
-  .dialog-preview {
-    max-height: 240px;
-    margin-top: 16px;
-    padding: 12px 14px;
-    overflow-y: auto;
-    border-radius: var(--radius-md);
-    background: var(--pal-card-alt);
-  }
   .trash-title {
     font-size: var(--text-row);
     font-weight: 500;

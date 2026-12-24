@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 
 // What people notice before they do anything: colours that change under them, boxes that are not
 // next to their words, a page that slides sideways, and letters that land in the wrong place.
@@ -39,6 +40,40 @@ async function openContext(browser, origin, errors, { saved = {}, ...options } =
   return context;
 }
 
+// GitHub's machine is busy and slow. So a check never counts on a moment being long enough: it waits
+// for what it needs, and only then it looks.
+
+/** Waits until something is so. */
+const until = (page, what, isSo, arg) => page.waitForFunction(isSo, arg).catch(() => assert.fail(what));
+
+/** Asks again until the answer is the right one. If that never comes, it says what the answer was. */
+const becomes = async (ask, right, what) => {
+  const end = Date.now() + 8000;
+  while (!isDeepStrictEqual(await ask(), right) && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(await ask(), right, what);
+};
+
+/** Waits until the letters are there, and brings everything that moves or fades to its end, if it has one. */
+const still = page => until(page, 'The page comes to rest', () => {
+  const moving = document.getAnimations().filter(({ playState, effect }) => playState === 'running' && effect.getComputedTiming().endTime < Infinity);
+  for (const movement of moving) movement.finish();
+  return document.fonts.status === 'loaded' && !moving.length;
+});
+
+/** Waits until a page is there. Before that there may be a "Loading…" in its place. */
+const arrive = async (page, view) => {
+  await page.locator(`body[data-view="${view}"] .ws-stage-body > .page`).waitFor();
+  await still(page);
+};
+
+/** Keeps files back, as a slow connection does. What it returns lets them through. */
+const holdBack = async (page, files) => {
+  let letThrough;
+  const held = new Promise(resolve => { letThrough = resolve; });
+  await page.route(files, async route => { await held; await route.continue(); });
+  return letThrough;
+};
+
 /** The colours before the app has started are the colours it starts with. */
 async function noFlash(browser, origin, errors) {
   const colours = () => {
@@ -52,16 +87,13 @@ async function noFlash(browser, origin, errors) {
   ]) {
     const context = await openContext(browser, origin, errors, { colorScheme: device, saved: look ? { [SETTINGS]: look } : {} });
     const page = await context.newPage();
-    // The app's own code arrives late, as on a slow connection.
-    let deliver;
-    const held = new Promise(resolve => { deliver = resolve; });
-    await page.route('**/assets/*.js', async route => { await held; await route.continue(); });
+    const startApp = await holdBack(page, '**/assets/*.js');
     await page.goto(origin + '/#notes', { waitUntil: 'commit' });
     await page.waitForFunction(() => document.body?.dataset.activeMode && document.styleSheets.length &&
       getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)');
     const before = await page.evaluate(colours);
     assert.equal(await page.locator('.ws-shell').count(), 0, 'The app has not started yet');
-    deliver();
+    startApp();
     await page.locator('.ws-shell').waitFor();
     assert.deepEqual(await page.evaluate(colours), before, `No change of colours at the start: ${device}, ${look?.palette ?? 'nothing chosen'}`);
     seen.add(before.backgroundColor);
@@ -80,14 +112,12 @@ async function noFlash(browser, origin, errors) {
   // The small script that chooses the colours may be slow. Until it has run there is nothing to see.
   const chosen = { palette: 'classic', homeMode: 'dark' };
   const slow = await openContext(browser, origin, errors, { saved: { [SETTINGS]: chosen } });
-  let arrive;
-  const late = new Promise(resolve => { arrive = resolve; });
   const page = await slow.newPage();
-  await page.route('**/theme-init.js', async route => { await late; await route.continue(); });
+  const runScript = await holdBack(page, '**/theme-init.js');
   await page.goto(origin, { waitUntil: 'commit' });
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => document.body), null, 'No page is there before its colours are known');
-  arrive();
+  runScript();
   await page.locator('.ws-shell').waitFor();
   // On a busy machine the app is there a moment before the browser paints it.
   await page.waitForFunction(() => performance.getEntriesByName('first-paint').length);
@@ -104,11 +134,12 @@ async function noFlash(browser, origin, errors) {
   const without = await openContext(browser, origin, errors, { saved: { [SETTINGS]: chosen } });
   const plain = await without.newPage();
   await plain.route('**/theme-init.js', route => route.abort());
-  await plain.route('**/assets/*.js', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
+  const startApp = await holdBack(plain, '**/assets/*.js');
   await plain.goto(origin, { waitUntil: 'commit' });
   const look = () => plain.evaluate(() => [document.body.dataset.themePalette, document.body.dataset.activeMode]);
   await plain.waitForFunction(() => document.body);
   assert.deepEqual(await look(), ['velvet', 'light']);
+  startApp();
   await plain.locator('.ws-shell').waitFor();
   assert.deepEqual(await look(), ['classic', 'dark']);
   await without.close();
@@ -158,10 +189,9 @@ async function staysInside(browser, origin, errors, phone = false) {
     const starts = new Set();
     for (const view of PAGES) {
       await page.goto(`${origin}/#${view}`);
-      await page.locator(`body[data-view="${view}"] .ws-shell`).waitFor();
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
-      await page.locator('.ws-stage-body > *').first().waitFor();
+      await arrive(page, view);
       const { wide, cut, over, name, first } = await page.evaluate(measure);
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
@@ -176,6 +206,7 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.keyboard.press('Control+k');
     await page.locator('.cmd-input').fill('the');
     await page.locator('.cmd-item').nth(4).waitFor();
+    await still(page);
     const { line, panel } = await page.evaluate(() => {
       const place = selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; };
       return { line: place('.cmd-line'), panel: place('.cmd-panel') };
@@ -190,6 +221,8 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.goto(origin + '/#reminder');
     await page.getByRole('button', { name: 'More for: Open 11' }).tap();
     await page.getByRole('button', { name: '2 minutes' }).tap();
+    await page.locator('.dialog').waitFor();
+    await still(page);
     const sheet = await page.locator('.dialog').evaluate(window => {
       const { left, right, bottom } = window.getBoundingClientRect();
       return [left, right, bottom].map(Math.round);
@@ -197,6 +230,22 @@ async function staysInside(browser, origin, errors, phone = false) {
     assert.deepEqual(sheet, [0, width, height], `A window fills the width at the bottom at ${width}`);
     await page.keyboard.press('Escape');
     await page.locator('.dialog').waitFor({ state: 'detached' });
+  }
+
+  // On a computer a window stands in the middle. A tall one leaves the quiet line its place below.
+  if (!phone) {
+    await page.goto(origin + '/#notes');
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Import', exact: false }).click();
+    await page.locator('.dialog').waitFor();
+    for (const height of [900, 640]) {
+      await page.setViewportSize({ width: 1280, height });
+      await still(page);
+      const { top, bottom } = await page.locator('.dialog').evaluate(window => window.getBoundingClientRect().toJSON());
+      const below = height - bottom;
+      if (height === 900) assert(Math.abs(top - below) <= 1, `A window stands in the middle: ${top}, ${below}`);
+      else assert(top >= 20 && below >= 76, `A tall window leaves the quiet line its place: ${top}, ${below}`);
+    }
   }
 
   // Longer words beside "Done" go on in a second line. They do not run into the way back.
@@ -207,6 +256,7 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.getByRole('button', { name: 'Edit note' }).tap();
     await page.getByRole('button', { name: 'Remind', exact: true }).tap();
     await page.locator('.page-actions').getByText('Added to Reminders').waitFor();
+    await still(page);
     assert.equal((await page.evaluate(measure)).over, 0, 'Nothing lies over the way back from a note');
   }
   await context.close();
@@ -230,6 +280,8 @@ async function roomForFingers(browser, origin, errors) {
   });
   const page = await context.newPage();
   const tooSmall = async (place, within = 'body') => {
+    // What is still opening is not as tall yet, and what is still coming cannot be seen yet.
+    await still(page);
     const small = await page.evaluate(within => {
       const found = [];
       for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .briefing-point-btn, .ws-mobile-dock button')) {
@@ -252,8 +304,7 @@ async function roomForFingers(browser, origin, errors) {
   };
   for (const view of PAGES) {
     await page.goto(`${origin}/#${view}`);
-    await page.locator(`body[data-view="${view}"] .ws-shell`).waitFor();
-    await page.locator('.ws-stage-body > *').first().waitFor();
+    await arrive(page, view);
     if (view === 'reminder') await page.getByText('Step b').waitFor();
     if (view === 'notes') await page.locator('.note-library-card').first().waitFor();
     await tooSmall(view);
@@ -263,7 +314,6 @@ async function roomForFingers(browser, origin, errors) {
   const inList = await page.locator('.note-library-card').count();
   await page.getByRole('button', { name: 'More for: Packing' }).tap();
   await page.getByRole('group', { name: 'More for: Packing' }).getByRole('button', { name: 'Pin to top' }).waitFor();
-  await page.waitForTimeout(300);
   await tooSmall('what can be done with a note');
   assert.equal(await page.locator('.note-library-card').count(), inList, 'Asking for more does not open the note');
   await page.keyboard.press('Escape');
@@ -280,8 +330,6 @@ async function roomForFingers(browser, origin, errors) {
   const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
   await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
   await gone.getByText('This cannot be taken back.').waitFor();
-  // The question opens softly, and only then its buttons have their full height.
-  await page.waitForTimeout(300);
   await tooSmall('the Recycle Bin');
   await gone.getByRole('button', { name: 'Keep it' }).tap();
   await gone.getByRole('button', { name: 'Put it back' }).tap();
@@ -325,6 +373,8 @@ async function roomForFingers(browser, origin, errors) {
   // A phone held sideways has little room. There the menu of the page lies over the buttons at the bottom.
   await page.setViewportSize({ width: 568, height: 320 });
   await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.locator('.menu').waitFor();
+  await still(page);
   assert.deepEqual(await page.locator('.menu').evaluate(menu => {
     const { left, right, bottom } = menu.getBoundingClientRect();
     const covered = bottom > document.querySelector('.ws-mobile-dock').getBoundingClientRect().top ? [] : ['The menu ends above them'];
@@ -386,7 +436,7 @@ async function writing(browser, origin, errors) {
     await page.keyboard.type('see https://example.com now. ', { delay: 5 });
     assert.equal(await line.innerText(), 'Oh, see https://example.com now. First line', title);
     await leave();
-    assert.match((await stored(title)).html, /^<p>Oh, see https:\/\/example\.com now\. First line<\/p>/, title + ' is saved');
+    await becomes(async () => (await stored(title)).html.split('</p>')[0], '<p>Oh, see https://example.com now. First line', title + ' is saved');
   }
 
   // A title of several lines is seen whole, and in the same place, while reading and while writing.
@@ -421,17 +471,17 @@ async function writing(browser, origin, errors) {
   await read('Packing');
   const boxes = page.locator('.note-reader-body input[type=checkbox]');
   await boxes.nth(0).click();
-  assert.deepEqual(await ticks('Packing'), [true, true, false, false, false]);
+  await becomes(() => ticks('Packing'), [true, true, false, false, false], 'A press with the mouse ticks a box');
   await boxes.nth(3).focus();
   await page.keyboard.press('Space');
-  assert.deepEqual(await ticks('Packing'), [true, true, false, true, false]);
+  await becomes(() => ticks('Packing'), [true, true, false, true, false], 'Space ticks a box');
   assert(await boxes.nth(3).evaluate(box => box === document.activeElement), 'The keyboard stays on the box');
   await page.locator('.note-reader-body p').first().click();
   await page.keyboard.type('nothing');
   assert(!(await stored('Packing')).html.includes('nothing'));
   await page.reload();
   await read('Packing');
-  assert.deepEqual(await boxes.evaluateAll(all => all.map(box => box.checked)), [true, true, false, true, false]);
+  await becomes(() => boxes.evaluateAll(all => all.map(box => box.checked)), [true, true, false, true, false], 'They are ticked after loading the page again');
   await context.close();
   console.log('Writing in place, unchanged when only opened, checklists and ticking while reading passed');
 }
@@ -522,7 +572,7 @@ async function pressing(browser, origin, errors) {
   await button('Clear data').click();
   await button('Delete everything').click();
   await button('Clear data').waitFor();
-  assert(!await kept(), 'The answer deletes');
+  await becomes(kept, false, 'The answer deletes');
 
   // Pressing a theme moves nothing, also where only a part of the page fits on the screen.
   await page.setViewportSize({ width: 360, height: 480 });
@@ -545,21 +595,43 @@ async function pressing(browser, origin, errors) {
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
   }
 
-  // A sidebar that was opened for a moment gives the keyboard back.
+  // One press in the sidebar does it too. Its sign shows when the mouse or the keyboard gets there, and
+  // the narrow sidebar opens for it.
+  const mode = (now, name) => until(page, `One press for light and dark: ${now}, "${name}"`, ([now, name]) => {
+    const sign = document.querySelector('.ws-mode');
+    const edge = part => part.getBoundingClientRect().right;
+    return document.body.dataset.activeMode === now && sign.getAttribute('aria-label') === name &&
+      getComputedStyle(sign).opacity === '1' && edge(sign) < edge(document.querySelector('.ws-sidebar'));
+  }, [now, name]);
+  await button('Settings').hover();
+  await mode('light', 'Dark mode');
+  await button('Dark mode').click();
+  await mode('dark', 'Light mode');
+  await button('Light mode').click();
   await button('Collapse sidebar').click();
+  await page.mouse.move(900, 300);
+  await until(page, 'No second sign in the narrow sidebar', () => getComputedStyle(document.querySelector('.ws-mode')).opacity === '0');
+  await button('Settings').focus();
+  await page.keyboard.press('Tab');
+  await mode('light', 'Dark mode');
+  await page.keyboard.press('Enter');
+  await mode('dark', 'Light mode');
+  assert.equal(await focused(), 'Light mode', 'The keyboard stays on it');
+  await page.keyboard.press('Space');
+  await mode('light', 'Dark mode');
+
+  // A sidebar that was opened for a moment gives the keyboard back.
   await page.locator('.ws-sidebar').hover();
   await button('Hide sidebar').click();
   await button('Open sidebar').press('Enter');
   await button('Close sidebar').press('Enter');
-  await page.waitForTimeout(100);
-  assert.equal(await focused(), 'Open sidebar', 'The keyboard is back where it was');
+  await becomes(focused, 'Open sidebar', 'The keyboard is back where it was');
 
   // Of two quick presses the second one counts. This asks for the second page in the very moment the
   // one before has left. On a slow device that happens by chance, and then an old page once stayed
   // on the screen until the app was loaded again.
   await page.evaluate(() => { location.hash = 'about'; });
-  await page.locator('.page.about').waitFor();
-  await page.waitForTimeout(300);
+  await arrive(page, 'about');
   await page.evaluate(() => new Promise(resolve => {
     const go = view => {
       history.replaceState(null, '', '#' + view);

@@ -4,10 +4,12 @@ import {
   ChevronRight,
   House,
   LogIn,
+  Moon,
   PanelLeft,
   PanelLeftClose,
   Search,
   Settings,
+  Sun,
   X
 } from 'lucide-react';
 import { AccountNotice } from '../core/auth/AccountNotice';
@@ -15,7 +17,7 @@ import { AuthBadge } from '../core/auth/AuthBadge';
 import { useAuth } from '../core/auth/AuthContext';
 import { AccountAvatar } from '../core/avatar/Avatar';
 import { Contributions, NotificationButton } from '../core/contributions/Contributions';
-import type { AppView } from '../core/theme/ThemeContext';
+import { useAppTheme, type AppView } from '../core/theme/ThemeContext';
 import {
   WORKSPACE_SERVICE_AREAS,
   WORKSPACE_SERVICE_ICONS,
@@ -74,6 +76,17 @@ function BrandMark() {
       <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" strokeWidth="1.5" />
       <path d="M9.5 11.75L11.25 13.5L14.5 9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Light or dark with one press. It keeps its place on the page, so the keyboard stays on it. */
+function ModeButton() {
+  const { mode, switchMode } = useAppTheme();
+  const name = mode === 'dark' ? 'Light mode' : 'Dark mode';
+  return (
+    <button type="button" className="icon-btn ws-mode" title={name} aria-label={name} onClick={switchMode}>
+      {mode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+    </button>
   );
 }
 
@@ -202,22 +215,25 @@ export function AppShell({
                     <span className="ws-nav-text">Sign in or sign up</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onMouseEnter={() => prefetchService('settings')}
-                  onClick={() => onNavigate('settings')}
-                  aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
-                  aria-current={activeView === 'settings' ? 'page' : undefined}
-                  className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
-                >
-                  {isAuthenticated && user ? (
-                    <AccountAvatar uid={user.id} size={18} />
-                  ) : (
-                    <Settings size={16} aria-hidden="true" />
-                  )}
-                  <span className="ws-nav-text">Settings</span>
-                  {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
-                </button>
+                <div className="ws-nav-row">
+                  <button
+                    type="button"
+                    onMouseEnter={() => prefetchService('settings')}
+                    onClick={() => onNavigate('settings')}
+                    aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
+                    aria-current={activeView === 'settings' ? 'page' : undefined}
+                    className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
+                  >
+                    {isAuthenticated && user ? (
+                      <AccountAvatar uid={user.id} size={18} />
+                    ) : (
+                      <Settings size={16} aria-hidden="true" />
+                    )}
+                    <span className="ws-nav-text">Settings</span>
+                    {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
+                  </button>
+                  <ModeButton />
+                </div>
               </div>
             </aside>
           )}

@@ -37,6 +37,8 @@ interface PaletteAction {
   hint: string;
   /** Read out before the hint. For the eyes the sign in front of the line says it. */
   kind?: string;
+  /** One more word that finds it. It is not shown. */
+  also?: string;
   /** The words that were searched for and are in the label. */
   found?: string[];
   /** Found by what it means and not by its words. */
@@ -106,7 +108,8 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         run: go(id)
       })),
       { id: 'go-home', label: 'Home', hint: 'Today and tomorrow', icon: House, run: go('home') },
-      { id: 'go-settings', label: 'Settings', hint: 'Themes, privacy and sync', icon: Settings, run: go('settings') }
+      // The button for it on phones says "Account".
+      { id: 'go-settings', label: 'Settings', hint: 'Themes, privacy and sync', also: 'Account', icon: Settings, run: go('settings') }
     ];
     const q = trimmed.toLowerCase();
     if (!q) return places;
@@ -125,7 +128,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
               label: `Switch to ${themeCtx.mode === 'dark' ? 'light' : 'dark'} mode`,
               hint: 'Theme',
               icon: Moon,
-              run: change(() => themeCtx.setMode(themeCtx.mode === 'dark' ? 'light' : 'dark'))
+              run: change(themeCtx.switchMode)
             },
             ...THEME_PALETTE_OPTIONS.map((pal) => ({
               id: `theme-${pal.id}`,
@@ -145,7 +148,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         : [])
     ];
     const fitting = [...places, ...more]
-      .filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+      .filter(({ label, hint, also }) => [label, hint, also].some((words) => words?.toLowerCase().includes(q)))
       .map((a) => ({ ...a, found: [trimmed] }));
     if (!activeSearch) return fitting;
 

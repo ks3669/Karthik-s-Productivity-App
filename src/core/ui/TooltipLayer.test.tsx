@@ -79,6 +79,19 @@ describe('TooltipLayer', () => {
     });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
 
+    // Pressed with the keyboard it goes as well: the button may have another name now.
+    for (const key of ['Enter', ' ']) {
+      act(() => {
+        btn.dispatchEvent(new Event('pointerover', { bubbles: true }));
+        vi.advanceTimersByTime(390);
+      });
+      expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+      act(() => {
+        btn.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    }
+
     act(() => {
       root.unmount();
     });
