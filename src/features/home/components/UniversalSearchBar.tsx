@@ -56,7 +56,9 @@ export function UniversalSearchBar({
           <button
             type="button"
             onClick={results.enableSmartSearch}
-            title={`Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
+            title={phase.kind === 'error'
+              ? undefined
+              : `Find notes by meaning, privately on this device (${SMART_SEARCH_SIZE})`}
             className="universal-search-hint universal-search-enable hidden sm:inline-flex"
           >
             <Sparkles size={11} aria-hidden="true" />
@@ -74,7 +76,7 @@ export function UniversalSearchBar({
         <div className="universal-search-results" role="region" aria-label="Search results">
           {totalCount === 0 ? (
             <div className="universal-search-empty">
-              No matching notes or reminders for &ldquo;{query.trim()}&rdquo;.
+              {phase.kind === 'looking' ? 'Nothing yet for' : 'No matching notes or reminders for'} &ldquo;{query.trim()}&rdquo;.
             </div>
           ) : (
             <div className="universal-search-columns">
@@ -184,7 +186,9 @@ export function UniversalSearchBar({
             </div>
           )}
           {query.trim().length >= 3 && (
-            <SmartSearchStatus phase={results.phase} onEnable={results.enableSmartSearch} />
+            <SmartSearchStatus
+              phase={results.phase} onEnable={results.enableSmartSearch} onDecline={results.declineSmartSearch}
+            />
           )}
         </div>
       )}

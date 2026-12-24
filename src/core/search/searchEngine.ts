@@ -59,6 +59,19 @@ export function extractNotePlainSections(html: string): {
   };
 }
 
+/** The text of a note with one line for each paragraph, list item or heading. */
+export function extractNoteLines(html: string): string {
+  return decodeEntities(
+    (html || '')
+      .replace(/\s+/g, ' ')
+      .replace(/<\/(?:p|div|li|h[1-6]|ol|ul|tr|pre|blockquote)>|<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n[ \n]*/g, '\n')
+    .trim();
+}
+
 export function formatDateMmDdYyyy(timestamp: number): string {
   const dt = new Date(timestamp);
   const mm = String(dt.getMonth() + 1).padStart(2, '0');
@@ -184,7 +197,7 @@ export interface WordFit {
   typo?: boolean;
   /** Only some of the searched words were found. */
   partial?: boolean;
-  /** Some were found where the model never looks: a sub-task, a linked note's title, a person's name. */
+  /** Some were found where the model never looks: a sub-task, a linked note's title, a person's name, someone else's note. */
   unread?: boolean;
 }
 

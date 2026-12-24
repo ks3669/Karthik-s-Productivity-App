@@ -10,12 +10,14 @@ import { extractNotePlainSections } from './searchEngine';
 import { buildDejaVuKey, listDejaVuVectors, pruneDejaVuVectors, upsertDejaVuVector } from './dejaVuStore';
 import { hashEmbeddingText, type DejaVuCandidate } from './similarity';
 
-type Passage = Omit<DejaVuCandidate, 'vector'> & { part: number; text: string };
-type Note = Pick<SearchNote, 'id' | 'html' | 'title' | 'copyOf'>;
+export type Passage = Omit<DejaVuCandidate, 'vector'> & { part: number; text: string };
+export type ReadableNote = Pick<SearchNote, 'id' | 'html' | 'title' | 'copyOf'>;
+type Note = ReadableNote;
 
 // Bound each inference, including text without spaces. Later paragraphs are
 // independent records so a changed ending doesn't invalidate the whole note.
-function* passages(body: string) {
+function* passages(html: string): Generator<string> {
+  const body = extractNotePlainSections(html).bodyText;
   for (let start = 0; start < body.length;) {
     let end = Math.min(start + 360, body.length);
     if (end < body.length) {
@@ -27,7 +29,9 @@ function* passages(body: string) {
   }
 }
 
-export function* candidates(notes: Note[], reminders: ReminderItem[]): Generator<Passage> {
+export function* candidates(
+  notes: Note[], reminders: ReminderItem[], cut: (html: string) => Generator<string> = passages
+): Generator<Passage> {
   for (const rem of reminders) {
     if (!rem.id || !rem.title?.trim()) continue;
     yield {
@@ -52,7 +56,7 @@ export function* candidates(notes: Note[], reminders: ReminderItem[]): Generator
   const tails: { note: Note; parts: Generator<string> }[] = [];
   for (const note of ordered) {
     if (!note.id) continue;
-    const parts = passages(extractNotePlainSections(note.html).bodyText);
+    const parts = cut(note.html);
     const first = parts.next().value ?? '';
     if (!first && !note.title?.trim()) continue;
     yield* once(notePassage(note, first, 0), note);
@@ -73,7 +77,7 @@ function notePassage(note: Note, section: string, part: number): Passage {
   };
 }
 
-function idle() {
+export function idle() {
   return new Promise<void>(resolve => {
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => resolve());
     else window.setTimeout(resolve, 32);

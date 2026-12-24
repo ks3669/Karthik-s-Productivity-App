@@ -332,7 +332,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
               ))}
             </div>
             {trimmed.length >= 3 && (
-              <SmartSearchStatus phase={hits.phase} onEnable={hits.enableSmartSearch} />
+              <SmartSearchStatus
+                phase={hits.phase} onEnable={hits.enableSmartSearch} onDecline={hits.declineSmartSearch}
+              />
             )}
           </m.div>
         </m.div>
