@@ -59,7 +59,7 @@ describe('noteSummary utilities', () => {
     expect(getNoteWordCount('<p>Remember to drink water regularly. Track morning steps.</p>')).toBe(8);
     expect(getNoteWordCount('<h1>One</h1><p>two</p>')).toBe(2);
     expect(getNoteWordCount('')).toBe(0);
-    expect([0, 1, 2].map(wordsLabel)).toEqual(['0 words', '1 word', '2 words']);
+    expect([0, 1, 2].map(wordsLabel)).toEqual(['0\u00a0words', '1\u00a0word', '2\u00a0words']);
   });
 
   it('says when a note was changed and made, with the year only when it is another one', () => {

@@ -12,8 +12,6 @@ export interface HomeReminders {
   all: ReminderItem[];
   /** False until they were read. Before that nothing may be said about the day: a full one would look empty. */
   isRead: boolean;
-  /** False when they can only be looked at. */
-  canChange: boolean;
   /** The order somebody gave them by hand on the Reminders page. */
   order: OwnOrder;
   /** Ticks it, or takes the tick away again. */

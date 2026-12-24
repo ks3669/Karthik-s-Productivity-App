@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { explain, groupCopies, names, rpc, type Notice } from './api';
 import { addsSomething, ownNote, saveAsNote } from './keepShared';
+import { Ask, More, Trouble, type Question } from './parts';
 
 interface Props {
   uid: string;
   notices: Notice[];
+  /** The window is busy with something else. A press meanwhile does nothing. */
+  working: RefObject<boolean>;
+  /** The one question that is open, wherever it stands. */
+  asked?: Question;
+  ask: (question?: Question) => void;
   /** Marks notices as read, which also ends a shared text nobody is on. */
   done: (ids: string[], message?: string) => Promise<void>;
 }
@@ -14,12 +20,12 @@ type Review = { own: boolean; lines?: string[] };
 const happened = (notice: Notice) => `account was ${notice.reason}`;
 
 /** Tells an owner, once, that people on their notes no longer have an account. */
-export function Notices({ uid, notices, done }: Props) {
+export function Notices({ uid, notices, working, asked, ask, done }: Props) {
   // For each shared text that ends here: what would be lost with it, if anything.
   const [reviews, setReviews] = useState<Record<string, Review>>({});
   const [error, fail] = useState('');
   const [attempt, retry] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   useEffect(() => {
     let active = true;
     async function review(notice: Notice): Promise<[string, Review]> {
@@ -38,15 +44,15 @@ export function Notices({ uid, notices, done }: Props) {
   }, [uid, notices, attempt]);
 
   async function run(work: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
+    if (saving.current || working.current) return;
+    saving.current = true;
     fail('');
     try {
       await work();
     } catch (e) {
       fail(explain(e));
     } finally {
-      setBusy(false);
+      saving.current = false;
     }
   }
 
@@ -56,65 +62,92 @@ export function Notices({ uid, notices, done }: Props) {
 
   return (
     <section aria-label="People no longer on your notes">
-      {error && (
-        <div className="notice is-error" role="alert">
-          <span className="notice-text">{error}</span>
-          <div className="notice-actions">
-            <button className="btn" onClick={() => retry((n) => n + 1)}>Retry</button>
-          </div>
+      {error && <Trouble retry={() => retry((n) => n + 1)}>{error}</Trouble>}
+      {ready.length < notices.length && !error && <p role="status">Checking your notes…</p>}
+      {simple.length > 0 && (
+        <div className="cn-gone" tabIndex={-1} data-row="gone">
+          <h3 className="section-label">No longer on your notes</h3>
+          <ul>
+            {simple.map((notice) => (
+              <li key={notice.id}>
+                <bdi>@{notice.name}</bdi>’s {happened(notice)}. <strong>{notice.title}</strong>{' '}
+                {notice.others ? 'is still shared with the other people on it.' : 'is a normal note again.'}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn" onClick={() => void run(() => done(simple.map(({ id }) => id)))}>
+            OK
+          </button>
         </div>
       )}
-      {ready.length < notices.length && !error && <p role="status">Checking your notes…</p>}
-      <fieldset disabled={busy}>
-        {simple.length > 0 && (
-          <div className="cn-card">
-            <h3>No longer on your notes</h3>
-            <ul>
-              {simple.map((notice) => (
-                <li key={notice.id}>
-                  <bdi>@{notice.name}</bdi>’s {happened(notice)}. <strong>{notice.title}</strong>{' '}
-                  {notice.others ? 'is still shared with the other people on it.' : 'is a normal note again.'}
-                </li>
+      {kept.map((group) => {
+        const [{ doc, title, earlier }] = group;
+        const { own, lines } = reviews[doc];
+        const ids = group.map(({ id }) => id);
+        const saved = own ? `${title.slice(0, 140)} (shared version)` : title;
+        const at = `gone:${doc}`;
+        return (
+          <div key={doc} className="cn-gone" tabIndex={-1} data-row={at}>
+            <h3 className="row-title">{title}</h3>
+            <p>
+              {group.map((notice) => (
+                <span key={notice.id}>
+                  <bdi>{names([notice])}</bdi>’s {happened(notice)}.{' '}
+                </span>
               ))}
-            </ul>
-            <button className="btn" onClick={() => void run(() => done(simple.map(({ id }) => id)))}>OK</button>
-          </div>
-        )}
-        {kept.map((group) => {
-          const [{ doc, title, earlier }] = group;
-          const { own, lines } = reviews[doc];
-          const ids = group.map(({ id }) => id);
-          const saved = own ? `${title.slice(0, 140)} (shared version)` : title;
-          return (
-            <div key={doc} className="cn-card">
-              <h3>{title}</h3>
-              <p>
-                {group.map((notice) => <span key={notice.id}><bdi>{names([notice])}</bdi>’s {happened(notice)}. </span>)}
-                Nobody else is on this note, so it is a normal note again.
-              </p>
-              <p>
-                <strong>{own ? 'The shared version is different from your own note.'
-                  : 'Your own note was deleted, so this is the only copy.'}</strong>{' '}
-                Save it if you want to keep it.
-                {earlier > 0 && ` Its earlier copies (${earlier}) are deleted either way.`}
-              </p>
-              <details>
-                <summary>Read the shared version</summary>
-                <div className="cn-text">{lines!.join('\n')}</div>
-              </details>
-              <div className="cn-row">
-                <button className="btn btn-primary" onClick={() => void run(async () => {
-                  await saveAsNote(uid, doc, saved, lines!);
-                  await done(ids, `Saved to your notes as “${saved}”.`);
-                })}>Save as a note</button>
-                <button className="btn btn-ghost" onClick={() => {
-                  if (confirm('Permanently delete the shared version? This cannot be undone.')) void run(() => done(ids));
-                }}>Delete shared version</button>
-              </div>
+              Nobody else is on this note, so it is a normal note again.
+            </p>
+            <p>
+              <strong>
+                {own
+                  ? 'The shared version is different from your own note.'
+                  : 'Your own note was deleted, so this is the only copy.'}
+              </strong>{' '}
+              Save it if you want to keep it.
+              {earlier > 0 && ` Its earlier copies (${earlier}) are deleted either way.`}
+            </p>
+            <More words="Read the shared version">
+              <div className="cn-text">{lines!.join('\n')}</div>
+            </More>
+            <div className="cn-answers">
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  void run(async () => {
+                    await saveAsNote(uid, doc, saved, lines!);
+                    await done(ids, `Saved to your notes as “${saved}”.`);
+                  })
+                }
+              >
+                Save as a note
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-expanded={asked?.at === at}
+                onClick={() =>
+                  ask(
+                    asked?.at === at
+                      ? undefined
+                      : {
+                          at,
+                          words: 'Permanently delete the shared version? This cannot be undone.',
+                          yes: 'Delete for good',
+                          no: 'Keep it',
+                          danger: true,
+                          run: () => void run(() => done(ids))
+                        }
+                  )
+                }
+              >
+                Delete shared version
+              </button>
             </div>
-          );
-        })}
-      </fieldset>
+            <Ask asked={asked} at={at} close={() => ask()} />
+          </div>
+        );
+      })}
     </section>
   );
 }

@@ -49,14 +49,15 @@
     text-wrap: balance;
   }
 
-  /* Where the browser opens something itself, it has the arrow of our drawers and no black triangle. */
+  /* Where the browser opens something itself, it has the arrow of our drawers and no black triangle.
+     One with a sign of its own keeps that. */
   summary {
     list-style: none;
   }
   summary::-webkit-details-marker {
     display: none;
   }
-  summary::before {
+  summary:not(:has(svg))::before {
     content: '';
     display: inline-block;
     box-sizing: border-box;
@@ -69,7 +70,7 @@
     transform: rotate(-45deg);
     transition: transform 0.2s var(--soft);
   }
-  details[open] > summary::before {
+  details[open] > summary:not(:has(svg))::before {
     transform: rotate(45deg);
   }
 

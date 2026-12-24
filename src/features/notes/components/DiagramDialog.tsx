@@ -112,7 +112,7 @@ export function DiagramDialog({ title, html, onClose }: DiagramDialogProps) {
         type="button"
         className="icon-btn dialog-close"
         aria-label="Close diagram dialog"
-        title="Close diagram dialog"
+        title="Close"
         onClick={onClose}
       >
         <X size={17} aria-hidden="true" />

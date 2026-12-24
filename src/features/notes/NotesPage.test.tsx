@@ -19,7 +19,7 @@ describe('the list', () => {
     const lastYear = new Date().getFullYear() - 1;
     await open([note('1', 'Trip', { createdAt: new Date(lastYear, 4, 3).getTime() }), note('2', ' ')]);
     expect(row('Trip').querySelector('.note-library-summary')?.textContent).toBe('Text of Trip');
-    expect(row('Trip').querySelector('.note-facts')?.textContent).toBe(`Created May 3, ${lastYear} · 3 words`);
+    expect(row('Trip').querySelector('.note-facts')?.textContent).toBe(`Created May 3, ${lastYear} · 3\u00a0words`);
     expect(titles()).toEqual(['Trip', 'Untitled Note']);
     await press(button('Pin note: Trip'));
     expect(row('Trip').querySelector('[aria-label="Pinned"]')).toBeTruthy();

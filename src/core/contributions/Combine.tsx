@@ -90,7 +90,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
           const patch = index === main ? undefined : planDocument(chosen.lines, documentText(lines)).patch;
           const extra = patch?.filter((entry) => typeof entry === 'string').length ?? 0;
           return (
-            <div key={texts[index].doc} className="cn-card">
+            <div key={texts[index].doc} className="cn-copy">
               <label className="cn-pick">
                 <input type="radio" name="main-copy" checked={index === main} onChange={() => choose(texts[index].doc)} />
                 Copy with {names(group)}

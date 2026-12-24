@@ -31,6 +31,7 @@
 
   /* ---------- What has no day waits on top, where it is seen ---------- */
   .cal-any {
+    position: relative;
     display: flex;
     gap: 14px;
     min-height: 30px;
@@ -95,6 +96,7 @@
     font-size: var(--text-xs);
     line-height: 1.125rem;
     cursor: pointer;
+    transition: opacity 0.2s var(--soft);
   }
   .cal-week > .cal-day:first-child,
   .cal-month > .cal-day:nth-child(7n + 1) {

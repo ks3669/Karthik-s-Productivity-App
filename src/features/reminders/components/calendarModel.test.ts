@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { fallsOnSomeDay } from '../../../domain/reminders/occurrence';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
-import { daysOnShow, fillDays, firstOf, monthOnShow, specialFirst, withoutDay, type CalendarView } from './calendarModel';
+import {
+  daysOnShow,
+  fillDays,
+  firstOf,
+  monthOnShow,
+  specialFirst,
+  turnOf,
+  withoutDay,
+  type CalendarView
+} from './calendarModel';
 
 function makeScheduled(id: string, title: string, date: string, time?: string): ReminderItem {
   return {
@@ -173,6 +182,25 @@ describe('what stands on a day', () => {
     expect(late([dentist], new Date(2026, 11, 23, 15, 1))).toEqual(['dentist 12-23']);
   });
 
+  it('follows the order somebody gave a day, but what has a time stays in the order of the times', () => {
+    const on = (date: string) => ([['a', null], ['b', null], ['six', '18:00'], ['nine', '09:00']] as const)
+      .map(([id, time]) => planned(`${id}${date.slice(8)}`, { date, time }));
+    const items = [...on('2026-12-23'), ...on('2026-12-24'), ...on('2026-12-25')];
+    const own = { today: ['six23', 'b23', 'nine23', 'a23'], 'day:2026-12-24': ['b24', 'nine24', 'six24', 'a24'] };
+    const days = fillDays(daysOnShow('week', 0, now), items, now, own);
+    expect(days.slice(3, 6).map((day) => ids(day.items)!.join())).toEqual([
+      'nine23,b23,six23,a23',
+      'b24,nine24,six24,a24',
+      'nine25,six25,a25,b25'
+    ]);
+  });
+
+  it('gives every turn of a rhythm a name of its own', () => {
+    const turns = show([planned('plants', { date: '2026-12-25', repeat: 'daily' })], 'week', 0, now).flatMap((day) => day.items.map(turnOf));
+    expect(turns).toEqual(['plants@2026-12-25', 'plants@2026-12-26']);
+    expect(withoutDay([planned('mom', null)]).map(turnOf)).toEqual(['mom@']);
+  });
+
   it('says for each one which day it stands for, so that a row can say it as well', () => {
     const train = planned('train', { date: '2026-12-24', time: '10:00' });
     const [thursday] = show([train], 'week', 0, now).filter(({ items }) => items.length);
@@ -201,6 +229,11 @@ describe('what falls on no day', () => {
     ]);
     expect(withoutDay(items).map(({ minutes }) => minutes)).toEqual([null, null, 900, null, null, null, null]);
     expect(show(items, 'month', 0, now).flatMap((day) => ids(day.items))).toEqual(['today']);
+  });
+
+  it('can stand in an order somebody gave it', () => {
+    const items = ['a', 'b', 'c'].map((id) => planned(id, null));
+    expect(ids(withoutDay(items, { anyDay: ['c', 'a', 'b'] }))).toEqual(['c', 'a', 'b']);
   });
 
   it('is either there or on a day, and never at both places', () => {
@@ -240,5 +273,13 @@ describe('where a day has little room', () => {
     expect(firstOf([1, 2, 3], 3)).toEqual({ shown: [1, 2, 3], more: 0 });
     expect(firstOf([1, 2, 3, 4], 3)).toEqual({ shown: [1, 2], more: 2 });
     expect(firstOf([1, 2, 3, 4, 5, 6, 7, 8, 9], 3)).toEqual({ shown: [1, 2], more: 7 });
+  });
+
+  it('always shows the one that was just put there, and still no more than there is room for', () => {
+    const with9 = (count: number) => firstOf([...Array(count)].map((_, i) => i + 1), 3, (one) => one === 9);
+    expect(with9(9)).toEqual({ shown: [1, 9], more: 7 });
+    expect(with9(12)).toEqual({ shown: [1, 9], more: 10 });
+    expect(firstOf([1, 9, 3, 4], 3, (one) => one === 9)).toEqual({ shown: [1, 9], more: 2 });
+    expect(firstOf([1, 2, 9], 3, (one) => one === 9)).toEqual({ shown: [1, 2, 9], more: 0 });
   });
 });
