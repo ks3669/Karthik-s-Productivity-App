@@ -68,7 +68,7 @@
     color: var(--pal-danger);
   }
   .btn-danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--pal-danger) 14%, var(--pal-danger-soft));
+    background: color-mix(in srgb, var(--pal-danger) 8%, var(--pal-danger-soft));
   }
 
   .btn-lg {

@@ -116,6 +116,66 @@ it('takes back once, and gives the keyboard back', async () => {
   expect(document.activeElement).toBe(button('Tick'));
 });
 
+/** Presses F6 and says if the line took it. */
+const nextPart = async (options: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', { key: 'F6', bubbles: true, cancelable: true, ...options });
+  await act(async () => (document.activeElement ?? document.body).dispatchEvent(event));
+  return event.defaultPrevented;
+};
+
+it('F6 takes the keyboard to it from anywhere, also while somebody writes, and back again', async () => {
+  const field = document.createElement('input');
+  document.body.prepend(field);
+  const run = vi.fn();
+  field.focus();
+  await tell('Added for any day', { undo: vi.fn(), also: { label: 'Show it', run } });
+  expect(await nextPart()).toBe(true);
+  expect(document.activeElement).toBe(button('Show it'));
+  // A key that is held down does not run to and fro.
+  expect(await nextPart({ repeat: true })).toBe(true);
+  expect(document.activeElement).toBe(button('Show it'));
+  expect(await nextPart()).toBe(true);
+  expect(document.activeElement).toBe(field);
+
+  await nextPart();
+  await press('Show it');
+  expect(run).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(field);
+
+  // From nowhere it goes back to nowhere, and not to the place before.
+  field.blur();
+  await tell('Moved to tomorrow', { undo: vi.fn() });
+  await nextPart();
+  expect(document.activeElement).toBe(button('Undo'));
+  await nextPart();
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('leaves F6 alone when there is nothing to press, or when it means something else', async () => {
+  await act(async () => button('Tick')!.focus());
+  await tell('Copied');
+  expect(await nextPart()).toBe(false);
+  await tell('Moved to tomorrow', { undo: vi.fn() });
+  for (const other of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }]) expect(await nextPart(other)).toBe(false);
+  expect(document.activeElement).toBe(button('Tick'));
+});
+
+it('F6 never takes the keyboard out of an open window', async () => {
+  await tell('Moved to tomorrow', { undo: vi.fn() });
+  const frame = (inWindow: ReactNode) => show(<><Page /><Said /><div role="dialog" aria-modal="true"><button type="button">Cancel</button>{inWindow}</div></>);
+  await frame(null);
+  await act(async () => button('Cancel')!.focus());
+  expect(await nextPart()).toBe(false);
+  expect(document.activeElement).toBe(button('Cancel'));
+
+  // With a line of its own the window has something to go to.
+  await frame(<Said />);
+  await tell('Moved to Friday', { undo: vi.fn() });
+  expect(await nextPart()).toBe(true);
+  expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+  expect(document.activeElement?.textContent).toBe('Undo');
+});
+
 it('a new word takes the place of the old one, with a time and an Undo of its own', async () => {
   const [first, second] = [vi.fn(), vi.fn()];
   await tell('Moved to tomorrow', { undo: first });
