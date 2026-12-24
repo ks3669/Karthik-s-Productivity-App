@@ -454,17 +454,20 @@
   }
 
   /* ---------- Windows ---------- */
+  /* A window stands in the middle. A tall one moves up first: below it is the place of the quiet line,
+     and that should not lie on its buttons. */
   .dialog-backdrop {
     position: fixed;
     inset: 0;
     z-index: 60;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px 16px;
+    display: grid;
+    grid-template-rows: minmax(20px, 1fr) max-content minmax(76px, 1fr);
+    justify-items: center;
+    padding-inline: 16px;
     background: var(--pal-scrim);
   }
   .dialog {
+    grid-row: 2;
     width: 100%;
     max-width: 440px;
     max-height: calc(100dvh - 40px);
@@ -517,6 +520,7 @@
   }
   @media (max-width: 640px) {
     .dialog-backdrop {
+      display: flex;
       flex-direction: column;
       align-items: stretch;
       justify-content: flex-end;

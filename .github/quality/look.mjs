@@ -202,6 +202,20 @@ async function staysInside(browser, origin, errors, phone = false) {
     await page.locator('.dialog').waitFor({ state: 'detached' });
   }
 
+  // On a computer a window stands in the middle. A tall one leaves the quiet line its place below.
+  if (!phone) {
+    await page.goto(origin + '/#notes');
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Import', exact: false }).click();
+    for (const height of [900, 640]) {
+      await page.setViewportSize({ width: 1280, height });
+      const { top, bottom } = await page.locator('.dialog').evaluate(window => window.getBoundingClientRect().toJSON());
+      const below = height - bottom;
+      if (height === 900) assert(Math.abs(top - below) <= 1, `A window stands in the middle: ${top}, ${below}`);
+      else assert(top >= 20 && below >= 76, `A tall window leaves the quiet line its place: ${top}, ${below}`);
+    }
+  }
+
   // Longer words beside "Done" go on in a second line. They do not run into the way back.
   if (phone) {
     await page.setViewportSize({ width: 320, height: 568 });
