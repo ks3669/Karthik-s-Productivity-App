@@ -1,0 +1,82 @@
+import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
+import { parseSpokenReminder } from '../../core/voice/voiceCleaner';
+import { scheduleWords } from '../../domain/reminders/inWords';
+import { createEmptySchedule, toIsoDate } from '../../domain/reminders/schedule';
+
+/** One line below the white line on Home: something that was found, or the offer to add the words. */
+export interface FoundLine {
+  id: string;
+  kind: 'reminder' | 'note' | 'add';
+  title: string;
+  /** The words that were searched for and are in the line. */
+  terms?: string[];
+  isDone?: boolean;
+  /** Found by what it means and not by its words. */
+  isRelated?: boolean;
+  /** Right behind the title: when it is, or whose. */
+  side?: string;
+  sideHint?: string;
+  /** Below it: the step or the part of a note that has the words. */
+  below?: string;
+}
+
+/** What the search calls a hit without the words. It is said once, in pink, behind the title. */
+const RELATED = /^Related (by meaning|· )/;
+
+const isComplete = (hit: { related?: boolean; partial?: boolean }) => !hit.related && !hit.partial;
+
+function reminderLine(hit: UniversalReminderHit): FoundLine {
+  // Without a day it counts for today when it is marked Today or Urgent, or else any day is fine.
+  const noDay = hit.completed ? 'Done' : hit.tag === 'General' ? 'Any day' : 'Today';
+  const when = hit.scheduleLabel.replaceAll(' · ', ', ') || noDay;
+  const tag = hit.tag === 'General' || when.startsWith(hit.tag) ? '' : hit.tag;
+  return {
+    id: `reminder-${hit.id}`,
+    kind: 'reminder',
+    title: hit.title,
+    terms: hit.matchedTerms,
+    isDone: hit.completed,
+    isRelated: hit.related,
+    side: [when, tag].filter(Boolean).join(', '),
+    below: hit.subMatch?.replace(RELATED, '')
+  };
+}
+
+function noteLine(hit: UniversalNoteHit): FoundLine {
+  return {
+    id: `note-${hit.id}`,
+    kind: 'note',
+    title: hit.title,
+    terms: hit.matchedTerms,
+    isRelated: hit.related,
+    side: hit.shared ? `Shared${hit.sharedPeer ? ` · @${hit.sharedPeer}` : ''}` : hit.privateOriginal ? 'Private original' : '',
+    sideHint: hit.privateOriginal ? 'Only you can see this version' : undefined,
+    below: hit.excerpt.replace(RELATED, '')
+  };
+}
+
+/**
+ * Everything that fits what was typed, the way Cmd+K sorts it. "Call mom Friday 3pm" is something to
+ * add and not to find, so the offer to add it comes first, unless something has all of these words.
+ */
+export function foundLines(
+  typed: string,
+  found: { reminders: UniversalReminderHit[]; notes: UniversalNoteHit[] },
+  now: Date
+): { reminders: FoundLine[]; notes: FoundLine[]; add: FoundLine | null; addFirst: boolean } {
+  const words = typed.trim();
+  const reminders = found.reminders.map(reminderLine);
+  const notes = found.notes.map(noteLine);
+  if (words.length < 2) return { reminders, notes, add: null, addFirst: false };
+
+  const { title, date, time } = parseSpokenReminder(words, now);
+  // One without a day counts for today.
+  const schedule = { ...createEmptySchedule(), date: date ?? toIsoDate(now), time };
+  const saysWhen = Boolean(date || time) && title.toLowerCase() !== words.toLowerCase();
+  return {
+    reminders,
+    notes,
+    add: { id: 'add', kind: 'add', title: `Remind me: ${title || words}`, side: scheduleWords(schedule, now) },
+    addFirst: saysWhen && ![...found.reminders, ...found.notes].some(isComplete)
+  };
+}
