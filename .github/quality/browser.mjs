@@ -175,7 +175,7 @@ try {
       await remove.waitFor({ state: 'detached' });
       await page.locator('.bin-open-btn').click();
       const row = page.locator('.recycle-item').filter({ hasText: title });
-      await row.getByText(/^Deleted /).waitFor();
+      await row.getByText(/^deleted today, \d/).waitFor();
       await row.getByRole('button', { name: 'Put it back' }).click();
       await row.waitFor({ state: 'detached' });
       await page.getByRole('button', { name: back }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { theWord, type Word } from './useSay';
 import './said.css';
 
@@ -13,9 +13,16 @@ const isTyping = (place: Element | null) =>
 /**
  * The quiet line at the bottom. It says what happened and how to take it back, never asks, and goes
  * by itself. It waits as long as the mouse or the keyboard is on it.
+ *
+ * The frame has one, and `Dialog` brings one along. A window of another kind needs its own as well: put
+ * `<Said />` last in it. The one of the page lies behind an open window and cannot be pressed there.
  */
 export function Said() {
-  const word = useSyncExternalStore(theWord.listen, theWord.now);
+  const own = useRef({}).current;
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => theWord.addLine(own, Boolean(place.current?.closest('dialog, [role="dialog"]'))), [own]);
+  const said = useSyncExternalStore(theWord.listen, theWord.now);
+  const word = said?.line === own ? said : null;
   // Which word is held or on its way out. A new one is neither, from its first moment.
   const [heldId, setHeldId] = useState(0);
   const [leavingId, setLeavingId] = useState(0);
@@ -52,7 +59,7 @@ export function Said() {
 
   return (
     // Always there, so a screen reader notices when words come in.
-    <div role="status" className="said-place">
+    <div ref={place} role="status" className="said-place">
       {word && (
         <div
           key={word.id}

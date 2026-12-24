@@ -1,29 +1,73 @@
 /* Deleted notes and reminders: before they go, and while they wait. */
 @layer components {
+  /* No circles here, so the words begin on the first line, and so do the mild lines between them. */
   .bin {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    --step: 0px;
+    --row-pad: 11px;
+    outline: none;
   }
-  .recycle-item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 6px 16px;
-    padding-block: 12px;
-  }
-  .recycle-item + .recycle-item {
-    border-top: 1px solid var(--pal-border);
-  }
+  /* The name, and behind it when it was deleted and what you can do. The rest is one quiet line below. */
   .recycle-words {
-    flex: 1 1 260px;
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
     min-width: 0;
+    line-height: var(--text-row--line-height);
+  }
+  .recycle-words > .trash-meta {
+    gap: 0 12px;
+    max-width: 100%;
+  }
+  .recycle-words > .trash-meta:not(:has(> *)) {
+    display: block;
+    order: 2;
+    flex: 0 0 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recycle-words > .trash-steps {
+    order: 2;
+    flex: 0 0 100%;
+    margin-top: 2px;
   }
   .recycle-actions {
-    display: flex;
-    flex: none;
+    display: inline-flex;
+    align-items: center;
     gap: 2px;
-    margin-inline-end: -12px;
+    margin-block: -4px;
+    margin-inline-start: -12px;
+  }
+  /* Deleting for good is there when the mouse or the keyboard is on the line. */
+  @media (hover: hover) {
+    .recycle-actions > .icon-btn {
+      width: 31px;
+      height: 31px;
+    }
+    .recycle-item:not(:hover, :focus-within) .recycle-actions > .icon-btn {
+      opacity: 0;
+    }
+  }
+  /* On a phone what you can do has a line of its own, after all that says what it was. */
+  @media (max-width: 700px) {
+    .recycle-actions {
+      order: 3;
+      flex: 0 0 100%;
+      margin-block: 0;
+    }
+  }
+  .recycle-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 12px;
+    font-size: var(--text-ui);
+  }
+  .recycle-ask > span {
+    margin-inline-end: 8px;
   }
 
   .dialog-preview {
@@ -54,6 +98,8 @@
     font-size: var(--text-ui);
   }
   .recycle-item .is-done {
+    color: var(--pal-text-muted);
     text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
   }
 }

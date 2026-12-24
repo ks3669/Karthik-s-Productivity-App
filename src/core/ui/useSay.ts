@@ -13,6 +13,8 @@ export interface Word extends SayOptions {
   words: string;
   /** Who said it. Its buttons only work as long as that part of the page is there. */
   by: object;
+  /** The line it stands in: the one of the page, or the one of the window that was open. */
+  line?: object;
 }
 
 // One line for the whole app, so it lives next to React and not inside of it: windows and alerts are
@@ -20,6 +22,8 @@ export interface Word extends SayOptions {
 let word: Word | null = null;
 let count = 0;
 const listeners = new Set<() => void>();
+/** The lines that are there. The page has one, and each open window one of its own. The last one is on top. */
+const lines: object[] = [];
 
 const tell = (next: Word | null) => {
   word = next;
@@ -35,8 +39,23 @@ export const theWord = {
       listeners.delete(listener);
       if (!listeners.size) word = null;
     };
+  },
+  /** Adds a line. When it goes, what it says goes on in the one below, so a closing window takes no Undo along. */
+  addLine(line: object, inWindow: boolean) {
+    // The one of the page is the lowest, also when a window was there before it.
+    lines.splice(inWindow ? lines.length : 0, 0, line);
+    findLine();
+    return () => {
+      lines.splice(lines.indexOf(line), 1);
+      findLine();
+    };
   }
 };
+
+/** What was said stays in its line as long as that is there. */
+function findLine() {
+  if (word && !(word.line && lines.includes(word.line))) tell({ ...word, line: lines.at(-1) });
+}
 
 // The words of one account must not stay for the next, and nothing of theirs may be taken back.
 onAccountLeft(theWord.clear);
@@ -58,7 +77,7 @@ export function useSay() {
     [by]
   );
   return useCallback(
-    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by }),
+    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by, line: lines.at(-1) }),
     [by]
   );
 }

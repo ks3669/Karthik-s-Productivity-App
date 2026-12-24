@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { m, useIsPresent } from 'motion/react';
+import { Said } from './Said';
 import { useFocusTrap } from './useFocusTrap';
 
 /**
@@ -29,13 +30,13 @@ interface DialogProps {
 export function Dialog({ title, titleId, onClose, closeLabel, className = '', children }: DialogProps) {
   const ownId = useId();
   const headingId = titleId ?? ownId;
-  const card = useRef<HTMLDivElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
   // While it fades away its buttons are off, so a double press cannot answer twice.
   const open = useIsPresent();
-  useFocusTrap(card, true);
+  useFocusTrap(whole, true);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -47,6 +48,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
 
   return (
     <m.div
+      ref={whole}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -64,7 +66,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
         pressedOutside.current = false;
       }}
     >
-      <div ref={card} className={`dialog ${className}`} inert={!open}>
+      <div className={`dialog ${className}`} inert={!open}>
         <h2 id={headingId} className="dialog-title">
           {title}
         </h2>
@@ -76,6 +78,8 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
           </button>
         )}
       </div>
+      {/* When it closes, what was said goes on in the line of the page, with its Undo. */}
+      {open && <Said />}
     </m.div>
   );
 }

@@ -10,6 +10,27 @@
     justify-content: center;
     pointer-events: none;
   }
+  /* In the browser's own kind of window, which scrolls by itself. */
+  .said-place:is(dialog > *) {
+    position: fixed;
+  }
+  /* On a phone a window stands at the bottom itself. The line comes right above it, so it never lies on
+     its answers. */
+  @media (max-width: 640px) {
+    .said-place:is(.dialog-backdrop > *) {
+      position: relative;
+      inset: auto;
+      order: -1;
+      flex: none;
+      align-items: flex-end;
+      height: 0;
+      margin: 0 16px clamp(-10px, 8dvh - 50px, 12px);
+    }
+    .said-place:is(dialog > *) {
+      top: max(12px, env(safe-area-inset-top));
+      bottom: auto;
+    }
+  }
   .said {
     display: flex;
     align-items: center;
