@@ -20,9 +20,10 @@
   .ws-shell[data-sidebar='hidden'] {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* Phones and touch tablets: the page, and the five buttons below it. */
+  /* Phones and touch tablets: the page, and the five buttons below it. The margin grows from 16px on
+     the smallest phone to 24px on a usual one. */
   .ws-shell[data-sidebar='dock'] {
-    --gutter: max(clamp(16px, 6.2vw, 24px), env(safe-area-inset-left), env(safe-area-inset-right));
+    --gutter: max(clamp(16px, 11.4vw - 20.5px, 24px), env(safe-area-inset-left), env(safe-area-inset-right));
     display: flex;
     flex-direction: column;
   }
