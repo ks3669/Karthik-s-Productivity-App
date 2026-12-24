@@ -1,7 +1,11 @@
-import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { onPendingHighlightTarget, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
+import {
+  consumeNoteToOpen,
+  onPendingHighlightTarget,
+  setPendingHighlightTarget
+} from '../../core/bridge/playgroundBridge';
 import { inviteEvent, type Invitation, type Share } from '../../core/contributions/api';
 import { SharedNote } from '../../core/contributions/SharedNote';
 import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
@@ -123,11 +127,14 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     document.title = binOpen ? 'Recycle Bin · Notes' : 'Notes · Productivity Hub';
   }, [binOpen]);
 
-  const openNote = (id: string) => {
-    travel.leave(id);
+  const show = (id: string, isWriting = false) => {
     discardDraft();
     setActiveNoteId(id);
-    setOpened({ id, isWriting: false });
+    setOpened({ id, isWriting });
+  };
+  const openNote = (id: string) => {
+    travel.leave(id);
+    show(id);
   };
   const newNote = (title = '') => {
     showAll();
@@ -141,6 +148,16 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     changes.remove(note);
     setOpened(null);
   };
+
+  // A note that was asked for on Home, or started there, opens before the list is seen.
+  useLayoutEffect(() => {
+    const asked = consumeNoteToOpen((id) => notes.some((note) => note.id === id));
+    if (!asked) return;
+    if (workspace?.page) workspace.openNote();
+    setBinOpen(false);
+    travel.comeIn();
+    show(asked.id, asked.isWriting);
+  }, [notes]);
 
   // Wait for the note itself: opening an unknown id would show nothing.
   const request = workspace?.original;

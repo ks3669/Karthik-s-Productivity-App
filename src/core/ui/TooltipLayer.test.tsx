@@ -27,7 +27,8 @@ describe('TooltipLayer', () => {
     expect(claimed).toBe(btn);
     expect(btn.getAttribute('data-tooltip')).toBe('Ambient sound');
     expect(btn.getAttribute('aria-label')).toBe('Ambient sound');
-    expect(btn.hasAttribute('title')).toBe(false);
+    // Empty, so the browser has nothing to show by itself.
+    expect(btn.getAttribute('title')).toBe('');
   });
 
   it('leaves the name of a button that has words of its own alone', () => {
@@ -95,5 +96,69 @@ describe('TooltipLayer', () => {
     act(() => {
       root.unmount();
     });
+  });
+
+  it('follows when the app gives another tip or takes it away', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const at = { left: 200, top: 120, bottom: 152, right: 260, width: 60, height: 32 } as DOMRect;
+    const show = (sign: string | undefined, words: string | undefined) => act(async () => root.render(
+      <>
+        <button type="button" title={sign} ref={(el) => { if (el) el.getBoundingClientRect = () => at; }}><i /></button>
+        <button type="button" title={words} ref={(el) => { if (el) el.getBoundingClientRect = () => at; }}>Pin</button>
+        <TooltipLayer />
+      </>
+    ));
+    const buttons = () => [...host.querySelectorAll('button')];
+    const tip = () => document.querySelector('[role="tooltip"]')?.textContent ?? null;
+    const heard = () => buttons().map((el) => [el.getAttribute('aria-label') || el.textContent, el.getAttribute('aria-description')]);
+    const rest = (el: Element) => act(async () => {
+      el.dispatchEvent(new Event('pointerover', { bubbles: true }));
+      vi.advanceTimersByTime(390);
+    });
+
+    await show('Sound on', 'Keeps it on top');
+    for (const button of buttons()) await rest(button);
+    expect(tip()).toBe('Keeps it on top');
+    expect(heard()).toEqual([['Sound on', null], ['Pin', 'Keeps it on top']]);
+
+    // Another one, while the mouse stays where it is. The name of a bare icon is the new one too.
+    await show('Sound off', 'Lets it go');
+    expect(tip()).toBe('Lets it go');
+    expect(heard()).toEqual([['Sound off', null], ['Pin', 'Lets it go']]);
+
+    await show('Sound off', undefined);
+    expect(tip()).toBeNull();
+    expect(heard()).toEqual([['Sound off', null], ['Pin', null]]);
+    await rest(buttons()[1]);
+    expect(tip()).toBeNull();
+
+    // The same words again are new again.
+    await show('Sound off', 'Lets it go');
+    await rest(buttons()[1]);
+    expect(tip()).toBe('Lets it go');
+    act(() => root.unmount());
+  });
+
+  it('shows what the tip is when it comes, not what it was when the mouse did', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const at = { left: 200, top: 120, bottom: 152, right: 260, width: 60, height: 32 } as DOMRect;
+    const show = (tip?: string) => act(async () => root.render(
+      <>
+        <button type="button" data-tooltip={tip} ref={(el) => { if (el) el.getBoundingClientRect = () => at; }}>Lunch</button>
+        <TooltipLayer />
+      </>
+    ));
+    await show('In one hour');
+    await act(async () => host.querySelector('button')!.dispatchEvent(new Event('pointerover', { bubbles: true })));
+    await show('Now');
+    await act(async () => vi.advanceTimersByTime(390));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Now');
+    await show();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => root.unmount());
   });
 });
