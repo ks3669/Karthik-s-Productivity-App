@@ -1,0 +1,244 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
+import { groupByDay } from '../../../domain/reminders/listGroups';
+import {
+  applyPostponeToReminder,
+  resolveOverdueTargetDate,
+  type OverdueTarget,
+  type RescheduleSnapshotEntry
+} from '../../../domain/reminders/overdue';
+import { wayBack } from '../../../domain/reminders/ownOrder';
+import {
+  addedWords,
+  comesBackWords,
+  moveOthersWords,
+  movedTogetherWords,
+  movedWords
+} from '../../../domain/reminders/saidWords';
+import {
+  REMINDER_CATEGORY_LABELS,
+  type CategoryFeedbackAction,
+  type ReminderCategory,
+  type ReminderItem,
+  type ReminderSchedule,
+  type SubReminder
+} from '../../../domain/reminders/types';
+import { usePutBack } from './usePutBack';
+import type { useReminders } from './useReminders';
+
+interface ChangeOptions {
+  /** Says it in the quiet line at the bottom. This is what `useSay()` gives. */
+  say: (words: string, options?: { undo?: () => void; also?: { label: string; run: () => void } }) => void;
+  /** Lights up the rows that stand somewhere else now, so that the eye finds them again. */
+  light: (ids: string[]) => void;
+  /** Remembers on this device which category somebody chose or refused for these words. */
+  learnCategory: (input: {
+    title: string;
+    category: ReminderCategory;
+    action: CategoryFeedbackAction;
+    updatedAt?: number;
+  }) => Promise<void>;
+}
+
+export type ReminderChanges = ReturnType<typeof useReminderChanges>['changes'];
+
+/** What `undoReschedule` needs to put one reminder back to the time it had. */
+const timeOf = (reminder: ReminderItem): RescheduleSnapshotEntry => ({
+  id: reminder.id,
+  schedule: reminder.schedule ?? null,
+  postponeCount: reminder.postponeCount,
+  lastPostponedAt: reminder.lastPostponedAt,
+  updatedAt: reminder.updatedAt
+});
+
+/**
+ * Every change on the Reminders page, done at once, said in the quiet line and with a way back.
+ * Whoever changes something from the list, the calendar or by dragging uses these, so that the
+ * same change always says the same. It only uses what `useReminders` offers.
+ */
+export function useReminderChanges(saved: ReturnType<typeof useReminders>, options: ChangeOptions) {
+  const { putBack, shown, onItsWay } = usePutBack(saved);
+  // "Undo" is pressed later than the change, so it must not work with the list of that time.
+  const latest = useRef({ ...saved, ...options, putBack });
+  useLayoutEffect(() => {
+    latest.current = { ...saved, ...options, putBack };
+  });
+
+  const changes = useMemo(() => {
+    const at = () => latest.current;
+    const find = (id: string) => at().reminders.find((reminder) => reminder.id === id);
+    const idsNow = () => at().reminders.map(({ id }) => id);
+
+    /** Moves several to one day, in one go where that is possible. Returns the way back. */
+    const moveTo = (reminders: ReminderItem[], day: string, now: Date) => {
+      const target = (['today', 'tomorrow', 'weekend'] as OverdueTarget[]).find(
+        (one) => resolveOverdueTargetDate(one, now) === day
+      );
+      if (target) return at().rescheduleReminders(reminders.map(({ id }) => id), target);
+      for (const reminder of reminders) {
+        at().updateReminderSchedule(reminder.id, applyPostponeToReminder(reminder, day, now).schedule ?? null);
+      }
+      return reminders.map(timeOf);
+    };
+
+    const sayMoved = (before: ReminderItem, after: ReminderItem) => {
+      const now = new Date();
+      const words = movedWords(before, after, now);
+      if (!words) return;
+      const day = after.schedule?.date;
+      const isLate = (reminder: ReminderItem) => groupByDay([reminder], now).today.some((item) => item.late);
+      const others = day && isLate(before) && !isLate(after)
+        ? at().activeReminders.filter((other) => other.id !== before.id && isLate(other))
+        : [];
+      at().say(words, {
+        undo: () => at().undoReschedule([timeOf(before)]),
+        also: day && others.length > 0
+          ? { label: moveOthersWords(others.length), run: () => moveAlong(others, day, before, after) }
+          : undefined
+      });
+      at().light([before.id]);
+    };
+
+    /** The other late ones follow the first to its day. Undo then brings all of them back. */
+    const moveAlong = (others: ReminderItem[], day: string, first: ReminderItem, firstNow: ReminderItem) => {
+      const now = new Date();
+      const wayBackForAll = [timeOf(first), ...moveTo(others, day, now)];
+      const all = [firstNow, ...others.map((other) => applyPostponeToReminder(other, day, now))];
+      at().say(movedTogetherWords(all, now), { undo: () => at().undoReschedule(wayBackForAll) });
+      at().light(all.map(({ id }) => id));
+    };
+
+    /** A repeating one that is done stands on its next day again. */
+    const bringBack = (id: string) => {
+      const before = find(id);
+      const doneAt = before?.completedAt ?? Date.now();
+      const back = before && comesBackWords(before, doneAt, new Date());
+      if (!before || !back) return;
+      at().advanceRecurringReminder(id);
+      at().light([id]);
+      at().say(`It comes back ${back}`, {
+        undo: () => {
+          const now = find(id);
+          if (!now || now.completed) return;
+          at().undoReschedule([timeOf(before)]);
+          at().toggleReminder(id);
+          for (const step of before.subReminders) {
+            const same = now.subReminders.find((one) => one.id === step.id);
+            if (same && same.completed !== step.completed) at().toggleSubReminder(id, step.id);
+          }
+        }
+      });
+    };
+
+    return {
+      /** Says that a new one is there and where. `also` is one more offer, for example the first words again. */
+      added(reminder: ReminderItem, also?: { label: string; run: () => void }) {
+        at().say(addedWords(reminder, new Date()), {
+          undo: () => at().moveReminderToTrash(reminder.id),
+          also
+        });
+        at().light([reminder.id]);
+      },
+
+      /** Ticks it, or takes the tick away again. */
+      tick(reminder: ReminderItem) {
+        const { id, title, completed } = reminder;
+        const now = new Date();
+        const back = completed ? null : comesBackWords(reminder, now.getTime(), now);
+        at().toggleReminder(id);
+        at().say(completed ? `Back in the list: ${title}` : `Done: ${title}`, {
+          undo: () => at().toggleReminder(id),
+          also: back ? { label: `Bring it back ${back}`, run: () => bringBack(id) } : undefined
+        });
+        if (completed) at().light([id]);
+      },
+
+      bringBack,
+
+      remove(reminder: ReminderItem) {
+        const order = idsNow();
+        at().moveReminderToTrash(reminder.id);
+        at().say(`Moved to the Recycle Bin: ${reminder.title}`, {
+          undo: async () => {
+            const back = await at().putBack(reminder, order);
+            at().dismissTrashNotice();
+            if (back) at().light([reminder.id]);
+            else at().say('It was deleted for good on another device');
+          }
+        });
+      },
+
+      /** Another day, time or rhythm, chosen with one press. */
+      schedule(reminder: ReminderItem, schedule: ReminderSchedule | null) {
+        at().updateReminderSchedule(reminder.id, schedule);
+        sayMoved(reminder, { ...reminder, schedule });
+      },
+
+      /** For a calendar that stays open while every press counts at once: says it when it closes. */
+      scheduledSince(before: ReminderItem) {
+        const after = find(before.id);
+        if (after) sayMoved(before, after);
+      },
+
+      /** All late ones at once. */
+      moveTogether(reminders: ReminderItem[], target: OverdueTarget) {
+        const now = new Date();
+        const day = resolveOverdueTargetDate(target, now);
+        const way = moveTo(reminders, day, now);
+        if (way.length === 0) return;
+        const moved = reminders.map((reminder) => applyPostponeToReminder(reminder, day, now));
+        at().say(movedTogetherWords(moved, now), { undo: () => at().undoReschedule(way) });
+        at().light(moved.map(({ id }) => id));
+      },
+
+      /** A category chosen by hand, or null for none. */
+      setCategory(reminder: ReminderItem, category: ReminderCategory | null) {
+        const { id, title, category: was = null, categoryFeedback = null } = reminder;
+        if (category === was) return;
+        const learn = (about: ReminderCategory | null, action: CategoryFeedbackAction) => {
+          if (!about) return null;
+          const feedback = { s: action, c: about, t: Date.now() };
+          void at().learnCategory({ title, category: about, action, updatedAt: feedback.t });
+          return feedback;
+        };
+        at().updateReminderCategory(id, category, category ? learn(category, 'corrected') : learn(was, 'removed'));
+        at().say(category ? `Now in ${REMINDER_CATEGORY_LABELS[category]}` : 'No category now', {
+          undo: () => {
+            at().updateReminderCategory(id, was, categoryFeedback);
+            // What was just learned was wrong, so the device learns the opposite.
+            if (was) learn(was, 'applied');
+            else learn(category, 'dismissed');
+          }
+        });
+      },
+
+      /** Puts one where another one stands. */
+      reorder(id: string, targetId: string) {
+        const order = idsNow();
+        at().reorderActiveReminders(id, targetId);
+        at().say('Order changed', {
+          undo: () => {
+            const target = wayBack(id, order, idsNow());
+            if (target) at().reorderActiveReminders(id, target);
+          }
+        });
+      },
+
+      removeStep(reminder: ReminderItem, step: SubReminder) {
+        const stepsOf = () => find(reminder.id)?.subReminders ?? [];
+        at().deleteSubReminder(reminder.id, step.id);
+        at().say(`Step removed: ${step.title}`, {
+          undo: () => {
+            const known = new Set(stepsOf().map(({ id }) => id));
+            // Its new id is only known once it is drawn, and a ticked one has to be ticked again.
+            flushSync(() => at().addSubReminder(reminder.id, step.title));
+            const again = stepsOf().find(({ id }) => !known.has(id));
+            if (again && step.completed) at().toggleSubReminder(reminder.id, again.id);
+          }
+        });
+      }
+    };
+  }, []);
+
+  return { changes, shown, onItsWay };
+}
