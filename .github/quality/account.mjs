@@ -36,11 +36,12 @@ export async function until(isTrue, words) {
 /**
  * Opens the app on a made-up server, as a guest with some work or signed in as Ann. `server` can be
  * changed on the way: `fails` or `offline` for the notes, `slow` to let them wait, `auth` for one answer
- * about signing in.
+ * about signing in. `saved` is other work for this person, by its name in the storage, and `now` is a
+ * time for the clock of the page.
  */
-export async function open(browser, origin, screen, signedIn, address = '/#settings', username = 'ann') {
+export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now } = {}) {
   const errors = [];
-  const server = { rows: new Map([[NOTES, [note('cloud', 'Cloud plan')]]]), fails: false, offline: false, slow: null,
+  const server = { rows: new Map(Object.entries({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved })), fails: false, offline: false, slow: null,
     auth: {}, asked: [], username, mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
@@ -112,8 +113,9 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
       // A blank page has no storage to save to.
     }
   }, { 'made-up-guest': 'saved', karthik_playground_seed10_v1: 'done', 'karthik_pg_cat_sweep_v2::guest': '1',
-    ...(!signedIn && Object.fromEntries(Object.entries(GUEST).map(([key, value]) => [key, JSON.stringify(value)]))) });
+    ...(!signedIn && Object.fromEntries(Object.entries({ ...GUEST, ...saved }).map(([key, value]) => [key, JSON.stringify(value)]))) });
   const page = await context.newPage();
+  if (now) await page.clock.install({ time: now });
   await page.goto(origin + address);
   await page.locator('.ws-shell, .gate').first().waitFor();
   const button = name => page.getByRole('button', { name, exact: true });
