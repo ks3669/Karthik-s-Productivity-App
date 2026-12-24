@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askToOpenNote, setPendingHighlightTarget, startNote } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
+import { all, button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
 
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
@@ -141,6 +141,32 @@ describe('deleting and putting back', () => {
     expect(row('Soup').classList).toContain('just-found');
   });
 
+  it('reaches the bin from the menu, also while a note is open, and leads back into that note', async () => {
+    const binInMenu = async () => {
+      await press(button('More'));
+      return all('.menu-item').find((item) => item.textContent?.startsWith('Recycle Bin'));
+    };
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await press(button('Delete note: Soup'));
+    const fromList = await binInMenu();
+    expect(fromList?.textContent).toBe('Recycle Bin1');
+    await press(fromList);
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Trip']);
+
+    await press(row('Trip'));
+    await press(await binInMenu());
+    expect(button('Put it back: Soup')).toBeTruthy();
+    await press(button('Back to Notes'));
+    expect(button('Edit note')).toBeTruthy();
+
+    // Whoever was writing goes on writing.
+    await press(button('Edit note'));
+    await press(await binInMenu());
+    await press(button('Back to Notes'));
+    expect(noteTitle()?.value).toBe('Trip');
+  });
+
   it('keeps the keyboard in the list', async () => {
     await open([note('1', 'Trip'), note('2', 'Soup'), note('3', 'Garden')]);
     const remove = button('Delete note: Soup');
@@ -184,6 +210,15 @@ describe('a note that was asked for elsewhere', () => {
 
     await press(row('Trip'));
     await find('2');
+    expect(row('Soup').classList).toContain('just-found');
+  });
+
+  it('is the only one that is lit when another note was open', async () => {
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await press(row('Trip'));
+    await act(async () => setPendingHighlightTarget('notes', '2'));
+    expect(row('Trip').classList).not.toContain('just-found');
+    await wait(300);
     expect(row('Soup').classList).toContain('just-found');
   });
 

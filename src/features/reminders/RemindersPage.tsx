@@ -358,6 +358,14 @@ export function RemindersPage({
                 onAddAsStep={draft.addAsStep}
               />
             </AddReminder>
+            <WeeklyMirrorPanel
+              open={mirrorOpen}
+              stats={weeklyMirror}
+              onStartIgnition={(rem) => setIgnitionId(rem.id)}
+              onShrink={(rem, step) => changes.addStep(rem.id, rem.title, step)}
+              onLetGo={remove}
+              onClose={() => setMirrorOpen(false)}
+            />
           </div>
 
           <div className="rem-between">
@@ -380,18 +388,6 @@ export function RemindersPage({
                 )}
                 {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
               </Notice>
-            )}
-            {mirrorOpen && (
-              <WeeklyMirrorPanel
-                stats={weeklyMirror}
-                onStartIgnition={(rem) => setIgnitionId(rem.id)}
-                onShrink={(rem, stepTitle) => saved.addSubReminder(rem.id, stepTitle)}
-                onLetGo={(id) => {
-                  const reminder = find(id);
-                  if (reminder) remove(reminder);
-                }}
-                onClose={() => setMirrorOpen(false)}
-              />
             )}
             {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
               <ImportReview
