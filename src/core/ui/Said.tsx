@@ -60,14 +60,16 @@ export function Said() {
           className={`said${word.also ? ' has-more' : ''}${leaving ? ' is-leaving' : ''}`}
           inert={leaving}
           onPointerEnter={(event) => event.pointerType === 'mouse' && setHeldId(word.id)}
-          onPointerLeave={() => setHeldId(0)}
+          onPointerLeave={(event) => {
+            if (!event.currentTarget.contains(document.activeElement)) setHeldId(0);
+          }}
           onFocus={(event) => {
             const from = event.relatedTarget;
             if (from instanceof HTMLElement && !event.currentTarget.contains(from)) cameFrom.current = from;
             setHeldId(word.id);
           }}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setHeldId(0);
+            if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setHeldId(0);
           }}
         >
           <span className="said-words">{word.words}</span>

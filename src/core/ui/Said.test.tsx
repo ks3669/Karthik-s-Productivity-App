@@ -86,6 +86,25 @@ it('waits as long as the keyboard is on it', async () => {
   expect(line().textContent).toBe('');
 });
 
+it('waits as long as the mouse is on it, and stays when only the mouse goes away', async () => {
+  const mouse = (type: string) => act(async () => {
+    const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body });
+    line().querySelector('.said')!.dispatchEvent(Object.assign(event, { pointerType: 'mouse' }));
+  });
+  await tell('Moved to tomorrow', { undo: vi.fn() });
+  await mouse('pointerover');
+  await wait(60_000);
+  expect(button('Undo')).toBeDefined();
+  await act(async () => button('Undo')!.focus());
+  await mouse('pointerout');
+  await wait(60_000);
+  expect(button('Undo')).toBeDefined();
+  await act(async () => button('Undo')!.blur());
+  await wait(5300);
+  await wait(300);
+  expect(line().textContent).toBe('');
+});
+
 it('takes back once, and gives the keyboard back', async () => {
   const undo = vi.fn();
   await act(async () => button('Tick')!.focus());
