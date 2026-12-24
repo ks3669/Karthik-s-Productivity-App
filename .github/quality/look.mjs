@@ -115,8 +115,15 @@ async function noFlash(browser, origin, errors) {
 
 /** Every page keeps to the width of the screen, from a small phone to a wide window. */
 async function staysInside(browser, origin, errors) {
-  const context = await openContext(browser, origin, errors, { saved: { [NOTES]: notes } });
+  const open = at => ({ id: 'open-' + at, title: 'Open ' + at, tag: 'Home', completed: false, createdAt: lastWeek, subReminders: [], schedule: null });
+  const context = await openContext(browser, origin, errors, { saved: { [NOTES]: notes, [REMINDERS]: Array.from({ length: 12 }, (_, at) => open(at)) } });
   const page = await context.newPage();
+  // The fullest top line there is: how many there are, and the sign that alerts are muted.
+  await page.goto(origin + '/#reminder');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Alerts on' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
   for (const [width, height] of [[320, 568], [360, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
     const starts = new Set();
@@ -126,16 +133,19 @@ async function staysInside(browser, origin, errors) {
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
       await page.locator('.ws-stage-body > *').first().waitFor();
-      const { wide, name, first } = await page.evaluate(() => {
+      const { wide, cut, name, first } = await page.evaluate(() => {
         const body = document.querySelector('.ws-stage-body');
+        const title = document.querySelector('.ws-bar-page .page-title');
         const left = selector => document.querySelector(selector)?.getBoundingClientRect().left;
         const buttons = [...document.querySelectorAll('.ws-bar button')].map(button => button.getBoundingClientRect().right - innerWidth);
         return {
           wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...buttons),
+          cut: title ? title.scrollWidth - Math.ceil(title.getBoundingClientRect().width) : 0,
           name: left('.ws-bar-page .page-title'), first: left('.ws-stage-body > .page')
         };
       });
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
+      assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // Settings and About are narrower, so on a tablet they stand a little further in.
       if (width < 700 || width >= 960) starts.add(Math.round(first));
       if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
