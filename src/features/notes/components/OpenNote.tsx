@@ -18,6 +18,7 @@ import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
 import { selectedWordsOrLine, startWriting } from '../utils/noteEditor';
 import { changedLabel, createdLabel, getNoteWordCount, noteExcerpt, noteName, wordsLabel } from '../utils/noteSummary';
 import { hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+import type { Bin } from './BinItem';
 import { DiagramDialog } from './DiagramDialog';
 import { DocToolbar } from './DocToolbar';
 import { LinkedReminders } from './LinkedReminders';
@@ -40,6 +41,7 @@ interface OpenNoteProps {
   onBack: () => void;
   onPin: () => void;
   onDelete: () => void;
+  bin: Bin;
   onOpenNote: (id: string) => void;
   onOpenReminders: () => void;
 }
@@ -59,6 +61,7 @@ export function OpenNote({
   onBack,
   onPin,
   onDelete,
+  bin,
   onOpenNote,
   onOpenReminders
 }: OpenNoteProps) {
@@ -163,6 +166,7 @@ export function OpenNote({
             onFold={() => setFolded(!isFolded)}
             onPin={onPin}
             onDelete={onDelete}
+            bin={bin}
           />
         )}
       </PageHeader>

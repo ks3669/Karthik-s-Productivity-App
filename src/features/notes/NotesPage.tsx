@@ -88,10 +88,13 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
   );
 
-  const backToList = () => {
-    travel.leave();
+  const closeNote = () => {
     discardDraft();
     setOpened(null);
+  };
+  const backToList = () => {
+    travel.leave();
+    closeNote();
   };
   const showAll = () => {
     setSharedOnly(false);
@@ -106,7 +109,8 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     isAsked.current = false;
     if (workspace?.page) workspace.openNote();
     setBinOpen(false);
-    backToList();
+    // Not lit for the note that was open: this one is about to be.
+    closeNote();
     if (!rows.some(({ note }) => note?.id === id)) showAll();
   };
   const { highlightedId: highlightedNoteId, clearHighlight } = useScrollAndHighlight(
@@ -207,6 +211,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     };
     window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
   };
+  const bin = { count: trashedNotes.length, open: () => setBinOpen(true) };
   // What the list shows now. Notes that others shared are counted too.
   const count = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
 
@@ -248,6 +253,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           onBack={backToList}
           onPin={() => changes.pin(current)}
           onDelete={() => removeNote(current.id)}
+          bin={bin}
           onOpenNote={openNote}
           onOpenReminders={onOpenReminders}
         />
@@ -261,6 +267,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             onQuery={setSearchQuery}
             canDownload={notes.length > 0}
             onImport={() => setImportOpen(true)}
+            bin={bin}
           />
           <WriteNote key={account} typed={typed} onStart={newNote} />
           <NotesLibrary
@@ -283,10 +290,10 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             onDeleteNote={removeNote}
           />
           <div className="drawer">
-            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
+            <button type="button" onClick={bin.open} className="btn btn-ghost bin-open-btn">
               <Trash2 size={15} aria-hidden="true" />
               Recycle Bin
-              {trashedNotes.length > 0 && <span className="count">{trashedNotes.length}</span>}
+              {bin.count > 0 && <span className="count">{bin.count}</span>}
             </button>
           </div>
         </>
