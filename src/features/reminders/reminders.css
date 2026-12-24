@@ -105,6 +105,8 @@
   /* ---------- Rows and groups ----------
      The rows themselves are in `lines.css`. Here is only what no other page has. */
   .reminders .row-title.is-edited {
+    margin-inline-end: 12px;
+    padding-inline-end: 0;
     outline: none;
     box-shadow: 0 2px 0 -1px var(--pal-accent);
     cursor: text;
