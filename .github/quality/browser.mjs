@@ -23,6 +23,7 @@ import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkSettings } from './settings.mjs';
+import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
@@ -731,8 +732,8 @@ try {
     await checkDoNow(browser, origin);
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkLineBells, checkServerSearch, checkDeletion, checkNotes, checkReminders, checkRepeats, checkReview,
-      checkSearchIndex, checkCalendarCarry
+      checkLineBells, checkServerSearch, checkSharing, checkDeletion, checkNotes, checkReminders, checkRepeats,
+      checkReview, checkSearchIndex, checkCalendarCarry
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
