@@ -40,7 +40,7 @@ const LOOK = [
   'Chime: Chime',
   'Start the next round by itself: Start the next round by itself',
   '# Privacy and dictation',
-  'Stays on this device: Privacy Policy'
+  'Made on this device: Privacy Policy'
 ];
 const DATA = ['Dictation language: Voice dictation language', '# Your data',
   'Backup: Download everything as PDF, Download everything as Word, Download everything as CSV, Download everything as Markdown, Download everything as JSON',

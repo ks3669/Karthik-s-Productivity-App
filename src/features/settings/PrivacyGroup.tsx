@@ -17,7 +17,7 @@ export function PrivacyGroup() {
   return (
     <SettingGroup name="Privacy and dictation">
       <SettingRow
-        name="Stays on this device"
+        name="Made on this device"
         hint={
           <>
             Summaries, smart categories and diagrams are made here. We do not send your words to

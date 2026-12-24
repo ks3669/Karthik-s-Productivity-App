@@ -74,6 +74,8 @@ it('says where the vault stands, and offers only what is possible then', async (
   expect(shown()).toEqual(['Private vault · Waiting for sync', []]);
   await tell('unencrypted');
   expect(shown()).toEqual(['Private vault · Off', ['Turn on vault']]);
+  // Nobody may think that it is on already.
+  expect(host.querySelector('.hint')!.textContent).toMatch(/^With the vault on, /);
   await tell('unlocked');
   expect(shown()).toEqual(['Private vault · On', ['Lock vault']]);
   await tell('locked');
@@ -143,6 +145,14 @@ it('copies the key, or says how to do it by hand', async () => {
   await press('Copy key');
   expect(write).toHaveBeenLastCalledWith(KEY);
   expect(button('Copied')).toBeTruthy();
+  expect(wrong()).toBeUndefined();
+
+  // What the server answered stays, also after copying: it says to keep the key.
+  vault.enable.mockRejectedValueOnce(new Error('Vault setup was not confirmed. Sync and retry. Keep your recovery key.'));
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await press('Encrypt my workspace now');
+  await press('Copied');
+  expect(wrong()).toContain('Keep your recovery key.');
 });
 
 it('asks before it locks the vault while something is not saved yet', async () => {

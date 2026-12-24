@@ -114,7 +114,7 @@ it('reloads from the cloud only after a yes, and never says it worked when it di
   await press('Reload');
   app.user = { id: 'ben' };
   await show(<DataGroup />);
-  expect(said('Reload from the cloud').textContent).toContain('Clears stale cached summaries');
+  expect(said('Reload from the cloud').textContent).toContain('Loads your notes and reminders again from the cloud');
   expect(button('Reload').getAttribute('aria-expanded')).toBe('false');
 });
 

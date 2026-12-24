@@ -21,6 +21,8 @@ const VAULT_STATES = {
   unknown: 'Waiting for sync'
 } as const;
 
+const COPY_FAILED = 'Could not copy automatically. Select the key above to copy.';
+
 export function E2eeSettingsSection({ userId }: { userId: string }) {
   const [e2ee, setE2ee] = useState<E2eeStateSnapshot>({
     userId: null,
@@ -73,10 +75,12 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
     if (!staged) return;
     try {
       await navigator.clipboard.writeText(staged.recoveryKey);
+      // Only its own message goes away. "Keep your recovery key." has to stay.
+      setError((words) => (words === COPY_FAILED ? null : words));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('Could not copy automatically. Select the key above to copy.');
+      setError(COPY_FAILED);
     }
   };
 
@@ -178,7 +182,9 @@ export function E2eeSettingsSection({ userId }: { userId: string }) {
       hint={
         vaultStatus === 'unlocked'
           ? 'Your notes and reminders are encrypted on this device before they sync (end-to-end encryption, AES-256-GCM). Shared notes are not.'
-          : 'End-to-end encryption: your notes and reminders are locked on this device before they sync, so only you can read them. Shared notes and your profile stay readable.'
+          : vaultStatus === 'unencrypted'
+            ? 'With the vault on, your notes and reminders are locked on this device before they sync, so only you can read them (end-to-end encryption). Shared notes and your profile stay readable.'
+            : 'End-to-end encryption: your notes and reminders are locked on this device before they sync, so only you can read them. Shared notes and your profile stay readable.'
       }
       answer={notice ? { words: notice } : null}
       open={vaultStatus === 'unencrypted' && step > 0}

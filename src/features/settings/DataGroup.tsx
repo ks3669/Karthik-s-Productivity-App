@@ -85,7 +85,7 @@ function ReloadFromCloud({ uid }: { uid: string }) {
   return (
     <SettingQuestion
       name="Reload from the cloud"
-      hint="Clears stale cached summaries and reloads fresh data from Supabase."
+      hint="Loads your notes and reminders again from the cloud, in case something here looks old."
       answer={answer}
       press="Reload"
       question="Load everything again?"
