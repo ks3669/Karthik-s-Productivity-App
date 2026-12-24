@@ -48,7 +48,7 @@ export function RemindersHeader({
     <PageHeader title="Reminders">
       {activeCount + doneCount > 0 && (
         <span className={`rem-numbers${activeCount > 99 ? ' is-long' : ''}`}>
-          {activeCount} active<span className="rem-long"> · {doneCount} done</span>
+          {activeCount} active{doneCount > 0 && <span className="rem-long"> · {doneCount} done</span>}
         </span>
       )}
       {filters.canSearch && (

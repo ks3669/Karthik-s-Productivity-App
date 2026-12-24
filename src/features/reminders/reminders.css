@@ -16,7 +16,7 @@
   .rem-calendar {
     margin-top: 18px;
   }
-  .completed-drawer + .drawer {
+  .reminders > .drawer {
     margin-top: 14px;
   }
   /* The second list follows like one more group. */
@@ -351,6 +351,10 @@
     /* The calendar needs the whole width. */
     .reminders .rem-under.is-wide {
       padding-inline-start: 0;
+    }
+    /* When it has to go to a second line, its sign begins where the heading begins. */
+    .reminders .grp > .rem-day-parts {
+      margin-inline-start: -4px;
     }
     .rem-long {
       display: none;
