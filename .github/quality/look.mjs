@@ -114,9 +114,11 @@ async function noFlash(browser, origin, errors) {
 }
 
 /** Every page keeps to the width of the screen, from a small phone to a wide window. */
-async function staysInside(browser, origin, errors) {
+async function staysInside(browser, origin, errors, phone = false) {
   const open = at => ({ id: 'open-' + at, title: 'Open ' + at, tag: 'Home', completed: false, createdAt: lastWeek, subReminders: [], schedule: null });
-  const context = await openContext(browser, origin, errors, { saved: { [NOTES]: notes, [REMINDERS]: Array.from({ length: 12 }, (_, at) => open(at)) } });
+  const context = await openContext(browser, origin, errors, {
+    isMobile: phone, hasTouch: phone, saved: { [NOTES]: notes, [REMINDERS]: Array.from({ length: 12 }, (_, at) => open(at)) }
+  });
   const page = await context.newPage();
   // The fullest top line there is: how many there are, and the sign that alerts are muted.
   await page.goto(origin + '/#reminder');
@@ -124,7 +126,10 @@ async function staysInside(browser, origin, errors) {
   await page.getByRole('button', { name: 'Alerts on' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
-  for (const [width, height] of [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
+  // With a finger the buttons are wider. One of the phones is held sideways.
+  for (const [width, height] of phone
+    ? [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932]]
+    : [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
     await page.setViewportSize({ width, height });
     const starts = new Set();
     for (const view of PAGES) {
@@ -137,12 +142,19 @@ async function staysInside(browser, origin, errors) {
         const body = document.querySelector('.ws-stage-body');
         const title = document.querySelector('.ws-bar-page .page-title');
         const left = selector => document.querySelector(selector)?.getBoundingClientRect().left;
+        // Somebody signed in has the bell in this line too. Here an empty button takes its room.
+        const end = document.querySelector('.ws-bar-end');
+        const bell = document.createElement('button');
+        bell.className = 'icon-btn';
+        if (innerWidth < 960 && !end.children.length) end.append(bell);
         const buttons = [...document.querySelectorAll('.ws-bar button')].map(button => button.getBoundingClientRect().right - innerWidth);
-        return {
+        const seen = {
           wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...buttons),
           cut: title ? title.scrollWidth - Math.ceil(title.getBoundingClientRect().width) : 0,
           name: left('.ws-bar-page .page-title'), first: left('.ws-stage-body > .page')
         };
+        bell.remove();
+        return seen;
       });
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
@@ -166,10 +178,10 @@ async function staysInside(browser, origin, errors) {
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
 
     // On a phone a window fills the width at the bottom, also one that is narrower on a computer.
-    if (width > 640) continue;
+    if (!phone) continue;
     await page.goto(origin + '/#reminder');
-    await page.getByText('Open 11', { exact: true }).hover();
-    await page.getByRole('button', { name: 'Start 2-minute ignition for: Open 11' }).click();
+    await page.getByRole('button', { name: 'More for: Open 11' }).tap();
+    await page.getByRole('button', { name: '2 minutes' }).tap();
     const sheet = await page.locator('.dialog').evaluate(window => {
       const { left, right, bottom } = window.getBoundingClientRect();
       return [left, right, bottom].map(Math.round);
@@ -177,11 +189,11 @@ async function staysInside(browser, origin, errors) {
     assert.deepEqual(sheet, [0, width, height], `A window fills the width at the bottom at ${width}`);
     await page.keyboard.press('Escape');
     await page.locator('.dialog').waitFor({ state: 'detached' });
-    await page.mouse.move(0, 0);
   }
   await context.close();
-  console.log('Every page keeps to the width of the screen passed');
+  console.log(`Every page keeps to the width of the screen passed${phone ? ' on phones' : ''}`);
 }
+const staysInsideOnPhones = (browser, origin, errors) => staysInside(browser, origin, errors, true);
 
 /** What people press often reacts over at least 40 pixels, also where it looks smaller. */
 async function roomForFingers(browser, origin, errors) {
@@ -537,6 +549,6 @@ async function pressing(browser, origin, errors) {
 
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, roomForFingers, writing, pressing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, pressing].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }
