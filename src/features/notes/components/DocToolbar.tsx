@@ -85,6 +85,11 @@ export function DocToolbar({
     </button>
   );
   const dictate = isDictating ? 'Stop' : 'Dictate';
+  const aboutVoice = isDictating
+    ? 'Stop listening'
+    : canDictate
+      ? 'Speak, and it is written on this device'
+      : 'On-device dictation unavailable in this browser';
 
   return (
     // Pressing a button must not take the cursor out of the text.
@@ -113,7 +118,7 @@ export function DocToolbar({
       <button
         type="button"
         className={`btn btn-ghost doc-tool-voice${canDictate ? '' : ' is-unsupported'}`}
-        title={canDictate ? 'Speak, and it is written on this device' : 'On-device dictation unavailable in this browser'}
+        title={aboutVoice}
         aria-label={dictate}
         aria-pressed={isDictating}
         onClick={onDictate}

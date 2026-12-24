@@ -41,7 +41,7 @@ export function NoteMenu({ note, canFold, isFolded, onFold, onPin, onDelete }: N
             <div className="menu-line" />
             <button
               type="button"
-              className="menu-item is-danger"
+              className="menu-item"
               aria-label={`Delete note: ${title}`}
               onClick={pick(onDelete)}
             >
