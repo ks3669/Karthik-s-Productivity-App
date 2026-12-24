@@ -372,13 +372,14 @@ async function aCrowdedDay(browser, origin) {
 /** Saved reminders that are damaged do not take the days away, and the good ones still show. */
 async function withDamagedReminders(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, damaged(), at(9, 25));
+  // The start card has what comes first, as on every other day.
+  assert.equal(await onCard(page).innerText(), 'Team lunch');
   assert.deepEqual(await today(page), [
-    'Team lunch | 12:30 PM | on time',
     'Number for a date',
     'Time that is not a time',
     'Broken schedule | any day | on time'
   ]);
-  // The first line is what comes next, so no sentence says it a second time.
+  // The card says when it is, so no sentence says it a second time.
   assert.equal(await said(page).count(), 0);
   await canBeSeen(page);
   for (const [width, height] of SIZES) {

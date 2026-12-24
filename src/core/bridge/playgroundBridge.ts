@@ -138,8 +138,9 @@ export async function createScheduledRemindersBatch(
       : {})
   }));
 
-  const next: MinimalReminder[] = [...created, ...(Array.isArray(current) ? current : [])];
-  await localStore.set(STORAGE_KEYS.REMINDERS, next);
+  const existing = Array.isArray(current) ? current : [];
+  const next: MinimalReminder[] = [...created, ...existing];
+  await localStore.change(STORAGE_KEYS.REMINDERS, { items: existing }, { items: next });
   window.dispatchEvent(
     new CustomEvent('playground:reminders-updated', { detail: { external: true } })
   );
@@ -272,7 +273,7 @@ export async function toggleLinkedReminderById(reminderId: string): Promise<void
       updatedAt: now
     };
   });
-  await localStore.set(STORAGE_KEYS.REMINDERS, next);
+  await localStore.change(STORAGE_KEYS.REMINDERS, { items: current }, { items: next });
   window.dispatchEvent(
     new CustomEvent('playground:reminders-updated', { detail: { external: true } })
   );
@@ -324,8 +325,9 @@ export async function startNote(words: string): Promise<string | null> {
   };
   const now = Date.now();
   const note: MinimalNote = { id: uid(), title, html: '', createdAt: now, updatedAt: now };
-  const list = [note, ...(await readNotes())];
-  await localStore.set(NOTES_STORAGE_KEY, list);
+  const items = await readNotes();
+  const list = [note, ...items];
+  await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });
   if (!(await readNotes()).some(({ id }) => id === note.id)) return null;
   askToOpenNote(note.id, true);
   void localBridgeFetch('/api/notes', {
@@ -341,7 +343,8 @@ export async function startNote(words: string): Promise<string | null> {
 
 export async function appendFocusLogToNotes(taskLabel: string, minutes: number): Promise<string> {
   const current = await localStore.get<MinimalNote[]>(NOTES_STORAGE_KEY, []);
-  const list = Array.isArray(current) ? [...current] : [];
+  const items = Array.isArray(current) ? current : [];
+  const list = [...items];
 
   const now = new Date();
   const timeStr = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -372,7 +375,7 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
     });
   }
 
-  await localStore.set(NOTES_STORAGE_KEY, list);
+  await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });
   void localBridgeFetch('/api/notes', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
