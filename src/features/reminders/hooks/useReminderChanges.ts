@@ -100,6 +100,13 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       at().say(words, at().show ? { undo: rest.undo, also: { label: 'Show it', run } } : rest);
     };
 
+    /** For one that just got its place. Only where that cannot be seen there has to be a way to it. */
+    const sayInPlace = (id: string, words: string, rest: Offers = {}) => {
+      at().light?.([id]);
+      if (!at().inSight) return at().say(words, rest);
+      setOnceDrawn({ run: () => (at().inSight?.(id) ? at().say(words, rest) : sayWithWay(id, words, rest)) });
+    };
+
     /** Moves several to one day, in one go where that is possible. Returns the way back. */
     const moveTo = (reminders: ReminderItem[], day: string, now: Date) => {
       const target = (['today', 'tomorrow', 'weekend'] as OverdueTarget[]).find(
@@ -188,11 +195,13 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
     return {
       /** Says that a new one is there and where. `also` is one more offer, for example the first words again. */
       added(reminder: ReminderItem, also?: Offers['also'], words = addedWords(reminder, new Date())) {
-        const { id } = reminder;
-        const rest = { undo: () => at().moveReminderToTrash(id), also };
-        at().light?.([id]);
-        if (!at().inSight) return at().say(words, rest);
-        setOnceDrawn({ run: () => (at().inSight?.(id) ? at().say(words, rest) : sayWithWay(id, words, rest)) });
+        sayInPlace(reminder.id, words, { undo: () => at().moveReminderToTrash(reminder.id), also });
+      },
+
+      /** Puts the words back as they were typed, with the day and the time still in them. */
+      keepWords(id: string, words: string) {
+        at().restoreOriginalReminder(id, words);
+        sayInPlace(id, 'Kept the way you typed it');
       },
 
       /** Says something about one that is there already, and leads to it. */

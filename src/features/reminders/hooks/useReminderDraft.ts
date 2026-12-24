@@ -28,7 +28,7 @@ type WaitingDuplicate = PendingDuplicateConflict & {
   feedback: ReminderItem['categoryFeedback'];
 };
 
-type SavedReminders = Pick<ReturnType<typeof useReminders>, 'reminders' | 'addReminder' | 'restoreOriginalReminder'>;
+type SavedReminders = Pick<ReturnType<typeof useReminders>, 'reminders' | 'addReminder'>;
 
 /** What becomes of a new reminder is said in the quiet line at the bottom. */
 interface DraftOptions {
@@ -57,7 +57,7 @@ const OFFER_MS = 8000;
  * what was chosen for it.
  */
 export function useReminderDraft(saved: SavedReminders, { say, light, changes, learnCategory }: DraftOptions) {
-  const { reminders, addReminder, restoreOriginalReminder } = saved;
+  const { reminders, addReminder } = saved;
   const [title, setTitle] = useState('');
   /**
    * Null as long as nobody chose one. Then the words decide: "urgent" makes it urgent. One that was
@@ -220,15 +220,8 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     if (id) {
       changes.added(
         { id, title: finalTitle, tag: finalTag, completed: false, schedule: finalSchedule, subReminders: [] },
-        // Puts the words back as they were typed, with the day and time still in them.
         parsed && readFromWords
-          ? {
-              label: 'Keep original',
-              run: () => {
-                restoreOriginalReminder(id, parsed.rawTitle);
-                say('Kept the way you typed it');
-              }
-            }
+          ? { label: 'Keep original', run: () => changes.keepWords(id, parsed.rawTitle) }
           : undefined
       );
     }

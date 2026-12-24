@@ -297,6 +297,18 @@ describe('a change on the page', () => {
     expect((await inStore()).map((one) => one.id)).toEqual(['a']);
   });
 
+  it('puts the words back as they were typed, and leads to where that is now', async () => {
+    await start(reminder('a', { schedule: on('2026-12-24', '15:00') }));
+    act(() => page.changes.keepWords('a', 'Task a tomorrow 3pm'));
+    expect(get('a')).toMatchObject({ title: 'Task a tomorrow 3pm', schedule: null });
+    expect(last()).toMatchObject({ words: 'Kept the way you typed it' });
+    expect(last().also).toBeUndefined();
+    inSight.mockReturnValue(false);
+    act(() => page.changes.keepWords('a', 'Task a, tomorrow 3pm'));
+    expect(last().also?.label).toBe('Show it');
+    expect(lit.at(-1)).toEqual(['a']);
+  });
+
   it('gives what is new about a double to the one that is there', async () => {
     await start(
       reminder('a', { schedule: on('2026-12-10', '09:00'), postponeCount: 2, lastPostponedAt: 5, category: null, categoryFeedback: null }),

@@ -16,6 +16,9 @@
   .rem-calendar {
     margin-top: 18px;
   }
+  .rem-calendar > .grp {
+    margin: 0 0 8px;
+  }
   .reminders > .drawer {
     margin-top: 14px;
   }
