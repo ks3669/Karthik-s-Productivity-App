@@ -102,9 +102,6 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 16px;
   }
-  .settings-who > :is(.settings-name, .hint) {
-    grid-column: 1;
-  }
   .settings-who.has-picture > :is(.settings-name, .hint) {
     grid-column: 2;
   }

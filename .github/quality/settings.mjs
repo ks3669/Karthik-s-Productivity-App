@@ -135,6 +135,14 @@ async function open(browser, origin, screen, signedIn) {
     press: name => button(name).click(),
     says: (name, words) => row(name).getByText(words).waitFor(),
     toast: words => page.locator('.said-words').getByText(words).waitFor(),
+    /** Whether the words are red like an error. Honey is for what is late or waits. */
+    isRed: async part => assert(await part.evaluate(one => {
+      const sample = document.body.appendChild(document.createElement('i'));
+      sample.style.color = 'var(--pal-danger)';
+      const red = getComputedStyle(sample).color;
+      sample.remove();
+      return getComputedStyle(one).color === red;
+    }), `${part} is red`),
     stored: key => page.evaluate(name => JSON.parse(localStorage.getItem(name)), key),
     /** The whole page in short: a line for each row, with the names of what can be pressed or typed in. */
     rows: () => page.locator('.settings').evaluate(settings => {
@@ -253,7 +261,7 @@ async function guest(browser, origin) {
 }
 
 async function account(browser, origin) {
-  const { page, server, button, press, row, rows, says, toast, hasKeyboard, done } = await open(browser, origin, DESKTOP, true);
+  const { page, server, button, press, row, rows, says, toast, isRed, hasKeyboard, done } = await open(browser, origin, DESKTOP, true);
   await page.getByRole('switch', { name: 'Smart Search', checked: true }).waitFor();
   await says('Sync', /^Last synced at/);
   await button('Turn on vault').waitFor();
@@ -295,7 +303,7 @@ async function account(browser, origin) {
   server.mail = 'Please wait a minute before you ask again.';
   await press('Send reset email');
   await says('Password', server.mail);
-  assert.equal(await row('Password').locator('.is-wrong').count(), 1);
+  await isRed(row('Password').getByText(server.mail));
   assert.equal(await height(), before, 'an error moves nothing');
   server.mail = 'sent';
   await press('Send reset email');
@@ -307,7 +315,7 @@ async function account(browser, origin) {
   const pictures = page.locator('.picture-grid');
   const top = (await pictures.boundingBox()).y;
   await page.locator('input[type=file]').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
-  await page.getByRole('alert').getByText('Choose a readable JPG, PNG or WebP up to 10 MB.').waitFor();
+  await isRed(page.getByRole('alert').getByText('Choose a readable JPG, PNG or WebP up to 10 MB.'));
   assert.equal((await pictures.boundingBox()).y, top, 'the pictures stay where they are');
   await press('Close');
 
@@ -321,7 +329,7 @@ async function account(browser, origin) {
 
 /** Turning the vault on is the one place where a lost sentence can cost somebody all of their notes. */
 async function vault(browser, origin) {
-  const { page, server, button, press, says, hasKeyboard, done } = await open(browser, origin, DESKTOP, true);
+  const { page, server, button, press, says, isRed, hasKeyboard, done } = await open(browser, origin, DESKTOP, true);
   const step = number => page.locator('.vault-setup > p').first().getByText(`Step ${number} of 2.`);
   const toKey = async () => {
     await press('Turn on vault');
@@ -337,7 +345,7 @@ async function vault(browser, origin) {
   const next = button('Continue to recovery key');
   const place = (await next.boundingBox()).y;
   const wrong = async words => {
-    await page.getByRole('alert').getByText(words).waitFor();
+    await isRed(page.getByRole('alert').getByText(words));
     assert.equal((await next.boundingBox()).y, place, 'an error moves nothing');
   };
   await page.getByLabel('New vault passphrase').fill('short');
