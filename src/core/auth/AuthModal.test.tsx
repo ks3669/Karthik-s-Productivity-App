@@ -133,6 +133,19 @@ it('goes over to signing in once the account is made, and keeps what was typed',
   expect(words().textContent).toBe('Your notes and reminders on all your devices.');
 });
 
+it('takes no old trouble along from "Almost done" to a new account', async () => {
+  app.signUp.mockRejectedValue(new Error('Account created. Please confirm your email, then click Sign in.'));
+  await signUpAs('ann');
+  await press('Create account');
+  app.signIn.mockRejectedValueOnce(new Error('Email not confirmed'));
+  await press('Sign in');
+  expect(words().textContent).toBe('Email not confirmed');
+  await press('Create an account');
+  expect(title()).toBe('Create your account');
+  expect(words().textContent).toBe('Your notes and reminders on all your devices.');
+  expect([field('Email').value, field('Password').value]).toEqual(['ann@example.invalid', '']);
+});
+
 it('marks the field that has to be changed, and only that one', async () => {
   const marked = () => [...host.querySelectorAll('[aria-invalid="true"]')].map((one) => (one as HTMLInputElement).labels![0].firstChild!.textContent);
   app.signUp.mockRejectedValue(new Error('Username can only use letters, numbers, underscores, hyphens, or dots.'));
