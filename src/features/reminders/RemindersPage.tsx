@@ -96,7 +96,7 @@ export function RemindersPage({
     learnCategory: recordPersonalCategoryFeedback
   });
   const rows = useHeldRows(shown);
-  const { placed, held, hold, letGo } = rows;
+  const { placed, held } = rows;
   const below = useRowPart(rows, changes.scheduledSince);
   const auth = useOptionalAuth();
   const scopeId = auth?.user?.id || 'guest';
@@ -212,13 +212,13 @@ export function RemindersPage({
   };
 
   const tick = (reminder: ReminderItem) => {
-    if (reminder.completed) letGo(reminder.id);
-    else hold(reminder, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TICK_MS);
+    const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    below.leave(reminder, reminder.completed || isStill ? 0 : TICK_MS);
     changes.tick(reminder);
   };
 
   const remove = (reminder: ReminderItem) => {
-    below.forget(reminder.id);
+    below.leave(reminder);
     changes.remove(reminder);
   };
 
@@ -265,7 +265,10 @@ export function RemindersPage({
         onClearCategory={() => setCategory(rem, null)}
         onToggleCategory={() => below.toggle(rem, 'category')}
         onChooseCategory={(_, category) => setCategory(rem, category)}
-        onAdvanceRecurring={changes.bringBack}
+        onAdvanceRecurring={() => {
+          below.leave(rem);
+          changes.bringBack(rem.id);
+        }}
         onAddSub={saved.addSubReminder}
         onEditSubTitle={completed ? undefined : saved.editSubReminderTitle}
         onToggleSub={saved.toggleSubReminder}
@@ -274,7 +277,14 @@ export function RemindersPage({
           if (step) changes.removeStep(rem, step);
         }}
         onOpenNote={onOpenNote}
-        onStartIgnition={completed ? undefined : (item) => setIgnitionId(item.id)}
+        onStartIgnition={
+          completed
+            ? undefined
+            : () => {
+                below.close();
+                setIgnitionId(rem.id);
+              }
+        }
         onFocusTask={completed ? undefined : openInTimer}
       />
     );

@@ -33,11 +33,19 @@ function Page() {
         // A row keeps a press on its tools for itself.
         <div key={one.id} data-reminder-id={one.id} onClick={(event) => event.stopPropagation()}>
           <button onClick={() => below.toggle(one, 'date')}>date {one.id}</button>
-          <button onClick={() => say(`Done: ${one.id}`)}>tick {one.id}</button>
+          <button
+            onClick={() => {
+              below.leave(one, 620);
+              say(`Done: ${one.id}`);
+            }}
+          >
+            tick {one.id}
+          </button>
           <button onClick={() => below.toggle(one, 'category')}>category {one.id}</button>
-          <button onClick={() => below.forget(one.id)}>delete {one.id}</button>
+          <button onClick={() => below.leave(one)}>delete {one.id}</button>
           {below.openPart(one.id) && <em>{`${below.openPart(one.id)} of ${one.id}`}</em>}
           {below.openPart(one.id) === 'date' && <DayThatGoes />}
+          {rows.held.has(one.id) && <i>{rows.held.get(one.id)!.schedule?.date ?? 'no day'}</i>}
         </div>
       ))}
       <button className="said">undo</button>
@@ -59,13 +67,15 @@ function DayThatGoes() {
   );
 }
 
-const press = (name: string) => {
+const press = (name: string, wait = 1000) => {
   act(() => [...box.querySelectorAll('button')].find((one) => one.textContent === name)!.click());
-  act(() => vi.runAllTimers());
+  act(() => vi.advanceTimersByTime(wait));
 };
 const key = (name: string) =>
   act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
 const open = () => [...box.querySelectorAll('em')].map((one) => one.textContent);
+/** The days that the rows are still sorted by, although they may have others by now. */
+const stands = () => [...box.querySelectorAll('i')].map((one) => one.textContent);
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,10 +142,24 @@ describe('what is open below a row', () => {
     expect(onScheduled).not.toHaveBeenCalled();
   });
 
+  it('closes with a tick, and the reminder stays for that moment where its calendar found it', () => {
+    press('date a');
+    const onAnotherDay = { ...LIST[0], schedule: { date: '2026-12-29', time: null, repeat: 'none' as const } };
+    list = [onAnotherDay, LIST[1]];
+    act(() => root.render(<Page />));
+    press('tick a', 100);
+    expect(open()).toEqual([]);
+    expect(stands()).toEqual(['no day']);
+    act(() => vi.advanceTimersByTime(600));
+    expect(stands()).toEqual([]);
+    expect(onScheduled).not.toHaveBeenCalled();
+  });
+
   it('says nothing about the day of a reminder that is deleted', () => {
     press('date a');
     press('delete a');
     expect(open()).toEqual([]);
+    expect(stands()).toEqual([]);
     expect(onScheduled).not.toHaveBeenCalled();
   });
 });

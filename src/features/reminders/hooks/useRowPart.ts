@@ -40,14 +40,18 @@ export function useRowPart(
     if (part === 'date') hold(reminder);
     change({ id: reminder.id, part });
   };
-  /** For a row that goes away: nothing has to be said about its day any more. */
-  const forget = (id: string) => {
-    if (now.current?.id !== id) return;
-    change(null);
-    letGo(id);
+  /**
+   * For a row that goes away: nothing has to be said about its day any more. With `ms` it stays for
+   * so long where it stands now, also when its calendar has given it another day already.
+   */
+  const leave = (reminder: ReminderItem, ms = 0) => {
+    const asItStands = held.get(reminder.id) ?? reminder;
+    if (now.current?.id === reminder.id) change(null);
+    if (ms > 0) hold(asItStands, ms);
+    else letGo(reminder.id);
   };
 
   useCloseOutside(opened !== null, (part) => part.dataset.reminderId === now.current?.id, close);
 
-  return { openPart: (id: string) => (opened?.id === id ? opened.part : null), toggle, close: () => close(), forget };
+  return { openPart: (id: string) => (opened?.id === id ? opened.part : null), toggle, close: () => close(), leave };
 }
