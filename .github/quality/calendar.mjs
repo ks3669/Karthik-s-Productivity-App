@@ -345,7 +345,7 @@ async function somethingNew(browser, origin, screen) {
 }
 
 async function withKeys(browser, origin, screen) {
-  const { page, picked, button, done } = await openCalendar(browser, origin, screen);
+  const { page, picked, button, entry, saved, done } = await openCalendar(browser, origin, screen);
   const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent);
   await button(/^Any day/).focus();
   await page.keyboard.press('Tab');
@@ -359,6 +359,18 @@ async function withKeys(browser, origin, screen) {
   await page.keyboard.press('Enter');
   await page.locator('.cal-picked').waitFor({ state: 'detached' });
   assert.equal(await focused(), 'Today Wed · Dec 23, 2 reminders', 'once closed, the keyboard is back at the day it came from');
+
+  // Whoever cannot carry a reminder to another day chooses that day in its row.
+  await page.keyboard.press('Enter');
+  await picked.waitFor();
+  const change = 'Schedule reminder: Buy milk';
+  for (let i = 0; i < 30 && await focused() !== change; i += 1) await page.keyboard.press('Tab');
+  assert.equal(await focused(), change);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.textContent.trim() === 'Tomorrow');
+  await page.keyboard.press('Enter');
+  await entry('2026-12-24', 'Buy milk').waitFor();
+  assert.equal((await saved('milk')).schedule.date, '2026-12-24');
   await done();
 }
 
