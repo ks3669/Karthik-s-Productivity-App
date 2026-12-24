@@ -236,7 +236,7 @@ describe('one that is in the list already', () => {
     await open(reminder('Buy milk'));
     add('buy milk');
     expect(saved()).toEqual(['Buy milk: General']);
-    expect(last()).toMatchObject({ words: '“Buy milk” is already in your list.', also: { label: 'Show it' } });
+    expect(last()).toMatchObject({ words: 'Already in your list: Buy milk', also: { label: 'Show it' } });
     act(() => last().also!.run());
     expect(show).toHaveBeenLastCalledWith('Buy milk');
   });
@@ -244,11 +244,20 @@ describe('one that is in the list already', () => {
   it('is moved to the new day, with a way back', async () => {
     await open(reminder('Send the invoice', { date: '2026-12-10' }));
     add('Send the invoice Dec 28');
-    expect(last().words).toBe('Updated “Send the invoice” from an older date to Dec 28.');
+    // A phone cuts the end of a long line. So the day comes first and the title last.
+    expect(last().words).toBe('Updated to Monday: Send the invoice');
     expect(last().also?.label).toBe('Show it');
     expect(get('Send the invoice').schedule?.date).toBe('2026-12-28');
     act(() => last().undo!());
     expect(get('Send the invoice').schedule?.date).toBe('2026-12-10');
+  });
+
+  it('gets the day it did not have', async () => {
+    await open(reminder('Send the invoice'));
+    add('Send the invoice tomorrow 5pm');
+    expect(last().words).toBe('Updated to tomorrow, 5:00 PM: Send the invoice');
+    act(() => last().undo!());
+    expect(get('Send the invoice').schedule).toBeNull();
   });
 
   it('asks when both say something else, and every answer can be found again', async () => {
@@ -265,7 +274,7 @@ describe('one that is in the list already', () => {
 
     await ask();
     act(() => draft.answerDuplicate.takeNew());
-    expect(last().words).toMatch(/^Updated “Pay rent” to /);
+    expect(last().words).toBe('Updated to Monday, 5:00 PM: Pay rent');
     expect(get('Pay rent').schedule?.time).toBe('17:00');
     act(() => last().undo!());
     expect(get('Pay rent').schedule?.time).toBe('09:00');

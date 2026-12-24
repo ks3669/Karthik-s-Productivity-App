@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyPostponeToReminder } from './overdue';
-import { addedWords, comesBackWords, moveOthersWords, movedTogetherWords, movedWords } from './saidWords';
+import { addedWords, comesBackWords, moveOthersWords, movedTogetherWords, movedWords, updatedWords } from './saidWords';
 import type { ReminderItem, ReminderSchedule, RepeatFrequency } from './types';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
@@ -137,6 +137,12 @@ describe('after one was added', () => {
     expect(addedWords(reminder(on('2026-12-28', null, 'weekly', { weeklyDays: [1] })), NOW)).toBe('Added for Monday, weekly');
     expect(addedWords(reminder(null), NOW)).toBe('Added for any day');
     expect(addedWords(reminder(null, { tag: 'Urgent' }), NOW)).toBe('Added for today');
+  });
+
+  it('names the new day of one that was there before its title, because a phone cuts the end', () => {
+    expect(updatedWords(reminder(on('2026-12-24', '17:00')), NOW)).toBe('Updated to tomorrow, 5:00 PM: One');
+    expect(updatedWords(reminder(on('2026-12-28')), NOW)).toBe('Updated to Monday: One');
+    expect(updatedWords(reminder(on('2026-12-28', null, 'weekly', { weeklyDays: [1] })), NOW)).toBe('Updated to Monday, weekly: One');
   });
 });
 

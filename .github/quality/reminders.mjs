@@ -18,6 +18,7 @@ const SAVED = [
   open('Pay the electricity bill', '2026-12-23', { tag: 'Urgent' }),
   open('Pay the phone bill', '2026-12-24'),
   open('Pay the water bill'),
+  open('Send the signed papers for the new apartment'),
   ...Array.from({ length: 40 }, (_, i) => open(`Read chapter ${i + 1}`, '2026-12-23')),
   open('Morning walk', '2026-12-23', { completed: true, completedAt: NOW.getTime() - 600_000 })
 ];
@@ -157,5 +158,17 @@ async function lineToAdd(browser, origin) {
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].title === 'Take a photo', REMINDERS);
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).slice(0, 3).map(one => `${one.title}: ${one.tag}`), REMINDERS);
   assert.deepEqual(saved, ['Take a photo: General', 'Buy stamps: Urgent', 'Send the parcel: Urgent']);
+
+  // This changes one that was saved before. A phone cuts long words, but never the day and time it has now.
+  await field.fill('Send the signed papers for the new apartment tomorrow 5pm');
+  await press('Add');
+  await page.locator('.said-words').getByText(/^Updated/).waitFor();
+  assert.equal(await page.locator('.said-words').evaluate(line => {
+    const words = line.firstChild;
+    const time = document.createRange();
+    time.setStart(words, words.data.indexOf('5:00'));
+    time.setEnd(words, words.data.indexOf('5:00') + 7);
+    return time.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom;
+  }), true, 'The new day and time can be read');
   await done();
 }

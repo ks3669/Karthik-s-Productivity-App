@@ -129,6 +129,14 @@ export function addedWords(added: ReminderItem, now: Date): string {
   return `Added for ${inSentence(newPlace(added, now))}`;
 }
 
+/**
+ * "Updated to tomorrow, 5:00 PM: Buy milk", for one that was there already and got a new day. The
+ * title comes last, because a phone cuts the end of a long line.
+ */
+export function updatedWords(updated: ReminderItem, now: Date): string {
+  return `Updated to ${inSentence(newPlace(updated, now))}: ${updated.title}`;
+}
+
 /** For a repeating one that was ticked at `doneAt`: "tomorrow" or "on Friday", or null if it is over. */
 export function comesBackWords(reminder: ReminderItem, doneAt: number, now: Date): string | null {
   const { schedule } = reminder;
