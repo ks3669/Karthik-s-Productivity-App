@@ -3,9 +3,11 @@ import { AnimatePresence } from 'motion/react';
 import { Dialog } from '../ui/Dialog';
 import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
-import { evaluatePasswordStrength, validateUsername } from './crypto';
+import { AuthText } from './AuthText';
+import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 import { PasswordField } from './PasswordField';
+import { UsernameField } from './UsernameField';
 import './auth.css';
 
 function GoogleMark() {
@@ -55,6 +57,12 @@ const PROVIDER_BUTTONS: Array<{ id: OAuthProviderId; label: string; Mark: () => 
   { id: 'azure', label: 'Continue with Microsoft', Mark: MicrosoftMark }
 ];
 
+/** Without a connection a browser only says "Failed to fetch" or "Load failed". */
+function reasonOf(error: unknown, otherwise: string): string {
+  if (error instanceof TypeError) return 'Could not reach the sign-in service. Check your connection and try again.';
+  return error instanceof Error ? error.message : otherwise;
+}
+
 export function AuthModal() {
   const {
     status,
@@ -76,7 +84,6 @@ export function AuthModal() {
   const needsUsernameSetup =
     status === 'authenticated' && Boolean(user?.needsUsername);
   const isDialogOpen = modalOpen || needsUsernameSetup;
-  const isSignUp = modalTab === 'signup';
   const isCloud = providerName === 'supabase';
 
   const [username, setUsername] = useState('');
@@ -88,11 +95,16 @@ export function AuthModal() {
   const [busy, setBusy] = useState(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // The account is made, but the address has to be confirmed first. What is left to do is signing in,
+  // so the window goes over to that side and keeps what was typed.
+  const [created, setCreated] = useState<string | null>(null);
+  const isSignUp = modalTab === 'signup' && !created;
   const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
   useEffect(() => {
     if (!isDialogOpen) return;
     setErrorMsg(null);
+    setCreated(null);
     setPassword('');
     setMigrateGuestData(false);
     setOauthBusy(null);
@@ -111,7 +123,7 @@ export function AuthModal() {
     try {
       await completeUsernameSetup(check.value);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save username.');
+      setErrorMsg(reasonOf(err, 'Unable to save username.'));
     } finally {
       setBusy(false);
     }
@@ -127,9 +139,7 @@ export function AuthModal() {
     try {
       await startOAuth(provider, { migrateGuestData });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to start sign-in. Please try again.'
-      );
+      setErrorMsg(reasonOf(err, 'Unable to start sign-in. Please try again.'));
       setOauthBusy(null);
     }
   };
@@ -144,7 +154,7 @@ export function AuthModal() {
     try {
       await signIn({ identifier, password, migrateGuestData });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
+      setErrorMsg(reasonOf(err, 'Unable to sign in.'));
     } finally {
       setBusy(false);
     }
@@ -162,43 +172,31 @@ export function AuthModal() {
     try {
       await signUp({ username, email, password, migrateGuestData });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to create account.');
+      const reason = reasonOf(err, 'Unable to create account.');
+      if (reason.startsWith('Account created.')) {
+        setIdentifier(email);
+        setCreated(reason);
+      } else {
+        setErrorMsg(reason);
+      }
     } finally {
       setBusy(false);
     }
   };
-
-  const error = displayedError && (
-    <p className="auth-error" role="alert">
-      {displayedError}
-    </p>
-  );
 
   return (
     <AnimatePresence>
       {isDialogOpen && (needsUsernameSetup ? (
         // There is no way around this one except signing out, because shared notes need a name.
         <Dialog key="username" title="Choose your username" titleId="authModalHeading" onClose={() => {}}>
-          <p className="dialog-text">People you share notes with see this name.</p>
-          {error}
+          <AuthText wrong={displayedError}>People you share notes with see this name.</AuthText>
           <form onSubmit={handleOnboardingSubmit} className="auth-form">
-            <label className="field-label">
-              Username
-              <input
-                type="text"
-                {...AS_TYPED}
-                required
-                autoFocus
-                autoComplete="username"
-                value={onboardingUsername}
-                onChange={(e) => setOnboardingUsername(e.target.value)}
-                aria-describedby="usernameRules"
-                className="field"
-              />
-              <span id="usernameRules" className="hint font-normal">
-                3–24 characters: letters, numbers, underscores, hyphens, or dots.
-              </span>
-            </label>
+            <UsernameField
+              value={onboardingUsername}
+              onChange={setOnboardingUsername}
+              autoFocus
+              wrong={Boolean(errorMsg) && !validateUsername(onboardingUsername).valid}
+            />
             <button type="submit" disabled={busy} className="btn btn-primary btn-lg">
               {busy ? 'Saving…' : 'Save username'}
             </button>
@@ -212,15 +210,14 @@ export function AuthModal() {
       ) : (
         <Dialog
           key="sign-in"
-          title={isSignUp ? 'Create your account' : 'Welcome back'}
+          title={isSignUp ? 'Create your account' : created ? 'Almost done' : 'Welcome back'}
           titleId="authModalHeading"
           onClose={closeAuthModal}
           closeLabel="Close"
         >
-          <p className="dialog-text">
+          <AuthText wrong={displayedError} done={created}>
             {isCloud ? 'Your notes and reminders on all your devices.' : 'Your notes and reminders, kept apart from other people here.'}
-          </p>
-          {error}
+          </AuthText>
 
           {enabledOAuthProviders.length > 0 && (
             <>
@@ -242,21 +239,10 @@ export function AuthModal() {
             </>
           )}
 
-          <form key={modalTab} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
+          <form key={isSignUp ? 'up' : 'in'} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
             {isSignUp ? (
               <>
-                <label className="field-label">
-                  Username
-                  <input
-                    type="text"
-                    {...AS_TYPED}
-                    required
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="field"
-                  />
-                </label>
+                <UsernameField value={username} onChange={setUsername} wrong={Boolean(errorMsg) && !validateUsername(username).valid} />
                 <label className="field-label">
                   Email
                   <input
@@ -265,6 +251,7 @@ export function AuthModal() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    aria-invalid={Boolean(errorMsg) && !validateEmail(email).valid}
                     className="field"
                   />
                 </label>
@@ -294,7 +281,7 @@ export function AuthModal() {
               />
               {/* Shorter with every rule that is met, instead of a list with check marks. */}
               {isSignUp && (
-                <p id="passwordRules" className="hint mt-1.5" aria-live="polite">
+                <p id="passwordRules" className="hint auth-rules" aria-live="polite">
                   {strength.valid ? 'That is a strong password.' : `${password ? 'Still needs' : 'Needs'} ${missing.join(', ')}.`}
                 </p>
               )}
@@ -320,7 +307,14 @@ export function AuthModal() {
 
           <p className="auth-foot hint">
             {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
-            <button type="button" className="link-btn" onClick={() => openAuthModal(isSignUp ? 'signin' : 'signup')}>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setCreated(null);
+                openAuthModal(isSignUp ? 'signin' : 'signup');
+              }}
+            >
               {isSignUp ? 'Sign in' : 'Create an account'}
             </button>
           </p>

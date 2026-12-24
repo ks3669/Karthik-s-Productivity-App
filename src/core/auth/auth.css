@@ -1,5 +1,22 @@
 /* Signing in, unlocking the vault and deleting the account. */
 @layer components {
+  /* Two lines high, because an answer is often longer than the sentence it replaces. */
+  .auth-text {
+    min-height: 2lh;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    scroll-margin-block: 60px 20px;
+  }
+  .auth-text.is-wrong {
+    color: var(--pal-danger);
+  }
+  .auth-text.is-done {
+    color: var(--pal-ok);
+  }
+  .auth-text + :is(.auth-providers, .auth-form) {
+    margin-top: 10px;
+  }
+
   .auth-form {
     display: flex;
     flex-direction: column;
@@ -8,6 +25,17 @@
   }
   .auth-form .field {
     font-weight: 400;
+  }
+  .auth-form .field[aria-invalid='true']:not(:focus) {
+    box-shadow: inset 0 0 0 1px var(--pal-danger);
+  }
+  .auth-form .field[aria-invalid='true'] + .hint {
+    color: var(--pal-danger);
+  }
+  /* The list gets shorter with every rule that is met. What stands below it should not move then. */
+  .auth-rules {
+    min-height: 2lh;
+    margin: 6px 0 0;
   }
   .auth-secret {
     position: relative;
