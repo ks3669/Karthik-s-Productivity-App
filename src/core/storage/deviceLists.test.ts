@@ -211,6 +211,53 @@ describe.each([['with the database', true], ['when the database does not work', 
     expect(await saved()).toEqual({ items: [], bin: [] });
     await wait();
     expect(heard).toHaveBeenCalled();
+    // The older tab showed them until now.
+    expect(await a.read()).toEqual({ items: [], bin: [] });
+    await a.change(add('new'));
+    expect(await saved()).toEqual({ items: [item('new', { updatedAt: 10 })], bin: [] });
+  });
+
+  it.each(['goes on', 'is closed at once'])('does not bring back what was deleted for good while a tab slept, when that tab %s', async (then) => {
+    const [slept, other] = [await openPage(), await openPage()];
+    await other.change(edit('one', { title: 'Newest', updatedAt: 15 }));
+    await other.change(discard('one'));
+    await other.change(deleteForGood('one'));
+    const change = slept.change(edit('two', { title: 'Renamed', updatedAt: 30 }));
+    await (then === 'goes on' ? change : closeDuring(change));
+    const { items, bin } = await saved();
+    expect(items.map(({ title }) => title)).toEqual(['Renamed', 'three']);
+    expect(bin).toEqual([]);
+  });
+
+  it('keeps an item that is in the list and in the bin at once as two versions', async () => {
+    const [inList, inBin] = [item('n', { html: 'New words', updatedAt: 50 }), item('n', { html: 'Old words', deletedAt: 60 })];
+    for (const [key, list] of [[K.NOTES, [inList, item('m')]], [K.NOTES_TRASH, [inBin]]] as const) {
+      disk.values.set(key, list);
+      if (!works || key === K.NOTES) localStorage.setItem(key, JSON.stringify(list));
+    }
+    const [a, b] = [await openPage(K.NOTES), await openPage(K.NOTES)];
+    await a.change(edit('n', { pinned: true }));
+    await b.change(edit('n', { title: 'Renamed', updatedAt: 70 }));
+    const { items, bin } = await saved(K.NOTES);
+    expect(items).toMatchObject([{ id: 'n', title: 'Renamed', html: 'New words', pinned: true }, { id: 'm' }]);
+    expect(bin).toEqual([{ ...inBin, id: 'n-60' }]);
+  });
+
+  it('keeps every note of a damaged list', async () => {
+    const lists = {
+      [K.NOTES]: [{ title: 'No id', updatedAt: 1 }, { id: 7, title: 'A number', updatedAt: 1 }, null, item('fine')],
+      [K.NOTES_TRASH]: [null, item('deleted', { deletedAt: 5 })]
+    };
+    for (const [key, list] of Object.entries(lists)) {
+      disk.values.set(key, list);
+      localStorage.setItem(key, JSON.stringify(list));
+    }
+    const page = await openPage(K.NOTES);
+    await page.change(add('new'));
+    await page.change(discard('fine'));
+    const { items, bin } = await saved(K.NOTES);
+    expect(items.map(({ title }) => title)).toEqual(['new', 'No id', 'A number']);
+    expect(ids(bin)).toEqual(['fine', 'deleted']);
   });
 });
 
@@ -324,12 +371,15 @@ it('follows what other tabs delete and put back while the database fails', async
   expect(await seen()).toEqual([['one'], ['two']]);
 });
 
-describe('a list that was too large for localStorage', () => {
+describe.each([
+  ['', 1], [' (another note has a time in the future)', Date.now() + 1e10]
+])('a list that was too large for localStorage%s', (_name, otherTime) => {
+  const other = item('other', { updatedAt: otherTime });
   const words = `<p>${'Everything I wrote this week. '.repeat(9)}</p>`;
   /** The database has the words, and the copy in localStorage is still the one from before. */
   async function writeALot() {
     const page = await openPage(K.NOTES);
-    await page.change(() => ({ items: [item('one', { html: '<p>Old</p>' }), item('two')], bin: [item('three', { deletedAt: 2 })] }));
+    await page.change(() => ({ items: [item('one', { html: '<p>Old</p>' }), item('two'), other], bin: [item('three', { deletedAt: 2 })] }));
     const full = fillUp(K.NOTES);
     await page.change(edit('one', { html: words, updatedAt: 11 }));
     await page.change(discard('two', 12));
@@ -339,12 +389,13 @@ describe('a list that was too large for localStorage', () => {
     return page;
   }
   const textAndTitle = ({ items }: Lists) => items.map(({ html, title }) => [html, title]);
+  const rest = [undefined, 'other'];
 
   it('keeps the words when a small change fits again and its tab is closed at once', async () => {
     const page = await writeALot();
     await closeDuring(page.change(edit('one', { title: 'New name', updatedAt: 13 })));
     const next = await saved(K.NOTES);
-    expect(textAndTitle(next)).toEqual([[words, 'New name']]);
+    expect(textAndTitle(next)).toEqual([[words, 'New name'], rest]);
     expect(ids(next.bin)).toEqual(['three']);
   });
 
@@ -355,10 +406,10 @@ describe('a list that was too large for localStorage', () => {
     const { shown } = page;
     expect(await page.read()).toEqual(shown);
     await page.change(edit('one', { title: 'New name', updatedAt: 13 }));
-    expect(textAndTitle(await page.read())).toEqual([[words, 'New name']]);
+    expect(textAndTitle(await page.read())).toEqual([[words, 'New name'], rest]);
     disk.state.works = true;
     const next = await saved(K.NOTES);
-    expect(textAndTitle(next)).toEqual([[words, 'New name']]);
+    expect(textAndTitle(next)).toEqual([[words, 'New name'], rest]);
     expect(ids(next.bin)).toEqual(['three']);
   });
 
@@ -367,7 +418,7 @@ describe('a list that was too large for localStorage', () => {
     disk.state.works = false;
     fillUp(K.NOTES);
     await page.change(deleteForGood('three'));
-    expect(textAndTitle(await page.read())).toEqual([[words, 'one']]);
+    expect(textAndTitle(await page.read())).toEqual([[words, 'one'], rest]);
     // The old copy has nothing new, so nobody may take it for the newest one.
     expect(Object.keys(JSON.parse(localStorage.getItem(MARKS)!))).toEqual([K.NOTES_TRASH]);
   });
@@ -377,9 +428,9 @@ describe('a list that was too large for localStorage', () => {
     const other = await openPage(K.NOTES);
     disk.state.works = false;
     await other.change(add('from the other tab'));
-    expect(textAndTitle(await page.read())).toEqual([[undefined, 'from the other tab'], [words, 'one']]);
+    expect(textAndTitle(await page.read())).toEqual([[undefined, 'from the other tab'], [words, 'one'], rest]);
     await page.change(edit('one', { pinned: true }));
     disk.state.works = true;
-    expect(textAndTitle(await saved(K.NOTES))).toEqual([[undefined, 'from the other tab'], [words, 'one']]);
+    expect(textAndTitle(await saved(K.NOTES))).toEqual([[undefined, 'from the other tab'], [words, 'one'], rest]);
   });
 });

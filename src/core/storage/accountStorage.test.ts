@@ -615,6 +615,21 @@ it('keeps work from another device that only one of the tabs has downloaded', as
   expect(titles((await finalNotes(a, b)).items)).toEqual(['From my phone', 'One']);
 });
 
+it.each([['has them', 1], ['has not downloaded them yet', 0]])('keeps the words from a phone when somebody pins and renames the note in the tab that %s', async (_name, who) => {
+  cloud.get(ANN)!.set(K.NOTES, [note('Plan', 1, 'n1')]);
+  const tabs = await openTwo();
+  const written = { ...note('Plan', 50, 'n1'), html: '<p>Words from my phone</p>', shareIds: ['shared there'] };
+  cloud.get(ANN)!.set(K.NOTES, [written]);
+  // Only the tab in front downloads.
+  await tabs[1].syncUserWorkspaceNow(ANN);
+  await changeNotes(tabs[who], change('n1', { pinned: true }));
+  await wait();
+  await changeNotes(tabs[who], change('n1', { title: 'Renamed', updatedAt: 60 }));
+  const { items, bin } = await finalNotes(...tabs);
+  expect(items).toMatchObject([{ id: 'n1', title: 'Renamed', html: written.html, shareIds: written.shareIds, pinned: true }]);
+  expect([items.length, bin.length]).toEqual([1, 0]);
+});
+
 it('lets two tabs rest once they agree', async () => {
   cloud.get(ANN)!.set(K.NOTES, [note('One', 1, 'n1'), note('Two', 1, 'n2')]);
   const [a, b] = await openTwo();

@@ -188,7 +188,7 @@ export async function checkStorage(browser, origin) {
     await page.waitForTimeout(2200);
     await Promise.all([page.keyboard.type(' leftwords', { delay: 40 }), second.keyboard.type(' rightwords', { delay: 40 })]);
     const kept = words => onServer(NOTES).some(({ html }) => html.includes(words));
-    await until(() => kept('leftwords') && kept('rightwords') && onServer(NOTES).length === before + 1, 'both texts are kept, with one extra note');
+    await until(() => kept('leftwords') && kept('rightwords') && onServer(NOTES).length > before, 'both texts are kept');
 
     // A third tab opens while the first one is still uploading. The server cannot tell it of the new reminder yet.
     const openReminders = async tab => {

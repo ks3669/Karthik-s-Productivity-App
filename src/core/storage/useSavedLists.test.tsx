@@ -174,3 +174,14 @@ it('shows examples only until something is saved, and saves them with the first 
   await wait();
   expect(page.items).toEqual([]);
 });
+
+it('opens a damaged list, shows every entry that has something in it, and keeps them all', async () => {
+  const damaged = [{ title: 'Without an id', updatedAt: 1 }, null, { id: 7, title: 'With a number', updatedAt: 1 }, one];
+  await act(async () => root.unmount());
+  localStorage.setItem(KEY, JSON.stringify(damaged));
+  localStorage.setItem(STORAGE_KEYS.NOTES_TRASH, JSON.stringify([null]));
+  await open();
+  expect(titles()).toEqual(['Without an id', 'With a number', 'One']);
+  await act(async () => { await page.change(edit('1', { title: 'Renamed', updatedAt: 5 })); });
+  expect(await read()).toEqual(['Without an id', 'With a number', 'Renamed']);
+});
