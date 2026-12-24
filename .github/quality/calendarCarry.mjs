@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, PHONE, REMINDERS, SAVED, openCalendar } from './calendar.mjs';
+import { IN_HAND } from './carry.mjs';
 
 // Carrying a reminder in the calendar: to another day of the week or the month, to "Any day" and back. Its
 // time and how often it comes stay the same. Held at a side, the calendar turns. A mouse pulls and a
@@ -42,7 +43,7 @@ async function openWithHand(browser, origin, screen) {
     lines: iso => place(iso).locator('.cal-items > li:visible').evaluateAll(lines => lines.map(line =>
       line.matches('.cal-gap') ? '----' : line.innerText.replace(/\s+/g, ' ').trim())),
     /** What the capsule at the hand says, or nothing when the hand is empty. */
-    capsule: () => page.locator('.carry').evaluateAll(hands => hands.map(one => one.querySelector('span').textContent).join()),
+    capsule: () => page.locator(IN_HAND).evaluateAll(hands => hands.map(one => one.querySelector('span').textContent).join()),
     async lift(iso, title) {
       const { x, y } = await at(iso, title);
       await page.mouse.move(x, y);
@@ -247,7 +248,7 @@ async function byFinger(browser, origin) {
   /** Puts the finger down and waits until it has something in the hand. */
   const rest = async point => {
     await touch('touchStart', point);
-    await page.locator('.carry').waitFor();
+    await page.locator(IN_HAND).waitFor();
     await looked();
   };
 

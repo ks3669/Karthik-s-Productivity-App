@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
 const REMINDERS = 'karthik_playground_reminders_v1';
 /** The capsule at the hand. The one that was just put down still sinks into its place for a moment, and is no longer it. */
-const IN_HAND = '.carry:not(.is-down)';
+export const IN_HAND = '.carry:not(.is-down)';
 
 /** Written just before the page opens, so it rings no catch-up alert. */
 const open = (id, title, schedule = null, more = {}) => ({
