@@ -93,6 +93,14 @@ describe('a list that closes up', () => {
     expect(keyboard()).toBe('row b');
   });
 
+  it('leaves it alone when a heading has gone, because what was pressed there shows something else now', async () => {
+    const heading = <div key="heading" className="grp"><button aria-label="Show only these" /></div>;
+    await show([heading, rowOf('a', 'circle', 'delete')], 'heading,a');
+    focus('Show only these');
+    await draw('a', 'circle');
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('takes it from nowhere else', async () => {
     const field = document.body.appendChild(document.createElement('input'));
     await draw('abc', 'circle');

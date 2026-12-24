@@ -31,7 +31,7 @@ async function changeSaved(
   // Whoever signed in while this was read must not get the list of the one before.
   if (!was || owner !== getActiveUserScopeId()) return undefined;
   const reminders = list.map((one) => (one === was ? change(was) : one));
-  await localStore.set(STORAGE_KEYS.REMINDERS, reminders);
+  await localStore.change(STORAGE_KEYS.REMINDERS, { items: list }, { items: reminders });
   window.dispatchEvent(new CustomEvent('playground:reminders-updated', { detail: { external: true } }));
   void localBridgeFetch('/api/reminders', {
     method: 'PUT',

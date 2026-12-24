@@ -69,6 +69,7 @@ describe('the line of filters', () => {
     const energy = { matchedIds: new Set(['a']), windowLabel: 'morning', topLabels: ['Work'], sampleCount: 8 };
     show({ energyMatches: energy as never });
     expect(words('[role=tablist]')).toContain('Match my energy');
+    expect(box.querySelector('[title="Your morning sweet spot: Work"]')?.textContent).toBe('Match my energy');
     show({ energyMatches: { ...energy, matchedIds: new Set() } as never });
     expect(words('[role=tablist]')).not.toContain('Match my energy');
   });
