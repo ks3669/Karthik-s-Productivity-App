@@ -77,7 +77,8 @@ function byDayThenTime(a: ListedReminder, b: ListedReminder): number {
  *
  * The order of the saved list is the order a person gave by dragging. It decides wherever the
  * clock has nothing to say. New reminders are put at the front of that list, so what has waited
- * longest is at its end, and "Any day" is read from there.
+ * longest is at its end, and "Any day" is read from there. What somebody put in another place than
+ * the clock would is not decided here but in `ownOrder.ts`.
  */
 export function groupByDay(reminders: unknown, now: Date): ListGroups {
   const open = (Array.isArray(reminders) ? reminders : []).filter(isOpenReminder);
@@ -137,16 +138,6 @@ export function onTwoPages<Group extends { items: readonly unknown[] }>(groups: 
     if (uneven(cut) < uneven(best)) best = cut;
   }
   return [groups.slice(0, best), groups.slice(best)];
-}
-
-/**
- * True when only the person's own order decides which of the two stands first. Then one can be
- * dragged to the place of the other. Everywhere else the clock would put it back.
- */
-export function canTradePlaces(a: ListedReminder, b: ListedReminder): boolean {
-  if (a.group !== b.group) return false;
-  if (a.group === 'anyDay') return looksImportant(a.reminder) === looksImportant(b.reminder);
-  return a.day === b.day && a.minutes === b.minutes;
 }
 
 /**

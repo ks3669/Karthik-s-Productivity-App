@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { hydrateUserWorkspaceFromServer, localStore } from '../../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { useOwnOrder } from './useOwnOrder';
 import { useReminderChanges } from './useReminderChanges';
 import { useReminders } from './useReminders';
 
@@ -39,18 +40,23 @@ let said: Said[] = [];
 let lit: string[][] = [];
 const learnCategory = vi.fn(async () => undefined);
 const show = vi.fn();
-let page: ReturnType<typeof useReminderChanges> & { saved: ReturnType<typeof useReminders> };
+let page: ReturnType<typeof useReminderChanges> & {
+  saved: ReturnType<typeof useReminders>;
+  own: ReturnType<typeof useOwnOrder>;
+};
 let root: Root | null = null;
 
 function Page() {
   const saved = useReminders();
+  const own = useOwnOrder(saved.reminders, NOW);
   const changes = useReminderChanges(saved, {
+    ...own,
     say: (words, options = {}) => said.push({ words, ...options }),
     light: (ids) => lit.push(ids),
     show,
     learnCategory
   });
-  page = { ...changes, saved };
+  page = { ...changes, saved, own };
   return null;
 }
 
@@ -95,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  act(() => page.own.giveOrder({}));
   await act(async () => root?.unmount());
   root = null;
   setActiveUserScopeId(null);
@@ -261,10 +268,40 @@ describe('a change on the page', () => {
 
   it('changes the order in both directions', async () => {
     await start(reminder('a'), reminder('b'), reminder('c'), reminder('d'));
-    const down = await thereAndBack(() => page.changes.reorder('a', 'c'), 'Order changed');
+    const down = await thereAndBack(() => page.changes.reorder('a', 'c', 'anyDay'), 'Order changed');
     expect(down.map((one) => one.id).join('')).toBe('bcad');
-    const up = await thereAndBack(() => page.changes.reorder('d', 'b'), 'Order changed');
+    const up = await thereAndBack(() => page.changes.reorder('d', 'b', 'anyDay'), 'Order changed');
     expect(up.map((one) => one.id).join('')).toBe('adbc');
+    expect(page.own.isInOwnOrder).toBe(false);
+  });
+
+  it('puts one where the clock would not, and takes both the place and the saved order back', async () => {
+    await start(
+      reminder('a', { schedule: on('2026-12-23', '15:00') }),
+      reminder('b', { schedule: on('2026-12-23', '11:30') }),
+      reminder('c', { schedule: on('2026-12-23') })
+    );
+    act(() => page.changes.reorder('c', 'b', 'today'));
+    expect(page.own.ownOrder).toEqual({ today: ['c', 'b', 'a'] });
+    expect(page.own.isInOwnOrder).toBe(true);
+    // Other devices see what they always saw: the new order of the saved list.
+    expect(order()).toBe('acb');
+
+    await thereAndBack(() => page.changes.reorder('b', 'a', 'today'), 'Order changed');
+    expect(page.own.ownOrder).toEqual({ today: ['c', 'b', 'a'] });
+  });
+
+  it('goes back to the order of the clock, without touching what is saved', async () => {
+    await start(reminder('a', { schedule: on('2026-12-23', '15:00') }), reminder('b', { schedule: on('2026-12-23', '11:30') }));
+    act(() => page.changes.reorder('a', 'b', 'today'));
+    await wait();
+    const saved = await inStore();
+    act(() => page.changes.forgetOrder());
+    expect(last().words).toBe('In the order of the clock again');
+    expect(page.own.isInOwnOrder).toBe(false);
+    undo();
+    expect(page.own.ownOrder).toEqual({ today: ['a', 'b'] });
+    expect(await inStore()).toEqual(saved);
   });
 
   it('brings a removed step back as it was, at the end', async () => {
