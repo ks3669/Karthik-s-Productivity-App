@@ -262,6 +262,13 @@
   .cn-copy + .cn-copy {
     border-top: 1px solid var(--hair);
   }
+  .cn-copy summary {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .cn-copy summary:hover {
+    color: var(--pal-text);
+  }
   .cn-pick {
     display: flex;
     align-items: center;

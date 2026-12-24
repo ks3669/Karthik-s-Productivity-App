@@ -187,12 +187,24 @@
   .paper-conflict > textarea {
     min-height: 120px;
   }
+  .paper-conflict > .cn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
   .paper-earlier {
     margin-top: 44px;
   }
   .paper-earlier > p {
     margin: 6px 0;
     color: var(--pal-text-muted);
+  }
+  .paper-earlier summary {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .paper-earlier summary:hover {
+    color: var(--pal-text);
   }
   .paper-earlier details {
     padding-block: 8px;
