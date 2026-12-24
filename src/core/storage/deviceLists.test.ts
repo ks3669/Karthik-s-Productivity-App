@@ -385,11 +385,18 @@ it('has every item only once when a tab deletes two while the database fails and
   expect([ids(items), ids(bin)]).toEqual([[], ['three', 'two', 'one']]);
 });
 
-it('keeps both versions of a note that the version before this one left in the list and in the bin', async () => {
+it.each([
+  { list: 'is saved', marks: {} },
+  { list: 'has a change that the database does not have yet', marks: { [K.NOTES]: 7 } }
+])('keeps both versions of a note that the version before this one left in the list and in the bin, when the list $list', async ({ marks }) => {
+  const list = [item('one', { html: 'New words', updatedAt: 30 })];
+  disk.values.set(K.NOTES, list);
+  localStorage.setItem(K.NOTES, JSON.stringify(list));
+  localStorage.setItem(MARKS, JSON.stringify(marks));
   // That version had no database for a moment. It wrote the bin to localStorage, without a mark.
-  disk.values.set(K.NOTES, [item('one', { html: 'New words', updatedAt: 30 })]);
   localStorage.setItem(K.NOTES_TRASH, JSON.stringify([item('one', { html: 'Old words', deletedAt: 20 })]));
   const page = await openPage(K.NOTES);
+  expect(page.shown).toMatchObject({ items: [{ html: 'New words' }], bin: [{ html: 'Old words' }] });
   await page.change(add('new'));
   const { items, bin } = await saved(K.NOTES);
   expect(items).toMatchObject([{ id: 'new' }, { id: 'one', html: 'New words' }]);
