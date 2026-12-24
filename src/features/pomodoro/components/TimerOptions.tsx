@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { usePomodoroContext } from '../PomodoroContext';
 
 const MINUTES = [
@@ -30,19 +30,34 @@ export function TimerOptions() {
           />
         </div>
       ))}
-      {MINUTES.map(({ mode, label, most, usual }) => (
-        <label key={mode} className="timer-option">
-          {label}
-          <input
-            type="number"
-            min={1}
-            max={most}
-            value={pomo.durations[mode]}
-            onChange={(e) => pomo.updateDuration(mode, e.target.value, usual)}
-            className="field"
-          />
-        </label>
+      {MINUTES.map((length) => (
+        <Length key={length.mode} {...length} />
       ))}
     </div>
+  );
+}
+
+function Length({ mode, label, most, usual }: (typeof MINUTES)[number]) {
+  const { durations, updateDuration } = usePomodoroContext();
+  // An emptied field counts as the usual length at once. It only shows that when somebody leaves it:
+  // before, it filled itself with "25" while "30" was being typed, and that made 90 of it.
+  const [isEmpty, setIsEmpty] = useState(false);
+  return (
+    <label className="timer-option">
+      {label}
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={most}
+        value={isEmpty ? '' : durations[mode]}
+        onChange={({ target }) => {
+          setIsEmpty(target.value === '');
+          updateDuration(mode, target.value, usual);
+        }}
+        onBlur={() => setIsEmpty(false)}
+        className="field"
+      />
+    </label>
   );
 }

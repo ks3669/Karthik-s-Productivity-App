@@ -30,7 +30,10 @@ const SAVED = [
 ];
 
 export async function checkTimer(browser, origin) {
-  await Promise.all([theClock, theRounds, theLine, smallScreens, calmMotion].map(walk => walk(browser, origin)));
+  // Two at a time. More open pages would only make each other slow.
+  await Promise.all([[smallScreens], [theClock, theRounds, theLine, calmMotion]].map(async walks => {
+    for (const walk of walks) await walk(browser, origin);
+  }));
   console.log('Focus Timer: the clock, its keys, breaks, own lengths, sounds, rounds, focus log and reminders passed');
 }
 
@@ -205,7 +208,12 @@ async function theRounds(browser, origin) {
   assert.equal(await rounds(), '1 of 4: No rounds yet today · 37 so far', 'All rounds are shown, also on a day without one');
 
   await settings(async menu => {
-    await menu.getByLabel('Focus minutes').fill('2');
+    // Typed like a person does it: the old number goes, and the field stays empty until the new one comes.
+    const focus = menu.getByLabel('Focus minutes');
+    await focus.click();
+    for (const key of ['End', 'Backspace', 'Backspace', '3', '0']) await page.keyboard.press(key);
+    assert.equal(await focus.inputValue(), '30');
+    await focus.fill('2');
     await menu.getByLabel('Short break minutes').fill('3');
     await menu.getByLabel('Long break minutes').fill('4');
   });
