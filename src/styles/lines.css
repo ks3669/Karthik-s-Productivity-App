@@ -230,6 +230,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The letters that were searched for. */
+  .hit :is(mark, .match) {
+    background: none;
+    color: inherit;
+    font-weight: 600;
+  }
   .hit small {
     flex: none;
     color: var(--pal-text-muted);
