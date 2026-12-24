@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { m, useIsPresent } from 'motion/react';
+import { closeHint } from './closeHint';
 import { Said } from './Said';
 import { useFocusTrap } from './useFocusTrap';
 
@@ -73,7 +74,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
         {children}
         {/* Last, so the keyboard starts at the first answer. It is drawn in the top corner. */}
         {closeLabel && (
-          <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
+          <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label={closeLabel} data-tooltip={closeHint(closeLabel)}>
             <X size={17} aria-hidden="true" />
           </button>
         )}

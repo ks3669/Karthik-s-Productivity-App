@@ -1,5 +1,5 @@
 import { titleFrom } from '../../domain/notes/title';
-import type { ReminderItem } from '../../domain/reminders/types';
+import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
@@ -82,7 +82,7 @@ interface MinimalReminder {
   schedule?: {
     date: string | null;
     time: string | null;
-    repeat: 'none';
+    repeat: RepeatFrequency;
     weeklyDays?: number[];
     customEvery?: number;
     customUnit?: 'days';
@@ -98,6 +98,9 @@ export async function createScheduledRemindersBatch(
     date: string | null;
     time: string | null;
     tag: 'General' | 'Today' | 'Urgent';
+    /** Only there when it comes again. */
+    repeat?: Exclude<RepeatFrequency, 'none'>;
+    weeklyDays?: number[];
     sourceNoteId?: string;
     sourceNoteTitle?: string;
   }>
@@ -120,12 +123,12 @@ export async function createScheduledRemindersBatch(
     createdAt: now + idx,
     updatedAt: now + idx,
     schedule:
-      item.date || item.time
+      item.date || item.time || item.repeat
         ? {
             date: item.date,
             time: item.time,
-            repeat: 'none',
-            weeklyDays: [],
+            repeat: item.repeat ?? 'none',
+            weeklyDays: item.weeklyDays ?? [],
             customEvery: 2,
             customUnit: 'days'
           }
@@ -159,14 +162,12 @@ export async function createReminderFromText(
 ): Promise<boolean> {
   const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
   if (!cleanedRaw) return false;
-  const parsed = parseSpokenReminder(cleanedRaw);
-  const title = parsed.title || cleanedRaw.slice(0, 140);
+  const { title, tag, ...when } = parseSpokenReminder(cleanedRaw);
   const added = await createScheduledRemindersBatch([
     {
-      title,
-      date: parsed.date,
-      time: parsed.time,
-      tag: parsed.tag === 'General' ? 'Today' : parsed.tag,
+      title: title || cleanedRaw.slice(0, 140),
+      ...when,
+      tag: tag === 'General' ? 'Today' : tag,
       ...(sourceNote
         ? { sourceNoteId: sourceNote.noteId, sourceNoteTitle: sourceNote.noteTitle }
         : {})
@@ -217,12 +218,11 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
 
 /** A line of a checklist as a reminder: its title is what the line says without the day and the time in it. */
 function taskOf(line: string) {
-  const parsed = parseSpokenReminder(line);
+  const { title, tag, ...when } = parseSpokenReminder(line);
   return {
-    title: (parsed.title || line).slice(0, 140).trim(),
-    date: parsed.date,
-    time: parsed.time,
-    tag: (parsed.tag === 'General' ? 'Today' : parsed.tag) as 'General' | 'Today' | 'Urgent'
+    title: (title || line).slice(0, 140).trim(),
+    ...when,
+    tag: (tag === 'General' ? 'Today' : tag) as 'General' | 'Today' | 'Urgent'
   };
 }
 

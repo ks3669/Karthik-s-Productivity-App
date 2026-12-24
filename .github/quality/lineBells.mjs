@@ -8,7 +8,7 @@ const lastWeek = Date.UTC(2026, 0, 5);
 const list = (...lines) => `<ul data-type="taskList">${lines.join('')}</ul>`;
 const box = (words, { isDone = false, below = '' } = {}) =>
   `<li data-checked="${isDone}" data-type="taskItem"><label><input type="checkbox"${isDone ? ' checked="checked"' : ''}><span></span></label><div><p>${words}</p>${below}</div></li>`;
-const LONG = 'Phone chargers, the small speaker for the evening and the long cable that we forgot the last time we went there';
+const LONG = 'Phone chargers, the small speaker for the kitchen and the long cable that we forgot the last time we went there';
 const trip = () => [{
   id: 'Trip', title: 'Trip', createdAt: lastWeek, updatedAt: lastWeek,
   html: '<p>Two nights by the lake</p>'

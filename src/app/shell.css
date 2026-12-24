@@ -450,9 +450,10 @@
     );
   }
 
-  /* Phones and touch tablets: one page in the middle. */
+  /* Phones and touch tablets: one page in the middle, as wide everywhere. */
   @media (max-width: 959px), (hover: none), (pointer: coarse) {
-    body {
+    body,
+    body[data-view] {
       --page-width: 47.5rem;
     }
     .ws-stage {

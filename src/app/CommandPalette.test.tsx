@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../core/storage/keys';
 import { setActiveUserScopeId } from '../core/storage/scope';
+import * as workspaceSearch from '../core/search/useWorkspaceSearch';
 import { CommandPalette } from './CommandPalette';
 
 let host: HTMLElement;
@@ -151,4 +152,41 @@ it('makes the found words strong, and stays calm when one letter fits nothing', 
   await key('ArrowDown');
   await key('Enter');
   expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it('strikes through what is done already, as every list does', async () => {
+  const schedule = { enabled: false, date: '', time: '', repeat: 'none' };
+  const walk = { id: 'walk', title: 'Morning walk', tag: 'General', completed: true, createdAt: 1, subReminders: [], schedule };
+  await act(async () => {
+    localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([walk, { ...walk, id: 'dog', title: 'Walk the dog', completed: false }]));
+    window.dispatchEvent(new CustomEvent('playground:reminders-updated'));
+  });
+  await type('walk');
+  await vi.waitFor(() => expect(names().slice(0, 2).sort()).toEqual(['Morning walk', 'Walk the dog']));
+  const line = (name: string) => lines().find((el) => el.textContent?.includes(name))!;
+  expect(line('Morning walk').querySelector('.is-done')?.textContent).toBe('Morning walk');
+  expect(line('Morning walk').querySelector('small')?.textContent).toBe('Done reminder');
+  expect(line('Walk the dog').querySelector('.is-done')).toBeNull();
+  expect(line('Walk the dog').querySelector('small')?.textContent).toBe('Reminder');
+});
+
+it('says when a related one is, and that it was found by its meaning', async () => {
+  const search = workspaceSearch.useWorkspaceSearch;
+  const checkup = {
+    id: 'teeth', title: 'Dentist', tag: 'General' as const, completed: false, scheduleLabel: 'Tomorrow · 3:00 PM', matchedTerms: [], score: 1, related: true
+  };
+  const spy = vi.spyOn(workspaceSearch, 'useWorkspaceSearch').mockImplementation((...given) => ({
+    ...search(...given),
+    reminders: [checkup, { ...checkup, id: 'gums', title: 'Gums', completed: true }]
+  }));
+  await type('toothache');
+  await vi.waitFor(() => expect(names()).toContain('Dentist'));
+  const line = lines().find((el) => el.textContent?.includes('Dentist'))!;
+  expect([...line.querySelectorAll('small')].map((el) => el.textContent?.trim())).toEqual(['Tomorrow, 3:00 PM', 'Related reminder']);
+  expect(line.querySelector('.ai')?.textContent).toBe('Related reminder');
+  // It is struck through for the eyes. Somebody who hears the page is told as well.
+  const done = lines().find((el) => el.textContent?.includes('Gums'))!;
+  expect(done.querySelector('.is-done')?.textContent).toBe('Gums');
+  expect(done.querySelector('small:last-of-type')?.textContent).toBe('Done, Related reminder');
+  spy.mockRestore();
 });

@@ -119,4 +119,28 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     expect(afterUntoggle[0].completed).toBe(false);
     expect(afterUntoggle[0].completedAt).toBeNull();
   });
+
+  it('saves how often it comes, from a line and from a checklist', async () => {
+    const saved = () =>
+      (JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[])
+        .map(({ title, schedule }) => ({ title, schedule }));
+
+    await createReminderFromText('Water the plants every Monday at 9am');
+    expect(saved()).toEqual([
+      { title: 'Water the plants', schedule: expect.objectContaining({ time: '09:00', repeat: 'weekly', weeklyDays: [1] }) }
+    ]);
+    const [{ schedule }] = saved();
+    expect(new Date(`${schedule?.date}T12:00`).getDay()).toBe(1);
+
+    const item = (words: string) => `<li data-type="taskItem" data-checked="false"><p>${words}</p></li>`;
+    await syncNoteChecklistToReminders(
+      'note_habits',
+      'Habits',
+      `<ul data-type="taskList">${item('Take vitamins daily')}${item('Fix the shelf')}</ul>`
+    );
+    expect(saved().slice(0, 2)).toEqual([
+      { title: 'Take vitamins', schedule: expect.objectContaining({ repeat: 'daily', weeklyDays: [] }) },
+      { title: 'Fix the shelf', schedule: null }
+    ]);
+  });
 });
