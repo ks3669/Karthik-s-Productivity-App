@@ -25,31 +25,33 @@
   }
 
   /* Two pages side by side: on the left what can be done now, on the right what to look at and all
-     that comes later. The first words of both lists stand on one line. */
+     that comes later. The first row is as high as the white line and no higher. So what opens on the
+     left page, also while somebody types, never moves the right one. */
   @container stage (min-width: 1560px) {
     .reminders.spread.page {
       --pages: 2;
+      grid-template-rows: minmax(46px, max-content) repeat(38, auto) 1fr;
     }
     .reminders.spread.page > .rem-top {
-      grid-row: 1;
+      grid-row: 1 / 3;
     }
     .reminders.spread.page > .rem-between {
-      grid-row: 2;
-    }
-    .reminders.spread.page > .rem-now {
       grid-row: 3;
     }
-    .reminders.spread.page > .rem-rest {
-      grid-area: 3 / 2 / -1;
+    .reminders.spread.page > .rem-now {
+      grid-row: 4;
     }
     .reminders.spread.page > .rem-calendar {
-      grid-area: 3 / 1 / auto / -1;
+      grid-area: 4 / 1 / auto / -1;
     }
     .reminders.spread.page > .rem-picks-line {
       grid-area: 1 / 2;
       align-self: start;
       min-height: 46px;
       margin-top: 0;
+    }
+    .reminders.spread.page > .rem-rest {
+      grid-area: 2 / 2 / -1;
     }
     .reminders.spread.page > .rows > .grp:first-child {
       margin-top: 18px;
