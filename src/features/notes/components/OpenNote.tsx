@@ -153,7 +153,9 @@ export function OpenNote({
         >
           {isWriting ? 'Done' : 'Edit'}
         </button>
-        <span className="note-menu" inert={isDraft}>
+        {isDraft ? (
+          <span className="icon-btn note-no-menu" />
+        ) : (
           <NoteMenu
             note={note}
             canFold={canFold}
@@ -162,7 +164,7 @@ export function OpenNote({
             onPin={onPin}
             onDelete={onDelete}
           />
-        </span>
+        )}
       </PageHeader>
 
       <article className={isWriting ? 'note-sheet' : 'note-sheet note-reader-body'}>
