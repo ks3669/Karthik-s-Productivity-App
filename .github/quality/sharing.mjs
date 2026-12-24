@@ -101,10 +101,10 @@ async function inviting(browser, origin) {
   await sam.panel.getByText('Everyone on this note can see your username and picture if you accept.').waitFor();
   assert.equal(await sam.panel.getByRole('button', { name: /Open note/ }).count(), 0);
   assert(!(await sam.page.content()).includes(SOUP[0]), 'The text stays with Mia until Sam accepts');
-  // "Undo" comes where "Decline" was. A double click does not take the answer back.
+  // "Undo" comes where "Decline" was. A double click does not take the answer back, and it asks only once.
   await sam.button('Decline').dblclick();
   await sam.panel.getByText(/^Declining in/).waitFor();
-  await sam.button('Close notifications').click();
+  await sam.button('Close notifications').dblclick();
   const closing = sam.question('Cancel your pending response and close?');
   await closing.getByRole('button', { name: 'Stay here' }).waitFor();
   await sam.page.waitForTimeout(5400);
@@ -198,18 +198,93 @@ async function connection(browser, origin) {
   const before = await places();
   await mia.press('@sam', 'Mark reply from @sam as read');
   await mia.press('@sam', 'Mark reply from @sam as read');
-  await mia.panel.getByText('Updating…').waitFor();
   await mia.page.waitForTimeout(900);
-  assert.equal(await mia.panel.getByText('Updating…').evaluate(one => getComputedStyle(one).opacity), '1');
+  const word = line => line.getByText('Updating…').evaluate(one => getComputedStyle(one).opacity);
+  assert.equal(await word(mia.line('@sam')), '1', 'The row says that something is on its way');
+  assert.equal(await mia.line('@ann').getByText('Updating…').count(), 0);
   assert.deepEqual(await places(), before, 'Nothing moves while the window waits');
-  await mia.button('Close notifications').click();
-  await mia.page.keyboard.press('Escape');
-  assert(await mia.panel.isVisible(), 'It stays open until the answer is there');
   answer();
   await mia.line('@sam').getByText('New').waitFor({ state: 'detached' });
   assert.equal(world.only('seen').length, 1);
   await mia.page.keyboard.press('Escape');
   await mia.panel.waitFor({ state: 'detached' });
+  await mia.leave();
+}
+
+/** From here on every answer about a change waits until it is let go. With `false` the connection breaks. */
+function hold(world) {
+  const waiting = [];
+  world.before = ({ action }) => /^(count|library|open|search|notice_text)$/.test(action) ? undefined
+    : new Promise(go => { waiting.push(go); });
+  return {
+    async letGo(...all) {
+      for (const isFine of all) {
+        for (let n = 0; n < 500 && !waiting.length; n += 1) await new Promise(done => setTimeout(done, 20));
+        assert(waiting.length, 'Something more should have been sent');
+        waiting.shift()(isFine);
+      }
+    },
+    end() {
+      world.before = undefined;
+      waiting.splice(0).forEach(go => go(true));
+    }
+  };
+}
+
+/** A yes is never lost: what is pressed while something is being sent waits its turn, and the window waits with it. */
+async function inTurn(browser, origin) {
+  const world = sharedWorld();
+  const doc = world.addDoc('mia', 'Lentil soup', SOUP, { source: 'soup' });
+  const [ann, ben, sam] = ['ann', 'ben', 'sam'].map(guest => world.addShare(doc, guest, 'accepted', 'write', 'mia'));
+  const mia = await sit(browser, origin, world, 'mia', { notes: [soup] });
+  const stop = async name => {
+    // A double click opens the question. Its second half does not take it back.
+    await mia.line('@' + name).hover();
+    await mia.button(`Stop sharing with @${name}`).dblclick();
+    await mia.question(`End access for @${name}? Other people keep theirs.`).getByRole('button', { name: 'Stop sharing' }).click();
+  };
+  const changes = () => sent(world, 'mia').map(({ action }) => action);
+  await mia.open();
+  let answers = hold(world);
+  await mia.press('@sam', 'Mark reply from @sam as read');
+  await stop('sam');
+  await stop('ann');
+  const onTheirWay = () => mia.panel.locator('.cn-people li').filter({ hasText: 'Updating…' }).locator('bdi').allTextContents();
+  assert.deepEqual((await onTheirWay()).sort(), ['@ann', '@sam']);
+  assert.deepEqual(changes(), ['seen'], 'One after another');
+  await mia.button('Close notifications').click();
+  await answers.letGo(true, true);
+  assert(await mia.panel.isVisible(), 'It stays open while something waits');
+  await answers.letGo(true);
+  await mia.panel.waitFor({ state: 'detached' });
+  assert.deepEqual(changes(), ['seen', 'revoke', 'revoke']);
+  assert.deepEqual([sam, ann, ben].map(({ state }) => state), ['revoked', 'revoked', 'accepted']);
+  answers.end();
+
+  // One that does not work takes along what waited for the same person, and the window says both. The others go on.
+  await mia.open();
+  answers = hold(world);
+  await mia.press('@ben', 'Make @ben a viewer');
+  await stop('ben');
+  await mia.press('@ann', 'Remove @ann from this list');
+  await answers.letGo(false, true, true);
+  await mia.panel.getByRole('alert').getByText('“Make @ben a viewer” did not work. Connection interrupted. Check your network and refresh. '
+    + '“Stop sharing with @ben” did not happen, because “Make @ben a viewer” did not work.').waitFor();
+  await mia.line('@ann').waitFor({ state: 'detached' });
+  assert.deepEqual([ben.state, ben.access], ['accepted', 'write']);
+
+  // Pressed again and again, Escape makes the browser close the window without asking. The app hears of it.
+  await stop('ben');
+  for (let n = 0; n < 8 && await mia.panel.count(); n += 1) {
+    await mia.page.keyboard.press('Escape');
+    await mia.page.waitForTimeout(100);
+  }
+  assert.equal(await mia.panel.count(), 0);
+  await answers.letGo(true);
+  answers.end();
+  await mia.open();
+  await mia.line('@ben · Access removed').waitFor();
+  assert.equal(ben.state, 'revoked');
   await mia.leave();
 }
 
@@ -219,6 +294,9 @@ async function accountsGone(browser, origin) {
   const doc = world.addDoc('mia', 'Lentil soup', [...SOUP, 'Sam: with lemon'], { source: 'soup', edited: true });
   world.addShare(doc, 'sam');
   world.removePerson('sam');
+  const trip = world.addDoc('mia', 'Trip plan', SOUP);
+  for (const guest of ['ann', 'cat']) world.addShare(trip, guest);
+  world.removePerson('cat');
   const mia = await sit(browser, origin, world, 'mia', { notes: [soup] });
   await mia.open();
   await mia.panel.getByText('Nobody else is on this note, so it is a normal note again.').waitFor();
@@ -229,9 +307,20 @@ async function accountsGone(browser, origin) {
   await asked.getByRole('button', { name: 'Keep it' }).click();
   await asked.waitFor({ state: 'detached' });
   assert.deepEqual(world.only('notice_done'), []);
+  // Three presses one after another, and the second does not work. The third would delete what was not saved.
+  const answers = hold(world);
+  await mia.button('OK').click();
+  await mia.button('Save as a note').click();
+  await mia.button('Delete shared version').click();
+  await asked.getByRole('button', { name: 'Delete for good' }).click();
+  await answers.letGo(true, false, true);
+  await mia.panel.getByText('“Delete shared version: Lentil soup” did not happen, because “Save as a note: Lentil soup” did not work.').waitFor();
+  await mia.button('OK').waitFor({ state: 'detached' });
+  assert.equal(world.only('notice_done').length, 2);
+  answers.end();
   await mia.button('Save as a note').click();
   await mia.panel.getByText('Saved to your notes as “Lentil soup (shared version)”.').waitFor();
-  assert.equal(world.only('notice_done').length, 1);
+  assert.equal(world.only('notice_done').length, 3);
   await mia.button('Close notifications').click();
   await mia.page.locator('.note-library-card').filter({ hasText: 'Lentil soup (shared version)' }).waitFor();
   await mia.leave();
@@ -267,6 +356,8 @@ async function onPhones(browser, origin) {
     // Two dots of two people never lie on each other.
     const dots = await mia.panel.locator('.cn-people .row-more button').evaluateAll(all => all.map(one => one.getBoundingClientRect().top));
     dots.sort((a, b) => a - b).slice(1).forEach((top, i) => assert(top - dots[i] >= 40, `Dots ${top - dots[i]}px apart`));
+    // A quicker tap is the second half of a double tap, and that is no answer.
+    await mia.page.waitForTimeout(700);
     await asked.getByRole('button', { name: 'Stop sharing' }).tap();
     await mia.line('@ann · Access removed').waitFor();
     assert.equal(last.state, 'revoked');
@@ -277,5 +368,5 @@ async function onPhones(browser, origin) {
 
 /** Sharing notes, with a made-up server and made-up people. */
 export async function checkSharing(browser, origin) {
-  await Promise.all([inviting, connection, accountsGone, onPhones].map(walk => walk(browser, origin)));
+  await Promise.all([inviting, connection, inTurn, accountsGone, onPhones].map(walk => walk(browser, origin)));
 }

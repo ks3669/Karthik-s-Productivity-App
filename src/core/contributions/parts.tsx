@@ -4,6 +4,8 @@ import './parts.css';
 
 /** A little longer than something takes to unfold. Before that its end is not where it will be. */
 const UNFOLDED_MS = 340;
+/** Nobody has read a question before that. */
+const READ_MS = 600;
 
 export interface Question {
   /** Where it stands: the row it is about. */
@@ -35,8 +37,10 @@ export function Ask({ asked, at, close, far }: AskProps) {
   if (open) last.current = asked;
   const question = last.current;
   const place = useRef<HTMLDivElement>(null);
+  const openedAt = useRef(0);
   useEffect(() => {
     if (!open) return;
+    openedAt.current = performance.now();
     if (far) place.current?.querySelector('button')?.focus({ preventScroll: true });
     // At the end of the window it would open out of sight.
     const timer = setTimeout(() => place.current?.scrollIntoView?.({ block: 'nearest' }), UNFOLDED_MS);
@@ -45,7 +49,17 @@ export function Ask({ asked, at, close, far }: AskProps) {
   return (
     <Unfold open={open}>
       {question && (
-        <div ref={place} className="cn-ask" role="group" aria-label={question.words}>
+        <div
+          ref={place}
+          className="cn-ask"
+          role="group"
+          aria-label={question.words}
+          // It may open right under a finger that taps twice, quickly or not so quickly. That is no answer.
+          onClickCapture={(event) => {
+            const isFinger = (event.nativeEvent as PointerEvent).pointerType === 'touch';
+            if (event.detail > 1 || (isFinger && performance.now() - openedAt.current < READ_MS)) event.stopPropagation();
+          }}
+        >
           <span>{question.words}</span>
           <span className="cn-yes-no">
             <button
@@ -81,6 +95,16 @@ export function Trouble({ children, retry }: { children: ReactNode; retry?: () =
         </div>
       )}
     </div>
+  );
+}
+
+/** How something stands, or that this is about to change. Nothing moves, because the words before keep their room. */
+export function Standing({ isOnItsWay, children }: { isOnItsWay: boolean; children: ReactNode }) {
+  return (
+    <span className={isOnItsWay ? 'cn-standing' : undefined}>
+      <span>{children}</span>
+      {isOnItsWay && <span className="cn-soon">Updating…</span>}
+    </span>
   );
 }
 

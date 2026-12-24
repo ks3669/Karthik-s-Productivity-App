@@ -310,7 +310,8 @@ async function onPhones(browser, origin) {
     await mia.look();
     await mia.paper.getByRole('button', { name: 'Save my draft' }).tap();
     await mia.paper.getByRole('button', { name: 'Replace it' }).waitFor();
-    await mia.page.waitForTimeout(400);
+    // A quicker tap is the second half of a double tap, and that is no answer.
+    await mia.page.waitForTimeout(700);
     await mia.isTidy('Two versions');
     await mia.paper.getByRole('button', { name: 'Replace it' }).tap();
     await mia.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();

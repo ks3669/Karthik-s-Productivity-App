@@ -4,8 +4,8 @@ export type Decision = 'accept' | 'decline';
 
 interface InvitedProps {
   item: Share;
-  /** The answer this one got. It is sent when the seconds are over, and until then it can be taken back. */
-  answer?: { action: Decision; seconds: number; isSent: boolean };
+  /** The answer this one got. It can be taken back until the seconds are over. Without seconds it is on its way. */
+  answer?: { action: Decision; seconds?: number };
   /** Another invitation is being answered. */
   isWaiting: boolean;
   decide: (action?: Decision) => void;
@@ -35,9 +35,9 @@ export function Invited({ item, answer, isWaiting, decide }: InvitedProps) {
               <>
                 <span role="status">
                   {isAccepting ? 'Accepting' : 'Declining'}
-                  {answer.isSent ? '…' : ` in ${answer.seconds}s`}
+                  {answer.seconds ? ` in ${answer.seconds}s` : '…'}
                 </span>
-                {!answer.isSent && (
+                {answer.seconds && (
                   <button
                     // Not the button of an answer with other words: it is a new one, and the keyboard goes to it.
                     key="undo"

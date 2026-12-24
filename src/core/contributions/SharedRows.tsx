@@ -1,7 +1,7 @@
 import { Check, Eye, LogOut, Pencil, Trash2, UserMinus, X } from 'lucide-react';
 import { RowActions, type RowAction } from '../ui/RowActions';
 import { groupCopies, isActive, roleLabel, type Share } from './api';
-import { Ask, type Question } from './parts';
+import { Ask, Standing, type Question } from './parts';
 
 const labels = {
   pending: 'Awaiting reply',
@@ -15,8 +15,10 @@ export interface RowTools {
   /** The one question that is open, wherever it stands. */
   asked?: Question;
   ask: (question?: Question) => void;
-  /** Asks the server for one change, and then for the list as it is now. */
-  run: (action: string, args: object) => void;
+  /** Asks the server for one change to this row. `name` says which one it was if that does not work. */
+  run: (at: string, name: string, action: string, args: object) => void;
+  /** Something for this row is not through yet, and the list does not show it. */
+  isOnItsWay: (at: string) => boolean;
   open: (item: Share, group: Share[]) => void;
 }
 
@@ -42,8 +44,9 @@ export function SharedRows({ items, isWaiting, ...tools }: SharedRowsProps) {
 function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share[]; isWaiting: boolean }) {
   const first = group.find((item) => item.state === 'accepted') ?? group[0];
   const { title, owner, doc } = first;
-  const { asked, ask, run, open } = tools;
-  const at = `note:${first.id}`;
+  const { asked, ask, run, isOnItsWay, open } = tools;
+  // Who stands first may change while a question about the note is open.
+  const at = `note:${doc ?? first.id}`;
   // Without a shared text for everybody, only what nobody uses any more can go.
   const canDelete = owner && (doc || !isActive(first));
   const words = doc ? 'Delete shared copy' : 'Delete shared version';
@@ -55,7 +58,7 @@ function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share
     yes: doc ? 'Delete for everyone' : 'Delete for good',
     no: 'Keep it',
     danger: true,
-    run: () => run(doc ? 'delete_all' : 'delete', { id: first.id })
+    run: () => run(at, `${words}: ${title}`, doc ? 'delete_all' : 'delete', { id: first.id })
   };
   return (
     <div className="row cn-card" role="listitem" tabIndex={-1} data-row={doc ?? first.id}>
@@ -95,7 +98,7 @@ function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share
         <Ask asked={asked} at={at} close={() => ask()} />
         <ul className="cn-people">
           {group.map((item) => (
-            <PersonLine key={item.id} item={item} isAlone={group.length === 1} {...tools} />
+            <PersonLine key={item.id} item={item} isAlone={group.length === 1} isEnding={isOnItsWay(at)} {...tools} />
           ))}
         </ul>
       </fieldset>
@@ -103,14 +106,25 @@ function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share
   );
 }
 
+interface PersonLineProps extends Omit<RowTools, 'open'> {
+  item: Share;
+  isAlone: boolean;
+  /** The whole note is about to go. */
+  isEnding: boolean;
+}
+
 /** One person on a shared note: how it stands with them, and what can be done about it. */
-function PersonLine({ item, isAlone, asked, ask, run }: Omit<RowTools, 'open'> & { item: Share; isAlone: boolean }) {
+function PersonLine({ item, isAlone, isEnding, asked, ask, run, isOnItsWay }: PersonLineProps) {
   const { id, name, title, owner, access, state, doc, unread } = item;
   const isOn = state === 'accepted';
-  const act = (action: string, extra = {}) => run(action, { id, ...extra });
-  const asks = (question: Omit<Question, 'at'>) => {
+  /** Named like its button, for a screen reader and for the case that it does not work. */
+  const does = (words: string, action: string, extra = {}) => ({
+    name: words,
+    run: () => run(id, words, action, { id, ...extra })
+  });
+  const asks = (yes: ReturnType<typeof does>, question: Omit<Question, 'at' | 'run'>) => {
     const isOpen = asked?.at === id && asked.by === question.by;
-    return { expanded: isOpen, run: () => ask(isOpen ? undefined : { at: id, ...question }) };
+    return { ...yes, expanded: isOpen, run: () => ask(isOpen ? undefined : { at: id, ...question, run: yes.run }) };
   };
 
   const actions: RowAction[] = [];
@@ -118,8 +132,7 @@ function PersonLine({ item, isAlone, asked, ask, run }: Omit<RowTools, 'open'> &
     actions.push({
       icon: Check,
       label: 'Mark read',
-      name: owner ? `Mark reply from @${name} as read` : `Mark read: ${title}`,
-      run: () => act('seen')
+      ...does(owner ? `Mark reply from @${name} as read` : `Mark read: ${title}`, 'seen')
     });
   }
   if (owner && isOn) {
@@ -128,16 +141,14 @@ function PersonLine({ item, isAlone, asked, ask, run }: Omit<RowTools, 'open'> &
       id: 'access',
       icon: canEdit ? Eye : Pencil,
       label: canEdit ? 'Make view only' : 'Allow editing',
-      name: canEdit ? `Make @${name} a viewer` : `Allow @${name} to edit`,
       // Taking a right back needs no question. Giving one does.
       ...(canEdit
-        ? { run: () => act('permission', { access: 'read' }) }
-        : asks({
+        ? does(`Make @${name} a viewer`, 'permission', { access: 'read' })
+        : asks(does(`Allow @${name} to edit`, 'permission', { access: 'write' }), {
             by: 'access',
             words: `Allow ${doc ? '@' + name : 'this person'} to edit and delete shared lines?`,
             yes: 'Allow editing',
-            no: 'Keep view only',
-            run: () => act('permission', { access: 'write' })
+            no: 'Keep view only'
           }))
     });
   }
@@ -145,29 +156,25 @@ function PersonLine({ item, isAlone, asked, ask, run }: Omit<RowTools, 'open'> &
     actions.push({
       icon: UserMinus,
       label: isOn ? 'Stop sharing' : 'Cancel invite',
-      name: isOn ? `Stop sharing with @${name}` : `Cancel invite to @${name}`,
-      ...asks({
+      ...asks(does(isOn ? `Stop sharing with @${name}` : `Cancel invite to @${name}`, 'revoke'), {
         by: 'end',
         words: doc ? `End access for @${name}? Other people keep theirs.` : 'End access to this shared version?',
         yes: isOn ? 'Stop sharing' : 'Cancel invite',
-        no: isOn ? 'Keep sharing' : 'Keep it',
-        run: () => act('revoke')
+        no: isOn ? 'Keep sharing' : 'Keep it'
       })
     });
   } else if (owner && doc && !isAlone) {
-    actions.push({ icon: X, label: 'Remove from list', name: `Remove @${name} from this list`, run: () => act('delete') });
+    actions.push({ icon: X, label: 'Remove from list', ...does(`Remove @${name} from this list`, 'delete') });
   }
   if (!owner && isOn) {
     actions.push({
       icon: LogOut,
       label: 'Leave',
-      name: `Leave note: ${title}`,
-      ...asks({
+      ...asks(does(`Leave note: ${title}`, 'leave'), {
         by: 'leave',
         words: 'Leave this note and lose access?',
         yes: 'Leave',
-        no: 'Stay',
-        run: () => act('leave')
+        no: 'Stay'
       })
     });
   }
@@ -177,8 +184,11 @@ function PersonLine({ item, isAlone, asked, ask, run }: Omit<RowTools, 'open'> &
       <div className="row-line hover-row">
         <div className="row-words">
           <span className="cn-who">
-            <bdi>@{name}</bdi> · {labels[state]}
-            {isActive(item) && ' · ' + roleLabel(access)}
+            <bdi>@{name}</bdi> ·{' '}
+            <Standing isOnItsWay={isEnding || isOnItsWay(id)}>
+              {labels[state]}
+              {isActive(item) && ' · ' + roleLabel(access)}
+            </Standing>
           </span>
           <span className="row-info">
             {unread && <strong className="cn-new">New</strong>}

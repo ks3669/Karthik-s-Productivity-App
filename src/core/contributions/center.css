@@ -10,11 +10,6 @@
     /* What is scrolled into sight comes to rest below the head, and not on the very edge of a phone. */
     scroll-padding-block: 72px calc(20px + env(safe-area-inset-bottom));
   }
-  /* On the colour of a window the usual fill of a button is hard to see at night. So it gets the fine
-     light that things have at night. By day there is none. */
-  .cn-panel .btn:not(.btn-primary, .btn-danger, .btn-ghost, .plain) {
-    background-image: linear-gradient(var(--edge), var(--edge));
-  }
   .cn-panel :is(p, ul) {
     margin: 0;
   }
@@ -65,13 +60,6 @@
   }
   .cn-panel .section-label {
     margin-top: 20px;
-  }
-  .cn-list {
-    transition: opacity 0.3s 0s var(--soft);
-  }
-  .cn-list[aria-busy='true'] {
-    opacity: 0.55;
-    transition-delay: 0.5s;
   }
 
   .cn-panel .row-title {

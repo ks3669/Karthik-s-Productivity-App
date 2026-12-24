@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Notice, Share } from './api';
 import Center from './Center';
 import { setActiveUserScopeId } from '../storage/scope';
+import { Said } from '../ui/Said';
 
 vi.mock('../auth/supabaseAuthAdapter', () => ({ getValidSupabaseAccessToken: async () => 'test-only' }));
 vi.mock('../storage/cloudSyncAdapter', async (load) => ({
@@ -44,6 +45,10 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  // What still waits goes on without its window, so it is let go before the next test.
+  const waiting = held;
+  held = undefined;
+  await act(async () => waiting?.forEach((go) => go()));
   await act(async () => root.unmount());
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -163,37 +168,247 @@ it('opens a shared note and marks all its news as read, without waiting for that
   expect(sent()).toEqual([{ action: 'seen', args: { id: 'ann' } }, { action: 'seen', args: { id: 'ben' } }]);
 });
 
-it('does one thing at a time, and does not close meanwhile', async () => {
-  await open(share('ann', { unread: true }), share('ben'));
+/** Says yes to the end of access for one person. */
+const stopSharing = async (name: string) => {
+  await press(`Stop sharing with @${name}`);
+  await press('Stop sharing');
+};
+const waits = () => [...host.querySelectorAll('.cn-people li')].filter((row) => row.querySelector('.cn-soon'))
+  .map((row) => row.querySelector('bdi')!.textContent);
+const alert = () => host.querySelector('[role="alert"]')?.textContent;
+
+it('never loses a yes: what is pressed meanwhile waits, and is sent in the order of the presses', async () => {
+  await open(share('sam', { unread: true }), share('ann'), share('ben'));
   held = [];
-  await press('Mark reply from @ann as read');
-  await press('Mark reply from @ann as read');
+  await press('Mark reply from @sam as read');
+  await stopSharing('sam');
+  await stopSharing('ann');
   await press('Make @ben a viewer');
-  await press('Open note: Trip');
+  // The same again is no second wish, also while the list is not there yet.
+  await stopSharing('ann');
+  expect(sent().map(({ action }) => action)).toEqual(['seen']);
+  expect(waits()).toEqual(['@sam', '@ann', '@ben']);
+  expect(host.querySelector('.cn-list')!.getAttribute('aria-busy')).toBe('true');
+  for (let n = 0; n < 4; n += 1) await letGo();
+  await stopSharing('ann');
+  expect(waits()).toEqual(['@sam', '@ann', '@ben']);
+  items = [share('sam', { state: 'revoked' }), share('ann', { state: 'revoked' }), share('ben', { access: 'read' })];
+  await letGo();
+  expect(sent()).toEqual([
+    { action: 'seen', args: { id: 'sam' } },
+    { action: 'revoke', args: { id: 'sam' } },
+    { action: 'revoke', args: { id: 'ann' } },
+    { action: 'permission', args: { id: 'ben', access: 'read' } }
+  ]);
+  // The list is loaded once, after all of them.
+  expect(calls.map(({ action }) => action).lastIndexOf('inbox')).toBe(calls.length - 1);
+  expect(calls.filter(({ action }) => action === 'inbox')).toHaveLength(2);
+  expect(waits()).toEqual([]);
+  expect(host.textContent).not.toContain('Updating…');
+  expect(alert()).toBeUndefined();
+});
+
+it.each([
+  ['closes', () => press('Close notifications'), close],
+  ['closes with Escape', () => escape(), close],
+  ['opens the note', () => press('Open note: Trip'), openNote]
+])('%s as soon as everything is through, not before', async (_, go, done) => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  await go();
+  await letGo();
+  expect(done).not.toHaveBeenCalled();
+  await letGo();
+  expect(sent().map(({ args }) => args.id)).toEqual(['sam', 'ann']);
+  expect(done).toHaveBeenCalledOnce();
+});
+
+it('closes at once while the list is only being loaded, because nothing gets lost by that', async () => {
+  await open(share('sam'));
+  held = [];
   await press('Refresh notifications');
   await press('Close notifications');
-  await escape();
-  expect(calls.map(({ action }) => action)).toEqual(['inbox', 'seen']);
-  expect(openNote).not.toHaveBeenCalled();
-  expect(close).not.toHaveBeenCalled();
-  expect(host.querySelector('.cn-list')!.getAttribute('aria-busy')).toBe('true');
-  expect(host.textContent).toContain('Updating…');
-  await letGo();
-  await letGo();
-  expect(host.textContent).not.toContain('Updating…');
-  await press('Close notifications');
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('stays when somebody goes on in the window after wanting to close it', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await press('Close notifications');
+  await press('Stop sharing with @ann');
+  await letGo();
+  await letGo();
+  expect(close).not.toHaveBeenCalled();
+  expect(asked()).toEqual(['End access for @ann? Other people keep theirs.']);
+});
+
+it('says which one did not work, goes on with the others, and does not close over it', async () => {
+  await open(share('sam', { unread: true }), share('ann'));
+  held = [];
+  await press('Mark reply from @sam as read');
+  await stopSharing('sam');
+  await stopSharing('ann');
+  await press('Close notifications');
+  refuse = 'unavailable';
+  await letGo();
+  refuse = undefined;
+  await letGo();
+  await letGo();
+  // What waited for the same person is not sent, and the window says that too.
+  expect(sent().map(({ action, args }) => `${action} ${args.id}`)).toEqual(['seen sam', 'revoke ann']);
+  expect(alert()).toBe('“Mark reply from @sam as read” did not work. This contribution is no longer available. '
+    + '“Stop sharing with @sam” did not happen, because “Mark reply from @sam as read” did not work.');
+  expect(close).not.toHaveBeenCalled();
+  // It stays until the same is pressed again, or until the list is refreshed.
+  held = undefined;
+  await press('Make @ann a viewer');
+  expect(alert()).toContain('Stop sharing with @sam');
+  await stopSharing('sam');
+  expect(alert()).toBe('“Mark reply from @sam as read” did not work. This contribution is no longer available.');
+  await press('Refresh notifications');
+  expect(alert()).toBeUndefined();
+});
+
+it('shows at everybody on a note that it is about to go', async () => {
+  await open(share('ann'), share('ben'), share('cat', { doc: 'other', title: 'Other' }));
+  held = [];
+  await press('Delete shared copy: Trip');
+  await press('Delete for everyone');
+  expect(waits()).toEqual(['@ann', '@ben']);
+});
+
+it('says it in one sentence when several did not work for the same reason', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  refuse = 'unavailable';
+  await letGo();
+  await letGo();
+  expect(alert()).toBe('“Stop sharing with @sam”, “Stop sharing with @ann” did not work. This contribution is no longer available.');
+  // Nothing has changed, so there is no new list to look at.
+  expect(calls.map(({ action }) => action)).toEqual(['inbox', 'revoke', 'revoke']);
+});
+
+it('leaves a question open while the list is renewed, as long as its row is there', async () => {
+  await open(share('sam'), share('ann'), share('ben'));
+  held = [];
+  await stopSharing('sam');
+  await press('Stop sharing with @ann');
+  items = [share('sam', { state: 'revoked' }), share('ann')];
+  await letGo();
+  await letGo();
+  expect(host.textContent).not.toContain('@ben');
+  expect(asked()).toEqual(['End access for @ann? Other people keep theirs.']);
+  await press('Make @ann a viewer');
+  await press('Stop sharing with @ann');
+  items = [share('sam', { state: 'revoked' })];
+  await letGo();
+  await letGo();
+  expect(asked()).toEqual([]);
+  // So Escape is for the window again, and not for a question nobody sees.
+  await escape();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('asks before the browser is closed over something that still waits', async () => {
+  const leavingThePage = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  expect(leavingThePage()).toBe(false);
+  await letGo();
+  expect(leavingThePage()).toBe(false);
+  await letGo();
+  expect(leavingThePage()).toBe(true);
+  await letGo();
+  expect(leavingThePage()).toBe(true);
+});
+
+it('sends nothing for another account', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  setActiveUserScopeId('somebody else');
+  await letGo();
+  await letGo();
+  expect(sent()).toEqual([{ action: 'revoke', args: { id: 'sam' } }]);
+});
+
+it('goes on without its window, and the line of the page says what did not work', async () => {
+  await open(share('sam'), share('ann'), share('ben'));
+  held = [];
+  await stopSharing('sam');
+  await stopSharing('ann');
+  await stopSharing('ben');
+  await act(async () => root.render(<Said />));
+  await letGo();
+  expect(host.textContent).toBe('');
+  refuse = 'unavailable';
+  await letGo();
+  expect(sent().map(({ args }) => args.id)).toEqual(['sam', 'ann', 'ben']);
+  expect(host.textContent).toBe('“Stop sharing with @ann” did not work. This contribution is no longer available.');
+  // The next account must not read about the notes of this one.
+  await act(async () => setActiveUserScopeId('somebody else'));
+  await letGo();
+  expect(host.textContent).toBe('');
+});
+
+it('is gone for the app too when the browser closes it by itself', async () => {
+  await open(share('ann'));
+  const window = host.querySelector('dialog')!;
+  window.open = true;
+  await act(async () => window.dispatchEvent(new Event('close')));
+  expect(close).not.toHaveBeenCalled();
+  window.open = false;
+  await act(async () => window.dispatchEvent(new Event('close')));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('counts a double click once, but two quick presses on two places as two', async () => {
+  await open(share('ann'), share('ben'));
+  await press('Stop sharing with @ann');
+  await press('Stop sharing with @ann', 2);
+  expect(asked()).toEqual(['End access for @ann? Other people keep theirs.']);
+  // The question may open under a finger that taps twice.
+  for (const answer of ['Stop sharing', 'Keep sharing']) await press(answer, 2);
+  expect(asked()).toHaveLength(1);
+  expect(sent()).toEqual([]);
+  await press('Make @ben a viewer', 2);
+  expect(sent()).toEqual([{ action: 'permission', args: { id: 'ben', access: 'read' } }]);
+});
+
+it('takes no answer from a finger before the question can have been read', async () => {
+  vi.useFakeTimers();
+  await open(share('ann', { access: 'read' }));
+  await press('Allow @ann to edit');
+  const tap = () => act(async () => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    button('Allow editing')!.dispatchEvent(Object.assign(event, { pointerType: 'touch' }));
+  });
+  await wait(400);
+  await tap();
+  expect(asked()).toHaveLength(1);
+  expect(sent()).toEqual([]);
+  await wait(300);
+  await tap();
+  expect(sent()).toEqual([{ action: 'permission', args: { id: 'ann', access: 'write' } }]);
 });
 
 it('keeps the list and says so when something does not work', async () => {
   await open(share('ann'));
   refuse = 'unavailable';
   await press('Make @ann a viewer');
-  expect(host.querySelector('[role="alert"]')!.textContent).toBe('This contribution is no longer available.');
+  expect(alert()).toBe('“Make @ann a viewer” did not work. This contribution is no longer available.');
   expect(button('Make @ann a viewer')).toBeDefined();
   refuse = undefined;
   await press('Refresh notifications');
-  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(alert()).toBeUndefined();
 });
 
 const invited = (title: string) => guest(title, { state: 'pending', people: 1 });
@@ -264,6 +479,19 @@ it('says that an answer is on its way, and keeps the invitation when it does not
   await letGo();
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
   expect(button('Accept')).toBeDefined();
+});
+
+it('takes an answer while something else is being sent, and sends it after that', async () => {
+  vi.useFakeTimers();
+  await open(invited('Soup'), share('ann'));
+  held = [];
+  await press('Make @ann a viewer');
+  await press('Accept');
+  await wait(5000);
+  expect(sent()).toHaveLength(1);
+  expect(countdown()).toContain('Accepting…');
+  await letGo();
+  expect(sent()[1]).toEqual({ action: 'accept', args: { id: 'Soup', names: true } });
 });
 
 it('leaves the keyboard with a note, also when the first person on it is gone', async () => {
