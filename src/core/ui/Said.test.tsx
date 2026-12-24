@@ -137,7 +137,7 @@ it('keeps the words but not the buttons when the page that said it is gone', asy
 });
 
 it('speaks in the window that is open, and goes on in the page when that closes', async () => {
-  const frame = (inWindow: ReactNode) => show(<><Page /><Said /><div>{inWindow}</div></>);
+  const frame = (inWindow: ReactNode) => show(<><Page /><Said /><div role="dialog">{inWindow}</div></>);
   const lines = () => [...host.querySelectorAll('[role="status"]')].map((el) => el.textContent);
   await frame(null);
   await tell('Moved to tomorrow', { undo: vi.fn() });
@@ -152,6 +152,12 @@ it('speaks in the window that is open, and goes on in the page when that closes'
   expect(lines()).toEqual(['Moved to FridayUndo']);
   await press('Undo');
   expect(undo).toHaveBeenCalledOnce();
+});
+
+it('speaks in the window that is open also when that was there first', async () => {
+  await show(<><Page /><div role="dialog"><Said /></div><Said /></>);
+  await tell('Copied');
+  expect(host.querySelector('[role="dialog"]')?.textContent).toBe('Copied');
 });
 
 it('says nothing about one account to the next', async () => {

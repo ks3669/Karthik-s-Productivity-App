@@ -19,7 +19,8 @@ const isTyping = (place: Element | null) =>
  */
 export function Said() {
   const own = useRef({}).current;
-  useLayoutEffect(() => theWord.addLine(own), [own]);
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => theWord.addLine(own, Boolean(place.current?.closest('dialog, [role="dialog"]'))), [own]);
   const said = useSyncExternalStore(theWord.listen, theWord.now);
   const word = said?.line === own ? said : null;
   // Which word is held or on its way out. A new one is neither, from its first moment.
@@ -58,7 +59,7 @@ export function Said() {
 
   return (
     // Always there, so a screen reader notices when words come in.
-    <div role="status" className="said-place">
+    <div ref={place} role="status" className="said-place">
       {word && (
         <div
           key={word.id}
