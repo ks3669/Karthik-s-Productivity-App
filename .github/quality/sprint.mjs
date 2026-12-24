@@ -238,7 +238,7 @@ async function walk(browser, origin, screen) {
  */
 async function nothingJumps(browser, origin, width) {
   const screen = { name: width < 700 ? 'phone' : 'desktop', viewport: { width, height: 720 }, ...(width < 700 && { hasTouch: true, isMobile: true }) };
-  const { page, step, finished, answer, batches, late, close } = await openGuest(browser, origin, screen, saved());
+  const { page, step, finished, answer, stored, batches, late, close } = await openGuest(browser, origin, screen, saved());
   /** Waits until it stands still, looks for anything that is covered, and gives back its height. */
   const height = async (dialog, what) => {
     await dialog.waitFor();
@@ -265,6 +265,23 @@ async function nothingJumps(browser, origin, width) {
   await height(finished, 'the end');
   await answer(finished, 'Close');
   await finished.waitFor({ state: 'detached' });
+
+  // The two minutes alone, from the row itself: a sign next to the words, or behind ⋯ for a finger.
+  const row = page.locator('[data-reminder-id="sprint-mom"]');
+  if (screen.hasTouch) {
+    await row.locator('.row-more button').first().click();
+    await row.getByRole('button', { name: '2 minutes', exact: true }).click();
+  } else {
+    await row.hover();
+    await row.getByRole('button', { name: 'Start 2-minute ignition for: Call mom back', exact: true }).click();
+  }
+  const alone = page.getByRole('dialog', { name: '2-Minute Ignition for Call mom back', exact: true });
+  const before = await height(alone, 'two minutes alone');
+  await answer(alone, 'Pause');
+  assert.equal(await height(alone, 'two minutes alone, paused'), before, `${width} wide: that window stays as it is, too`);
+  await answer(alone, 'Park it');
+  await alone.waitFor({ state: 'detached' });
+  assert.equal((await stored('sprint-mom')).completed, false, 'Putting it aside ticked nothing');
 
   await late.getByRole('button', { name: '2 from earlier', exact: true }).click();
   await late.getByRole('button', { name: 'Do it now', exact: true }).click();

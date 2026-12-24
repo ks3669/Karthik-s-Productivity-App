@@ -32,6 +32,7 @@ import {
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
 import { AddReminder } from './components/AddReminder';
+import { DuplicateQuestion } from './components/DuplicateConflictModal';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
@@ -337,6 +338,17 @@ export function RemindersPage({
 
           <div className="rem-top">
             <AddReminder draft={draft} now={now} reminders={reminders}>
+              <DuplicateQuestion
+                conflict={draft.duplicate}
+                line={draft.title}
+                reminders={reminders}
+                now={now}
+                onAsk={() => draft.setScheduleOpen(false)}
+                onKeepExisting={draft.answerDuplicate.keepExisting}
+                onUseIncoming={draft.answerDuplicate.takeNew}
+                onKeepBoth={draft.answerDuplicate.keepBoth}
+                onCancel={draft.answerDuplicate.cancel}
+              />
               <SuggestionLine
                 title={draft.title}
                 reminders={reminders}
@@ -459,7 +471,6 @@ export function RemindersPage({
         onDone={toggleReminder}
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
-        draft={draft}
       />
     </section>
   );
