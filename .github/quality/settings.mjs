@@ -125,22 +125,9 @@ async function guest(browser, origin) {
     await toast(`Downloaded ${file.suggestedFilename()}`);
     if (kind === 'JSON') assert.match(await readFile(await file.path(), 'utf8'), /Garden plan[^]*Water the plants|Water the plants[^]*Garden plan/);
   }
-  // A PDF has no Tamil letters. Whoever clears the data after such a backup has to know that, so it stays to be read.
-  await page.goto(`${origin}/#reminder`);
-  await page.getByLabel('New primary reminder').fill('Call அம்மா');
-  await page.getByLabel('New primary reminder').press('Enter');
-  await page.locator('.row-title').getByText('Call அம்மா').waitFor();
-  await page.goto(`${origin}/#settings`);
-  const backup = row('Backup').getByRole('status');
-  await Promise.all([page.waitForEvent('download'), press('Download everything as PDF')]);
-  await toast('Downloaded, but a PDF cannot show everything here');
-  await backup.getByText('Downloaded, but a PDF has no signs like “அ” or “ம்”. Word and Markdown have it all.').waitFor();
-  const [whole] = await Promise.all([page.waitForEvent('download'), press('Download everything as Markdown')]);
-  await backup.getByText('Download all your notes and reminders in one file.').waitFor();
-  assert.match(await readFile(await whole.path(), 'utf8'), /Call அம்மா/);
-
   // Clearing is asked about. Only the answer deletes, and only what the words say.
-  await press('Clear data');
+  // A double click opens the question and leaves it open.
+  await button('Clear data').dblclick();
   await press('Keep them');
   await hasKeyboard(button('Clear data'));
   assert.equal((await stored(NOTES)).length, 1);
@@ -154,6 +141,22 @@ async function guest(browser, origin) {
     assert(!JSON.stringify(await stored(key)).includes(title), `${title} is deleted`);
   for (const [key, title] of [[NOTES_BIN, 'Old note'], [REMINDERS_BIN, 'Old reminder']])
     assert(JSON.stringify(await stored(key)).includes(title), `${title} stays in the Recycle Bin, as the words say`);
+
+  // A PDF has no Tamil letters. Whoever clears the data after such a backup has to know that, so it stays to be read.
+  await page.goto(`${origin}/#reminder`);
+  await page.getByLabel('New primary reminder').fill('Call அம்மா');
+  await page.getByLabel('New primary reminder').press('Enter');
+  await page.locator('.row-title').getByText('Call அம்மா').waitFor();
+  // The page finds the bin too, also after something was saved.
+  await page.getByRole('button', { name: /^Recycle Bin\s*1$/ }).waitFor();
+  await page.goto(`${origin}/#settings`);
+  const backup = row('Backup').getByRole('status');
+  await Promise.all([page.waitForEvent('download'), press('Download everything as PDF')]);
+  await toast('Downloaded, but a PDF cannot show everything here');
+  await backup.getByText('Downloaded, but a PDF has no signs like “அ” or “ம்”. Word and Markdown have it all.').waitFor();
+  const [whole] = await Promise.all([page.waitForEvent('download'), press('Download everything as Markdown')]);
+  await backup.getByText('Download all your notes and reminders in one file.').waitFor();
+  assert.match(await readFile(await whole.path(), 'utf8'), /Call அம்மா/);
 
   // The side bar has a button with the same words.
   await page.locator('.settings').getByRole('button', { name: 'Sign in or sign up' }).click();

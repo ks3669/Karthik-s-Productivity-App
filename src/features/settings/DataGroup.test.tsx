@@ -65,6 +65,14 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
   await press('Clear data');
   await press('Keep them');
   expect(document.activeElement).toBe(button('Clear data'));
+  // A double click opens it and leaves it open. It is never an answer.
+  const click = (detail: number) =>
+    act(async () => void button('Clear data').dispatchEvent(new MouseEvent('click', { bubbles: true, detail })));
+  await click(1);
+  await click(2);
+  expect(button('Clear data').getAttribute('aria-expanded')).toBe('true');
+  await click(1);
+  expect(button('Clear data').getAttribute('aria-expanded')).toBe('false');
   expect([app.removed, app.say.mock.calls, changed.mock.calls]).toEqual([[], [], []]);
 
   await press('Clear data');
