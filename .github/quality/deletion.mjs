@@ -346,8 +346,11 @@ async function withLockedVault(browser, origin) {
   await press(page, 'Continue');
   server.chosen = null;
   await press(page, 'Continue with Google');
-  await page.getByText('Sign-in was canceled. Nothing was deleted.').waitFor();
+  const reason = page.getByText('Sign-in was canceled. Nothing was deleted.');
+  await reason.waitFor();
   await page.getByText('Unlock your private vault').waitFor();
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await reason.waitFor({ state: 'detached' });
   await confirmWithPassword(page);
   await deleteForever(page);
   await deleted(page);

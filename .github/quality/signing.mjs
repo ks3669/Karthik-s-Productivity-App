@@ -32,6 +32,8 @@ async function openWindow(...how) {
   return {
     ...opened, dialog, field,
     named: name => page.getByRole('dialog', { name, exact: true }).waitFor(),
+    /** What a password manager is told about the fields. */
+    helpers: () => dialog.locator('input:not([type=checkbox])').evaluateAll(all => all.map(one => one.autocomplete)),
     choose: name => dialog.getByRole('button', { name, exact: true }).click(),
     /** Presses the button and demands the answer in red, in its fixed place. */
     async refused(name, words) {
@@ -48,7 +50,7 @@ async function openWindow(...how) {
 }
 
 async function signIn(browser, origin) {
-  const { page, server, button, dialog, field, named, choose, refused, gone, hasKeyboard, stored, done } =
+  const { page, server, button, dialog, field, named, helpers, choose, refused, gone, hasKeyboard, stored, done } =
     await openWindow(browser, origin, DESKTOP, false, '/#notes');
   const opener = button('Sign in or sign up');
   await page.getByText('Garden plan').first().waitFor();
@@ -57,6 +59,7 @@ async function signIn(browser, origin) {
   await named('Welcome back');
   await dialog.getByText('Your notes and reminders on all your devices.').waitFor();
   assert.equal(await dialog.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href'), '/privacy');
+  assert.deepEqual(await helpers(), ['email', 'current-password']);
 
   // The keyboard goes round inside, and back to the button that opened the window.
   await hasKeyboard(field('Email'));
@@ -141,7 +144,7 @@ async function signIn(browser, origin) {
 }
 
 async function signUp(browser, origin) {
-  const { page, server, dialog, field, named, choose, refused, gone, hasKeyboard, done } =
+  const { page, server, dialog, field, named, helpers, choose, refused, gone, hasKeyboard, done } =
     await openWindow(browser, origin, DESKTOP, false, '/#about');
   // About the creator leads here too.
   await until(async () => await page.title() === 'About the creator | Productivity Hub', 'the title of the page');
@@ -151,6 +154,7 @@ async function signUp(browser, origin) {
   assert.match(await about.getByRole('link', { name: 'View & Contribute on GitHub' }).getAttribute('href'), /^https:\/\/github\.com\/ks3669\//);
   await about.getByRole('button', { name: 'Create a free account' }).click();
   await named('Create your account');
+  assert.deepEqual(await helpers(), ['username', 'email', 'new-password']);
 
   // The rules get shorter with every one that is met.
   const create = dialog.getByRole('button', { name: 'Create account', exact: true });
@@ -165,7 +169,8 @@ async function signUp(browser, origin) {
     assert.equal(await create.isDisabled(), typed !== PASSWORD);
   }
 
-  // Each mistake is named, and the field that has it is marked.
+  // The rule for a name stands there from the start. Each mistake is named, and its field is marked.
+  await dialog.getByText('3 to 24 letters, numbers, dots, _ or -', { exact: true }).waitFor();
   const wrong = () => dialog.locator('[aria-invalid=true]').evaluateAll(all => all.map(one => one.getAttribute('autocomplete')));
   await field('Email').fill(EMAIL);
   const username = dialog.getByRole('textbox', { name: /^Username/ });
