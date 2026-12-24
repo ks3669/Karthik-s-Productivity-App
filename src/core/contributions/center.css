@@ -10,11 +10,6 @@
     /* What is scrolled into sight comes to rest below the head, and not on the very edge of a phone. */
     scroll-padding-block: 72px calc(20px + env(safe-area-inset-bottom));
   }
-  /* On the colour of a window the usual fill of a button is hard to see at night. So it gets the fine
-     light that things have at night. By day there is none. */
-  .cn-panel .btn:not(.btn-primary, .btn-danger, .btn-ghost, .plain) {
-    background-image: linear-gradient(var(--edge), var(--edge));
-  }
   .cn-panel :is(p, ul) {
     margin: 0;
   }
@@ -65,13 +60,6 @@
   }
   .cn-panel .section-label {
     margin-top: 20px;
-  }
-  .cn-list {
-    transition: opacity 0.3s 0s var(--soft);
-  }
-  .cn-list[aria-busy='true'] {
-    opacity: 0.55;
-    transition-delay: 0.5s;
   }
 
   .cn-panel .row-title {
@@ -193,7 +181,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 12px;
+    gap: 0 14px;
     width: 100%;
     min-height: 38px;
     padding: 6px 0;
@@ -209,12 +197,13 @@
     font-size: var(--text-ui);
   }
   .cn-dot {
+    appearance: none;
     flex: none;
     display: grid;
     place-items: center;
     width: 18px;
     height: 18px;
-    margin-inline-end: 2px;
+    margin: 0;
     border: 1.5px solid var(--pal-outline);
     border-radius: 50%;
     transition: border-color var(--in) var(--soft);
@@ -228,15 +217,17 @@
     transform: scale(0);
     transition: transform var(--in) var(--soft);
   }
-  .cn-choice[aria-pressed='true'] > .cn-dot {
+  .cn-choice[aria-pressed='true'] > .cn-dot,
+  .cn-dot:checked {
     border-color: var(--pal-accent);
   }
-  .cn-choice[aria-pressed='true'] > .cn-dot::after {
+  .cn-choice[aria-pressed='true'] > .cn-dot::after,
+  .cn-dot:checked::after {
     transform: none;
   }
   /* On a touch screen the last place that was touched would look chosen. */
   @media (hover: hover) {
-    .cn-choice:hover > .cn-dot {
+    :is(.cn-choice, .cn-pick):hover > .cn-dot {
       border-color: var(--pal-accent);
     }
   }
@@ -244,39 +235,38 @@
     margin-top: 8px;
   }
 
-  /* ---------- Combining ---------- */
+  /* ---------- Combining ----------
+     One circle for each copy, and all that belongs to the copy on the second line. */
+  .cn-combine > fieldset {
+    margin-top: 18px;
+  }
   .cn-combine ul {
-    margin-block: 4px 8px;
+    margin-block: 4px 10px;
+    font-size: var(--text-ui);
+    line-height: 1.375rem;
   }
   .cn-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    padding-block: 14px;
+    padding: 10px 0 12px 32px;
   }
   .cn-copy + .cn-copy {
     border-top: 1px solid var(--hair);
   }
-  .cn-copy summary {
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-  }
-  .cn-copy summary:hover {
-    color: var(--pal-text);
-  }
   .cn-pick {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    gap: 14px;
+    margin-inline-start: -32px;
     font-weight: 500;
+    line-height: 1.4375rem;
   }
-  .cn-pick > input {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--pal-accent);
+  .cn-pick > .cn-dot {
+    margin-top: 3px;
+  }
+  .cn-pick small {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 400;
   }
 
   @media (max-width: 640px) {

@@ -5,9 +5,11 @@ import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { PageHeader } from '../ui/PageHeader';
 import { ScrollPlace } from '../ui/ScrollPlace';
 import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
-import { EarlierCopies } from './EarlierCopies';
+import { BothVersions } from './BothVersions';
 import { documentText, mergeDraft, planDocument } from './document';
 import { DocumentEditor } from './DocumentEditor';
+import { EarlierCopies } from './EarlierCopies';
+import { Trouble } from './parts';
 import { removeSharedNoteCache, upsertSharedNoteBodyCache } from './sharedSearchCache';
 
 interface Props {
@@ -212,7 +214,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
           {canEdit && (
             <button
               type="button"
-              className={edit ? 'btn btn-primary cn-primary' : 'btn cn-primary'}
+              className={`btn cn-primary${edit ? ' btn-primary' : ''}`}
               disabled={busy || conflict || !!plan?.error || !!connection}
               onClick={() => {
                 lastChange.current = Date.now();
@@ -227,33 +229,22 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       </PageHeader>
       <h1 className="note-title">{share.title}</h1>
       {share.owner && (
-        <aside className="notice paper-version" aria-label="Note version">
-          <span className="notice-text">
+        <aside className="paper-version" aria-label="Note version">
+          <span>
             This is the shared version, not your private original.
             {original?.deleted && ' Your original is in the Recycle Bin.'}
           </span>
           {original && !original.deleted && (
-            <div className="notice-actions">
-              <button type="button" className="btn" onClick={original.open}>
-                See original version
-              </button>
-            </div>
+            <button type="button" className="btn plain is-strong" onClick={original.open}>
+              See original version
+            </button>
           )}
         </aside>
       )}
-      {connection && (
-        <div className="notice is-error" role="alert">
-          <span className="notice-text">{connection}</span>
-          <div className="notice-actions">
-            <button type="button" className="btn" onClick={() => void sync()}>
-              Retry
-            </button>
-          </div>
-        </div>
-      )}
-      {!doc && !connection && <p className="hint">Opening note…</p>}
+      {connection && <Trouble retry={() => void sync()}>{connection}</Trouble>}
+      {!doc && !connection && <p className="hint paper-opening">Opening note…</p>}
       {doc?.told === false && (
-        <aside className="notice paper-version" aria-label="Who sees your name">
+        <aside className="notice" aria-label="Who sees your name">
           <span className="notice-text">
             Several people can share this note. After you choose OK, other guests on it see your username and picture.
           </span>
@@ -274,8 +265,10 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
                   size={22}
                 />
               )}
-              <bdi>{person.name ? '@' + person.name : 'Another guest'}</bdi> · {roleLabel(person.role)}
-              {person.state === 'pending' && ' · Awaiting reply'}
+              <span>
+                <bdi>{person.name ? '@' + person.name : 'Another guest'}</bdi> · {roleLabel(person.role)}
+                {person.state === 'pending' && ' · Awaiting reply'}
+              </span>
             </li>
           ))}
         </ul>
@@ -283,8 +276,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       {doc && !people && (
         <div className="paper-people">
           <span className={edit ? 'mine' : ''}>
-            <AccountAvatar uid={uid} /> @{user?.username} ·{' '}
-            {share.owner ? 'Owner' : canEdit ? 'Editor' : 'Viewer'}
+            <AccountAvatar uid={uid} />
+            <span>@{user?.username} · {share.owner ? 'Owner' : canEdit ? 'Editor' : 'Viewer'}</span>
           </span>
           {doc.state === 'accepted' && (
             <span className={edit ? 'theirs' : ''}>
@@ -292,36 +285,30 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
                 value={validAvatar(doc.avatar) ? doc.avatar : defaultAvatar(doc.peer)}
                 size={22}
               />
-              <bdi>@{share.name}</bdi> ·{' '}
-              {!share.owner ? 'Owner' : doc.access === 'write' ? 'Editor' : 'Viewer'}
+              <span>
+                <bdi>@{share.name}</bdi> ·{' '}
+                {!share.owner ? 'Owner' : doc.access === 'write' ? 'Editor' : 'Viewer'}
+              </span>
             </span>
           )}
         </div>
       )}
       {edit && doc ? (
         <>
-          <p className="hint" id="paper-hint">Color shows who last edited each line.</p>
-          {plan?.error && <p className="notice is-error" role="alert">{plan?.error}</p>}
+          <p className="hint paper-hint fade-in" id="paper-hint">Color shows who last edited each line.</p>
+          {plan?.error && <Trouble>{plan.error}</Trouble>}
           {conflict && (
-            <section role="alert" className="paper-conflict">
-              <strong className="font-medium">Review both versions before saving.</strong>
-              <p>Your draft is below. Copy any changes you want from the saved version.</p>
-              <details open>
-                <summary>Saved version</summary>
-                <div className="paper-line">{saved || 'Empty note'}</div>
-              </details>
-              <div className="cn-row">
-                <button type="button" className="btn" onClick={() => update({ doc })}>
-                  Use saved version
-                </button>
-                <button type="button" className="btn" disabled={!!plan?.error} onClick={() => {
-                  if (confirm('Replace the saved version with the draft below?')) {
-                    update({ doc, draft });
-                    void sync();
-                  }
-                }}>Save my draft</button>
-              </div>
-            </section>
+            <BothVersions
+              saved={saved}
+              revision={doc.revision}
+              isTooLong={!!plan?.error}
+              takeSaved={() => update({ doc })}
+              keepDraft={() => {
+                // The saved text that was looked at, and what the draft says by now.
+                update({ doc, draft: current.current.draft });
+                void sync();
+              }}
+            />
           )}
           <DocumentEditor
             lines={doc.lines}
@@ -343,7 +330,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
           </div>
           {dirty && (
             <section role="alert" className="paper-conflict">
-              Your edits are unsaved. Copy your draft before leaving.
+              <strong>Your edits are unsaved. Copy your draft before leaving.</strong>
               <textarea className="field" readOnly aria-label="Unsaved draft" value={draft} />
             </section>
           )}

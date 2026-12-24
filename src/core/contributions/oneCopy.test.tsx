@@ -40,7 +40,7 @@ beforeEach(() => {
     const result = answer(call);
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   }));
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  vi.stubGlobal('confirm', vi.fn(() => { throw new Error('A window of the browser asked'); }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   localStorage.clear();
   setActiveUserScopeId('me');
@@ -263,6 +263,20 @@ it('survives another copy appearing while reviewing', async () => {
   await center(invitation({ combine: true }));
   await click('Combine copies');
   expect(host.querySelectorAll('input[type=radio]')).toHaveLength(3);
+});
+
+it('combines once, however often it is pressed', async () => {
+  answer = ({ action, args }) => action === 'inbox' ? { items: [share('ann', 'x'), share('ben', 'y')] }
+    : text(args.id === 'ann' ? 'x' : 'y', ['A'], [me]);
+  await center(invitation({ combine: true }));
+  let finish = () => {};
+  vi.mocked(fetch).mockClear();
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise((done) => { finish = () => done(new Response('true')); }));
+  await click('Combine copies');
+  await click('Combining…');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+  expect(host.textContent).toContain('Everyone now shares one copy.');
 });
 
 it('keeps the owner and their draft on the note when one person is removed', async () => {

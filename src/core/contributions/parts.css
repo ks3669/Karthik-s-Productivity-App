@@ -21,6 +21,28 @@
     margin-inline-end: 8px;
   }
 
+  /* ---------- On its way ----------
+     A slow answer is noticed, a quick one is not. The word stands where the new words will be. */
+  .cn-soon {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    animation: fade-in 0.3s 0.5s both;
+  }
+  .cn-standing {
+    position: relative;
+  }
+  .cn-standing > :first-child {
+    animation: fade-in 0.2s 0.4s reverse both;
+  }
+  .cn-standing > .cn-soon {
+    position: absolute;
+    top: 0;
+    inset-inline-start: 0;
+    /* As high as the letters, so both stand on one line. */
+    line-height: normal;
+    white-space: nowrap;
+  }
+
   /* ---------- A text that waits behind a few words ---------- */
   .cn-more > summary {
     width: fit-content;

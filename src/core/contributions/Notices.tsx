@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { explain, groupCopies, names, rpc, type Notice } from './api';
 import { addsSomething, ownNote, saveAsNote } from './keepShared';
-import { Ask, More, Trouble, type Question } from './parts';
+import { Ask, More, Standing, Trouble, type Question } from './parts';
 
 interface Props {
   uid: string;
   notices: Notice[];
-  /** The window is busy with something else. A press meanwhile does nothing. */
-  working: RefObject<boolean>;
   /** The one question that is open, wherever it stands. */
   asked?: Question;
   ask: (question?: Question) => void;
-  /** Marks notices as read, which also ends a shared text nobody is on. */
-  done: (ids: string[], message?: string) => Promise<void>;
+  /** Sends it as soon as everything before it is through. The window says what did not work. */
+  run: (at: string, name: string, send: () => Promise<unknown>, said?: string) => void;
+  isOnItsWay: (at: string) => boolean;
 }
 
 type Review = { own: boolean; lines?: string[] };
@@ -20,12 +19,11 @@ type Review = { own: boolean; lines?: string[] };
 const happened = (notice: Notice) => `account was ${notice.reason}`;
 
 /** Tells an owner, once, that people on their notes no longer have an account. */
-export function Notices({ uid, notices, working, asked, ask, done }: Props) {
+export function Notices({ uid, notices, asked, ask, run, isOnItsWay }: Props) {
   // For each shared text that ends here: what would be lost with it, if anything.
   const [reviews, setReviews] = useState<Record<string, Review>>({});
   const [error, fail] = useState('');
   const [attempt, retry] = useState(0);
-  const saving = useRef(false);
   useEffect(() => {
     let active = true;
     async function review(notice: Notice): Promise<[string, Review]> {
@@ -43,18 +41,8 @@ export function Notices({ uid, notices, working, asked, ask, done }: Props) {
     return () => { active = false; };
   }, [uid, notices, attempt]);
 
-  async function run(work: () => Promise<void>) {
-    if (saving.current || working.current) return;
-    saving.current = true;
-    fail('');
-    try {
-      await work();
-    } catch (e) {
-      fail(explain(e));
-    } finally {
-      saving.current = false;
-    }
-  }
+  /** Marks notices as read, which also ends a shared text nobody is on. */
+  const done = (ids: string[]) => rpc(uid, 'notice_done', { ids });
 
   const ready = notices.filter((notice) => !notice.last || reviews[notice.doc]);
   const kept = groupCopies(ready.filter((notice) => notice.last && reviews[notice.doc].lines));
@@ -75,9 +63,16 @@ export function Notices({ uid, notices, working, asked, ask, done }: Props) {
               </li>
             ))}
           </ul>
-          <button type="button" className="btn" onClick={() => void run(() => done(simple.map(({ id }) => id)))}>
-            OK
-          </button>
+          <div className="cn-answers">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => run('gone', 'OK', () => done(simple.map(({ id }) => id)))}
+            >
+              OK
+            </button>
+            {isOnItsWay('gone') && <span className="cn-soon">Updating…</span>}
+          </div>
         </div>
       )}
       {kept.map((group) => {
@@ -103,8 +98,10 @@ export function Notices({ uid, notices, working, asked, ask, done }: Props) {
                   ? 'The shared version is different from your own note.'
                   : 'Your own note was deleted, so this is the only copy.'}
               </strong>{' '}
-              Save it if you want to keep it.
-              {earlier > 0 && ` Its earlier copies (${earlier}) are deleted either way.`}
+              <Standing isOnItsWay={isOnItsWay(at)}>
+                Save it if you want to keep it.
+                {earlier > 0 && ` Its earlier copies (${earlier}) are deleted either way.`}
+              </Standing>
             </p>
             <More words="Read the shared version">
               <div className="cn-text">{lines!.join('\n')}</div>
@@ -114,10 +111,15 @@ export function Notices({ uid, notices, working, asked, ask, done }: Props) {
                 type="button"
                 className="btn"
                 onClick={() =>
-                  void run(async () => {
-                    await saveAsNote(uid, doc, saved, lines!);
-                    await done(ids, `Saved to your notes as “${saved}”.`);
-                  })
+                  run(
+                    at,
+                    `Save as a note: ${title}`,
+                    async () => {
+                      await saveAsNote(uid, doc, saved, lines!);
+                      await done(ids);
+                    },
+                    `Saved to your notes as “${saved}”.`
+                  )
                 }
               >
                 Save as a note
@@ -136,7 +138,7 @@ export function Notices({ uid, notices, working, asked, ask, done }: Props) {
                           yes: 'Delete for good',
                           no: 'Keep it',
                           danger: true,
-                          run: () => void run(() => done(ids))
+                          run: () => run(at, `Delete shared version: ${title}`, () => done(ids))
                         }
                   )
                 }

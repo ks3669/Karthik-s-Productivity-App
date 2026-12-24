@@ -35,7 +35,6 @@
     width: 100%;
     border: 0;
     color: inherit;
-    font: inherit;
     text-align: start;
   }
   .cn-home > :last-child {
@@ -72,42 +71,87 @@
     outline: 0;
   }
 
-  /* ---------- The shared note ---------- */
-  .shared-paper {
+  /* ---------- The shared note ----------
+     The same sheet of paper as a note of your own: the same width, the same letters. */
+  .shared-paper.page {
+    max-width: 45rem;
+    padding-top: 6px;
     overflow-wrap: anywhere;
   }
   .paper-tools {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+  }
+  /* "Edit" and "Done" take the same room. */
+  .paper-tools > .btn {
+    min-width: 66px;
+  }
+  .paper-version {
+    margin-top: 4px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.5rem;
+  }
+  /* The button stands right behind the words, or below them on the same line as they begin. */
+  .paper-version > span {
+    padding-inline-end: 12px;
+  }
+  .paper-version > .btn {
+    margin-block: -3px;
+    margin-inline-start: -12px;
+  }
+  /* It is as high as a thumb needs, and the lines of the words stay close together. */
+  @media (pointer: coarse) {
+    .paper-version > .btn {
+      margin-block: -7px;
+    }
   }
   .shared-paper > .notice {
     margin-top: 14px;
   }
+  /* On a good connection nobody sees this. */
+  .paper-opening {
+    margin: 14px 0 0;
+    animation: fade-in 0.3s 0.4s both;
+  }
+
+  /* Everybody on the note. While somebody writes, each has the colour of his or her lines. */
   .paper-people {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 6px;
-    margin: 10px 0 0 -8px;
+    margin: 8px 0 0 -4px;
     padding: 0;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
+    line-height: 1.25rem;
     list-style: none;
   }
-  .paper-people > :is(span, li) {
+  .paper-people > :is(li, span) {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 3px 8px;
-    border-radius: var(--radius-md);
+    gap: 7px;
+    min-width: 0;
+    padding: 3px 11px 3px 4px;
+    border-radius: 14px;
+    transition: background-color var(--out) var(--soft);
   }
-  .shared-paper > .hint {
-    margin: 14px 0 0;
+  .paper-people > :is(li, span) > :first-child {
+    flex: none;
   }
-  .paper-text,
-  .paper-editor {
-    margin-top: 20px;
+
+  /* Between the people and the text is room for one line, so no word moves when writing starts. */
+  .paper-text {
+    margin-top: 36px;
+  }
+  .paper-hint {
+    margin: 0;
+    padding-block: 8px;
+    line-height: 1.25rem;
+  }
+  .paper-hint ~ .notice {
+    margin-block: 0 14px;
   }
   /* The box to type in lies exactly on a copy of the text that only carries the colours. Every
      value that moves a letter has to be the same for both. */
@@ -119,14 +163,14 @@
     border: 0;
     font: inherit;
     font-size: var(--text-base);
-    line-height: 1.75rem;
+    line-height: 1.625rem;
     letter-spacing: inherit;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     tab-size: 4;
   }
   .paper-line {
-    min-height: 1.75rem;
+    min-height: 1.625rem;
   }
   .paper-editor {
     position: relative;
@@ -138,7 +182,7 @@
     user-select: none;
   }
   .paper-mirror span {
-    border-radius: 3px;
+    border-radius: 4px;
     box-decoration-break: clone;
   }
   .paper-editor > textarea {
@@ -167,52 +211,81 @@
   .shared-paper .hue-3 {
     background: color-mix(in srgb, var(--hue-pink) 22%, transparent);
   }
+
+  /* Two texts to choose from, or one that could not be saved. The own words stay on the page itself. */
   .paper-conflict {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-block: 16px;
-    padding: 14px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--pal-card-alt);
+    margin-block: 0 22px;
+  }
+  .paper-conflict strong {
+    font-weight: 500;
   }
   .paper-conflict p {
-    margin: 0;
-    color: var(--pal-text-muted);
-  }
-  .paper-conflict .paper-line {
-    max-height: 30vh;
-    overflow: auto;
-  }
-  .paper-conflict > textarea {
-    min-height: 120px;
-  }
-  .paper-conflict > .cn-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-  .paper-earlier {
-    margin-top: 44px;
-  }
-  .paper-earlier > p {
-    margin: 6px 0;
-    color: var(--pal-text-muted);
-  }
-  .paper-earlier summary {
+    margin: 2px 0 6px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
+    line-height: 1.25rem;
   }
-  .paper-earlier summary:hover {
-    color: var(--pal-text);
+  .paper-conflict > textarea {
+    field-sizing: content;
+    min-height: 120px;
+    max-height: 50vh;
+    margin-top: 8px;
+    font-size: var(--text-base);
   }
-  .paper-earlier details {
-    padding-block: 8px;
+  .paper-text + .paper-conflict {
+    margin-top: 14px;
   }
-  .paper-earlier details + details {
-    border-top: 1px solid var(--pal-border);
+
+  /* Texts from before copies were combined. The arrows stand on the first line and the words on the
+     second, like everything that opens. */
+  .paper-earlier {
+    margin-top: 36px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
   }
-  .paper-earlier .btn {
-    margin: 6px 0 0 -12px;
+  .paper-earlier .cn-more > summary {
+    margin-inline-start: 0;
+    padding-block: 7px;
+  }
+  .paper-earlier .cn-more > summary::before {
+    margin-inline: 4px 21px;
+  }
+  .paper-earlier .cn-more > :is(p, .notice, .cn-text, .btn, .unfold) {
+    margin-inline-start: var(--step);
+  }
+  .paper-earlier p {
+    margin-block: 0 6px;
+    color: var(--pal-text-muted);
+  }
+  /* Their fill hangs out, so their words stand on the second line too. */
+  .paper-earlier .cn-more > :is(.cn-text, .btn) {
+    margin-inline-start: calc(var(--step) - 14px);
+  }
+  .paper-earlier .cn-text {
+    font-size: var(--text-sm);
+  }
+  .paper-earlier .cn-more > .btn {
+    margin-bottom: 8px;
+  }
+  .paper-earlier .cn-more .cn-more + .cn-more {
+    border-top: 1px solid var(--hair);
+  }
+
+  @media (max-width: 700px) {
+    /* All that stands in the bar shares one room. The words go on in a second line before they reach
+       the way back. */
+    .paper-tools {
+      display: contents;
+    }
+    .paper-tools > .note-saved {
+      flex: 0 99 auto;
+      line-height: 1.25;
+      text-align: end;
+      text-wrap: balance;
+      white-space: normal;
+    }
+    .paper-tools > .btn {
+      flex: none;
+    }
   }
 }

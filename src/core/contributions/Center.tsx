@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, RefreshCw, X } from 'lucide-react';
+import { getActiveUserScopeId } from '../storage/scope';
 import { Said } from '../ui/Said';
+import { useSay } from '../ui/useSay';
 import { explain, groupCopies, isActive, names, rpc, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
 import { Invite } from './Invite';
@@ -9,6 +11,7 @@ import { Notices } from './Notices';
 import { Ask, Trouble, type Question } from './parts';
 import { reconcileSharedNoteCache } from './sharedSearchCache';
 import { SharedRows } from './SharedRows';
+import { inSentences, useInOrder } from './useInOrder';
 import './center.css';
 
 interface Props {
@@ -20,21 +23,28 @@ interface Props {
 
 /** The place of the one question that is not about a row: whether to close the window. */
 const CLOSING = 'closing';
+const nameOf = (answer: Decision, { title }: Share) => `${answer === 'accept' ? 'Accept' : 'Decline'}: ${title}`;
 
 export default function Center({ uid, invitation, close, openNote }: Props) {
+  const say = useSay();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const lastButton = useRef<Element>(null);
   const currentRequest = useRef(0);
   const [invite, setInvite] = useState(invitation);
 
   const [inbox, setInbox] = useState<Inbox>();
-  const [busy, setBusy] = useState(false);
-  // One thing at a time. Buttons are not switched off for that, or the keyboard would lose its place.
-  const working = useRef(false);
-  const work = (on: boolean) => {
-    working.current = on;
-    setBusy(on);
-  };
+  const [loading, setLoading] = useState(false);
+  // Buttons are not switched off while something is on its way, or the keyboard would lose its place.
+  const changes = useInOrder(load, (news) => {
+    // Somebody may be about to say yes to "Delete", because the text seemed to be saved.
+    ask((now) => (news.some(({ at }) => at === now?.at) ? undefined : now));
+    // Without its window the line of the page says it, but never to another account.
+    if (!dialog.current && uid === getActiveUserScopeId()) say(inSentences(news));
+  });
+  const busy = loading || changes.onTheirWay.length > 0;
+  const isOnItsWay = (at: string, name?: string) =>
+    changes.onTheirWay.some((one) => one.at === at && (!name || one.name === name));
   const [message, notify] = useState('');
   const [error, fail] = useState('');
   const [asked, ask] = useState<Question>();
@@ -47,19 +57,19 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   const [chosen, choose] = useState<Share[]>();
   const [combining, setCombining] = useState(!!invitation?.combine);
 
-  const [decision, decide] = useState<{ id: string; action: Decision; isSent?: boolean }>();
+  const [decision, decide] = useState<{ item: Share; action: Decision }>();
   const [seconds, setSeconds] = useState(5);
   // Nothing is sent while the question stands whether to close the window. After it the seconds begin again.
   const isHeld = asked?.at === CLOSING;
   useEffect(() => {
-    if (!decision || decision.isSent || isHeld) return;
+    if (!decision || isHeld) return;
     setSeconds(5);
     const tick = setInterval(() => setSeconds((s) => Math.max(1, s - 1)), 1000);
     const timer = setTimeout(() => {
-      decide({ ...decision, isSent: true });
-      void refresh(decision.action, {
-        id: decision.id, ...(decision.action === 'accept' ? { names: true } : {}),
-      }).then(() => decide(undefined));
+      const { item, action } = decision;
+      decide(undefined);
+      run(item.id, nameOf(action, item), () =>
+        rpc(uid, action, { id: item.id, ...(action === 'accept' ? { names: true } : {}) }));
     }, 5000);
     return () => {
       clearTimeout(timer);
@@ -70,7 +80,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   async function findCopies() {
     const ticket = ++currentRequest.current;
     fail('');
-    work(true);
+    setLoading(true);
     try {
       const { items, notices } = await rpc<Inbox>(uid, 'inbox', { notices: true });
       if (ticket !== currentRequest.current) return;
@@ -89,7 +99,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     } catch (e) {
       if (ticket === currentRequest.current) fail(explain(e));
     } finally {
-      if (ticket === currentRequest.current) work(false);
+      if (ticket === currentRequest.current) setLoading(false);
     }
   }
 
@@ -97,44 +107,33 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     // Links made by title become lasting ones.
     for (const item of copies?.flat() ?? []) invite?.onSent?.(item.id);
     setInvite(null);
-    const items = await refresh();
+    const items = await load();
     const item = items?.find((share) => share.doc === doc);
     notify(item ? 'Everyone now shares one copy.' : '');
   }
 
-  async function refresh(action?: string, args?: object) {
+  /** The list as it is now. Only the newest request counts. */
+  async function load() {
     const ticket = ++currentRequest.current;
-    work(true);
+    setLoading(true);
     fail('');
-    notify('');
-    // The list may be another one in a moment, and a question is about the one that is there now.
-    ask(undefined);
     try {
-      if (action) {
-        const result = await rpc<unknown>(uid, action, args);
-        if (action === 'invite') {
-          if (typeof result === 'string') invite?.onSent?.(result);
-          setInvite(null);
-          notify('Invitation sent. You can keep editing the shared version here.');
-        }
-      }
       const result = await rpc<Inbox>(uid, 'inbox', { notices: true });
-      if (ticket === currentRequest.current) {
-        setInbox(result);
-        void reconcileSharedNoteCache(uid, result.items);
-        return result.items;
-      }
+      if (ticket !== currentRequest.current) return;
+      setInbox(result);
+      void reconcileSharedNoteCache(uid, result.items);
+      return result.items;
     } catch (e) {
       if (ticket === currentRequest.current) fail(explain(e));
     } finally {
-      if (ticket === currentRequest.current) work(false);
+      if (ticket === currentRequest.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    if (!invitation) void refresh();
+    if (!invitation) void load();
     else if (invitation.copiesOf) void findCopies();
     return () => element.close();
   }, []);
@@ -143,13 +142,15 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   // stands now, or the next one, or the name of the window.
   const pressed = useRef<{ row: string; next?: string }>(undefined);
   useLayoutEffect(() => {
+    // A question goes with the row it was about.
+    if (asked && !dialog.current?.querySelector('.unfold.is-on > div > .cn-ask')) ask(undefined);
     const at = document.activeElement;
     if (at && at !== document.body && at !== dialog.current) return;
     const { row, next } = pressed.current ?? {};
     const rows = [...(dialog.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
     const found = rows.find((one) => one.dataset.row === row) ?? rows.find((one) => one.dataset.row === next);
     (found ?? heading.current)?.focus({ preventScroll: true });
-  }, [inbox, invite, decision]);
+  }, [inbox, invite, decision, copies]);
   const remember = (target: EventTarget) => {
     const row = target instanceof Element ? target.closest<HTMLElement>('[data-row]') : null;
     if (!row) return;
@@ -159,7 +160,6 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   };
 
   function exit(back = false) {
-    if (working.current) return;
     if (decision)
       return ask(isHeld ? undefined : {
         at: CLOSING,
@@ -168,25 +168,51 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         no: 'Stay here',
         run: () => {
           decide(undefined);
-          close();
+          changes.leave(close);
         }
       });
-    if (!back) return close();
-
-    setInvite(null);
-
-    void refresh();
+    changes.leave(back ? () => {
+      setInvite(null);
+      refresh();
+    } : close);
   }
 
-  function run(action: string, args: object) {
-    if (!working.current) void refresh(action, args);
+  function refresh() {
+    notify('');
+    ask(undefined);
+    changes.forgetFailed();
+    void load();
+  }
+
+  /** Does what somebody said yes to, however much is still on its way. */
+  function run(at: string, name: string | undefined, send: () => Promise<unknown>, said?: string) {
+    notify('');
+    // A press on something else takes back a question.
+    ask(undefined);
+    void changes.add({
+      at,
+      name,
+      send: async () => {
+        await send();
+        if (said) notify(said);
+      }
+    });
+  }
+
+  function sendInvite(args: object) {
+    run('invite', undefined, async () => {
+      const id = await rpc<unknown>(uid, 'invite', args);
+      if (typeof id === 'string') invite?.onSent?.(id);
+      setInvite(null);
+    }, 'Invitation sent. You can keep editing the shared version here.');
   }
 
   function open(item: Share, group: Share[]) {
-    if (working.current) return;
-    notify('');
-    openNote?.(item);
-    for (const one of group) if (one.unread) void rpc(uid, 'seen', { id: one.id }).catch(() => {});
+    changes.leave(() => {
+      notify('');
+      openNote?.(item);
+      for (const one of group) if (one.unread) void rpc(uid, 'seen', { id: one.id }).catch(() => {});
+    });
   }
 
   function inviteView(note: Invitation) {
@@ -220,8 +246,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         </div>
       );
     return (
-      <Invite uid={uid} note={note} joined={chosen} busy={busy} cancel={() => exit()}
-        send={(args) => run('invite', args)} />
+      <Invite uid={uid} note={note} joined={chosen} busy={busy} cancel={() => exit()} send={sendInvite} />
     );
   }
 
@@ -231,27 +256,25 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     return (
       <div className="cn-list fade-in" aria-busy={busy} onClickCapture={(event) => remember(event.target)}>
         {!!notices?.length && (
-          <Notices uid={uid} notices={notices} working={working} asked={asked} ask={ask} done={async (ids, text) => {
-            if (await refresh('notice_done', { ids }) && text) notify(text);
-          }} />
+          <Notices uid={uid} notices={notices} asked={asked} ask={ask} run={run} isOnItsWay={isOnItsWay} />
         )}
         {requests.length > 0 && (
           <>
-            <h3 className="section-label">Note invites ({requests.length})</h3>
+            <h3 className="section-label">Note invites <span className="count">{requests.length}</span></h3>
             <div className="rows" role="list" aria-label="Note invites">
               {requests.map((item) => {
-                const mine = decision?.id === item.id ? decision : undefined;
+                const mine = decision?.item.id === item.id ? decision : undefined;
+                const sent = (['accept', 'decline'] as const).find((action) => isOnItsWay(item.id, nameOf(action, item)));
                 return (
                   <Invited
                     key={item.id}
                     item={item}
-                    answer={mine && { action: mine.action, seconds, isSent: !!mine.isSent }}
+                    answer={mine ? { action: mine.action, seconds } : sent && { action: sent }}
                     isWaiting={!!decision && !mine}
                     decide={(action) => {
-                      if (working.current) return;
                       // The question whether to close is about this answer.
                       ask(undefined);
-                      decide(action && { id: item.id, action });
+                      decide(action && { item, action });
                     }}
                   />
                 );
@@ -261,7 +284,15 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         )}
         <h3 className="section-label">Shared notes &amp; replies</h3>
         {rest.length ? (
-          <SharedRows items={rest} isWaiting={!!decision} asked={asked} ask={ask} run={run} open={open} />
+          <SharedRows
+            items={rest}
+            isWaiting={!!decision}
+            asked={asked}
+            ask={ask}
+            run={(at, name, action, args) => run(at, name, () => rpc(uid, action, args))}
+            isOnItsWay={isOnItsWay}
+            open={open}
+          />
         ) : (
           <p>Open a note and choose Invite to send your first invitation.</p>
         )}
@@ -279,6 +310,23 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         // Escape first takes back a question.
         if (asked) ask(undefined);
         else exit();
+      }}
+      onClose={({ currentTarget: { open: isBack, isConnected } }) => {
+        // Pressed again and again, Escape makes Chrome close the window without asking the page.
+        if (!isBack && isConnected) close();
+      }}
+      onClickCapture={(event) => {
+        const button = (event.target as Element).closest('button, summary');
+        // The second half of a double click is no wish of its own. A quick finger on two places counts as
+        // one too, so it has to be the same button.
+        if (event.detail > 1 && button === lastButton.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        lastButton.current = button;
+        // Whoever goes on here does not want to leave any more.
+        if (button) changes.stay();
       }}
     >
       {/* It stays in sight in a long list, and so does what went wrong. */}
@@ -300,15 +348,15 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
           </h2>
           {!invite && (
             <>
-              {/* Always there, so a screen reader notices when the word comes. */}
-              <span role="status" className="hint">{busy && 'Updating…'}</span>
+              {/* Always there, so a screen reader notices when the word comes. What is being sent shows it in its row. */}
+              <span role="status" className={loading ? 'hint' : 'sr-only'}>{busy && 'Updating…'}</span>
               <button
                 type="button"
                 className="icon-btn"
                 aria-label="Refresh notifications"
                 title="Refresh notifications"
                 disabled={!!decision}
-                onClick={() => !working.current && void refresh()}
+                onClick={() => !loading && refresh()}
               >
                 <RefreshCw size={15} aria-hidden="true" />
               </button>
@@ -328,6 +376,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
         {error && (
           <Trouble retry={invite?.copiesOf && !copies ? () => void findCopies() : undefined}>{error}</Trouble>
         )}
+        {changes.failed.length > 0 && <Trouble>{inSentences(changes.failed)}</Trouble>}
         {message && <p className="notice" role="status">{message}</p>}
       </div>
       {invite ? inviteView(invite) : inbox && listView(inbox)}
