@@ -43,7 +43,7 @@ async function openTab(me: number) {
   let shown: Note[] = [];
   const current = () => ({ items: saved(), bin: memory.get(K.NOTES_TRASH) as Note[] });
   return {
-    inbox, saved, send: messages.sendNow, lists: current,
+    inbox, saved, send: messages.sendNow, lists: current, tell: () => lists.tellLists(K.NOTES),
     begin({ items, bin }: Lists = { items: start, bin: [] }) {
       forget.forEach((job) => job());
       unsent.clear();
@@ -302,7 +302,10 @@ describe('a phone that saves its old lists over a note that a tab just deleted',
     ['the other tab', () => { two.look(cloud); two.change(write); }],
     ['the other tab, just before it hears from the server', () => { two.change(write); two.look(cloud); }],
     ['the tab that deleted the note', () => { one.look(cloud); one.change(write); }],
-    ['the tab that deleted the note, after the other tab was in front', () => { two.look(cloud); one.look(cloud); one.change(write); }]
+    ['the tab that deleted the note, after the other tab was in front', () => { two.look(cloud); one.look(cloud); one.change(write); }],
+    ['the tab that deleted the note, and only the other tab heard from the server', () => { two.look(cloud); one.change(write); }],
+    // For a tab that was just opened, the others say what they know. All tabs hear that.
+    ['the tab that deleted the note, after a third one was opened', () => { two.look(cloud); two.tell(); hearEverything([one, two]); one.change(write); }]
   ])('leaves the note in the bin when somebody writes in %s', (_name, act) => {
     act();
     [one, two].forEach((tab) => tab.upload(cloud));
@@ -313,13 +316,30 @@ describe('a phone that saves its old lists over a note that a tab just deleted',
 
   it('uploads nothing until somebody changes something, so two devices never go on forever', () => {
     [one, two, one, two].forEach((tab) => tab.look(cloud));
-    expect([one, two].map((tab) => tab.upload(cloud))).toEqual([0, 0]);
+    // A tab can also say what it knows without a change, for one that was just opened.
+    const [,, third] = tabs;
+    third.inbox.forEach((list) => list.splice(0));
+    third.begin(two.lists());
+    third.tell();
+    hearEverything(tabs);
+    expect(tabs.map((tab) => tab.upload(cloud))).toEqual([0, 0, 0]);
   });
 
-  it('uploads only what was changed once the server has everything', () => {
+  it('does not upload a bin again that only the other tab has not heard of', () => {
+    two.begin(cloud);
+    one.begin({ ...cloud, bin: [] });
+    one.change(write);
+    hearEverything([one, two]);
+    expect(placesIn(one.lists())).toEqual([['n1', 'n2'], ['n3']]);
+    expect([one, two].map((tab) => tab.upload(cloud))).toEqual([1, 0]);
+  });
+
+  it.each<[string, () => void]>([
+    ['once the server has everything', () => { cloud = structuredClone(two.lists()); two.look(cloud); }],
+    ['after signing out and in again', () => two.begin(cloud)]
+  ])('uploads only what was changed %s', (_name, act) => {
     two.look(cloud);
-    cloud = structuredClone(two.lists());
-    two.look(cloud);
+    act();
     two.change(write);
     expect(two.upload(cloud)).toBe(1);
   });

@@ -276,6 +276,7 @@ it('saves the same plain lists as before, and leaves nothing else behind', async
   disk.values.set(K.NOTES, [item('from the older version')]);
   localStorage.setItem(K.NOTES, JSON.stringify([item('from the older version')]));
   const page = await openPage(K.NOTES);
+  const write = vi.spyOn(Storage.prototype, 'setItem');
   await page.change(add('new'));
   await page.change(discard('from the older version'));
   expect(disk.values.get(K.NOTES)).toEqual([item('new', { updatedAt: 10 })]);
@@ -283,6 +284,7 @@ it('saves the same plain lists as before, and leaves nothing else behind', async
   expect(JSON.parse(localStorage.getItem(K.NOTES)!)).toEqual(disk.values.get(K.NOTES));
   // Bins can be large, so they are only in the database.
   expect(Object.keys(localStorage)).toEqual([K.NOTES]);
+  expect(write.mock.calls.map(([name]) => name)).not.toContain(K.NOTES_TRASH);
 });
 
 it('takes over the save of a tab that still runs the version before this one', async () => {
