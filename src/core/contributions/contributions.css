@@ -41,6 +41,21 @@
   .cn-home > :last-child {
     margin-inline-start: auto;
   }
+  /* The window itself is still on its way. On a good connection nobody sees this. */
+  .cn-opening {
+    position: fixed;
+    z-index: 50;
+    inset: auto 0 96px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 10px 18px;
+    border-radius: var(--round);
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    font-size: var(--text-sm);
+    pointer-events: none;
+    animation: fade-in 0.3s 0.4s both;
+  }
 
   /* ---------- Two faces on a shared row ---------- */
   .shared-pair {

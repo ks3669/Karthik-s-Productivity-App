@@ -7,13 +7,13 @@
     padding-top: 0;
     overflow-x: hidden;
     overflow-wrap: anywhere;
+    /* What is scrolled into sight comes to rest below the head, and not on the very edge of a phone. */
+    scroll-padding-block: 72px calc(20px + env(safe-area-inset-bottom));
   }
-  /* On the colour of a window the usual fill of a button is hard to see at night. */
+  /* On the colour of a window the usual fill of a button is hard to see at night. So it gets the fine
+     light that things have at night. By day there is none. */
   .cn-panel .btn:not(.btn-primary, .btn-danger, .btn-ghost, .plain) {
-    background: var(--pal-press);
-  }
-  .cn-panel .btn:not(.btn-primary, .btn-danger, .btn-ghost, .plain, :disabled):hover {
-    background: color-mix(in srgb, var(--pal-text) 17%, transparent);
+    background-image: linear-gradient(var(--edge), var(--edge));
   }
   .cn-panel :is(p, ul) {
     margin: 0;
@@ -232,12 +232,17 @@
     transform: scale(0);
     transition: transform var(--in) var(--soft);
   }
-  .cn-choice:hover > .cn-dot,
   .cn-choice[aria-pressed='true'] > .cn-dot {
     border-color: var(--pal-accent);
   }
   .cn-choice[aria-pressed='true'] > .cn-dot::after {
     transform: none;
+  }
+  /* On a touch screen the last place that was touched would look chosen. */
+  @media (hover: hover) {
+    .cn-choice:hover > .cn-dot {
+      border-color: var(--pal-accent);
+    }
   }
   .cn-panel fieldset > .hint {
     margin-top: 8px;
