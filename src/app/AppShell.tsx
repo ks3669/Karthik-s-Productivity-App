@@ -1,16 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Bell,
   ChevronLeft,
   ChevronRight,
   House,
   LogIn,
-  NotebookPen,
   PanelLeft,
   PanelLeftClose,
   Search,
   Settings,
-  Timer,
   X
 } from 'lucide-react';
 import { AccountNotice } from '../core/auth/AccountNotice';
@@ -21,6 +18,7 @@ import { Contributions, NotificationButton } from '../core/contributions/Contrib
 import type { AppView } from '../core/theme/ThemeContext';
 import {
   WORKSPACE_SERVICE_AREAS,
+  WORKSPACE_SERVICE_ICONS,
   WORKSPACE_SERVICE_LABELS,
   WORKSPACE_SERVICE_MOBILE_LABELS,
   WORKSPACE_SERVICE_ORDER
@@ -57,19 +55,13 @@ interface NavEntry {
   area?: string;
 }
 
-const SERVICE_ICONS = {
-  reminder: Bell,
-  notes: NotebookPen,
-  pomodoro: Timer
-} as const;
-
 const WORKSPACE_NAV: NavEntry[] = [
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: House },
   ...WORKSPACE_SERVICE_ORDER.map((id) => ({
     id,
     label: WORKSPACE_SERVICE_LABELS[id],
     mobileLabel: WORKSPACE_SERVICE_MOBILE_LABELS[id],
-    icon: SERVICE_ICONS[id],
+    icon: WORKSPACE_SERVICE_ICONS[id],
     area: WORKSPACE_SERVICE_AREAS[id]
   }))
 ];

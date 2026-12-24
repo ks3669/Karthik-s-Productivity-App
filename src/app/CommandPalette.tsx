@@ -1,17 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import {
-  Bell,
-  FileText,
-  House,
-  Moon,
-  Palette,
-  Plus,
-  Search,
-  Settings,
-  Snowflake,
-  Timer,
-  UserRound
-} from 'lucide-react';
+import { House, Moon, Palette, Plus, Search, Settings, Snowflake, UserRound, X, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import {
   createReminderFromText,
@@ -19,6 +7,7 @@ import {
   setPendingHighlightTarget
 } from '../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../core/contributions/workspace';
+import { HighlightedText } from '../core/search/HighlightedText';
 import { SmartSearchStatus } from '../core/search/SmartSearchStatus';
 import { useWorkspaceSearch } from '../core/search/useWorkspaceSearch';
 import {
@@ -27,8 +16,12 @@ import {
   type AppView,
   type ServiceKey
 } from '../core/theme/ThemeContext';
-import { WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
+import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
+import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
+import { parseSpokenReminder } from '../core/voice/voiceCleaner';
+import { scheduleWords } from '../domain/reminders/inWords';
+import { createEmptySchedule, toIsoDate } from '../domain/reminders/schedule';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -40,33 +33,27 @@ interface CommandPaletteProps {
 interface PaletteAction {
   id: string;
   label: string;
-  related?: boolean;
+  /** Right behind the label: when it is, or what it is. */
   hint: string;
-  icon:
-    | 'home'
-    | 'pomodoro'
-    | 'reminder'
-    | 'notes'
-    | 'settings'
-    | 'about'
-    | 'theme'
-    | 'mode'
-    | 'snow';
+  /** Read out before the hint. For the eyes the sign in front of the line says it. */
+  kind?: string;
+  /** The words that were searched for and are in the label. */
+  found?: string[];
+  /** Found by what it means and not by its words. */
+  related?: boolean;
+  /** Has only some of the words. */
+  partial?: boolean;
+  icon: LucideIcon;
   run: () => void | Promise<void>;
 }
 
-function ActionIcon({ kind }: { kind: PaletteAction['icon'] }) {
-  if (kind === 'pomodoro') return <Timer size={16} />;
-  if (kind === 'reminder') return <Bell size={16} />;
-  if (kind === 'notes') return <FileText size={16} />;
-  if (kind === 'settings') return <Settings size={16} />;
-  if (kind === 'about') return <UserRound size={16} />;
-  if (kind === 'theme') return <Palette size={16} />;
-  if (kind === 'mode') return <Moon size={16} />;
-  if (kind === 'snow') return <Snowflake size={16} />;
-  return <House size={16} />;
-}
+const PLACE_HINTS: Record<ServiceKey, string> = {
+  reminder: 'Tasks and alerts',
+  notes: 'Write and find',
+  pomodoro: 'Timed work and breaks'
+};
 
+/** What opens with ⌘K: one white line for finding, going somewhere and adding, and below it what fits. */
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
@@ -75,12 +62,15 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   const sharedWorkspace = useContext(SharedWorkspace);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const pressedOutside = useRef(false);
+  const answered = useRef(false);
 
   useFocusTrap(cardRef, open);
 
   useEffect(() => {
     if (open) {
       setQuery('');
+      answered.current = false;
       const id = window.setTimeout(() => inputRef.current?.focus(), 20);
       return () => window.clearTimeout(id);
     }
@@ -103,187 +93,179 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   const hits = useWorkspaceSearch(activeSearch ? trimmed : '', 4, open);
 
   const actions = useMemo<PaletteAction[]>(() => {
-    const hints: Record<ServiceKey, string> = {
-      reminder: 'Tasks and alerts',
-      notes: 'Write and find',
-      pomodoro: 'Timed work and breaks'
+    const go = (view: AppView) => () => {
+      onNavigate(view);
+      onClose();
     };
     const places: PaletteAction[] = [
       ...WORKSPACE_SERVICE_ORDER.map((id) => ({
         id: `go-${id}`,
         label: WORKSPACE_SERVICE_LABELS[id],
-        hint: hints[id],
-        icon: id,
-        run: () => {
-          onNavigate(id);
-          onClose();
-        }
+        hint: PLACE_HINTS[id],
+        icon: WORKSPACE_SERVICE_ICONS[id],
+        run: go(id)
       })),
-      {
-        id: 'go-home',
-        label: 'Home',
-        hint: 'Today and tomorrow',
-        icon: 'home',
-        run: () => {
-          onNavigate('home');
-          onClose();
-        }
-      },
-      {
-        id: 'go-settings',
-        label: 'Settings',
-        hint: 'Themes, privacy and sync',
-        icon: 'settings',
-        run: () => {
-          onNavigate('settings');
-          onClose();
-        }
-      }
+      { id: 'go-home', label: 'Home', hint: 'Today and tomorrow', icon: House, run: go('home') },
+      { id: 'go-settings', label: 'Settings', hint: 'Themes, privacy and sync', icon: Settings, run: go('settings') }
     ];
+    const q = trimmed.toLowerCase();
+    if (!q) return places;
+
     // Less common ones appear once something is typed, so the first list stays short.
+    const change = (run: () => void) => () => {
+      run();
+      onClose();
+    };
     const more: PaletteAction[] = [
-      {
-        id: 'go-about',
-        label: 'About the creator',
-        hint: 'Karthik Srivathsan Sekar',
-        icon: 'about',
-        run: () => {
-          onNavigate('about');
-          onClose();
-        }
-      },
+      { id: 'go-about', label: 'About the creator', hint: 'Karthik Srivathsan Sekar', icon: UserRound, run: go('about') },
       ...(themeCtx
         ? [
             {
               id: 'toggle-mode',
               label: `Switch to ${themeCtx.mode === 'dark' ? 'light' : 'dark'} mode`,
               hint: 'Theme',
-              icon: 'mode' as const,
-              run: () => {
-                themeCtx.setMode(themeCtx.mode === 'dark' ? 'light' : 'dark');
-                onClose();
-              }
+              icon: Moon,
+              run: change(() => themeCtx.setMode(themeCtx.mode === 'dark' ? 'light' : 'dark'))
             },
             ...THEME_PALETTE_OPTIONS.map((pal) => ({
               id: `theme-${pal.id}`,
               label: `Use theme ${pal.name}`,
               hint: themeCtx.settings.palette === pal.id ? 'In use' : 'Theme',
-              icon: 'theme' as const,
-              run: () => {
-                themeCtx.setPalette(pal.id);
-                onClose();
-              }
+              icon: Palette,
+              run: change(() => themeCtx.setPalette(pal.id))
             })),
             {
               id: 'toggle-snow',
               label: themeCtx.settings.snowEffect ? 'Turn off snow' : 'Turn on snow',
               hint: 'Background snowfall',
-              icon: 'snow' as const,
-              run: () => {
-                themeCtx.updateAccountSettings({ snowEffect: !themeCtx.settings.snowEffect });
-                onClose();
-              }
+              icon: Snowflake,
+              run: change(() => themeCtx.updateAccountSettings({ snowEffect: !themeCtx.settings.snowEffect }))
             }
           ]
         : [])
     ];
+    const fitting = [...places, ...more]
+      .filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+      .map((a) => ({ ...a, found: [trimmed] }));
+    if (!activeSearch) return fitting;
 
-    const q = trimmed.toLowerCase();
-    const filtered = q
-      ? [...places, ...more].filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
-      : places;
-
-    if (activeSearch) {
-      const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
-        id: `hit-rem-${rem.id}`,
-        label: rem.title,
-        related: rem.related,
-        hint: rem.related ? 'Related reminder' : rem.scheduleLabel ? `Reminder · ${rem.scheduleLabel}` : 'Reminder',
-        icon: 'reminder',
+    const reminderMatches: PaletteAction[] = hits.reminders.map((rem) => ({
+      id: `hit-rem-${rem.id}`,
+      label: rem.title,
+      found: rem.matchedTerms,
+      related: rem.related,
+      partial: rem.partial,
+      ...(rem.related
+        ? { hint: 'Related reminder' }
+        : rem.scheduleLabel
+          ? { kind: 'Reminder', hint: rem.scheduleLabel.replaceAll(' · ', ', ') }
+          : { hint: 'Reminder' }),
+      icon: WORKSPACE_SERVICE_ICONS.reminder,
+      run: () => {
+        setPendingHighlightTarget('reminder', rem.id);
+        go('reminder')();
+      }
+    }));
+    const noteMatches: PaletteAction[] = hits.notes.map((n) => {
+      const share = hits.sharedById.get(n.id);
+      return {
+        id: `hit-note-${n.id}`,
+        label: n.title,
+        found: n.matchedTerms,
+        related: n.related,
+        partial: n.partial,
+        hint: n.shared
+          ? `${n.related ? 'Related shared' : 'Shared'}${n.sharedPeer ? ` · @${n.sharedPeer}` : ''}`
+          : n.privateOriginal
+            ? 'Private original'
+            : n.related
+              ? 'Related note'
+              : 'Note',
+        icon: WORKSPACE_SERVICE_ICONS.notes,
         run: () => {
-          setPendingHighlightTarget('reminder', rem.id);
-          onNavigate('reminder');
-          onClose();
+          if (share && sharedWorkspace) {
+            sharedWorkspace.openNote(share);
+            onClose();
+            return;
+          }
+          if (n.privateOriginal && sharedWorkspace?.openOriginal) {
+            sharedWorkspace.openOriginal(n.id);
+            onClose();
+            return;
+          }
+          setPendingHighlightTarget('notes', n.id);
+          go('notes')();
         }
-      }));
-      const noteMatches: PaletteAction[] = hits.notes.map((n) => {
-        const share = hits.sharedById.get(n.id);
-        return {
-          id: `hit-note-${n.id}`,
-          label: n.title,
-          related: n.related,
-          hint: n.shared
-            ? `${n.related ? 'Related shared' : 'Shared'}${n.sharedPeer ? ` · @${n.sharedPeer}` : ''}`
-            : n.privateOriginal
-              ? 'Private original'
-              : n.related
-                ? 'Related note'
-                : 'Note',
-          icon: 'notes',
-          run: () => {
-            if (share && sharedWorkspace) {
-              sharedWorkspace.openNote(share);
-              onClose();
-              return;
-            }
-            if (n.privateOriginal && sharedWorkspace?.openOriginal) {
-              sharedWorkspace.openOriginal(n.id);
-              onClose();
-              return;
-            }
-            setPendingHighlightTarget('notes', n.id);
-            onNavigate('notes');
-            onClose();
-          }
-        };
-      });
+      };
+    });
 
-      const results = [...reminderMatches, ...noteMatches];
-      // A page called by its name comes before a note that only mentions the word. Anything that
-      // changes a setting comes after them, so Enter never does that by surprise.
-      const named = places.filter((place) => place.label.toLowerCase().startsWith(q));
-      const others = filtered.filter((action) => !named.includes(action));
-      filtered.splice(0, filtered.length, ...named, ...results.filter(hit => !hit.related), ...others);
-      filtered.push(...results.filter(hit => hit.related));
+    // Says before it is saved what was understood. One without a day counts for today.
+    const now = new Date();
+    const understood = parseSpokenReminder(trimmed, now);
+    const add: PaletteAction = {
+      id: 'quick-rem',
+      label: `Remind me: ${understood.title || trimmed}`,
+      hint: scheduleWords({ ...createEmptySchedule(), date: understood.date ?? toIsoDate(now), time: understood.time }, now),
+      icon: Plus,
+      run: async () => {
+        await createReminderFromText(trimmed);
+        go('reminder')();
+      }
+    };
+    const focus: PaletteAction = {
+      id: 'quick-focus',
+      label: `Start ${WORKSPACE_SERVICE_LABELS.pomodoro} for: ${trimmed}`,
+      hint: '',
+      icon: WORKSPACE_SERVICE_ICONS.pomodoro,
+      run: () => {
+        setPendingFocusTask(trimmed);
+        go('pomodoro')();
+      }
+    };
 
-      filtered.push(
-        {
-          id: 'quick-rem',
-          label: `Add reminder: "${trimmed}"`,
-          hint: 'Save to Reminders',
-          icon: 'reminder',
-          run: async () => {
-            await createReminderFromText(trimmed);
-            onNavigate('reminder');
-            onClose();
-          }
-        },
-        {
-          id: 'quick-focus',
-          label: `Start ${WORKSPACE_SERVICE_LABELS.pomodoro} for: "${trimmed}"`,
-          hint: 'Launch timer',
-          icon: 'pomodoro',
-          run: () => {
-            setPendingFocusTask(trimmed);
-            onNavigate('pomodoro');
-            onClose();
-          }
-        }
-      );
-    }
-
-    return filtered;
-  }, [onClose, onNavigate, activeSearch, hits, themeCtx, trimmed]);
+    const results = [...reminderMatches, ...noteMatches];
+    const complete = results.filter((hit) => !hit.related && !hit.partial);
+    // A page called by its name comes before a note that only mentions the word. Anything that
+    // changes a setting comes after them, so Enter never does that by surprise.
+    const named = fitting.filter((a) => places.some(({ id }) => id === a.id) && a.label.toLowerCase().startsWith(q));
+    // "Call mom Friday 3pm" is something to add, not to find. Only what has all of these words stays before it.
+    const saysWhen = Boolean(understood.date || understood.time) && understood.title.toLowerCase() !== q;
+    const addFirst = saysWhen && complete.length === 0;
+    return [
+      ...(addFirst ? [add] : []),
+      ...named,
+      ...complete,
+      ...results.filter((hit) => !hit.related && hit.partial),
+      ...fitting.filter((a) => !named.includes(a)),
+      ...results.filter((hit) => hit.related),
+      ...(addFirst ? [] : [add]),
+      focus
+    ];
+  }, [onClose, onNavigate, activeSearch, hits, sharedWorkspace, themeCtx, trimmed]);
 
   // Another word means another list, so the arrow keys start at its top again. Results that come in
   // later move the lines, but never the choice.
   useEffect(() => setPicked(null), [trimmed, open]);
   const current = Math.max(0, actions.findIndex((action) => action.id === picked));
+  const chosen = actions[current];
+
+  /** A double press, or Enter held down, does it once. When it failed, it can be pressed again. */
+  const answer = async (action: PaletteAction) => {
+    if (answered.current) return;
+    answered.current = true;
+    try {
+      await action.run();
+    } catch (error) {
+      answered.current = false;
+      throw error;
+    }
+  };
 
   const onInputKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter' && actions[current]) {
+    if (!chosen) return;
+    if (e.key === 'Enter') {
       e.preventDefault();
-      void actions[current].run();
+      void answer(chosen);
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
@@ -299,61 +281,74 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.12 }}
+          transition={{ duration: 0.18 }}
           className="cmd-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Quick command palette"
-          onClick={onClose}
+          // Selecting words and letting go next to the line is not a press next to it.
+          onPointerDown={(e) => {
+            pressedOutside.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (pressedOutside.current && e.target === e.currentTarget) onClose();
+          }}
         >
-          <m.div
-            ref={cardRef}
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.13 }}
-            className="cmd-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="cmd-input-row">
+          <div ref={cardRef} className="cmd-card">
+            <div className="pill cmd-line">
               <Search size={18} aria-hidden="true" />
               <input
                 ref={inputRef}
                 type="text"
+                autoComplete="off"
+                enterKeyHint="go"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onInputKey}
-                placeholder="Search, jump, or type a task to add"
+                placeholder="Find or add anything"
                 aria-label="Search, jump, or type a task to add"
                 className="cmd-input"
               />
               <kbd className="kbd">Esc</kbd>
+              <button type="button" className="icon-btn cmd-close" onClick={onClose} aria-label="Close search">
+                <X size={17} aria-hidden="true" />
+              </button>
             </div>
 
-            <div className="cmd-list">
-              {actions.map((action, index) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  onClick={() => void action.run()}
-                  onPointerMove={() => setPicked(action.id)}
-                  onFocus={() => setPicked(action.id)}
-                  className={`menu-item cmd-item${index === current ? ' is-active' : ''}`}
-                >
-                  {action.id.startsWith('quick-') ? <Plus size={16} aria-hidden="true" /> : <ActionIcon kind={action.icon} />}
-                  <span className="cmd-label">{action.label}</span>
-                  <span className="menu-end">{action.hint}</span>
-                </button>
-              ))}
-              {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
-              <span className="sr-only" role="status">{actions[current]?.label}</span>
+            <div className={`panel cmd-panel${actions.length > 0 ? ' is-on' : ''}`}>
+              <div className="cmd-list">
+                {actions.map((action, index) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={() => void answer(action)}
+                    onPointerMove={() => setPicked(action.id)}
+                    onFocus={() => setPicked(action.id)}
+                    className={`hit cmd-item${index === current ? ' is-active' : ''}`}
+                  >
+                    <action.icon size={17} aria-hidden="true" />
+                    <span className="cmd-label">
+                      <HighlightedText text={action.label} terms={action.found} />
+                    </span>{' '}
+                    <small>
+                      {action.kind && <span className="sr-only">{action.kind}, </span>}
+                      {action.related ? <Ai>{action.hint}</Ai> : action.hint}
+                    </small>
+                  </button>
+                ))}
+                {/* Tells a screen reader which line Enter would run while the arrow keys move. */}
+                <span className="sr-only" role="status">
+                  {chosen?.label}
+                  {chosen?.id === 'quick-rem' && `, ${chosen.hint}`}
+                </span>
+              </div>
+              {trimmed.length >= 3 && (
+                <SmartSearchStatus
+                  phase={hits.phase} onEnable={hits.enableSmartSearch} onDecline={hits.declineSmartSearch}
+                />
+              )}
             </div>
-            {trimmed.length >= 3 && (
-              <SmartSearchStatus
-                phase={hits.phase} onEnable={hits.enableSmartSearch} onDecline={hits.declineSmartSearch}
-              />
-            )}
-          </m.div>
+          </div>
         </m.div>
       )}
     </AnimatePresence>

@@ -1,3 +1,4 @@
+import { Bell, NotebookPen, Timer, type LucideIcon } from 'lucide-react';
 import type { ServiceKey } from './ThemeContext';
 
 /**
@@ -15,6 +16,13 @@ export const WORKSPACE_SERVICE_LABELS: Record<ServiceKey, string> = {
   reminder: 'Reminders',
   notes: 'Notes',
   pomodoro: 'Focus Timer'
+};
+
+/** The sign of each service, the same in the menu, on phones and in what is found. */
+export const WORKSPACE_SERVICE_ICONS: Record<ServiceKey, LucideIcon> = {
+  reminder: Bell,
+  notes: NotebookPen,
+  pomodoro: Timer
 };
 
 /** The class that gives a part the colour of its service: `--area` for the sign, `--tile` behind it. */

@@ -1,69 +1,77 @@
-/* The window that opens with Cmd+K or Ctrl+K. */
+/* What opens with Cmd+K or Ctrl+K: the white line over the page, and below it what fits the words. */
 @layer components {
   .cmd-backdrop {
+    --from-top: 14dvh;
+    /* Where the panel ends at the latest. */
+    --to: calc(100dvh - 24px);
     position: fixed;
     inset: 0;
     z-index: 90;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 14dvh 16px 16px;
+    padding: var(--from-top) 12px 0;
     background: var(--pal-scrim);
   }
   .cmd-card {
+    position: relative;
+    max-width: 620px;
+    margin-inline: auto;
+  }
+  .cmd-line {
+    min-height: 52px;
+    margin-inline: 0;
+    padding-inline-end: 14px;
+    border-radius: 26px;
+  }
+  .cmd-close {
+    display: none;
+  }
+  .cmd-panel {
     display: flex;
     flex-direction: column;
-    width: 100%;
-    max-width: 580px;
-    max-height: 66dvh;
-    border-radius: var(--radius-xl);
-    background: var(--pal-card);
-    box-shadow: var(--pal-float);
-    overflow: hidden;
-  }
-  .cmd-input-row {
-    display: flex;
-    align-items: center;
-    flex: none;
-    gap: 12px;
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--pal-border);
-    color: var(--pal-text-muted);
-  }
-  .cmd-input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--pal-text);
-    font: inherit;
-    font-size: var(--text-base);
+    max-height: calc(var(--to) - var(--from-top) - 58px);
+    padding: 0;
   }
   .cmd-list {
-    padding: 6px;
+    min-height: 0;
+    padding: 8px;
+    border-radius: inherit;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .cmd-item {
-    min-height: 40px;
+  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
+  .cmd-item:hover:not(.is-active) {
+    background: none;
   }
-  .cmd-item .cmd-label {
-    min-width: 0;
+  .cmd-item > small {
+    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cmd-item .menu-end {
+  .cmd-panel > .smart-search-status {
     flex: none;
-  }
-  .cmd-card .smart-search-status {
-    margin: 0 10px 10px;
+    margin: 0 8px 8px;
   }
 
-  @media (max-width: 640px) {
+  /* On a phone the lower part belongs to the keyboard, so all of it stays above. */
+  @media (max-width: 700px) {
     .cmd-backdrop {
-      padding-top: max(12px, env(safe-area-inset-top));
+      --from-top: max(12px, env(safe-area-inset-top));
+      --to: 60dvh;
+    }
+  }
+}
+
+/* No Esc without a keyboard, and little page left to press on. */
+@media (pointer: coarse) {
+  @layer components {
+    .cmd-line {
+      padding-inline-end: 7px;
+    }
+    .cmd-line > .kbd {
+      display: none;
+    }
+    .cmd-line > .cmd-close {
+      display: inline-grid;
     }
   }
 }
