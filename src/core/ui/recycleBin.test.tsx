@@ -118,12 +118,12 @@ it('Escape takes the question away, and nothing can be pressed twice', async () 
   expect(button('Put it back: Garden')?.disabled).toBe(true);
 });
 
-it('asks in the same order about one that came back on another device', async () => {
+it('offers to keep it first when it was just put back on another device', async () => {
   const notice = { type: 'warning' as const, itemId: 'soup', title: 'Soup', canForceDelete: true, message: 'Keep it, or delete it everywhere?' };
   const keep = vi.fn();
   await act(async () => root.render(<TrashNoticeBanner notice={notice} onDismiss={keep} onForceDelete={deleteForGood} />));
   expect([...host.querySelectorAll('button')].map((el) => el.getAttribute('aria-label') ?? el.textContent))
-    .toEqual(['Delete everywhere', 'Keep it', 'Dismiss notice']);
+    .toEqual(['Keep it', 'Delete everywhere', 'Dismiss notice']);
   await press(button('Keep it'));
   expect(keep).toHaveBeenCalledOnce();
   expect(deleteForGood).not.toHaveBeenCalled();

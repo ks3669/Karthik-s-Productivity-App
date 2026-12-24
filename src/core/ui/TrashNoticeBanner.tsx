@@ -26,6 +26,9 @@ export function TrashNoticeBanner({
         notice.canForceDelete &&
         onForceDelete && (
           <>
+            <button type="button" className="btn" disabled={pending} onClick={onDismiss}>
+              Keep it
+            </button>
             <button
               type="button"
               className="btn btn-danger"
@@ -33,9 +36,6 @@ export function TrashNoticeBanner({
               onClick={() => onForceDelete(notice.itemId)}
             >
               {pending ? 'Deleting…' : 'Delete everywhere'}
-            </button>
-            <button type="button" className="btn btn-ghost" disabled={pending} onClick={onDismiss}>
-              Keep it
             </button>
           </>
         )
