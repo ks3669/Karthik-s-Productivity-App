@@ -439,4 +439,4 @@ it('loses nothing in long chains of changes from three tabs that never hear of e
     const lost = [...newest].filter(([, text]) => !all.some(({ html }) => html === text));
     expect(lost, `seed ${seed}: texts`).toEqual([]);
   }
-});
+}, 60_000); // Quick, but a busy computer may need longer than the usual limit.

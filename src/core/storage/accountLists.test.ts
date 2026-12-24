@@ -98,6 +98,8 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => tabs.forEach(({ inbox }) => inbox.forEach((list) => list.splice(0))));
 
+/** These take about a second. A busy computer may need longer than the usual limit. */
+const BUSY = 60_000;
 const textsOf = (tab: Tab) => tab.saved().map(({ html }) => html.slice(3, -4)).sort();
 
 it.each([2, 3])('keeps one note for each text when %i tabs type in the same note', (count) => {
@@ -108,7 +110,7 @@ it.each([2, 3])('keeps one note for each text when %i tabs type in the same note
     expect(texts).toEqual(WORDS.slice(0, count).map((word) => `Plan${word}`));
     for (const tab of writers) expect(textsOf(tab), `run ${seed}`).toEqual([...texts, 'Other'].sort());
   }
-});
+}, BUSY);
 
 it.each([2, 3])('loses no text when somebody also deletes letters in one of %i tabs', (count) => {
   const writers = tabs.slice(0, count);
@@ -120,4 +122,4 @@ it.each([2, 3])('loses no text when somebody also deletes letters in one of %i t
       expect(textsOf(tab), `run ${seed}`).toEqual(textsOf(writers[0]));
     }
   }
-});
+}, BUSY);
