@@ -231,15 +231,19 @@ describe('RowActions in a row of the new list', () => {
 
   it('shows the name of a sign above it where there is no room behind it', async () => {
     const signs = host.querySelector<HTMLElement>('.row-actions')!;
-    const at = (right: number) => act(async () => {
+    const at = (right: number, event: Event) => act(async () => {
       vi.spyOn(signs, 'getBoundingClientRect').mockReturnValue({ right } as DOMRect);
-      signs.querySelector('button')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      signs.querySelector('button')!.dispatchEvent(event);
     });
+    const focus = () => new FocusEvent('focusin', { bubbles: true });
     expect(button('Delete reminder: Rent')?.dataset.name).toBe('Delete');
-    await at(window.innerWidth - 20);
+    await at(window.innerWidth - 20, focus());
     expect(signs.classList.contains('is-tight')).toBe(true);
-    await at(200);
+    await at(200, focus());
     expect(signs.classList.contains('is-tight')).toBe(false);
+    // The mouse did not move: what it stood on is gone, and now this row is under it.
+    await at(window.innerWidth - 20, new MouseEvent('pointerover', { bubbles: true, relatedTarget: button('More for: Rent') }));
+    expect(signs.classList.contains('is-tight')).toBe(true);
   });
 });
 
