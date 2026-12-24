@@ -9,7 +9,7 @@ export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
 /** What the person picked. `system` follows the phone or computer. */
 export type ModeChoice = ThemeMode | 'system';
-export type ThemePalette = 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
+export type ThemePalette = 'velvet' | 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
 
 export type SnowIntensity = 'gentle' | 'balanced' | 'blizzard';
 
@@ -36,31 +36,40 @@ export interface PaletteCatalogEntry {
 /** The small samples in Settings: page, quiet fill and main colour, as in styles/tokens.css. */
 export const THEME_PALETTE_OPTIONS: PaletteCatalogEntry[] = [
   {
+    id: 'velvet',
+    name: 'Plum Velvet',
+    lightLabel: 'Lilac paper',
+    darkLabel: 'Plum and brass',
+    description: 'Pale lilac and ink by day. Dark plum with brass by night.',
+    lightSwatches: ['#f4f2f9', '#e8e3f3', '#3a2e78'],
+    darkSwatches: ['#100f17', '#201d2d', '#ecce97']
+  },
+  {
     id: 'monochrome',
     name: 'Studio Monochrome',
     lightLabel: 'Paper',
     darkLabel: 'Ink',
-    description: 'White paper and soft black. No colour asks for attention.',
-    lightSwatches: ['#ffffff', '#f5f5f3', '#2b2a27'],
-    darkSwatches: ['#191918', '#282826', '#e8e7e3']
+    description: 'White by day, black by night, and greys. No colour asks for attention.',
+    lightSwatches: ['#ffffff', '#ececec', '#111111'],
+    darkSwatches: ['#000000', '#202020', '#ffffff']
   },
   {
     id: 'classic',
     name: 'Classic Ocean',
-    lightLabel: 'Sea ice',
-    darkLabel: 'Ink and brass',
-    description: 'Pale ice with deep-water blue by day. Ink with brass by night.',
-    lightSwatches: ['#f8fbfc', '#ecf3f7', '#0f5a7a'],
-    darkSwatches: ['#15171c', '#252931', '#dcb75f']
+    lightLabel: 'Mist',
+    darkLabel: 'Deep water',
+    description: 'Sea mist and deep blue by day. The deep water itself by night.',
+    lightSwatches: ['#edf4f7', '#dfebf0', '#0b5270'],
+    darkSwatches: ['#0b202c', '#163a4b', '#93d2e8']
   },
   {
     id: 'matcha',
     name: 'Matcha Sage',
     lightLabel: 'Morning sage',
     darkLabel: 'Deep moss',
-    description: 'A breath of green on light paper by day. Moss by night.',
-    lightSwatches: ['#fafcf8', '#eef4ea', '#2c6e4b'],
-    darkSwatches: ['#131a16', '#222d27', '#7fc99e']
+    description: 'Soft leaf green on light paper by day. Moss by night.',
+    lightSwatches: ['#f2f6ed', '#e4eddc', '#2f6a49'],
+    darkSwatches: ['#121c17', '#1f3028', '#a3d6b2']
   },
   {
     id: 'sandstone',
@@ -85,7 +94,7 @@ export const THEME_PALETTE_OPTIONS: PaletteCatalogEntry[] = [
 const ACCOUNT_SETTINGS_KEY = STORAGE_KEYS.ACCOUNT_SETTINGS;
 
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
-  palette: 'monochrome',
+  palette: 'velvet',
   homeMode: 'system',
   voiceLang: 'en-US',
   snowEffect: false,
@@ -93,10 +102,9 @@ const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   updatedAt: 0
 };
 
+/** What somebody chose stays. The default is only for people who never chose, and for damaged settings. */
 function normalizePalette(raw: unknown): ThemePalette {
-  return raw === 'classic' || raw === 'matcha' || raw === 'sandstone' || raw === 'lavender'
-    ? raw
-    : 'monochrome';
+  return THEME_PALETTE_OPTIONS.find((look) => look.id === raw)?.id ?? DEFAULT_ACCOUNT_SETTINGS.palette;
 }
 
 function normalizeSnowIntensity(raw: unknown): SnowIntensity {

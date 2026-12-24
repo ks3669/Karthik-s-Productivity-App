@@ -5,7 +5,7 @@ import path from 'node:path';
 // one home. One extra "just here" at a time is how the app once had 62 letter sizes, 90 shadows
 // and 243 rules with !important. If something is missing, add it to tokens.css or controls.css.
 const TOKENS = 'styles/tokens.css';
-const SHARED = ['styles/base.css', 'styles/controls.css'];
+const SHARED = ['styles/base.css', 'styles/controls.css', 'styles/lines.css'];
 /** Pictures and other companies' marks have colours of their own. ThemeContext's are tested against tokens.css. */
 const OWN_COLOURS = ['core/ui/SnowfallLayer.tsx', 'core/avatar/', 'core/auth/AuthModal.tsx', 'core/theme/ThemeContext.tsx'];
 
@@ -87,48 +87,76 @@ export function contrast(one, other) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** WCAG AA asks for 4.5 for words and 3 for the edge of a control. The main text gets more. */
+/** WCAG AA asks for 4.5 for words and 3 for signs and the edge of a control. The main text gets more. */
+const PAGE = ['pal-bg', 'pal-card', 'pal-card-alt'];
 const PAIRS = [
-  ['text', ['bg', 'sidebar', 'card', 'card-alt', 'accent-soft'], 7],
-  ['text-muted', ['bg', 'sidebar', 'card', 'card-alt', 'accent-soft'], 4.5],
-  ['accent', ['bg', 'card', 'card-alt', 'accent-soft'], 4.5],
-  ['accent-contrast', ['accent'], 4.5],
-  ['danger', ['bg', 'card', 'card-alt', 'danger-soft'], 4.5],
-  ['ok', ['bg', 'card', 'card-alt'], 4.5],
-  ['warn', ['bg', 'card', 'card-alt'], 4.5],
-  ['outline', ['bg', 'card'], 3]
+  ['pal-text', [...PAGE, 'pal-accent-soft', 'above', 'lifted', 'picked'], 7],
+  ['pal-text-muted', [...PAGE, 'pal-accent-soft', 'above'], 4.5],
+  ['pal-accent', [...PAGE, 'pal-accent-soft'], 4.5],
+  ['pal-accent-contrast', ['pal-accent'], 4.5],
+  ['pal-danger', [...PAGE, 'pal-danger-soft'], 4.5],
+  ['pal-ok', PAGE, 4.5],
+  ['pal-warn', PAGE, 4.5],
+  ['pal-outline', ['pal-bg', 'pal-card'], 3],
+  ['late', PAGE, 4.5],
+  ['ai', PAGE, 4.5],
+  // The sign of an area on its own fill. On phones its word stands below it in the same colour.
+  ...[1, 2, 3].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
+];
+/** The left menu. A look may give it colours of its own. */
+const MENU_PAIRS = [
+  ['pal-text', ['pal-sidebar'], 7],
+  ['pal-text-muted', ['pal-sidebar'], 4.5],
+  ['late', ['pal-sidebar'], 4.5],
+  ...['pal-accent', 'area-1', 'area-2', 'area-3'].map(sign => [sign, ['pal-sidebar'], 3])
 ];
 
-/** The words that are too faint to read, in any of the five looks by day or night. */
+/** The words that are too faint to read, in any of the six looks by day or night. */
 export function faintWords(tokens) {
   const css = withoutComments(tokens);
-  const values = selector => {
+  const values = (selector, needed = true) => {
     const start = css.indexOf('\n' + selector + ' {');
-    if (start < 0) throw new Error('No colours for ' + selector);
-    return [...css.slice(start, css.indexOf('}', start)).matchAll(/--pal-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]);
+    if (start < 0 && needed) throw new Error('No colours for ' + selector);
+    return start < 0 ? [] : [...css.slice(start, css.indexOf('}', start)).matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]);
   };
   const night = "[data-active-mode='dark']";
-  const palettes = [...new Set([...css.matchAll(/data-theme-palette='(\w+)'/g)].map(match => match[1]))];
-  if (palettes.length < 4) throw new Error('Looks are missing from tokens.css');
+  const looks = [...new Set([...css.matchAll(/data-theme-palette='(\w+)'/g)].map(match => match[1]))];
+  if (looks.length < 6) throw new Error('Looks are missing from tokens.css');
   const problems = [];
-  for (const palette of ['', ...palettes]) for (const dark of [false, true]) {
-    const chosen = palette ? `body[data-theme-palette='${palette}']` : '';
-    const colours = Object.fromEntries([
-      ...values('body'), ...(dark ? values('body' + night) : []),
-      ...(chosen ? values(chosen) : []), ...(chosen && dark ? values(chosen + night) : [])
+  for (const look of looks) for (const dark of [false, true]) {
+    const chosen = `body[data-theme-palette='${look}']`;
+    const page = Object.fromEntries([
+      ...values('body'), ...(dark ? values('body' + night) : []), ...values(chosen), ...(dark ? values(chosen + night) : [])
     ]);
-    const colour = name => {
-      const mixed = colours[name].match(/^color-mix\(in srgb, var\(--pal-([\w-]+)\) (\d+)%, var\(--pal-([\w-]+)\)\)$/);
-      if (!mixed) return colours[name];
-      const [over, under] = [channels(colour(mixed[1])), channels(colour(mixed[3]))];
-      return '#' + over.map((value, at) => Math.round(value * mixed[2] / 100 + under[at] * (1 - mixed[2] / 100)).toString(16).padStart(2, '0')).join('');
+    const measure = (colours, pairs, place) => {
+      const colour = value => {
+        if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+        const name = value?.match(/^var\(--([\w-]+)\)$/)?.[1];
+        if (name) return colour(colours[name]);
+        const mixed = value?.match(/^color-mix\(in srgb, (.+) (\d+)%, (.+)\)$/);
+        if (!mixed) throw new Error(`${look}: this colour cannot be measured: ${value}`);
+        const [over, under] = [channels(colour(mixed[1])), channels(colour(mixed[3]))];
+        return '#' + over.map((part, at) => Math.round(part * mixed[2] / 100 + under[at] * (1 - mixed[2] / 100)).toString(16).padStart(2, '0')).join('');
+      };
+      for (const [front, backs, enough] of pairs) for (const back of backs) {
+        const found = contrast(colour(colours[front]), colour(colours[back]));
+        if (!(found >= enough)) problems.push(`${look} ${dark ? 'dark' : 'light'}: ${front} on ${back}${place} is ${found.toFixed(2)}, needs ${enough}`);
+      }
     };
-    for (const [front, backs, enough] of PAIRS) for (const back of backs) {
-      const found = contrast(colour(front), colour(back));
-      if (!(found >= enough)) problems.push(`${palette || 'monochrome'} ${dark ? 'dark' : 'light'}: ${front} on ${back} is ${found.toFixed(2)}, needs ${enough}`);
-    }
+    measure(page, PAIRS, '');
+    measure({ ...page, ...Object.fromEntries(values(chosen + ' .ws-sidebar', false)) }, MENU_PAIRS, ' in the left menu');
   }
   return problems;
+}
+
+/** A name that nobody gave a value. The browser says nothing and leaves the colour or the space out. */
+export function unknownNames(sheets, code) {
+  const known = new Set([
+    ...sheets.flatMap(([, css]) => [...withoutComments(css).matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1])),
+    ...code.flatMap(text => [...text.matchAll(/["'`](--[\w-]+)["'`]/g)].map(match => match[1]))
+  ]);
+  return sheets.flatMap(([file, css]) => [...new Set([...withoutComments(css).matchAll(/var\((--[\w-]+)\s*\)/g)].map(match => match[1]))]
+    .filter(name => !known.has(name) && !name.startsWith('--tw-')).map(name => `${file} uses ${name}, which has no value anywhere`));
 }
 
 export function checkStyle(root = path.resolve('src')) {
@@ -140,6 +168,7 @@ export function checkStyle(root = path.resolve('src')) {
     ...sheets.flatMap(([file, css]) => cssProblems(css, file).map(problem => file + ' ' + problem)),
     ...code.flatMap(file => codeProblems(read(file), file).map(problem => file + ' ' + problem)),
     ...classClashes(sheets),
+    ...unknownNames([...sheets, [TOKENS, read(TOKENS)]], code.map(read)),
     ...faintWords(read(TOKENS))
   ];
   if (problems.length) throw new Error('The look is described in src/styles. Use its names instead:\n' + problems.join('\n'));

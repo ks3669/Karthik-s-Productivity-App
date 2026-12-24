@@ -1,24 +1,35 @@
-// Runs before the app, so the page is painted in the right colours from the first moment.
-// Must agree with src/core/theme/ThemeContext.tsx.
+// Runs in the head, before there is a page to paint. So the very first thing people see already has
+// the right colours. Must agree with src/core/theme/ThemeContext.tsx.
 (function () {
-  var b = document.body;
-  var palette = 'monochrome';
+  var palette = 'velvet';
   var mode = 'system';
+  var view = 'home';
   try {
     var h = (window.location.hash || '').replace(/^#/, '');
-    b.setAttribute('data-view', /^(pomodoro|reminder|notes|settings|about)$/.test(h) ? h : 'home');
+    if (/^(pomodoro|reminder|notes|settings|about)$/.test(h)) view = h;
 
     var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
     // An account's own data is never readable here, only the colours it last used.
     var look = JSON.parse(window.localStorage.getItem(
       activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1'
     ) || 'null') || {};
-    if (/^(classic|matcha|sandstone|lavender)$/.test(look.palette)) palette = look.palette;
+    if (/^(velvet|monochrome|classic|matcha|sandstone|lavender)$/.test(look.palette)) palette = look.palette;
     if (look.homeMode === 'dark' || look.homeMode === 'light') mode = look.homeMode;
   } catch (e) {}
   if (mode === 'system') {
     mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-  b.setAttribute('data-theme-palette', palette);
-  b.setAttribute('data-active-mode', mode);
+
+  function dress(body) {
+    body.setAttribute('data-view', view);
+    body.setAttribute('data-theme-palette', palette);
+    body.setAttribute('data-active-mode', mode);
+  }
+  if (document.body) return dress(document.body);
+  // The page itself comes a moment later. This runs right when it does, still before it is painted.
+  new MutationObserver(function (changes, waiting) {
+    if (!document.body) return;
+    waiting.disconnect();
+    dress(document.body);
+  }).observe(document.documentElement, { childList: true });
 })();

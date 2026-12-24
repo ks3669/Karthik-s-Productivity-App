@@ -10,8 +10,9 @@ export interface SnowThemeStyle {
 
 /** Second flake colour and, on a light page, the thin edge that keeps white snow visible. */
 const SNOW: Record<ThemePalette, { light: [string, string]; dark: string }> = {
+  velvet: { light: ['rgba(236, 232, 250, 0.92)', 'rgba(58, 46, 120, 0.3)'], dark: 'rgba(236, 206, 151, 0.8)' },
   monochrome: { light: ['rgba(228, 228, 231, 0.92)', 'rgba(24, 24, 27, 0.34)'], dark: 'rgba(212, 212, 216, 0.8)' },
-  classic: { light: ['rgba(225, 239, 248, 0.92)', 'rgba(15, 90, 122, 0.32)'], dark: 'rgba(247, 229, 173, 0.8)' },
+  classic: { light: ['rgba(225, 239, 248, 0.92)', 'rgba(11, 82, 112, 0.32)'], dark: 'rgba(165, 222, 241, 0.8)' },
   matcha: { light: ['rgba(232, 247, 238, 0.92)', 'rgba(37, 109, 71, 0.32)'], dark: 'rgba(168, 235, 192, 0.82)' },
   sandstone: { light: ['rgba(250, 238, 224, 0.92)', 'rgba(155, 82, 48, 0.3)'], dark: 'rgba(252, 211, 162, 0.8)' },
   lavender: { light: ['rgba(239, 236, 255, 0.92)', 'rgba(89, 66, 196, 0.3)'], dark: 'rgba(213, 200, 255, 0.82)' }

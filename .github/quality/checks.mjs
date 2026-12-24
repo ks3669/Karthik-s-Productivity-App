@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { allowed, checkBoundaries, imports } from './boundaries.mjs';
 import { overlap, report } from './overlap.mjs';
-import { checkStyle, classClashes, codeProblems, contrast, cssProblems, faintWords } from './style.mjs';
+import { checkStyle, classClashes, codeProblems, contrast, cssProblems, faintWords, unknownNames } from './style.mjs';
 
 assert.deepEqual(imports("import x from './x'; export * from './y'; import('./z'); // import('./fake')"), ['./x', './y', './z']);
 assert(!allowed('domain/tasks.ts', 'core/storage'));
@@ -25,6 +25,14 @@ assert.equal(classClashes([['features/a/a.css', '.btn { top: 0 }'], ['styles/con
 assert.deepEqual(classClashes([['features/a/a.css', '.a .btn { top: 0 }'], ['styles/controls.css', '.btn, .a li { top: 0 }']]), []);
 assert.equal(Math.round(contrast('#000000', '#ffffff')), 21);
 const tokens = readFileSync('src/styles/tokens.css', 'utf8');
-assert(faintWords(tokens.replace('--pal-text-muted: #6a6862', '--pal-text-muted: #a9a79f')).length, 'grey that is too light is found');
+assert.deepEqual(faintWords(tokens), []);
+for (const name of ['pal-text-muted', 'pal-accent', 'late', 'ai', 'area-2']) {
+  const paler = tokens.replace(new RegExp(`--${name}: #\\w+;`), `--${name}: #a9a79f;`);
+  assert.notEqual(paler, tokens);
+  assert(faintWords(paler).some(problem => problem.includes(name + ' on')), `${name} that is too light is found`);
+}
+const menu = tokens.indexOf('.ws-sidebar {');
+assert(menu > 0 && faintWords(tokens.slice(0, menu) + tokens.slice(menu).replace('#b7d2dd', '#2d5668')).length, 'faint words in the left menu are found');
+assert.equal(unknownNames([['a.css', '.a { --here: 1px; top: var(--here); left: var(--gone); right: var(--gone, 0); width: var(--set) }']], ["style={{ '--set': 1 }}"]).length, 1);
 checkStyle();
 if (process.env.PR_NUMBER) report();
