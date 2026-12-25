@@ -1,3 +1,5 @@
+import type { GuestWork } from './guestWork';
+
 export interface AuthUser {
   id: string;
   username: string;
@@ -11,13 +13,13 @@ export interface SignUpInput {
   username: string;
   email: string;
   password: string;
-  migrateGuestData?: boolean;
+  migrateGuestData?: GuestWork;
 }
 
 export interface SignInInput {
   identifier: string; // Email or Username
   password: string;
-  migrateGuestData?: boolean;
+  migrateGuestData?: GuestWork;
 }
 
 export type SignOutScope = 'local' | 'global';

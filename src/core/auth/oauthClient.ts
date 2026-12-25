@@ -1,3 +1,5 @@
+import type { GuestWork } from './guestWork';
+import { readPendingMail } from './pendingMail';
 import { serverAnswer } from './serverAnswer';
 
 export type OAuthProviderId = 'google' | 'azure';
@@ -55,11 +57,12 @@ export function getEnabledOAuthProviders(
   return enabled;
 }
 
-function setGuestMigrationIntent(shouldMigrate: boolean): void {
+/** The address of a remembered tick stays in `pendingMail`, so that it is forgotten there and nowhere else. */
+function setGuestMigrationIntent(work: GuestWork): void {
   if (typeof window === 'undefined') return;
   try {
-    if (shouldMigrate) {
-      window.sessionStorage.setItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY, '1');
+    if (work) {
+      window.sessionStorage.setItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY, work === true ? '1' : 'mail');
     } else {
       window.sessionStorage.removeItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
     }
@@ -68,12 +71,12 @@ function setGuestMigrationIntent(shouldMigrate: boolean): void {
   }
 }
 
-export function consumeOAuthGuestMigrationIntent(): boolean {
+export function consumeOAuthGuestMigrationIntent(): GuestWork {
   if (typeof window === 'undefined') return false;
   try {
     const raw = window.sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
     window.sessionStorage.removeItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
-    return raw === '1';
+    return raw === '1' || (raw === 'mail' && readPendingMail()?.email) || false;
   } catch {
     return false;
   }
@@ -96,13 +99,13 @@ function isSafeAuthorizeUrl(rawUrl: string): boolean {
  */
 export async function startOAuthSignIn(
   provider: OAuthProviderId,
-  options: { migrateGuestData?: boolean; navigate?: (url: string) => void } = {}
+  options: { migrateGuestData?: GuestWork; navigate?: (url: string) => void } = {}
 ): Promise<void> {
   if (typeof window === 'undefined') {
     throw new Error('OAuth sign-in is only available in the browser.');
   }
 
-  setGuestMigrationIntent(Boolean(options.migrateGuestData));
+  setGuestMigrationIntent(options.migrateGuestData ?? false);
 
   const redirectTo = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
   let response: Response;

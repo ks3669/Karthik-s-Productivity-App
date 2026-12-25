@@ -33,6 +33,7 @@ import {
   takeDeletion
 } from './accountDeletion';
 import { takeMailLink, type MailLink } from './mailLink';
+import { movesTo, type GuestWork } from './guestWork';
 import { forgetPendingMail, keepPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
 import {
@@ -68,7 +69,7 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
-  startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => Promise<void>;
+  startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: GuestWork }) => Promise<void>;
   completeUsernameSetup: (username: string) => Promise<void>;
   signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
@@ -152,14 +153,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Loads a newly signed-in account. Returns false if a newer account change replaced it. */
   const openWorkspace = useCallback(
-    async (nextUser: AuthUser, migrateGuestData: boolean): Promise<boolean> => {
+    async (nextUser: AuthUser, guestWork: GuestWork): Promise<boolean> => {
       const isCurrent = claimSession();
       userIdRef.current = nextUser.id;
       setActiveUserScopeId(nextUser.id);
       try {
         await hydrateUserWorkspaceFromServer(nextUser.id, { forceDispatch: true, fullRefresh: true });
         if (!isCurrent()) return false;
-        if (migrateGuestData) {
+        if (movesTo(guestWork, nextUser.email)) {
           await migrateGuestWorkspaceToUser(nextUser.id, { mergeExisting: true }).catch(() => {
             throw new Error(
               'Could not copy your guest work into this account. It is still on this device. Please try again.'
@@ -495,7 +496,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startOAuth = useCallback(
-    async (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => {
+    async (provider: OAuthProviderId, options?: { migrateGuestData?: GuestWork }) => {
       if (adapter.providerName !== 'supabase') {
         throw new Error('Social sign-in requires cloud authentication.');
       }
@@ -509,7 +510,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
-      if (!(await openWorkspace(created, Boolean(input.migrateGuestData)))) {
+      if (!(await openWorkspace(created, input.migrateGuestData ?? false))) {
         throw new Error(ACCOUNT_CHANGED);
       }
     },
@@ -519,7 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (input: SignInInput) => {
       const loggedIn = await adapter.signIn(input);
-      if (!(await openWorkspace(loggedIn, Boolean(input.migrateGuestData)))) {
+      if (!(await openWorkspace(loggedIn, input.migrateGuestData ?? false))) {
         throw new Error(ACCOUNT_CHANGED);
       }
     },
