@@ -1,4 +1,4 @@
-import { isReminderOverdue } from './overdue';
+import { isReminderOverdue, thingsToDo } from './overdue';
 import { REMINDER_CATEGORY_LABELS, type ReminderCategory, type ReminderItem } from './types';
 
 export type EnergyWindow = 'morning' | 'afternoon' | 'evening' | 'night';
@@ -119,7 +119,7 @@ export function getEnergyMatches(
   const catRank = new Map<ReminderCategory, number>();
   topCategories.forEach((cat, idx) => catRank.set(cat, idx));
 
-  const fitting = reminders.filter((rem) => !rem.completed && rem.category && catRank.has(rem.category));
+  const fitting = thingsToDo(reminders).filter((rem) => rem.category && catRank.has(rem.category));
   // Asked once for each of them, because sorting compares every one many times.
   const late = new Set(fitting.filter((rem) => isReminderOverdue(rem, now)));
   const candidates = fitting

@@ -46,7 +46,8 @@ export function buildWeeklyMirror(
     if (rem.completed) {
       const doneAt = rem.completedAt ?? rem.updatedAt ?? 0;
       if (doneAt >= cutoff) {
-        if (moves === 0) completedFirstTry += 1;
+        // A turn that left its rhythm to be moved has no count of its own (`moveOpenTurn`).
+        if (moves === 0 && !rem.lastPostponedAt) completedFirstTry += 1;
         else completedAfterMoving += 1;
       }
       continue;

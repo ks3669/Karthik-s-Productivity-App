@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { suggestDoNow } from './doNow';
 import { planDay } from './dayPlan';
+import { moveOpenTurn } from './overdue';
 import { sprintStepKind } from './sprint';
 import type { ReminderItem, ReminderSchedule } from './types';
 
@@ -78,6 +79,12 @@ describe('what Home offers to do right now', () => {
     expect(lines([standUp])).toEqual(['late | Stand-up | Overdue · today at 9:00 AM']);
     expect(sprintStepKind(standUp, NOW)).toBe('decide');
     expect(suggestDoNow([standUp], NOW)[0].missed).toBe(true);
+  });
+
+  it('offers a missed turn that was moved to today once, and not together with its own rhythm', () => {
+    const moved = moveOpenTurn(task('grandma', 'Call grandma', on('2024-12-22', null, 'yearly')), '2026-12-23', NOW, 'once');
+    expect(moved).toHaveLength(2);
+    expect(lines(moved)).toEqual(['next | Call grandma | Due today']);
   });
 
   it('offers a task with a time but no day as the next task while its time is still to come', () => {
