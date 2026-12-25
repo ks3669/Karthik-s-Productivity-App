@@ -50,6 +50,19 @@ export async function open(
   await wait();
 }
 
+/** Another page of the app takes its place. Come back with `open(stored())`. */
+export const goElsewhere = () => act(async () => root.render(null));
+
+/** Another tab is in front, or the phone shows something else. Runs in the same moment, as in a browser. */
+export function hidePage() {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+export function showPage() {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 export function setUp() {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
