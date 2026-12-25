@@ -262,3 +262,13 @@ it('also offers it for words with a day, which are understood without a model', 
   show({ title: 'Pay rent tomorrow' });
   expect(buttons()).toEqual(['Enable smart categories (26 MB)', 'Dismiss suggestion']);
 });
+
+it('is not put up anew, and read out, with every letter', () => {
+  say([], null, { status: 'needs-opt-in', canEnable: true });
+  show({ title: 'Water the' });
+  const offer = host.querySelector('.notice-text');
+  expect(offer).not.toBeNull();
+  show({ title: 'Water the c' });
+  show({ title: 'Water the cactus' });
+  expect(host.querySelector('.notice-text')).toBe(offer);
+});

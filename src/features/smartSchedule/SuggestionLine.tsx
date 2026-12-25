@@ -208,7 +208,8 @@ export function SuggestionLine({
         <div ref={place}>
           {shown && (
             <Notice
-              key={`${words} ${shown.key}`}
+              // Not with the typed words: it would be put up anew, and read out, with every letter.
+              key={shown.key}
               bare
               role="note"
               className="fade-in ai-near"
