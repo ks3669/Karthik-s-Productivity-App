@@ -1,0 +1,403 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BIN_OF, STORAGE_KEYS as K } from './keys';
+import { ServerRows } from './pretendServer';
+
+/**
+ * Devices of one person that work at the same time. Each one loads the app's storage code again,
+ * and hears of the others only through the server, which is a pretend one. Nobody looks at the
+ * server unless the test says so, because an open app asks it only once a minute.
+ */
+const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
+interface Note { id: string; title: string; html: string; updatedAt: number; pinned?: boolean; deletedAt?: number; purged?: boolean; purgedAt?: number }
+interface Lists { items: Note[]; bin: Note[] }
+type Device = Awaited<ReturnType<typeof open>>;
+
+let server: ServerRows;
+/** What goes wrong on the way: nothing gets there, or it gets there and the answer is lost. */
+const network = { isDown: false, losesAnswers: false, before: undefined as (() => unknown) | undefined };
+const saves = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url).includes('playground_kv') && init?.method);
+const downloads = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url).includes('playground_kv') && !init?.method);
+const signOut: (() => void)[] = [];
+const held: { name: string }[] = [];
+const RealChannel = globalThis.BroadcastChannel;
+
+const note = (id: string, updatedAt = 1, more: Partial<Note> = {}): Note =>
+  ({ id, title: id, html: `<p>${id}</p>`, updatedAt, ...more });
+const idsOf = (list: { id: string }[]) => list.map(({ id }) => id);
+
+/** Two of these with the same name are two tabs in one browser. */
+async function open(name: string) {
+  vi.stubGlobal('BroadcastChannel', class extends RealChannel {
+    constructor(channel: string) { super(name + channel); }
+  });
+  vi.resetModules();
+  const [store, scope, trash] = await Promise.all([import('./localStore'), import('./scope'), import('./trashSync')]);
+  scope.setActiveUserScopeId(ANN);
+  signOut.push(() => scope.setActiveUserScopeId(null));
+  await store.syncUserWorkspaceNow(ANN, { fullRefresh: true });
+  const lists = async (): Promise<Lists> => ({
+    items: await store.localStore.get<Note[]>(K.NOTES, []), bin: await store.localStore.get<Note[]>(K.NOTES_TRASH, [])
+  });
+  return {
+    ...store, ...trash, lists,
+    /** Somebody changes something. The app sends it a moment later. */
+    async change(update: (shown: Lists) => Partial<Lists>) {
+      const before = await lists();
+      await store.localStore.change(K.NOTES, before, { ...before, ...update(before) });
+    },
+    send: () => store.flushPendingUserSync(),
+    look: () => store.syncUserWorkspaceNow(ANN)
+  };
+}
+
+const add = (id: string, updatedAt: number) => ({ items }: Lists) => ({ items: [note(id, updatedAt), ...items] });
+const edit = (id: string, more: Partial<Note>) => ({ items }: Lists) =>
+  ({ items: items.map((item) => (item.id === id ? { ...item, ...more } : item)) });
+const discard = (id: string, deletedAt: number) => ({ items, bin }: Lists) =>
+  ({ items: items.filter((item) => item.id !== id), bin: [{ ...items.find((item) => item.id === id)!, deletedAt }, ...bin] });
+const putBack = (id: string, updatedAt: number) => ({ items, bin }: Lists) => {
+  const { deletedAt: _, ...item } = bin.find((one) => one.id === id)!;
+  return { items: [{ ...item, updatedAt }, ...items], bin: bin.filter((one) => one.id !== id) };
+};
+
+const onServer = () => ({ items: (server.get(K.NOTES) ?? []) as Note[], bin: (server.get(K.NOTES_TRASH) ?? []) as Note[] });
+/** A moment in which nobody does anything, so that the messages between tabs arrive. */
+const pause = async (ms = 120) => {
+  for (let step = 0; step < 4; step += 1) await new Promise((resolve) => setTimeout(resolve, ms / 4));
+};
+
+/** Everybody looks once more. Then all have the same as the server, and it stays that way. */
+async function inTheEnd(...devices: Device[]): Promise<Lists> {
+  for (const device of [...devices, ...devices]) await device.look();
+  const lists = structuredClone(onServer());
+  const count = saves().length;
+  for (const device of devices) {
+    await device.look();
+    expect(await device.lists()).toEqual(lists);
+  }
+  expect(saves()).toHaveLength(count);
+  expect(onServer()).toEqual(lists);
+  return lists;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  held.length = 0;
+  server = new ServerRows();
+  Object.assign(network, { isDown: false, losesAnswers: false, before: undefined });
+  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+  localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({
+    access_token: 'made-up', refresh_token: 'made-up', expires_at: Date.now() / 1000 + 3600, user: { id: ANN, email: 'test@example.invalid' }
+  }));
+  // Nobody takes the work of another open device for something that a closed tab left behind.
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: {
+    request: async (name: string) => { held.push({ name }); }, query: async () => ({ held })
+  } }));
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'mock');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (network.isDown) throw new TypeError('offline');
+    if (String(url).endsWith('/rpc/account_device_key')) return Response.json(key);
+    const { before } = network;
+    network.before = undefined;
+    await before?.();
+    const answer = server.answer(String(url), init);
+    if (network.losesAnswers && init?.method) throw new TypeError('no answer');
+    return answer;
+  });
+});
+afterEach(() => {
+  signOut.splice(0).forEach((leave) => leave());
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('devices that add things at the same time', () => {
+  it.each([2, 3])('%i of them have all 24 in the end', async (count) => {
+    server.set(K.NOTES, [note('start')]);
+    const devices: Device[] = [];
+    for (let i = 0; i < count; i += 1) devices.push(await open(`device ${i}`));
+    for (let i = 0; i < 24; i += 1) {
+      const device = devices[i % count];
+      await device.change(add(`thing ${i}`, 100 + i));
+      expect(await device.send()).toBe(true);
+    }
+    const { items } = await inTheEnd(...devices);
+    expect(idsOf(items).sort()).toEqual(['start', ...Array.from({ length: 24 }, (_, i) => `thing ${i}`)].sort());
+  });
+
+  it('has everything when both send in the same moment', async () => {
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.all([phone.change(add(`phone ${i}`, 100 + i)), computer.change(add(`computer ${i}`, 100 + i))]);
+      expect(await Promise.all([phone.send(), computer.send()])).toEqual([true, true]);
+    }
+    expect((await inTheEnd(phone, computer)).items).toHaveLength(12);
+  });
+
+  it('has everything when one of them has no network every other time', async () => {
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    for (let i = 0; i < 12; i += 1) {
+      await computer.change(add(`computer ${i}`, 100 + i));
+      await computer.send();
+      await phone.change(add(`phone ${i}`, 100 + i));
+      network.isDown = i % 2 === 0;
+      expect(await phone.send()).toBe(!network.isDown);
+      network.isDown = false;
+    }
+    expect((await inTheEnd(phone, computer)).items).toHaveLength(24);
+  });
+
+  it('has everything when the server gets it but the answers are lost', async () => {
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    await phone.change(add('first', 10));
+    network.losesAnswers = true;
+    expect(await phone.send()).toBe(false);
+    network.losesAnswers = false;
+    // Somebody goes on writing on the phone, before it hears from the server again.
+    await phone.change(edit('first', { html: '<p>Quite different words</p>', updatedAt: 20 }));
+    await computer.change(add('second', 15));
+    await computer.send();
+    const { items } = await inTheEnd(phone, computer);
+    expect(items.map(({ html }) => html).sort()).toEqual(['<p>Quite different words</p>', '<p>second</p>']);
+  });
+});
+
+describe('what two devices do to the things they both have', () => {
+  let phone: Device, computer: Device;
+  beforeEach(async () => {
+    server.set(K.NOTES, [note('one'), note('two'), note('three')]).set(K.NOTES_TRASH, [note('old', 1, { deletedAt: 5 })]);
+    [phone, computer] = [await open('phone'), await open('computer')];
+  });
+  const both = async (first: () => Promise<unknown>, second: () => Promise<unknown>) => {
+    await first();
+    await phone.send();
+    await second();
+    await computer.send();
+    return inTheEnd(phone, computer);
+  };
+
+  it('keeps a deletion', async () => {
+    const { items, bin } = await both(() => phone.change(discard('one', 20)), () => computer.change(add('new', 30)));
+    expect([idsOf(items), idsOf(bin)]).toEqual([['new', 'two', 'three'], ['one', 'old']]);
+  });
+
+  it('keeps a deletion for good', async () => {
+    const forGood = { id: 'old', activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] } as const;
+    const { items, bin } = await both(async () => {
+      expect(await phone.executeConfirmedPermanentDelete(forGood)).toMatchObject({ status: 'ok' });
+    }, () => computer.change(discard('one', 20)));
+    expect([idsOf(items), bin.map(({ id, purged }) => [id, purged])]).toEqual([['two', 'three'], [['one', undefined], ['old', true]]]);
+  });
+
+  it('keeps something that was put back', async () => {
+    const { items, bin } = await both(() => phone.change(putBack('old', 20)), () => computer.change(discard('one', 30)));
+    expect([idsOf(items), idsOf(bin)]).toEqual([['old', 'two', 'three'], ['one']]);
+  });
+
+  it('keeps an order that somebody made by hand, and a pin', async () => {
+    const { items } = await both(async () => {
+      await phone.change(({ items: [one, two, three] }) => ({ items: [three, one, two] }));
+      await phone.change(edit('two', { pinned: true }));
+    }, () => computer.change(add('new', 30)));
+    expect(items.map(({ id, pinned }) => [id, pinned])).toEqual([['new', undefined], ['three', undefined], ['one', undefined], ['two', true]]);
+  });
+
+  it('takes a pin away again when the other device does that', async () => {
+    await both(() => phone.change(edit('two', { pinned: true })), () => computer.change(add('new', 30)));
+    const { items } = await both(() => computer.change(edit('two', { pinned: false })), () => phone.change(add('newer', 40)));
+    expect(items.find(({ id }) => id === 'two')).toMatchObject({ pinned: false });
+  });
+
+  it('keeps two different changes of one thing', async () => {
+    const { items } = await both(
+      () => phone.change(edit('one', { title: 'New title', updatedAt: 20 })), () => computer.change(edit('one', { html: '<p>New words</p>', updatedAt: 30 }))
+    );
+    expect(items.map(({ title, html }) => [title, html])).toEqual([['New title', '<p>New words</p>'], ['two', '<p>two</p>'], ['three', '<p>three</p>']]);
+  });
+
+  it('keeps both texts when somebody wrote in one note on both, and a third device adds no more', async () => {
+    const tablet = await open('tablet');
+    await both(
+      () => phone.change(edit('one', { html: '<p>From the phone</p>', updatedAt: 20 })), () => computer.change(edit('one', { html: '<p>From the computer</p>', updatedAt: 30 }))
+    );
+    const { items } = await inTheEnd(tablet, phone, computer);
+    expect(items.map(({ title, html }) => [title, html]).slice(0, 3)).toEqual([
+      ['one', '<p>From the computer</p>'], ['one (other version)', '<p>From the phone</p>'], ['two', '<p>two</p>']
+    ]);
+  });
+
+  it('counts the later one when one device deletes something and the other changes it', async () => {
+    const { items, bin } = await both(
+      async () => {
+        await phone.change(discard('one', 20));
+        await phone.change(edit('two', { title: 'Changed before', updatedAt: 25 }));
+      },
+      async () => {
+        await computer.change(edit('one', { title: 'Changed after', updatedAt: 30 }));
+        await computer.change(discard('two', 40));
+      }
+    );
+    expect([items.map(({ title }) => title), bin.map(({ title }) => title)]).toEqual([['Changed after', 'three'], ['Changed before', 'old']]);
+  });
+
+  it('knows its own words again when only the answer was lost', async () => {
+    await phone.change(edit('one', { html: '<p>First words</p>', updatedAt: 20 }));
+    network.losesAnswers = true;
+    expect(await phone.send()).toBe(false);
+    network.losesAnswers = false;
+    await phone.change(edit('one', { html: '<p>Something else</p>', updatedAt: 30 }));
+    const { items } = await inTheEnd(phone, computer);
+    expect(items.map(({ html }) => html)).toEqual(['<p>Something else</p>', '<p>two</p>', '<p>three</p>']);
+  });
+
+  it('has a thing that moves in the list or in the bin at every moment, also when the network goes away in between', async () => {
+    const places = () => Object.values(onServer()).flat().filter(({ id }) => id === 'one' || id === 'old').length;
+    for (const change of [discard('one', 20), putBack('old', 30)]) {
+      await phone.change(change);
+      let count = 0;
+      vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
+        const answer = server.answer(String(url), init);
+        count = places();
+        network.isDown = true;
+        return answer;
+      });
+      expect(await phone.send()).toBe(false);
+      expect(count).toBeGreaterThanOrEqual(2);
+      network.isDown = false;
+      // Meanwhile the other device sees it once.
+      await computer.look();
+      expect(Object.values(await computer.lists()).flat().filter(({ id }) => id === 'one' || id === 'old')).toHaveLength(2);
+    }
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect([idsOf(items), idsOf(bin)]).toEqual([['old', 'two', 'three'], ['one']]);
+  });
+
+  it('says that something is gone for good only when the server has that', async () => {
+    const forGood = { id: 'old', activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] } as const;
+    // The computer is quicker each time, so the phone has to try again.
+    network.before = () => { network.before = () => computer.change(discard('one', 20)).then(() => computer.send()); };
+    expect(await phone.executeConfirmedPermanentDelete(forGood)).toMatchObject({ status: 'ok' });
+    expect(onServer().bin.map(({ id, purged }) => [id, purged]).sort()).toEqual([['old', true], ['one', undefined]]);
+  });
+
+  it('keeps what a wrong clock dates before the version it was made from', async () => {
+    await phone.change(edit('one', { title: 'From a clock that is ahead', updatedAt: 9000 }));
+    await phone.send();
+    await computer.look();
+    await computer.change(edit('one', { title: 'Later, but dated earlier', updatedAt: 50 }));
+    await phone.change(add('new', 9100));
+    await phone.send();
+    await computer.send();
+    expect((await inTheEnd(phone, computer)).items.map(({ title }) => title)).toEqual(['new', 'Later, but dated earlier', 'two', 'three']);
+  });
+});
+
+describe('a device that still runs the version before this one', () => {
+  /** It sends its whole list, over whatever is there. */
+  const older = () => {
+    const known = structuredClone(onServer());
+    return {
+      save(update: (shown: Lists) => Partial<Lists>) {
+        const next = { ...known, ...update(known) };
+        server.set(K.NOTES, next.items);
+        if (next.bin !== known.bin) server.set(K.NOTES_TRASH, next.bin);
+      }
+    };
+  };
+
+  it('pushes something out, and a device that has seen it brings it back', async () => {
+    server.set(K.NOTES, [note('one'), note('two'), note('three')]);
+    const [phone, computer, old] = [await open('phone'), await open('computer'), older()];
+    await phone.change(add('from the phone', 10));
+    await phone.change(edit('two', { title: 'New title', updatedAt: 20 }));
+    await phone.change(discard('three', 25));
+    await phone.send();
+    old.save(edit('one', { title: 'From the old app', updatedAt: 30 }));
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect(items.map(({ title }) => title)).toEqual(['from the phone', 'From the old app', 'New title']);
+    expect(idsOf(bin)).toEqual(['three']);
+  });
+
+  it('deletes something for good, and nobody brings that back', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => note(`n${i}`, 1, { deletedAt: 5 }));
+    server.set(K.NOTES, [note('one')]).set(K.NOTES_TRASH, many);
+    const [phone, old] = [await open('phone'), older()];
+    // The app keeps only a hundred markers of what is gone.
+    old.save(({ bin }) => ({ bin: bin.slice(0, 100).map(({ id, title }) => ({ id, title, deletedAt: 5, purged: true, purgedAt: 50 } as Note)) }));
+    await phone.change(add('new', 60));
+    const { items, bin } = await inTheEnd(phone);
+    expect(idsOf(items)).toEqual(['new', 'one']);
+    expect(bin.filter(({ purged }) => !purged)).toEqual([]);
+  });
+});
+
+describe('two tabs in one browser, and a phone', () => {
+  it('adds no other version of a note when a tab that only heard of the change gets newer words from the phone', async () => {
+    server.set(K.NOTES, [note('plan')]);
+    const [front, behind, phone] = [await open('computer'), await open('computer'), await open('phone')];
+    await front.change(edit('plan', { html: '<p>Written in front</p>', updatedAt: 10 }));
+    await pause();
+    await front.send();
+    await pause();
+    await phone.look();
+    await phone.change(edit('plan', { html: '<p>Written anew on the phone</p>', updatedAt: 20 }));
+    await phone.send();
+    const { items } = await inTheEnd(behind, front, phone);
+    expect(items.map(({ html }) => html)).toEqual(['<p>Written anew on the phone</p>']);
+  });
+
+  it('does not ask again for what the other tab has just sent or downloaded', async () => {
+    server.set(K.NOTES, [note('plan')]);
+    const [front, behind, phone] = [await open('computer'), await open('computer'), await open('phone')];
+    await phone.change(add('from the phone', 5));
+    await phone.send();
+    await front.look();
+    await front.change(add('from the front', 10));
+    await front.send();
+    await pause();
+    const before = saves().length;
+    await behind.change(add('from behind', 20));
+    expect(await behind.send()).toBe(true);
+    expect(saves().length - before).toBe(1);
+    expect(idsOf(onServer().items)).toEqual(['from behind', 'from the front', 'from the phone', 'plan']);
+  });
+});
+
+describe('what it costs', () => {
+  it('sends one change with one request, and never downloads its own work again', async () => {
+    server.set(K.NOTES, [note('one')]);
+    const phone = await open('phone');
+    const [sent, asked] = [saves().length, downloads().length];
+    await phone.change(add('new', 10));
+    await phone.send();
+    expect(saves().length - sent).toBe(1);
+    await phone.look();
+    expect(downloads().length - asked).toBe(1);
+    const answer = await vi.mocked(fetch).mock.results.at(-1)!.value as Response;
+    expect(answer.bodyUsed).toBe(true);
+    const address = String(vi.mocked(fetch).mock.calls.at(-1)![0]);
+    expect(await server.answer(address).json()).toEqual([]);
+  });
+
+  it('stops for a while when the server refuses every time', async () => {
+    server.set(K.NOTES, [note('one')]);
+    const phone = await open('phone');
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (init?.method === 'PATCH' ? Response.json([]) : real(url, init)));
+    await phone.change(add('new', 10));
+    expect(await phone.send()).toBe(false);
+    const count = vi.mocked(fetch).mock.calls.length;
+    expect(count).toBeLessThan(30);
+    await pause(2000);
+    expect(fetch).toHaveBeenCalledTimes(count);
+    expect(phone.getSyncStatus().state).toBe('error');
+    // Nothing is lost. It goes up when the server takes it again.
+    vi.mocked(fetch).mockImplementation(real);
+    expect(idsOf((await inTheEnd(phone)).items)).toEqual(['new', 'one']);
+  });
+});

@@ -3,9 +3,11 @@ import { isE2eeEnvelope } from '../crypto/e2eeVault';
 import { openText, sealText } from '../crypto/sealedBox';
 import { forgetAccountKey, getAccountKey } from './accountKey';
 import { dropMemory, readMemory, writeMemory } from './accountMemory';
+import { jsonForDatabase } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
 import { PRIVATE_KEYS, STORAGE_KEYS } from './keys';
 import { announceWorkspace, getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
+import { forgetServerCopy } from './serverCopy';
 import { mergeConflictValue, sameJson } from './syncMerge';
 import { reportSyncError } from './syncStatus';
 
@@ -181,12 +183,13 @@ export function getAccountValue(uid: string, base: string): unknown {
 
 /** Records a value that matches the cloud copy. It stays in memory. */
 export function putAccountValue(uid: string, base: string, value: unknown): void {
-  writeMemory(uid, base, JSON.stringify(value));
+  writeMemory(uid, base, jsonForDatabase(value));
 }
 
 /** Records a change. Returns false when nothing changed. */
 export function changeAccountValue(uid: string, base: string, value: unknown): boolean {
-  const json = JSON.stringify(value);
+  // As the server will have it, so that the two are the same after an upload.
+  const json = jsonForDatabase(value);
   if (json === readMemory(uid, base)) return false;
   writeMemory(uid, base, json);
   if (!isSynced(base)) {
@@ -263,28 +266,36 @@ function trashedIds(uid: string, base: string): Set<string> | undefined {
   return Array.isArray(items) ? new Set(items.map((item) => item?.id).filter((id) => typeof id === 'string')) : undefined;
 }
 
-/** Combines a cloud value with unsent work. Returns true if this tab's value changed. */
-export function mergeCloudValue(uid: string, base: string, remote: unknown): boolean {
+/** Combines a value from elsewhere with unsent work. Returns true if this tab's value changed. */
+function mergeValue(uid: string, base: string, remote: unknown): boolean {
   const current = getAccountValue(uid, base);
   if (!unsent.has(base)) {
     if (sameJson(current, remote)) return false;
     putAccountValue(uid, base, remote);
     return true;
   }
-  const merged = early.has(base) && !isMergeable(base)
-    ? remote : mergeConflictValue(base, current, remote, trashedIds(uid, base));
+  const merged = early.has(base) && !isMergeable(base) ? remote : mergeConflictValue(base, current, remote);
   if (sameJson(merged, current)) return false;
   putAccountValue(uid, base, merged);
   markUnsent(uid, base);
   return true;
 }
 
+/** Takes over a value the server has. Lists have `joinServerLists`. Returns true if this tab's value changed. */
+export function mergeServerValue(uid: string, base: string, remote: unknown): boolean {
+  const changed = mergeValue(uid, base, remote);
+  const stamp = unsent.get(base);
+  // When both are the same now, nothing is left to send.
+  if (stamp !== undefined && sameJson(getAccountValue(uid, base), remote)) markUploaded(uid, { [base]: stamp });
+  return changed;
+}
+
 /** Applies a change made in another open tab. Lists have `mergeTabList`. Returns true if this tab's value changed. */
 export function mergeTabValue(uid: string, base: string, incoming: unknown): boolean {
   const current = getAccountValue(uid, base);
-  if (unsent.has(base) || current === undefined || !isMergeable(base)) return mergeCloudValue(uid, base, incoming);
+  if (unsent.has(base) || current === undefined || !isMergeable(base)) return mergeValue(uid, base, incoming);
   const next = mergeConflictValue(base, incoming, current);
-  if (sameJson(next, incoming)) return mergeCloudValue(uid, base, incoming);
+  if (sameJson(next, incoming)) return mergeValue(uid, base, incoming);
   const changed = !sameJson(next, current);
   putAccountValue(uid, base, next);
   // The other tab uploads its older version, so this one has to follow it.
@@ -438,6 +449,7 @@ onVaultLocking((uid) => {
 subscribeE2eeState(({ userId, status }) => {
   if (!userId || userId !== getActiveUserScopeId()) return;
   if (status === 'locked') {
+    forgetServerCopy(VAULT_KEYS);
     // Unsent work returns after unlocking: from its encrypted copy, or from what was set aside.
     for (const base of VAULT_KEYS) {
       dropMemory(userId, base);

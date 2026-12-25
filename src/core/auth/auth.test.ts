@@ -19,6 +19,7 @@ import {
   pushUserWorkspaceToServer,
   syncUserWorkspaceNow
 } from '../storage/localStore';
+import { ServerRows } from '../storage/pretendServer';
 import { mergeConflictValue } from '../storage/syncMerge';
 import { listCloudSyncBaseKeys, getScopedStorageKey, setActiveUserScopeId } from '../storage/scope';
 import { getOrCreateGuestCookieId } from './cookies';
@@ -295,7 +296,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
         if (headers.Authorization === 'Bearer tok_initial') {
           return new Response('JWT expired', { status: 401 });
         }
-        return new Response(null, { status: 201 });
+        return Response.json([{ key: STORAGE_KEYS.REMINDERS, updated_at: '2026-12-15T08:00:00.000Z' }], { status: 201 });
       }
       if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
         return new Response(
@@ -399,9 +400,9 @@ describe('Auth cryptography, validation, and user isolation', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
-        const body = JSON.parse(String(init?.body || '[]')) as Array<{ key: string }>;
+        const body = [JSON.parse(String(init?.body || '[]'))].flat() as Array<{ key: string }>;
         pushedKeySets.push(body.map((r) => r.key));
-        return new Response(null, { status: 201 });
+        return Response.json(body.map(({ key }) => ({ key, updated_at: new Date().toISOString() })), { status: 201 });
       }
       if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}`)) {
         return new Response(
@@ -480,14 +481,14 @@ describe('Auth cryptography, validation, and user isolation', () => {
     await hydrateUserWorkspaceFromServer(userId);
     expect(getPullCursor(userId)).toBe('2026-12-15T08:00:00.000Z');
 
-    // Second incremental pull appends updated_at=gt.<cursor> to skip unchanged rows.
+    // Second incremental pull names the versions it has, to skip unchanged rows.
     const changed = await hydrateUserWorkspaceFromServer(userId);
     expect(changed).toBe(false);
-    expect(requestedUrls[1]).toContain('updated_at=gt.2026-12-15T08%3A00%3A00.000Z');
+    expect(requestedUrls[1]).toContain('updated_at=not.in.(%222026-12-15T08%3A00%3A00.000Z%22)');
 
-    // fullRefresh ignores cursor.
+    // fullRefresh asks for everything.
     await hydrateUserWorkspaceFromServer(userId, { fullRefresh: true });
-    expect(requestedUrls[2]).not.toContain('updated_at=gt.');
+    expect(requestedUrls[2]).not.toContain('updated_at=');
     for (const url of requestedUrls) {
       const params = new URL(url).searchParams;
       expect(params.get('user_id')).toBe('eq.' + userId);
@@ -548,54 +549,16 @@ describe('Auth cryptography, validation, and user isolation', () => {
       { id: 'rem_trashed', title: 'Should stay trashed', tag: 'General', completed: false, createdAt: 100, subReminders: [] }
     ]);
 
-    let pushedReminders: Array<{ id: string; title: string }> = [];
+    const server = new ServerRows();
+    server.set(STORAGE_KEYS.REMINDERS_TRASH, [
+      { id: 'rem_trashed', title: 'Should stay trashed', tag: 'General', completed: false, deletedAt: 300, subReminders: [] }
+    ]);
+    server.set(STORAGE_KEYS.REMINDERS, [
+      { id: 'rem_remote', title: 'Remote laptop task', tag: 'Today', completed: false, createdAt: 250, subReminders: [] }
+    ]);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}`)) {
-        return new Response(
-          JSON.stringify([
-            {
-              key: STORAGE_KEYS.REMINDERS_TRASH,
-              value: [
-                {
-                  id: 'rem_trashed',
-                  title: 'Should stay trashed',
-                  tag: 'General',
-                  completed: false,
-                  deletedAt: 300,
-                  subReminders: []
-                }
-              ],
-              updated_at: '2026-12-15T08:15:00.000Z'
-            },
-            {
-              key: STORAGE_KEYS.REMINDERS,
-              value: [
-                {
-                  id: 'rem_remote',
-                  title: 'Remote laptop task',
-                  tag: 'Today',
-                  completed: false,
-                  createdAt: 250,
-                  subReminders: []
-                }
-              ],
-              updated_at: '2026-12-15T08:15:00.000Z'
-            }
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
-        const body = JSON.parse(String(init?.body || '[]')) as Array<{
-          key: string;
-          value: Array<{ id: string; title: string }>;
-        }>;
-        const remRow = body.find((r) => r.key === STORAGE_KEYS.REMINDERS);
-        if (remRow) pushedReminders = remRow.value;
-        return new Response(null, { status: 201 });
-      }
-      return new Response('Not found', { status: 404 });
+      return url.includes('/rest/v1/playground_kv') ? server.answer(url, init) : new Response('Not found', { status: 404 });
     });
 
     await syncUserWorkspaceNow(userId, { forceDispatch: true });
@@ -605,7 +568,7 @@ describe('Auth cryptography, validation, and user isolation', () => {
       []
     );
     expect(finalLocal.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
-    expect(pushedReminders.map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
+    expect((server.get(STORAGE_KEYS.REMINDERS) as { id: string }[]).map((r) => r.id)).toEqual(['rem_local', 'rem_remote']);
   });
 
   it('restores valid cached Supabase user in 0ms without /auth/v1/user calls and refreshes only when expiring', async () => {

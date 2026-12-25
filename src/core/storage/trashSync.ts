@@ -7,10 +7,7 @@ import {
 import type { ListKey } from './keys';
 import { separate } from './mergeChange';
 import { getActiveUserScopeId } from './scope';
-import { toList, type SyncIdItem } from './syncMerge';
-
-const TOMBSTONE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const TOMBSTONE_MAX_COUNT = 100;
+import { MARKER_MAX_AGE_MS, MARKER_MAX_COUNT, toList, type SyncIdItem } from './syncMerge';
 
 export interface TrashNotice {
   type: 'info' | 'warning' | 'error';
@@ -39,9 +36,9 @@ export type ActiveLikeItem = SyncIdItem & {
 function pruneTombstones<T extends TrashLikeItem>(items: T[], now = Date.now()): T[] {
   const visible = items.filter((t) => !t.purged);
   const tombstones = items
-    .filter((t) => Boolean(t.purged) && now - (t.purgedAt ?? t.deletedAt ?? now) <= TOMBSTONE_MAX_AGE_MS)
+    .filter((t) => Boolean(t.purged) && now - (t.purgedAt ?? t.deletedAt ?? now) <= MARKER_MAX_AGE_MS)
     .sort((a, b) => (b.purgedAt ?? 0) - (a.purgedAt ?? 0))
-    .slice(0, TOMBSTONE_MAX_COUNT);
+    .slice(0, MARKER_MAX_COUNT);
   return [...visible, ...tombstones];
 }
 

@@ -6,6 +6,7 @@ import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
 import { forgetAccountKey, loadAccountKey } from './accountKey';
 import { openText } from '../crypto/sealedBox';
 import { hasUnprotectedWork, listSlots, putAccountValue } from './accountStore';
+import { ServerRows } from './pretendServer';
 import { getScopedStorageKey, setActiveUserScopeId } from './scope';
 import {
   enableAccountE2ee, flushPendingUserSync, getPullCursor, getSyncStatus,
@@ -17,7 +18,7 @@ let vault: Awaited<ReturnType<typeof createVaultKeyring>>;
 let duringCommit: (() => Promise<void>) | undefined;
 let offline: boolean;
 let rejectSetup: boolean;
-const cloud = new Map<string, unknown>();
+const cloud = new ServerRows();
 const notes = [{ id: '1', title: 'Before', html: 'text', updatedAt: 10 }];
 const later = [{ ...notes[0], title: 'Later', updatedAt: 20 }];
 const seed = (key: string, value: unknown) => putAccountValue(uid, key, value);
@@ -50,12 +51,8 @@ beforeEach(async () => {
       return new Response(null, { status: 204 });
     }
     if (String(url).endsWith('/rpc/account_device_key')) return Response.json(deviceKey);
-    if (init?.method === 'POST') {
-      for (const row of JSON.parse(String(init.body))) cloud.set(row.key, row.value);
-      return new Response(null, { status: 201 });
-    }
-    if (offline) return new Response(null, { status: 503 });
-    return Response.json([...cloud].map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+    if (offline && !init?.method) return new Response(null, { status: 503 });
+    return cloud.answer(String(url), init);
   });
   // The app always has this key before anyone can open the vault settings.
   expect(await loadAccountKey(uid, 'https://mock.supabase.co', {})).toBe(true);
@@ -123,8 +120,9 @@ it('retains edits made after the setup request was sent', async () => {
 });
 
 it('leaves avatars usable during setup and subsequent profile updates', async () => {
+  cloud.set(K.NOTES, notes);
   cloud.set(K.AVATAR, 12);
-  seed(K.AVATAR, 12);
+  await hydrateUserWorkspaceFromServer(uid);
   await enableAccountE2ee(uid, vault);
   expect(cloud.get(K.AVATAR)).toBe(12);
   await localStore.set(K.AVATAR, 13);

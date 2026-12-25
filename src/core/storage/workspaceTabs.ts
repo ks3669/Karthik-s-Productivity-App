@@ -14,7 +14,10 @@ export interface TabRow {
   was?: (SyncIdItem | string)[];
 }
 
-interface Message { uid?: string; from?: string; rows?: TabRow[]; ask?: boolean; saved?: string }
+/** A row as the server has it, readable. */
+export interface ServerRow { key: string; value: unknown; version?: string }
+
+interface Message { uid?: string; from?: string; rows?: TabRow[]; server?: ServerRow[]; ask?: boolean; saved?: string }
 
 const CHANNEL = 'playground-workspace-v1';
 const SEND_AFTER_MS = 50;
@@ -27,8 +30,9 @@ const justSent = new Map<string, { was: (SyncIdItem | string)[]; at: number }[]>
 let timer: number | null = null;
 let channel: BroadcastChannel | null = null;
 
-export function connectTabs({ onRows, onAsked, onSaved }: {
+export function connectTabs({ onRows, onServer, onAsked, onSaved }: {
   onRows: (uid: string, from: string, rows: TabRow[]) => void;
+  onServer: (uid: string, rows: ServerRow[]) => void;
   onAsked: (uid: string) => void;
   onSaved: (name: string) => void;
 }): void {
@@ -39,6 +43,7 @@ export function connectTabs({ onRows, onAsked, onSaved }: {
     const uid = getActiveUserScopeId();
     if (!uid || data?.uid !== uid) return;
     if (data.ask) onAsked(uid);
+    else if (Array.isArray(data.server)) onServer(uid, data.server);
     else if (Array.isArray(data.rows)) onRows(uid, String(data.from), data.rows);
   };
   onAccountLeft(() => {
@@ -55,6 +60,11 @@ export function tellSaved(name: string): void {
 /** Asks the other tabs of this account for work that may not have reached the server yet. */
 export function askOtherTabs(uid: string): void {
   channel?.postMessage({ uid, ask: true });
+}
+
+/** Says what the server has now, after a download or an upload. Then the other tabs need not ask it. */
+export function tellServerRows(uid: string, rows: ServerRow[]): void {
+  if (rows.length) channel?.postMessage({ uid, server: rows });
 }
 
 /** Hands a value to the other tabs. For a list, `change` says what was changed in it. */

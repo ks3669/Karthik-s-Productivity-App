@@ -9,6 +9,10 @@ export interface SyncIdItem {
   purgedAt?: number;
 }
 
+/** What is left of something that was deleted for good. It stays this long, and only the newest so many of them. */
+export const MARKER_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+export const MARKER_MAX_COUNT = 100;
+
 function isIdItem(val: unknown): val is SyncIdItem {
   return Boolean(val && typeof val === 'object' && typeof (val as SyncIdItem).id === 'string');
 }

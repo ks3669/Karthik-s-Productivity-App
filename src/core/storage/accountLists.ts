@@ -1,37 +1,20 @@
-import { changeAccountValue, getAccountValue, getUnsent, markUnsent, putAccountValue } from './accountStore';
+import { changeAccountValue, getAccountValue, getUnsent, markUnsent, markUploaded, putAccountValue } from './accountStore';
 import { BIN_OF, LIST_KEYS, type ListKey } from './keys';
-import { addNewer, mergeChange, type ListState } from './mergeChange';
-import { onAccountLeft } from './scope';
-import { sameJson, toList, type SyncIdItem } from './syncMerge';
+import { addNewer, joinServer, mergeChange, newerBy, withoutHalves, type ListState } from './mergeChange';
+import { heardLately, isMade, noteMade, serverLists, setServerLists } from './serverCopy';
+import { itemTimestamp, MARKER_MAX_COUNT, sameJson, toList, type SyncIdItem } from './syncMerge';
 import { asTold, beforeChange, tellOtherTabs, type TabRow } from './workspaceTabs';
 
 /**
  * Lists with a Recycle Bin of a signed-in account. Every tab has its own copy in memory, and the
- * tabs tell each other what they changed. The rules are those of `mergeChange`, as for guests.
- * The bin always goes first, so that nobody sees an item missing from both.
+ * tabs tell each other what they changed. Other devices are heard through the server. The rules
+ * are those of `mergeChange`, as for guests. The bin always goes first, so that nobody sees an
+ * item missing from both.
  */
 const PARTS = ['bin', 'items'] as const;
 
-/** After this long, the tab that made a change has uploaded it. */
-const UPLOADED_AFTER_MS = 30_000;
-const changedHere = new Map<ListKey, number[]>();
-const changedElsewhere = new Map<ListKey, number[]>();
-// Somebody can set the first clock back, and the second one can stand still while the computer sleeps.
-const clocks = () => [Date.now(), performance.now()];
-const isRecent = (then?: number[]) => then !== undefined && clocks().every((now, index) => now - then[index] < UPLOADED_AFTER_MS);
-/**
- * Lists of which the server has an older version than this tab, because another device saved its old
- * list over what a tab here just changed. An item that moved is still in its old place there.
- */
-const olderOnServer = new Set<string>();
-onAccountLeft(() => {
-  changedHere.clear();
-  changedElsewhere.clear();
-  olderOnServer.clear();
-});
-
 const nameOf = (key: ListKey, part: keyof ListState) => (part === 'bin' ? BIN_OF[key] : key);
-const readLists = (uid: string, key: ListKey): ListState => ({
+export const readLists = (uid: string, key: ListKey): ListState => ({
   items: toList(getAccountValue(uid, key)), bin: toList(getAccountValue(uid, BIN_OF[key]))
 });
 
@@ -39,7 +22,17 @@ const readLists = (uid: string, key: ListKey): ListState => ({
 export function changeAccountList(uid: string, key: ListKey, before: ListState, after: ListState) {
   // The memory can be newer than the page, because another tab may have told it something.
   const saved = readLists(uid, key);
-  const lists = mergeChange(before, after, saved);
+  const old = new Set([...saved.items ?? [], ...saved.bin ?? []]);
+  const known = new Map([...old].map((item) => [item.id, item]));
+  const merged = mergeChange(before, after, saved);
+  const changed: SyncIdItem[] = [];
+  const [bin, items] = PARTS.map((part) => (merged[part] === saved[part] ? saved[part] : merged[part]?.map((item) => {
+    if (old.has(item)) return item;
+    const dated = laterThan(item, known.get(item.id));
+    changed.push(dated);
+    return dated;
+  })));
+  const lists: ListState = { items, bin };
   const keys = PARTS.filter((part) => {
     const list = lists[part];
     if (!list || list === saved[part] || !changeAccountValue(uid, nameOf(key, part), list)) return false;
@@ -47,12 +40,20 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
     return true;
   }).map((part) => nameOf(key, part));
   if (keys.length) {
-    changedHere.set(key, clocks());
+    noteMade(key, { items: changed });
     // The other tabs always hear both. An item that is not in the list any more may be in the bin.
     tellLists(key);
-    uploadTogether(uid, key);
   }
   return { lists, keys };
+}
+
+/**
+ * A change has to count as later than what it was made from, also when a clock is wrong, or when
+ * somebody puts an older version back. Otherwise other devices take it for an old copy.
+ */
+function laterThan(item: SyncIdItem, old: SyncIdItem | undefined): SyncIdItem {
+  if (!old || newerBy(item, old) >= 0) return item;
+  return { ...item, [item.purged ? 'purgedAt' : 'updatedAt']: itemTimestamp(old) + 1 };
 }
 
 /** Takes over what another tab said about one list and its bin. Returns true if this tab's copy changed. */
@@ -66,16 +67,14 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     told[part] = mine[part] && asTold(nameOf(key, part), mine[part], before[part]);
   }
   if (!after.items && !after.bin) return false;
-  changedElsewhere.set(key, clocks());
-  // This tab may have missed something, for example what a phone did, because only the tab in front
-  // downloads. So first comes everything that one of the two tabs knew, and then what both changed.
+  // This tab may have missed something, for example what a tab with an older version of the app
+  // downloaded. So first comes everything that one of the two tabs knew, and then what both changed.
   // The other tab does the same with the answer, so both end up with the same lists.
   const known = addNewer(told, before, 'other');
   const lists = mergeChange(known, mergeChange(told, mine, known), mergeChange(before, after, known));
   const isAnswer = ![...sent.values()].some(({ was }) => was);
   let changed = false;
-  let isUploading = false;
-  const better: string[] = [];
+  let better = false;
   for (const part of PARTS) {
     const name = nameOf(key, part);
     const list = lists[part];
@@ -90,32 +89,48 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     const mustUpload = isUploaded ? isBetter : !sameItems(list, known[part] ?? []);
     if (mustUpload || (isNew && getUnsent(uid)[name] !== undefined)) markUnsent(uid, name);
     changed ||= isNew;
-    if (isBetter) better.push(name);
-    isUploading ||= mustUpload;
+    better ||= isBetter;
   }
-  // For the same reason as in `uploadTogether`: the other tab may not know where an item went.
-  if (isUploading) better.forEach((name) => markUnsent(uid, name));
-  uploadTogether(uid, key, !isAnswer);
+  noteMade(key, after);
+  noteMade(key, lists);
   // Only a change gets an answer. An answer gets none, so two tabs never go on forever.
-  if (better.length && !isAnswer) tellLists(key);
+  if (better && !isAnswer) tellLists(key);
   return changed;
 }
 
 /**
- * When a list or its bin goes to the server, the other one goes along if the server has an older
- * version of it. Otherwise an item that moved from one to the other could end up in neither.
+ * Takes over what the server has now. A part that is not in `news` is still the one this tab knows.
+ * With `isDownload`, this tab sends whatever the server does not have yet. Otherwise another tab
+ * told it, and every tab sends its own changes. Returns true if this tab's copy changed.
  */
-export function uploadTogether(uid: string, key: ListKey, isUploading = false): void {
-  const names = PARTS.map((part) => nameOf(key, part));
-  if (!isUploading && names.every((name) => getUnsent(uid)[name] === undefined)) return;
-  for (const name of names) if (olderOnServer.delete(name)) markUnsent(uid, name);
+export function joinServerLists(uid: string, key: ListKey, news: ListState, isDownload: boolean): boolean {
+  const was = serverLists(key);
+  const server: ListState = { items: news.items ?? was?.items, bin: news.bin ?? was?.bin };
+  const mine = readLists(uid, key);
+  const markers = server.bin?.filter(({ purged }) => purged).length ?? 0;
+  const lists = was
+    ? joinServer(was, mine, server, (item) => isMade(key, item), markers < MARKER_MAX_COUNT && heardLately())
+    : addNewer(withoutHalves(server), mine, 'other');
+  let changed = false;
+  for (const part of PARTS) {
+    const name = nameOf(key, part);
+    const list = lists[part] ?? mine[part];
+    const isNew = !sameJson(list, mine[part]);
+    if (isNew) putAccountValue(uid, name, list);
+    changed ||= isNew;
+    const unsent = getUnsent(uid)[name];
+    const isOnServer = sameJson(list, server[part]);
+    if (isOnServer && unsent !== undefined) markUploaded(uid, { [name]: unsent });
+    if (!isOnServer && (unsent === undefined ? isDownload : isNew)) markUnsent(uid, name);
+  }
+  setServerLists(key, server, readLists(uid, key));
+  return changed;
 }
 
 /** For a tab that was just opened: work it cannot have from the server yet. */
-export function tellRecentChanges(uid: string): void {
+export function tellUnsent(uid: string): void {
   const unsent = getUnsent(uid);
-  LIST_KEYS.filter((key) => isRecent(changedHere.get(key)) || PARTS.some((part) => unsent[nameOf(key, part)] !== undefined))
-    .forEach(tellLists);
+  LIST_KEYS.filter((key) => PARTS.some((part) => unsent[nameOf(key, part)] !== undefined)).forEach(tellLists);
 }
 
 /** Without saying that something was changed in them. */
@@ -123,28 +138,8 @@ export function tellLists(key: ListKey): void {
   PARTS.forEach((part) => tellOtherTabs(nameOf(key, part)));
 }
 
-/**
- * A download can be older than what another tab just said, because that tab is still uploading.
- * Adds what this tab knows better to the downloaded lists.
- */
-export function keepRecentChanges(uid: string, rows: TabRow[]): TabRow[] {
-  const values = new Map(rows.map((row) => [row.key, row.value]));
-  for (const key of LIST_KEYS) {
-    const loaded: ListState = { items: toList(values.get(key)), bin: toList(values.get(BIN_OF[key])) };
-    for (const part of PARTS) if (loaded[part]) olderOnServer.delete(nameOf(key, part));
-    if ((!loaded.items && !loaded.bin) || !isRecent(changedElsewhere.get(key))) continue;
-    const lists = addNewer(loaded, readLists(uid, key), 'other');
-    for (const part of PARTS) {
-      const [name, list, old] = [nameOf(key, part), lists[part], loaded[part]];
-      if (list) values.set(name, list);
-      if (list && old && !sameItems(list, old)) olderOnServer.add(name);
-    }
-  }
-  return [...values].map(([key, value]) => ({ key, value }));
-}
-
 /** The order does not matter here. If it differs, the next download settles it. */
-function sameItems(a: SyncIdItem[], b: SyncIdItem[]): boolean {
+export function sameItems(a: SyncIdItem[], b: SyncIdItem[]): boolean {
   const known = new Map(b.map((item) => [item.id, item]));
   return a.length === b.length && a.every((item) => sameJson(item, known.get(item.id)));
 }

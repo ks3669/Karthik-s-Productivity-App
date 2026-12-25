@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS as K } from './keys';
+import { ServerRows } from './pretendServer';
 
 const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BEN = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -8,7 +9,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const note = (title: string, updatedAt: number, id = 'n1') => ({ id, title, html: `<p>${title}</p>`, updatedAt });
 
 // The mock server. Browser storage is the only thing that survives opening a new tab.
-const cloud = new Map<string, Map<string, unknown>>();
+const cloud = new Map<string, ServerRows>();
 const keys = new Map<string, string>();
 let pushFails: boolean;
 let pullFails = false;
@@ -56,7 +57,7 @@ beforeEach(() => {
   cloud.clear();
   keys.clear();
   for (const uid of [ANN, BEN]) {
-    cloud.set(uid, new Map());
+    cloud.set(uid, new ServerRows());
     keys.set(uid, newKey());
   }
   pushFails = keyFails = false;
@@ -83,22 +84,18 @@ beforeEach(() => {
       const key = keys.get(signedIn);
       return key ? Response.json(key) : Response.json({ message: 'account_unavailable' }, { status: 400 });
     }
-    if (init?.method === 'POST') {
+    if (init?.method) {
       if (pushFails) throw new TypeError('offline');
-      // Like the real database, it only takes whole characters.
-      if (/\\u(0000|d[89a-f])/.test(String(init.body).replaceAll('\\\\', ''))) {
-        return Response.json({ code: '22P02', message: 'invalid input syntax for type json' }, { status: 400 });
-      }
-      const rows = JSON.parse(String(init.body));
+      const { user_id: added } = JSON.parse(String(init.body)) as { user_id?: string };
       duringPush?.();
       await slowPush;
-      for (const row of rows) cloud.get(row.user_id)!.set(row.key, row.value);
-      return new Response(null, { status: 201 });
+      const owner = added ?? new URL(String(url)).searchParams.get('user_id')!.slice('eq.'.length);
+      return cloud.get(owner)!.answer(String(url), init);
     }
     if (pullFails) return new Response(null, { status: 503 });
-    const rows = [...cloud.get(signedIn)!];
+    const answer = cloud.get(signedIn)!.answer(String(url));
     await duringPull?.();
-    return Response.json(rows.map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+    return answer;
   });
 });
 

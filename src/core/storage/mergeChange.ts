@@ -42,10 +42,18 @@ export function mergeChange(
   if (before.items === after.items && before.bin === after.bin) return saved;
   // Nothing saved yet means that this tab shows the examples everybody starts with.
   const start = { items: saved.items ?? before.items, bin: saved.bin ?? before.bin };
-  const [was, now, there] = [
+  const [was, now] = [
     { items: before.items ?? after.items, bin: before.bin ?? after.bin },
-    { items: after.items ?? before.items, bin: after.bin ?? before.bin }, start
+    { items: after.items ?? before.items, bin: after.bin ?? before.bin }
   ].map(placesOf);
+  return joinPlaces(was, now, saved, start, afterIsLater);
+}
+
+/** `was` is what this tab had before its change, `now` is what it has. `shownOrder` is how it had them in order. */
+function joinPlaces(
+  was: Places, now: Places, saved: ListState, start: ListState, afterIsLater = false, shownOrder = was
+): ListState {
+  const there = placesOf(start);
   const result = new Map(there);
   const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
 
@@ -82,8 +90,64 @@ export function mergeChange(
 
   return arrange(saved, start, result, (part) => {
     const ids = idsIn(there, part);
-    return changedOrder(idsIn(was, part), order[part]) ? weave(order[part], ids) : weave(ids, order[part]);
+    return changedOrder(idsIn(shownOrder, part), order[part]) ? weave(order[part], ids) : weave(ids, order[part]);
   });
+}
+
+/**
+ * Puts what the server has now together with what was changed here. `was` is what the server had
+ * when this browser last heard from it, so everything that is different in `mine` was changed here.
+ * `isMine` knows the versions of items that this browser made itself.
+ */
+export function joinServer(
+  was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean
+): ListState {
+  const now = inOnePlace(server);
+  const [there, here, known] = [now, mine, inOnePlace(was)].map(placesOf);
+  const before = new Map(known);
+  for (const [id, place] of there) {
+    const old = known.get(id);
+    // Nobody else changed this one: the server has it from here, and this browser went on from there.
+    // Or it is older than what the server had before. Then a device with an older version of the app
+    // has saved its whole old list over it, and what is newer here has to go there again.
+    if (isMine(place.item) || (old && newerBy(place.item, old.item) < 0)) before.set(id, place);
+  }
+  for (const [id, { item }] of known) {
+    // The app always leaves a marker of what somebody deleted for good. Without one, the same has
+    // happened to something new. But the oldest markers go away, and then nobody can tell.
+    if (knowsAllDeleted && !item.purged && !there.has(id) && here.has(id)) before.delete(id);
+  }
+  return joinPlaces(before, here, now, now, false, known);
+}
+
+/**
+ * Something that moves between the list and the bin is on the server in both for a moment, so that
+ * it is never in neither. The device that moves it is not done yet. Until then the later place
+ * counts, with the newest words.
+ */
+function inOnePlace(server: ListState): ListState {
+  const binned = new Set(server.bin?.map(({ id }) => id));
+  if (!server.items?.some(({ id }) => binned.has(id))) return server;
+  return addNewer({ items: server.items, bin: [] }, { items: [], bin: server.bin }, 'other');
+}
+
+/**
+ * The same for a tab that was just opened, and that knows nothing else about these lists. Then the
+ * one in the list and the one in the bin can also be two versions of one item, which an older
+ * version of the app has left behind. Such a pair stays, and `separate` keeps both.
+ */
+export function withoutHalves(server: ListState): ListState {
+  const binned = new Map(server.bin?.map((item) => [item.id, item]));
+  const left = new Set<SyncIdItem>();
+  for (const item of server.items ?? []) {
+    const other = binned.get(item.id);
+    if (!other || item.purged || other.purged) continue;
+    const inBin = newerBy(other, item) > 0;
+    const sameWords = sameJson({ ...item, updatedAt: 0, deletedAt: 0 }, { ...other, updatedAt: 0, deletedAt: 0 });
+    if (sameWords || (inBin && (other.updatedAt ?? 0) > (item.updatedAt ?? 0))) left.add(inBin ? item : other);
+  }
+  if (!left.size) return server;
+  return { items: server.items?.filter((item) => !left.has(item)), bin: server.bin?.filter((item) => !left.has(item)) };
 }
 
 /**
@@ -182,7 +246,7 @@ function sameContent(a: SyncIdItem, b: SyncIdItem): boolean {
  * A marker of something deleted for good has no words, so it is the older one. Every tab has to say
  * the same here, or one saves the list without the item and another one the bin without it.
  */
-function newerBy(a: SyncIdItem | undefined, b: SyncIdItem | undefined): number {
+export function newerBy(a: SyncIdItem | undefined, b: SyncIdItem | undefined): number {
   const [time, other] = [a, b].map((item) => (item ? itemTimestamp(item) : 0));
   const [place, otherPlace] = [a, b].map((item) => (!item || item.purged ? 0 : item.deletedAt ? 2 : 1));
   return time - other || place - otherPlace;

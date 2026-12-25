@@ -3,7 +3,8 @@ import {
   getValidSupabaseAccessToken,
   refreshSupabaseSession
 } from '../auth/supabaseAuthAdapter';
-import { getCloudSyncConfig, isCloudSyncConfigured, jsonForDatabase } from './cloudSyncAdapter';
+import { formatSupabaseHttpError, pushToCloud, type Outcome } from './cloudPush';
+import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
 import {
   clearE2eeSession,
   vaultKnown,
@@ -17,7 +18,6 @@ import {
 import {
   buildKeyAad,
   decryptPayload,
-  encryptPayload,
   isE2eeEnvelope,
   isE2eeKeyring,
   type E2eeKeyring
@@ -25,11 +25,10 @@ import {
 import { loadAccountKey } from './accountKey';
 import {
   accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
-  markAccountLoaded, markUnsent, markUploaded, mergeCloudValue, mergeTabValue, protectAgain, putAccountValue,
-  removeAccountValue, restoreSaved, takeRestored, trashFirst, VAULT_KEYS
+  markAccountLoaded, mergeServerValue, mergeTabValue, protectAgain, removeAccountValue, restoreSaved, takeRestored, VAULT_KEYS
 } from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
-import { changeAccountList, keepRecentChanges, mergeTabList, tellLists, tellRecentChanges, uploadTogether } from './accountLists';
+import { changeAccountList, joinServerLists, mergeTabList, tellLists, tellUnsent } from './accountLists';
 import { clearScopeDejaVuVectors } from './dejaVuCleanup';
 import { changeList, forgetUnsaved, readSaved } from './deviceLists';
 import {
@@ -37,7 +36,7 @@ import {
   markKeyDirty, removeDevice, saveDevice, writeDevice
 } from './deviceStore';
 import { BIN_OF, PRIVATE_KEYS, E2EE_KEYRING_KEY, LIST_KEYS, STORAGE_KEYS, type ListKey } from './keys';
-import { finishMoving, moveOldWorkspace, noteAccountUsed } from './leftovers';
+import { moveOldWorkspace, noteAccountUsed } from './leftovers';
 import { sameVersions, type ListState } from './mergeChange';
 import type { StorageAdapter } from './StorageAdapter';
 import {
@@ -49,15 +48,18 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { filterActiveByTombstones, mergeConflictValue, type SyncIdItem } from './syncMerge';
+import { knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
+import { mergeConflictValue, toList } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
-import { askOtherTabs, connectTabs, joinRows, sendNow, tellOtherTabs, tellSaved, type TabRow } from './workspaceTabs';
+import {
+  askOtherTabs, connectTabs, joinRows, sendNow, tellOtherTabs, tellSaved, tellServerRows, type ServerRow, type TabRow
+} from './workspaceTabs';
 
 export { getSyncStatus, subscribeSyncStatus };
 export type { SyncStatusSnapshot };
 
 let syncTimerId: number | null = null;
-let inflightPushPromise: Promise<boolean> | null = null;
+let inflightPushPromise: Promise<unknown> | null = null;
 let inflightSyncPromise: Promise<boolean> | null = null;
 let lifecycleHooked = false;
 let migrationUser: string | null = null;
@@ -65,7 +67,8 @@ const blocked = new Set<string>();
 const pendingImports = new Set<string>();
 /** What each other tab sent, by key, until it can be applied. */
 const fromTabs = new Map<string, Map<string, TabRow>>();
-let pulling = 0;
+/** What another tab said about the server, by key, until it can be applied. */
+const fromServer = new Map<string, ServerRow>();
 
 // With cloud sync, an account lives in memory. Without it (the local development server),
 // it uses plain browser storage like guest work.
@@ -76,7 +79,7 @@ async function readAccount(uid: string, base: string): Promise<unknown> {
   return isCloudSyncConfigured() ? getAccountValue(uid, base) : readSaved(getScopedStorageKey(base, uid));
 }
 
-// How far this tab has read the cloud's changes. Each tab has its own data, so each needs its own mark.
+// How far this tab has read the cloud's changes. Without it, the next download brings everything.
 let pullCursor: { uid: string; at: string } | null = null;
 
 export function getPullCursor(userId: string): string | null {
@@ -119,21 +122,30 @@ if (typeof window !== 'undefined') {
       for (const row of rows) sent.set(row.key, joinRows(sent.get(row.key), row));
       applyTabRows(uid);
     },
-    onAsked: tellRecentChanges,
+    onServer(uid, rows) {
+      for (const row of rows) if ((fromServer.get(row.key)?.version ?? '') < (row.version ?? '')) fromServer.set(row.key, row);
+      applyTabRows(uid);
+    },
+    onAsked: tellUnsent,
     onSaved(name) {
       const key = LIST_KEYS.find((list) => getScopedStorageKey(list) === name);
       if (key) announceList(key);
     }
   });
-  onAccountLeft(() => fromTabs.clear());
+  onAccountLeft(() => {
+    fromTabs.clear();
+    fromServer.clear();
+  });
 }
 
-/** Applies changes from other tabs. During a download or vault setup they wait until it ends. */
+/** Applies what other tabs said. During the first download or vault setup it waits until that ends. */
 function applyTabRows(uid: string): void {
-  if (!fromTabs.size || pulling || migrationUser === uid || !isAccountLoaded() || getActiveUserScopeId() !== uid) return;
+  if ((!fromTabs.size && !fromServer.size) || migrationUser === uid || !isAccountLoaded() || getActiveUserScopeId() !== uid) return;
   const locked = isVaultLockedForUser(uid);
   const senders = [...fromTabs.values()];
+  const server = [...fromServer.values()].filter(({ key }) => !locked || !VAULT_KEYS.has(key));
   fromTabs.clear();
+  fromServer.clear();
   let changed = false;
   for (const sent of senders) {
     if (locked) VAULT_KEYS.forEach((key) => sent.delete(key));
@@ -142,8 +154,11 @@ function applyTabRows(uid: string): void {
       sent.delete(key);
       sent.delete(BIN_OF[key]);
     }
-    if (applyRows(uid, [...sent.values()], mergeTabValue)) changed = true;
+    for (const { key, value } of sent.values()) {
+      if (isCloudSyncableKey(key) && value !== undefined && value !== null && mergeTabValue(uid, key, value)) changed = true;
+    }
   }
+  if (takeServerRows(uid, server, false)) changed = true;
   if (changed) announceWorkspace(uid);
   if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
 }
@@ -151,192 +166,92 @@ function applyTabRows(uid: string): void {
 const CLOUD_FAST_DEBOUNCE_MS = 50;
 const CLOUD_NOTES_DEBOUNCE_MS = 1500;
 
-function formatSupabaseHttpError(prefix: string, status: number, bodyText: string): string {
-  try {
-    const parsed = JSON.parse(bodyText) as { message?: string; hint?: string };
-    const detail = parsed.message || parsed.hint;
-    if (detail) return `${prefix} HTTP ${status}: ${detail}`;
-  } catch {
-    // Plain text fallback.
-  }
-  return `${prefix} HTTP ${status}`;
-}
+/** So many times in a row another device may be quicker, before this one pauses. */
+const PUSH_ROUNDS = 5;
 
 export async function pushUserWorkspaceToServer(
   userId: string,
   options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-
-  const runPush = async (): Promise<boolean> => {
-    if (isCloudSyncConfigured() && (getActiveUserScopeId() !== userId || migrationUser === userId ||
-        blocked.has(userId) || !vaultKnown(userId))) return false;
-    if (isVaultLockedForUser(userId)) {
-      reportSyncError('Vault locked. Unlock to resume encrypted sync.');
-      return false;
-    }
-
-    const dirtySnapshot = unsentKeys(userId);
-    let targetKeys: string[];
-    if (options.onlyKeys) {
-      targetKeys = options.onlyKeys.filter(isCloudSyncableKey);
-    } else if (options.onlyDirty) {
-      targetKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
-    } else {
-      const dirtyKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
-      targetKeys = dirtyKeys.length > 0 ? dirtyKeys : listCloudSyncBaseKeys();
-    }
-
-    if (targetKeys.length === 0) {
-      return true;
-    }
-
-    const pushedSeqs: Record<string, number> = {};
-    const kv: Record<string, unknown> = {};
-    for (const baseKey of targetKeys) {
-      if (dirtySnapshot[baseKey] !== undefined) {
-        pushedSeqs[baseKey] = dirtySnapshot[baseKey];
-      }
-      const val = await readAccount(userId, baseKey);
-      if (val !== undefined && val !== null) {
-        kv[baseKey] = val;
-      }
-    }
-
-    if (isCloudSyncConfigured()) {
-      const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-      let token = await getValidSupabaseAccessToken();
-      if (!supabaseUrl || !supabaseAnonKey || !token) {
-        reportSyncError('Session expired. Please sign in again to sync.');
-        return false;
-      }
-      const activeDek = getActiveDek(userId);
-      if (getActiveUserScopeId() !== userId || !vaultKnown(userId) ||
-          isVaultLockedForUser(userId) || blocked.has(userId)) return false;
-      const rows: Array<{ user_id: string; key: string; value: unknown; updated_at: string }> = [];
-      const updatedAtIso = new Date().toISOString();
-      try {
-        for (const [key, value] of Object.entries(kv)) {
-          if (isE2eeEnvelope(value)) throw new Error('Unexpected encrypted record');
-          rows.push({
-            user_id: userId,
-            key,
-            value: PRIVATE_KEYS.has(key) && activeDek
-              ? await encryptPayload(activeDek.dek, value, { aad: buildKeyAad(userId, key), kid: activeDek.kid })
-              : value,
-            updated_at: updatedAtIso
-          });
-        }
-      } catch (err) {
-        console.warn('[Playground Sync] Encryption failed, push aborted:', err);
-        reportSyncError('Encryption failed. Changes kept locally only.');
-        return false;
-      }
-      // Encrypting takes a moment. Stop if the account, vault or lock changed meanwhile.
-      if (getActiveUserScopeId() !== userId || isVaultLockedForUser(userId) || blocked.has(userId) ||
-          getActiveDek(userId)?.kid !== activeDek?.kid) return false;
-      if (rows.length === 0) {
-        markUploaded(userId, pushedSeqs);
-        return true;
-      }
-
-      updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
-
-      const sendPush = async (bearer: string) =>
-        fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
-          method: 'POST',
-          keepalive: Boolean(options.keepalive),
-          headers: {
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates,return=minimal',
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${bearer}`
-          },
-          body: jsonForDatabase(rows)
-        });
-
-      try {
-        let res = await sendPush(token);
-        if (res.status === 401) {
-          const refreshed = await refreshSupabaseSession();
-          if (refreshed) {
-            token = refreshed;
-            res = await sendPush(token);
-          }
-        }
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          console.warn('[Playground Sync] Cloud push failed:', res.status);
-          if (res.status < 500 && res.status !== 401) void checkAccountStillExists(userId);
-          reportSyncError(formatSupabaseHttpError('Cloud push', res.status, errText));
-          return false;
-        }
-        markUploaded(userId, pushedSeqs);
-        await finishMoving(userId, Object.keys(pushedSeqs));
-        updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
-        return true;
-      } catch (err) {
-        console.warn('[Playground Sync] Cloud push network error:', err);
-        reportSyncError('Offline. Changes queued locally.');
-        return false;
-      }
-    }
-
-    try {
-      const res = await fetch('/api/workspace', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        keepalive: Boolean(options.keepalive),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kv })
-      });
-      if (res.ok) {
-        clearPushedKeysIfUnchanged(userId, pushedSeqs);
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
-  };
-
-  if (inflightPushPromise) {
-    await inflightPushPromise;
-    // If another write came in while waiting, run once more for remaining dirty keys.
-    if (!options.onlyKeys && !hasPendingDirtyKeys(userId)) {
-      return true;
-    }
+  for (let round = 1; ; round += 1) {
+    const outcome = await pushInTurn(userId, options);
+    if (outcome !== 'refused') return outcome === 'saved';
+    if (round === PUSH_ROUNDS) break;
+    // Two devices that both try again at once would only meet again.
+    if (round > 1) await new Promise((resolve) => setTimeout(resolve, Math.random() * 200 * round));
+    // Puts what the other device saved together with what is here.
+    await hydrateUserWorkspaceFromServer(userId, { fullRefresh: round > 2 });
   }
-
-  const p = runPush().finally(() => {
-    if (inflightPushPromise === p) {
-      inflightPushPromise = null;
-    }
-  });
-  inflightPushPromise = p;
-  return p;
+  cancelScheduledSync();
+  reportSyncError('Could not save online yet. Your changes are kept on this device and will be sent again.');
+  return false;
 }
 
-/** Merges cloud rows, or rows from another tab, into memory. Returns true if anything changed. */
-function applyRows(uid: string, rows: TabRow[], merge = mergeCloudValue): boolean {
-  const allowed = new Set(listCloudSyncBaseKeys());
+/** One after the other, never two at once. */
+async function pushInTurn(
+  userId: string, options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] }
+): Promise<Outcome> {
+  while (inflightPushPromise) {
+    await inflightPushPromise;
+    // If another write came in while waiting, run once more for remaining dirty keys.
+    if (!options.onlyKeys && !hasPendingDirtyKeys(userId)) return 'saved';
+  }
+  const isOpen = () => getActiveUserScopeId() === userId && migrationUser !== userId && !blocked.has(userId) && vaultKnown(userId);
+  const push = (isCloudSyncConfigured() ? pushToCloud(userId, options, isOpen) : pushToDevServer(userId, options)).finally(() => {
+    if (inflightPushPromise === push) inflightPushPromise = null;
+  });
+  inflightPushPromise = push;
+  return push;
+}
+
+/** For the local development server, which has no other devices. */
+async function pushToDevServer(
+  userId: string, options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] }
+): Promise<Outcome> {
+  const unsent = unsentKeys(userId);
+  const dirtyKeys = Object.keys(unsent).filter(isCloudSyncableKey);
+  const targetKeys = options.onlyKeys?.filter(isCloudSyncableKey)
+    ?? (options.onlyDirty || dirtyKeys.length ? dirtyKeys : listCloudSyncBaseKeys());
+  if (targetKeys.length === 0) return 'saved';
+  const pushedSeqs: Record<string, number> = {};
+  const kv: Record<string, unknown> = {};
+  for (const baseKey of targetKeys) {
+    if (unsent[baseKey] !== undefined) pushedSeqs[baseKey] = unsent[baseKey];
+    const val = await readAccount(userId, baseKey);
+    if (val !== undefined && val !== null) kv[baseKey] = val;
+  }
+  try {
+    const res = await fetch('/api/workspace', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      keepalive: Boolean(options.keepalive),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kv })
+    });
+    if (res.ok) clearPushedKeysIfUnchanged(userId, pushedSeqs);
+    return res.ok ? 'saved' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
+ * Takes over what the server has, from a download or from another tab. Returns true if anything
+ * changed in this tab.
+ */
+function takeServerRows(uid: string, rows: ServerRow[], isDownload: boolean): boolean {
+  const news = new Map(rows.filter(({ key, version }) => isCloudSyncableKey(key) && takeVersion(key, version)).map(({ key, value }) => [key, value]));
   let changed = false;
-  // Trash first, so merging active lists leaves out newly trashed items.
-  for (const { key, value } of rows.filter((row) => allowed.has(row.key)).sort((a, b) => trashFirst(a.key, b.key))) {
-    if (value !== undefined && value !== null && merge(uid, key, value)) changed = true;
+  for (const key of LIST_KEYS) {
+    const bin = BIN_OF[key];
+    const isFirst = isDownload && !serverLists(key);
+    if (!isFirst && !news.has(key) && !news.has(bin)) continue;
+    if (joinServerLists(uid, key, { items: toList(news.get(key)), bin: toList(news.get(bin)) }, isDownload)) changed = true;
+    news.delete(key);
+    news.delete(bin);
   }
-  // Drop active items that another device deleted permanently.
-  for (const [active, trash] of [
-    [STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH], [STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH]
-  ]) {
-    const items = getAccountValue(uid, active);
-    const trashed = getAccountValue(uid, trash);
-    if (!Array.isArray(items) || !Array.isArray(trashed)) continue;
-    const kept = filterActiveByTombstones<SyncIdItem>(items, trashed);
-    if (kept.length === items.length) continue;
-    putAccountValue(uid, active, kept);
-    if (getUnsent(uid)[active] !== undefined) markUnsent(uid, active);
-    changed = true;
-  }
+  for (const [key, value] of news) if (value !== undefined && value !== null && mergeServerValue(uid, key, value)) changed = true;
   return changed;
 }
 
@@ -349,11 +264,9 @@ export async function hydrateUserWorkspaceFromServer(
   userId: string,
   options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
 ): Promise<boolean> {
-  pulling += 1;
   try {
     return await pullWorkspace(userId, options);
   } finally {
-    pulling -= 1;
     applyTabRows(userId);
   }
 }
@@ -364,9 +277,7 @@ async function pullWorkspace(
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
-  if (inflightPushPromise) {
-    await inflightPushPromise;
-  }
+  while (inflightPushPromise) await inflightPushPromise;
 
   if (isCloudSyncConfigured()) {
     if (migrationUser === userId || getActiveUserScopeId() !== userId) return false;
@@ -389,9 +300,11 @@ async function pullWorkspace(
 
     const cursor = options.fullRefresh || !isAccountLoaded() || !vaultKnown(userId) || isVaultLockedForUser(userId)
       ? null : getPullCursor(userId);
-    const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
-    // Keep server AI caches out of both full and incremental workspace downloads.
+    // Every row of which this tab has another version, or none. What it uploaded itself does not come back.
     // Only use a delta after this session has verified the complete workspace.
+    const known = cursor ? knownVersions().map((version) => encodeURIComponent(`"${version}"`)) : [];
+    const deltaFilter = known.length ? `&updated_at=not.in.(${known.join(',')})` : '';
+    // Keep server AI caches out of both full and incremental workspace downloads.
     const keys = [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY]
       .map((key) => encodeURIComponent(key))
       .join(',');
@@ -454,16 +367,16 @@ async function pullWorkspace(
         markUserUnencrypted(userId);
       }
 
-      const decodedRows: TabRow[] = [];
+      const decodedRows: ServerRow[] = [];
       for (const row of dataRows) {
         if (!row.key) continue;
         if (activeDek && PRIVATE_KEYS.has(row.key)) {
           if (!isE2eeEnvelope(row.value) || row.value.kid !== activeDek.kid) throw new Error('Invalid encrypted row');
           const value = await decryptPayload(activeDek.dek, row.value, { aad: buildKeyAad(userId, row.key) });
-          decodedRows.push({ key: row.key, value });
+          decodedRows.push({ key: row.key, value, version: row.updated_at });
         } else {
           if (isE2eeEnvelope(row.value)) throw new Error('Unexpected encrypted record');
-          decodedRows.push({ key: row.key, value: row.value });
+          decodedRows.push({ key: row.key, value: row.value, version: row.updated_at });
         }
       }
       const keyReady = await keyRequest || (token !== firstToken && await requestKey(token));
@@ -475,8 +388,10 @@ async function pullWorkspace(
       if (!cursor) await moveOldWorkspace(userId, new Set(decodedRows.map(({ key }) => key)));
       if (!current()) return false;
       const restored = takeRestored();
-      const changed = applyRows(userId, keepRecentChanges(userId, decodedRows)) || restored;
-      LIST_KEYS.forEach((key) => uploadTogether(userId, key));
+      const changed = takeServerRows(userId, decodedRows, true) || restored;
+      if (keyringRow) takeVersion(E2EE_KEYRING_KEY, keyringRow.updated_at);
+      markHeard();
+      tellServerRows(userId, decodedRows);
       blocked.delete(userId);
       markAccountLoaded();
       if (!cursor) askOtherTabs(userId);
@@ -542,7 +457,8 @@ export async function enableAccountE2ee(userId: string, staged: StagedVault): Pr
     }, async base => isCloudSyncableKey(base) ? getAccountValue(userId, base) : undefined, ready);
     if (getActiveUserScopeId() !== userId) throw new Error('Account changed. Keep your recovery key.');
     await storeUnlockedDek(userId, staged.keyring, staged.dek);
-    applyRows(userId, [...snapshot].map(([key, value]) => ({ key, value })));
+    // The server has given these rows new versions, which the next download brings.
+    takeServerRows(userId, [...snapshot].map(([key, value]) => ({ key, value })), true);
     protectAgain(userId);
     await accountSettled();
     await clearScopeDejaVuVectors(userId);
@@ -596,10 +512,7 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
   if (typeof window === 'undefined') return false;
   if (!isCloudSyncConfigured()) await deviceSettled();
   const hasTimer = syncTimerId !== null;
-  if (syncTimerId !== null) {
-    window.clearTimeout(syncTimerId);
-    syncTimerId = null;
-  }
+  cancelScheduledSync();
   const uid = getActiveUserScopeId();
   if (!uid) return false;
   if (!hasTimer && !hasPendingDirtyKeys(uid)) return true;
@@ -632,11 +545,7 @@ export async function syncUserWorkspaceNow(
   }
   inflightSyncPromise = (async () => {
     try {
-      const hadDirty = hasPendingDirtyKeys(userId) || syncTimerId !== null;
-      if (hadDirty && syncTimerId !== null) {
-        window.clearTimeout(syncTimerId);
-        syncTimerId = null;
-      }
+      cancelScheduledSync();
 
       // Pull first (merging any concurrent offline dirty keys cleanly), then push
       // only dirty keys so offline edits on two devices never clobber each other.
@@ -672,10 +581,13 @@ function uploadLater(account: string | null, key: string): void {
   else markKeyDirty(account, key);
 }
 
+function cancelScheduledSync(): void {
+  if (syncTimerId !== null) window.clearTimeout(syncTimerId);
+  syncTimerId = null;
+}
+
 function scheduleSync(uid: string): void {
-  if (syncTimerId !== null) {
-    window.clearTimeout(syncTimerId);
-  }
+  cancelScheduledSync();
   // If any fast key (e.g. Reminders) is also dirty alongside Notes, sync promptly; otherwise
   // wait 1.5s while typing Notes so rapid pauses don't spam cloud writes.
   const dirtyKeys = Object.keys(unsentKeys(uid));
