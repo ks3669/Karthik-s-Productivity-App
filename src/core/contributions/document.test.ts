@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { hasChanges, mergeDraft, planDocument } from './document';
+import { hasChanges, mergeDraft, moveCursor, planDocument } from './document';
 
 const lines = ['A', 'B', 'C'].map((body, id) => ({ id, body, version: 1, mine: false }));
 
@@ -46,4 +46,49 @@ it('knows whether my changes are in a later text, whatever others added around t
   expect(hasChanges(before, 'Eggs', 'Milk\nEggs\nSalt')).toBe(false);
   expect(hasChanges(before, 'Milk\nTen eggs', 'Oat milk\nTen eggs')).toBe(true);
   expect(hasChanges(before, 'Milk\nTen eggs', 'Oat milk\nEggs')).toBe(false);
+});
+
+it.each([
+  ['lines above and below change', 'One\nTwo|\nThree', 'One and more\nTwo|\nThree and more'],
+  ['a line comes in above', 'One\nTwo|', 'One\nNew\nTwo|'],
+  ['a line comes in right before its own', 'One\n|Two', 'One\nNew\n|Two'],
+  ['a line comes in as the first one', '|One', 'New\n|One'],
+  ['a line comes in behind the last one', 'One\nTwo|', 'One\nTwo|\nNew'],
+  ['a line above and one below go', 'One\nTwo\nThree|\nFour', 'Two\nThree|'],
+  ['its own line changes in two places', 'Meet on Friday| at six', 'Call on Friday| at seven'],
+  ['somebody writes on behind it', 'Eggs|', 'Eggs| and milk'],
+  ['somebody writes before it', '|Eggs', '|Ten Eggs'],
+  ['its own line and others change at once', 'A\nMeet on Friday|\nB\nC', 'New\nA2\nCall on Friday|\nC'],
+  ['an empty line keeps it', 'One\n\n|\nTwo', 'One, two\n\n|\nTwo, three'],
+  ['its word changes before it', 'on Fri|day', 'on Mon|day'],
+  ['its word changes behind it', 'on Fri|day', 'on Fri|es'],
+  ['its line goes', 'One\nTwo|\nThree', 'One\n|Three'],
+  ['everything goes', 'One\nTwo|', '|'],
+  ['a pasted line has a line sign of its own', 'A\u2028B\nTwo|', 'New\nA\u2028B\nTwo|'],
+  ['an emoji before it changes', '\u{1F351}| or pear', '\u{1F352}| or pear']
+])('keeps the cursor beside the same words when %s', (_what, before, after) => {
+  const [from, to] = [before, after].map((text) => text.replace('|', ''));
+  const at = moveCursor(from, to, before.indexOf('|'));
+  expect(to.slice(0, at) + '|' + to.slice(at)).toBe(after);
+});
+
+it('never puts the cursor into the middle of an emoji, and stays inside the text', () => {
+  const texts = ['', 'a', '\u{1F351}', 'x\u{1F352}y', '\u{1F351}\u{1F352} \u{1F353}', 'One\n\u{1F353}\n', '\u{1F697}a\u{1F697}'];
+  for (const from of texts) for (const to of texts) for (let at = 0; at <= from.length; at += 1) {
+    const place = moveCursor(from, to, at);
+    expect(place).toBeGreaterThanOrEqual(0);
+    expect(place).toBeLessThanOrEqual(to.length);
+    // A browser never puts it there, so nothing is asked of such a place.
+    const isInside = (text: string, spot: number) => /[\uD800-\uDBFF]$/.test(text.slice(0, spot));
+    if (!isInside(from, at)) expect(isInside(to, place), JSON.stringify([from, to, at])).toBe(false);
+  }
+});
+
+it('finds the place in the longest line, and in the longest note without a long wait', () => {
+  const line = Array.from({ length: 1365 }, (_, index) => String(index).padStart(5, '0')).join(' ');
+  expect(moveCursor(line, 'New ' + line + ' new', 6000)).toBe(6004);
+  const note = Array(12).fill(line).join('\n');
+  const start = performance.now();
+  expect(moveCursor(note, note.replaceAll('0000', 'zero'), 50000)).toBeGreaterThan(40000);
+  expect(performance.now() - start).toBeLessThan(500);
 });
