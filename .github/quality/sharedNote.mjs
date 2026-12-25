@@ -166,9 +166,9 @@ async function writing(browser, origin) {
   await sam.writeAfter(PLAN[4], ' today');
   await mia.look();
   await mia.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
+  // Mia was faster. Her words and his come together in one turn, without waiting for the next.
   await sam.look();
   await sam.page.waitForFunction(() => document.querySelector('.paper-editor textarea').value.startsWith('Leave on Friday after work at six'));
-  await sam.look();
   await sam.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
   assert.deepEqual(bodies(doc), [PLAN[0] + ' at six', PLAN[1], '', PLAN[3], PLAN[4] + ' today']);
 
