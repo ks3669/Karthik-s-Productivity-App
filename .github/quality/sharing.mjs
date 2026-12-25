@@ -48,6 +48,12 @@ export async function sit(browser, origin, world, who, { start = 'notes', notes 
       await line(text).getByRole('button', { name: /^More for/ }).tap();
       await line(text).locator('.words').getByRole('button', { name: word, exact: true }).tap();
     },
+    /** Answers a question like somebody who has read it. While it still opens, its buttons move away from the hand. */
+    async answer(words, name) {
+      const asked = question(words);
+      await asked.evaluate(box => Promise.all(box.closest('.unfold').getAnimations().map(moving => moving.finished)));
+      await asked.getByRole('button', { name, exact: true }).click();
+    },
     /** Nothing in the window is wider than the window. */
     async fits(what) {
       const [wide, room] = await panel.evaluate(box => [box.scrollWidth, box.clientWidth]);
@@ -142,7 +148,7 @@ async function inviting(browser, origin) {
     const before = sent(world, 'mia');
     const asked = mia.question(words);
     await mia.press('@sam', sign);
-    await asked.getByRole('button', { name: no }).click();
+    await mia.answer(words, no);
     await asked.waitFor({ state: 'detached' });
     await mia.press('@sam', sign);
     await asked.getByRole('button', { name: yes }).focus();
@@ -152,7 +158,7 @@ async function inviting(browser, origin) {
     assert(await mia.panel.isVisible(), 'Escape takes back the question, not the window');
     assert.deepEqual(sent(world, 'mia'), before, `${sign} is only sent after a yes`);
     await mia.press('@sam', sign);
-    await asked.getByRole('button', { name: yes }).click();
+    await mia.answer(words, yes);
     await mia.button(sign).waitFor({ state: 'detached' });
     assert.deepEqual(sent(world, 'mia'), [...before, call]);
   }
@@ -183,7 +189,7 @@ async function connection(browser, origin) {
   await mia.open();
   world.before = ({ action }) => action !== 'revoke';
   await mia.press('@sam', 'Stop sharing with @sam');
-  await mia.question('End access for @sam? Other people keep theirs.').getByRole('button', { name: 'Stop sharing' }).click();
+  await mia.answer('End access for @sam? Other people keep theirs.', 'Stop sharing');
   await mia.panel.getByRole('alert').getByText('Connection interrupted.').waitFor();
   assert.equal(share.state, 'accepted');
   await mia.line('@sam · Accepted').waitFor();
@@ -241,7 +247,7 @@ async function inTurn(browser, origin) {
     // A double click opens the question. Its second half does not take it back.
     await mia.line('@' + name).hover();
     await mia.button(`Stop sharing with @${name}`).dblclick();
-    await mia.question(`End access for @${name}? Other people keep theirs.`).getByRole('button', { name: 'Stop sharing' }).click();
+    await mia.answer(`End access for @${name}? Other people keep theirs.`, 'Stop sharing');
   };
   const changes = () => sent(world, 'mia').map(({ action }) => action);
   await mia.open();
@@ -302,17 +308,17 @@ async function accountsGone(browser, origin) {
   await mia.panel.getByText('Nobody else is on this note, so it is a normal note again.').waitFor();
   await mia.panel.getByText('Read the shared version').click();
   await mia.panel.getByText('Sam: with lemon').waitFor();
-  const asked = mia.question('Permanently delete the shared version? This cannot be undone.');
+  const forGood = 'Permanently delete the shared version? This cannot be undone.';
   await mia.button('Delete shared version').click();
-  await asked.getByRole('button', { name: 'Keep it' }).click();
-  await asked.waitFor({ state: 'detached' });
+  await mia.answer(forGood, 'Keep it');
+  await mia.question(forGood).waitFor({ state: 'detached' });
   assert.deepEqual(world.only('notice_done'), []);
   // Three presses one after another, and the second does not work. The third would delete what was not saved.
   const answers = hold(world);
   await mia.button('OK').click();
   await mia.button('Save as a note').click();
   await mia.button('Delete shared version').click();
-  await asked.getByRole('button', { name: 'Delete for good' }).click();
+  await mia.answer(forGood, 'Delete for good');
   await answers.letGo(true, false, true);
   await mia.panel.getByText('“Delete shared version: Lentil soup” did not happen, because “Save as a note: Lentil soup” did not work.').waitFor();
   await mia.button('OK').waitFor({ state: 'detached' });
