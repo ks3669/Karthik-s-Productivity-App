@@ -106,7 +106,9 @@ export async function buildServerIndex(
   const save = async () => {
     await updateCodes(uid, unsaved('device'));
     const rows = unsaved('database').filter((row) => !isShared(row));
-    for (let i = 0; i < rows.length && databaseWorks; i += SAVE_ITEMS) {
+    // Also when it was stopped halfway, but not after a no. `updateCodes` looks at that itself.
+    const allowed = () => ['on', 'resting'].includes(getServerSearchState(uid));
+    for (let i = 0; i < rows.length && databaseWorks && allowed(); i += SAVE_ITEMS) {
       const list = rows.slice(i, i + SAVE_ITEMS).map(({ kind, itemId, prints, vector }) =>
         [kind, itemId, prints, toBase64(new Uint8Array(vector.buffer))]);
       await askDatabase(uid, 'save', { reader: SERVER_MODEL, items: list }).catch(() => { databaseWorks = false; });
