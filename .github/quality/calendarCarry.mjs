@@ -9,7 +9,7 @@ import { IN_HAND } from './carry.mjs';
 
 export async function checkCalendarCarry(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([toAnotherDay, overTheSide, inAMonth, byFinger, withoutMovement].map(walk => walk(browser, origin)));
+  await Promise.all([toAnotherDay, overTheSide, inAMonth, byFinger, onASmallPhone, withoutMovement].map(walk => walk(browser, origin)));
   console.log('Carrying in the calendar: another day, any day, another week and month, with a mouse and a finger passed');
 }
 
@@ -233,24 +233,32 @@ async function inAMonth(browser, origin) {
   await done();
 }
 
-async function byFinger(browser, origin) {
-  const { page, name, all, lines, capsule, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, PHONE);
+/** A real finger, because only with one the browser scrolls by itself. */
+async function fingerOn(page, looked) {
   const device = await page.context().newCDPSession(page);
   const touch = (type, ...touchPoints) => device.send('Input.dispatchTouchEvent', { type, touchPoints });
-  const slide = async (from, to) => {
-    for (let i = 1; i <= 10; i += 1) {
-      await touch('touchMove', { x: from.x + (to.x - from.x) * i / 10, y: from.y + (to.y - from.y) * i / 10 });
-      await page.waitForTimeout(16);
+  const stage = page.locator('.ws-stage-body');
+  return {
+    touch, stage,
+    scrolled: () => stage.evaluate(part => part.scrollTop),
+    async slide(from, to) {
+      for (let i = 1; i <= 10; i += 1) {
+        await touch('touchMove', { x: from.x + (to.x - from.x) * i / 10, y: from.y + (to.y - from.y) * i / 10 });
+        await page.waitForTimeout(16);
+      }
+    },
+    /** Puts the finger down and waits until it has something in the hand. */
+    async rest(point) {
+      await touch('touchStart', point);
+      await page.locator(IN_HAND).waitFor();
+      await looked();
     }
   };
-  const stage = page.locator('.ws-stage-body');
-  const scrolled = () => stage.evaluate(part => part.scrollTop);
-  /** Puts the finger down and waits until it has something in the hand. */
-  const rest = async point => {
-    await touch('touchStart', point);
-    await page.locator(IN_HAND).waitFor();
-    await looked();
-  };
+}
+
+async function byFinger(browser, origin) {
+  const { page, name, all, lines, capsule, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, PHONE);
+  const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
 
   // A finger that moves at once scrolls.
   let from = await at('2026-12-24', 'Book the train');
@@ -314,5 +322,32 @@ async function withoutMovement(browser, origin) {
   assert.equal((await page.locator('.cal-lit').innerText()).trim(), 'Buy milk');
   await page.locator('.cal-lit').waitFor({ state: 'detached' });
   await undo('a step without movement');
+  await done();
+}
+
+/**
+ * On the smallest phone, from far below up to "Any day": the finger stays at the upper edge, and the page goes
+ * by. What makes room on top must not push the page back again. And the arrows fit into the small margin there.
+ */
+async function onASmallPhone(browser, origin) {
+  const { page, name, lines, at, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { width: 320, height: 640 }, name: 'a small phone' });
+  const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
+  await button('Next week').click();
+  await looked();
+  await bring('2027-01-01');
+  const from = await at('2027-01-01', 'Pay rent');
+  assert.ok(await scrolled() > 200, `${name}: “Any day” is far above`);
+  await rest(from);
+  const { y } = await stage.boundingBox();
+  // So far to the left it comes in front of the last one there, which has to go into a new line.
+  await slide(from, { x: 60, y: y + 8 });
+  for (let i = 0; i < 100 && await scrolled() > 0; i += 1) await page.waitForTimeout(50);
+  assert.equal(await scrolled(), 0, `${name}: the page gets up to its beginning`);
+  await looked();
+  assert.ok((await lines(null)).includes('----'), `${name}: “Any day” has made room`);
+  await touch('touchEnd');
+  await says('Any day is fine now');
+  await isSaved('rent', { date: null });
+  await undo('the way up to “Any day”');
   await done();
 }
