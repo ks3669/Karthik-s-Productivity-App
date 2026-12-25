@@ -1,11 +1,16 @@
 import {
+  checkRateLimit,
   isSameOriginRequest,
   normalizeEmailInput
 } from '../local-notifier/authGuard.mjs';
+import { getClientRateKey } from '../local-notifier/oauthPkce.mjs';
 import { normalizeSupabaseUrl } from '../local-notifier/ttlCache.mjs';
 
 const REFRESH_COOKIE_NAME = 'pg_sb_rt';
 const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const NO_MAIL = 'No mail can be sent right now, so your account is not ready. Please try again in an hour.';
 
 function parseCookieValue(req, name) {
   const raw = String(req?.headers?.cookie || '');
@@ -113,9 +118,19 @@ export default async function handler(req, res) {
       });
       const data = await upstream.json().catch(() => ({}));
       if (!upstream.ok || !data?.access_token) {
-        res.status(upstream.status >= 400 ? upstream.status : 401).json({
-          error: data?.error_description || data?.msg || 'Invalid email or password.'
-        });
+        if (upstream.ok || upstream.status >= 500) {
+          res.status(503).json({ error: NOT_REACHED });
+          return;
+        }
+        const said = String(data?.error_description || data?.msg || '');
+        if (data?.error_code === 'email_not_confirmed' || /email not confirmed/i.test(said)) {
+          res.status(upstream.status).json({
+            error: 'Your address is not confirmed yet. Press the link in the mail first.',
+            code: 'address_not_confirmed'
+          });
+          return;
+        }
+        res.status(upstream.status).json({ error: said || 'Invalid email or password.' });
         return;
       }
 
@@ -144,21 +159,62 @@ export default async function handler(req, res) {
         body: JSON.stringify({ email, password, data: { username } })
       });
       const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        res.status(upstream.status >= 400 ? upstream.status : 400).json({
-          error: data?.error_description || data?.msg || 'Sign up failed.'
-        });
+      const said = String(data?.error_description || data?.msg || '');
+      // Asked twice within a minute: the first mail is on its way, so the answer is the same.
+      const justSent = upstream.status === 429 && /after \d+ seconds?/i.test(said);
+      if (!upstream.ok && !justSent) {
+        if (/database error saving new user/i.test(said)) {
+          res.status(409).json({
+            error: 'This username is taken. Please choose another one.',
+            code: 'username_taken'
+          });
+        } else if (
+          ['over_email_send_rate_limit', 'email_address_not_authorized'].includes(data?.error_code) ||
+          /error sending confirmation/i.test(said)
+        ) {
+          res.status(503).json({ error: NO_MAIL });
+        } else if (upstream.status >= 500) {
+          res.status(503).json({ error: NOT_REACHED });
+        } else {
+          res.status(upstream.status).json({ error: said || 'Sign up failed.' });
+        }
+        return;
+      }
+
+      // The address has to be confirmed first. Nothing about the account is said before that.
+      if (!data.access_token) {
+        res.status(200).json({ ok: true, needsConfirmation: true });
         return;
       }
 
       if (data.refresh_token) {
         res.setHeader('Set-Cookie', buildRefreshCookie(req, data.refresh_token, false));
       }
-      res.status(200).json({
-        ok: true,
-        needsConfirmation: !data.access_token,
-        ...toSafeClientSession(data)
+      res.status(200).json({ ok: true, needsConfirmation: false, ...toSafeClientSession(data) });
+      return;
+    }
+
+    if (action === 'resend') {
+      const email = normalizeEmailInput(body?.email);
+      if (!email) {
+        res.status(400).json({ error: 'Email is required.' });
+        return;
+      }
+      if (!checkRateLimit('auth-resend', getClientRateKey(req), 10)) {
+        res.status(429).json({ error: 'That was often in a short time. Please wait a few minutes.' });
+        return;
+      }
+
+      await fetch(`${supabaseUrl}/auth/v1/resend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ type: 'signup', email })
       });
+      // The same answer for every address.
+      res.status(200).json({ ok: true });
       return;
     }
 
@@ -278,6 +334,6 @@ export default async function handler(req, res) {
 
     res.status(400).json({ error: 'Unsupported auth action' });
   } catch {
-    res.status(500).json({ error: 'Authentication service error' });
+    res.status(500).json({ error: NOT_REACHED });
   }
 }
