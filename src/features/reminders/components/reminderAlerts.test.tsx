@@ -1331,3 +1331,184 @@ describe('answering an alert card', () => {
     }
   });
 });
+
+describe('a second press at the same place', () => {
+  const stack = () => document.querySelector<HTMLElement>('.alert-toast-stack')!;
+  const gotIt = (title: string) => findButton('Got it', cardFor(title));
+  /** The spot of the last press, where nothing more can be pressed for a moment. */
+  const resting = () => document.querySelector<HTMLElement>('.alert-toast-rest');
+  /** What stands in the box from the top. An empty place is a line. */
+  const places = () =>
+    Array.from(document.querySelector('.alert-toast-stack [role="list"]')?.children ?? []).map(
+      (part) => part.querySelector('.alert-toast-title')?.textContent ?? '-'
+    );
+  /** The mouse or a finger is on this part now. */
+  const pointAt = async (part: Element, pointerType = 'mouse') => {
+    const event = Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType });
+    await act(async () => void part.dispatchEvent(event));
+    await settle();
+  };
+  /** A real press, as from a mouse or a finger. One from the keyboard has no place. */
+  const pressAt = async (part: Element | null, x: number, y: number) => {
+    expect(part).not.toBeNull();
+    await act(async () => {
+      part!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+    });
+    await settle();
+  };
+  const due = (...titles: string[]) => saveReminders(titles.map((title) => makeReminder({ id: title, title })));
+
+  it('finds an empty place as long as the mouse is on the box, and nothing else moves', async () => {
+    due('Apples', 'Bread', 'Cheese', 'Dates');
+    await openApp();
+    await pointAt(stack());
+    await click(gotIt('Dates'));
+    expect(places()).toEqual(['-', 'Cheese', 'Bread', 'Apples']);
+    expect(summaryText()).toBe('3 reminders due');
+    await click(gotIt('Bread'));
+    expect(places()).toEqual(['-', 'Cheese', '-', 'Apples']);
+    await click(gotIt('Apples'));
+    // The line with "Clear all" stays as well, although one card alone would not have it.
+    expect(places()).toEqual(['-', 'Cheese', '-', '-']);
+    expect(summaryText()).toBe('1 reminder due');
+
+    await pointAt(document.body);
+    expect(places()).toEqual(['Cheese']);
+    expect(summaryText()).toBeNull();
+  });
+
+  it('closes the box up when the mouse leaves the window as well', async () => {
+    due('Apples', 'Bread', 'Cheese');
+    await openApp();
+    await pointAt(cardFor('Bread'));
+    await click(gotIt('Bread'));
+    expect(places()).toEqual(['Cheese', '-', 'Apples']);
+    await act(async () => void document.documentElement.dispatchEvent(new Event('pointerleave')));
+    expect(places()).toEqual(['Cheese', 'Apples']);
+  });
+
+  it('finds it empty after every other answer too, and after the tick was seen', async () => {
+    due('Apples', 'Bread', 'Cheese', 'Dates');
+    await openApp();
+    await pointAt(stack());
+    await click(cardFor('Dates').querySelector('.tick'));
+    expect(places()).toEqual(['Dates', 'Cheese', 'Bread', 'Apples']);
+    await passTime(700);
+    expect(places()).toEqual(['-', 'Cheese', 'Bread', 'Apples']);
+    await click(findButton('View', cardFor('Cheese')));
+    expect(places()).toEqual(['-', '-', 'Bread', 'Apples']);
+    await click(findButton('Later', cardFor('Bread')));
+    await click(findButton('1h', cardFor('Bread')));
+    expect(places()).toEqual(['-', '-', '-', 'Apples']);
+  });
+
+  it('lets a new one in above the others, and those that did not fit only when the mouse has left', async () => {
+    vi.setSystemTime(at(9, 29, 55));
+    const early = { date: '2026-05-10', time: '09:00', repeat: 'none' } as const;
+    saveReminders([
+      ...['Apples', 'Bread', 'Cheese', 'Dates', 'Eggs'].map((title) => makeReminder({ id: title, title, schedule: early })),
+      makeReminder()
+    ]);
+    await openApp();
+    await pointAt(stack());
+    await click(gotIt('Dates'));
+    expect(places()).toEqual(['Eggs', '-', 'Cheese', 'Bread']);
+    expect(summaryText()).toBe('4 reminders due · newest 3 shown');
+
+    await passTime(10_000);
+    expect(places()).toEqual(['Team meeting', 'Eggs', '-', 'Cheese', 'Bread']);
+    await click(gotIt('Team meeting'));
+    expect(places()).toEqual(['-', 'Eggs', '-', 'Cheese', 'Bread']);
+
+    await pointAt(document.body);
+    expect(places()).toEqual(['Eggs', 'Cheese', 'Bread', 'Apples']);
+    expect(summaryText()).toBe('4 reminders due');
+  });
+
+  it('never leaves a box in which everything is empty', async () => {
+    due('Apples', 'Bread', 'Cheese', 'Dates', 'Eggs');
+    await openApp();
+    await pointAt(stack());
+    for (const title of ['Eggs', 'Dates', 'Cheese']) await click(gotIt(title));
+    expect(places()).toEqual(['-', '-', '-', 'Bread']);
+    await click(gotIt('Bread'));
+    expect(places()).toEqual(['Apples']);
+    expect(summaryText()).toBeNull();
+  });
+
+  it('closes the box up at once for a finger, because that is not on it between two taps', async () => {
+    due('Apples', 'Bread', 'Cheese');
+    await openApp();
+    await pointAt(stack(), 'touch');
+    await click(gotIt('Bread'));
+    expect(places()).toEqual(['Cheese', 'Apples']);
+  });
+
+  it('does nothing where the first one was, for a second, also when the last card is gone', async () => {
+    due('Apples', 'Bread');
+    await openApp();
+    const note = document.querySelector<HTMLInputElement>('input[aria-label="A note"]')!;
+    note.focus();
+    await pressAt(gotIt('Bread'), 700, 500);
+    expect([resting()?.style.left, resting()?.style.top]).toEqual(['700px', '500px']);
+    expect(resting()?.getAttribute('aria-hidden')).toBe('true');
+    await passTime(1100);
+    expect(resting()).toBeNull();
+
+    await pressAt(gotIt('Apples'), 710, 520);
+    expect(document.querySelector('.alert-toast-stack')).toBeNull();
+    expect([resting()?.style.left, resting()?.style.top]).toEqual(['710px', '520px']);
+    // Whoever writes goes on writing, also when the second press lands here.
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    resting()!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    await passTime(900);
+    expect(resting()).not.toBeNull();
+    await passTime(200);
+    expect(resting()).toBeNull();
+  });
+
+  it('counts that second from when the card goes, which is later for one that was ticked', async () => {
+    due('Apples', 'Bread');
+    await openApp();
+    await pressAt(cardFor('Bread').querySelector('.tick'), 300, 500);
+    await passTime(700);
+    expect(cardTitles()).toEqual(['Apples']);
+    await passTime(800);
+    expect(resting()).not.toBeNull();
+    await passTime(300);
+    expect(resting()).toBeNull();
+  });
+
+  it('keeps the box and an open card as they are when the mouse is on that spot', async () => {
+    due('Apples', 'Bread', 'Cheese');
+    await openApp();
+    await click(findButton('Later', cardFor('Apples')));
+    await pointAt(stack());
+    await pressAt(gotIt('Cheese'), 700, 500);
+    await pointAt(resting()!);
+    await act(async () => void resting()!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    await settle();
+    expect(places()).toEqual(['-', 'Bread', 'Apples']);
+    expect(findButton('1h', cardFor('Apples'))).not.toBeNull();
+  });
+
+  it('leaves no such spot where a card only opens, because that has a pause of its own', async () => {
+    due('Apples', 'Bread');
+    await openApp();
+    await pressAt(findButton('Later', cardFor('Apples')), 700, 500);
+    expect(findButton('1h')).not.toBeNull();
+    expect(resting()).toBeNull();
+    // Folding the box away uncovers the page, so there it does.
+    await pressAt(document.querySelector('.alert-toast-fold span'), 700, 500);
+    expect(resting()).not.toBeNull();
+  });
+
+  it('leaves no such place for the keyboard, which has none', async () => {
+    due('Apples', 'Bread');
+    await openApp();
+    await click(gotIt('Bread'));
+    expect(cardTitles()).toEqual(['Apples']);
+    expect(resting()).toBeNull();
+  });
+});

@@ -24,6 +24,8 @@ let count = 0;
 const listeners = new Set<() => void>();
 /** The lines that are there. The page has one, and each open window one of its own. The last one is on top. */
 const lines: object[] = [];
+/** A window with words in it has closed in this very moment. */
+let justClosed = false;
 
 const tell = (next: Word | null) => {
   word = next;
@@ -40,13 +42,25 @@ export const theWord = {
       if (!listeners.size) word = null;
     };
   },
-  /** Adds a line. When it goes, what it says goes on in the one below, so a closing window takes no Undo along. */
+  /**
+   * Adds a line. When it goes, what it says goes on in the one below, so a closing window takes no Undo along.
+   * Only a window that comes up in its place takes the words along, or they would lie behind it: that is how
+   * a quick sprint goes from one task to the next.
+   */
   addLine(line: object, inWindow: boolean) {
     // The one of the page is the lowest, also when a window was there before it.
     lines.splice(inWindow ? lines.length : 0, 0, line);
+    if (word && inWindow && justClosed) tell({ ...word, line });
     findLine();
     return () => {
       lines.splice(lines.indexOf(line), 1);
+      if (inWindow && word?.line === line) {
+        justClosed = true;
+        // React takes the old window away and puts the new one up in one go, before this runs.
+        queueMicrotask(() => {
+          justClosed = false;
+        });
+      }
       findLine();
     };
   }

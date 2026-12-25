@@ -214,6 +214,23 @@ it('speaks in the window that is open, and goes on in the page when that closes'
   expect(undo).toHaveBeenCalledOnce();
 });
 
+it('goes along when another window takes the place of the one that is open, as in a quick sprint', async () => {
+  const undo = vi.fn();
+  const step = (name?: string) => <><Page />{name && <div role="dialog" key={name}><Said /></div>}</>;
+  const inWindow = () => host.querySelector('[role="dialog"]')?.textContent;
+  await showPage(step('One of two'));
+  await tell('Done: Take pills', { undo });
+  await showPage(step('Two of two'));
+  expect(inWindow()).toBe('Done: Take pillsUndo');
+  // The last window closes, and one that opens later was not meant to have it.
+  await showPage(step());
+  await showPage(step('Another window'));
+  expect(inWindow()).toBe('');
+  expect(button('Undo')).toBeDefined();
+  await press('Undo');
+  expect(undo).toHaveBeenCalledTimes(1);
+});
+
 it('speaks in the window that is open also when that was there first', async () => {
   await show(<><Page /><div role="dialog"><Said /></div><Said /></>);
   await tell('Copied');

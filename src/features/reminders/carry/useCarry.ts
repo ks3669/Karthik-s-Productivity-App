@@ -73,6 +73,15 @@ const PRESS_MS = 60;
 const still = (event: Event) => event.cancelable && event.preventDefault();
 
 /**
+ * A mouse takes the keyboard out of the field somebody writes in, and with that the words are kept. A
+ * finger does not. So this does it, before the field is gone together with what is lifted.
+ */
+const endWriting = () => {
+  const field = document.activeElement;
+  if (field instanceof HTMLElement && field.matches('input, textarea, [contenteditable]')) flushSync(() => field.blur());
+};
+
+/**
  * Picking something up, carrying it and putting it down, with a mouse, a finger or Alt and the arrow
  * keys. Everything inside `root` can be picked up that the `rules` say yes to.
  *
@@ -154,6 +163,7 @@ export function useCarry<Place extends CarryPlace>(
       if (!press) return;
       const { thing, on, pointer } = press;
       letGoOfPress();
+      endWriting();
       if (!thing.words.isConnected) return;
       watch.abort();
       watch = new AbortController();

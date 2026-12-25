@@ -5,6 +5,7 @@ import {
   sprintStepKind,
   sprintSummary,
   startSprint,
+  takeBackDone,
   type SprintState
 } from './sprint';
 import type { ReminderItem, ReminderSchedule } from './types';
@@ -164,5 +165,17 @@ describe('sprintSummary', () => {
 
   it('says so when nothing was changed', () => {
     expect(after(0, 0, 0)).toBe('Nothing was changed');
+  });
+});
+
+describe('takeBackDone', () => {
+  it('counts one less and goes on from where the sprint is', () => {
+    const second = advanceSprint(begin('a', 'b'), 'a', 'done');
+    expect(takeBackDone(second)).toEqual({ ids: ['a', 'b'], index: 1, done: 0, skipped: 0, moved: 0 });
+    expect(sprintSummary(takeBackDone(second))).toBe('Nothing was changed');
+  });
+
+  it('never counts below nothing, when the one before was done in another sprint', () => {
+    expect(takeBackDone(begin('a')).done).toBe(0);
   });
 });

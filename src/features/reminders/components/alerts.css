@@ -12,6 +12,16 @@
     min-width: 400px;
     max-width: 560px;
   }
+  /* Where somebody has just pressed. A second press in a hurry lands here, and not on what came there:
+     the page, a window, or the quiet line with its Undo. So it lies above all of them. */
+  .alert-toast-rest {
+    position: fixed;
+    z-index: var(--layer-comes-by-window);
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+  }
   .alert-toast-box {
     --row-pad: 11px;
     max-height: calc(100dvh - var(--edge-below, 0px) - 76px);
