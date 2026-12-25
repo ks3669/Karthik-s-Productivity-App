@@ -10,6 +10,7 @@ const REFRESH_COOKIE_NAME = 'pg_sb_rt';
 const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
 const NO_MAIL = 'No mail can be sent right now, so your account is not ready. Please try again in an hour.';
 
 function parseCookieValue(req, name) {
@@ -128,9 +129,13 @@ export default async function handler(req, res) {
             error: 'Your address is not confirmed yet. Press the link in the mail first.',
             code: 'address_not_confirmed'
           });
-          return;
+        } else if (upstream.status === 429) {
+          res.status(429).json({ error: TOO_OFTEN });
+        } else if (!said || /invalid login credentials/i.test(said)) {
+          res.status(upstream.status).json({ error: 'Invalid email or password.', code: 'wrong_password' });
+        } else {
+          res.status(upstream.status).json({ error: said });
         }
-        res.status(upstream.status).json({ error: said || 'Invalid email or password.' });
         return;
       }
 
@@ -173,6 +178,8 @@ export default async function handler(req, res) {
           /error sending confirmation/i.test(said)
         ) {
           res.status(503).json({ error: NO_MAIL });
+        } else if (upstream.status === 429) {
+          res.status(429).json({ error: TOO_OFTEN });
         } else if (upstream.status >= 500) {
           res.status(503).json({ error: NOT_REACHED });
         } else {
@@ -201,7 +208,7 @@ export default async function handler(req, res) {
         return;
       }
       if (!checkRateLimit('auth-resend', getClientRateKey(req), 10)) {
-        res.status(429).json({ error: 'That was often in a short time. Please wait a few minutes.' });
+        res.status(429).json({ error: TOO_OFTEN });
         return;
       }
 
