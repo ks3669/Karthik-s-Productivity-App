@@ -28,7 +28,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
   const [query, setQuery] = useState('');
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
-  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the one that was meant. */
+  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
   const [picked, setPicked] = useState<string | null>(null);
   const answered = useRef(false);
   const field = useRef<HTMLInputElement>(null);
@@ -36,18 +36,16 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
   const say = useSay();
   const results = useWorkspaceSearch(query, 5);
   const words = query.trim();
-  const { reminders, notes, add, addFirst, write, meant } = foundLines(words, results, new Date(), saved);
-  const nothingFound = reminders.length + notes.length === 0;
-  const lines = [
-    ...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : []), ...(write ? [write] : [])
-  ];
+  const { first, reminders, notes, offers } = foundLines(words, results, new Date(), saved);
+  const lines = [...(first ? [first] : []), ...reminders, ...notes, ...offers];
+  const nothingFound = lines.every(({ kind }) => kind === 'add' || kind === 'write');
   // Matching by meaning is opt-in, so only promise it once this device can do it.
   const smart = results.searchMode === 'hybrid';
 
   // Other words mean other lines, so the arrow keys start at the top again. Results that come in
   // later move the lines, but never the choice.
   useEffect(() => setPicked(null), [words]);
-  const current = Math.max(0, lines.findIndex((line) => line.id === (picked ?? meant)));
+  const current = Math.max(0, lines.findIndex((line) => line.id === picked));
   const chosen = lines[current];
 
   const type = (next: string) => {
@@ -168,22 +166,26 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
         ) : (
           <SmartHint phase={results.phase} smart={smart} onEnable={results.enableSmartSearch} />
         )}
-        <FoundPanel open={open && words !== ''}>
+        <FoundPanel open={open && words !== ''} words={words}>
           {nothingFound && (
             <p className="found-nothing">
               {results.phase.kind === 'looking' ? 'Nothing yet for' : 'No matching notes or reminders for'}{' '}
               &ldquo;{words}&rdquo;.
             </p>
           )}
-          {add && addFirst && drawLine(add)}
+          {first && (first.kind === 'add' ? drawLine(first) : (
+            // Its picture is only for the eyes, so somebody who hears the page is told what it is.
+            <div role="group" aria-label={first.kind === 'note' ? 'Note' : 'Reminder'}>
+              {drawLine(first)}
+            </div>
+          ))}
           <div role="group" aria-label={`Reminders (${reminders.length})`} className="universal-search-group">
             {reminders.map(drawLine)}
           </div>
           <div role="group" aria-label={`Notes (${notes.length})`} className="universal-search-group">
             {notes.map(drawLine)}
           </div>
-          {add && !addFirst && drawLine(add)}
-          {write && drawLine(write)}
+          {offers.map(drawLine)}
           {words.length >= 3 && (
             <SmartSearchStatus
               phase={results.phase} onEnable={results.enableSmartSearch} onDecline={results.declineSmartSearch}

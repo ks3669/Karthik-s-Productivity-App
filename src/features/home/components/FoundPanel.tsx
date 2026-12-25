@@ -11,7 +11,7 @@ const ICONS = { reminder: WORKSPACE_SERVICE_ICONS.reminder, note: WORKSPACE_SERV
  * What falls open below the white line. When it closes it keeps its last lines until it has faded away,
  * and for a moment it still catches a second press, which would land on the page below.
  */
-export function FoundPanel({ open, children }: { open: boolean; children: ReactNode }) {
+export function FoundPanel({ open, words, children }: { open: boolean; words: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [last, setLast] = useState<ReactNode>(null);
   const [wasOpen, setWasOpen] = useState(open);
@@ -23,6 +23,10 @@ export function FoundPanel({ open, children }: { open: boolean; children: ReactN
   useEffect(() => {
     if (open) latest.current = children;
   });
+  // Other words have other lines, and Enter does the first one. So that one has to be in sight again.
+  useEffect(() => {
+    if (words && box.current) box.current.scrollTop = 0;
+  }, [words]);
 
   useEffect(() => {
     if (open || !last) return;
@@ -64,7 +68,8 @@ export function FoundButton({ line, isActive, onPick, onRun }: FoundButtonProps)
       type="button"
       className={`hit universal-result-btn${isActive ? ' is-active' : ''}`}
       onClick={onRun}
-      onPointerMove={onPick}
+      // A finger only moves the list. That chooses nothing.
+      onPointerMove={({ pointerType }) => pointerType === 'mouse' && onPick()}
       onFocus={onPick}
     >
       <Icon size={17} aria-hidden="true" />
