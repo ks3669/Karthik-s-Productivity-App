@@ -32,6 +32,8 @@ import {
   requestAccountDeletion,
   takeDeletion
 } from './accountDeletion';
+import { takeMailLink, type MailLink } from './mailLink';
+import { forgetPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
 import {
   consumeOAuthCallbackParams,
@@ -58,6 +60,8 @@ interface AuthContextValue {
   syncStatus: SyncStatusSnapshot;
   modalOpen: boolean;
   modalTab: 'signin' | 'signup';
+  /** What the link from the mail said that opened this page, as long as the window for signing in is about it. */
+  mailLink: MailLink | null;
   oauthError: string | null;
   clearOAuthError: () => void;
   openAuthModal: (tab?: 'signin' | 'signup') => void;
@@ -84,6 +88,7 @@ const AUTO_RESYNC_THROTTLE_MS = 2500;
 const FOREGROUND_POLL_MS = 60000;
 const DELETED_ELSEWHERE = 'This account was deleted, so it was closed on this device.';
 const ACCOUNT_CHANGED = 'Your account changed in another tab. Please sign in again.';
+const OTHER_ADDRESS_CONFIRMED = 'The new address is confirmed. To use that account, sign out here first.';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -105,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatus());
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'signin' | 'signup'>('signin');
+  const [mailLink, setMailLink] = useState<MailLink | null>(null);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [confirmedId, setConfirmedId] = useState<string | null>(null);
@@ -451,18 +457,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [status, user?.id]);
 
+  // Now it is clear who is using this browser. For a guest the window opens by itself after a link from the
+  // mail, or when a reload interrupted the wait for it. Somebody who is signed in is not interrupted.
+  useEffect(() => {
+    if (status === 'loading') return;
+    const link = takeMailLink();
+    if (status === 'authenticated') {
+      forgetPendingMail();
+      setMailLink(null);
+      setModalOpen(false);
+      if (link === 'confirmed') setAccountNotice(OTHER_ADDRESS_CONFIRMED);
+    } else if (link || readPendingMail()?.open) {
+      setMailLink(link);
+      setModalOpen(true);
+    }
+  }, [status]);
+
   const clearOAuthError = useCallback(() => {
     setOauthError(null);
   }, []);
 
   const openAuthModal = useCallback((tab: 'signin' | 'signup' = 'signin') => {
     setOauthError(null);
+    setMailLink(null);
     setModalTab(tab);
     setModalOpen(true);
   }, []);
 
   const closeAuthModal = useCallback(() => {
     setOauthError(null);
+    setMailLink(null);
     setModalOpen(false);
   }, []);
 
@@ -590,6 +614,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         syncStatus,
         modalOpen,
         modalTab,
+        mailLink,
         oauthError,
         clearOAuthError,
         openAuthModal,
