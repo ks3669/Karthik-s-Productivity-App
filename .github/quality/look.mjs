@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
+import { untilSettled } from './notes.mjs';
 
 // What people notice before they do anything: colours that change under them, boxes that are not
 // next to their words, a page that slides sideways, and letters that land in the wrong place.
@@ -460,6 +461,7 @@ async function writing(browser, origin, errors) {
   for (const { title } of notes) {
     await edit(title);
     const line = editor.locator('p').first();
+    await untilSettled(page);
     await line.click({ position: { x: 1, y: 8 } });
     await page.keyboard.type('Oh, ', { delay: 25 });
     await page.keyboard.type('see https://example.com now. ', { delay: 5 });
@@ -526,6 +528,7 @@ async function writingOnPhones(browser, origin, errors) {
     for (const { title } of notes) {
       await page.locator('.note-library-title').getByText(title, { exact: true }).tap();
       await page.getByRole('button', { name: 'Edit note' }).tap();
+      await untilSettled(page);
       await page.locator('.ProseMirror[contenteditable=true] p').first().tap({ position: { x: 1, y: 8 } });
       await page.keyboard.type('Oh, ');
       await page.getByRole('button', { name: 'Done', exact: true }).tap();

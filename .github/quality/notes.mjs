@@ -45,6 +45,16 @@ export async function checkNotes(browser, origin) {
   console.log('Notes: the white line, leaving it, finding a note from elsewhere, deleting with Undo, two pages and phones passed');
 }
 
+/**
+ * Waits until the editor of a note that has just opened is ready for a press on its first letter. For 20 ms it takes
+ * a cursor there for one that the browser put there, and goes back to its own. Nobody aims that fast, but a test does.
+ */
+export async function untilSettled(page) {
+  await page.locator('.ProseMirror:focus').waitFor();
+  // A page lets its timers go in their order, so this one comes after the one of the editor.
+  await page.evaluate(() => new Promise(done => setTimeout(done, 20)));
+}
+
 /** Opens Notes for a guest, and gives the tools every walk uses. */
 export async function openGuest(browser, origin, screen, notes = saved()) {
   const errors = [];
