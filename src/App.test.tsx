@@ -102,3 +102,53 @@ it('opens "Find or add" from the tip at the bottom of Home', async () => {
   await passTime(50);
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
+
+describe('an address with more than the name of a page behind the #', () => {
+  // Usually `public/link-init.js` is faster. This is for the case that it did not arrive, or that the app was open before.
+  const KEYS = '#access_token=made-up&refresh_token=made-up&type=signup';
+  const address = () => window.location.pathname + window.location.search + window.location.hash;
+
+  it('is cleaned when the app starts', async () => {
+    const before = window.history.length;
+    window.history.replaceState(null, '', `/?from=mail${KEYS}`);
+    await open();
+    expect([address(), window.history.length]).toEqual(['/?from=mail', before]);
+    expect(door()).not.toBeNull();
+  });
+
+  it('is cleaned while the app is open, and going back does not bring it back', async () => {
+    window.history.replaceState(null, '', '/#settings');
+    await open();
+    const seen: string[] = [];
+    const replace = vi.spyOn(window.history, 'replaceState');
+    await act(async () => {
+      window.location.hash = KEYS;
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect([address(), replace.mock.calls.length]).toEqual(['/', 1]);
+    replace.mockRestore();
+    for (const step of [-1, 1]) {
+      await act(async () => {
+        window.history.go(step);
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      seen.push(address());
+    }
+    expect(seen).toEqual(['/#settings', '/']);
+  });
+
+  it('stays as it is when it is one of our pages, or the way back from Google', async () => {
+    for (const ours of ['/#settings', '/#about', '/?view=1#notes']) {
+      window.history.replaceState(null, '', ours);
+      await open();
+      expect(address()).toBe(ours);
+      await close();
+    }
+    const replace = vi.spyOn(window.history, 'replaceState');
+    window.history.replaceState(null, '', '/auth/callback#error=access_denied');
+    replace.mockClear();
+    await open();
+    expect(replace).not.toHaveBeenCalled();
+    replace.mockRestore();
+  });
+});

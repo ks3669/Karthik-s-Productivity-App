@@ -1,3 +1,5 @@
+import type { GuestWork } from './guestWork';
+
 export interface AuthUser {
   id: string;
   username: string;
@@ -11,16 +13,30 @@ export interface SignUpInput {
   username: string;
   email: string;
   password: string;
-  migrateGuestData?: boolean;
+  migrateGuestData?: GuestWork;
 }
 
 export interface SignInInput {
   identifier: string; // Email or Username
   password: string;
-  migrateGuestData?: boolean;
+  migrateGuestData?: GuestWork;
 }
 
 export type SignOutScope = 'local' | 'global';
+
+/**
+ * A "no" from the sign-in service that the window can do something about:
+ * `confirm`: the address has to be confirmed first, with the link in the mail.
+ * `taken`: somebody has this username.
+ * `wrong`: the address and the password do not belong together.
+ * `service`: nobody's mistake. The service has a problem, or it asks to wait.
+ * `silent`: no clear answer came back, so nobody knows what became of it.
+ */
+export class AuthTrouble extends Error {
+  constructor(readonly kind: 'confirm' | 'taken' | 'wrong' | 'service' | 'silent', words: string) {
+    super(words);
+  }
+}
 
 export interface AuthAdapter {
   readonly providerName: 'local-encrypted' | 'supabase';
