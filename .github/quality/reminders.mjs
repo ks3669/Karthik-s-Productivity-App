@@ -59,8 +59,8 @@ function saveAsGuest([key, reminders]) {
 
 export async function checkReminders(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([longList, lineToAdd, twoPages, lateOnes, wordsToChange].map(walk => walk(browser, origin)));
-  console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, and a late one says its time passed');
+  await Promise.all([longList, lineToAdd, twoPages, lateOnes, wordsToChange, typedSteps].map(walk => walk(browser, origin)));
+  console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, a late one says its time passed, and a typed step is never lost');
 }
 
 async function openGuest(browser, origin, screen, saved = SAVED) {
@@ -314,4 +314,57 @@ async function wordsToChange(browser, origin) {
     await page.locator('.row-title.is-edited').waitFor({ state: 'detached' });
   }
   await done();
+}
+
+/** Whatever takes somebody out of the field for a step, the words in it are added. Only Escape throws them away. */
+async function typedSteps(browser, origin) {
+  for (const screen of [{ viewport: { width: 1280, height: 720 } }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]) {
+    const width = screen.viewport.width;
+    // With reduced motion the keyboard does not go into the field by itself: `.unfold` still counts as hidden then.
+    const { page, field, press, row, done } = await openGuest(browser, origin, { ...screen, reducedMotion: 'no-preference' }, FEW);
+    const step = page.getByLabel('New step');
+    const tool = async (title, name, short) => {
+      if (screen.hasTouch) await press('More for: ' + title);
+      else await row(title).hover();
+      await press(screen.hasTouch ? short : `${name}: ${title}`);
+    };
+    const type = async (title, words) => {
+      await tool(title, 'Add a step to', 'Add a step');
+      // Nobody presses into the field first. The keyboard has to be there by itself.
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'New step');
+      await page.keyboard.type(words);
+    };
+    const has = async (title, steps, what) => {
+      const now = () => page.evaluate(([key, wanted]) =>
+        JSON.parse(localStorage.getItem(key)).find(one => one.title === wanted)?.subReminders.map(one => one.title), [REMINDERS, title]);
+      for (let i = 0; i < 40 && JSON.stringify(await now()) !== JSON.stringify(steps); i += 1) await page.waitForTimeout(50);
+      assert.deepEqual(await now(), steps, `${width}: ${what}`);
+    };
+
+    await type('Finish the slides', 'Find the charger');
+    await field.click();
+    await step.waitFor({ state: 'detached' });
+    await has('Finish the slides', ['Find the charger'], 'a press beside it adds the step');
+
+    // It goes along with its reminder, and comes back with it.
+    await type('Buy milk', 'Take a bag');
+    await tool('Buy milk', 'Delete reminder', 'Delete');
+    await has('Buy milk', undefined, 'the reminder is deleted');
+    await page.locator('.said').getByRole('button', { name: 'Undo' }).click();
+    await has('Buy milk', ['Take a bag'], '“Undo” brings the step back too');
+
+    await type('Water the plants', 'Fill the can');
+    await page.evaluate(() => { location.hash = '#home'; });
+    await field.waitFor({ state: 'detached' });
+    await has('Water the plants', ['Fill the can'], 'going to another page adds the step');
+    await page.evaluate(() => { location.hash = '#reminder'; });
+    await field.waitFor();
+
+    await type('Water the plants', 'No, not this');
+    await page.keyboard.press('Escape');
+    await step.waitFor({ state: 'detached' });
+    await field.click();
+    await has('Water the plants', ['Fill the can'], 'Escape throws the words away');
+    await done();
+  }
 }
