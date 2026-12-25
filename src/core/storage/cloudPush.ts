@@ -21,6 +21,9 @@ export type Outcome = 'saved' | 'refused' | 'failed';
 /** When a page closes, the browser still sends 64 KB for it, all requests together. */
 const LAST_BYTES = 60_000;
 
+/** Two devices saved in the very same moment, and the database stopped one of them. */
+const STOPPED = /"40(P01|001)"/;
+
 class PushError extends Error {}
 
 export function formatSupabaseHttpError(prefix: string, status: number, bodyText: string): string {
@@ -104,6 +107,7 @@ export async function pushToCloud(
     }
     if (!response.ok) {
       const text = await response.text().catch(() => '');
+      if (STOPPED.test(text)) return undefined;
       console.warn('[Playground Sync] Cloud push failed:', response.status);
       if (response.status < 500 && response.status !== 401) void checkAccountStillExists(uid);
       throw new PushError(formatSupabaseHttpError('Cloud push', response.status, text));

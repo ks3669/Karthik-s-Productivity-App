@@ -450,6 +450,23 @@ it('takes a list over the next time when that failed once', async () => {
   expect(idsOf((await inTheEnd(phone)).items).sort()).toEqual(['from the computer', 'from the phone', 'one']);
 });
 
+it('tries again at once when the database stops one of two saves of the very same moment', async () => {
+  server.set(K.NOTES, [note('one')]);
+  const phone = await open('phone');
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  let isStopped = false;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method !== 'PATCH' || isStopped) return real(url, init);
+    isStopped = true;
+    server.set(K.NOTES, [note('from the old app', 5), note('one')]);
+    return Response.json({ code: '40P01', message: 'deadlock detected' }, { status: 500 });
+  });
+  await phone.change(add('new', 10));
+  expect(await phone.send()).toBe(true);
+  expect(phone.getSyncStatus().state).toBe('synced');
+  expect(idsOf((await inTheEnd(phone)).items).sort()).toEqual(['from the old app', 'new', 'one']);
+});
+
 describe('two tabs in one browser, and a phone', () => {
   it('adds no other version of a note when a tab that only heard of the change gets newer words from the phone', async () => {
     server.set(K.NOTES, [note('plan')]);
