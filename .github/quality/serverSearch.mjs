@@ -22,6 +22,9 @@ export async function checkServerSearch(browser, origin) {
     let meanwhile = () => {};
     const read = [];
     const asked = [];
+    // The tabs that have asked since their last text and since the last answer of the person. A tab sends one text
+    // request at a time. What else is asked meanwhile, there or in the other tab, does not count.
+    const hasAsked = new Set();
     await context.route('**/*', route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -29,7 +32,7 @@ export async function checkServerSearch(browser, origin) {
         assert.equal(state, 'on', 'our server was asked to read without a yes');
         assert.equal(request.headers().authorization, 'Bearer t');
         const { texts } = request.postDataJSON();
-        assert(!texts.length || asked.at(-1) === 'state', 'the database was not asked right before a text');
+        assert(!texts.length || hasAsked.delete(request.frame().page()), 'the database was not asked right before a text');
         read.push(...texts);
         const codes = Buffer.alloc(texts.length * 768);
         texts.forEach((text, i) => codes.writeInt8(127, i * 768 + (/teeth|dentist/i.test(text) ? 0 : 1)));
@@ -52,9 +55,15 @@ export async function checkServerSearch(browser, origin) {
       if (smart) {
         const body = request.postDataJSON();
         asked.push(smart);
-        if (smart === 'choose') state = body.allow ? 'on' : 'off';
+        if (smart === 'choose') {
+          state = body.allow ? 'on' : 'off';
+          hasAsked.clear();
+        }
         if (smart === 'save') saved = [...saved, ...body.items];
-        if (smart === 'state') meanwhile();
+        if (smart === 'state') {
+          hasAsked.add(request.frame().page());
+          meanwhile();
+        }
         return route.fulfill({ json: smart === 'codes' ? [] : state });
       }
       if (url.pathname.includes('/rpc/contribution')) return route.fulfill({ json: { items: [foreign], avatars: {} } });
@@ -156,8 +165,12 @@ export async function checkServerSearch(browser, origin) {
       for (let i = 0; i < 80 && !read.includes(title); i++) await second.waitForTimeout(100);
       assert(read.includes(title), title + ' was not read');
     };
+    asked.length = 0;
     await add('Water the ferns');
     await untilRead('Water the ferns');
+    // Its code is saved as well, so nothing of it is still on its way.
+    for (let i = 0; i < 80 && !asked.includes('save'); i++) await second.waitForTimeout(100);
+    assert(asked.includes('save'), 'the code was not saved');
     read.length = 0;
     await turn(false);
     asked.length = 0;
@@ -167,6 +180,7 @@ export async function checkServerSearch(browser, origin) {
     assert.deepEqual([read, asked], [[], []], 'the other tab did not hear the no');
     await turn(true);
     await untilRead('Sew the curtains');
+    await untilRead('soft fabric');
 
     // A no on another device: the next text is not sent, not even the first one, and words are still found.
     await page.goto(origin + '/#home');
