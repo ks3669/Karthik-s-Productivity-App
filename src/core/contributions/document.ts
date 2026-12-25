@@ -79,6 +79,21 @@ function mergeLine(base: string, left: string, right: string) {
   return original.join('');
 }
 
+/** Whether everything that `mine` changed in `before` is still in `later`, no matter what else came to it. */
+export function hasChanges(before: string, mine: string, later: string): boolean {
+  const lines = mine.split('\n');
+  const others = changes(lines, later.split('\n'));
+  let shift = 0;
+  return changes(before.split('\n'), lines).every(({ start, end, insert }) => {
+    const from = start + shift, to = from + insert.length;
+    shift += to - from - (end - start);
+    return !others.some((other) => insert.length
+      ? other.start < other.end && other.start < to && from < other.end
+      // I only deleted here. Something in this place can be what I deleted.
+      : other.start <= to && from <= other.end);
+  });
+}
+
 // Three-way merge. Never choose a winner for overlapping edits.
 export function mergeDraft(base: string, local: string, remote: string): string | null {
   if (local === remote || base === local) return remote;

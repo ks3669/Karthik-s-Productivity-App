@@ -8,18 +8,25 @@ import { canLeaveSharedNote } from './workspace';
 import { setActiveUserScopeId } from '../storage/scope';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { username: 'me' } }) }));
-vi.mock('../auth/supabaseAuthAdapter', () => ({ getValidSupabaseAccessToken: async () => 'test-only' }));
+/** The pass of the person who is signed in now. */
+let pass: string;
+vi.mock('../auth/supabaseAuthAdapter', () => ({ getValidSupabaseAccessToken: async () => pass }));
 vi.mock('../storage/cloudSyncAdapter', async (load) => ({
   ...(await load<object>()),
   getCloudSyncConfig: () => ({ supabaseUrl: 'https://example.invalid', supabaseAnonKey: 'test' })
 }));
 
 type Call = { action: string; args: Record<string, unknown> };
-let calls: Call[];
+const passOf = (sub: string) => `made.${btoa(JSON.stringify({ sub }))}.up`;
+let calls: (Call & { keepalive: boolean; pass: string })[];
 /** The one text on the server. Sam can save another one at any moment. */
 let saved: { revision: number; text: string };
 let copies: { id: string; text: string }[];
 let isOnline: boolean;
+/** The server gets every message, but its answers do not come back. */
+let areAnswersLost: boolean;
+/** Runs before the server reads a message. */
+let onTheWay: ((call: Call) => unknown) | undefined;
 const saveAsSam = (text: string) => { saved = { revision: saved.revision + 1, text }; };
 
 function answer({ action, args }: Call): unknown {
@@ -52,11 +59,16 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   [calls, saved, copies, isOnline] = [[], { revision: 1, text: 'Leave on Friday' }, [], true];
+  [areAnswersLost, onTheWay, pass] = [false, undefined, passOf('me')];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     const call = JSON.parse(init.body as string) as Call;
-    calls.push(call);
+    const { Authorization } = init.headers as Record<string, string>;
+    calls.push({ ...call, keepalive: !!init.keepalive, pass: Authorization.replace('Bearer ', '') });
+    await onTheWay?.(call);
     if (!isOnline) throw new TypeError('Failed to fetch');
-    return new Response(JSON.stringify(answer(call)));
+    const reply = JSON.stringify(answer(call));
+    if (areAnswersLost) throw new TypeError('Failed to fetch');
+    return new Response(reply);
   }));
   vi.stubGlobal('confirm', vi.fn(() => { throw new Error('A window of the browser asked'); }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -93,6 +105,14 @@ const isReview = () => !!host.textContent?.includes('Review both versions before
 /** The question one can see and answer. One that is closing is out of reach already. */
 const asked = () => [...host.querySelectorAll('.cn-ask')].find((one) => !one.closest('[inert]'))?.getAttribute('aria-label');
 const REPLACE = 'Replace the saved version with the draft below?';
+/** Another app comes to the front, or this one comes back. */
+const putAway = (isHidden: boolean) => act(async () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(isHidden);
+  document.dispatchEvent(new Event('visibilitychange'));
+});
+const compose = (moment: 'start' | 'end') => act(async () => {
+  field()!.dispatchEvent(new CompositionEvent('composition' + moment, { bubbles: true }));
+});
 
 /** Sam saves other words in the same line while I am writing. */
 async function bothChange() {
@@ -187,9 +207,212 @@ it('keeps a draft in sight when the connection breaks, and goes on when it is ba
   expect(host.querySelector<HTMLTextAreaElement>('[aria-label="Unsaved draft"]')!.value).toBe('Leave on Saturday');
   isOnline = true;
   await click('Retry');
-  expect(isReview()).toBe(true);
+  expect(isReview()).toBe(false);
   expect(field()!.value).toBe('Leave on Saturday');
+  expect(saved.text).toBe('Leave on Saturday');
+});
+
+it('asks after a break in the connection when somebody else has changed the same words', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  isOnline = false;
+  await wait(6000);
+  saveAsSam('Leave on Sunday');
+  isOnline = true;
+  await click('Retry');
+  expect(isReview()).toBe(true);
+  expect(host.querySelector('.cn-text')!.textContent).toBe('Leave on Sunday');
+  expect(field()!.value).toBe('Leave on Saturday');
+  await wait(12000);
+  expect(saved.text).toBe('Leave on Sunday');
+});
+
+it.each([
+  ['another app comes to the front', () => putAway(true)],
+  ['the page is closed', () => act(async () => { window.dispatchEvent(new Event('pagehide')); })],
+  ['another window comes to the front', () => act(async () => { window.dispatchEvent(new Event('blur')); })]
+])('sends what is not saved yet as soon as %s', async (_when, leave) => {
+  await open();
+  await click('Edit');
+  await leave();
+  expect(calls).toHaveLength(1);
+  await putAway(false);
+  await type('Leave on Saturday');
+  calls = [];
+  await leave();
+  expect(calls).toMatchObject([{ action: 'document', keepalive: true, args: { revision: 1, lines: ['Leave on Saturday'] } }]);
+  expect(saved.text).toBe('Leave on Saturday');
+});
+
+it('goes on until everything is saved after the page was left', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  let arrive!: () => void;
+  onTheWay = () => new Promise<void>((done) => { arrive = done; });
+  await wait(6000);
+  await type('Leave on Saturday at noon');
+  await putAway(true);
+  expect(only('document')).toHaveLength(1);
+  onTheWay = undefined;
+  await act(async () => arrive());
+  expect(only('document').map(({ args }) => args.revision)).toEqual([1, 2]);
+  expect(saved.text).toBe('Leave on Saturday at noon');
+  await wait(60000);
+  expect(only('document')).toHaveLength(2);
+});
+
+it('sends a long text in the normal way, because browsers refuse more than 64 KB when a page is left', async () => {
+  await open();
+  await click('Edit');
+  await type(Array(10).fill('a'.repeat(7000)).join('\n'));
+  await putAway(true);
+  expect(only('document').map(({ keepalive }) => keepalive)).toEqual([false]);
+  expect(saved.text).toHaveLength(70009);
+});
+
+it('sends it in the normal way as well when the browser refuses it because of other messages', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await putAway(true);
+  expect(only('document').map(({ keepalive }) => keepalive)).toEqual([false]);
+  expect(saved.text).toBe('Leave on Saturday');
+});
+
+it('says nothing about a message that failed while nobody was looking, and sends it on coming back', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  isOnline = false;
+  await putAway(true);
+  isOnline = true;
+  expect(host.querySelector('.notice')).toBeNull();
   expect(saved.text).toBe('Leave on Friday');
+  await putAway(false);
+  expect(saved.text).toBe('Leave on Saturday');
+  expect(field()!.value).toBe('Leave on Saturday');
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+});
+
+it('does not wait on coming back for an answer that the phone has cut off', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  onTheWay = () => new Promise(() => {});
+  await putAway(true);
+  onTheWay = undefined;
+  await putAway(false);
+  expect(saved.text).toBe('Leave on Saturday');
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+  await wait(12000);
+  expect(host.querySelector('.notice')).toBeNull();
+});
+
+it('knows its own words again when only the answer got lost', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  areAnswersLost = true;
+  await putAway(true);
+  expect(saved.text).toBe('Leave on Saturday');
+  areAnswersLost = false;
+  await type('Leave on Saturday at noon');
+  await putAway(false);
+  await wait(6000);
+  expect(isReview()).toBe(false);
+  expect(saved.text).toBe('Leave on Saturday at noon');
+  expect(field()!.value).toBe('Leave on Saturday at noon');
+});
+
+it('knows its own words again when somebody has gone on writing before the next answer came', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  areAnswersLost = true;
+  await putAway(true);
+  areAnswersLost = false;
+  saveAsSam('Leave on Saturday\nBring a map');
+  await type('Leave on Saturday at noon');
+  await putAway(false);
+  await wait(6000);
+  expect(isReview()).toBe(false);
+  expect(saved.text).toBe('Leave on Saturday at noon\nBring a map');
+  expect(field()!.value).toBe('Leave on Saturday at noon\nBring a map');
+});
+
+it('asks when an answer got lost and somebody else has changed the same words since', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  areAnswersLost = true;
+  await putAway(true);
+  areAnswersLost = false;
+  saveAsSam('Leave on Sunday');
+  await type('Leave on Saturday at noon');
+  await putAway(false);
+  await wait(6000);
+  expect(isReview()).toBe(true);
+  expect(saved.text).toBe('Leave on Sunday');
+  expect(field()!.value).toBe('Leave on Saturday at noon');
+});
+
+it('saves a word that the keyboard has not finished yet', async () => {
+  await open();
+  await click('Edit');
+  await compose('start');
+  await type('Leave on Sat');
+  await wait(6000);
+  expect(saved.text).toBe('Leave on Sat');
+  await type('Leave on Satur');
+  await putAway(true);
+  expect(saved.text).toBe('Leave on Satur');
+});
+
+it('leaves the field alone until the word is finished, and then shows what others wrote', async () => {
+  saved.text = 'Leave on Friday\n\nBring a map';
+  await open();
+  await click('Edit');
+  await compose('start');
+  await type('Leave on Sat\n\nBring a map');
+  saveAsSam('Leave on Friday\n\nBring a map and water');
+  await wait(12000);
+  expect(field()!.value).toBe('Leave on Sat\n\nBring a map');
+  expect(saved.text).toBe('Leave on Sat\n\nBring a map and water');
+  await type('Leave on Saturday\n\nBring a map');
+  await wait(6000);
+  expect(field()!.value).toBe('Leave on Saturday\n\nBring a map');
+  expect(saved.text).toBe('Leave on Saturday\n\nBring a map and water');
+  await compose('end');
+  await wait(0);
+  expect(field()!.value).toBe('Leave on Saturday\n\nBring a map and water');
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+  expect(isReview()).toBe(false);
+});
+
+it('gives the words only to the person who typed them', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  calls = [];
+  // Somebody else has signed in beside this page, which does not know it yet. Both are on this note.
+  pass = passOf('bob');
+  await putAway(true);
+  await putAway(false);
+  await wait(6000);
+  // Now this page belongs to somebody else as well, and the editor goes away.
+  setActiveUserScopeId(null);
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  setActiveUserScopeId('bob');
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  await act(async () => root.render(<SharedNote key="bob" uid="bob" share={share} />));
+  await click('Edit');
+  await wait(12000);
+  expect(field()!.value).toBe('Leave on Friday');
+  expect(JSON.stringify([calls, saved, { ...localStorage }])).not.toContain('Saturday');
+  expect(calls.every((call) => call.pass === passOf('bob') && call.action === 'open')).toBe(true);
 });
 
 it('lets me leave with unsaved words only after a yes, and never while it is saving', async () => {
