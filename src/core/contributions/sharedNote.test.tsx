@@ -163,6 +163,18 @@ it('takes a question back when somebody has saved yet another text', async () =>
   expect(saved.text).toBe('Leave on Saturday');
 });
 
+it('takes the question away when somebody else has written the same as I in the meantime', async () => {
+  await bothChange();
+  saveAsSam('Leave on Saturday');
+  await wait(6000);
+  expect(isReview()).toBe(false);
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+  expect(button('Done')!.disabled).toBe(false);
+  await type('Leave on Saturday at noon');
+  await wait(6000);
+  expect(saved.text).toBe('Leave on Saturday at noon');
+});
+
 it('never writes over a text I have not seen, however late it came', async () => {
   await bothChange();
   await click('Save my draft');

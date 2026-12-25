@@ -110,7 +110,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     const last = arrived.find((one) => one.text === remote) ?? arrived.at(-1);
     sent.current = sent.current.filter((one) => one.revision >= next.revision);
     const from = last?.field ?? start ?? before;
-    const joined = conflict ? null : mergeDraft(from, field, remote);
+    // Two different versions wait for the answer of the person. Two equal ones need no question.
+    const joined = conflict && field !== remote ? null : mergeDraft(from, field, remote);
     // Drawn at once: a letter typed into the old text would look as if I had deleted what is new in it.
     flushSync(() => {
       if (joined === null) update({ doc: next, draft: field, conflict: true });
