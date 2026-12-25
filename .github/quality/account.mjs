@@ -68,6 +68,7 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
         server.username = asked.username;
         return json({ ok: true, user: user() });
       }
+      if (action === 'resend') return json({ ok: true });
       if (action !== 'refresh') session = true;
       return session ? json({ ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600, user: user() }) : json({}, 401);
     }
