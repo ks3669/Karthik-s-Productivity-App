@@ -115,7 +115,11 @@ async function pressing(browser, origin, screen) {
   const copied = page.evaluate(() => new Promise(tell => {
     window.addEventListener('copy', ({ clipboardData }) => tell(['text/plain', 'text/html'].map(kind => clipboardData.getData(kind))), { once: true });
   }));
-  await page.locator('.ProseMirror').evaluate(text => getSelection().selectAllChildren(text));
+  // The editor hears of what is selected a moment later. Before that it has nothing to copy, and nobody is that fast.
+  await page.locator('.ProseMirror').evaluate(text => new Promise(heard => {
+    document.addEventListener('selectionchange', () => setTimeout(heard), { once: true });
+    getSelection().selectAllChildren(text);
+  }));
   await page.keyboard.press('ControlOrMeta+C');
   assert.match((await copied).join(), /Buy soil/);
   assert.doesNotMatch((await copied).join(), /Tomorrow|line-/, 'What is copied is only the note');

@@ -23,6 +23,9 @@ function tripWorld() {
 async function onNote(browser, origin, world, who, more) {
   const one = await sit(browser, origin, world, who, more);
   const { page } = one;
+  // While its window is in front, an open note saves and looks for news every six seconds, also in the middle of a
+  // step here. So this window counts as one in the background, and only `look` saves and fetches.
+  await page.evaluate(() => { document.hasFocus = () => false; });
   const paper = page.getByRole('article', { name: 'Shared note', exact: true });
   const field = paper.getByLabel('Shared note text');
   const bar = name => page.locator('.page-bar').getByRole('button', { name, exact: true });
@@ -33,8 +36,9 @@ async function onNote(browser, origin, world, who, more) {
       await one.button('Open note: ' + title).click();
       await paper.locator('.paper-line').first().waitFor();
     },
-    /** Types behind this line, as if the cursor had been put there. */
+    /** Types behind this line as soon as it is there, as if the cursor had been put there. */
     async writeAfter(line, words) {
+      await page.waitForFunction(line => document.querySelector('.paper-editor textarea').value.includes(line), line);
       await field.evaluate((box, line) => {
         const at = box.value.indexOf(line) + line.length;
         box.focus();
@@ -42,8 +46,8 @@ async function onNote(browser, origin, world, who, more) {
       }, line);
       await page.keyboard.type(words);
     },
-    /** Coming back to the window looks at once. Without it the next look is up to six seconds away. */
-    look: () => page.evaluate(() => void dispatchEvent(new Event('focus'))),
+    /** Coming back to the window saves and looks at once. It does not stay in front, so it is this one time. */
+    look: () => page.evaluate(() => ['focus', 'blur'].forEach(what => dispatchEvent(new Event(what)))),
     /** Every letter in the box to type in lies on the same letter of the copy that carries the colours. */
     async isOnItsColours(what) {
       const wrong = await field.evaluate(box => {

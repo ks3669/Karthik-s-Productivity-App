@@ -468,6 +468,8 @@ async function theDoors(browser, origin) {
   await other.goto(origin + '/#notes');
   await other.getByRole('button', { name: 'Delete note: ' + TRIP, exact: true }).press('Enter');
   await other.waitForFunction(key => JSON.parse(localStorage.getItem(key)).length === 1, NOTES);
+  // The copy in localStorage is there at once. The tab stays open until the database has it too.
+  await other.waitForFunction(() => !localStorage.getItem('karthik_pg_pending_idb_v1'));
   await other.close();
   await door(/^Notes: Weekend trip/).click();
   await page.getByRole('list', { name: 'Saved notes', exact: true }).waitFor();
@@ -553,6 +555,15 @@ async function theFoundWord(browser, origin) {
     await page.setViewportSize({ width, height: 844 });
     for (const size of [100, 200]) {
       await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
+      // When the window has just changed, the page still arranges itself. What counts is how it comes to rest.
+      await page.locator('.found-below').first().evaluate(line => new Promise(rests => {
+        const look = was => {
+          const { left, right, top } = line.getBoundingClientRect();
+          const now = [left, right, top].join();
+          return now === was ? rests() : setTimeout(look, 60, now);
+        };
+        look();
+      }));
       const lines = await page.locator('.found-below').evaluateAll(all => all.map(line => {
         const [word, box] = [line.querySelector('mark'), line].map(part => part.getBoundingClientRect());
         // The "…" at the end of the last row takes the place of a letter or two.
