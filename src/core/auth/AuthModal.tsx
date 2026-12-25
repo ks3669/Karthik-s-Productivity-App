@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Dialog } from '../ui/Dialog';
 import { AS_TYPED } from './asTyped';
+import { AuthTrouble } from './AuthAdapter';
 import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
+import { CheckMail } from './CheckMail';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 import { PasswordField } from './PasswordField';
+import { keepPendingMail, readPendingMail, type PendingMail } from './pendingMail';
 import { reasonOf } from './reasonOf';
+import { resendConfirmation } from './supabaseAuthAdapter';
 import { UsernameField } from './UsernameField';
 import './auth.css';
 
@@ -58,17 +62,40 @@ const PROVIDER_BUTTONS: Array<{ id: OAuthProviderId; label: string; Mark: () => 
   { id: 'azure', label: 'Continue with Microsoft', Mark: MicrosoftMark }
 ];
 
+const TRY_SIGNING_IN = 'Your address may be confirmed, so try to sign in first.';
+const FROM_THE_MAIL = {
+  confirmed: { tone: 'done', words: 'Your address is confirmed. Sign in now.' },
+  old: { tone: 'told', words: `This link is too old or was used already. ${TRY_SIGNING_IN}` },
+  failed: { tone: 'told', words: `This link did not work. ${TRY_SIGNING_IN}` }
+} as const;
+
+/** What the window says about the last try. */
+interface Answer {
+  tone: 'wrong' | 'done' | 'told';
+  words: ReactNode;
+}
+
+const answerTo = (err: unknown, otherwise: string): Answer => ({
+  // A service that has a problem is nobody's mistake.
+  tone: err instanceof AuthTrouble && err.kind === 'service' ? 'told' : 'wrong',
+  words: reasonOf(err, otherwise)
+});
+const isTrouble = (err: unknown, kind: AuthTrouble['kind']) => err instanceof AuthTrouble && err.kind === kind;
+
+/** Most likely nobody has this one. If somebody does, the next try offers another. */
+const similarName = (name: string) => `${name.trim().slice(0, 22)}${10 + Math.floor(Math.random() * 90)}`;
+
 export function AuthModal() {
   const {
     status,
     user,
     modalOpen,
     modalTab,
+    mailLink,
     providerName,
     oauthError,
     clearOAuthError,
     closeAuthModal,
-    openAuthModal,
     signIn,
     signUp,
     startOAuth,
@@ -87,42 +114,88 @@ export function AuthModal() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [migrateGuestData, setMigrateGuestData] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | 'signin' | 'resend' | 'other'>(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  // The account is made, but the address has to be confirmed first. What is left to do is signing in,
-  // so the window goes over to that side and keeps what was typed.
-  const [created, setCreated] = useState<string | null>(null);
-  const isSignUp = modalTab === 'signup' && !created;
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [side, setSide] = useState<'signin' | 'signup'>('signin');
+  /** The account waits for its address to be confirmed. Then "Check your mail" stands here, not a form. */
+  const [waiting, setWaiting] = useState<PendingMail | null>(null);
+  const isSignUp = side === 'signup';
   const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
-  const startAnew = () => {
-    setErrorMsg(null);
-    setCreated(null);
+  const startAnew = (next: 'signin' | 'signup') => {
+    setSide(next);
+    setWaiting(null);
+    setAnswer(null);
     setPassword('');
     setMigrateGuestData(false);
     setOauthBusy(null);
   };
 
+  // Every opening starts anew, before anything of the last time can be seen.
+  const opening = needsUsernameSetup ? 'username' : modalOpen ? modalTab : null;
+  const [opened, setOpened] = useState<typeof opening>(null);
+  if (opening !== opened) {
+    setOpened(opening);
+    if (opening) {
+      startAnew(opening === 'signup' && !mailLink ? 'signup' : 'signin');
+      setOnboardingUsername('');
+      const mail = readPendingMail();
+      if (mail) {
+        setIdentifier(mail.email);
+        setMigrateGuestData(mail.bring);
+      }
+      if (mailLink) setAnswer(FROM_THE_MAIL[mailLink]);
+      else if (!oauthError) setWaiting(mail);
+    }
+  }
+
+  // The keyboard goes to the field that matters next, once it is there.
+  const form = useRef<HTMLFormElement>(null);
+  const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   useEffect(() => {
-    if (!isDialogOpen) return;
-    startAnew();
-    if (needsUsernameSetup) setOnboardingUsername('');
-  }, [isDialogOpen, needsUsernameSetup, modalTab]);
+    if (!nextField) return;
+    form.current?.querySelector<HTMLInputElement>(`[autocomplete="${nextField}"]`)?.focus();
+    setNextField(null);
+  }, [nextField]);
+
+  const showMail = (mail: PendingMail) => {
+    keepPendingMail(mail);
+    setWaiting(mail);
+    setIdentifier(mail.email);
+  };
+
+  /** Goes from "Check your mail" back to a form. What was typed is still there. */
+  const leaveMail = (next: 'signin' | 'signup') => {
+    if (waiting) {
+      keepPendingMail({ ...waiting, open: false });
+      setEmail(waiting.email);
+    }
+    setWaiting(null);
+    setAnswer(null);
+    setPassword('');
+    setSide(next);
+    setNextField(next === 'signup' ? 'email' : 'current-password');
+  };
+
+  const close = () => {
+    if (waiting) keepPendingMail({ ...waiting, open: false });
+    closeAuthModal();
+  };
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
+    setAnswer(null);
     const check = validateUsername(onboardingUsername);
     if (!check.valid) {
-      setErrorMsg(check.error || 'Please enter a valid username.');
+      setAnswer({ tone: 'wrong', words: check.error || 'Please enter a valid username.' });
       return;
     }
-    setBusy(true);
+    setBusy('other');
     try {
       await completeUsernameSetup(check.value);
     } catch (err) {
-      setErrorMsg(reasonOf(err, 'Unable to save username.'));
+      setAnswer(answerTo(err, 'Unable to save username.'));
     } finally {
       setBusy(false);
     }
@@ -132,55 +205,149 @@ export function AuthModal() {
   const missing = PASSWORD_RULES.filter(([rule]) => !strength.rules[rule]).map(([, words]) => words);
 
   const handleOAuthClick = async (provider: OAuthProviderId) => {
-    setErrorMsg(null);
+    setAnswer(null);
     clearOAuthError();
     setOauthBusy(provider);
     try {
       await startOAuth(provider, { migrateGuestData });
     } catch (err) {
-      setErrorMsg(reasonOf(err, 'Unable to start sign-in. Please try again.'));
+      setAnswer(answerTo(err, 'Unable to start sign-in. Please try again.'));
       setOauthBusy(null);
     }
   };
 
-  const displayedError = errorMsg || oauthError;
-
-  const handleSignInSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
+  /** From the form, and from "Check your mail" with what is still filled in. */
+  const enter = async () => {
+    setAnswer(null);
     clearOAuthError();
-    setBusy(true);
+    setBusy('signin');
     try {
       await signIn({ identifier, password, migrateGuestData });
     } catch (err) {
-      setErrorMsg(reasonOf(err, 'Unable to sign in.'));
+      const address = validateEmail(identifier).value;
+      const mail = readPendingMail();
+      const isNew = mail?.email === address;
+      if (isTrouble(err, 'confirm')) {
+        if (waiting) setAnswer({ tone: 'told', words: 'Not confirmed yet. Press the link in the mail first.' });
+        showMail({
+          email: address,
+          at: isNew ? mail.at : null,
+          again: isNew && mail.again,
+          bring: migrateGuestData,
+          open: true
+        });
+      } else {
+        const isPassword = isTrouble(err, 'wrong');
+        if (waiting && isPassword) leaveMail('signin');
+        const said = answerTo(err, 'Unable to sign in.');
+        setAnswer(isPassword && (isNew || mailLink)
+          ? { ...said, words: `${said.words} If you signed up twice, the first password counts.` }
+          : said);
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSignUpSubmit = async (e: React.FormEvent) => {
+  const sendAgain = async (address: string) => {
+    setAnswer(null);
+    setBusy('resend');
+    try {
+      await resendConfirmation(address);
+      const at = Date.now();
+      const mail = readPendingMail();
+      showMail({ email: address, at, again: mail?.email === address && mail.again, bring: migrateGuestData, open: true });
+      if (waiting) setAnswer({ tone: 'told', words: 'Sent again.' });
+    } catch (err) {
+      setAnswer(answerTo(err, 'The mail could not be sent. Please try again in a moment.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignInSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    clearOAuthError();
-    if (!strength.valid) {
-      setErrorMsg(`Your password still needs ${missing.join(', ')}.`);
+    void enter();
+  };
+
+  /** An old link does not say for whom it was, so the address comes from the field. */
+  const sendNewLink = () => {
+    const address = validateEmail(identifier);
+    if (address.valid) {
+      void sendAgain(address.value);
       return;
     }
-    setBusy(true);
+    setAnswer({ tone: 'told', words: 'Type your address first. Then we can send you a new link.' });
+    setNextField('email');
+  };
+
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAnswer(null);
+    clearOAuthError();
+    if (!strength.valid) {
+      setAnswer({ tone: 'wrong', words: `Your password still needs ${missing.join(', ')}.` });
+      return;
+    }
+    setBusy('other');
+    const address = validateEmail(email).value;
+    const before = readPendingMail();
     try {
       await signUp({ username, email, password, migrateGuestData });
     } catch (err) {
-      const reason = reasonOf(err, 'Unable to create account.');
-      if (reason.startsWith('Account created.')) {
-        setIdentifier(email);
-        setCreated(reason);
+      if (isTrouble(err, 'confirm')) {
+        showMail({ email: address, at: Date.now(), again: before?.email === address, bring: migrateGuestData, open: true });
+      } else if (isTrouble(err, 'taken')) {
+        const free = similarName(username);
+        setAnswer({
+          tone: 'told',
+          words: (
+            <>
+              This username is taken{before && ', maybe by your first try'}. Please choose another one. How about{' '}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setUsername(free);
+                  setAnswer(null);
+                }}
+              >
+                {free}
+              </button>
+              ?
+            </>
+          )
+        });
+        setNextField('username');
       } else {
-        setErrorMsg(reason);
+        setAnswer(answerTo(err, 'Unable to create account.'));
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const providers = enabledOAuthProviders.length > 0 && (
+    <div className="auth-providers">
+      {PROVIDER_BUTTONS.filter(({ id }) => enabledOAuthProviders.includes(id)).map(({ id, label, Mark }) => (
+        <button
+          key={id}
+          type="button"
+          className="btn btn-lg"
+          disabled={Boolean(busy) || oauthBusy !== null}
+          onClick={() => void handleOAuthClick(id)}
+        >
+          <Mark />
+          {oauthBusy === id ? 'Redirecting…' : label}
+        </button>
+      ))}
+    </div>
+  );
+  const isWrong = answer?.tone === 'wrong';
+  const answers = {
+    wrong: isWrong ? String(answer.words) : oauthError,
+    done: answer?.tone === 'done' ? String(answer.words) : null,
+    told: answer?.tone === 'told' ? answer.words : null
   };
 
   return (
@@ -188,20 +355,20 @@ export function AuthModal() {
       {isDialogOpen && (needsUsernameSetup ? (
         // There is no way around this one except signing out, because shared notes need a name.
         <Dialog key="username" title="Choose your username" titleId="authModalHeading" onClose={() => {}}>
-          <AuthText wrong={displayedError}>People you share notes with see this name.</AuthText>
+          <AuthText {...answers}>People you share notes with see this name.</AuthText>
           <form onSubmit={handleOnboardingSubmit} className="auth-form">
             <UsernameField
               value={onboardingUsername}
               onChange={setOnboardingUsername}
               autoFocus
-              wrong={Boolean(errorMsg) && !validateUsername(onboardingUsername).valid}
+              wrong={isWrong && !validateUsername(onboardingUsername).valid}
             />
-            <button type="submit" disabled={busy} className="btn btn-primary btn-lg">
+            <button type="submit" disabled={Boolean(busy)} className="btn btn-primary btn-lg">
               {busy ? 'Saving…' : 'Save username'}
             </button>
           </form>
           <p className="auth-foot hint">
-            <button type="button" disabled={busy} onClick={() => void signOut('local')} className="link-btn">
+            <button type="button" disabled={Boolean(busy)} onClick={() => void signOut('local')} className="link-btn">
               Sign out
             </button>
           </p>
@@ -209,121 +376,129 @@ export function AuthModal() {
       ) : (
         <Dialog
           key="sign-in"
-          title={isSignUp ? 'Create your account' : created ? 'Almost done' : 'Welcome back'}
+          title={waiting ? 'Check your mail' : isSignUp ? 'Create your account' : mailLink ? 'Almost done' : 'Welcome back'}
           titleId="authModalHeading"
-          onClose={closeAuthModal}
+          onClose={close}
           closeLabel="Close"
         >
-          <AuthText wrong={displayedError} done={created}>
-            {isCloud ? 'Your notes and reminders on all your devices.' : 'Your notes and reminders, kept apart from other people here.'}
-          </AuthText>
-
-          {enabledOAuthProviders.length > 0 && (
+          {waiting ? (
+            <CheckMail
+              mail={waiting}
+              said={answer?.words}
+              busy={busy === 'other' ? false : busy}
+              providers={providers}
+              // After a reload the password is gone, so there is one more thing to type.
+              onSignIn={() => void (password ? enter() : leaveMail('signin'))}
+              onSendAgain={() => void sendAgain(waiting.email)}
+              onOtherAddress={() => leaveMail('signup')}
+              onOwnAccount={() => leaveMail('signin')}
+            />
+          ) : (
             <>
-              <div className="auth-providers">
-                {PROVIDER_BUTTONS.filter(({ id }) => enabledOAuthProviders.includes(id)).map(({ id, label, Mark }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="btn btn-lg"
-                    disabled={busy || oauthBusy !== null}
-                    onClick={() => void handleOAuthClick(id)}
-                  >
-                    <Mark />
-                    {oauthBusy === id ? 'Redirecting…' : label}
+              <AuthText {...answers}>
+                {isCloud ? 'Your notes and reminders on all your devices.' : 'Your notes and reminders, kept apart from other people here.'}
+              </AuthText>
+
+              {providers && (
+                <>
+                  {providers}
+                  <div className="auth-or">or with email</div>
+                </>
+              )}
+
+              <form ref={form} key={isSignUp ? 'up' : 'in'} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
+                {isSignUp ? (
+                  <>
+                    <UsernameField value={username} onChange={setUsername} wrong={isWrong && !validateUsername(username).valid} />
+                    <label className="field-label">
+                      Email
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        aria-invalid={isWrong && !validateEmail(email).valid}
+                        className="field"
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <label className="field-label">
+                    {isCloud ? 'Email' : 'Username or email'}
+                    <input
+                      type={isCloud ? 'email' : 'text'}
+                      {...AS_TYPED}
+                      required
+                      autoComplete={isCloud ? 'email' : 'username'}
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      className="field"
+                    />
+                  </label>
+                )}
+
+                <div>
+                  <PasswordField
+                    label="Password"
+                    isNew={isSignUp}
+                    value={password}
+                    onChange={setPassword}
+                    describedBy={isSignUp ? 'passwordRules' : undefined}
+                  />
+                  {/* Shorter with every rule that is met, instead of a list with check marks. */}
+                  {isSignUp && (
+                    <p id="passwordRules" className="hint auth-rules" aria-live="polite">
+                      {strength.valid ? 'That is a strong password.' : `${password ? 'Still needs' : 'Needs'} ${missing.join(', ')}.`}
+                    </p>
+                  )}
+                </div>
+
+                <label className="auth-check">
+                  <input
+                    type="checkbox"
+                    className="tick"
+                    checked={migrateGuestData}
+                    onChange={(e) => setMigrateGuestData(e.target.checked)}
+                  />
+                  <span>
+                    Bring the notes and reminders I made before signing in
+                    <span className="hint block">Leave this off to see only what is in your account.</span>
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={Boolean(busy) || (isSignUp && !strength.valid)}
+                  className="btn btn-primary btn-lg"
+                >
+                  {isSignUp ? (busy ? 'Creating your account…' : 'Create account') : busy === 'signin' ? 'Signing in…' : 'Sign in'}
+                </button>
+              </form>
+
+              {!isSignUp && mailLink && mailLink !== 'confirmed' && (
+                <div className="auth-ways">
+                  <button type="button" disabled={Boolean(busy)} onClick={sendNewLink} className="btn btn-ghost">
+                    {busy === 'resend' ? 'Sending…' : 'Send me a new link'}
                   </button>
-                ))}
-              </div>
-              <div className="auth-or">or with email</div>
+                </div>
+              )}
+
+              <p className="auth-foot hint">
+                {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    clearOAuthError();
+                    startAnew(isSignUp ? 'signin' : 'signup');
+                  }}
+                >
+                  {isSignUp ? 'Sign in' : 'Create an account'}
+                </button>
+              </p>
             </>
           )}
-
-          <form key={isSignUp ? 'up' : 'in'} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
-            {isSignUp ? (
-              <>
-                <UsernameField value={username} onChange={setUsername} wrong={Boolean(errorMsg) && !validateUsername(username).valid} />
-                <label className="field-label">
-                  Email
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    aria-invalid={Boolean(errorMsg) && !validateEmail(email).valid}
-                    className="field"
-                  />
-                </label>
-              </>
-            ) : (
-              <label className="field-label">
-                {isCloud ? 'Email' : 'Username or email'}
-                <input
-                  type={isCloud ? 'email' : 'text'}
-                  {...AS_TYPED}
-                  required
-                  autoComplete={isCloud ? 'email' : 'username'}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  className="field"
-                />
-              </label>
-            )}
-
-            <div>
-              <PasswordField
-                label="Password"
-                isNew={isSignUp}
-                value={password}
-                onChange={setPassword}
-                describedBy={isSignUp ? 'passwordRules' : undefined}
-              />
-              {/* Shorter with every rule that is met, instead of a list with check marks. */}
-              {isSignUp && (
-                <p id="passwordRules" className="hint auth-rules" aria-live="polite">
-                  {strength.valid ? 'That is a strong password.' : `${password ? 'Still needs' : 'Needs'} ${missing.join(', ')}.`}
-                </p>
-              )}
-            </div>
-
-            <label className="auth-check">
-              <input
-                type="checkbox"
-                className="tick"
-                checked={migrateGuestData}
-                onChange={(e) => setMigrateGuestData(e.target.checked)}
-              />
-              <span>
-                Bring the notes and reminders I made before signing in
-                <span className="hint block">Leave this off to see only what is in your account.</span>
-              </span>
-            </label>
-
-            {/* The button of the other side is gone, so the keyboard goes on to the next step. */}
-            <button
-              type="submit"
-              autoFocus={Boolean(created)}
-              disabled={busy || (isSignUp && !strength.valid)}
-              className="btn btn-primary btn-lg"
-            >
-              {isSignUp ? (busy ? 'Creating your account…' : 'Create account') : busy ? 'Signing in…' : 'Sign in'}
-            </button>
-          </form>
-
-          <p className="auth-foot hint">
-            {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => {
-                // From "Almost done" it is the same tab for the app, so nothing else would do it.
-                startAnew();
-                openAuthModal(isSignUp ? 'signin' : 'signup');
-              }}
-            >
-              {isSignUp ? 'Sign in' : 'Create an account'}
-            </button>
-          </p>
           <p className="auth-foot hint">
             {isCloud
               ? 'Your work is saved online so it can sync. It is not end-to-end encrypted unless you turn that on in Settings.'

@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
+import { OAUTH_CALLBACK_PATH } from './core/auth/oauthClient';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
@@ -45,7 +46,13 @@ const VALID_VIEWS = new Set<AppView>([
 ]);
 
 function parseViewFromHash(): AppView {
-  const raw = window.location.hash.replace(/^#/, '') as AppView;
+  const { hash, pathname, search } = window.location;
+  // Our pages are only a name. Anything with a value came with a link and does not stay in the address.
+  // `link-init.js` has done this already, except when it did not arrive or the page was open before.
+  if (hash.includes('=') && pathname !== OAUTH_CALLBACK_PATH) {
+    window.history.replaceState(window.history.state, '', pathname + search);
+  }
+  const raw = hash.replace(/^#/, '') as AppView;
   return VALID_VIEWS.has(raw) ? raw : 'home';
 }
 
