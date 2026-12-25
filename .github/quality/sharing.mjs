@@ -201,6 +201,8 @@ async function connection(browser, origin) {
   await mia.button('Refresh notifications').click();
   await mia.panel.getByRole('alert').waitFor({ state: 'detached' });
   await mia.panel.locator('.cn-list[aria-busy="false"]').waitFor();
+  // On a fast computer the answered question is still closing here, and the lines below it glide up.
+  await mia.panel.locator('.cn-ask').waitFor({ state: 'detached' });
   const before = await places();
   await mia.press('@sam', 'Mark reply from @sam as read');
   await mia.press('@sam', 'Mark reply from @sam as read');
