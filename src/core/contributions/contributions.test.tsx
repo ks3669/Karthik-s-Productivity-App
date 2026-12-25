@@ -103,6 +103,13 @@ it('merges changed lines in order and respects a full reset after deletion', () 
   expect(merged.avatar).toBe(3);
   expect(mergeSnapshot(merged, { ...doc, lines: [] }).lines).toEqual([]);
 });
+it('sends whole characters, also when a text was cut inside an emoji', async () => {
+  reply({});
+  await rpc('alice', 'share', { title: 'Order the cake \ud83c', body: 'Cake 🎂' });
+  const { args } = JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(args).toEqual({ title: 'Order the cake �', body: 'Cake 🎂' });
+});
+
 it('blocks dispatch after an account switch', async () => {
   setActiveUserScopeId('bob');
   await expect(rpc('alice', 'inbox')).rejects.toThrow();

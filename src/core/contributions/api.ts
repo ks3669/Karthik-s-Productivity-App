@@ -1,6 +1,6 @@
 import { checkAccountStillExists, readToken } from '../auth/accountDeletion';
 import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
-import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
+import { getCloudSyncConfig, jsonForDatabase } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
 
 export type Access = 'read' | 'write';
@@ -114,7 +114,7 @@ export async function rpc<T>(uid: string, action: string, args: object = {}, { k
     throw new Error('Sign in again to use invitations.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
-  const body = JSON.stringify({ action, args });
+  const body = jsonForDatabase({ action, args });
   const send = (keepalive: boolean) => fetch(supabaseUrl + '/rest/v1/rpc/contribution', {
     method: 'POST',
     cache: 'no-store',
