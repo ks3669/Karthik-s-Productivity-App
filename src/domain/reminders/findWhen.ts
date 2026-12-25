@@ -19,7 +19,7 @@ export interface When {
 
 /** A phrase that says when, and what becomes of its words. */
 interface Counted extends Phrase {
-  /** It belongs to other words: "the Friday report". Then it counts after the ones that do not. */
+  /** It belongs to other words: "the Friday report", "before Friday". Then it counts after the ones that do not. */
   belongs: boolean;
   /** Its words leave the title, as long as the schedule says the same. */
   leaves: boolean;
@@ -38,6 +38,8 @@ const TAKES_A_THING = /\b(?:buy|get|order|find|return|read|watch|wear|bring|pack
 /** "Stop by tomorrow", "turn the heating on Friday": the small word can go with the verb. */
 const STOPS_BY = /\b(?:stop|drop|swing|come|pass)\s+$/i;
 const TURNS_ON = /\b(?:turn|switch|put)\s+(?:(?!(?:in|off|up|down|over|out|on|away|back)\s)\S+\s+){1,4}$/i;
+/** An alert on Friday is too late for "before Friday", so the title has to say it, with all that follows it. */
+const IS_BORDER = /^before/i;
 /** "Every morning and evening", "every day except Sunday": the words go on with more than can be kept. */
 const GOES_ON = new RegExp(
   `^\\s*,?\\s*(?:and|or|&|to|thru|through|[-–]|but|${LEFT_OUT})\\s+(?:(?:in\\s+the|at|on|by)\\s+)?(?:(?:${PART}|(?:${DAY})s?|${MONTH}|noon|midnight|today|tomorrow|tonight)(?![\\p{L}\\p{N}])|\\d{1,2}(?:[:/]\\d{1,2})?\\s*(?:[ap]\\.?m|[,.;!?)]|$))`,
@@ -51,7 +53,7 @@ const SIDE_BY_SIDE = /^[\s,]*(?:[-–—][\s,]+)?$/;
 const isSameDay = (one: Phrase, other: Phrase) =>
   one.date === other.date || (!!other.isCalendar && one.weekday === parseIsoDate(other.date!).getDay());
 
-/** Phrases that stand side by side. They make each other clear. With another day something new begins. */
+/** Phrases that stand side by side. They make each other clear. With another day or a border something new begins. */
 function runsOf(phrases: Phrase[], words: string): Phrase[][] {
   const runs: Phrase[][] = [];
   let day: Phrase | undefined;
@@ -59,7 +61,7 @@ function runsOf(phrases: Phrase[], words: string): Phrase[][] {
     const run = runs.at(-1);
     const isBeside = run && SIDE_BY_SIDE.test(words.slice(run[run.length - 1].to, phrase.from));
     const isOtherDay = day && phrase.date && !isSameDay(day, phrase) && !isSameDay(phrase, day);
-    if (isBeside && !isOtherDay) {
+    if (isBeside && !isOtherDay && !IS_BORDER.test(words.slice(phrase.from, phrase.to))) {
       run.push(phrase);
     } else {
       runs.push([phrase]);
@@ -84,7 +86,7 @@ function placeOf(run: Phrase[], words: string, end: number) {
     /** One of them only says when, so the ordinary words beside it do too. */
     isClear: run.some(({ clarity }) => clarity !== 'maybe'),
     isThing,
-    belongs: isThing || NEEDS_IT.test(before) || goesWithVerb,
+    belongs: isThing || NEEDS_IT.test(before) || goesWithVerb || IS_BORDER.test(own),
     isAtEnd: ONLY_SIGNS.test(after),
     // "Friday: call mom", and "remind me Friday to call mom".
     isLabel:
