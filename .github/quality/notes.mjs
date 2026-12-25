@@ -103,6 +103,14 @@ async function starting(browser, origin, screen) {
   await page.getByRole('button', { name: 'Back to Notes' }).click();
   await row('Ideas for spring').waitFor();
   assert.equal(await page.locator('.note-library-card').count(), 25);
+  // Enter leads from the title into the text, however quickly somebody types.
+  await page.getByRole('button', { name: 'New note' }).click();
+  await page.locator('[aria-label="Note title"]:focus').waitFor();
+  await page.keyboard.type('Seeds');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Peas and beans');
+  assert.equal(await page.getByLabel('Note title').inputValue(), 'Seeds');
+  assert.equal(await page.locator('.ProseMirror').innerText(), 'Peas and beans');
   await done();
 }
 
