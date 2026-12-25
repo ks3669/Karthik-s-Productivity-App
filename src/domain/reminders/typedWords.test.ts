@@ -318,6 +318,25 @@ describe('a day in the middle of other words counts, and stays there', () => {
   });
 });
 
+describe('"before Friday" is a border, and the title has to say so', () => {
+  it.each([
+    ['Submit the report before Friday', 'Submit the report before Friday', once('2026-12-25')],
+    ['Submit the report before 5pm', 'Submit the report before 5pm', once('2026-12-23', '17:00')],
+    ['Submit the report before Friday 5pm', 'Submit the report before Friday 5pm', once('2026-12-25', '17:00')],
+    ['Report due before Jan 5th', 'Report due before Jan 5th', once('2027-01-05')],
+    // The day itself is said by the schedule.
+    ['Submit the report tomorrow before 5pm', 'Submit the report before 5pm', once('2026-12-24', '17:00')],
+    ['Take pills every day before 8am', 'Take pills before 8am', { date: '2026-12-24', time: '08:00', repeat: 'daily' }],
+    // The alert comes on the day that is meant for it.
+    ['Buy the gift tomorrow, before Friday', 'Buy the gift, before Friday', once('2026-12-24')],
+    ['Before Friday: buy the gift tomorrow', 'Before Friday: buy the gift', once('2026-12-24')],
+    // By Friday includes Friday.
+    ['Submit the report by Friday', 'Submit the report', once('2026-12-25')]
+  ])('%s', (words, title, schedule) => {
+    expect(read(words)).toMatchObject({ title, schedule });
+  });
+});
+
 describe('a day that is left out is not the day', () => {
   it.each([
     ['Gym every weekday except Friday', { date: null, time: null, repeat: 'weekdays' }],
