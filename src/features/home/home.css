@@ -76,6 +76,15 @@
     display: block;
     line-height: 1.25rem;
   }
+  /* With large letters the few words before a found one fill a whole line on a phone, so it gets a second. */
+  @container stage (max-width: 16rem) {
+    .found-below {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+  }
   /* The icon stands beside the title, also when something is below that. */
   .universal-result-btn {
     flex-wrap: wrap;

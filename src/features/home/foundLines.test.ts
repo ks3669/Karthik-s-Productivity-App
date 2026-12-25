@@ -73,6 +73,28 @@ describe('the lines below the white line', () => {
     expect(below('From note: Sub-task: a name')).toBe('From note: Sub-task: a name');
   });
 
+  it('begin at most about three words before the first found word', () => {
+    const below = (excerpt: string, ...matchedTerms: string[]) => lineOf('museum', { notes: [note({ excerpt, matchedTerms })] }).below;
+    const trip = '…sunset from the hill. If the weather turns bad we go to the museum with Anna, and to the lake';
+    expect(below(trip, 'museum')).toBe('…bad we go to the museum with Anna, and to the lake');
+    expect(below(trip, 'lake', 'museum')).toBe('…bad we go to the museum with Anna, and to the lake');
+    // Near the start, or without the word, the text stays as it is.
+    expect(below('Meet at the museum on Friday', 'museum')).toBe('Meet at the museum on Friday');
+    expect(below('Museum tickets', 'museum')).toBe('Museum tickets');
+    expect(below(trip, 'dentist')).toBe(trip);
+    expect(below(trip)).toBe(trip);
+    // A part of a longer word, and a word whose first letter has two dots, are found but not marked.
+    expect(below('We watch the children play football', 'ball')).toBe('…children play football');
+    expect(below('Anna wants to talk about the new Übung', 'übung')).toBe('…about the new Übung');
+    // One very long word before it.
+    expect(below(`See ${'a'.repeat(40)} museum`, 'museum')).toBe('…museum');
+    expect(below(`See ${'a'.repeat(40)}/museum`, 'museum')).toBe(`…${'a'.repeat(18)}/museum`);
+
+    const step = (subMatch: string) => lineOf('museum', { reminders: [reminder({ subMatch, matchedTerms: ['museum'] })] }).below;
+    expect(step('Sub-task: Ask Anna whether she has seen the museum')).toBe('Step: …she has seen the museum');
+    expect(step('From note: What we do on the day of the museum')).toBe('From note: …on the day of the museum');
+  });
+
   it('say once that something was found by its meaning', () => {
     const found = foundLines('teeth', {
       reminders: [reminder({ related: true, subMatch: 'Related by meaning' })],
