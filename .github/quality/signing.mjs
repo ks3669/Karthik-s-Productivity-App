@@ -332,10 +332,10 @@ async function newPerson(browser, origin) {
   }
 }
 
-/** Neither the server nor the mail answers. The page has its own clock, so that nobody has to wait here. */
+/** The server is silent, the mail does not come, and the work takes long. The page has its own clock, so nobody waits here. */
 async function noMail(browser, origin) {
   for (const screen of [PHONE, DESKTOP]) {
-    const opened = await openWindow(browser, origin, screen, false, '/#about', { now: new Date('2026-12-25T14:31:00') });
+    const opened = await openWindow(browser, origin, screen, false, '/#about', { now: new Date('2026-12-23T14:31:00') });
     const { page, server, dialog, named, choose, told, done } = opened;
     const sendAgain = dialog.getByRole('button', { name: 'Send it again', exact: true });
     const busy = name => dialog.getByRole('button', { name, exact: true, disabled: true }).waitFor();
@@ -368,6 +368,20 @@ async function noMail(browser, origin) {
     await page.clock.runFor(21_000);
     await dialog.getByText('The sign-in service does not answer. Please try again in a moment.', { exact: true }).waitFor();
     assert.deepEqual([await redIn(dialog), await dialog.getByRole('button', { name: 'Sign in', exact: true }).isEnabled()], [[], true]);
+
+    // Now it does, but the work itself takes long. That has no end, because it may be a lot, so the window says it.
+    delete server.auth.signin;
+    let arrive;
+    server.slow = new Promise(resolve => { arrive = resolve; });
+    const isLoading = page.waitForRequest(/playground_kv/);
+    await choose('Sign in');
+    await isLoading;
+    await page.clock.runFor(26_000);
+    await dialog.getByText('You are signed in, and your work is still loading. With a slow connection this can take a few minutes.', { exact: true }).waitFor();
+    await isCalm(page, screen, 'a slow connection');
+    arrive();
+    await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
+    await page.getByRole('button', { name: 'Create a free account', includeHidden: true }).waitFor({ state: 'detached' });
     await done();
   }
 }
