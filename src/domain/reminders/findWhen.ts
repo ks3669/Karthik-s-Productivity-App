@@ -66,6 +66,8 @@ const PARTS: Record<string, string> = {
 /** These words only say when together with what follows, so they go with it. */
 const BY = '(?:due\\s+(?:by\\s+|on\\s+)?|by\\s+|on\\s+|before\\s+)';
 const CLOCK = '(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\.?';
+/** "Mon. 3pm". Any other dot is the end of a sentence. */
+const DOT = `(?:\\.(?=\\s+(?:(?:at\\s+|@\\s*)?\\d|${PART}|${MONTH})))?`;
 
 const weekdayOf = (name: string) => DAYS.indexOf(name.slice(0, 3).toLowerCase());
 const partOf = (name: string | undefined) => (name ? { about: PARTS[name.toLowerCase()] } : {});
@@ -167,7 +169,7 @@ const RULES: Rule[] = [
   [`${BY}?next\\s+week`, (_, now) => ({ date: inDays(now, 7), clarity: 'clear' })],
   // The 13th is a Friday only now and then, so "Friday the 13th" is the name of something.
   [
-    `(${BY}?(?:(?:this|next)\\s+)?)(${DAY})(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))`,
+    `(${BY}?(?:(?:this|next)\\s+)?)(${DAY})${DOT}(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))`,
     ([, before, name, part], now) => {
       const isShort = !/day$/i.test(name);
       return {
@@ -229,15 +231,24 @@ const RULES: Rule[] = [
   ]
 ];
 
-/** A phrase stands for itself: not inside a longer word, a link, "Friday's" or "Monday-Friday". */
+/** A phrase stands for itself: not inside a longer word, "monday.com", "Friday's" or "Monday-Friday". */
 const PATTERNS = RULES.map(([looksLike, means]) => ({
-  looksLike: new RegExp(`(^|[\\s,;:([])(?:${looksLike})(?![\\p{L}\\p{N}_/@#&=%+-]|['’]\\p{L}|[.:]\\p{N})`, 'giu'),
+  looksLike: new RegExp(`(^|[\\s,;:([])(?:${looksLike})(?![\\p{L}\\p{N}_/@#&=%+-]|['’.]\\p{L}|[.:]\\p{N})`, 'giu'),
   means
 }));
 
-/** The name of a link, an address or something in quotation marks is never a day. */
+const hidden = (name: string) => '_'.repeat(name.length);
+
+/**
+ * The name of a link, an address or something in quotation marks is never a day. Addresses are looked for
+ * word by word: a pattern for the whole line would try every letter of a very long word as a beginning.
+ */
 const hideNames = (words: string) =>
-  words.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|"[^"]*"|“[^”]*”/gi, (name) => '_'.repeat(name.length));
+  words
+    .replace(/\S+/g, (word) => (/^[^@]+@./.test(word) ? hidden(word) : word))
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, hidden)
+    // Not the sign for inches, as in 5" pipe.
+    .replace(/(^|[\s(])("[^"]*"|“[^“”]*”)/g, (_, before: string, name: string) => before + hidden(name));
 
 /** After one of these, a day belongs to the words before it: "the Friday report", "tickets for Friday". */
 const BELONGS =
@@ -250,7 +261,7 @@ const IS_LAST = /\b(?:until|till?|through)\s+$/i;
 const HAS_NAME = /\b(?:black|cyber|good|easter|ash|palm|super|fat|holy)\s+$/i;
 /** "Every morning and evening": the words go on with more than can be kept. */
 const GOES_ON = new RegExp(
-  `^\\s*(?:and|or|&|to|[-–])\\s+(?:(?:in\\s+the|at|on)\\s+)?(?:${PART}|${DAY}|noon|midnight|\\d{1,2}(?::\\d{2})?(?:\\s*[ap]m)?)(?![\\p{L}\\p{N}])`,
+  `^\\s*(?:and|or|&|to|[-–])\\s+(?:(?:in\\s+the|at|on)\\s+)?(?:(?:${PART}|${DAY}|noon|midnight)(?![\\p{L}\\p{N}])|\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?m|[,.;!?)]|$))`,
   'iu'
 );
 const ONLY_SIGNS = /^[\s.,;!?)\]…]*$/;
@@ -370,9 +381,19 @@ const ORDER: Clarity[] = ['clear', 'named', 'maybe'];
 export function urgentAt(words: string): Place | null {
   const [front] = /^\s*(?:urgent|asap)\s*[:!]\s*/i.exec(words) ?? [];
   if (front) return [0, front.length];
-  const behind = /[\s,;(–—-]+(?:urgent|asap)[)!.\s]*$/i.exec(words);
-  const isSentence = behind && /(?:^|\s)(?:is|are|was|it['’]s|not|very|so|really|the|an?|if|most|more|less|as|and|or)$/i.test(words.slice(0, behind.index));
-  return behind && behind.index > 0 && !isSentence ? [behind.index, words.length] : null;
+  const behind = /(?:urgent|asap)[)!.\s]*$/i.exec(words);
+  const from = behind ? signsBefore(words, behind.index) : 0;
+  // Not alone, and not the end of a longer word.
+  if (!behind || from === 0 || from === behind.index) return null;
+  const isSentence = /(?:^|\s)(?:is|are|was|it['’]s|not|very|so|really|the|an?|if|most|more|less|as|and|or)$/i;
+  return isSentence.test(words.slice(0, from)) ? null : [from, words.length];
+}
+
+/** Where the signs in front of this letter begin. One by one, because a pattern is slow with a long divider. */
+function signsBefore(words: string, end: number): number {
+  let from = end;
+  while (from > 0 && /[\s,;:([–—-]/.test(words[from - 1])) from -= 1;
+  return from;
 }
 
 /** The words without what stands in these places. Everything else stays letter for letter. */
@@ -381,11 +402,12 @@ export function takeOut(words: string, places: readonly Place[]): string {
   for (const [from, to] of [...places].sort((a, b) => b[0] - a[0])) {
     let before = kept.slice(0, from).trimEnd();
     let after = kept.slice(to);
-    if (before.endsWith('(') && after.startsWith(')')) [before, after] = [before.slice(0, -1).trimEnd(), after.slice(1)];
+    if (/[([]$/.test(before) && /^[)\]]/.test(after)) [before, after] = [before.slice(0, -1).trimEnd(), after.slice(1)];
+    const isBeginning = /^$|[([]$/.test(before);
     // A comma or a colon that only led to these words has nothing to lead to any more.
-    if (!before) after = after.replace(/^[\s,;:–—-]+/, '');
-    else if (/^\s*(?:[,;:.!?)]|$)/.test(after)) before = before.replace(/[\s,;:–—-]+$/, '');
-    const isJoined = !before || !after || /^[\s,.;:!?)]/.test(after);
+    if (isBeginning) after = after.replace(/^[\s,;:–—-]+/, '');
+    else if (/^\s*(?:[,;:.!?)\]]|$)/.test(after)) before = before.slice(0, signsBefore(before, before.length));
+    const isJoined = isBeginning || !after || /^[\s,.;:!?)\]]/.test(after);
     kept = before + (isJoined ? '' : ' ') + after;
   }
   return kept.trim();

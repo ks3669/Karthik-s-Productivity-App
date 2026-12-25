@@ -99,6 +99,7 @@ const STAYS = [
   "Do Friday's homework",
   'Gym Monday-Friday',
   'Trip Jan 10-14',
+  'Update the monday.com board',
   'Buy a gift for Black Friday',
   'Easter Monday brunch',
   'Ship it to 12/14 Main Street',
@@ -162,6 +163,14 @@ describe('only the words that say when are taken out', () => {
     ['Call Ana on Friday about the trip', 'Call Ana about the trip', once('2026-12-25')],
     ['Call Ana the day after tomorrow', 'Call Ana', once('2026-12-25')],
     ['Dentist day after tomorrow', 'Dentist', once('2026-12-25')],
+    ['Dentist Mon. 3pm', 'Dentist', once('2026-12-28', '15:00')],
+    ['Call mom Monday.', 'Call mom.', once('2026-12-28')],
+    ['Buy milk (tomorrow, 2 liters)', 'Buy milk (2 liters)', once('2026-12-24')],
+    ['Call Ben [tomorrow]', 'Call Ben', once('2026-12-24')],
+    ['Get milk tomorrow and 2 eggs', 'Get milk and 2 eggs', once('2026-12-24')],
+    ['Buy a 5" pipe tomorrow, and a 3" one', 'Buy a 5" pipe, and a 3" one', once('2026-12-24')],
+    // A letter out of a printed page. It has no capital one.
+    ['ﬁnish the essay tomorrow', 'ﬁnish the essay', once('2026-12-24')],
     ['Remind me to call mom at 5pm', 'Call mom', once('2026-12-23', '17:00')],
     ['Meeting 3-4pm tomorrow', 'Meeting 3-4pm', once('2026-12-24', '15:00')],
     ['Shift Mon 9am-5pm', 'Shift 9am-5pm', once('2026-12-28', '09:00')]
@@ -200,6 +209,7 @@ describe('a day in the middle of other words counts, and stays there', () => {
     ['Is it due today?', once('2026-12-23')],
     ['What time does the shop open on Friday?', once('2026-12-25')],
     // Only one day and one time can be kept, so the words have to say the rest.
+    ['Meet Ana tomorrow 3pm to 5', once('2026-12-24', '15:00')],
     ['Swim Tuesday and Thursday', once('2026-12-29')],
     ['Meeting 5pm-6pm', once('2026-12-23', '17:00')],
     ['Meeting from 5pm to 6pm', once('2026-12-23', '17:00')]
@@ -212,4 +222,11 @@ it('keeps every letter of a long sentence', () => {
   const long = 'Ask the landlord about the heating in the small room because it has been cold there since the first week of the month and the window does not close and the neighbours say that theirs is broken as well, so we could go together';
   expect(read(long).title).toBe(long);
   expect(read(`${long} tomorrow`)).toMatchObject({ title: long, schedule: once('2026-12-24') });
+});
+
+// A key or a picture that was pasted as text, and a long divider. A pattern that tries every one of these
+// letters as a beginning does not come to an end in time.
+it.each(['a', '7', '-', '(', '"'])('reads 300,000 times "%s" at once', (letter) => {
+  const long = letter.repeat(300_000);
+  expect(read(`x ${long} x tomorrow`)).toEqual(expect.objectContaining({ title: `X ${long} x`, schedule: once('2026-12-24') }));
 });

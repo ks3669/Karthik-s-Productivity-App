@@ -21,7 +21,7 @@ import {
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
-import { titleFrom } from '../domain/notes/title';
+import { noteTitleFrom } from '../domain/notes/title';
 import { scheduleWords, whenFound } from '../domain/reminders/inWords';
 import { heardSchedule, readReminder, saysWhen } from '../domain/reminders/readReminder';
 import { isTooLong } from '../domain/reminders/title';
@@ -218,12 +218,12 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     });
 
     // Says before it is saved what was understood. One without a day counts for today.
-    const understood = readReminder(trimmed, now);
-    const add: PaletteAction = isTooLong(trimmed)
+    const understood = isTooLong(trimmed) ? null : readReminder(trimmed, now);
+    const add: PaletteAction = !understood
       ? {
           // Only a note has room for all of it.
           id: 'quick-note',
-          label: `Start a note: ${titleFrom(trimmed)}`,
+          label: `Start a note: ${noteTitleFrom(trimmed).title}`,
           hint: '',
           icon: WORKSPACE_SERVICE_ICONS.notes,
           run: async () => {
@@ -257,8 +257,10 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     // A page called by its name comes before a note that only mentions the word. Anything that
     // changes a setting comes after them, so Enter never does that by surprise.
     const named = fitting.filter((a) => places.some(({ id }) => id === a.id) && a.label.toLowerCase().startsWith(q));
-    // "Call mom Friday 3pm" is something to add, not to find. Only what has all of these words stays before it.
-    const addFirst = saysWhen(understood) && understood.title.toLowerCase() !== q && complete.length === 0;
+    // "Call mom Friday 3pm" or a whole page is something to add, not to find. Only what has all of these words
+    // stays before it.
+    const isToAdd = !understood || (saysWhen(understood) && understood.title.toLowerCase() !== q);
+    const addFirst = isToAdd && complete.length === 0;
     return [
       ...(addFirst ? [add] : []),
       ...named,

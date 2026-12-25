@@ -1,6 +1,6 @@
 import { splitTextByMatchedTerms, type UniversalNoteHit, type UniversalReminderHit } from '../../core/search/searchEngine';
 import { heardSchedule, readReminder } from '../../domain/reminders/readReminder';
-import { titleFrom } from '../../domain/notes/title';
+import { noteTitleFrom } from '../../domain/notes/title';
 import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
 import { isTooLong } from '../../domain/reminders/title';
 import type { ReminderItem } from '../../domain/reminders/types';
@@ -131,7 +131,7 @@ export function foundLines(
     const side = scheduleWords(heardSchedule(heard, now), now);
     offers.push({ id: 'add', kind: 'add', title: `Remind me: ${heard.title}`, side });
   }
-  if (words.length > 1) offers.push({ id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` });
+  if (words.length > 1) offers.push({ id: 'write', kind: 'write', title: `Start a note: ${noteTitleFrom(words).title}` });
 
   const hits = [...found.reminders, ...found.notes];
   const called = hits.filter((hit) => isCalled(hit, wordsOf(words)));
