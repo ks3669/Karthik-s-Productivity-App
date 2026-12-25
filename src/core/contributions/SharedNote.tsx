@@ -249,6 +249,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     };
     startPolling();
     document.addEventListener('visibilitychange', onVisibility);
+    // At `pagehide` it can be too late: when the page is loaded again, Chrome sometimes drops what starts only then.
+    window.addEventListener('beforeunload', sendNow);
     window.addEventListener('pagehide', sendNow);
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
@@ -258,6 +260,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       clearTimeout(nextTry.current);
       stopPolling();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('beforeunload', sendNow);
       window.removeEventListener('pagehide', sendNow);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);

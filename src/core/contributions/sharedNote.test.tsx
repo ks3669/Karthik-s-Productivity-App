@@ -230,6 +230,7 @@ it('asks after a break in the connection when somebody else has changed the same
 
 it.each([
   ['another app comes to the front', () => putAway(true)],
+  ['the page is about to go', () => act(async () => { window.dispatchEvent(new Event('beforeunload')); })],
   ['the page is closed', () => act(async () => { window.dispatchEvent(new Event('pagehide')); })],
   ['another window comes to the front', () => act(async () => { window.dispatchEvent(new Event('blur')); })]
 ])('sends what is not saved yet as soon as %s', async (_when, leave) => {
