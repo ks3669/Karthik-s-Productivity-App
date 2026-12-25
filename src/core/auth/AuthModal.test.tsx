@@ -271,8 +271,14 @@ describe('waiting for the mail', () => {
     await show('signup');
     expect(title()).toBe('Check your mail');
     await press('Sign in instead');
-    expect([title(), isOpen()]).toEqual(['Welcome back', false]);
+    expect(title()).toBe('Welcome back');
     hasKeyboard('Password');
+  });
+
+  it.each(['Use another address', 'Sign in instead'])('does not come back by itself after another way on: %s', async (way) => {
+    await makeAccount();
+    await press(way);
+    expect(readPendingMail()).toMatchObject({ email: 'ann@example.invalid', open: false });
   });
 
   it('is where signing in leads before the address is confirmed', async () => {
@@ -382,8 +388,9 @@ describe('a link from the mail', () => {
   it('is remembered when the window is opened again', async () => {
     keepPendingMail({ email: 'ann@example.invalid', at: Date.now(), again: false, bring: true, open: false, confirmed: true });
     await show('signup');
-    await press('Sign in');
-    expect([title(), field('Email').value]).toEqual(['Welcome back', 'ann@example.invalid']);
+    expect(title()).toBe('Create your account');
+    await show('signin');
+    expect([title(), field('Email').value, field('Bring the notes').checked]).toEqual(['Welcome back', 'ann@example.invalid', true]);
   });
 
   it.each([
@@ -430,7 +437,7 @@ it('says why it takes long when the work itself is on its way', async () => {
   const usual = 'Your notes and reminders on all your devices.';
   const long = 'You are signed in, and your work is still loading. With a slow connection this can take a few minutes.';
   let answer = (_: Error) => {};
-  app.signIn.mockReturnValue(new Promise((_, reject) => (answer = reject)));
+  app.signIn.mockImplementation(() => new Promise((_, reject) => (answer = reject)));
   await show('signin');
   await type('Email', 'ann@example.invalid');
   await type('Password', PASSWORD);
@@ -441,9 +448,14 @@ it('says why it takes long when the work itself is on its way', async () => {
   expect([words().textContent, words().className, button('Signing in…').disabled]).toEqual([long, 'is-told', true]);
 
   // An answer ends the waiting, and no old sentence comes later.
-  await act(async () => answer(new Error('Your account changed in another tab. Please sign in again.')));
+  const changed = 'Your account changed in another tab. Please sign in again.';
+  await act(async () => answer(new Error(changed)));
+  expect([words().textContent, button('Sign in').disabled]).toEqual([changed, false]);
+  await press('Sign in');
+  await later(5_000);
+  await act(async () => answer(new Error(changed)));
   await later(60_000);
-  expect([words().textContent, button('Sign in').disabled]).toEqual(['Your account changed in another tab. Please sign in again.', false]);
+  expect(words().textContent).toBe(changed);
   vi.useRealTimers();
 });
 
