@@ -1,6 +1,7 @@
-import { hasActiveSchedule } from './schedule';
+import { repeats } from './choosing';
+import { comeOnSameDays, keepMonthDay, scheduleOf } from './occurrence';
+import { hasActiveSchedule, toIsoDate } from './schedule';
 import type { ReminderItem, ReminderSchedule, ReminderTag } from './types';
-import { toIsoDate } from './schedule';
 
 export type DuplicateResolutionReason =
   | 'same-schedule'
@@ -87,11 +88,43 @@ function scheduleInfoScore(s: ReminderSchedule): number {
   return score;
 }
 
+type PairDecision = Exclude<DuplicateDecision, { kind: 'none' }>;
+
+/**
+ * For two of which at least one repeats. The date of a rhythm is only the day on which it began, so
+ * it is never compared here, and one from the past is no older version of anything. What counts is
+ * whether the two come on the same days from now on. If they do, the rhythm in the list stays as it
+ * is and only gets a time that it did not have, because a turn of it may still be open.
+ */
+function evaluateRhythm(existing: ReminderItem, inc: ReminderSchedule, today: Date): PairDecision {
+  const ex = existing.schedule!;
+  const keep = (reason: DuplicateResolutionReason, nextSchedule = ex): PairDecision => ({
+    kind: 'auto-replace',
+    existing,
+    nextSchedule,
+    reason
+  });
+  const ask = (reason: DuplicateConflictReason): PairDecision => ({ kind: 'conflict', existing, reason });
+
+  const sameTime = (ex.time || null) === inc.time;
+  // "Buy milk at 5 PM" said nothing about the day, so a day and a rhythm take nothing away from it.
+  if (!repeats(ex) && !ex.date && inc.date && sameTime) return keep('more-info', inc);
+  const isSameKind =
+    ex.repeat === inc.repeat &&
+    (inc.repeat !== 'custom' ||
+      ((ex.customEvery || 1) === (inc.customEvery || 1) && (ex.customUnit || 'days') === (inc.customUnit || 'days')));
+  if (!isSameKind) return ask('conflicting-repeat');
+  if (!comeOnSameDays(scheduleOf(existing), keepMonthDay(ex, inc), today)) return ask('conflicting-future-dates');
+  if (sameTime) return keep('same-schedule');
+  if (!inc.time) return keep('keep-existing-richer');
+  return ex.time ? ask('conflicting-time') : keep('more-info', { ...ex, time: inc.time });
+}
+
 function evaluatePair(
   existing: ReminderItem,
   incomingSchedule: ReminderSchedule | null,
-  todayIso: string
-): Exclude<DuplicateDecision, { kind: 'none' }> {
+  today: Date
+): PairDecision {
   const exSched = normalizeSchedule(existing.schedule);
   const inSched = incomingSchedule;
 
@@ -126,15 +159,11 @@ function evaluatePair(
   const ex = exSched!;
   const inc = inSched!;
 
-  // 3) Repeat rule mismatch (e.g. Monthly vs Weekly) -> ask the user.
-  if (ex.repeat !== inc.repeat) {
-    if (!ex.date && inc.date && inc.repeat !== 'none' && ex.repeat === 'none') {
-      return { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'more-info' };
-    }
-    return { kind: 'conflict', existing, reason: 'conflicting-repeat' };
-  }
+  // 3) A rhythm has no date that could be compared.
+  if (repeats(ex) || repeats(inc)) return evaluateRhythm(existing, inc, today);
 
   // 4) Date comparison (past vs today/future vs both future).
+  const todayIso = toIsoDate(today);
   if (ex.date && inc.date && ex.date !== inc.date) {
     const exPast = ex.date < todayIso;
     const incPast = inc.date < todayIso;
@@ -160,7 +189,7 @@ function evaluatePair(
     return { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
   }
 
-  // 6) Same date (or both undated repeat): compare times.
+  // 6) Same date: compare times.
   if (ex.time !== inc.time) {
     if (!ex.time && inc.time) {
       return { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'more-info' };
@@ -200,8 +229,7 @@ export function evaluateDuplicateReminder(
   if (matches.length === 0) return { kind: 'none' };
 
   const inSched = normalizeSchedule(incoming.schedule);
-  const todayIso = toIsoDate(refDate);
-  const decisions = matches.map((existing) => evaluatePair(existing, inSched, todayIso));
+  const decisions = matches.map((existing) => evaluatePair(existing, inSched, refDate));
 
   // Pass 1: exact same schedule anywhere in the list always wins (never duplicate!).
   const exact = decisions.find(
@@ -216,6 +244,7 @@ export function evaluateDuplicateReminder(
     if (found) return found;
   }
 
-  // Pass 3: every matching card genuinely conflicts -> ask the user once.
-  return decisions[0];
+  // Pass 3: every matching card genuinely conflicts -> ask the user once, about the one that is most
+  // like it. A rhythm and its missed turn have the same name (`moveOpenTurn`).
+  return decisions.find(({ existing }) => repeats(existing.schedule) === repeats(inSched)) ?? decisions[0];
 }
