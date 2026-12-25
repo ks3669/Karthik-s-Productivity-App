@@ -206,10 +206,11 @@ async function leaving(browser, origin, screen) {
   await back();
   assert.equal(await line.inputValue(), '');
 
-  // Escape throws them away, and only spaces are no note.
-  await write('not this');
+  // Escape, which many press by habit, throws nothing away. Only spaces are no note.
+  await write('still here');
   await page.keyboard.press('Escape');
-  assert.equal(await line.inputValue(), '');
+  assert.equal(await line.inputValue(), 'still here');
+  await line.fill('');
   await write('   ');
   await goTo('Home');
   await goTo('Notes');
