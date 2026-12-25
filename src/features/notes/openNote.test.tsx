@@ -239,6 +239,44 @@ describe('what belongs to a note', () => {
     expect(isWriting()).toBe(false);
   });
 
+  it('marks the shared words by itself where nobody can point, only while somebody writes, and saves none of it', async () => {
+    const marked = () => all('.note-live-match-word').map((word) => word.textContent);
+    const html = '<p>Tomatoes and basil along the southern wall</p>';
+    const notes = [
+      note('1', 'Garden', { html }),
+      note('2', 'Tomatoes', { html: '<p>Basil keeps tomatoes healthy</p>' }),
+      note('3', 'Paint', { html: '<p>The southern wall is dry</p>' })
+    ];
+    const whole = ['Tomatoes', 'basil', 'southern', 'wall'];
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query !== '(hover: hover)' }));
+    await open(notes);
+    await press(row('Garden'));
+    await wait(300);
+    const related = all('.related-note');
+    expect([related.length, marked()]).toEqual([2, []]);
+
+    await press(button('Edit note'));
+    const cursor = text().editor.state.selection.toJSON();
+    expect(marked()).toEqual(whole);
+    // A finger on one of the notes shows its words. Then all of them come back.
+    await act(async () => related[0].dispatchEvent(new Event('pointerover', { bubbles: true })));
+    expect(marked()).toEqual(['Tomatoes', 'basil']);
+    await act(async () => related[0].dispatchEvent(new Event('pointerout', { bubbles: true })));
+    expect(marked()).toEqual(whole);
+    expect([text().editor.state.selection.toJSON(), stored()[0].html]).toEqual([cursor, html]);
+
+    await edit((editor) => editor.commands.insertContent(', and more basil'));
+    expect(marked()).toEqual([...whole, 'basil']);
+    expect(stored()[0].html).toBe('<p>Tomatoes and basil along the southern wall, and more basil</p>');
+    await press(button('Done'));
+    expect(marked()).toEqual([]);
+
+    // With a mouse, one has to point.
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await press(button('Edit note'));
+    expect(marked()).toEqual([]);
+  });
+
   it('comes below the empty paper when it is found while somebody writes, and moves nothing when it is there before', async () => {
     const found = () => ({ related: all('.related-note').length, hasRoom: all('.note-leaf.has-room').length === 1 });
     await open([

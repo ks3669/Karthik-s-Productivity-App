@@ -225,8 +225,22 @@ async function emptyPaper(browser, origin, screen) {
   await page.getByRole('button', { name: 'Make a reminder from the checklist' }).waitFor();
   await related.waitFor();
   await nothingOnIt('What is found while somebody writes');
+
+  // With a mouse one points at a related note to see the words it shares. A finger cannot do that. There they
+  // are marked until "Done", also after a finger was on a note. Writing goes on where the cursor is.
+  const marked = async (words, when) =>
+    assert.deepEqual(await page.locator('.note-live-match-word').allInnerTexts(), words, `Shared words ${when} at ${width}`);
+  const byThemselves = screen.hasTouch ? ['tomatoes'] : [];
+  await marked(byThemselves, 'while somebody writes');
+  await related.dispatchEvent('pointerover');
+  await marked(['tomatoes'], 'of the note one points at');
+  await related.dispatchEvent('pointerout');
+  await marked(byThemselves, 'when nobody points any more');
+  await page.keyboard.type(' and more');
   await isSaved(page);
-  assert.match((await stored('Alone')).html, /Something else for the tomatoes/);
+  assert.match((await stored('Alone')).html, /Something else for the tomatoes and more</);
+  await press('Done');
+  await marked([], 'after "Done"');
   await done();
 }
 
