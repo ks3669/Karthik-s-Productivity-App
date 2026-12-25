@@ -8,7 +8,7 @@ import { getActiveUserScopeId } from '../storage/scope';
 import { ScrollPlace } from '../ui/ScrollPlace';
 import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
 import { BothVersions } from './BothVersions';
-import { documentText, hasChanges, mergeDraft, planDocument } from './document';
+import { documentText, hasChanges, mergeDraft, planDocument, wholeText } from './document';
 import { DocumentEditor } from './DocumentEditor';
 import { EarlierCopies } from './EarlierCopies';
 import { Trouble } from './parts';
@@ -41,7 +41,7 @@ type Sent = { revision: number; before: string; field: string; text: string };
 function join({ doc, draft, start }: Session) {
   const saved = documentText(doc?.lines ?? []);
   if (draft === undefined) return saved;
-  return start === undefined ? draft : mergeDraft(start, draft, saved);
+  return start === undefined ? wholeText(draft) : mergeDraft(start, wholeText(draft), saved);
 }
 
 function isSaved(session: Session) {
@@ -109,9 +109,9 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     const arrived = sent.current.filter((one) => hasChanges(one.before, one.text, remote));
     const last = arrived.find((one) => one.text === remote) ?? arrived.at(-1);
     sent.current = sent.current.filter((one) => one.revision >= next.revision);
-    const from = last?.field ?? start ?? before;
+    const from = wholeText(last?.field ?? start ?? before), text = wholeText(field);
     // Two different versions wait for the answer of the person. Two equal ones need no question.
-    const joined = conflict && field !== remote ? null : mergeDraft(from, field, remote);
+    const joined = conflict && text !== remote ? null : mergeDraft(from, text, remote);
     // Drawn at once: a letter typed into the old text would look as if I had deleted what is new in it.
     flushSync(() => {
       if (joined === null) update({ doc: next, draft: field, conflict: true });

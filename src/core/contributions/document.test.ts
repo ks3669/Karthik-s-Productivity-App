@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { hasChanges, mergeDraft, moveCursor, planDocument } from './document';
+import { hasChanges, mergeDraft, moveCursor, planDocument, wholeText } from './document';
 
 const lines = ['A', 'B', 'C'].map((body, id) => ({ id, body, version: 1, mine: false }));
 
@@ -7,6 +7,12 @@ it('retains authors across insertions, deletions, blank lines and Unicode paste'
   expect(planDocument(lines, 'A\n\n📚\nC\n').patch).toEqual([1, '', '📚', 3, '']);
   expect(planDocument(lines, '').patch).toEqual(['']);
   expect(planDocument([], 'new').patch).toEqual(['new']);
+});
+
+it('puts a sign in the place of half an emoji, and leaves whole ones alone', () => {
+  expect(wholeText('Cake \ud83c')).toBe('Cake \ufffd');
+  expect(wholeText('\udf82 and 🎂 and 👩‍👧')).toBe('\ufffd and 🎂 and 👩‍👧');
+  expect(wholeText('A\0B')).toBe('A\ufffdB');
 });
 
 it('bounds the diff and checks UTF-8 bytes, including when combining drafts', () => {

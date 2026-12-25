@@ -43,6 +43,11 @@ export function documentText(lines: Line[]) {
   return lines.map(line => line.body).join('\n');
 }
 
+/** What the database takes: half of an emoji that was cut in two becomes "�", and so does a zero character. */
+export function wholeText(text: string) {
+  return text.replace(/[\p{Cs}\0]/gu, '\ufffd');
+}
+
 export function planDocument(lines: Line[], text: string) {
   const next = text.split('\n');
   const encoder = new TextEncoder();
