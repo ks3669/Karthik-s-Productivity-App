@@ -239,6 +239,25 @@ describe('what belongs to a note', () => {
     expect(isWriting()).toBe(false);
   });
 
+  it('comes below the empty paper when it is found while somebody writes, and moves nothing when it is there before', async () => {
+    const found = () => ({ related: all('.related-note').length, hasRoom: all('.note-leaf.has-room').length === 1 });
+    await open([
+      note('1', 'Garden', { html: '<p>Something else</p>' }),
+      note('2', 'Tomatoes', { html: '<p>Basil keeps tomatoes healthy</p>' })
+    ]);
+    await press(row('Garden'));
+    expect(found()).toEqual({ related: 0, hasRoom: false });
+    await press(button('Edit note'));
+    expect(found()).toEqual({ related: 0, hasRoom: true });
+    await edit((editor) => editor.commands.insertContent(' about tomatoes and basil'));
+    await wait(400);
+    expect(found()).toEqual({ related: 1, hasRoom: true });
+    await press(button('Done'));
+    expect(found()).toEqual({ related: 1, hasRoom: false });
+    await press(button('Edit note'));
+    expect(found()).toEqual({ related: 1, hasRoom: false });
+  });
+
   it('writes what is said where the cursor is, and stops listening with Done', async () => {
     let speech!: Speech;
     class Speech {
