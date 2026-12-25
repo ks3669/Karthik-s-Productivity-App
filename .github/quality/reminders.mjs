@@ -282,10 +282,11 @@ async function lateOnes(browser, origin) {
       ];
     })), [], `${width}: everything in a row has its room`);
 
-    // A thin line says that the words can be pressed: always for a finger, for a mouse when it is on the row.
+    // A thin line says that a press shows more: under a late one always for a finger, for a mouse when it is on the row.
     const line = title => when(title).evaluate(words => getComputedStyle(words).textDecorationColor);
     const isSeen = async title => !/^(transparent|rgba\(.*, 0\))$/.test(await line(title));
     assert.equal(await isSeen('Send the invoice'), isPhone, `${width}: the line under the words at rest`);
+    assert.equal(await isSeen('Go for a run'), false, `${width}: one that is not late has no line at rest, so the list stays calm`);
     if (!isPhone) {
       await when('Send the invoice').hover();
       assert.equal(await isSeen('Send the invoice'), true, 'The mouse on the row brings the line');

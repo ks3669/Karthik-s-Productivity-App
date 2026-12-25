@@ -264,8 +264,9 @@
       display: none;
     }
     /* With a mouse the thin line under what can be pressed comes when it is on the row. A finger points at
-       nothing before it presses, so there the words for when always have it, only fainter. */
-    .reminders button.row-when {
+       nothing before it presses. A late one has more to say after a press, so there it always stands,
+       only fainter. Under every time it would make the list restless. */
+    .reminders button.row-when.is-late {
       text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
     }
   }
