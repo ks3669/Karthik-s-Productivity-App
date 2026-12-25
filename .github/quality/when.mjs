@@ -83,10 +83,26 @@ async function openGuest(browser, origin, { name, ...screen }) {
   const word = text => page.locator('.unfold.is-on .when-words').getByRole('button', { name: text, exact: true });
   /** What is open now, in a row or in the line to add one. */
   const picker = page.locator('.unfold.is-on').getByRole('group', { name: 'Schedule reminder', exact: true });
+  /** Waits until a part has come to rest. Between its opening and the scrolling it stands still for a moment, so it has to stay for a while. */
+  const atRest = async part => {
+    for (let last, still = 0, tries = 0; tries < 130; tries += 1) {
+      const place = JSON.stringify(await part.boundingBox());
+      still = place === last ? still + 1 : 0;
+      if (still === 4) return;
+      last = place;
+      await page.waitForTimeout(60);
+    }
+    throw new Error(`${name}: it never stands still`);
+  };
   return {
     page, row, time, word, picker,
     day: date => picker.locator(`[data-date="${date}"]`),
-    press: text => picker.getByRole('button', { name: text, exact: true }).click(),
+    /** Presses this, or the button of the calendar with this name. One that moves away between down and up takes no press, so it has to be at rest. */
+    press: async what => {
+      const button = typeof what === 'string' ? picker.getByRole('button', { name: what, exact: true }) : what;
+      await atRest(button);
+      await button.click();
+    },
     /** Which month or months the calendar shows. */
     shows: text => picker.locator('.when-name').getByText(text, { exact: true }).waitFor(),
     /** Every day that is offered now. None when nothing is open. */
@@ -94,16 +110,7 @@ async function openGuest(browser, origin, { name, ...screen }) {
     closed: () => page.waitForFunction(() => !document.querySelector('.when-words')),
     says: words => page.locator('.said-words').getByText(words, { exact: true }).waitFor(),
     undo: () => page.getByRole('button', { name: 'Undo', exact: true }).click(),
-    /** Waits until a part has come to rest. How long an opening takes depends on the machine. */
-    atRest: async part => {
-      for (let last, tries = 0; tries < 40; tries += 1) {
-        const place = JSON.stringify(await part.boundingBox());
-        if (place === last) return;
-        last = place;
-        await page.waitForTimeout(150);
-      }
-      throw new Error(`${name}: it never stands still`);
-    },
+    atRest,
     /** Waits until the keyboard is on this day. */
     onDay: date => page.waitForFunction(wanted => document.activeElement?.dataset.date === wanted, date),
     /** Waits until this is what is really saved for the reminder. */
@@ -124,7 +131,7 @@ async function openGuest(browser, origin, { name, ...screen }) {
 
 /** One press on a word is the whole answer. */
 async function oneWord(browser, origin, screen) {
-  const { page, row, time, word, words, closed, says, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
+  const { page, row, time, word, words, press, closed, says, undo, isSavedAs, atRest, done } = await openGuest(browser, origin, screen);
   const isPhone = screen.name === 'phone';
 
   await time('invoice').click();
@@ -147,7 +154,7 @@ async function oneWord(browser, origin, screen) {
     }
   }
 
-  await word('Tomorrow').click();
+  await press(word('Tomorrow'));
   await closed();
   await isSavedAs('invoice', once('2026-12-24', '17:00'));
   await says('Moved to tomorrow');
@@ -159,14 +166,14 @@ async function oneWord(browser, origin, screen) {
   // asked for the day it has already.
   await time('class').click();
   assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Saturday', 'Any day', 'Choose a date']);
-  await word('Saturday').click();
+  await press(word('Saturday'));
   await isSavedAs('class', { date: '2026-12-26', time: '18:00', repeat: 'weekly', weeklyDays: [6] });
   await says('Every Saturday from now on');
   await undo();
   await isSavedAs('class', { date: '2026-12-28', time: '18:00', repeat: 'weekly', weeklyDays: [1] });
 
   await time('dentist').click();
-  await word('Any day').click();
+  await press(word('Any day'));
   await closed();
   await isSavedAs('dentist', null);
   await undo();
@@ -184,7 +191,7 @@ async function oneWord(browser, origin, screen) {
   }
   // Today has two, one of them late, and tomorrow has nine. So the first day with less is Friday.
   assert.deepEqual(await words(), ['Today', 'Tomorrow', 'Friday nothing yet', 'Saturday', 'Monday', 'Choose a date']);
-  await word('Monday').click();
+  await press(word('Monday'));
   const { date } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).find(r => r.id === 'when-last').schedule, REMINDERS);
   assert.equal(date, '2026-12-28');
   await done();
@@ -197,7 +204,7 @@ async function withCalendar(browser, origin, screen) {
 
   await time('invoice').click();
   const before = await word('Today').boundingBox();
-  await word('Choose a date').click();
+  await press(word('Choose a date'));
   await picker.getByRole('button', { name: 'Done' }).waitFor();
   assert.deepEqual(await words(), ['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Any day', ...(isPhone ? ['Done'] : [])]);
   // It comes into sight by itself, as far as there is room for it below the line it is for. On a phone
@@ -224,7 +231,7 @@ async function withCalendar(browser, origin, screen) {
     assert.equal(await picker.locator('.when-tell').textContent(), 'Tuesday, December 22', 'a finger points at no other day');
   }
 
-  await word('Saturday').click();
+  await press(word('Saturday'));
   await isSavedAs('invoice', once('2026-12-26', '17:00'));
   assert.equal(await day('2026-12-26').getAttribute('aria-selected'), 'true');
   await press('9 AM');
@@ -241,12 +248,12 @@ async function withCalendar(browser, origin, screen) {
 
   // Another month by its name, and a rhythm that goes there. That is for good, so the page says it.
   await time('class').click();
-  await word('Choose a date').click();
-  await picker.locator('.when-name').click();
+  await press(word('Choose a date'));
+  await press(picker.locator('.when-name'));
   await shows('Which month?');
   await press('February 2027');
   await shows('February 2027');
-  await day('2027-02-11').click();
+  await press(day('2027-02-11'));
   await isSavedAs('class', { date: '2027-02-11', time: '18:00', repeat: 'weekly', weeklyDays: [4] });
   await press('Previous month');
   await shows('January 2027');
@@ -260,7 +267,7 @@ async function withCalendar(browser, origin, screen) {
 
   // Something that comes again and again begins on the day it stands on.
   await time('dentist').click();
-  await word('Choose a date').click();
+  await press(word('Choose a date'));
   await press('Weekly');
   await isSavedAs('dentist', { date: '2026-12-23', time: '15:00', repeat: 'weekly', weeklyDays: [3] });
   await press('Friday');
@@ -279,11 +286,11 @@ async function withCalendar(browser, origin, screen) {
   // The time of another row closes this one and opens that one. A press on something else only closes.
   await time('invoice').click();
   await word('Choose a date').waitFor();
-  await time('dentist').click();
+  await press(time('dentist'));
   await row('dentist').locator('.when-words').waitFor();
   await row('invoice').locator('.when-words').waitFor({ state: 'detached' });
   assert.deepEqual(await words(), ['Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
-  await page.getByRole('heading', { name: 'Reminders', exact: true }).click();
+  await press(page.getByRole('heading', { name: 'Reminders', exact: true }));
   await closed();
   await isSavedAs('dentist', once('2026-12-23', '15:00'));
   await done();
@@ -299,7 +306,7 @@ async function withHints(browser, origin, screen) {
   // One press does what it says.
   await time('invoice').click();
   await word('Today').locator('.when-room').getByText('only 1 thing', { exact: true }).waitFor();
-  await word('Today').click();
+  await press(word('Today'));
   await closed();
   await isSavedAs('invoice', once('2026-12-23', '17:00'));
   await undo();
@@ -316,7 +323,7 @@ async function withHints(browser, origin, screen) {
     await passport.getByRole('button', { name: 'Schedule reminder: Renew my passport' }).click();
   }
   const friday = word('Friday').locator('.when-room');
-  await word('Choose a date').click();
+  await press(word('Choose a date'));
   await picker.getByRole('button', { name: 'Done' }).waitFor();
   const muted = await colour(picker.getByRole('heading', { name: 'Time', exact: true }));
   await page.waitForTimeout(700);
@@ -329,7 +336,7 @@ async function withHints(browser, origin, screen) {
   };
   const before = await placeOfTimes();
   // Yoga is at 6 PM on Monday, so not all times of that day are the same.
-  await day('2026-12-28').click();
+  await press(day('2026-12-28'));
   await tip.getByText('nothing else at 9 AM', { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await atRest(anyTime);
@@ -352,8 +359,8 @@ async function withHints(browser, origin, screen) {
 
   // What has its day already gets no hint.
   await time('dentist').click();
-  await word('Choose a date').click();
-  await day('2026-12-28').click();
+  await press(word('Choose a date'));
+  await press(day('2026-12-28'));
   await isSavedAs('dentist', once('2026-12-28', '15:00'));
   await press('Any time');
   await isSavedAs('dentist', once('2026-12-28'));
@@ -371,7 +378,7 @@ async function addWithCalendar(browser, origin, screen) {
   await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).click();
   // How much is on a day already is counted on the device.
   assert.equal(await day('2026-12-24').getAttribute('aria-label'), 'Thursday, December 24, 9 things there');
-  await day('2026-12-28').click();
+  await press(day('2026-12-28'));
   await understood('Monday');
   assert.equal(await word('Monday').count(), 0, 'a day in words can be typed here');
   await press('nothing else at 9 AM');
@@ -382,7 +389,7 @@ async function addWithCalendar(browser, origin, screen) {
   assert.equal(await field.inputValue(), 'Buy a gift', 'Enter in the time did not add it yet');
   await press('Any day');
   await page.waitForFunction(() => !document.querySelector('.understood.is-on'));
-  await day('2026-12-28').click();
+  await press(day('2026-12-28'));
   await press('Done');
   await page.waitForFunction(() => !document.querySelector('.sched'));
   await page.getByRole('button', { name: 'Add', exact: true }).click();
