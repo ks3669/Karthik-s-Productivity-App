@@ -43,6 +43,7 @@ const show = (more: Partial<ReminderItem> = {}, isCategoryOpen = true) => {
         onDeletePrimary={nothing}
         onToggleSubComposer={nothing}
         onCloseSubComposer={nothing}
+        newStep={{ words: () => '', write: nothing }}
         onToggleSchedule={nothing}
         onCloseSchedule={nothing}
         onUpdateSchedule={nothing}

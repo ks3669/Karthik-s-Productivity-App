@@ -3,6 +3,7 @@ import { Timer, Trash2 } from 'lucide-react';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
 import type { SubReminder } from '../../../domain/reminders/types';
+import type { StepWords } from '../hooks/useRowPart';
 import { Rename } from './Rename';
 
 interface SubReminderTreeProps {
@@ -12,7 +13,8 @@ interface SubReminderTreeProps {
   parentCompleted: boolean;
   onToggleSub: (parentId: string, subId: string) => void;
   onDeleteSub: (parentId: string, subId: string) => void;
-  onAddSub: (parentId: string, title: string) => void;
+  /** What is typed in the field for a new step. Closing the field adds it. */
+  newStep: StepWords;
   onEditSub?: (parentId: string, subId: string, nextTitle: string) => void;
   onFocusSub?: (subTitle: string) => void;
   onCloseComposer: () => void;
@@ -26,7 +28,7 @@ export function SubReminderTree({
   parentCompleted,
   onToggleSub,
   onDeleteSub,
-  onAddSub,
+  newStep,
   onEditSub,
   onFocusSub,
   onCloseComposer
@@ -80,15 +82,15 @@ export function SubReminderTree({
         </div>
       )}
       <Unfold open={isComposerOpen && !parentCompleted} className="rem-under">
-        <NewStep onAdd={(title) => onAddSub(parentId, title)} onClose={onCloseComposer} />
+        <NewStep step={newStep} onClose={onCloseComposer} />
       </Unfold>
     </>
   );
 }
 
-/** One line to write a step. */
-function NewStep({ onAdd, onClose }: { onAdd: (title: string) => void; onClose: () => void }) {
-  const [draft, setDraft] = useState('');
+/** One line to write a step. Closing it adds the step, and Escape empties it first. */
+function NewStep({ step, onClose }: { step: StepWords; onClose: () => void }) {
+  const [draft, setDraft] = useState(step.words);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus({ preventScroll: true }), []);
 
@@ -97,9 +99,13 @@ function NewStep({ onAdd, onClose }: { onAdd: (title: string) => void; onClose: 
       className="sub-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!draft.trim()) return;
-        onAdd(draft);
-        onClose();
+        if (draft.trim()) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        // Somebody who types Japanese closes the list of signs with it, and goes on writing.
+        if (event.nativeEvent.isComposing) event.stopPropagation();
+        else step.write('');
       }}
     >
       <input
@@ -107,7 +113,10 @@ function NewStep({ onAdd, onClose }: { onAdd: (title: string) => void; onClose: 
         type="text"
         maxLength={120}
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          step.write(event.target.value);
+        }}
         placeholder="A smaller step"
         aria-label="New step"
         className="field"

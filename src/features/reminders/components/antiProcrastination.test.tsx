@@ -38,6 +38,7 @@ function renderCard(
         onDeletePrimary={handlers.onDeletePrimary ?? vi.fn()}
         onToggleSubComposer={vi.fn()}
         onCloseSubComposer={vi.fn()}
+        newStep={{ words: () => '', write: vi.fn() }}
         onToggleSchedule={vi.fn()}
         onCloseSchedule={vi.fn()}
         onUpdateSchedule={vi.fn()}

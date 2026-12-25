@@ -100,7 +100,7 @@ export function RemindersPage({
   });
   const rows = useHeldRows(shown);
   const { placed, held } = rows;
-  const below = useRowPart(rows, changes.scheduledSince);
+  const below = useRowPart(rows, changes.scheduledSince, saved.addSubReminder);
   const auth = useOptionalAuth();
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
@@ -272,6 +272,7 @@ export function RemindersPage({
         onDeletePrimary={() => remove(rem)}
         onToggleSubComposer={() => below.toggle(rem, 'step')}
         onCloseSubComposer={below.close}
+        newStep={below.step}
         onToggleSchedule={() => below.toggle(rem, 'date')}
         onCloseSchedule={below.close}
         onUpdateSchedule={saved.updateReminderSchedule}
