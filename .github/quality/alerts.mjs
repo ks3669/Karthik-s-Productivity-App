@@ -239,6 +239,10 @@ export async function checkAlerts(browser, origin) {
 
   for (const screen of SCREENS) await leavesThePageFree(browser, origin, screen);
   console.log('Alert cards leave the page, the quiet line, a window and the keyboard free, on every size of screen passed');
+
+  await onePressWithTheMouse(browser, origin);
+  await onePressWithAFinger(browser, origin);
+  console.log('A second press at the same place answers no other alert card and nothing below, with a mouse and a finger passed');
 }
 
 const TOUCH = { hasTouch: true, isMobile: true };
@@ -384,6 +388,10 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   const said = page.locator('.said');
   await page.getByRole('checkbox', { name: 'Mark as done: Due task 7', exact: true }).click();
   await said.getByText('Done: Due task 7').waitFor();
+  // As long as the mouse is on the cards its place stays empty. Then the next one comes in.
+  await page.getByText('6 reminders due · newest 3 shown').waitFor();
+  await apart(said, stack, 'the quiet line stands clear of the cards');
+  await page.mouse.move(5, 5);
   await page.getByText('6 reminders due · newest 4 shown').waitFor();
   await apart(said, stack, 'the quiet line stands clear of the cards');
   await said.getByRole('button', { name: 'Undo' }).click();
@@ -400,6 +408,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   await cards.first().locator('.alert-snooze-chip', { hasText: '15m' }).click();
   await page.locator('.dialog-backdrop .said').getByText('It comes back in 15 minutes').waitFor();
   // The ticked one was seen, so its Undo gives it back to the list and does not ring again.
+  await page.mouse.move(5, 5);
   await page.getByText('5 reminders due · newest 4 shown').waitFor();
   await apart(page.locator('.dialog-backdrop .said'), stack, 'the quiet line of a window stands clear of the cards');
   await window.getByRole('button', { name: 'Stop sprint', exact: true }).click();
@@ -425,4 +434,136 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
 
   assert.deepEqual(errors, []);
   await context.close();
+}
+
+/**
+ * Four cards on Home, and a hand that presses the same place more than once. The clock of the page stands
+ * still and only goes on when it is told to, because a busy machine can be slower than any second press.
+ */
+async function openFour(browser, origin, screen) {
+  const errors = [];
+  const { context, page } = await openWorkspace(browser, origin, errors, {
+    ...screen, reminders: [1, 2, 3, 4].map(n => open(`due-${n}`, `Due task ${n}`))
+  });
+  const card = n => page.locator('.alert-toast-card:not(.alert-toast-summary)').filter({ hasText: `Due task ${n}` });
+  await page.goto(origin + '/#home');
+  await page.getByRole('searchbox', { name: /^Search notes and reminders/ }).waitFor();
+  await card(4).waitFor();
+  await page.clock.pauseAt(at(9, 40));
+  /** Nothing in the box moves any more. */
+  const rested = () => page.waitForFunction(() =>
+    !document.querySelector('.alert-toast-stack')?.getAnimations({ subtree: true }).length);
+  await rested();
+  /** Lets the time go by in small steps until this is there. To save something takes as long as it takes. */
+  const until = async part => {
+    for (let i = 0; i < 60 && !(await part.isVisible()); i += 1) {
+      await page.waitForTimeout(20);
+      await page.clock.runFor(100);
+    }
+    await part.waitFor();
+  };
+  return {
+    page, card, rested, until,
+    due: words => until(page.locator('.alert-toast-summary').getByText(words, { exact: true })),
+    clearAll: page.getByRole('button', { name: 'Clear all', exact: true }),
+    /** Presses the middle of it once, and gives back a way to press the same place again. */
+    async press(part) {
+      const { x, y, width, height } = await part.boundingBox();
+      const again = () => screen.hasTouch ? page.touchscreen.tap(x + width / 2, y + height / 2) : page.mouse.click(x + width / 2, y + height / 2);
+      await again();
+      return again;
+    },
+    /** What is really done, and that Home is still there. */
+    async nothingElse(done, what) {
+      // An answer that was not meant would need this time to be saved and to take its card away.
+      await page.waitForTimeout(200);
+      await page.clock.runFor(700);
+      await rested();
+      const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), REMINDERS);
+      assert.deepEqual(saved.filter(one => one.completed).map(one => one.title), done.map(n => `Due task ${n}`), `${screen.name}: done after ${what}`);
+      assert.equal(await page.evaluate(() => location.hash), '#home', `${screen.name}: still on Home after ${what}`);
+    },
+    async done() {
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  };
+}
+
+async function onePressWithTheMouse(browser, origin) {
+  const { page, card, rested, due, clearAll, press, nothingElse, done } =
+    await openFour(browser, origin, { name: 'mouse', viewport: { width: 1280, height: 800 } });
+  const where = () => Promise.all([clearAll, card(3), card(1)].map(async part => (await part.boundingBox()).y));
+  const before = await where();
+
+  // Whatever is answered, all others stay exactly where they are, so the same place is empty then.
+  await card(4).hover();
+  const gotIt = await press(card(4).getByRole('button', { name: /^Got it/ }));
+  await due('3 reminders due');
+  await gotIt();
+  await rested();
+  assert.deepEqual(await where(), before, 'nothing moves under the mouse after "Got it"');
+  // Only that place rests. The next card can be answered at once.
+  const tick = await press(card(2).getByRole('checkbox'));
+  await due('2 reminders due');
+  await tick();
+  assert.deepEqual(await where(), before, 'nothing moves under the mouse after a tick');
+  await page.clock.runFor(2500);
+  await tick();
+  await gotIt();
+  await nothingElse([2], 'every place was pressed again, also much later');
+  await due('2 reminders due');
+
+  // It closes up when the mouse has left.
+  await page.mouse.move(5, 5);
+  await rested();
+  const [top, third, first] = await where();
+  assert(top > before[0] + 60 && third > before[1] + 30 && first === before[2], 'the box closes up when the mouse has left');
+  await done();
+}
+
+/** At 320 wide the quiet line comes down to where the last card was, with its Undo right under the finger. */
+async function onePressWithAFinger(browser, origin) {
+  const { page, card, rested, until, due, press, nothingElse, done } =
+    await openFour(browser, origin, { name: 'finger', viewport: { width: 320, height: 640 }, ...TOUCH });
+  const fold = page.locator('.alert-toast-fold');
+  const isFolded = async () => await fold.getAttribute('aria-expanded') === 'false';
+
+  // Folding uncovers the page.
+  await (await press(fold))();
+  await rested();
+  assert.equal(await isFolded(), true);
+  await nothingElse([], 'folding');
+  await page.clock.runFor(1100);
+  await press(fold);
+  await card(4).waitFor();
+  await rested();
+  await page.clock.runFor(1100);
+
+  // An open card is high, so after it the box is a good deal smaller.
+  await press(card(4).getByRole('button', { name: /^Later and more/ }));
+  await rested();
+  const gotIt = await press(card(4).getByRole('button', { name: /^Got it/ }));
+  await due('3 reminders due');
+  await gotIt();
+  await rested();
+  assert.equal(await isFolded(), false, 'the second tap does not fold the others away');
+
+  const tick = await press(card(2).getByRole('checkbox'));
+  await due('2 reminders due');
+  await rested();
+  await tick();
+  await nothingElse([2], 'the circle was tapped twice');
+
+  // The last card is gone, and an "Undo" or the page is there instead.
+  await page.clock.runFor(1100);
+  await press(card(3).getByRole('checkbox'));
+  await until(page.locator('.said').getByText('Done: Due task 3'));
+  await page.clock.runFor(1800);
+  await card(3).waitFor({ state: 'detached' });
+  const last = await press(card(1).getByRole('button', { name: /^Got it/ }));
+  await card(1).waitFor({ state: 'detached' });
+  await last();
+  await nothingElse([2, 3], 'the last card was answered');
+  await done();
 }

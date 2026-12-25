@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -15,7 +15,7 @@ import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { getOverdueReminders } from '../../domain/reminders/overdue';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
-import { startSprint, type SprintState } from '../../domain/reminders/sprint';
+import { startSprint, takeBackDone, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import { useEmailReview } from '../gmail/useEmailReview';
@@ -59,6 +59,18 @@ import './reminders.css';
 /** How long a ticked row stays, so that the tick can be seen. */
 const TICK_MS = 620;
 
+/**
+ * An answer goes with the first press of a double click, and the second one lands on what has come to its
+ * place. Where nothing can be pressed and no words can be marked it does not take the keyboard along: the
+ * letters go on in the line.
+ */
+const keepKeyboard = (event: MouseEvent) => {
+  const on = event.target as Element;
+  const hasWords = [...on.childNodes].some((part) => part.nodeType === Node.TEXT_NODE && part.textContent?.trim());
+  const canBePressed = on.closest('button, a, input, textarea, select, label, [tabindex], [contenteditable]');
+  if (event.detail === 2 && !hasWords && !event.currentTarget.contains(canBePressed)) event.preventDefault();
+};
+
 /** The model that knows categories, handed to the hook that uses it. */
 const categoryModel: CategoryModel = {
   isOn: isLocalMlEnabled,
@@ -86,7 +98,7 @@ export function RemindersPage({
   onOpenNotes?: () => void;
 }) {
   const saved = useReminders();
-  const { reminders, activeReminders, completedReminders, toggleReminder, rescheduleReminders } = saved;
+  const { reminders, activeReminders, completedReminders, rescheduleReminders } = saved;
   const now = useNow();
   const say = useSay();
   const { lit, light, unfolded, unfold } = useLitRows();
@@ -103,7 +115,7 @@ export function RemindersPage({
   });
   const rows = useHeldRows(shown);
   const { placed, held } = rows;
-  const below = useRowPart(rows, changes.scheduledSince);
+  const below = useRowPart(rows, changes.scheduledSince, saved.addSubReminder);
   const auth = useOptionalAuth();
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
@@ -217,10 +229,16 @@ export function RemindersPage({
     if (layout === 'categories') light([reminder.id]);
   };
 
-  const tick = (reminder: ReminderItem) => {
+  const tick = (reminder: ReminderItem, undoMore?: () => void) => {
     const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     below.leave(reminder, reminder.completed || isStill ? 0 : TICK_MS);
-    changes.tick(reminder);
+    changes.tick(reminder, undoMore);
+  };
+
+  /** "Done" in the two minutes or in the sprint is the same as the tick in the row, so it says the same. */
+  const doneInWindow = (id: string) => {
+    const reminder = find(id);
+    if (reminder) tick(reminder, () => setSprint((going) => going && takeBackDone(going)));
   };
 
   /** Begins a new reminder for a day that was pressed in the calendar. */
@@ -270,6 +288,7 @@ export function RemindersPage({
         onDeletePrimary={() => remove(rem)}
         onToggleSubComposer={() => below.toggle(rem, 'step')}
         onCloseSubComposer={below.close}
+        newStep={below.step}
         onToggleSchedule={() => below.toggle(rem, 'date')}
         onCloseSchedule={below.close}
         onUpdateSchedule={saved.updateReminderSchedule}
@@ -340,7 +359,7 @@ export function RemindersPage({
             onOpenBin={() => setBinOpen(true)}
           />
 
-          <div className="rem-top">
+          <div className="rem-top" onMouseDown={keepKeyboard}>
             <AddReminder draft={draft} now={now} reminders={reminders}>
               <DuplicateQuestion
                 conflict={draft.duplicate}
@@ -472,7 +491,7 @@ export function RemindersPage({
         onCloseIgnition={() => setIgnitionId(null)}
         sprint={sprint}
         onSprint={setSprint}
-        onDone={toggleReminder}
+        onDone={doneInWindow}
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
       />

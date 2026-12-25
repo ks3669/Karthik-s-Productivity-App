@@ -229,14 +229,17 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
         at().light?.([id]);
       },
 
-      /** Ticks it, or takes the tick away again. */
-      tick(reminder: ReminderItem) {
+      /** Ticks it, or takes the tick away again. `undoMore` takes back what else was changed along with it. */
+      tick(reminder: ReminderItem, undoMore?: () => void) {
         const { id, title, completed } = reminder;
         const now = new Date();
         const back = completed ? null : comesBackWords(reminder, now.getTime(), now);
         at().toggleReminder(id);
         at().say(completed ? `Back in the list: ${title}` : `Done: ${title}`, {
-          undo: () => at().toggleReminder(id),
+          undo: () => {
+            at().toggleReminder(id);
+            undoMore?.();
+          },
           also: back ? { label: `Bring it back ${back}`, run: () => bringBack(id) } : undefined
         });
         if (completed) at().light?.([id]);
