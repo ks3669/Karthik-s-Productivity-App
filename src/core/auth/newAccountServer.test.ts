@@ -7,6 +7,7 @@ import authHandler from '../../../api/auth.js';
 
 const EMAIL = 'maya@example.invalid';
 const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
 const NO_MAIL = 'No mail can be sent right now, so your account is not ready. Please try again in an hour.';
 
 const service = vi.fn();
@@ -115,7 +116,7 @@ describe('sending the mail again', () => {
     for (let i = 0; i < 10; i += 1) expect((await sendAgain(`person${i}@example.invalid`)).status).toBe(200);
     const answer = await sendAgain();
     expect(answer.status).toBe(429);
-    expect(answer.body).toEqual({ error: 'That was often in a short time. Please wait a few minutes.' });
+    expect(answer.body).toEqual({ error: TOO_OFTEN });
     expect(service).toHaveBeenCalledTimes(10);
     caller += 1;
     expect((await sendAgain()).status).toBe(200);
@@ -193,10 +194,18 @@ describe('signing in', () => {
   });
 
   it('says that the password is wrong only when it is', async () => {
+    const wrong = { error: 'Invalid email or password.', code: 'wrong_password' };
     says(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
-    expect(await signIn()).toMatchObject({ status: 400, body: { error: 'Invalid login credentials' } });
+    expect(await signIn()).toMatchObject({ status: 400, body: wrong });
     service.mockResolvedValue(new Response('', { status: 401 }));
-    expect(await signIn()).toMatchObject({ status: 401, body: { error: 'Invalid email or password.' } });
+    expect(await signIn()).toMatchObject({ status: 401, body: wrong });
+    says(403, { code: 403, error_code: 'user_banned', msg: 'User is banned' });
+    expect((await signIn()).body).toEqual({ error: 'User is banned' });
+  });
+
+  it.each([['signing in', signIn], ['creating an account', signUp]])('asks for patience after too many tries: %s', async (_, press) => {
+    says(429, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' });
+    expect(await press()).toMatchObject({ status: 429, body: { error: TOO_OFTEN } });
   });
 
   it.each([200, 500, 502, 503, 504, 520])('says that the service cannot be reached after an unreadable %s', async (status) => {

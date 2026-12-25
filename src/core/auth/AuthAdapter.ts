@@ -22,6 +22,19 @@ export interface SignInInput {
 
 export type SignOutScope = 'local' | 'global';
 
+/**
+ * A "no" from the sign-in service that the window can do something about:
+ * `confirm`: the address has to be confirmed first, with the link in the mail.
+ * `taken`: somebody has this username.
+ * `wrong`: the address and the password do not belong together.
+ * `service`: nobody's mistake. The service has a problem, or it does not answer.
+ */
+export class AuthTrouble extends Error {
+  constructor(readonly kind: 'confirm' | 'taken' | 'wrong' | 'service', words: string) {
+    super(words);
+  }
+}
+
 export interface AuthAdapter {
   readonly providerName: 'local-encrypted' | 'supabase';
   getSession: () => Promise<AuthUser | null>;
