@@ -145,7 +145,8 @@ describe('oauthClient', () => {
         action: 'start',
         provider: 'google',
         redirectTo: `${window.location.origin}/auth/callback`
-      })
+      }),
+      signal: expect.any(AbortSignal)
     });
     expect(navigate).toHaveBeenCalledWith(
       'https://proj.supabase.co/auth/v1/authorize?provider=google'
@@ -185,7 +186,8 @@ describe('oauthClient', () => {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'exchange', code: 'code_1', state: 'state_1' })
+      body: JSON.stringify({ action: 'exchange', code: 'code_1', state: 'state_1' }),
+      signal: expect.any(AbortSignal)
     });
     expect(first).toEqual(second);
     expect(first.access_token).toBe('oauth_jwt_1');
@@ -196,6 +198,23 @@ describe('oauthClient', () => {
       Response.json({ error: 'OAuth session check failed.' }, { status: 403 })
     );
     await expect(exchangeOAuthCode('bad', 'bad')).rejects.toThrow('OAuth session check failed.');
+  });
+
+  it.each([
+    ['on the way to Google', () => startOAuthSignIn('google', { migrateGuestData: true, navigate: vi.fn() })],
+    ['on the way back', () => exchangeOAuthCode('code', 'state')]
+  ])('gives up when our server never answers, %s', async (_, ask) => {
+    const waiting = new AbortController();
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(waiting.signal);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, request) => new Promise((_resolve, reject) =>
+      request?.signal?.addEventListener('abort', () => reject(request.signal!.reason))));
+    let end: unknown = 'still waiting';
+    void ask().catch((err) => (end = err));
+    await Promise.resolve();
+    expect([end, limit.mock.calls]).toEqual(['still waiting', [[20_000]]]);
+    waiting.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await vi.waitFor(() => expect(end).toEqual(new Error('Could not reach the sign-in service. Please try again.')));
+    expect(sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
   });
 
   it('applies OAuth session strictly in memory and clears legacy localStorage tokens', () => {

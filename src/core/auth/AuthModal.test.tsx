@@ -379,6 +379,13 @@ describe('a link from the mail', () => {
     hasKeyboard('Password');
   });
 
+  it('is remembered when the window is opened again', async () => {
+    keepPendingMail({ email: 'ann@example.invalid', at: Date.now(), again: false, bring: true, open: false, confirmed: true });
+    await show('signup');
+    await press('Sign in');
+    expect([title(), field('Email').value]).toEqual(['Welcome back', 'ann@example.invalid']);
+  });
+
   it.each([
     ['old', 'This link is too old or was used already. Your address may be confirmed, so try to sign in first.'],
     ['failed', 'This link did not work. Your address may be confirmed, so try to sign in first.']
@@ -415,6 +422,29 @@ it('shows trouble of the service as nobody\'s mistake', async () => {
   await press('Sign in');
   expect([words().textContent, words().className, field('Password').value]).toEqual([sentence, 'is-told', PASSWORD]);
   expect(button('Sign in').disabled).toBe(false);
+});
+
+it('says why it takes long when the work itself is on its way', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const usual = 'Your notes and reminders on all your devices.';
+  const long = 'You are signed in, and your work is still loading. With a slow connection this can take a few minutes.';
+  let answer = (_: Error) => {};
+  app.signIn.mockReturnValue(new Promise((_, reject) => (answer = reject)));
+  await show('signin');
+  await type('Email', 'ann@example.invalid');
+  await type('Password', PASSWORD);
+  await press('Sign in');
+  await later(24_900);
+  expect(words().textContent).toBe(usual);
+  await later(200);
+  expect([words().textContent, words().className, button('Signing in…').disabled]).toEqual([long, 'is-told', true]);
+
+  // An answer ends the waiting, and no old sentence comes later.
+  await act(async () => answer(new Error('Your account changed in another tab. Please sign in again.')));
+  await later(60_000);
+  expect([words().textContent, button('Sign in').disabled]).toEqual(['Your account changed in another tab. Please sign in again.', false]);
+  vi.useRealTimers();
 });
 
 it('marks the field that has to be changed, and only that one', async () => {

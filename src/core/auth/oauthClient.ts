@@ -25,6 +25,8 @@ interface OAuthEnvFlags {
 }
 
 const DEFAULT_CALLBACK_ERROR = 'Sign-in could not be completed. Please try again.';
+/** How long the page waits for our server. */
+const PATIENCE_MS = 20_000;
 
 let pendingCallbackExchange: Promise<OAuthClientSession> | null = null;
 
@@ -111,7 +113,8 @@ export async function startOAuthSignIn(
         action: 'start',
         provider,
         redirectTo
-      })
+      }),
+      signal: AbortSignal.timeout(PATIENCE_MS)
     });
   } catch {
     setGuestMigrationIntent(false);
@@ -174,7 +177,8 @@ export async function exchangeOAuthCode(code: string, state: string): Promise<OA
       action: 'exchange',
       code,
       state
-    })
+    }),
+    signal: AbortSignal.timeout(PATIENCE_MS)
   }).catch(() => {
     throw new Error('Could not reach the sign-in service. Please try again.');
   });
