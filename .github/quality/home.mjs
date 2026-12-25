@@ -511,8 +511,9 @@ async function aStartedNote(browser, origin) {
   const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
   await field.fill('lunch  with the plumber');
   await offer.waitFor();
-  assert.deepEqual((await page.locator('.universal-result-btn .found-title').allInnerTexts()).slice(-2),
-    ['Remind me: Lunch with the plumber', 'Start a note: Lunch with the plumber'], 'It is always the last line');
+  // The two that were found only have one of these words each, so they come after what was typed. The note is always last.
+  assert.deepEqual(await page.locator('.universal-result-btn .found-title').allInnerTexts(),
+    ['Remind me: Lunch with the plumber', 'Send the December invoice', 'Team lunch', 'Start a note: Lunch with the plumber']);
   for (const [width, height] of [[320, 640], ...SIZES]) {
     await page.setViewportSize({ width, height });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);

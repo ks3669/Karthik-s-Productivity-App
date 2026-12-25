@@ -295,6 +295,42 @@ describe('the white line, with the keyboard and for adding', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it('adds the first task of somebody new, whose examples have its words somewhere', async () => {
+    await act(async () => root.unmount());
+    window.localStorage.clear();
+    root = createRoot(host);
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} />));
+    for (const words of ['Buy milk', 'Pay rent', 'Water the plants', 'Practice guitar', 'Call mom']) {
+      await type(words);
+      expect(lines().length, words).toBeGreaterThan(2);
+      expect(lit()).toBe(`Remind me: ${words}`);
+      expect(lines()[0]).toBe(lit());
+    }
+    await key('Enter');
+    expect(onAdd.mock.calls).toEqual([['Call mom']]);
+    expect(onNavigate).not.toHaveBeenCalled();
+    await type('jazz guitar');
+    expect(lit()).toBe('Jazz Guitar Voicings & Modal Colors');
+  });
+
+  it('opens the note that has all of the words, also when a reminder above it has one of them', async () => {
+    const recipe = { id: 'n', title: 'Mom’s soup recipe', html: '<p>Carrots</p>', createdAt: 1, updatedAt: 1 };
+    await act(async () => {
+      window.localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([recipe]));
+      window.dispatchEvent(new CustomEvent('playground:notes-updated'));
+    });
+    await type('soup recipe mom');
+    expect(lines()[0]).toBe('Call mom');
+    expect(lit()).toBe('Mom’s soup recipe');
+    // The arrow keys go on from there.
+    await key('ArrowUp');
+    expect(lit()).toBe('Call mom');
+    await key('ArrowDown');
+    await key('Enter');
+    expect(consumePendingHighlightTarget('notes')).toEqual({ id: 'n' });
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
   it('keeps the words when they could not be saved, and tries again', async () => {
     onAdd.mockResolvedValue(false);
     await type('Buy stamps tomorrow');

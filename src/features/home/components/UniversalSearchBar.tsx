@@ -28,7 +28,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
   const [query, setQuery] = useState('');
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
-  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
+  /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the one that was meant. */
   const [picked, setPicked] = useState<string | null>(null);
   const answered = useRef(false);
   const field = useRef<HTMLInputElement>(null);
@@ -36,7 +36,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
   const say = useSay();
   const results = useWorkspaceSearch(query, 5);
   const words = query.trim();
-  const { reminders, notes, add, addFirst, write } = foundLines(words, results, new Date(), saved);
+  const { reminders, notes, add, addFirst, write, meant } = foundLines(words, results, new Date(), saved);
   const nothingFound = reminders.length + notes.length === 0;
   const lines = [
     ...(add && addFirst ? [add] : []), ...reminders, ...notes, ...(add && !addFirst ? [add] : []), ...(write ? [write] : [])
@@ -47,7 +47,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
   // Other words mean other lines, so the arrow keys start at the top again. Results that come in
   // later move the lines, but never the choice.
   useEffect(() => setPicked(null), [words]);
-  const current = Math.max(0, lines.findIndex((line) => line.id === picked));
+  const current = Math.max(0, lines.findIndex((line) => line.id === (picked ?? meant)));
   const chosen = lines[current];
 
   const type = (next: string) => {

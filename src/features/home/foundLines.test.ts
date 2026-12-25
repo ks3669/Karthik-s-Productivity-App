@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
+import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
 import { foundLines, needsDone } from './foundLines';
@@ -80,8 +81,8 @@ describe('the lines below the white line', () => {
     expect(add('Call Sam Friday 3pm')).toBe('Remind me: Call Sam | Friday, 3:00 PM | first');
     expect(add('Buy stamps tomorrow')).toBe('Remind me: Buy stamps | Tomorrow | first');
     expect(add('Water the plants every Monday')).toBe('Remind me: Water the plants | Monday, weekly | first');
-    // Without a day it counts for today, and then finding comes first.
-    expect(add('  Buy stamps ')).toBe('Remind me: Buy stamps | Today | last');
+    // Without a day it counts for today.
+    expect(add('  Buy stamps ')).toBe('Remind me: Buy stamps | Today | first');
     expect(add('b')).toBeNull();
     expect(add('   ')).toBeNull();
   });
@@ -100,5 +101,33 @@ describe('the lines below the white line', () => {
     expect(first({})).toBe(false);
     expect(first({ partial: true })).toBe(true);
     expect(first({ related: true })).toBe(true);
+  });
+
+  it('put it first without a day too, unless something has these words', () => {
+    const enter = (reminders: Partial<UniversalReminderHit>[], notes: Partial<UniversalNoteHit>[]) => {
+      const found = foundLines('Buy milk', { reminders: reminders.map(reminder), notes: notes.map(note) }, NOW, []);
+      expect(found.addFirst).toBe(!found.meant);
+      return found.meant ?? 'add';
+    };
+    expect(enter([{ partial: true }], [{ partial: true }])).toBe('add');
+    // Without any mark the words are only like the typed ones: "by a mile" for "buy milk".
+    expect(enter([], [{}])).toBe('add');
+    // This one comes a moment later, so it must not change what Enter does.
+    expect(enter([{ related: true }], [{ related: true }])).toBe('add');
+
+    expect(enter([{ exact: true }], [])).toBe('reminder-r1');
+    expect(enter([{ typo: true }], [])).toBe('reminder-r1');
+    expect(enter([{ partial: true }], [{ related: true }, { id: 'n2', exact: true }])).toBe('note-n2');
+  });
+
+  it('know the examples, which have nearly every word somewhere', () => {
+    const { id, title } = SEED_NOTES_10.find((example) => example.title.startsWith('Jazz Guitar'))!;
+    const found = (words: string) => foundLines(words, { reminders: [], notes: [note({ id, title, exact: true })] }, NOW, []);
+    for (const words of ['Call mom', 'Call mom tomorrow', 'Practice guitar']) {
+      expect(found(words), words).toMatchObject({ addFirst: true, meant: undefined });
+    }
+    for (const words of ['jazz', 'Jazz guitar', 'jazz gitar']) {
+      expect(found(words), words).toMatchObject({ addFirst: false, meant: `note-${id}` });
+    }
   });
 });
