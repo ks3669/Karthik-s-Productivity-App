@@ -2,6 +2,7 @@
 import type { Editor } from '@tiptap/react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { askToOpenNote } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getLocalStorageJson } from '../../core/storage/scope';
@@ -52,6 +53,22 @@ describe('one open note', () => {
     await press(button('Done'));
     expect(text()).toBe(sheet);
     expect(isWriting()).toBe(false);
+  });
+
+  it('has the keyboard on its title, and its line in the list has it again on the way back', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    askToOpenNote('1');
+    await open([note('1', 'Trip'), note('2', 'Garden')]);
+    // Another page opened this one, and the keyboard is still where it was there.
+    expect([document.querySelector('h1.note-title')?.textContent, document.activeElement]).toEqual(['Trip', document.body]);
+    await press(button('Back to Notes'));
+    expect(document.activeElement).toBe(row('Trip').querySelector('.note-library-title'));
+    await press(row('Garden'));
+    expect(document.activeElement).toBe(document.querySelector('h1.note-title'));
+    await press(button('Back to Notes'));
+    expect(document.activeElement).toBe(row('Garden').querySelector('.note-library-title'));
+    // Nothing scrolls because of it.
+    expect(focus.mock.calls).toEqual(Array(3).fill([{ preventScroll: true }]));
   });
 
   it('saves words that are typed before the editor says that it is ready, and nothing when a note is only opened', async () => {

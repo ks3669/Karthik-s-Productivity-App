@@ -19,6 +19,7 @@ function isInSight(part: HTMLElement): boolean {
 /**
  * The title of a note that was pressed in the list becomes the big title of the open note, and small
  * again on the way back. There its line is lit for a moment, so the eye finds the place at once.
+ * The keyboard goes with it. Whoever writes, or comes from another page, has another place for it.
  */
 export function useTitleTravel(openId: string | undefined) {
   const left = useRef<{ land: ReturnType<typeof carry> } | null>(null);
@@ -31,9 +32,13 @@ export function useTitleTravel(openId: string | undefined) {
     const from = left.current ? wasOpen.current : undefined;
     left.current = null;
     wasOpen.current = openId;
-    if (openId) return land?.(bigTitle());
+    if (openId) {
+      if (land) bigTitle()?.focus({ preventScroll: true });
+      return land?.(bigTitle());
+    }
     const row = from ? rowTitle(from) : null;
     if (!row) return;
+    row.focus({ preventScroll: true });
     if (isListNew.current && !isInSight(row)) row.scrollIntoView({ block: 'center' });
     isListNew.current = false;
     if (!isInSight(row)) return;
