@@ -115,6 +115,14 @@ export function OpenNote({
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
   };
 
+  // Pointing at a related note marks the words it shares. A finger cannot point, so without a mouse the words of
+  // all of them are marked while somebody writes. Like every mark here, they are only drawn and never saved.
+  const cannotPoint = window.matchMedia?.('(hover: none)').matches;
+  const always = cannotPoint && isWriting ? related.flatMap((hit) => hit.matchedTerms) : [];
+  useEffect(() => {
+    if (cannotPoint) highlight(always);
+  }, [editor, always.join()]);
+
   const remind = async () => {
     if (!editor) return;
     const from = { noteId: note.id, noteTitle: note.title || 'Untitled Note' };
@@ -250,7 +258,13 @@ export function OpenNote({
           reminders={reminders}
           onOpenReminders={onOpenReminders}
         />
-        {related.length > 0 && <RelatedNotesPanel hits={related} onOpenNote={onOpenNote} onPoint={highlight} />}
+        {related.length > 0 && (
+          <RelatedNotesPanel
+            hits={related}
+            onOpenNote={onOpenNote}
+            onPoint={(terms) => highlight(terms.length > 0 ? terms : always)}
+          />
+        )}
       </div>
 
       {diagramOpen && (
