@@ -4,7 +4,10 @@
  */
 export function titleFrom(words: string): string {
   const title = words.replace(/\s+/g, ' ').trim();
-  return /^\p{Ll}[\p{Ll}'’-]*[,.:;!?]?( |$)/u.test(title) ? title.charAt(0).toUpperCase() + title.slice(1) : title;
+  const capital = title.charAt(0).toUpperCase();
+  // Some letters out of a printed page would become two, "ﬁ" for example.
+  const isPlain = capital.length === 1 && /^\p{Ll}[\p{Ll}'’-]*[,.:;!?]?( |$)/u.test(title);
+  return isPlain ? capital + title.slice(1) : title;
 }
 
 /** A title that is longer than this would be cut in a shared note. */
