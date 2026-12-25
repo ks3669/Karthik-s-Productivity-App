@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
+import { LONGEST_TITLE } from '../../domain/reminders/title';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
   checklistWithoutReminders,
@@ -71,7 +72,7 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
   });
 
   it('finds the reminder of a line that is longer than a title can be', async () => {
-    const line = `${'a'.repeat(139)} and more`;
+    const line = `${'a'.repeat(LONGEST_TITLE - 1)} and more`;
     const html = `<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>${line}</p></li></ul>`;
     await createReminderFromText(line, { noteId: 'trip' });
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
@@ -192,5 +193,12 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     const made = await createReminderFromText('word '.repeat(200));
     expect(made!.title).toHaveLength(500);
     expect(made!.title).toMatch(/word…$/);
+  });
+
+  it('does not cut an emoji in half, neither in the title nor in the name of the note', async () => {
+    const title = 'a'.repeat(LONGEST_TITLE - 2);
+    const noteTitle = 'n'.repeat(119);
+    const made = await createReminderFromText(`${title}🥛 and more`, { noteId: 'trip', noteTitle: `${noteTitle}🥛 and more` });
+    expect(made).toMatchObject({ title: `${title}…`, sourceNoteTitle: noteTitle });
   });
 });
