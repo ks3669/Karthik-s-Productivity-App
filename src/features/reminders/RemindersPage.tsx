@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -58,6 +58,18 @@ import './reminders.css';
 
 /** How long a ticked row stays, so that the tick can be seen. */
 const TICK_MS = 620;
+
+/**
+ * An answer goes with the first press of a double click, and the second one lands on what has come to its
+ * place. Where nothing can be pressed and no words can be marked it does not take the keyboard along: the
+ * letters go on in the line.
+ */
+const keepKeyboard = (event: MouseEvent) => {
+  const on = event.target as Element;
+  const hasWords = [...on.childNodes].some((part) => part.nodeType === Node.TEXT_NODE && part.textContent?.trim());
+  const canBePressed = on.closest('button, a, input, textarea, select, label, [tabindex], [contenteditable]');
+  if (event.detail === 2 && !hasWords && !event.currentTarget.contains(canBePressed)) event.preventDefault();
+};
 
 /** The model that knows categories, handed to the hook that uses it. */
 const categoryModel: CategoryModel = {
@@ -343,7 +355,7 @@ export function RemindersPage({
             onOpenBin={() => setBinOpen(true)}
           />
 
-          <div className="rem-top">
+          <div className="rem-top" onMouseDown={keepKeyboard}>
             <AddReminder draft={draft} now={now} reminders={reminders}>
               <DuplicateQuestion
                 conflict={draft.duplicate}

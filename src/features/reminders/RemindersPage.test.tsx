@@ -116,6 +116,37 @@ it('does not count what was taken back in the sprint', async () => {
   expect(inFront().textContent).toContain('Nothing was changed');
 });
 
+describe('the second press of a double click around the line to add one', () => {
+  const line = () => host.querySelector<HTMLInputElement>('input[aria-label="New primary reminder"]')!;
+  /** Whether a press there takes the keyboard out of the line, or begins to mark words. */
+  const counts = (at: Element, detail: number) => {
+    let isDone = true;
+    act(() => void (isDone = at.dispatchEvent(new MouseEvent('mousedown', { detail, bubbles: true, cancelable: true }))));
+    return isDone;
+  };
+
+  it('leaves the keyboard where it is when nothing is there to press or to mark', async () => {
+    await open();
+    const top = host.querySelector('.rem-top')!;
+    expect(counts(top, 2)).toBe(false);
+    expect(counts(top, 1)).toBe(true);
+  });
+
+  it('still marks words and still presses', async () => {
+    await open();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(line(), 'Return the parcel tomorrow 3pm');
+      line().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await pass(500);
+    const words = host.querySelector('.rem-top .understood')!;
+    expect(words.textContent).toContain('Tomorrow');
+    expect(counts(words, 2)).toBe(true);
+    expect(counts(line(), 2)).toBe(true);
+    expect(counts(host.querySelector('.rem-top button svg')!, 2)).toBe(true);
+  });
+});
+
 describe('a step that is typed but not entered yet', () => {
   const field = () => host.querySelector<HTMLInputElement>('input[aria-label="New step"]');
   const steps = (id: string) => saved(id)?.subReminders.map(({ title }) => title);
