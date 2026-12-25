@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Line, Person } from './api';
+import { moveCursor } from './document';
 
 interface Props {
   lines: Line[];
@@ -21,13 +22,9 @@ export function DocumentEditor({ lines, people, patch, value, onChange, onCompos
     const old = previous.current;
     previous.current = value;
     if (old === value || document.activeElement !== field) return;
-    let start = 0;
-    while (old[start] === value[start] && start < old.length) start++;
-    let end = old.length;
-    const delta = value.length - old.length;
-    while (end > start && end + delta > start && old[end - 1] === value[end + delta - 1]) end--;
-    const adjust = (n: number) => n <= start ? n : n >= end ? n + delta : Math.min(n, end + delta);
-    field.setSelectionRange(adjust(selection.current[0]), adjust(selection.current[1]));
+    const [start, end] = selection.current.map((at) => moveCursor(old, value, at));
+    selection.current = [start, Math.max(start, end)];
+    field.setSelectionRange(start, Math.max(start, end));
   }, [value]);
   // A field that goes in the middle of a word does not say that the word has ended.
   useEffect(() => () => onCompose(false), []);

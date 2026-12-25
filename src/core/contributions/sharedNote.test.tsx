@@ -531,6 +531,26 @@ it.each([['the words of somebody else', 0], ['a yes to mine', 1]])(
     }
   });
 
+it('keeps the cursor and a selection beside their words when somebody changes two other places at once', async () => {
+  saved.text = 'Sam: 0\n\nMe: a word\n\nSam: 0';
+  await open();
+  await click('Edit');
+  const select = (from: number, to: number) => act(async () => {
+    field()!.setSelectionRange(from, to);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const selected = () => field()!.value.slice(field()!.selectionStart, field()!.selectionEnd);
+  await select(saved.text.indexOf('word'), saved.text.indexOf('word') + 4);
+  expect(selected()).toBe('word');
+  saveAsSam('Sam: 100\n\nMe: a word\n\nSam: 100');
+  await wait(6000);
+  expect(selected()).toBe('word');
+  await select(saved.text.indexOf('word') + 4, saved.text.indexOf('word') + 4);
+  saveAsSam('Sam has written this\nSam: 200\n\nMe: a word\n\nSam: 200');
+  await wait(6000);
+  expect(field()!.value.slice(0, field()!.selectionStart)).toMatch(/a word$/);
+});
+
 it('gives the words only to the person who typed them', async () => {
   await open();
   await click('Edit');
