@@ -106,9 +106,10 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     const before = documentText(doc?.lines ?? []), remote = documentText(next.lines);
     const field = draft ?? start ?? before;
     // The answer to a save can get lost. What I sent did arrive when all of its changes are in this text.
-    const arrived = sent.current.filter((one) => hasChanges(one.before, one.text, remote)).pop();
+    const arrived = sent.current.filter((one) => hasChanges(one.before, one.text, remote));
+    const last = arrived.find((one) => one.text === remote) ?? arrived.at(-1);
     sent.current = sent.current.filter((one) => one.revision >= next.revision);
-    const from = arrived?.field ?? start ?? before;
+    const from = last?.field ?? start ?? before;
     const joined = conflict ? null : mergeDraft(from, field, remote);
     // Drawn at once: a letter typed into the old text would look as if I had deleted what is new in it.
     flushSync(() => {

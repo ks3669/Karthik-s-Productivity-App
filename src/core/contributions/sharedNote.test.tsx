@@ -343,6 +343,23 @@ it('knows its own words again when somebody has gone on writing before the next 
   expect(field()!.value).toBe('Leave on Saturday at noon\nBring a map');
 });
 
+it('does not bring back a line that I deleted after the answer about it got lost', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Friday\nBring a map\nBring water');
+  areAnswersLost = true;
+  await putAway(true);
+  expect(saved.text).toBe('Leave on Friday\nBring a map\nBring water');
+  await type('Leave on Friday\nBring a map');
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  areAnswersLost = false;
+  await putAway(false);
+  await wait(6000);
+  expect(isReview()).toBe(false);
+  expect(field()!.value).toBe('Leave on Friday\nBring a map');
+  expect(saved.text).toBe('Leave on Friday\nBring a map');
+});
+
 it('asks when an answer got lost and somebody else has changed the same words since', async () => {
   await open();
   await click('Edit');
@@ -402,7 +419,13 @@ it('leaves the field alone until the word is finished, and then shows what other
   await wait(0);
   expect(field()!.value).toBe('Leave on Saturday\n\nBring a map and water');
   expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+  // From here on both go on as if nothing had been held back.
+  await type('Leave on Saturday now\n\nBring a map and water');
+  saveAsSam('Leave on Saturday\n\nBring a map and water and bread');
+  await wait(6000);
   expect(isReview()).toBe(false);
+  expect(saved.text).toBe('Leave on Saturday now\n\nBring a map and water and bread');
+  expect(field()!.value).toBe(saved.text);
 });
 
 it('saves at every turn, also when somebody else saves shortly before each of them', async () => {
