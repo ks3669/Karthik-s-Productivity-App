@@ -59,7 +59,7 @@ function saveAsGuest([key, reminders]) {
 
 export async function checkReminders(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([longList, lineToAdd, twoPages, lateOnes].map(walk => walk(browser, origin)));
+  await Promise.all([longList, lineToAdd, twoPages, lateOnes, wordsToChange].map(walk => walk(browser, origin)));
   console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, and a late one says its time passed');
 }
 
@@ -300,4 +300,18 @@ async function lateOnes(browser, origin) {
     assert.equal(await when('Send the invoice').getAttribute('aria-expanded'), 'true');
     await done();
   }
+}
+
+/** An iPhone zooms the whole page in when somebody writes in letters below 16 px. */
+async function wordsToChange(browser, origin) {
+  const { page, done } = await openGuest(browser, origin, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+    [open('Pack for the trip', '2026-12-23', { subReminders: [{ id: 'step', title: 'Find the passport', completed: false }] })]);
+  for (const words of ['Pack for the trip', 'Find the passport']) {
+    await page.locator('.row-title').getByText(words, { exact: true }).tap();
+    const size = await page.locator('.row-title.is-edited').evaluate(one => parseFloat(getComputedStyle(one).fontSize));
+    assert.ok(size >= 16, `${words}: letters of ${size} px`);
+    await page.keyboard.press('Escape');
+    await page.locator('.row-title.is-edited').waitFor({ state: 'detached' });
+  }
+  await done();
 }

@@ -98,7 +98,8 @@
   }
   input:not([type='checkbox'], [type='radio']),
   select,
-  textarea:not(.note-title-edit > textarea) {
+  textarea:not(.note-title-edit > textarea),
+  .row-title.is-edited {
     font-size: var(--text-base);
   }
 }

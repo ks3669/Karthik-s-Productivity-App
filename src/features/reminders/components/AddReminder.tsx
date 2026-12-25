@@ -57,6 +57,13 @@ export function AddReminder({
           draft.submit();
           if (hasKeyboard()) field.current?.focus();
         }}
+        onKeyDown={({ key, currentTarget }) => {
+          if (key !== 'Tab' || !draft.scheduleOpen) return;
+          // The calendar lies over the list. Whoever leaves it with the keyboard has to see where they are.
+          window.setTimeout(() => {
+            if (!currentTarget.contains(document.activeElement)) draft.setScheduleOpen(false);
+          });
+        }}
       >
         <Plus size={18} aria-hidden="true" />
         <input

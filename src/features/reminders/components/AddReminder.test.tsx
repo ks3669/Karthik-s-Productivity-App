@@ -325,3 +325,30 @@ describe('words that nothing was found for in the search', () => {
     expect(field().value).toBe('');
   });
 });
+
+describe('the calendar of the line to add', () => {
+  const calendar = 'Schedule reminder date, time and repeat';
+  const isOpen = () => button(calendar)!.getAttribute('aria-expanded') === 'true';
+  /** What the browser does with the key: it moves the keyboard after everybody has heard it. */
+  const tabTo = async (next: HTMLElement) => {
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
+    act(() => next.focus());
+    await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
+  };
+
+  it('closes when the keyboard leaves it, because it lies over the list, and keeps what was chosen', async () => {
+    await open();
+    type('Wrap the gift');
+    press(calendar);
+    act(() => button('Done')!.focus());
+    await tabTo(button(/^Friday, December 25/)!);
+    expect(isOpen()).toBe(true);
+    press(/^Friday, December 25/);
+    const outside = box.appendChild(document.createElement('button'));
+    await tabTo(outside);
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    add();
+    expect(get('Wrap the gift').schedule?.date).toBe('2026-12-25');
+  });
+});

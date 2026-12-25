@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Unfold } from '../../../core/ui/Unfold';
+import { theWord } from '../../../core/ui/useSay';
 import { placeOf } from '../../../domain/reminders/choosing';
 import { asksForDay, freeTime, lightDay } from '../../../domain/reminders/hints';
 import { createEmptySchedule, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
@@ -37,6 +38,8 @@ interface SchedulePickerProps {
  */
 export function SchedulePicker(props: SchedulePickerProps) {
   const now = useNow();
+  // What was said about the last one lies at the lower edge, and so do the times on a phone.
+  useEffect(() => theWord.clear(), []);
   // Left open over night it begins anew, or the word for today would be yesterday's.
   return <Picker key={toIsoDate(now)} now={now} {...props} />;
 }

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import React, { act, useState } from 'react';
+import React, { act, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { createEmptySchedule } from '../../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { theWord, useSay } from '../../../core/ui/useSay';
 import { SchedulePicker } from './SchedulePicker';
 
 // A monthly reminder for the 31st, which "Next" has put on the last day of February. The day it
@@ -618,4 +619,18 @@ describe('how often', () => {
     await press(document.activeElement);
     expect(onChange).not.toHaveBeenCalled();
   });
+});
+
+it('sends the last word away when it opens, because on a phone that would lie over the times', () => {
+  const stop = theWord.listen(() => undefined);
+  function Page({ isOpen }: { isOpen: boolean }) {
+    const say = useSay();
+    useEffect(() => say('Reminder added', { also: { label: 'Show it', run: () => undefined } }), [say]);
+    return isOpen && <SchedulePicker value={null} onChange={onChange} onClear={onClear} onClose={onClose} />;
+  }
+  act(() => root.render(<Page isOpen={false} />));
+  expect(theWord.now()?.words).toBe('Reminder added');
+  act(() => root.render(<Page isOpen />));
+  expect(theWord.now()).toBeNull();
+  stop();
 });

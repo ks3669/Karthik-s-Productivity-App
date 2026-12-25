@@ -387,6 +387,19 @@ async function addWithCalendar(browser, origin, screen) {
   await page.waitForFunction(() => !document.querySelector('.sched'));
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.locator('.reminder-card').filter({ hasText: 'Buy a gift' }).getByText('Monday', { exact: true }).waitFor();
+
+  // What was said about it would lie over the times of the next one, so it goes when that calendar opens.
+  const said = page.locator('.said-words');
+  await said.waitFor();
+  await field.fill('Wrap it');
+  await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).click();
+  await picker.getByRole('button', { name: 'Done' }).waitFor();
+  assert.equal(await said.count(), 0, `${screen.name}: the last word lies over the calendar`);
+  // It lies over the list. With the keyboard one step behind its last button it closes, or the ring would be under it.
+  await picker.getByRole('button', { name: 'Done' }).focus();
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => !document.querySelector('.sched'));
+  assert.equal(await field.inputValue(), 'Wrap it');
   await done();
 }
 
