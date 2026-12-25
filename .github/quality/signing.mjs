@@ -345,7 +345,7 @@ async function noMail(browser, origin) {
     await createAccount(opened, 'maya', EMAIL);
     await busy('Creating your account…');
     await page.clock.runFor(21_000);
-    await dialog.getByText('No answer came back, but your account may exist. Look into your mail before you try again.', { exact: true }).waitFor();
+    await dialog.getByText('No clear answer came back, but your account may exist. Look into your mail before you try again.', { exact: true }).waitFor();
     await isCalm(page, screen, 'no answer');
     server.auth.signup = SENT;
     await choose('Create account');

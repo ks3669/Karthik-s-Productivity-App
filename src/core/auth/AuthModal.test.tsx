@@ -413,9 +413,9 @@ describe('a link from the mail', () => {
   });
 });
 
-it('shows trouble of the service as nobody\'s mistake', async () => {
+it.each(['service', 'silent'] as const)('shows trouble of the service as nobody\'s mistake: %s', async (kind) => {
   const sentence = 'The sign-in service does not answer. Please try again in a moment.';
-  app.signIn.mockRejectedValueOnce(new AuthTrouble('service', sentence));
+  app.signIn.mockRejectedValueOnce(new AuthTrouble(kind, sentence));
   await show('signin');
   await type('Email', 'ann@example.invalid');
   await type('Password', PASSWORD);

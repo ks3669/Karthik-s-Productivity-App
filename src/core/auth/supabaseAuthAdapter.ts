@@ -161,10 +161,11 @@ async function askAuthBff<Answer extends object>(
   try {
     const res = await callAuthBff(body, accessToken, waiting.signal);
     const data = (await res.json().catch(() => ({}))) as Partial<Answer> & { error?: string; code?: string };
-    if (waiting.signal.aborted) throw new AuthTrouble('service', NO_ANSWER);
+    if (waiting.signal.aborted) throw new AuthTrouble('silent', NO_ANSWER);
     if (res.ok) return data;
     // Our own server always says why. Without words the answer came from somewhere on the way.
     const words = data.error || NOT_REACHED;
+    if (data.code === 'no_answer' || (res.status >= 500 && !data.error)) throw new AuthTrouble('silent', words);
     if (data.code === 'address_not_confirmed') throw new AuthTrouble('confirm', words);
     if (data.code === 'username_taken') throw new AuthTrouble('taken', words);
     if (data.code === 'wrong_password') throw new AuthTrouble('wrong', words);
@@ -172,7 +173,7 @@ async function askAuthBff<Answer extends object>(
     if (res.status >= 500 || res.status === 429 || !data.error) throw new AuthTrouble('service', words);
     throw new Error(words);
   } catch (err) {
-    throw waiting.signal.aborted ? new AuthTrouble('service', NO_ANSWER) : err;
+    throw waiting.signal.aborted ? new AuthTrouble('silent', NO_ANSWER) : err;
   } finally {
     clearTimeout(timer);
   }
@@ -398,15 +399,11 @@ export const supabaseAuthAdapter: AuthAdapter = {
       password: input.password,
       username: uCheck.value
     }).catch((err: unknown) => {
-      const noAnswer = err instanceof TypeError || (err instanceof AuthTrouble && err.message === NO_ANSWER);
       // The question may have arrived even when the answer did not.
-      if (noAnswer && navigator.onLine !== false) {
-        throw new AuthTrouble(
-          'service',
-          'No answer came back, but your account may exist. Look into your mail before you try again.'
-        );
-      }
-      throw err;
+      const mayExist = err instanceof AuthTrouble ? err.kind === 'silent' : err instanceof TypeError && navigator.onLine !== false;
+      throw mayExist
+        ? new AuthTrouble('silent', 'No clear answer came back, but your account may exist. Look into your mail before you try again.')
+        : err;
     });
     if (data.needsConfirmation) {
       throw new AuthTrouble('confirm', 'Check your mail, and press the link in it.');

@@ -80,7 +80,7 @@ interface Answer {
 
 const answerTo = (err: unknown, otherwise: string): Answer => ({
   // A service that has a problem is nobody's mistake.
-  tone: err instanceof AuthTrouble && err.kind === 'service' ? 'told' : 'wrong',
+  tone: err instanceof AuthTrouble && err.kind !== 'wrong' ? 'told' : 'wrong',
   words: reasonOf(err, otherwise)
 });
 const isTrouble = (err: unknown, kind: AuthTrouble['kind']) => err instanceof AuthTrouble && err.kind === kind;

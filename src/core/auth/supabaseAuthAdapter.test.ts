@@ -17,7 +17,7 @@ const EMAIL = 'maya@example.invalid';
 const PASSWORD = 'Made up 1!';
 const NO_ANSWER = 'The sign-in service does not answer. Please try again in a moment.';
 const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
-const MAY_EXIST = 'No answer came back, but your account may exist. Look into your mail before you try again.';
+const MAY_EXIST = 'No clear answer came back, but your account may exist. Look into your mail before you try again.';
 const USER = { id: 'u1', email: EMAIL, user_metadata: { username: 'maya' } };
 
 const server = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
@@ -75,7 +75,7 @@ describe('a server that never answers', () => {
     expect(end).toBe('still waiting');
     await vi.advanceTimersByTimeAsync(200);
     expect(end).toBeInstanceOf(AuthTrouble);
-    expect(end).toMatchObject({ kind: 'service', message: words });
+    expect(end).toMatchObject({ kind: 'silent', message: words });
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -101,7 +101,7 @@ describe('a connection that breaks', () => {
   beforeEach(() => void server.mockRejectedValue(new TypeError('Failed to fetch')));
 
   it('may have made the account all the same', async () => {
-    expect(await trouble(signUp)).toMatchObject({ kind: 'service', message: MAY_EXIST });
+    expect(await trouble(signUp)).toMatchObject({ kind: 'silent', message: MAY_EXIST });
   });
 
   it('cannot have done so without any network', async () => {
@@ -146,11 +146,21 @@ describe('an answer', () => {
     expect(err).toMatchObject({ message: 'Password should be at least 12 characters.' });
   });
 
-  it.each([200, 403, 404, 429, 500, 502, 504])('that nobody can read (%s) is no wrong password', async (status) => {
+  it.each([200, 403, 404, 429])('that nobody can read (%s) is no wrong password', async (status) => {
     server.mockImplementation(async () => new Response('<html>', { status }));
     for (const press of [signIn, signUp, sendAgain]) {
       expect(await trouble(press)).toMatchObject({ kind: 'service', message: NOT_REACHED });
     }
+  });
+
+  it.each([
+    ['nobody can read (500)', async () => new Response('<html>', { status: 500 })],
+    ['nobody can read (504)', async () => new Response('<html>', { status: 504 })],
+    ['says that somebody gave up on the way', async () => Response.json({ error: NOT_REACHED, code: 'no_answer' }, { status: 503 })]
+  ])('that %s leaves open whether there is an account now', async (_, answer) => {
+    server.mockImplementation(answer);
+    expect(await trouble(signUp)).toMatchObject({ kind: 'silent', message: MAY_EXIST });
+    for (const press of [signIn, sendAgain]) expect(await trouble(press)).toMatchObject({ kind: 'silent', message: NOT_REACHED });
   });
 });
 
