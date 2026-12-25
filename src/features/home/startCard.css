@@ -133,10 +133,10 @@
       margin-inline-start: -10px;
     }
   }
-  /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
+  /* Holds back presses on Home for a moment after the card changed, but not on an alert card. Nothing to see. */
   .do-now-shield {
     position: absolute;
-    z-index: 50;
+    z-index: calc(var(--layer-comes) - 1);
     inset: 0;
   }
 

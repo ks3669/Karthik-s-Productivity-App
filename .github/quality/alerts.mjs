@@ -246,18 +246,19 @@ const SCREENS = [
   { name: 'desktop', viewport: { width: 1440, height: 900 }, one: 56, several: 0.28 },
   { name: 'laptop', viewport: { width: 1280, height: 720 }, one: 56, several: 0.32 },
   { name: 'tablet', viewport: { width: 820, height: 1180 }, ...TOUCH, one: 64, several: 0.28 },
-  { name: 'phone', viewport: { width: 390, height: 844 }, ...TOUCH, one: 80, several: 0.28 }
+  { name: 'phone', viewport: { width: 390, height: 844 }, ...TOUCH, one: 80, several: 0.28, low: 664 }
 ];
 
 /**
  * The cards lie on top of every page, so what is under them must stay in reach. Seven reminders of
  * today without a time ring together at 9:00, and one more at 9:30.
  */
-async function leavesThePageFree(browser, origin, { name, one, several, ...screen }) {
+async function leavesThePageFree(browser, origin, { name, one, several, low, ...screen }) {
   const errors = [];
   const many = Array.from({ length: 7 }, (_, i) => open(`due-${i}`, `Due task ${i + 1}`));
-  // The rest of a long page. Nothing of it is due today.
+  // The rest of a long page. Nothing of it is due today, and one has a step.
   const rest = Array.from({ length: 30 }, (_, i) => ({ ...open(`rest-${i}`, `Other task ${i + 1}`), schedule: null }));
+  rest[12].subReminders = [{ id: 'step', title: 'Small step', completed: false }];
   // Late since yesterday and written a moment ago, so it rings nothing. The late bar opens a window for it.
   const late = { ...open('late', 'Late task'), createdAt: at(9, 20).getTime(), schedule: { date: '2026-05-10', time: null, repeat: 'none' } };
   const { context, page } = await openWorkspace(browser, origin, errors, {
@@ -304,6 +305,80 @@ async function leavesThePageFree(browser, origin, { name, one, several, ...scree
   await page.waitForFunction(most => document.querySelector('.alert-toast-stack').offsetHeight <= most, one);
   await fold.click();
   await cards.nth(3).waitFor();
+
+  // What somebody opens lies above what comes by itself: every line of it can be pressed, also right where
+  // the cards are, and also one that has to be scrolled to first. When it closes, the cards are there again.
+  // On a low phone all of it reaches down to them.
+  if (low) await page.setViewportSize({ ...screen.viewport, height: low });
+  const clearAll = page.getByRole('button', { name: 'Clear all' });
+  const liesAbove = async (opened, what) => {
+    const lines = await opened.getByRole('button').all();
+    const [box, cardsAt] = [await opened.boundingBox(), await stack.boundingBox()];
+    const end = Math.min(box.y + box.height, cardsAt.y + cardsAt.height);
+    let onCards = 0;
+    for (const line of lines) {
+      const { y, height } = await line.boundingBox();
+      if (y + height / 2 < cardsAt.y || y + height / 2 > end) continue;
+      onCards += 1;
+      assert(await isFree(line), `${name}: "${(await line.innerText()).trim()}" in ${what} lies above the cards`);
+    }
+    assert(onCards > 0 || !low, `${name}: ${what} reaches down to the cards, or this proves nothing`);
+    for (const line of lines) {
+      await line.scrollIntoViewIfNeeded();
+      assert(await isFree(line), `${name}: "${(await line.innerText()).trim()}" in ${what} can be scrolled to`);
+    }
+  };
+  const when = page.getByRole('button', { name: 'Schedule reminder date, time and repeat', exact: true });
+  await when.click();
+  await page.waitForFunction(() => document.querySelector('.pill > .unfold.is-on')?.getAnimations().length === 0);
+  await liesAbove(page.locator('.pill > .unfold'), 'the calendar');
+  await when.click();
+  await clearAll.click({ trial: true });
+  await page.getByRole('button', { name: /^Sort/ }).click();
+  await liesAbove(page.locator('.menu'), 'the ways to sort');
+  await page.keyboard.press('Escape');
+  await page.goto(origin + '/#home');
+  const find = page.getByRole('searchbox', { name: /^Search notes and reminders/ });
+  await find.waitFor();
+  // While a page fades in, for a quarter of a second, it is a layer of its own. Nobody types that fast.
+  // Still means that nothing on it fades, folds or scrolls any more.
+  const isStill = () => page.waitForFunction(() => {
+    const body = document.querySelector('.ws-stage-body');
+    const was = window.lastScrollTop;
+    window.lastScrollTop = body.scrollTop;
+    return was === body.scrollTop && !body.querySelector('.page').getAnimations({ subtree: true }).length;
+  }, null, { polling: 100 });
+  await isStill();
+  await find.fill('task');
+  const found = page.getByRole('region', { name: 'Search results' });
+  await found.getByRole('button', { name: /^Start a note/ }).waitFor();
+  await liesAbove(found, 'what was found');
+  await find.press('Escape');
+  await clearAll.click({ trial: true });
+  await page.goto(origin + '/#reminder');
+  await page.getByLabel('New primary reminder').waitFor();
+
+  // What opens in place is a part of the page. Right above the cards it would come out under them, as if
+  // nothing had happened, so there the page moves up by itself.
+  const body = page.locator('.ws-stage-body');
+  for (const title of screen.hasTouch ? ['Other task 12', 'Small step'] : []) {
+    await isStill();
+    const dots = page.getByRole('button', { name: 'More for: ' + title, exact: true });
+    const aboveCards = () => dots.evaluate(button =>
+      document.querySelector('.alert-toast-stack').getBoundingClientRect().top - button.getBoundingClientRect().bottom);
+    await body.evaluate((part, by) => { part.scrollTop += by; }, 4 - await aboveCards());
+    assert(Math.abs(await aboveCards() - 4) < 2, `${name}: "${title}" stands right above the cards, or this proves nothing`);
+    await dots.tap();
+    for (const word of await page.getByRole('group', { name: 'More for: ' + title, exact: true }).getByRole('button').all()) {
+      for (let tries = 0; tries < 40 && !await isFree(word); tries++) await page.waitForTimeout(50);
+      assert(await isFree(word), `${name}: "${await word.innerText()}" for "${title}" comes out from under the cards`);
+    }
+    assert(await body.evaluate(part => part.scrollWidth <= part.clientWidth), `${name}: what opens for "${title}" stays inside the page`);
+    await isStill();
+    await dots.tap();
+  }
+  await body.evaluate(part => part.scrollTo({ top: 0 }));
+  if (low) await page.setViewportSize(screen.viewport);
 
   // Ticking a card says so in the quiet line, and its Undo is not covered by the other cards.
   const said = page.locator('.said');

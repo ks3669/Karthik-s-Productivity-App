@@ -2,7 +2,7 @@
 @layer components {
   .said-place {
     position: absolute;
-    z-index: 50;
+    z-index: var(--layer-said);
     right: 16px;
     bottom: 22px;
     left: 16px;

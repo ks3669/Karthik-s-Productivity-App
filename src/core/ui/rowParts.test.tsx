@@ -208,6 +208,28 @@ describe('RowActions in a row of the new list', () => {
     expect(document.activeElement).toBe(button('More for: Rent'));
   });
 
+  it('moves the page just far enough to show what opened, and only once it is open', async () => {
+    vi.useFakeTimers();
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    try {
+      await press(button('More for: Rent'));
+      expect(seen).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTime(400));
+      expect(seen.mock.contexts).toEqual([words()]);
+      expect(seen.mock.calls[0][0]).toMatchObject({ block: 'nearest' });
+      // Closed again before it was open: then the page stays where it is.
+      await press(button('More for: Rent'));
+      await press(button('More for: Rent'));
+      await press(button('More for: Rent'));
+      await act(async () => vi.advanceTimersByTime(400));
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('stays while something else is being pressed, so that press does not miss', async () => {
     await press(button('More for: Rent'));
     await act(async () => button('Elsewhere')!.dispatchEvent(new Event('pointerdown', { bubbles: true })));

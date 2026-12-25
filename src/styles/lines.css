@@ -16,7 +16,7 @@
     border-radius: 23px;
     background: var(--pal-card);
     box-shadow: inset 0 1px 0 var(--edge);
-    transition: box-shadow var(--in) var(--soft);
+    transition: box-shadow var(--in) var(--soft), z-index 0s var(--out);
   }
   .pill > svg {
     flex: none;
@@ -75,8 +75,10 @@
   }
   /* More of the same line, for example a calendar: the line becomes a soft box and lies over the
      page. What is below does not move. */
-  .pill.is-open {
-    z-index: 8;
+  .pill.is-open,
+  .pill:has(> .panel.is-on, .menu) {
+    z-index: var(--layer-opened);
+    transition-delay: 0s;
   }
   .pill.is-open > :not(.unfold, .panel) {
     position: relative;
@@ -426,7 +428,7 @@
   }
   /* A menu that opens from a row lies over the rows below it, and over the white line above. */
   .hover-row:has(.menu) {
-    z-index: 10;
+    z-index: var(--layer-opened);
   }
   .hover-row::after {
     --shade: var(--wash);
@@ -861,7 +863,7 @@
     .row-line:has(.row-info > .row-more) > .row-words {
       padding-inline-end: 36px;
     }
-    .row-words > .row-what {
+    .row-line:has(.row-info > .row-more) > .row-words > .row-what {
       margin-inline-end: -36px;
     }
     .row-info > .row-more {

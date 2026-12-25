@@ -85,6 +85,16 @@
   --in: 0.26s;
   --out: 0.42s;
   --soft: cubic-bezier(0.3, 0.6, 0.25, 1);
+
+  /* What lies on what. The page itself stays below 20. What somebody opens lies above what comes by itself,
+     because that is what they are looking at. Only a window leaves the alert cards a place beside it, and
+     there they stay on top. The page must not become a layer of its own (`isolation`, a `z-index`), or its
+     menus could no longer be compared with the cards. */
+  --layer-comes: 20;
+  --layer-opened: 30;
+  --layer-said: 50;
+  --layer-window: 60;
+  --layer-comes-by-window: 70;
 }
 
 /* A laptop shows things as they are. A big screen stands further away, so all of it grows a little. */
