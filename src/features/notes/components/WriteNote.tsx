@@ -33,11 +33,6 @@ export function WriteNote({ typed, onType, onStart }: WriteNoteProps) {
         enterKeyHint="go"
         value={words}
         onChange={(event) => type(event.target.value)}
-        onKeyDown={(event) => {
-          // Somebody who types Japanese only closes the list of signs with it. Safari says that with a number.
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-          type('');
-        }}
         placeholder="Write a note"
         aria-label="Write a note"
       />

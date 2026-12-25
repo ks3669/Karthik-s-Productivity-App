@@ -33,7 +33,7 @@ export function takeBegunNote(isThere: (id: string) => boolean): string | null {
 /**
  * What is typed in the white line. Leaving counts like Enter: the words are a note when somebody goes to another
  * page of the app, when this page is hidden or closed, and when the vault locks. Whoever only loses the keyboard
- * finds them in the line, and Escape throws them away.
+ * or presses Escape finds them in the line. Nothing here throws words away.
  *
  * `keep` saves a note with this title and gives back its id. It has to do that at once, because a phone may stop
  * the page right after it was hidden.

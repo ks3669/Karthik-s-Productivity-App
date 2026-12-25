@@ -470,20 +470,13 @@ describe('words in the white line, when somebody leaves', () => {
     expect(storedTitles()).toEqual(['Trip']);
   });
 
-  it('are thrown away by Escape, but not while it only closes the list of signs of a Japanese keyboard', async () => {
-    const escape = (how: KeyboardEventInit = {}) =>
-      act(async () => void line().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...how })));
+  it('stay in the line after Escape, and are a note when somebody leaves', async () => {
     await open([note('1', 'Trip')]);
-    await type(line(), 'かばん');
-    await escape({ isComposing: true });
-    // Safari ends the word first, and says with this number that the key was not meant for the page.
-    await escape({ keyCode: 229 });
-    expect(line().value).toBe('かばん');
-    await escape();
-    expect(line().value).toBe('');
-    await act(async () => hidePage());
+    await type(line(), 'half a tho');
+    await act(async () => void line().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(line().value).toBe('half a tho');
     await goElsewhere();
-    expect(storedTitles()).toEqual(['Trip']);
+    expect(storedTitles()).toEqual(['Half a tho', 'Trip']);
   });
 
   it('go into the list, and what is open stays open', async () => {
