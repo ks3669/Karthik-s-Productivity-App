@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { usePauseDiary } from '../diary/watched';
 import { StepWindow } from './StepWindow';
 
 const IGNITION_SECONDS = 120;
@@ -42,6 +43,7 @@ export function TwoMinuteIgnition({
   const firstOpenSub = reminder.subReminders.find((s) => !s.completed);
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
   const finished = remaining <= 0;
+  usePauseDiary(reminder.id, running, finished);
 
   useEffect(() => {
     if (!running || finished) return;

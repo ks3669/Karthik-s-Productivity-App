@@ -1,6 +1,7 @@
 import { createOriginalFinder } from '../../domain/notes/shareLinks';
 import type { NoteItem } from '../../domain/notes/types';
 import { escapeHtml } from '../security/sanitizeHtml';
+import { recordKept } from '../diary/sharing';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -42,6 +43,7 @@ export async function saveAsNote(uid: string, doc: string, title: string, lines:
     // A locked vault or full storage does not report a failed save.
     if (!(await readNotes(STORAGE_KEYS.NOTES)).some((note) => note.id === id))
       throw new Error('Could not save the note on this device. Nothing was deleted.');
+    recordKept(id, title, html);
   }
   window.dispatchEvent(new CustomEvent('playground:notes-updated', { detail: { external: true } }));
 }

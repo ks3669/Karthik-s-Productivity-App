@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { localBridgeFetch } from '../../../core/bridge/localBridge';
+import { recordSavedChange } from '../../../core/diary/bridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
@@ -25,6 +26,7 @@ async function changeSaved(
   id: string,
   change: (reminder: ReminderItem) => ReminderItem
 ): Promise<ReminderItem | undefined> {
+  recordSavedChange(id, change, 'alert');
   const owner = getActiveUserScopeId();
   const list = await savedReminders();
   const was = list.find((one) => one?.id === id);

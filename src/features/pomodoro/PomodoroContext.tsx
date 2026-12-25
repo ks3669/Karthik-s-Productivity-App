@@ -12,6 +12,7 @@ import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson } from '../../core/storage/scope';
+import { recordedTimer, recordRoundEnd } from './diary/recordedTimer';
 import { setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
 
@@ -344,6 +345,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       stopTimer();
       if (completedNormally) {
         notifySessionFinished(currentMode, taskLabel);
+        recordRoundEnd(currentMode, durations[currentMode], taskLabel);
       }
 
       if (currentMode === 'focus') {
@@ -509,5 +511,5 @@ export function usePomodoroContext(): PomodoroContextValue {
   if (!ctx) {
     throw new Error('usePomodoroContext must be used inside PomodoroProvider');
   }
-  return ctx;
+  return recordedTimer(ctx);
 }

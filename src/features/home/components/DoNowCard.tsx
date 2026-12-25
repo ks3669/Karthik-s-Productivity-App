@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { setPendingFocusTask } from '../../../core/bridge/playgroundBridge';
+import { pressedIn } from '../../../core/diary/useRecorded';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
 import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
@@ -34,7 +35,7 @@ interface DoNowCardProps {
  * and it empties slowly. One whose time has passed is never started: it is done, or it moves.
  */
 export function DoNowCard({ card, reminders, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
-  const { now, tick, move } = reminders;
+  const { now, tick, move } = pressedIn('card', reminders);
   const { offer, run, reminder: one } = card;
   const titleId = useId();
   const view = run ? `run:${run.id}` : offer?.key ?? null;

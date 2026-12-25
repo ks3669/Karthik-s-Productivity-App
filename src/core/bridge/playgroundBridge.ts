@@ -1,5 +1,8 @@
 import { titleFrom } from '../../domain/notes/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
+import {
+  recordedAdded, recordFocusAsk, recordJump, recordNoteBegun, recordRoundKept, recordSavedChange
+} from '../diary/bridge';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
@@ -15,6 +18,7 @@ const highlightListeners = new Set<() => void>();
 
 export function setPendingFocusTask(task: string): void {
   pendingFocusTask = task.trim();
+  recordFocusAsk(task);
 }
 
 export function consumePendingFocusTask(): string | null {
@@ -28,6 +32,7 @@ export function setPendingHighlightTarget(
   id?: string
 ): void {
   pendingHighlightTarget = { view, id };
+  recordJump(view, id);
   highlightListeners.forEach((tell) => tell());
 }
 
@@ -68,7 +73,9 @@ export async function createScheduledRemindersBatch(
     weeklyDays?: number[];
     sourceNoteId?: string;
     sourceNoteTitle?: string;
-  }>
+  }>,
+  /** Where the words came from, for the action diary. */
+  how: 'typed' | 'note' | 'checklist' | 'mail' = items[0]?.sourceNoteId ? 'checklist' : 'mail'
 ): Promise<ReminderItem[]> {
   const valid = items
     .map((item) => ({
@@ -122,7 +129,7 @@ export async function createScheduledRemindersBatch(
     body: JSON.stringify({ reminders: next })
   });
   const saved = new Set((await readList()).map((reminder) => reminder?.id));
-  return created.filter(({ id }) => saved.has(id));
+  return recordedAdded(created.filter(({ id }) => saved.has(id)), next, how);
 }
 
 /**
@@ -145,7 +152,7 @@ export async function createReminderFromText(
         ? { sourceNoteId: sourceNote.noteId, sourceNoteTitle: sourceNote.noteTitle }
         : {})
     }
-  ]);
+  ], sourceNote ? 'note' : 'typed');
   return made;
 }
 
@@ -254,6 +261,7 @@ export async function syncNoteChecklistToReminders(
 export async function toggleLinkedReminderById(reminderId: string): Promise<void> {
   const current = await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
   if (!Array.isArray(current)) return;
+  recordSavedChange(reminderId, (rem) => ({ ...rem, completed: !rem.completed }), 'note', current);
   const now = Date.now();
   const next = current.map((rem) => {
     if (rem.id !== reminderId) return rem;
@@ -289,6 +297,7 @@ let noteToOpen: { id: string; isWriting: boolean; askedAt: number } | null = nul
 /** Asks for a note to open, to read or to write in. Go to Notes after that. */
 export function askToOpenNote(id: string, isWriting = false): void {
   noteToOpen = { id, isWriting, askedAt: Date.now() };
+  recordJump('notes', id);
 }
 
 /**
@@ -321,6 +330,7 @@ export async function startNote(words: string): Promise<string | null> {
   const list = [note, ...items];
   await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });
   if (!(await readNotes()).some(({ id }) => id === note.id)) return null;
+  recordNoteBegun(note);
   askToOpenNote(note.id, true);
   void localBridgeFetch('/api/notes', {
     method: 'PUT',
@@ -368,6 +378,7 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
   }
 
   await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });
+  recordRoundKept();
   void localBridgeFetch('/api/notes', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

@@ -3,6 +3,7 @@ import { createScheduledRemindersBatch } from '../../core/bridge/playgroundBridg
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson } from '../../core/storage/scope';
+import { useRecordedMail } from './diary/useRecordedMail';
 import {
   EMPTY_EMAIL_REVIEW_STATE,
   type EmailReminderCandidate,
@@ -156,12 +157,12 @@ export function useEmailReview() {
     [state]
   );
 
-  return {
+  return useRecordedMail({
     reviewState: state,
     updateCandidate,
     approveCandidate,
     approveAllCandidates,
     dismissCandidate,
     clearReviewQueue
-  };
+  });
 }

@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { withoutLines } from '../../../core/diary/record';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { SettlingList } from '../../../core/ui/SettlingList';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useSay } from '../../../core/ui/useSay';
+import { useAlertsDiary, viewing } from '../diary/recordedAlerts';
 import { useAlertAnswers } from '../hooks/useAlertAnswers';
 import { useAlertPlace } from '../hooks/useAlertPlace';
 import { useNow } from '../hooks/useNow';
@@ -86,18 +88,18 @@ export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => vo
         // The card stays and its circle is empty again, so nobody believes that it is done.
         if (!isSaved) return letGo();
         window.setTimeout(() => {
-          markAlertViewed(alert.occurrenceKey);
+          withoutLines(() => markAlertViewed(alert.occurrenceKey));
           letGo();
         }, TICK_SEEN_MS);
       });
     },
     seen: ({ occurrenceKey }) => markAlertViewed(occurrenceKey),
-    view({ occurrenceKey, reminder }) {
+    view: viewing(({ occurrenceKey, reminder }) => {
       // The page shows which one was meant, also when it stands far down or in a closed group.
       setPendingHighlightTarget('reminder', reminder.id);
       onOpenReminders();
       markAlertViewed(occurrenceKey);
-    },
+    }),
     later({ occurrenceKey, reminder }, when) {
       const wait = () => snoozeAlert(occurrenceKey, reminder, when);
       if (when === 'tomorrow') return void move(reminder, wait);
@@ -131,6 +133,7 @@ function AlertCards({
   const stack = useAlertPlace();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [foldedAt, setFoldedAt] = useState(0);
+  useAlertsDiary(alerts, openKey, foldedAt);
 
   const isSeveral = alerts.length > 1;
   // Only what was there is folded away. A new one opens the list again, so nobody misses it.

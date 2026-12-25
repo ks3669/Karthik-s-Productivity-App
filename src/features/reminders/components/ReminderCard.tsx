@@ -18,6 +18,7 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../../domain/reminders/types';
+import { recordedWords } from '../diary/rowPart';
 import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
 import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
@@ -211,7 +212,7 @@ export function ReminderCard({
             max={140}
             keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
-            onEditing={setEditing}
+            onEditing={recordedWords(id, setEditing)}
           />{' '}
           <span className="row-info">
             <When

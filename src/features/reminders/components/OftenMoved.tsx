@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { pressedIn } from '../../../core/diary/useRecorded';
 import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
 import { getAvoidanceState, suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { recordNotSmaller, useSmallerDiary } from '../diary/watched';
 import './moments.css';
 
 interface OftenMovedProps {
@@ -18,7 +20,8 @@ interface OftenMovedProps {
  * A reminder that was moved three times or more: one quiet line offers a first step that is small
  * enough to start. It never says how often it was moved. Counting helps nobody to begin.
  */
-export function OftenMoved({ reminder, isBusy = false, onAddStep, onLetGo, onFocusTask }: OftenMovedProps) {
+export function OftenMoved({ reminder, isBusy = false, ...actions }: OftenMovedProps) {
+  const { onAddStep, onLetGo, onFocusTask } = pressedIn('help', actions);
   const { id, title } = reminder;
   const [isAsking, setAsking] = useState(false);
   const [step, setStep] = useState('');
@@ -26,6 +29,7 @@ export function OftenMoved({ reminder, isBusy = false, onAddStep, onLetGo, onFoc
   const [answeredAt, setAnsweredAt] = useState<number | null>(null);
   const { avoided, postponeCount } = getAvoidanceState(reminder);
   const ready = suggestStarterStep(reminder);
+  useSmallerDiary(reminder, isAsking);
 
   const answer = (run?: () => void) => () => {
     run?.();
@@ -41,7 +45,7 @@ export function OftenMoved({ reminder, isBusy = false, onAddStep, onLetGo, onFoc
         bare
         role="region"
         label="Avoidance Radar"
-        onClose={answer()}
+        onClose={answer(() => recordNotSmaller(reminder))}
         closeLabel="Dismiss avoidance prompt"
         actions={
           <>

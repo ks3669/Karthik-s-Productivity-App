@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { recordLook } from '../diary/look';
 import { STORAGE_KEYS, LOOK_KEY } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
@@ -234,6 +235,7 @@ export function ThemeProvider({
 
   const updateAccountSettings = useCallback(
     (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => {
+      recordLook(patch);
       setSettings((prev) => {
         const next = normalizeAccountSettings({
           ...prev,

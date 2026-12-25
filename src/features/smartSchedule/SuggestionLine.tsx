@@ -10,6 +10,7 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../domain/reminders/types';
+import { recordSuggestionRefused, useSuggestionDiary } from './diary/useSuggestionDiary';
 import { useDejaVuMatches } from './memory/useDejaVuMatches';
 import { useSmartSchedule } from './useSmartSchedule';
 
@@ -179,6 +180,7 @@ export function SuggestionLine({
   const reading = held.words === words ? suggestions.find(({ key }) => key === held.key) : undefined;
   const shown = reading ?? (isLooking ? undefined : suggestions[0]);
   if (shown && shown !== reading) setHeld({ words, key: shown.key });
+  useSuggestionDiary(shown?.key);
 
   // The place opens once and stays while somebody writes, or the page would go up and down with every
   // pause. It closes after the last answer, and when the line is empty.
@@ -216,6 +218,7 @@ export function SuggestionLine({
               closeLabel="Dismiss suggestion"
               actions={shown.answers}
               onClose={done(() => {
+                recordSuggestionRefused(shown.key);
                 setClosed([...closed, shown.key]);
                 shown.onClose?.();
               })}

@@ -8,6 +8,7 @@ import { categoryOf } from '../../../domain/reminders/listGroups';
 import { occursOnDate } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
+import { recordedFilters } from '../diary/recordedParts';
 
 export type ReminderFilter = 'all' | 'today' | 'urgent' | 'scheduled' | 'energy' | 'batch' | 'category';
 /** How the whole list is put into groups. */
@@ -167,7 +168,7 @@ export function useReminderFilters({
     });
   };
 
-  return {
+  return recordedFilters({
     filter,
     showFilter,
     /** Only means something while the filter is `category`. */
@@ -190,5 +191,5 @@ export function useReminderFilters({
     isElsewhere,
     /** Only where the list stands in groups. A search and the other filters show one long list by the clock. */
     canMove: ['all', 'today', 'scheduled', 'category'].includes(filter) && !searchQuery.trim()
-  };
+  });
 }

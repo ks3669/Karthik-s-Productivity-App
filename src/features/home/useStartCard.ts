@@ -3,6 +3,7 @@ import { getActiveUserScopeId } from '../../core/storage/scope';
 import { useSay } from '../../core/ui/useSay';
 import { advanceSprint, startSprint, type SprintOutcome } from '../../domain/reminders/sprint';
 import { notTodayFor, rememberNotToday, type OneDay } from './components/notToday';
+import { useCardDiary } from './diary/useCardDiary';
 import type { Offer } from './offers';
 import type { HomeReminders } from './reminders';
 import { nextRun, runSummary, useStartRun, type StartRun } from './startRun';
@@ -48,7 +49,7 @@ export function useStartCard(
     setGoneFor(when);
   };
 
-  return {
+  return useCardDiary({
     /** What is offered, unless two minutes run. */
     offer,
     hasOthers: offers.length > 1,
@@ -78,7 +79,7 @@ export function useStartCard(
       finish(next ? '' : runSummary(sprint, isDone), change);
       keepRun(next);
     }
-  };
+  });
 }
 
 export type StartCard = ReturnType<typeof useStartCard>;

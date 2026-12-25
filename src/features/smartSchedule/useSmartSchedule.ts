@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { recordModelAnswer } from '../../core/diary/presses';
 import { getActiveUserScopeId } from '../../core/storage/scope';
 import type { ReminderCategory } from '../../domain/reminders/types';
 import { getCachedLocalEmbedding, type ModelLoadState } from './engines/bgeEngine';
@@ -134,6 +135,7 @@ export function useSmartSchedule(
   }, [trimmed, enabled, optInTick, loadFailed]);
 
   const enableModel = useCallback(() => {
+    recordModelAnswer('smart_model', true);
     const reqId = ++reqSeqRef.current;
     setStatus('downloading');
     void enableLocalMl()

@@ -81,3 +81,28 @@ runs our own model, saves and logs no text, and passes nothing on. It never read
 for accounts with a vault, and never a note that belongs to someone else. Anything beyond this,
 such as another kind of content or another use, needs a new decision by the owner of the app.
 See `docs/smart-search-rollout.md`.
+
+## The action diary
+
+For signed-in people the app writes down what they do, in order, so that advice can come from it later.
+
+It stays apart from the rest of the code. All of it is in folders with the name `diary`: the list of
+actions in `src/domain/diary`, writing, keeping and sending in `src/core/diary`, and in each feature
+what its buttons mean. Other files only call it, most of them in one line. The diary looks at what
+people have and never changes it, and nobody waits for it, except signing out for two seconds at most.
+When it fails, a line is missing, and nothing else happens. `tests/diary.test.mjs` and
+`src/app/diary/brokenDiary.test.tsx` check this.
+
+A new button that changes something, or that shows what someone cares about, needs a line in it:
+
+1. Choose an action in `src/domain/diary/actions.ts`, or add one, with what it can tell and what it
+   cannot. Never rename an action or a word. Old diaries use them.
+2. In a `diary` folder, write a function that calls `record` from `src/core/diary/record.ts`. Call it in
+   the press itself, and never where the app acts by itself, such as in sync. The Reminders and Notes
+   pages have one place for all their buttons (`useRecordedReminders`, `useRecordedNotes`).
+3. What the app puts in front of someone is `seen.*`. That they did nothing only means something when
+   they could see it.
+
+A line holds listed words, numbers, dates and ids. `cleanDiaryDetails` drops everything else, so that no
+word of a person gets in. A diary goes to the account's own database and nowhere else, and with a vault
+it is encrypted on the device first. See `docs/action-diary-rollout.md`.

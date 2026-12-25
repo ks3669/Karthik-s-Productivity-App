@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { cleanSpokenNoteText } from '../../../core/voice/voiceCleaner';
+import { asSpoken } from '../diary/useRecordedNotes';
 import { markdownToTipTapHtml } from '../utils/noteImporter';
 
 /** The line with the words that are heard covers this much of the page at its bottom, also in two lines. */
@@ -14,7 +15,7 @@ export function useDictation(editor: Editor | null, isWriting: boolean) {
     onFinal: (spoken) => {
       const cleaned = cleanSpokenNoteText(spoken);
       if (!editor || editor.isDestroyed || !cleaned) return;
-      const write = (words: string) => editor.chain().focus().insertContent(words).scrollIntoView().run();
+      const write = asSpoken((words) => editor.chain().focus().insertContent(words).scrollIntoView().run());
       if (cleaned.includes('\n')) return write(markdownToTipTapHtml(cleaned));
       const { $from } = editor.state.selection;
       const before = $from.parent.textBetween(0, $from.parentOffset, undefined, ' ');

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
+import { recordExport } from '../../../core/diary/presses';
 import { buildLocalMermaidFromNote, type DiagramNode } from '../utils/noteDiagram';
 
 interface DiagramDialogProps {
@@ -41,6 +42,7 @@ export function DiagramDialog({ title, html, onClose }: DiagramDialogProps) {
   }, [copied]);
 
   const download = (code: string) => {
+    recordExport('note-single', 'mmd');
     const name = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'note-diagram';
     const url = URL.createObjectURL(new Blob([`${code}\n`], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
@@ -89,12 +91,13 @@ export function DiagramDialog({ title, html, onClose }: DiagramDialogProps) {
             <button
               type="button"
               className="btn"
-              onClick={() =>
+              onClick={() => {
+                recordExport('note-single', 'mmd');
                 void navigator.clipboard.writeText(diagram.mermaid).then(
                   () => setCopied('yes'),
                   () => setCopied('failed')
-                )
-              }
+                );
+              }}
             >
               {copied === 'yes' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
               {copied === 'yes' ? 'Copied' : 'Copy Mermaid'}

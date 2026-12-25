@@ -22,6 +22,7 @@ import { NotesLibrary } from './components/NotesLibrary';
 import { NoteTrashPreview } from './components/NoteTrashPreview';
 import { OpenNote } from './components/OpenNote';
 import { WriteNote } from './components/WriteNote';
+import { useNotesPageDiary } from './diary/useNotesPageDiary';
 import { useNoteChanges } from './hooks/useNoteChanges';
 import { useNotes } from './hooks/useNotes';
 import { useTitleTravel } from './hooks/useTitleTravel';
@@ -87,6 +88,10 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   const rows = visibleRows(
     library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
   );
+  useNotesPageDiary({
+    current, isWriting: Boolean(opened?.isWriting), isDraft: isDraftActive, sharedId: workspace?.page?.id,
+    rows, sharedOnly, searchQuery, binOpen, binCount: trashedNotes.length
+  });
 
   const closeNote = () => {
     discardDraft();

@@ -22,6 +22,7 @@ import {
   isE2eeKeyring,
   type E2eeKeyring
 } from '../crypto/e2eeVault';
+import { settleDiary } from '../diary/record';
 import { loadAccountKey } from './accountKey';
 import {
   accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
@@ -608,7 +609,7 @@ export async function flushPendingUserSync(options: { keepalive?: boolean } = {}
 
 /** Before signing out or locking: uploads, then waits for saves on this device. False if work is still at risk. */
 export async function saveBeforeLeaving(): Promise<boolean> {
-  await flushPendingUserSync();
+  await Promise.all([flushPendingUserSync(), settleDiary()]);
   await accountSettled();
   return !hasUnprotectedWork();
 }

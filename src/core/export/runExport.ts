@@ -1,3 +1,4 @@
+import { recordExport } from '../diary/presses';
 import { collectExportBundle } from './collectExportData';
 import { missingInPdf, wordsIn } from './pdfLetters';
 import type { ExportFormat, ExportScope } from './types';
@@ -22,7 +23,7 @@ function buildFileName(scope: ExportScope, format: ExportFormat, customBase?: st
   return `notes-${dateStamp}.${format}`;
 }
 
-function triggerDownload(blob: Blob, filename: string): void {
+export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -66,5 +67,6 @@ export async function runExport(
 
   const name = buildFileName(scope, format, options?.singleNoteTitle);
   triggerDownload(blob, name);
+  recordExport(scope, format, options?.singleNoteId);
   return { name, missing: format === 'pdf' ? missingInPdf(wordsIn(bundle)) : [] };
 }

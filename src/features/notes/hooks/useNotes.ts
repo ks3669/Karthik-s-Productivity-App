@@ -17,6 +17,7 @@ import { useTrashActions } from '../../../core/storage/useTrashActions';
 import { uid } from '../../../core/utils/uid';
 import { SEED_NOTES_10 } from '../../../domain/notes/seedNotes';
 import type { NoteItem, TrashedNoteItem } from '../../../domain/notes/types';
+import { useRecordedNotes } from '../diary/useRecordedNotes';
 import { isNoteEffectivelyEmpty } from '../utils/noteSummary';
 
 function createBlankNoteItem(): NoteItem {
@@ -243,7 +244,7 @@ export function useNotes() {
     [trashedNotes]
   );
 
-  return {
+  return useRecordedNotes({
     notes,
     trashedNotes: visibleTrashedNotes,
     pendingTrashIds,
@@ -267,5 +268,5 @@ export function useNotes() {
     moveNoteToTrash,
     restoreNoteFromTrash,
     deleteNotePermanently
-  };
+  });
 }

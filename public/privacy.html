@@ -15,7 +15,7 @@
         <a href="/why-local-ai.html">Why on-device AI</a>
       </nav>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 24, 2026 &middot; Productivity Hub</p>
+      <p class="updated">Last updated: December 25, 2026 &middot; Productivity Hub</p>
 
       <p>
         Productivity Hub is a personal workspace for focus sessions, reminders, and structured notes. This policy explains what information we collect, how it
@@ -118,6 +118,27 @@
           for you that day, so that everyone gets a fair share.</li>
       </ul>
 
+      <h3>Your action diary</h3>
+      <p>
+        When you are signed in, the app keeps a diary of what you do in it, in order: you added a task,
+        moved it to tomorrow, finished it, opened a note. Later the app can use it to show you what helps
+        you and what keeps slipping. For now it only keeps it, and you can download it in Settings.
+      </p>
+      <ul>
+        <li><strong>What it holds:</strong> each action, when it was and in which time zone, and the
+          internal number of the task or note. Also how things stood, such as the category, the due date
+          and how often a task was moved, and what the app showed you, such as an alert. If a task has no
+          category, the app guesses one on your device from everyday words like &ldquo;dentist&rdquo;,
+          and writes down only the guess, such as &ldquo;health&rdquo;.</li>
+        <li><strong>What it never holds:</strong> the words in your tasks and notes, what you search
+          for, the keys you press, where you are, and who you share notes with.</li>
+        <li><strong>Where it is:</strong> in your account at Supabase. No other user can see it, no AI
+          company gets it, and it is never used for advertising. With the vault on, it is encrypted on
+          your device first. Lines that are not sent yet wait on your device, encrypted.</li>
+        <li><strong>You stay in control.</strong> In Settings you can turn it off, download it and
+          delete it at any time. It is deleted with your account. Guests have no diary.</li>
+      </ul>
+
       <h2>4. How Your Data Is Protected</h2>
       <div class="callout">
         Productivity Hub uses HTTPS in transit and Supabase Postgres Row-Level Security (RLS) so
@@ -126,7 +147,7 @@
         (end-to-end encryption, E2EE) in Settings to encrypt private synced notes and reminders on-device
         (<code>AES-256-GCM</code>) with an independent Vault passphrase and offline Recovery key.
         The vault covers private notes, reminders, their recycle bins, timer state and history,
-        and legacy email review records. Profiles, avatars, settings and sync metadata remain
+        the action diary, and legacy email review records. Profiles, avatars, settings and sync metadata remain
         readable. Locking closes the workspace in open tabs and drops the unlock key. It does
         not erase prior backups, downloads, browser history or copies on older devices.
         Each tab and refresh requires unlocking again. Keep the recovery key separately.
@@ -156,7 +177,7 @@
         <li>
           <strong>Deleting your account:</strong> Settings has &ldquo;Delete my account&rdquo;.
           After you sign in again and confirm, it immediately and permanently deletes your notes,
-          reminders, settings, picture, encrypted vault, sign-in details and device key. Notes you own
+          reminders, action diary, settings, picture, encrypted vault, sign-in details and device key. Notes you own
           and shared are deleted for everyone. Lines you typed in other people&apos;s notes stay in
           those notes without your account identifier. If you are still on a note, or its shared text
           would otherwise be lost, its owner sees one notice with your username, which is deleted once
