@@ -236,7 +236,8 @@ it('keeps accounts apart on a shared browser and returns unsent work to its owne
   await ben.tidyDevice(BEN);
   expect(await ben.localStore.get(K.NOTES, [])).toEqual([]);
   expect(cloud.get(BEN)!.size).toBe(0);
-  expect(deviceText()).not.toContain('Ann');
+  // As a word of its own. Encrypted text can have these three letters by chance, about once in 1,000 runs.
+  expect(deviceText()).not.toMatch(/\bAnn\b/);
   const back = await openTab(ANN);
   expect(await back.localStore.get(K.NOTES, [])).toMatchObject([{ title: 'Only for Ann' }]);
   expect(await back.hasWaitingWork()).toBe(false);
