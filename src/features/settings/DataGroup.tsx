@@ -96,6 +96,8 @@ export function ClearGuestWorkspace() {
     await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
     await localStore.remove(STORAGE_KEYS.REMINDERS);
     await localStore.remove(STORAGE_KEYS.NOTES);
+    // The timer comes last. When it goes, another tab reads both again.
+    await localStore.remove(STORAGE_KEYS.POMODORO_HISTORY);
     await localStore.remove(STORAGE_KEYS.POMODORO_STATE);
     window.dispatchEvent(new CustomEvent('playground:storage-scope-changed'));
     say('Your reminders and notes here are deleted');
@@ -104,7 +106,7 @@ export function ClearGuestWorkspace() {
     <SettingQuestion
       apart
       name="Clear guest workspace"
-      hint="Deletes the guest reminders and notes on this device and sets the timer back. The Recycle Bin stays as it is."
+      hint="Deletes the guest reminders and notes on this device and sets the timer and today's minutes back. The Recycle Bin stays as it is."
       press="Clear data"
       question="This cannot be undone."
       yes="Delete reminders and notes"
