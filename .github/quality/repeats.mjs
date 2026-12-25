@@ -96,6 +96,8 @@ export async function checkRepeats(browser, origin) {
   await vitamins.getByText('Today, 8:00 PM, daily', { exact: true }).waitFor();
   await vitamins.click();
   assert.deepEqual(await savedAs('Take vitamins'), { date: '2026-12-23', time: '20:00', repeat: 'daily', weeklyDays: [] });
+  // Cmd+K opens Reminders after saving. Wait for that, or the app takes the test back there from Home.
+  await palette.waitFor({ state: 'hidden' });
 
   // Typed on Home. It is something to add, so Enter adds it.
   await page.goto(origin + '/#home');
