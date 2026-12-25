@@ -44,6 +44,19 @@ export function parseIsoDate(iso: string): Date {
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
+const TIME_24_RE = /^(\d{2}):(\d{2})$/;
+
+/** Minutes after midnight for a saved "HH:MM" time (540 is 9:00 AM), or null without a usable time. */
+export function parseTimeMinutes(time24: string | null | undefined): number | null {
+  if (!time24) return null;
+  const match = TIME_24_RE.exec(time24);
+  if (!match) return null;
+  const h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
 export function createEmptySchedule(): ReminderSchedule {
   return {
     date: null,

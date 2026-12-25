@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { repeats } from '../../../domain/reminders/choosing';
 import { pickHigherTag, schedulesEqual } from '../../../domain/reminders/dedupe';
 import { groupByDay } from '../../../domain/reminders/listGroups';
 import {
-  applyPostponeToReminder,
-  resolveOverdueTargetDate,
-  type OverdueTarget,
+  getOverdueReminders,
+  type MoveTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
 import { afterMove, wayBack, type OwnOrder } from '../../../domain/reminders/ownOrder';
@@ -107,16 +107,17 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       setOnceDrawn({ run: () => (at().inSight?.(id) ? at().say(words, rest) : sayWithWay(id, words, rest)) });
     };
 
-    /** Moves several to one day, in one go where that is possible. Returns the way back. */
-    const moveTo = (reminders: ReminderItem[], day: string, now: Date) => {
-      const target = (['today', 'tomorrow', 'weekend'] as OverdueTarget[]).find(
-        (one) => resolveOverdueTargetDate(one, now) === day
-      );
-      if (target) return at().rescheduleReminders(reminders.map(({ id }) => id), target);
-      for (const reminder of reminders) {
-        at().updateReminderSchedule(reminder.id, applyPostponeToReminder(reminder, day, now).schedule ?? null);
-      }
-      return reminders.map(timeOf);
+    /**
+     * Says where several went in one go. `first` was moved on its own before the others came along. One that
+     * repeats went there with all its turns, and that was said then. So now it is only about the others.
+     */
+    const sayTogether = (way: RescheduleSnapshotEntry[], undo: () => void, first: ReminderItem[] = []) => {
+      const became = way.map(({ becomes = [] }) => becomes);
+      const once = first.filter(({ schedule }) => !repeats(schedule));
+      const moved = [...once, ...became.flatMap(([there]) => there ?? [])];
+      const goOn = became.flatMap(([, rhythm]) => rhythm ?? []);
+      at().say(movedTogetherWords(moved, new Date(), goOn), { undo });
+      at().light?.([...first, ...became.flat()].map(({ id }) => id));
     };
 
     /** `undoMore` brings back what else was changed along with the day. */
@@ -127,7 +128,7 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       const day = after.schedule?.date;
       const isLate = (reminder: ReminderItem) => groupByDay([reminder], now).today.some((item) => item.late);
       const others = day && isLate(before) && !isLate(after)
-        ? at().activeReminders.filter((other) => other.id !== before.id && isLate(other))
+        ? getOverdueReminders(at().activeReminders, now).filter((other) => other.id !== before.id)
         : [];
       const undo = (all: RescheduleSnapshotEntry[]) => {
         at().undoReschedule(all);
@@ -135,11 +136,8 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       };
       /** The other late ones follow the first to its day. Undo then brings all of them back. */
       const moveAlong = (to: string) => {
-        const then = new Date();
-        const all = [timeOf(before), ...moveTo(others, to, then)];
-        const moved = [after, ...others.map((other) => applyPostponeToReminder(other, to, then))];
-        at().say(movedTogetherWords(moved, then), { undo: () => undo(all) });
-        at().light?.(moved.map(({ id }) => id));
+        const way = at().rescheduleReminders(others.map(({ id }) => id), { day: to });
+        sayTogether(way, () => undo([timeOf(before), ...way]), [after]);
       };
       at().say(words, {
         undo: () => undo([timeOf(before)]),
@@ -275,14 +273,9 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       },
 
       /** All late ones at once. */
-      moveTogether(reminders: ReminderItem[], target: OverdueTarget) {
-        const now = new Date();
-        const day = resolveOverdueTargetDate(target, now);
-        const way = moveTo(reminders, day, now);
-        if (way.length === 0) return;
-        const moved = reminders.map((reminder) => applyPostponeToReminder(reminder, day, now));
-        at().say(movedTogetherWords(moved, now), { undo: () => at().undoReschedule(way) });
-        at().light?.(moved.map(({ id }) => id));
+      moveTogether(reminders: ReminderItem[], target: MoveTarget) {
+        const way = at().rescheduleReminders(reminders.map(({ id }) => id), target);
+        if (way.length > 0) sayTogether(way, () => at().undoReschedule(way));
       },
 
       /** A category chosen by hand, or null for none. */

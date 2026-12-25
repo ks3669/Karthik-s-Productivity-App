@@ -82,12 +82,11 @@ function overdueTask(task: PlannedTask, now: Date): DoNowSuggestion | null {
 }
 
 /**
- * The first of today's tasks that is not overdue. One that a quick sprint would ask about
- * instead of starting (a repeating task with an earlier turn still open) is passed over, so
- * the offer always matches the window that opens.
+ * The first of today's tasks that is not overdue. A quick sprint starts the timer for it, because it
+ * only asks about a task whose own time has passed.
  */
-function nextTask(plan: DayPlan, now: Date): DoNowSuggestion | null {
-  const next = plan.today.find((task) => !task.late && sprintStepKind(task.reminder, now) === 'timer');
+function nextTask(plan: DayPlan): DoNowSuggestion | null {
+  const next = plan.today.find((task) => !task.late);
   if (!next) return null;
   const time = timeInWords(next);
   return {
@@ -138,7 +137,7 @@ export function suggestDoNow(
   const inOrder = [
     mostPressing,
     safely(() => bestBatch(reminders)),
-    safely(() => nextTask(plan, now)),
+    safely(() => nextTask(plan)),
     ...otherOverdue
   ];
 

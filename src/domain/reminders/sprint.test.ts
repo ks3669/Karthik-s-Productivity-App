@@ -119,7 +119,9 @@ describe('sprintStepKind', () => {
     // A meeting at 8:00 this morning, and one at 2:00 PM yesterday.
     expect(kind({ date: '2026-12-23', time: '08:00', repeat: 'none' })).toBe('decide');
     expect(kind({ date: '2026-12-22', time: '14:00', repeat: 'none' })).toBe('decide');
-    expect(kind({ date: '2026-12-01', time: '23:30', repeat: 'daily' })).toBe('decide');
+    // Every morning at 8:00, and every Monday.
+    expect(kind({ date: '2026-12-01', time: '08:00', repeat: 'daily' })).toBe('decide');
+    expect(kind({ date: '2026-12-07', time: '14:00', repeat: 'weekly' })).toBe('decide');
   });
 
   it('starts the timer for a late task with no time of day', () => {
@@ -130,6 +132,8 @@ describe('sprintStepKind', () => {
   it('starts the timer for a task that is not late', () => {
     expect(kind({ date: '2026-12-23', time: '10:15', repeat: 'none' })).toBe('timer');
     expect(kind({ date: '2026-12-23', time: '21:00', repeat: 'none' })).toBe('timer');
+    // It began weeks ago, but its turn of today is still to come.
+    expect(kind({ date: '2026-12-01', time: '23:30', repeat: 'daily' })).toBe('timer');
     expect(kind({ date: '2026-12-24', time: '08:00', repeat: 'none' })).toBe('timer');
     expect(kind({ date: '2026-12-23', time: null, repeat: 'none' })).toBe('timer');
     expect(kind({ date: null, time: '08:00', repeat: 'none' })).toBe('timer');
