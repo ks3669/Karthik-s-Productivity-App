@@ -1,5 +1,5 @@
 import { isOpenReminder, planDay } from './dayPlan';
-import { addDays, nextOccurrenceAfter, startOfDay } from './occurrence';
+import { addDays, nextOccurrenceAfter, scheduleOf, startOfDay } from './occurrence';
 import { parseTimeMinutes } from './overdue';
 import { toIsoDate } from './schedule';
 import type { ReminderCategory, ReminderItem } from './types';
@@ -92,7 +92,7 @@ export function groupByDay(reminders: unknown, now: Date): ListGroups {
   const later: ListedReminder[] = [];
   for (const reminder of open) {
     if (placed.has(reminder)) continue;
-    const next = nextOccurrenceAfter(reminder.schedule, startOfDay(now));
+    const next = nextOccurrenceAfter(scheduleOf(reminder), startOfDay(now));
     const item = { reminder, minutes: parseTimeMinutes(reminder.schedule?.time), late: false };
     if (next) later.push({ ...item, group: 'later', day: toIsoDate(next) });
     else anyDay.push({ ...item, group: 'anyDay', day: null });
