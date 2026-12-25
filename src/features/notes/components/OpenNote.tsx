@@ -209,6 +209,8 @@ export function OpenNote({
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 editor?.commands.focus('start');
+                // The library waits for the next picture of the screen, and a quick letter would land in the title.
+                editor?.view.focus();
               }}
               placeholder="Title"
               aria-label="Note title"
