@@ -15,7 +15,7 @@ import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { getOverdueReminders } from '../../domain/reminders/overdue';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
-import { startSprint, type SprintState } from '../../domain/reminders/sprint';
+import { startSprint, takeBackDone, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
 import { useEmailReview } from '../gmail/useEmailReview';
@@ -83,7 +83,7 @@ export function RemindersPage({
   onOpenNote?: (noteId: string) => void;
 }) {
   const saved = useReminders();
-  const { reminders, activeReminders, completedReminders, toggleReminder, rescheduleReminders } = saved;
+  const { reminders, activeReminders, completedReminders, rescheduleReminders } = saved;
   const now = useNow();
   const say = useSay();
   const { lit, light, unfolded, unfold } = useLitRows();
@@ -213,10 +213,16 @@ export function RemindersPage({
     if (layout === 'categories') light([reminder.id]);
   };
 
-  const tick = (reminder: ReminderItem) => {
+  const tick = (reminder: ReminderItem, undoMore?: () => void) => {
     const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     below.leave(reminder, reminder.completed || isStill ? 0 : TICK_MS);
-    changes.tick(reminder);
+    changes.tick(reminder, undoMore);
+  };
+
+  /** "Done" in the two minutes or in the sprint is the same as the tick in the row, so it says the same. */
+  const doneInWindow = (id: string) => {
+    const reminder = find(id);
+    if (reminder) tick(reminder, () => setSprint((going) => going && takeBackDone(going)));
   };
 
   /** Begins a new reminder for a day that was pressed in the calendar. */
@@ -468,7 +474,7 @@ export function RemindersPage({
         onCloseIgnition={() => setIgnitionId(null)}
         sprint={sprint}
         onSprint={setSprint}
-        onDone={toggleReminder}
+        onDone={doneInWindow}
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
       />
