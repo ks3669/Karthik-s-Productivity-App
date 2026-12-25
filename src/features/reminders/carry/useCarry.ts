@@ -96,7 +96,15 @@ export function useCarry<Place extends CarryPlace>(
     const scroller = page.closest<HTMLElement>('.ws-stage-body');
     /** Pressed, but not lifted yet. */
     let press: { thing: Thing<Place>; on: Element; from: Hand; pointer: number; timer: number } | null = null;
-    let carry: { thing: Thing<Place>; capsule: Capsule; place: Place | null; from: Hand; isStirred: boolean } | null = null;
+    let carry: {
+      thing: Thing<Place>;
+      capsule: Capsule;
+      place: Place | null;
+      from: Hand;
+      isStirred: boolean;
+      /** Takes the press that ends the carry. */
+      lastPress: AbortController;
+    } | null = null;
     let hand: Hand = { x: 0, y: 0, isFinger: false };
     let frame = 0;
     /** Listens to the whole window from the press to the end. */
@@ -167,12 +175,14 @@ export function useCarry<Place extends CarryPlace>(
       // Asked of what the finger is on as well, because that can be drawn anew and leave the page meanwhile.
       on.addEventListener('touchmove', still, { signal, passive: false });
       // The press that ends the carry must not open what lies below the hand.
-      window.addEventListener('click', ownPress, true);
+      // With a function of its own, because a window does not take the same one twice.
+      const lastPress = new AbortController();
+      window.addEventListener('click', (event) => ownPress(event), { signal: lastPress.signal, capture: true });
 
       window.getSelection()?.removeAllRanges();
       document.body.classList.add('is-carrying');
       if (hand.isFinger) navigator.vibrate?.(8);
-      carry = { thing, place: thing.place, from: hand, isStirred: false, capsule: liftOff(thing.words, thing.kind, hand) };
+      carry = { thing, place: thing.place, from: hand, isStirred: false, lastPress, capsule: liftOff(thing.words, thing.kind, hand) };
       // In a narrow place it is small from the start.
       carry.capsule.say('', { room: thing.place.room });
       flushSync(() => setInHand({ id: thing.id, place: thing.place }));
@@ -182,11 +192,12 @@ export function useCarry<Place extends CarryPlace>(
     /** Ends the carry without drawing anything. */
     const finish = () => {
       const was = carry;
+      if (!was) return null;
       carry = null;
       watch.abort();
       cancelAnimationFrame(frame);
       document.body.classList.remove('is-carrying');
-      window.setTimeout(() => window.removeEventListener('click', ownPress, true), PRESS_MS);
+      window.setTimeout(() => was.lastPress.abort(), PRESS_MS);
       return was;
     };
     const end = (isPutDown: boolean) => {

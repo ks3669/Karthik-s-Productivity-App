@@ -132,6 +132,17 @@ describe('with a mouse', () => {
     expect(pressed).toHaveBeenCalledOnce();
   });
 
+  it('does not press either when the next one is picked up at once', async () => {
+    await lift();
+    hand('pointerup', 150);
+    await wait(30);
+    await lift();
+    await wait(40);
+    hand('pointerup', 150);
+    hand('click', 150);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
   it('leaves a plain press, another button and what is for pressing alone', async () => {
     hand('pointerdown');
     hand('pointerup');
@@ -187,6 +198,11 @@ describe('with a mouse', () => {
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: 150, pointerId: 1 }));
     expect(putDown).not.toHaveBeenCalled();
   });
+});
+
+it('leaves nothing waiting behind when the page goes away', () => {
+  act(() => root.unmount());
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 describe('with a finger', () => {
