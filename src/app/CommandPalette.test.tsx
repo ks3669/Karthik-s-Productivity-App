@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../core/storage/keys';
 import { setActiveUserScopeId } from '../core/storage/scope';
 import * as workspaceSearch from '../core/search/useWorkspaceSearch';
+import { createEmptySchedule, toIsoDate } from '../domain/reminders/schedule';
+import type { ReminderItem } from '../domain/reminders/types';
 import { CommandPalette } from './CommandPalette';
 
 let host: HTMLElement;
@@ -168,6 +170,28 @@ it('strikes through what is done already, as every list does', async () => {
   expect(line('Morning walk').querySelector('small')?.textContent).toBe('Done reminder');
   expect(line('Walk the dog').querySelector('.is-done')).toBeNull();
   expect(line('Walk the dog').querySelector('small')?.textContent).toBe('Reminder');
+});
+
+it('says the day of a found one like a person, and of one that repeats when it is due', async () => {
+  const now = new Date();
+  const day = (away: number) => toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + away));
+  const walk = (id: string, title: string, date: string | null, more: Partial<ReminderItem> = {}): ReminderItem => ({
+    id, title, tag: 'General', completed: false, createdAt: 1, subReminders: [], schedule: { ...createEmptySchedule(), date, time: '17:00' }, ...more
+  });
+  await act(async () => {
+    localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([
+      walk('late', 'Walk with Mia', day(-1)),
+      walk('daily', 'Walk the dog', day(-30), { schedule: { ...createEmptySchedule(), date: day(-30), repeat: 'daily' } }),
+      walk('done', 'Walk home', day(-1), { completed: true }),
+      null
+    ]));
+    window.dispatchEvent(new CustomEvent('playground:reminders-updated'));
+  });
+  await type('walk');
+  const said = (name: string) => lines().find((el) => el.textContent?.includes(name))?.querySelector('small')?.textContent;
+  await vi.waitFor(() => expect(said('Walk with Mia')).toBe('Reminder, Yesterday, 5:00 PM'));
+  expect(said('Walk the dog')).toBe('Reminder, Today, daily');
+  expect(said('Walk home')).toBe('Done reminder, Yesterday, 5:00 PM');
 });
 
 it('says when a related one is, and that it was found by its meaning', async () => {

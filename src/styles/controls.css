@@ -721,11 +721,26 @@
     min-height: 28px;
     height: 28px;
   }
+  /* With nothing to press but the cross, that one always stays next to the words. */
+  .notice.is-bare:not(:has(.notice-actions > .btn)) {
+    display: flex;
+    align-items: flex-start;
+  }
+  .notice.is-bare:not(:has(.notice-actions > .btn)) > .notice-text {
+    flex: 1;
+    min-width: 0;
+  }
 
+  /* Nothing is here yet. That stands where the first line would begin, with a button right beside it. */
   .empty {
-    padding: 40px 16px;
-    text-align: center;
+    padding-block: 14px;
     color: var(--pal-text-muted);
+  }
+  .empty:has(> .btn) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
   }
 
   .kbd {

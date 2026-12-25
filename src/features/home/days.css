@@ -62,6 +62,10 @@
   .days .is-more .row-title {
     color: var(--pal-text-muted);
   }
+  /* With the space behind it, which a screen reader needs, the time is as far away as on every other page. */
+  .days .row-title {
+    padding-inline-end: 8px;
+  }
   /* Without circles the words begin at the edge, and so does the thin line. */
   .days .is-plain > .row + .row::before {
     left: 0;

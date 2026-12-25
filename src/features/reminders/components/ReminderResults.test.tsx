@@ -207,6 +207,21 @@ describe('the list in its three groups', () => {
     expect(box.querySelector('.empty')?.textContent).toBe('No reminder with “morning” yet.Add it');
   });
 
+  it('stays the same two lists when nothing is found, so that the rows leave and come back softly', () => {
+    const lists = () => [...box.querySelectorAll('.rem-now, .rem-rest')];
+    show([reminder('Milk', '2026-12-23')]);
+    const same = lists();
+    expect(same).toHaveLength(2);
+    show([], { layout: 'flat', alwaysToday: false, query: 'tea', openCount: 1 });
+    expect(lists()).toEqual(same);
+    expect(same[0].textContent).toBe('No reminder with “tea” yet.Add it');
+    show([], { layout: 'flat', alwaysToday: false, query: 'tea', completed: [reminder('Tea', null, { completed: true })] });
+    expect(lists()).toEqual(same);
+    expect(same[0].childNodes).toHaveLength(0);
+    show([reminder('Milk', '2026-12-23')]);
+    expect(lists()).toEqual(same);
+  });
+
   it('keeps what can be done with a chosen group above the calendar too', () => {
     const heading = <button type="button">Do these now</button>;
     show([reminder('Pay rent', '2026-12-23')], { displayMode: 'agenda', heading });
@@ -376,6 +391,14 @@ describe('one row', () => {
       expect(box.querySelector('.row-title')?.textContent).toBe('Buy milk');
     }
     expect(onEditPrimaryTitle).not.toHaveBeenCalled();
+  });
+
+  it('has a space between its words and what stands behind them, for copying and for a screen reader', () => {
+    show([reminder('Invoice', '2026-12-22')]);
+    expect(box.querySelector('.row-words')?.textContent).toMatch(/^Invoice since yesterday/);
+    const completed = [reminder('Walk', null, { completed: true, completedAt: NOW.getTime() - 3_600_000 })];
+    show([], { completed, completedOpen: true });
+    expect(box.querySelector('.completed-drawer .row-words')?.textContent).toMatch(/^Walk done today/);
   });
 
   it('says how often it was moved, and how far its steps are', () => {

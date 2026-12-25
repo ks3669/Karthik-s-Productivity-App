@@ -81,7 +81,7 @@ function Numbers({
       {when && (
         <li className="row">
           <div className="row-line">
-            <Clock3 className="week-sign" size={16} aria-hidden="true" />
+            <Clock3 className="row-sign" size={16} aria-hidden="true" />
             <div className="row-words">{when[0].toUpperCase() + when.slice(1)} are when you move things most</div>
           </div>
         </li>

@@ -197,6 +197,14 @@ body[data-active-mode='dark'] {
   --hue-pink: #d381ab;
 }
 
+/* At night a window or a menu is a step lighter than the page, and the quiet fill would nearly vanish
+   on it. There it is made from what it lies on, so a button stands out as much as on the page. */
+body[data-active-mode='dark'] :is(.menu, .dialog, .panel) {
+  --pal-card-alt: color-mix(in srgb, var(--pal-text) 6%, var(--above));
+  --tint: var(--pal-card-alt);
+  --picked: color-mix(in srgb, var(--pal-text) 12%, var(--tint));
+}
+
 /* ---------- Six looks, each by day and by night ---------- */
 
 /* Plum Velvet: ink with a hint of plum, and brass. For everybody who never chose a look. */

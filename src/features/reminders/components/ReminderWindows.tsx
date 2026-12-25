@@ -3,12 +3,10 @@ import { Overlay } from '../../../core/ui/Dialog';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
 import type { SprintState } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import type { ReminderDraft } from '../hooks/useReminderDraft';
-import { DuplicateConflictModal } from './DuplicateConflictModal';
 import { QuickSprint } from './QuickSprint';
 import { TwoMinuteIgnition } from './TwoMinuteIgnition';
 
-/** What lies on top of the page while it is open: two minutes, one after another, and one question. */
+/** What lies on top of the page while it is open: two minutes, and one after another. */
 export function ReminderWindows({
   activeReminders,
   ignitionReminder,
@@ -17,8 +15,7 @@ export function ReminderWindows({
   onSprint,
   onDone,
   onMove,
-  onKeepGoing,
-  draft
+  onKeepGoing
 }: {
   activeReminders: ReminderItem[];
   /** The one to start with two minutes. */
@@ -30,7 +27,6 @@ export function ReminderWindows({
   onMove: (id: string, target: OverdueTarget) => void;
   /** Goes on in the focus timer with this task in it. */
   onKeepGoing: (taskTitle: string) => void;
-  draft: ReminderDraft;
 }) {
   return (
     <Overlay>
@@ -53,15 +49,6 @@ export function ReminderWindows({
             onMove={onMove}
             onKeepGoing={onKeepGoing}
             onClose={() => onSprint(null)}
-          />
-        )}
-        {draft.duplicate && (
-          <DuplicateConflictModal
-            conflict={draft.duplicate}
-            onKeepExisting={draft.answerDuplicate.keepExisting}
-            onUseIncoming={draft.answerDuplicate.takeNew}
-            onKeepBoth={draft.answerDuplicate.keepBoth}
-            onCancel={draft.answerDuplicate.cancel}
           />
         )}
       </AnimatePresence>

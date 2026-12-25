@@ -5,8 +5,8 @@ import {
   WORKSPACE_SERVICE_LABELS,
   WORKSPACE_SERVICE_ORDER
 } from '../../../core/theme/workspaceServices';
-import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
-import { useLastNote } from '../lastNote';
+import { askToOpenNote, setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { useLastNote, type LastNote } from '../lastNote';
 
 /** The focus timer, as far as its door shows it. */
 export interface HomeTimer {
@@ -27,6 +27,14 @@ function aboutTimer({ timeLeft, minutesToday, task, rounds, minutes }: HomeTimer
   if (timeLeft) return `${timeLeft} left`;
   if (minutesToday > 0) return `${count(minutesToday, 'minute')} today`;
   return task.trim() || (rounds > 0 ? `${count(rounds, 'round')} so far` : `${minutes} quiet minutes`);
+}
+
+/** What the page for notes does first when somebody comes through its door. */
+function lookFor({ id, next, isShared }: LastNote): void {
+  // Which version of a shared note to go on with is chosen in the list.
+  if (isShared) setPendingHighlightTarget('notes', id);
+  // To tick something a note is read. The keyboard of a phone would only cover it.
+  else askToOpenNote(id, !next);
 }
 
 interface DoorsProps {
@@ -66,7 +74,7 @@ export function Doors({ open, toReview, timer, prefetchService, onSelect }: Door
             onMouseEnter={() => prefetchService(id)}
             onFocus={() => prefetchService(id)}
             onClick={() => {
-              if (id === 'notes' && note) setPendingHighlightTarget('notes', note.id);
+              if (id === 'notes' && note) lookFor(note);
               onSelect(id);
             }}
           >

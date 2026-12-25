@@ -141,6 +141,34 @@ describe('TooltipLayer', () => {
     act(() => root.unmount());
   });
 
+  it('is drawn in the window around it when that is one of the browser, which lies above the page', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const at = { left: 200, top: 120, bottom: 152, right: 260, width: 60, height: 32 } as DOMRect;
+    const place = (el: HTMLElement | null) => { if (el) el.getBoundingClientRect = () => at; };
+    await act(async () => root.render(
+      <>
+        <button type="button" data-tooltip="On the page" ref={place} />
+        <dialog open><p><button type="button" data-tooltip="Close" ref={place} /></p></dialog>
+        <TooltipLayer />
+      </>
+    ));
+    const tip = () => document.querySelector('[role="tooltip"]');
+    const rest = (el: Element) => act(async () => {
+      el.dispatchEvent(new Event('pointerover', { bubbles: true }));
+      vi.advanceTimersByTime(390);
+    });
+    const [page, inWindow] = host.querySelectorAll('button');
+    for (const [button, words, home] of [[page, 'On the page', document.body], [inWindow, 'Close', host.querySelector('dialog')]] as const) {
+      await rest(button);
+      expect(tip()?.textContent).toBe(words);
+      expect(tip()?.parentElement).toBe(home);
+    }
+    act(() => root.unmount());
+    expect(tip()).toBeNull();
+  });
+
   it('shows what the tip is when it comes, not what it was when the mouse did', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);

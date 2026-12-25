@@ -34,18 +34,35 @@
   .cmd-item:hover:not(.is-active) {
     background: none;
   }
-  /* A long title gives way first, so the time can be read. */
-  .cmd-item > small {
-    max-width: 62%;
+  /* The icon stands beside the title, also when something is below that. */
+  .cmd-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: center;
+  }
+  .cmd-item > svg {
+    margin-top: 3px;
+  }
+  .cmd-words {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 0 12px;
+    min-width: 0;
+  }
+  .cmd-words > * {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  /* A long title gives way first, so the time can be read. */
+  .cmd-words > small {
+    max-width: 62%;
   }
   /* The name of a place stays whole, and what it is about gives way. */
-  .cmd-item.is-place > .cmd-label {
+  .is-place > .cmd-words > .cmd-label {
     flex: none;
   }
-  .cmd-item.is-place > small {
+  .is-place > .cmd-words > small {
     flex: 0 1 auto;
     max-width: none;
   }
@@ -67,6 +84,13 @@
     .cmd-backdrop {
       --from-top: max(12px, env(safe-area-inset-top));
       --to: 60dvh;
+    }
+    /* Here the words somebody looks for stay whole. Without room behind them the time goes below, as in every list. */
+    .cmd-item:not(.is-place) > .cmd-words {
+      flex-wrap: wrap;
+    }
+    .cmd-item:not(.is-place) > .cmd-words > small {
+      max-width: 100%;
     }
   }
 }

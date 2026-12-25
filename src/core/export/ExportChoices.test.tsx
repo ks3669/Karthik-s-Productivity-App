@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ExportChoices } from './ExportChoices';
 
-const runExport = vi.hoisted(() => vi.fn<(...what: unknown[]) => Promise<string>>());
+const runExport = vi.hoisted(() => vi.fn<(...what: unknown[]) => Promise<{ name: string; missing: string[] }>>());
 vi.mock('./runExport', () => ({ runExport }));
 
 it('says that it makes the file, closes the menu when it is there, and says when it did not work', async () => {
@@ -31,7 +31,13 @@ it('says that it makes the file, closes the menu when it is there, and says when
   expect(says()).toBe('That did not work. Try again.');
   expect(onDone).not.toHaveBeenCalled();
 
-  runExport.mockResolvedValueOnce('note-garden-plan-2026-12-24.docx');
+  // A PDF that is not complete: the menu stays and says so, with the other kinds right there.
+  runExport.mockResolvedValueOnce({ name: 'note-garden-plan-2026-12-24.pdf', missing: ['த', '🥛'] });
+  await press('PDF');
+  expect(says()).toBe('Downloaded, but a PDF has no signs like “த” or “🥛”. Word and Markdown have it all.');
+  expect(onDone).not.toHaveBeenCalled();
+
+  runExport.mockResolvedValueOnce({ name: 'note-garden-plan-2026-12-24.docx', missing: [] });
   await press('Word');
   expect(onDone).toHaveBeenCalledOnce();
   expect(says()).toBe('Download this note');

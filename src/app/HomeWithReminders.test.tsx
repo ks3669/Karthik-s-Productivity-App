@@ -64,6 +64,8 @@ const day = (name: 'Today' | 'Tomorrow') =>
   [...document.querySelectorAll(`.days [aria-label="${name}"] .row`)].map((row) => row.textContent!.trim());
 const said = () => document.querySelector('.day-said')?.textContent ?? null;
 const circle = (words: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Toggle reminder: ${words}"]`);
+/** The door to the reminders, as a screen reader reads it. */
+const door = () => document.querySelector('.door[data-target="reminder"]')!.textContent;
 const field = () => document.querySelector<HTMLInputElement>('.universal-search-input')!;
 const type = (words: string) =>
   act(async () => {
@@ -392,16 +394,43 @@ describe('Home with what is really saved', () => {
     expect(consumePendingHighlightTarget('reminder')).toEqual({ id: 'Dentist' });
   });
 
+  it('shows a calm, empty page when what is saved is not a list at all', async () => {
+    for (const odd of [{ id: 'not-a-list' }, 'reminders', 12]) {
+      window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(odd));
+      await draw();
+      expect([isUp(), day('Today'), said(), day('Tomorrow'), door()], JSON.stringify(odd)).toEqual([
+        false, [], 'Nothing planned for today.', ['Nothing planned yet.'], 'All reminders Tasks with alerts'
+      ]);
+      await leave();
+    }
+  });
+
   it('counts on the door what is still open, and tells only somebody who is signed in what was found in mails', async () => {
     const finds = { status: 'idle', items: [{ id: 'm1', title: 'Parcel' }, { id: 'm2', title: 'Invoice' }] };
     window.localStorage.setItem(STORAGE_KEYS.EMAIL_REVIEW, JSON.stringify(finds));
-    const door = () => document.querySelector('.door[data-target="reminder"]')!.textContent;
-    await openHome(task('Lunch', TODAY, '12:30'), task('Old', TODAY, null, { completed: true }), task('Buy milk'));
+    // What is damaged counts for nothing.
+    await openHome(task('Lunch', TODAY, '12:30'), task('Old', TODAY, null, { completed: true }), null, { id: 'no words' }, task('Buy milk'));
     expect(door()).toBe('All reminders 2 open');
     await leave();
     auth.status = 'authenticated';
     await draw();
     expect(door()).toBe('All reminders 2 to review');
+  });
+
+  it('says of a saved one that was found when it is due, the way a person would', async () => {
+    await openHome(
+      task('Water the plants', '2026-12-22', '17:00'),
+      task('Repot the plants', '2026-12-25'),
+      task('Sell the old plants', '2026-12-21', null, { completed: true })
+    );
+    await type('plants');
+    const found = [...document.querySelectorAll('.universal-result-btn')].map((line) => line.textContent);
+    expect(found.find((words) => words!.includes('Water'))).toContain('Yesterday, 5:00 PM');
+    expect(found.find((words) => words!.includes('Repot'))).toContain('Friday');
+    // A done one is struck through for the eyes. Somebody who hears the page is told as well.
+    expect(found.find((words) => words!.includes('Sell'))).toContain('Done, Dec 21');
+    await type('sell the old');
+    expect(document.querySelector('.home-search .sr-only[role="status"]')!.textContent).toBe('Sell the old plants, Done, Dec 21');
   });
 
   it('shows at once what was typed into its line, and what was added or ticked somewhere else', async () => {

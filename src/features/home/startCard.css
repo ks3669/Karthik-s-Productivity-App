@@ -63,15 +63,16 @@
     text-wrap: wrap;
     overflow-wrap: anywhere;
   }
+  /* "Urgent" stands behind the words, or below them on a narrow phone. There it begins where they begin. */
   .start-detail {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
     margin: 0;
     color: var(--pal-text-muted);
     font-size: var(--text-sm);
     line-height: 1.375rem;
     overflow-wrap: anywhere;
-  }
-  .start-detail > .tag {
-    margin-inline-start: 10px;
   }
   .start-acts {
     display: flex;
@@ -105,29 +106,6 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
-  }
-  /* The light behind the words. It leaves slowly while the two minutes go by. */
-  .start-run {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
-      transparent
-    );
-    transform-origin: 0 0;
-    animation: start-run 120s linear both;
-  }
-  @keyframes start-run {
-    to {
-      transform: scaleX(0);
-    }
-  }
-  /* Without movement the light stays as it is, and the clock says how much is left. */
-  @media (prefers-reduced-motion: reduce) {
-    .start-run {
-      animation: none;
-    }
   }
   @container start (max-width: 730px) {
     .start-main {
@@ -185,12 +163,14 @@
     .is-question .start-acts {
       display: contents;
     }
+    /* As far out as a button is wide around its word, so that also a day that wraps begins at the edge. */
     .is-question .start-move {
       grid-column: 1 / -1;
       justify-self: start;
+      margin-inline-start: -10px;
     }
     .start-acts .or {
-      padding-inline: 0 2px;
+      padding-inline: 10px 2px;
     }
   }
 

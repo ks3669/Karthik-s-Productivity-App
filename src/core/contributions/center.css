@@ -1,0 +1,293 @@
+/* The window about shared notes. Rows like in every list: the words begin at the edge, and what can be
+   done stands right behind them. */
+@layer components {
+  .cn-panel {
+    --step: 0px;
+    max-width: 560px;
+    padding-top: 0;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    /* What is scrolled into sight comes to rest below the head, and not on the very edge of a phone. */
+    scroll-padding-block: 72px calc(20px + env(safe-area-inset-bottom));
+  }
+  .cn-panel :is(p, ul) {
+    margin: 0;
+  }
+  .cn-panel p:not(.notice) {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    text-wrap: pretty;
+  }
+  .cn-panel fieldset {
+    min-width: 0;
+  }
+  /* The name of the window and what went wrong stay in sight, however long the list is. */
+  .cn-top {
+    position: sticky;
+    z-index: 12;
+    top: 0;
+    margin-inline: -24px;
+    padding: 20px 24px 6px;
+    background: var(--above);
+  }
+  .cn-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-end: -8px;
+  }
+  .cn-head > .icon-btn:first-child {
+    margin-inline-start: -9px;
+  }
+  .cn-head > .dialog-title {
+    flex: 1;
+    margin: 0;
+    outline: none;
+  }
+  .cn-head > .hint {
+    margin-inline-end: 6px;
+  }
+  /* A slow answer is noticed, a quick one is not. */
+  .cn-head > .hint:not(:empty) {
+    animation: fade-in 0.3s 0.5s both;
+  }
+  .cn-top > .notice {
+    margin-top: 10px;
+  }
+  .cn-top .cn-ask {
+    padding-top: 10px;
+  }
+  .cn-panel .section-label {
+    margin-top: 20px;
+  }
+
+  .cn-panel .row-title {
+    display: inline;
+    margin: 0;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    font-weight: 500;
+  }
+  .cn-panel .row-info > .btn {
+    margin-block: -4px;
+    margin-inline-start: -12px;
+  }
+  .cn-new {
+    color: var(--pal-accent);
+    font-size: var(--text-ui);
+    font-weight: 500;
+  }
+  .cn-panel .row-title + .cn-new {
+    margin-inline-start: -4px;
+  }
+  /* The people on a note belong to it, so they stand closer together than two notes. */
+  .cn-people {
+    padding-bottom: var(--row-pad);
+  }
+  .cn-people > li {
+    --row-pad: 3px;
+  }
+  .cn-people .row-words {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .cn-who {
+    padding-inline-end: 12px;
+  }
+  .cn-panel .row-line:has(+ .unfold + .cn-people) {
+    padding-bottom: 3px;
+  }
+  .cn-choices {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-top: 6px;
+  }
+
+  /* ---------- People whose account is gone ---------- */
+  .cn-gone {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding-block: 12px 14px;
+    outline: none;
+  }
+  .cn-gone + .cn-gone {
+    border-top: 1px solid var(--hair);
+  }
+  .cn-gone:first-of-type > .section-label {
+    margin-top: 0;
+  }
+  .cn-gone > ul {
+    font-size: var(--text-ui);
+    line-height: 1.375rem;
+  }
+  .cn-gone > .btn {
+    margin-top: 6px;
+  }
+  .cn-gone strong {
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+  .cn-gone > .cn-more {
+    align-self: stretch;
+  }
+
+  /* ---------- Inviting ---------- */
+  .cn-panel form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .cn-person {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 7px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .cn-person > span {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3125rem;
+  }
+  .cn-person strong {
+    font-weight: 500;
+  }
+  .cn-person small {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-weight: 400;
+  }
+  .cn-what {
+    padding-top: 10px;
+  }
+  .cn-panel form legend {
+    margin-block: 6px 2px;
+  }
+  /* A choice between two: a circle, the word, and what it means. */
+  .cn-choice {
+    appearance: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    text-align: start;
+  }
+  .cn-choice > small {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .cn-dot {
+    appearance: none;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1.5px solid var(--pal-outline);
+    border-radius: 50%;
+    transition: border-color var(--in) var(--soft);
+  }
+  .cn-dot::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pal-accent);
+    transform: scale(0);
+    transition: transform var(--in) var(--soft);
+  }
+  .cn-choice[aria-pressed='true'] > .cn-dot,
+  .cn-dot:checked {
+    border-color: var(--pal-accent);
+  }
+  .cn-choice[aria-pressed='true'] > .cn-dot::after,
+  .cn-dot:checked::after {
+    transform: none;
+  }
+  /* On a touch screen the last place that was touched would look chosen. */
+  @media (hover: hover) {
+    :is(.cn-choice, .cn-pick):hover > .cn-dot {
+      border-color: var(--pal-accent);
+    }
+  }
+  .cn-panel fieldset > .hint {
+    margin-top: 8px;
+  }
+
+  /* ---------- Combining ----------
+     One circle for each copy, and all that belongs to the copy on the second line. */
+  .cn-combine > fieldset {
+    margin-top: 18px;
+  }
+  .cn-combine ul {
+    margin-block: 4px 10px;
+    font-size: var(--text-ui);
+    line-height: 1.375rem;
+  }
+  .cn-copy {
+    padding: 10px 0 12px 32px;
+  }
+  .cn-copy + .cn-copy {
+    border-top: 1px solid var(--hair);
+  }
+  .cn-pick {
+    display: flex;
+    gap: 14px;
+    margin-inline-start: -32px;
+    font-weight: 500;
+    line-height: 1.4375rem;
+  }
+  .cn-pick > .cn-dot {
+    margin-top: 3px;
+  }
+  .cn-pick small {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 400;
+  }
+
+  @media (max-width: 640px) {
+    .cn-top {
+      margin-inline: -20px;
+      padding: 18px 20px 6px;
+    }
+  }
+  /* A narrow window with a mouse: the signs lie over the end of the line, on the colour of the window. */
+  @media (max-width: 700px) {
+    .cn-panel .row-info > .row-actions {
+      background: linear-gradient(90deg, transparent, var(--above) 26px);
+    }
+  }
+  /* Every person is a line for a thumb. */
+  @media (pointer: coarse) {
+    .cn-people > li {
+      --row-pad: 10px;
+    }
+    .cn-panel .row-info > .btn {
+      margin-block: -8px;
+    }
+  }
+}

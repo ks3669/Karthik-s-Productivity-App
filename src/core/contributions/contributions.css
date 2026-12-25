@@ -1,4 +1,4 @@
-/* Notes shared between accounts: the window about them, and the shared note itself. */
+/* Notes shared between accounts: the bell, the faces on a row, and the shared note itself. */
 @layer components {
   /* ---------- The bell ---------- */
   .cn-count {
@@ -35,214 +35,25 @@
     width: 100%;
     border: 0;
     color: inherit;
-    font: inherit;
     text-align: start;
   }
   .cn-home > :last-child {
     margin-inline-start: auto;
   }
-
-  /* ---------- The window ---------- */
-  .cn-panel {
-    max-width: 560px;
-    overflow-wrap: anywhere;
-  }
-  .cn-panel p,
-  .cn-panel ul {
-    margin: 0;
-  }
-  .cn-panel p:not(.hint, .notice) {
-    color: var(--pal-text-muted);
-  }
-  .cn-head {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin: -4px -8px 8px 0;
-  }
-  .cn-head > :first-child:not(h2) {
-    margin-inline-start: -8px;
-  }
-  .cn-head > .dialog-title {
-    flex: 1;
-    margin: 0;
-  }
-  .cn-panel .section-label {
-    padding-top: 20px;
-  }
-  .cn-combine ul {
-    margin-block: 4px 8px;
-  }
-  .cn-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
-  }
-  .cn-choices {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .cn-panel summary,
-  .paper-earlier summary {
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-  }
-  .cn-panel summary:hover,
-  .paper-earlier summary:hover {
-    color: var(--pal-text);
-  }
-
-  /* One shared note. A line between two of them is enough. */
-  .cn-card {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    padding-block: 14px;
-  }
-  .cn-card + .cn-card {
-    border-top: 1px solid var(--pal-border);
-  }
-  .cn-card > h3 {
-    margin: 0;
-    font-size: var(--text-row);
-    line-height: 1.4375rem;
-    font-weight: 500;
-  }
-  .cn-card > .cn-row {
-    margin-top: 4px;
-  }
-  .cn-new {
-    margin-inline-start: 8px;
-    color: var(--pal-accent);
-    font-size: var(--text-xs);
-    font-weight: 500;
-  }
-  .cn-card > .btn {
-    align-self: flex-start;
-    margin-top: 4px;
-  }
-  .cn-people > li {
-    padding-block: 2px;
-  }
-  .cn-who {
-    flex: 1 1 190px;
-    color: var(--pal-text-muted);
-  }
-  /* The words of the buttons line up with the text, not their empty edges. */
-  .cn-acts {
-    display: flex;
-    flex-wrap: wrap;
-    margin-inline: -12px;
-  }
-
-  /* ---------- Inviting ---------- */
-  .cn-panel form {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .cn-person {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding-block: 8px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-  }
-  button.cn-person {
-    width: auto;
-    margin-inline: -10px;
-    padding-inline: 10px;
-  }
-  .cn-person > span {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-  .cn-person strong {
-    font-weight: 500;
-  }
-  .cn-person small,
-  .cn-access small {
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-    font-weight: 400;
-  }
-  .cn-access {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-block: 4px 10px;
-  }
-  .cn-access > button {
-    appearance: none;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    align-content: start;
-    gap: 2px 8px;
-    padding: 12px;
-    border: 1px solid var(--pal-border);
-    border-radius: var(--radius-lg);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-weight: 500;
-    text-align: start;
-  }
-  .cn-access > button:hover {
-    background: var(--pal-hover);
-  }
-  .cn-access > button[aria-pressed='true'] {
-    border-color: var(--pal-accent);
-    background: var(--pal-accent-soft);
-  }
-  .cn-access > button > :last-child {
-    width: 100%;
-  }
-  .cn-access > button > svg:nth-of-type(2) {
-    margin-inline-start: auto;
-  }
-
-  /* A text to read before deciding. */
-  .cn-panel pre,
-  .cn-text {
-    max-height: 30vh;
-    margin-top: 6px;
-    padding: 10px 12px;
-    overflow: auto;
-    border-radius: var(--radius-md);
-    background: var(--pal-card-alt);
-    font: inherit;
-    white-space: pre-wrap;
-  }
-  .cn-text mark {
-    display: block;
-    background: color-mix(in srgb, var(--hue-orange) 22%, transparent);
-    color: inherit;
-  }
-  .cn-pick {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-weight: 500;
-  }
-  .cn-pick > input {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--pal-accent);
+  /* The window itself is still on its way. On a good connection nobody sees this. */
+  .cn-opening {
+    position: fixed;
+    z-index: 50;
+    inset: auto 0 96px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 10px 18px;
+    border-radius: var(--round);
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    font-size: var(--text-sm);
+    pointer-events: none;
+    animation: fade-in 0.3s 0.4s both;
   }
 
   /* ---------- Two faces on a shared row ---------- */
@@ -260,42 +71,87 @@
     outline: 0;
   }
 
-  /* ---------- The shared note ---------- */
-  .shared-paper {
+  /* ---------- The shared note ----------
+     The same sheet of paper as a note of your own: the same width, the same letters. */
+  .shared-paper.page {
+    max-width: 45rem;
+    padding-top: 6px;
     overflow-wrap: anywhere;
   }
   .paper-tools {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+  }
+  /* "Edit" and "Done" take the same room. */
+  .paper-tools > .btn {
+    min-width: 66px;
+  }
+  .paper-version {
+    margin-top: 4px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.5rem;
+  }
+  /* The button stands right behind the words, or below them on the same line as they begin. */
+  .paper-version > span {
+    padding-inline-end: 12px;
+  }
+  .paper-version > .btn {
+    margin-block: -3px;
+    margin-inline-start: -12px;
+  }
+  /* It is as high as a thumb needs, and the lines of the words stay close together. */
+  @media (pointer: coarse) {
+    .paper-version > .btn {
+      margin-block: -7px;
+    }
   }
   .shared-paper > .notice {
     margin-top: 14px;
   }
+  /* On a good connection nobody sees this. */
+  .paper-opening {
+    margin: 14px 0 0;
+    animation: fade-in 0.3s 0.4s both;
+  }
+
+  /* Everybody on the note. While somebody writes, each has the colour of his or her lines. */
   .paper-people {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 6px;
-    margin: 10px 0 0 -8px;
+    margin: 8px 0 0 -4px;
     padding: 0;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
+    line-height: 1.25rem;
     list-style: none;
   }
-  .paper-people > :is(span, li) {
+  .paper-people > :is(li, span) {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 3px 8px;
-    border-radius: var(--radius-md);
+    gap: 7px;
+    min-width: 0;
+    padding: 3px 11px 3px 4px;
+    border-radius: 14px;
+    transition: background-color var(--out) var(--soft);
   }
-  .shared-paper > .hint {
-    margin: 14px 0 0;
+  .paper-people > :is(li, span) > :first-child {
+    flex: none;
   }
-  .paper-text,
-  .paper-editor {
-    margin-top: 20px;
+
+  /* Between the people and the text is room for one line, so no word moves when writing starts. */
+  .paper-text {
+    margin-top: 36px;
+  }
+  .paper-hint {
+    margin: 0;
+    padding-block: 8px;
+    line-height: 1.25rem;
+  }
+  .paper-hint ~ .notice {
+    margin-block: 0 14px;
   }
   /* The box to type in lies exactly on a copy of the text that only carries the colours. Every
      value that moves a letter has to be the same for both. */
@@ -307,14 +163,14 @@
     border: 0;
     font: inherit;
     font-size: var(--text-base);
-    line-height: 1.75rem;
+    line-height: 1.625rem;
     letter-spacing: inherit;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     tab-size: 4;
   }
   .paper-line {
-    min-height: 1.75rem;
+    min-height: 1.625rem;
   }
   .paper-editor {
     position: relative;
@@ -326,7 +182,7 @@
     user-select: none;
   }
   .paper-mirror span {
-    border-radius: 3px;
+    border-radius: 4px;
     box-decoration-break: clone;
   }
   .paper-editor > textarea {
@@ -355,40 +211,81 @@
   .shared-paper .hue-3 {
     background: color-mix(in srgb, var(--hue-pink) 22%, transparent);
   }
+
+  /* Two texts to choose from, or one that could not be saved. The own words stay on the page itself. */
   .paper-conflict {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-block: 16px;
-    padding: 14px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--pal-card-alt);
+    margin-block: 0 22px;
+  }
+  .paper-conflict strong {
+    font-weight: 500;
   }
   .paper-conflict p {
-    margin: 0;
+    margin: 2px 0 6px;
     color: var(--pal-text-muted);
-  }
-  .paper-conflict .paper-line {
-    max-height: 30vh;
-    overflow: auto;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
   }
   .paper-conflict > textarea {
+    field-sizing: content;
     min-height: 120px;
+    max-height: 50vh;
+    margin-top: 8px;
+    font-size: var(--text-base);
   }
+  .paper-text + .paper-conflict {
+    margin-top: 14px;
+  }
+
+  /* Texts from before copies were combined. The arrows stand on the first line and the words on the
+     second, like everything that opens. */
   .paper-earlier {
-    margin-top: 44px;
+    margin-top: 36px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
   }
-  .paper-earlier > p {
-    margin: 6px 0;
+  .paper-earlier .cn-more > summary {
+    margin-inline-start: 0;
+    padding-block: 7px;
+  }
+  .paper-earlier .cn-more > summary::before {
+    margin-inline: 4px 21px;
+  }
+  .paper-earlier .cn-more > :is(p, .notice, .cn-text, .btn, .unfold) {
+    margin-inline-start: var(--step);
+  }
+  .paper-earlier p {
+    margin-block: 0 6px;
     color: var(--pal-text-muted);
   }
-  .paper-earlier details {
-    padding-block: 8px;
+  /* Their fill hangs out, so their words stand on the second line too. */
+  .paper-earlier .cn-more > :is(.cn-text, .btn) {
+    margin-inline-start: calc(var(--step) - 14px);
   }
-  .paper-earlier details + details {
-    border-top: 1px solid var(--pal-border);
+  .paper-earlier .cn-text {
+    font-size: var(--text-sm);
   }
-  .paper-earlier .btn {
-    margin: 6px 0 0 -12px;
+  .paper-earlier .cn-more > .btn {
+    margin-bottom: 8px;
+  }
+  .paper-earlier .cn-more .cn-more + .cn-more {
+    border-top: 1px solid var(--hair);
+  }
+
+  @media (max-width: 700px) {
+    /* All that stands in the bar shares one room. The words go on in a second line before they reach
+       the way back. */
+    .paper-tools {
+      display: contents;
+    }
+    .paper-tools > .note-saved {
+      flex: 0 99 auto;
+      line-height: 1.25;
+      text-align: end;
+      text-wrap: balance;
+      white-space: normal;
+    }
+    .paper-tools > .btn {
+      flex: none;
+    }
   }
 }

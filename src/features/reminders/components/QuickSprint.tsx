@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Said } from '../../../core/ui/Said';
+import { whenInFull } from '../../../domain/reminders/inWords';
+import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
-import { formatScheduleSummary } from '../../../domain/reminders/schedule';
 import {
   advanceSprint,
   currentSprintStep,
@@ -12,8 +12,8 @@ import {
   type SprintStep
 } from '../../../domain/reminders/sprint';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { StepWindow } from './StepWindow';
 import { TwoMinuteIgnition } from './TwoMinuteIgnition';
-import './moments.css';
 
 interface QuickSprintProps {
   sprint: SprintState;
@@ -39,7 +39,7 @@ const MOVE_TARGETS: Array<{ id: OverdueTarget; label: string }> = [
 /**
  * A press this soon after buttons of the sprint come up was meant for the ones before them. New
  * buttons appear right where the last press was, so a double tap on "Done" would tick two tasks
- * or land on "Stop sprint" or "Close", and a double tap on "Move it" would pick a day.
+ * or press "Close" before the end was seen, and a double tap on "Move it" would pick a day.
  */
 const SETTLE_MS = 350;
 
@@ -68,34 +68,11 @@ type Settle = ReturnType<typeof useSettle>;
  * Where the sprint's windows are drawn: in the app's own layer, outside the page.
  *
  * Inside the page a window stays below the navigation bar that phones show at the bottom, and
- * the bar then covers the lowest buttons ("Stop sprint", "Close"). On the document itself it
+ * the bar then covers the lowest buttons ("Done", "Close"). On the document itself it
  * would lie over everything in the app, also over an alert that comes due while the sprint is
  * up. In the app's layer it sits between the two: above the bar and below the alert cards.
  */
 const sprintLayer = () => document.getElementById('root') ?? document.body;
-
-/**
- * Moves the keyboard into a window of the sprint when it comes up. The button that was just
- * pressed is gone by then, and a screen reader hears which task is up now.
- */
-function useKeyboardFocus() {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-  return ref;
-}
-
-/** Closes on Escape, like the 2-minute timer does. */
-function useEscape(onClose: () => void) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-}
 
 /**
  * A quick sprint through a few tasks, one at a time: "1 of 3", Done, Skip. Each task gets the
@@ -190,9 +167,13 @@ type SprintDecisionProps = Omit<SprintTaskProps, 'onKeepGoing'> & { settle: Sett
 
 function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: SprintDecisionProps) {
   const [moving, setMoving] = useState(false);
-  const dialogRef = useKeyboardFocus();
-  useEscape(onClose);
   const { reminder, position, total } = step;
+  // Said once when it comes up, like the kind of the step.
+  const [since] = useState(() => {
+    const now = new Date();
+    const [item] = inOneList(groupByDay([reminder], now));
+    return item && whenInFull(item, now);
+  });
   /**
    * Swaps the answers for the days to move to, or back. The new buttons come up right where the
    * old ones were, so the next press has to wait again: without that a double tap on "Move it"
@@ -205,96 +186,72 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
   };
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      className="dialog-backdrop sprint-step"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Quick sprint, task ${position} of ${total}: ${reminder.title}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="dialog rem-modal-card ignition-card">
-        <div className="section-label">{`Quick sprint · ${position} of ${total}`}</div>
-        <h2 className="dialog-title">{reminder.title}</h2>
-        <p className="dialog-text">Was due: {formatScheduleSummary(reminder.schedule)}</p>
-        <p className="ignition-ask" role="status">
-          {moving ? 'Move it to:' : 'Its time has passed. Is it done, or should it move?'}
-        </p>
-
-        <div className="ignition-actions">
-          {moving ? (
-            <>
-              {MOVE_TARGETS.map((target) => (
-                <button key={target.id} type="button" className="btn btn-lg" onClick={() => onMove(target.id)}>
-                  {target.label}
-                </button>
-              ))}
-              <span className="ignition-break" />
-              <button type="button" className="btn btn-ghost" onClick={() => show(false)}>
-                Back
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-lg btn-primary" onClick={onDone}>
-                Done
-              </button>
-              <button type="button" className="btn btn-lg" onClick={() => show(true)}>
-                Move it
-              </button>
-              <button type="button" className="btn btn-lg" onClick={onSkip}>
-                Skip
-              </button>
-              <span className="ignition-break" />
-            </>
+    <StepWindow
+      label={`Quick sprint, task ${position} of ${total}: ${reminder.title}`}
+      name={`Quick sprint · ${position} of ${total}`}
+      title={reminder.title}
+      detail={since && <span className="is-late">{since}</span>}
+      inSprint
+      isFirst={position === 1}
+      onClose={onClose}
+      ways={
+        <>
+          {!moving && (
+            <button type="button" className="btn plain" onClick={onSkip}>
+              Skip
+            </button>
           )}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn plain" onClick={onClose}>
             Stop sprint
           </button>
-        </div>
+        </>
+      }
+    >
+      <div className="ignition-say">
+        <p role="status">{moving ? 'Move it to' : 'Its time has passed. Is it done, or should it move?'}</p>
       </div>
-      <Said />
-    </div>
+      {moving ? (
+        <div className="ignition-acts is-days">
+          {MOVE_TARGETS.map((target) => (
+            <button key={target.id} type="button" className="btn plain is-strong" onClick={() => onMove(target.id)}>
+              {target.label}
+            </button>
+          ))}
+          <button type="button" className="btn plain" onClick={() => show(false)}>
+            Back
+          </button>
+        </div>
+      ) : (
+        <div className="ignition-acts">
+          <button type="button" className="btn btn-primary" onClick={onDone}>
+            Done
+          </button>
+          <button type="button" className="btn plain is-strong" onClick={() => show(true)}>
+            Move it
+          </button>
+        </div>
+      )}
+    </StepWindow>
   );
 }
 
 function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose: () => void }) {
-  const dialogRef = useKeyboardFocus();
   const { settled } = useSettle();
   // The last "Done" must not close what it led to before it has been seen.
   const onClose = () => {
     if (settled()) closeNow();
   };
-  useEscape(onClose);
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      className="dialog-backdrop sprint-step"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quick sprint finished"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="dialog rem-modal-card ignition-card">
-        <div className="section-label">Quick sprint</div>
-        <h2 className="dialog-title">Sprint finished</h2>
-        <p className="dialog-text" role="status">
-          {sprintSummary(sprint)}
-        </p>
-        <div className="ignition-actions">
-          <button type="button" className="btn btn-lg btn-primary" onClick={onClose}>
-            Close
-          </button>
-        </div>
+    <StepWindow label="Quick sprint finished" name="Quick sprint" title="Sprint finished" inSprint onClose={onClose}>
+      <p className="ignition-detail" role="status">
+        {sprintSummary(sprint)}
+      </p>
+      <div className="ignition-acts">
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Close
+        </button>
       </div>
-      <Said />
-    </div>
+    </StepWindow>
   );
 }

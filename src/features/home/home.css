@@ -59,16 +59,12 @@
   .found-line {
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    gap: 0 12px;
   }
   .found-title,
   .found-below {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .found-title.is-done {
-    color: var(--pal-text-muted);
-    text-decoration: line-through;
   }
   /* A long title gives way first, so the time can be read. */
   .found-line > small {
@@ -80,10 +76,13 @@
     display: block;
     line-height: 1.25rem;
   }
-  .universal-result-btn:has(.found-below) {
+  /* The icon stands beside the title, also when something is below that. */
+  .universal-result-btn {
+    flex-wrap: wrap;
     align-items: flex-start;
+    align-content: center;
   }
-  .universal-result-btn:has(.found-below) > svg {
+  .universal-result-btn > svg {
     margin-top: 3px;
   }
   .found-nothing {
@@ -174,6 +173,13 @@
     }
     .home-search .panel {
       max-height: 52dvh;
+    }
+    /* Here the words somebody looks for stay whole. Without room behind them the time goes below, as in every list. */
+    .found-line {
+      flex-wrap: wrap;
+    }
+    .found-line > small {
+      max-width: 100%;
     }
   }
 

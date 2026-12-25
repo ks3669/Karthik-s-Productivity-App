@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Said } from '../../../core/ui/Said';
+import { useEffect, useState } from 'react';
+import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import './moments.css';
+import { StepWindow } from './StepWindow';
 
 const IGNITION_SECONDS = 120;
 
@@ -26,8 +26,8 @@ function formatClock(totalSeconds: number): string {
 }
 
 /**
- * Anti-freeze "2-Minute Ignition" overlay.
- * Hides every other task and runs a calm wall-clock 2:00 timer so starting feels effortless.
+ * Two minutes of one thing, so that starting feels easy. Everything else is out of sight, the clock
+ * follows the time on the wall, and a light behind the words leaves as slowly as the minutes pass.
  */
 export function TwoMinuteIgnition({
   reminder,
@@ -43,22 +43,6 @@ export function TwoMinuteIgnition({
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
   const finished = remaining <= 0;
 
-  // As one step of a sprint the timer takes the keyboard when it comes up. The button that was
-  // just pressed belonged to the task before and is gone, and a screen reader hears the new task.
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inSprint = Boolean(sprint);
-  useEffect(() => {
-    if (inSprint) dialogRef.current?.focus();
-  }, [inSprint]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   useEffect(() => {
     if (!running || finished) return;
     const endAt = Date.now() + remaining * 1000;
@@ -71,79 +55,73 @@ export function TwoMinuteIgnition({
   }, [running, finished]);
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={sprint ? -1 : undefined}
-      className={sprint ? 'dialog-backdrop sprint-step' : 'dialog-backdrop'}
-      role="dialog"
-      aria-modal="true"
-      aria-label={
+    <StepWindow
+      label={
         sprint
           ? `Quick sprint, task ${sprint.position} of ${sprint.total}: ${reminder.title}`
           : `2-Minute Ignition for ${reminder.title}`
       }
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      name={sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}
+      title={reminder.title}
+      detail={`First tiny step: ${starterLabel}`}
+      light={!finished && <TwoMinuteLight isResting={!running} />}
+      inSprint={Boolean(sprint)}
+      isFirst={!sprint || sprint.position === 1}
+      onClose={onClose}
+      ways={
+        <>
+          {sprint && (
+            <button type="button" className="btn plain" onClick={sprint.onSkip}>
+              Skip
+            </button>
+          )}
+          <button type="button" className="btn plain" onClick={onClose}>
+            {sprint ? 'Stop sprint' : 'Park it'}
+          </button>
+        </>
+      }
     >
-      <div className="dialog rem-modal-card ignition-card">
-        <div className="section-label">
-          {sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}
-        </div>
-        <h2 className="dialog-title">{reminder.title}</h2>
-        <p className="dialog-text">First tiny step: {starterLabel}</p>
-
-        <div className="ignition-clock" aria-live="off">
+      <div className="ignition-say">
+        <span className="ignition-clock" role="timer" aria-live="off" aria-label="Time left">
           {formatClock(remaining)}
-        </div>
-        <p className="dialog-text" role="status">
+        </span>
+        <p role="status">
           {finished
             ? 'You started. Keep going or call it a win?'
             : running
               ? 'Just 2 minutes. Everything else can wait.'
               : 'Paused'}
         </p>
-
-        <div className="ignition-actions">
-          {!finished && (
-            <button type="button" className="btn btn-lg" onClick={() => setRunning((r) => !r)}>
-              {running ? 'Pause' : 'Resume'}
-            </button>
-          )}
+      </div>
+      <div className="ignition-acts">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            onComplete(reminder.id);
+            if (!sprint) onClose();
+          }}
+        >
+          Done
+        </button>
+        {!finished && (
+          <button type="button" className="btn plain is-strong" onClick={() => setRunning((r) => !r)}>
+            {running ? 'Pause' : 'Resume'}
+          </button>
+        )}
+        {onKeepGoing && (
           <button
             type="button"
-            className="btn btn-lg btn-primary"
+            className="btn plain is-strong"
             onClick={() => {
-              onComplete(reminder.id);
-              if (!sprint) onClose();
+              onKeepGoing(reminder.title);
+              onClose();
             }}
           >
-            Done
+            Keep going (25m)
           </button>
-          {sprint && (
-            <button type="button" className="btn btn-lg" onClick={sprint.onSkip}>
-              Skip
-            </button>
-          )}
-          <span className="ignition-break" />
-          {onKeepGoing && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                onKeepGoing(reminder.title);
-                onClose();
-              }}
-            >
-              Keep going (25m)
-            </button>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {sprint ? 'Stop sprint' : 'Park it'}
-          </button>
-        </div>
+        )}
       </div>
-      <Said />
-    </div>
+    </StepWindow>
   );
 }

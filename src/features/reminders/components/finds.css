@@ -1,0 +1,36 @@
+/* What an earlier version found in email: one more group of the list, with a letter where the other
+   rows have their circles. */
+@layer components {
+  /* A word to press in the line of the others, and what else can be done right behind it, also on a
+     phone. Together they are not higher than that line. */
+  .finds-do {
+    display: inline-flex;
+    align-items: center;
+    height: var(--text-row--line-height);
+    margin-inline-start: -12px;
+  }
+  /* The fields stand in one line, or in two where that is too narrow. The title has its own. */
+  .finds-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .finds-form > .field {
+    flex: 1 1 130px;
+    width: auto;
+  }
+  .finds-form > .field:first-child {
+    flex-basis: 100%;
+  }
+}
+@media (pointer: coarse) {
+  @layer components {
+    /* Room for a finger between the words of the heading, "Add", and what stands below them. */
+    .finds .grp > .words {
+      margin-bottom: 4px;
+    }
+    .finds .row-what.is-on {
+      margin-top: 12px;
+    }
+  }
+}

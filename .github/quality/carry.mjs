@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
 const REMINDERS = 'karthik_playground_reminders_v1';
+/** The capsule at the hand. The one that was just put down still sinks into its place for a moment, and is no longer it. */
+export const IN_HAND = '.carry:not(.is-down)';
 
 /** Written just before the page opens, so it rings no catch-up alert. */
 const open = (id, title, schedule = null, more = {}) => ({
@@ -83,7 +85,7 @@ async function openGuest(browser, origin, name, screen) {
     list: () => lists.locator(':scope > :not(.ghost)').evaluateAll(all => all.filter(part => part.offsetHeight)
       .map(part => part.matches('.rem-gap') ? '----' : part.querySelector('h2, .row-title').textContent)),
     /** What the capsule at the hand says, or nothing when the hand is empty. */
-    capsule: () => page.locator('.carry').evaluateAll(all => all.map(one => [...one.children].map(part => part.textContent).filter(Boolean).join(': ')).join()),
+    capsule: () => page.locator(IN_HAND).evaluateAll(all => all.map(one => [...one.children].map(part => part.textContent).filter(Boolean).join(': ')).join()),
     /** A point in the words of a line, near its upper or its lower edge. */
     async at(title, part = 0.5) {
       const { x, y, height } = await line(title).locator('h2, .row-title').first().boundingBox();
@@ -108,7 +110,7 @@ async function openGuest(browser, origin, name, screen) {
       assert.deepEqual(await now(), expected, `${name}: what is saved for ${id}`);
     },
     async done() {
-      await page.locator('.carry').waitFor({ state: 'detached' });
+      await page.locator('.carry').first().waitFor({ state: 'detached' });
       const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wider <= 0, `${name}: the page can be pushed sideways by ${wider} px`);
       assert.deepEqual(errors, [], `${name}: carrying raised no errors`);
@@ -180,7 +182,7 @@ async function withMouse(browser, origin) {
   await lift('Buy milk');
   await over('Call mom', 0.9);
   await page.keyboard.press('Escape');
-  await page.locator('.carry').waitFor({ state: 'detached' });
+  await page.locator(IN_HAND).waitFor({ state: 'detached' });
   await page.mouse.up();
   await lift('Buy milk');
   await page.mouse.move(60, 500, { steps: 4 });
@@ -233,7 +235,7 @@ async function withFinger(browser, origin) {
   /** Puts the finger down and waits until it has something in the hand. */
   const rest = async point => {
     await touch('touchStart', point);
-    await page.locator('.carry').waitFor();
+    await page.locator(IN_HAND).waitFor();
     await settled();
   };
   const before = await saved();

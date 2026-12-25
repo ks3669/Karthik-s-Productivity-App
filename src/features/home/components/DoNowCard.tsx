@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } 
 import { X } from 'lucide-react';
 import { setPendingFocusTask } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
+import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import { daysToOffer } from '../../../domain/reminders/choosing';
 import { dayName, whenInFull } from '../../../domain/reminders/inWords';
@@ -249,7 +250,12 @@ function RunningCard({ run, reminder, now, titleId, press, ...on }: RunningCardP
           ? item ? whenInFull(item, now) : ''
           : step === suggestStarterStep({}) ? 'Only start. You can stop whenever you like.' : `First tiny step: ${step}`
       }
-      light={!isQuestion && !isOver && <Light key={run.id} run={run} />}
+      light={
+        !isQuestion && !isOver && (
+          // Not from `left`: when the next of several comes up, that is for a moment still the clock of the one before.
+          <TwoMinuteLight key={run.id} isResting={isResting} gone={TWO_MINUTES / 1000 - secondsLeft(run, Date.now())} />
+        )
+      }
       top={
         <>
           <span role="status">{words + place}</span>
@@ -300,17 +306,5 @@ function RunningCard({ run, reminder, now, titleId, press, ...on }: RunningCardP
         </>
       )}
     </StartCard>
-  );
-}
-
-/** The light in the card. It leaves within the two minutes, and is as far as the clock from its first moment. */
-function Light({ run }: { run: StartRun }) {
-  const [gone] = useState(() => TWO_MINUTES / 1000 - secondsLeft(run, Date.now()));
-  return (
-    <i
-      className="start-run"
-      aria-hidden="true"
-      style={{ animationDelay: `${-gone}s`, animationPlayState: run.endsAt === null ? 'paused' : 'running' }}
-    />
   );
 }

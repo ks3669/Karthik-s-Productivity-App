@@ -212,7 +212,7 @@ export function ReminderCard({
             keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
             onEditing={setEditing}
-          />
+          />{' '}
           <span className="row-info">
             <When
               reminder={reminder}
@@ -306,7 +306,13 @@ export function ReminderCard({
       </Unfold>
 
       {!completed && (
-        <OftenMoved reminder={reminder} onAddStep={onAddSub} onLetGo={onDeletePrimary} onFocusTask={onFocusTask} />
+        <OftenMoved
+          reminder={reminder}
+          isBusy={isOpen}
+          onAddStep={onAddSub}
+          onLetGo={onDeletePrimary}
+          onFocusTask={onFocusTask}
+        />
       )}
 
       <SubReminderTree

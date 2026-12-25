@@ -284,6 +284,13 @@
   .row-line > .tick {
     margin-top: calc((var(--text-row--line-height) - 18px) / 2);
   }
+  /* Where a row has nothing to tick, a small sign (16px) stands in the place of the circle. */
+  .row-sign {
+    flex: none;
+    width: 18px;
+    margin-top: calc((var(--text-row--line-height) - 16px) / 2);
+    color: var(--pal-text-muted);
+  }
   .row-words {
     flex: 1;
     min-width: 0;
@@ -806,10 +813,19 @@
       height: 34px;
       margin-inline-end: 3px;
     }
+    /* In two lines, a finger must not hit the wrong one: each word reacts 3px above and below itself. */
+    .words {
+      row-gap: 6px;
+    }
     .word,
     .plain {
       position: relative;
       min-height: 38px;
+    }
+    /* Without this the first row would cover the lower edge of what can be pressed in its heading. */
+    .grp > :is(.btn, .icon-btn, .words) {
+      position: relative;
+      z-index: 1;
     }
     .hit {
       min-height: 44px;

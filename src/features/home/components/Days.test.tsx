@@ -25,10 +25,10 @@ const tick = vi.fn();
 let root: Root | null = null;
 
 /** The two days with a list that changes when something in it is ticked, as the real one does. */
-function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>> & { canChange?: boolean }) {
+function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>>) {
   const [all, setAll] = useState(start);
   const reminders = {
-    now: NOW, all, order: {}, canChange: more.canChange ?? true,
+    now: NOW, all, order: {},
     tick: (one: ReminderItem) => {
       tick(one);
       setAll((list) => list.map((other) => (other === one ? { ...one, completed: !one.completed } : other)));
@@ -130,6 +130,16 @@ describe('today and tomorrow on Home', () => {
     expect(tick).not.toHaveBeenCalled();
   });
 
+  it('has one that comes every day under both days, opens it from both, and takes both lines away with one tick', async () => {
+    await show([task('Vitamins', null, null, { schedule: { date: '2026-12-01', time: '08:00', repeat: 'daily' } })]);
+    expect([read(), read('Tomorrow')]).toEqual([['Vitamins since 8:00 AM'], ['Vitamins 8:00 AM']]);
+    for (const line of document.querySelectorAll<HTMLElement>('.row-words')) act(() => line.click());
+    expect(onOpen.mock.calls).toEqual([['Vitamins'], ['Vitamins']]);
+    await act(async () => circle('Vitamins')!.click());
+    await passTime(700);
+    expect([read(), read('Tomorrow')]).toEqual([[], ['Nothing planned yet.']]);
+  });
+
   it('opens the whole list from a line that only counts, and gives such a line nothing to tick', async () => {
     await show(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name) => task(name)));
     expect(read().at(-1)).toBe('2 more for any day');
@@ -138,16 +148,10 @@ describe('today and tomorrow on Home', () => {
     expect(onOpen).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('has nothing to tick for tomorrow, and nowhere when the list can only be looked at', async () => {
+  it('has something to tick for today, and nothing for tomorrow', async () => {
     await show([LUNCH, DENTIST]);
+    expect(circle('Lunch')).not.toBeNull();
     expect(list('Tomorrow').querySelector('input')).toBeNull();
-    await act(async () => root!.unmount());
-    document.body.innerHTML = '';
-    await show([LUNCH, DENTIST], { canChange: false });
-    expect(read()).toEqual(['Lunch 12:30 PM']);
-    expect(document.querySelector('input')).toBeNull();
-    act(() => words('Lunch').click());
-    expect(onOpen).toHaveBeenLastCalledWith('Lunch');
   });
 
   it('draws two saved ones with the same id as two lines', async () => {

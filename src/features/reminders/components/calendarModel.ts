@@ -2,6 +2,7 @@ import { comesAlmostDaily } from '../../../domain/reminders/dayLoad';
 import { groupByDay, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { addDays, fallsOnSomeDay, occursOnDate, startOfDay } from '../../../domain/reminders/occurrence';
 import { parseTimeMinutes } from '../../../domain/reminders/overdue';
+import { inOwnOrder, type OrderKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
 
@@ -46,8 +47,16 @@ export function daysOnShow(view: CalendarView, offset: number, now: Date): Date[
   return Array.from({ length: count }, (_, index) => addDays(start, index - start.getDay()));
 }
 
-/** Every one of these days with all that falls on it. */
-export function fillDays(dates: readonly Date[], reminders: readonly ReminderItem[], now: Date): CalendarDay[] {
+/**
+ * Every one of these days with all that falls on it. What has no time can stand in an order somebody gave
+ * it. The clock still counts for all others.
+ */
+export function fillDays(
+  dates: readonly Date[],
+  reminders: readonly ReminderItem[],
+  now: Date,
+  own: OwnOrder = {}
+): CalendarDay[] {
   const today = toIsoDate(now);
   const days = dates.map((date): CalendarDay => {
     const iso = toIsoDate(date);
@@ -70,22 +79,30 @@ export function fillDays(dates: readonly Date[], reminders: readonly ReminderIte
       day.items.push({ reminder, group: day.isToday ? 'today' : 'later', day: day.iso, minutes, late: isLate });
     }
   }
-  for (const { items } of days) items.sort((a, b) => (a.minutes ?? MINUTES_IN_DAY) - (b.minutes ?? MINUTES_IN_DAY));
+  for (const day of days) {
+    day.items.sort((a, b) => (a.minutes ?? MINUTES_IN_DAY) - (b.minutes ?? MINUTES_IN_DAY));
+    const key: OrderKey = day.isToday ? 'today' : `day:${day.iso}`;
+    day.items = inOwnOrder(day.items, own[key], { clockCounts: true });
+  }
   return days;
 }
 
 /** All that falls on no day at all, so that nothing is ever missing in the calendar. */
-export function withoutDay(reminders: readonly ReminderItem[]): ListedReminder[] {
-  return reminders
+export function withoutDay(reminders: readonly ReminderItem[], own: OwnOrder = {}): ListedReminder[] {
+  const items = reminders
     .filter(({ schedule }) => !fallsOnSomeDay(schedule))
-    .map((reminder) => ({
+    .map((reminder): ListedReminder => ({
       reminder,
       group: 'anyDay',
       day: null,
       minutes: parseTimeMinutes(reminder.schedule?.time),
       late: false
     }));
+  return inOwnOrder(items, own.anyDay);
 }
+
+/** One that repeats stands on several days. This is one of its turns, and it has the same name on every page. */
+export const turnOf = ({ reminder, day }: Pick<ListedReminder, 'reminder' | 'day'>) => `${reminder.id}@${day ?? ''}`;
 
 /** What comes every day anyway makes no day special. A month has little room, so there it stands last. */
 export function specialFirst(items: readonly ListedReminder[]): ListedReminder[] {
@@ -93,8 +110,17 @@ export function specialFirst(items: readonly ListedReminder[]): ListedReminder[]
   return [...items.filter(isSpecial), ...items.filter((item) => !isSpecial(item))];
 }
 
-/** The first ones, and how many are left. A line with "1 more" would take as much room as the one. */
-export function firstOf<Item>(items: readonly Item[], most: number): { shown: readonly Item[]; more: number } {
-  const shown = items.length > most ? items.slice(0, most - 1) : items;
+/**
+ * The first ones, and how many are left. A line with "1 more" would take as much room as the one. The one
+ * that `isKept` says yes to is always among them.
+ */
+export function firstOf<Item>(
+  items: readonly Item[],
+  most: number,
+  isKept: (item: Item) => boolean = () => false
+): { shown: readonly Item[]; more: number } {
+  if (items.length <= most) return { shown: items, more: 0 };
+  const hidden = items.slice(most - 1).find(isKept);
+  const shown = hidden ? [...items.slice(0, most - 2), hidden] : items.slice(0, most - 1);
   return { shown, more: items.length - shown.length };
 }

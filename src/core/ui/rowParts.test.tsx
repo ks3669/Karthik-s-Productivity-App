@@ -98,6 +98,18 @@ describe('Unfold', () => {
     await press(button('When'));
     expect(document.activeElement).toBe(button('When'));
   });
+
+  it('never gives it to a part of a date field that is gone', async () => {
+    await show(<Question />);
+    button('When')!.focus();
+    await press(button('When'));
+    await act(async () => field()!.focus());
+    // When its day changes, the browser builds the month new and says the keyboard came from the old one.
+    const month = document.createElement('span');
+    await act(async () => void field()!.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: month })));
+    await press(button('When'));
+    expect(document.activeElement).toBe(button('When'));
+  });
 });
 
 it('Drawer says what is behind it, how many, and opens it', async () => {
@@ -268,6 +280,19 @@ describe('RowActions in a row of the new list', () => {
     await at(window.innerWidth - 20, new MouseEvent('pointerover', { bubbles: true, relatedTarget: button('More for: Rent') }));
     expect(signs.classList.contains('is-tight')).toBe(true);
   });
+});
+
+it('RowActions looks for the room in the window it is in', async () => {
+  const actions = [{ icon: Trash2, label: 'Delete', name: 'Delete: Rent', run: () => {} }];
+  await show(<div className="ws-stage-body"><div className="dialog"><RowActions label="More for: Rent" actions={actions} /></div></div>);
+  const [around, signs] = ['.dialog', '.row-actions'].map((part) => host.querySelector<HTMLElement>(part)!);
+  vi.spyOn(around, 'getBoundingClientRect').mockReturnValue({ left: 100 } as DOMRect);
+  vi.spyOn(around, 'clientWidth', 'get').mockReturnValue(400);
+  for (const [right, isTight] of [[480, true], [300, false]] as const) {
+    vi.spyOn(signs, 'getBoundingClientRect').mockReturnValue({ right } as DOMRect);
+    await act(async () => void signs.querySelector('button')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+    expect(signs.classList.contains('is-tight')).toBe(isTight);
+  }
 });
 
 it('Ai marks words with three stars, each a clear step smaller than the one before', async () => {
