@@ -1,11 +1,12 @@
-import { toIsoDate } from './schedule';
+import { inFrontOf, isAmount, isFraction, isNone, isOtherThing, type Around } from './notADay';
+import { parseIsoDate, toIsoDate } from './schedule';
 import type { RepeatFrequency } from './types';
 
 /**
  * How clear a phrase is.
  * - `clear`: only ever says when ("tomorrow", "on Friday", "at 3pm").
  * - `named`: a day or a time, but it can belong to a thing ("the Friday report", "the 3pm train").
- * - `maybe`: also an ordinary word ("sun", "3/4", "daily").
+ * - `maybe`: also an ordinary word ("sun", "1/2", "daily").
  */
 export type Clarity = 'clear' | 'named' | 'maybe';
 
@@ -21,10 +22,12 @@ interface Meaning {
   repeat?: RepeatFrequency;
   weeklyDays?: number[];
   clarity: Clarity;
-  /** Not even at the end of a sentence. It needs a time beside it. */
-  needsTime?: boolean;
-  /** "From five to six" says more than can be kept, so it stays in the words. */
-  isRange?: boolean;
+  /** Alone it can also be a plain word. At the end it counts then, but it stays there: "Call mom sun". */
+  isWord?: boolean;
+  /** It never leaves the words. "3-4pm" says more than can be kept, and "1/2" can be a half. */
+  stays?: boolean;
+  /** "Mon, Wed and Fri" without "every". Only the first one can be kept, so all the words stay. */
+  isList?: boolean;
 }
 
 export interface Phrase extends Meaning {
@@ -34,12 +37,13 @@ export interface Phrase extends Meaning {
   isLast?: boolean;
 }
 
-const MONTH =
+export const MONTH =
   'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 export const DAY =
-  'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun';
+  'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat(?!\\s+nav)|sun';
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WORKDAYS = [1, 2, 3, 4, 5];
 export const PART = 'morning|afternoon|evening|night';
 const PARTS: Record<string, string> = {
   morning: '09:00',
@@ -51,12 +55,18 @@ const PARTS: Record<string, string> = {
   midnight: '00:00'
 };
 /** These words only say when together with what follows, so they go with it. */
-const BY = '(?:due\\s+(?:by\\s+|on\\s+)?|by\\s+|on\\s+|before\\s+)';
+const DUE = 'due\\s+(?:by\\s+|on\\s+)?|by\\s+|before\\s+';
+const BY = `(?:${DUE}|on\\s+)`;
+/** What can stand between two days: "mon wed", "Mon/Wed", "Tuesday and Thursday", "Monday to Friday". */
+const NEXT = '(?:\\s*[,/&+–—-]\\s*(?:(?:and|or)\\s+)?|\\s+(?:(?:and|or|to|thru|through)\\s+)?)';
+const OTHER_DAYS = `(?:${NEXT}(?:${DAY}))*`;
+const NTH = '(\\d{1,2})(?:st|nd|rd|th)';
 const CLOCK = '(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\.?';
 /** "Mon. 3pm". Any other dot is the end of a sentence. */
 const DOT = `(?:\\.(?=\\s+(?:(?:at\\s+|@\\s*)?\\d|${PART}|${MONTH})))?`;
 
 const weekdayOf = (name: string) => DAYS.indexOf(name.slice(0, 3).toLowerCase());
+const monthOf = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase());
 const partOf = (name: string | undefined) => (name ? { about: PARTS[name.toLowerCase()] } : {});
 const pad = (part: number) => String(part).padStart(2, '0');
 
@@ -85,12 +95,38 @@ function calendarDay(now: Date, month: number, day: number, year?: number): stri
   return date && toIsoDate(date);
 }
 
+/** The next 8th, today or later. */
+function nextNth(now: Date, day: number): string | null {
+  const dates = [0, 1, 2].map((months) => new Date(now.getFullYear(), now.getMonth() + months, day));
+  const next = dates.find((date) => date.getDate() === day && toIsoDate(date) >= toIsoDate(now));
+  return next ? toIsoDate(next) : null;
+}
+
 /** "Friday" is the next one, "this Friday" can be today, "next Friday" is the one of next week. */
 function dayNamed(now: Date, weekday: number, before = ''): string {
   let days = (weekday - now.getDay() + 7) % 7;
   if (/next/i.test(before)) days += 7;
   else if (!/\b(?:this|on|by)\b/i.test(before) && days === 0) days = 7;
   return inDays(now, days);
+}
+
+/** The days of a list. "Mon, Wed" are two, and "Mon-Fri" are five. */
+function daysIn(list: string): number[] {
+  const days = new Set<number>();
+  let last = 0;
+  for (const [, upTo, name] of list.matchAll(new RegExp(`([–—-]|\\b(?:to|thru|through)\\b)?\\s*(${DAY})`, 'gi'))) {
+    const day = weekdayOf(name);
+    for (let between = last; upTo && between !== day; between = (between + 1) % 7) days.add(between);
+    days.add(day);
+    last = day;
+  }
+  return [...days].sort();
+}
+
+/** The five working days have a name of their own, and all seven are every day. */
+function everyWeekOn(days: number[]): Pick<Meaning, 'repeat' | 'weeklyDays'> {
+  if (days.length === 7) return { repeat: 'daily' };
+  return String(days) === String(WORKDAYS) ? { repeat: 'weekdays' } : { repeat: 'weekly', weeklyDays: days };
 }
 
 const RHYTHMS: Record<string, RepeatFrequency> = {
@@ -108,27 +144,28 @@ const RHYTHMS: Record<string, RepeatFrequency> = {
 };
 
 /** What a phrase looks like, and what it means. It means nothing when there is no such day or time. */
-type Rule = [looksLike: string, means: (words: string[], now: Date) => Meaning | null];
+type Rule = [looksLike: string, means: (words: string[], now: Date, around: Around) => Meaning | null];
 
 const RULES: Rule[] = [
-  // Every Tuesday and Thursday morning
+  // Every Tuesday and Thursday morning, every Mon/Wed/Fri, every Monday to Friday
   [
-    `every\\s+(${DAY})((?:\\s*(?:,|and|&)\\s*(?:${DAY}))*)(?:\\s+(${PART}))?`,
-    ([, first, others, part]) => ({
-      repeat: 'weekly',
-      weeklyDays: [...new Set([first, ...(others.match(new RegExp(DAY, 'gi')) ?? [])].map(weekdayOf))].sort(),
-      ...partOf(part),
-      clarity: 'clear'
-    })
+    `(?:every|each)\\s+((?:${DAY})${OTHER_DAYS})(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?${NTH})`,
+    ([, list, part], _, { behind }) => {
+      // Every Friday sun cream for Mia
+      const isThing = !part && list.length > 3 && isOtherThing(list.slice(-3), behind);
+      const days = daysIn(isThing ? list.slice(0, -3) : list);
+      return { ...everyWeekOn(days), ...partOf(part), clarity: 'clear', stays: isThing };
+    }
   ],
   [`(?:every|each)\\s+(${PART})`, ([, part]) => ({ repeat: 'daily', ...partOf(part), clarity: 'clear' })],
   [
-    'every\\s+(weekday|day|week|month|year)',
+    '(?:every|each)\\s+(weekday|day|week|month|year)',
     ([, unit]) => ({ repeat: RHYTHMS[unit.toLowerCase()], clarity: 'clear' })
   ],
   ['on\\s+weekdays', () => ({ repeat: 'weekdays', clarity: 'clear' })],
+  ['weekdays', () => ({ repeat: 'weekdays', clarity: 'named' })],
   [
-    'weekdays|daily|weekly|monthly|yearly|annually',
+    'daily|weekly|monthly|yearly|annually',
     ([word]) => ({ repeat: RHYTHMS[word.toLowerCase()], clarity: 'maybe' })
   ],
   // In 20 minutes
@@ -142,32 +179,44 @@ const RULES: Rule[] = [
       return { date: toIsoDate(then), time: `${pad(then.getHours())}:${pad(then.getMinutes())}`, clarity: 'clear' };
     }
   ],
-  // Tomorrow evening
-  [`${BY}?(?:the\\s+)?day\\s+after\\s+tomorrow`, (_, now) => ({ date: inDays(now, 2), clarity: 'clear' })],
+  // Tomorrow evening. Nobody says "on tomorrow", so an "on" there goes with the verb: "turn the heating on".
+  [`(?:${DUE})?(?:the\\s+)?day\\s+after\\s+tomorrow`, (_, now) => ({ date: inDays(now, 2), clarity: 'clear' })],
   [
-    `${BY}?(today|tomorrow|tmrw|tmw)(?:\\s+(${PART}))?`,
+    `(?:${DUE})?(today|tomorrow|tmrw|tmw)(?:\\s+(${PART}))?`,
     ([, day, part], now) => ({ date: inDays(now, /today/i.test(day) ? 0 : 1), ...partOf(part), clarity: 'clear' })
   ],
-  [`${BY}?tonight`, (_, now) => ({ date: inDays(now, 0), about: PARTS.night, clarity: 'clear' })],
+  [`(?:${DUE})?tonight`, (_, now) => ({ date: inDays(now, 0), about: PARTS.night, clarity: 'clear' })],
   [
-    `${BY}?this\\s+weekend`,
+    `(?:${DUE})?this\\s+weekend`,
     (_, now) => ({ date: inDays(now, now.getDay() === 0 ? 0 : 6 - now.getDay()), clarity: 'clear' })
   ],
-  [`${BY}?next\\s+week`, (_, now) => ({ date: inDays(now, 7), clarity: 'clear' })],
-  // The 13th is a Friday only now and then, so "Friday the 13th" is the name of something.
+  [`(?:${DUE})?next\\s+week`, (_, now) => ({ date: inDays(now, 7), clarity: 'clear' })],
+  // On Friday, next Friday evening, fri, Monday-Friday
   [
-    `(${BY}?(?:(?:this|next)\\s+)?)(${DAY})${DOT}(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))`,
-    ([, before, name, part], now) => {
-      const isShort = !/day$/i.test(name);
+    `(${BY}?(?:(?:this|next)\\s+)?)(${DAY})${DOT}(${OTHER_DAYS})(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?${NTH})`,
+    ([, before, name, others, part], now, { behind }) => {
+      const isAlone = !others && !part;
+      if (isAlone && isOtherThing(name, behind)) return null;
+      const isSun = isAlone && /^sun$/i.test(name);
+      const isExam = isAlone && name === 'SAT';
       return {
         date: dayNamed(now, weekdayOf(name), before),
         weekday: weekdayOf(name),
         ...partOf(part),
-        // Something can lie on sun, too.
-        clarity: before ? (name === 'sun' ? 'named' : 'clear') : isShort ? 'maybe' : 'named',
-        // "Get some sun", and the exam with the name SAT.
-        needsTime: name === 'sun' || name === 'SAT'
+        clarity: isExam || (isSun && (!before || name === 'sun')) ? 'maybe' : before ? 'clear' : 'named',
+        isWord: !before && (isExam || (isSun && name === 'sun')),
+        isList: Boolean(others)
       };
+    }
+  ],
+  // Friday the 8th. When the next 8th is no Friday, it is the name of something, and so is Friday the 13th.
+  [
+    `${BY}?(${DAY})\\s+(?:the\\s+)?${NTH}(?:\\s+(?:of\\s+)?(${MONTH}))?`,
+    ([, name, number, month], now) => {
+      const day = Number(number);
+      const date = month ? calendarDay(now, monthOf(month), day) : nextNth(now, day);
+      if (!date || parseIsoDate(date).getDay() !== weekdayOf(name)) return null;
+      return { date, isCalendar: true, clarity: 'named', stays: day === 13 && weekdayOf(name) === 5 };
     }
   ],
   // Dates
@@ -181,16 +230,18 @@ const RULES: Rule[] = [
   [
     `(${BY})?(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(20\\d{2}))?`,
     ([, before, month, day, year], now) => {
-      const index = MONTHS.indexOf(month.slice(0, 3).toLowerCase());
-      const date = calendarDay(now, index, Number(day), year ? Number(year) : undefined);
+      const date = calendarDay(now, monthOf(month), Number(day), year ? Number(year) : undefined);
       return date ? { date, isCalendar: true, clarity: before ? 'clear' : 'named' } : null;
     }
   ],
   [
     `(${BY})?(\\d{1,2})/(\\d{1,2})(?:/(20\\d{2}|\\d{2}))?`,
-    ([, before, month, day, year], now) => {
+    ([, before, month, day, year], now, around) => {
       const date = calendarDay(now, Number(month) - 1, Number(day), year ? Number(year) : undefined);
-      return date ? { date, isCalendar: true, clarity: before ? 'clear' : year ? 'named' : 'maybe' } : null;
+      const isPart = !year && isFraction(`${month}/${day}`);
+      if (!date || (isPart && isAmount(Boolean(before), around))) return null;
+      if (isPart && !before) return { date, isCalendar: true, clarity: 'maybe', stays: true };
+      return { date, isCalendar: true, clarity: before ? 'clear' : 'named' };
     }
   ],
   // Times. From five to six it begins at five.
@@ -201,7 +252,7 @@ const RULES: Rule[] = [
       const end = clock(endHours, endMinutes, endHalf);
       // From eleven to one in the afternoon.
       const time = start && end && !half && start > end ? clock(hours, minutes, 'a') : start;
-      return time && end ? { time, clarity: 'named', isRange: true } : null;
+      return time && end ? { time, clarity: 'named', stays: true } : null;
     }
   ],
   [
@@ -211,61 +262,56 @@ const RULES: Rule[] = [
       return time ? { time, clarity: before ? 'clear' : 'named' } : null;
     }
   ],
-  [`(?:in\\s+the|this)\\s+(${PART})`, ([, part]) => ({ ...partOf(part), clarity: 'clear' })],
+  [`(?:in\\s+(?:the\\s+)?|this\\s+|by\\s+)(${PART})`, ([, part]) => ({ ...partOf(part), clarity: 'clear' })],
+  // Call mom evening
+  ['morning|afternoon|evening', ([part]) => ({ ...partOf(part), clarity: 'maybe', isWord: true })],
+  // "High Noon" is a film, and a midnight snack is no time.
   [
-    '((?:at|by|before|around)\\s+)?(noon|midday|midnight)',
-    ([, before, part]) => ({ ...partOf(part), clarity: before ? 'clear' : 'maybe' })
+    '((?:at|by|before|around|high)\\s+)?(noon|midday|midnight)',
+    ([, before = '', part]) => {
+      if (/high/i.test(before)) return null;
+      const clarity = before ? 'clear' : /midnight/i.test(part) ? 'maybe' : 'named';
+      return { time: PARTS[part.toLowerCase()], clarity };
+    }
   ]
 ];
 
-/** A phrase stands for itself: not inside a longer word, "monday.com", "Friday's" or "Monday-Friday". */
+/**
+ * A phrase stands for itself: not inside a longer word, "monday.com", "Friday's" or "3pm-ish". Another
+ * one can follow at once, as in "Jan 10-14" or "today/tomorrow".
+ */
+const OTHER = `(?:${DAY}|${MONTH}|today|tomorrow|tonight|noon|midnight)(?![\\p{L}\\p{N}])`;
+const ENDS = `(?![\\p{L}\\p{N}_@#&=%+]|['’.]\\p{L}|[.:]\\p{N}|-(?!\\d|${OTHER})|/(?!\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?m|${OTHER}))`;
 const PATTERNS = RULES.map(([looksLike, means]) => ({
-  looksLike: new RegExp(`(^|[\\s,;:([])(?:${looksLike})(?![\\p{L}\\p{N}_/@#&=%+-]|['’.]\\p{L}|[.:]\\p{N})`, 'giu'),
+  looksLike: new RegExp(`(^|[\\s,;:([])(?:${looksLike})${ENDS}`, 'giu'),
   means
 }));
 
-const hidden = (name: string) => '_'.repeat(name.length);
-
-/**
- * The name of a link, an address or something in quotation marks is never a day. Addresses are looked for
- * word by word: a pattern for the whole line would try every letter of a very long word as a beginning.
- */
-export const hideNames = (words: string) =>
-  words
-    .replace(/\S+/g, (word) => (/^[^@]+@./.test(word) ? hidden(word) : word))
-    .replace(/(?:https?:\/\/|www\.)\S+/gi, hidden)
-    // Not the sign for inches, as in 5" pipe.
-    .replace(/(^|[\s(])("[^"]*"|“[^“”]*”)/g, (_, before: string, name: string) => before + hidden(name));
-
-/** "3/4" is no day after one of these. */
-const COUNTS_THINGS = /\b(?:chapters?|pages?|parts?|steps?|units?|lessons?|sections?|sizes?|numbers?|no\.)\s+$/i;
-const IS_OVER = /\b(?:last|past)\s+$/i;
 const IS_LAST = /\b(?:until|till?|through)\s+$/i;
-/** Days with a name of their own come once a year. "Black Friday" is not the Friday of this week. */
-const HAS_NAME = /\b(?:black|cyber|good|easter|ash|palm|super|fat|holy)\s+$/i;
 
 /** Every phrase that can say when, in the order of the words. Whether it does is up to `findWhen`. */
 export function phrasesIn(words: string, now: Date): Phrase[] {
-  const all: Phrase[] = [];
+  const all: (Phrase & { isNone: boolean })[] = [];
   for (const { looksLike, means } of PATTERNS) {
     for (const found of words.matchAll(looksLike)) {
-      const [whole, before, ...parts] = found;
-      const from = found.index + before.length;
-      const inFront = words.slice(0, from);
-      const meaning = means([whole.slice(before.length), ...parts], now);
-      if (!meaning || IS_OVER.test(inFront)) continue;
-      if (meaning.weekday !== undefined && meaning.clarity !== 'clear' && HAS_NAME.test(inFront)) continue;
-      if (meaning.isCalendar && meaning.clarity === 'maybe' && COUNTS_THINGS.test(inFront)) continue;
-      all.push({ ...meaning, from, to: found.index + whole.length, isLast: IS_LAST.test(inFront) });
+      const [whole, sign, ...parts] = found;
+      const own = whole.slice(sign.length);
+      const from = found.index + sign.length;
+      const to = from + own.length;
+      const around = { before: inFrontOf(words, from), behind: words.slice(to) };
+      const meaning = means([own, ...parts], now, around);
+      if (!meaning) continue;
+      const is = { time: Boolean(meaning.time), dayName: meaning.weekday !== undefined && meaning.clarity !== 'clear' };
+      all.push({ ...meaning, from, to, isLast: IS_LAST.test(around.before), isNone: isNone(own, is, around) });
     }
   }
-  // Of two that lie on each other, the first and longer one is meant.
+  // Of two that lie on each other, the first and longer one is meant. So nothing is left of "last Friday evening".
   let end = 0;
   return all
     .sort((a, b) => a.from - b.from || b.to - a.to)
     .filter((phrase) => {
       if (phrase.from < end) return false;
       end = phrase.to;
-      return true;
+      return !phrase.isNone;
     });
 }

@@ -1,5 +1,8 @@
+import { onItsFirstDay } from './choosing';
+import { GOES_WITH, hideNames, inFrontOf, LEFT_OUT } from './notADay';
+import { parseIsoDate } from './schedule';
 import type { RepeatFrequency } from './types';
-import { DAY, hideNames, PART, phrasesIn, type Clarity, type Phrase } from './whenPhrases';
+import { DAY, MONTH, PART, phrasesIn, type Clarity, type Phrase } from './whenPhrases';
 
 /** Where some of the words stand: from this letter up to that one. */
 export type Place = readonly [from: number, to: number];
@@ -14,101 +17,188 @@ export interface When {
   places: Place[];
 }
 
-/** After one of these, a day belongs to the words before it: "the Friday report", "tickets for Friday". */
-const BELONGS =
-  /(?:^|[\s(])(?:the|an?|some|any|no|my|our|your|his|her|its|their|good|of|for|from|with|without|to|and|or|&|in|under|about|re|regarding|if|that|than|until|till|since|after|like|is|are|was)\s+$/i;
-/** "Every morning and evening": the words go on with more than can be kept. */
+/** A phrase that says when, and what becomes of its words. */
+interface Counted extends Phrase {
+  /** It belongs to other words: "the Friday report". Then it counts after the ones that do not. */
+  belongs: boolean;
+  /** Its words leave the title, as long as the schedule says the same. */
+  leaves: boolean;
+  /** The ones it stands side by side with, and itself. */
+  run: Phrase[];
+}
+
+/** After one of these comes a thing: "the Friday report", "some sun", "my weekly planner". */
+const A_THING =
+  /(?:^|[\s(])(?:the|an?|some|any|no|more|enough|my|our|your|his|her|its|their|that|these|those|good|of|in|under|with|without|like|than)\s+$/i;
+/** These need the day that follows them: "tickets for Friday", "rent is due Friday". */
+const NEEDS_IT =
+  /(?:^|[\s(])(?:for|from|to|and|or|but|then|&|about|re|regarding|if|until|till|through|since|after|before|by|on|at|around|between|is|are|was|be|every|each|other|first|second|third|only|not)\s+$/i;
+/** What somebody buys, reads or watches has such a name: "buy evening dress", "read Daily Mail". */
+const TAKES_A_THING = /\b(?:buy|get|order|find|return|read|watch|wear|bring|pack|cancel)\s+$/i;
+/** "Stop by tomorrow", "turn the heating on Friday": the small word can go with the verb. */
+const STOPS_BY = /\b(?:stop|drop|swing|come|pass)\s+$/i;
+const TURNS_ON = /\b(?:turn|switch|put)\s+(?:(?!(?:in|off|up|down|over|out|on|away|back)\s)\S+\s+){1,4}$/i;
+/** "Every morning and evening", "every day except Sunday": the words go on with more than can be kept. */
 const GOES_ON = new RegExp(
-  `^\\s*(?:and|or|&|to|[-–])\\s+(?:(?:in\\s+the|at|on)\\s+)?(?:(?:${PART}|${DAY}|noon|midnight)(?![\\p{L}\\p{N}])|\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?m|[,.;!?)]|$))`,
+  `^\\s*,?\\s*(?:and|or|&|to|thru|through|[-–]|but|${LEFT_OUT})\\s+(?:(?:in\\s+the|at|on|by)\\s+)?(?:(?:${PART}|(?:${DAY})s?|${MONTH}|noon|midnight|today|tomorrow|tonight)(?![\\p{L}\\p{N}])|\\d{1,2}(?:[:/]\\d{1,2})?\\s*(?:[ap]\\.?m|[,.;!?)]|$))`,
   'iu'
 );
 const ONLY_SIGNS = /^[\s.,;!?)\]…]*$/;
+/** Between two phrases that belong together: "tomorrow, 3pm", "Jan 10 - 3pm". */
+const SIDE_BY_SIDE = /^[\s,]*(?:[-–—][\s,]+)?$/;
 
 /** "Sat" beside "Jan 2" is no second day when that is a Saturday. */
 const isSameDay = (one: Phrase, other: Phrase) =>
-  one.date === other.date ||
-  Boolean(other.isCalendar && one.weekday === new Date(`${other.date}T12:00`).getDay());
+  one.date === other.date || (!!other.isCalendar && one.weekday === parseIsoDate(other.date!).getDay());
 
-/** Phrases that stand side by side, as in "tomorrow, 3pm". They make each other clear. */
+/** Phrases that stand side by side. They make each other clear. With another day something new begins. */
 function runsOf(phrases: Phrase[], words: string): Phrase[][] {
   const runs: Phrase[][] = [];
+  let day: Phrase | undefined;
   for (const phrase of phrases) {
     const run = runs.at(-1);
-    if (run && /^[\s,]*$/.test(words.slice(run[run.length - 1].to, phrase.from))) run.push(phrase);
-    else runs.push([phrase]);
+    const isBeside = run && SIDE_BY_SIDE.test(words.slice(run[run.length - 1].to, phrase.from));
+    const isOtherDay = day && phrase.date && !isSameDay(day, phrase) && !isSameDay(phrase, day);
+    if (isBeside && !isOtherDay) {
+      run.push(phrase);
+    } else {
+      runs.push([phrase]);
+      day = undefined;
+    }
+    // The date of the calendar is the exact one.
+    if (phrase.date && (!day || phrase.isCalendar)) day = phrase;
   }
-  return runs
-    .map((run) =>
-      run.filter((phrase) => {
-        if (phrase.clarity !== 'maybe') return true;
-        const others = run.filter((other) => other !== phrase);
-        if (phrase.date && others.some((other) => other.date && !isSameDay(phrase, other))) return false;
-        return !phrase.needsTime || others.some(({ date, time, about }) => date || time || about);
-      })
-    )
-    .filter((run) => run.length > 0);
+  return runs;
 }
 
-/**
- * Finds the day, the time and the rhythm in typed words. It is the only place that knows how they look,
- * and it says where they stand, so that the title is the words without exactly these letters.
- *
- * In doubt a word stays in the title. A day in the middle of other words counts, but stays there. A word
- * that is also an ordinary one only counts beside another phrase, after "on", or at the end. A question
- * stays whole, because its day belongs to what is asked.
- */
-export function findWhen(typed: string, now: Date): When {
-  const words = hideNames(typed);
-  const counted: Phrase[] = [];
-  const places: Place[] = [];
-  let goesOn = false;
-  const end = urgentAt(words)?.[0] ?? words.length;
-
-  for (const run of runsOf(phrasesIn(words, now), words)) {
-    const [from, to] = [run[0].from, run[run.length - 1].to];
-    const before = words.slice(0, from);
-    const after = words.slice(to, Math.max(to, end));
-    const belongs = BELONGS.test(before);
-    const isAtEdge = ONLY_SIGNS.test(after) || (/^[\s([]*$/.test(before) && /^\s*(?:[:,;–—]|-\s)/.test(after));
-    const isAlone = run.length === 1;
-    if (isAlone && run[0].clarity === 'maybe' && (belongs || !isAtEdge)) continue;
-    counted.push(...run);
-    if (belongs || (isAlone && run[0].clarity !== 'clear' && !isAtEdge)) continue;
-    goesOn ||= GOES_ON.test(words.slice(to));
-    // "Tomorrow 3-4pm": the day goes, and how long it takes stays.
-    let start = 0;
-    for (let i = 0; i <= run.length; i++) {
-      if (i < run.length && !run[i].isRange) continue;
-      if (i > start) places.push([run[start].from, run[i - 1].to]);
-      start = i + 1;
-    }
-  }
-
-  const inOrder = (phrases: Phrase[]) =>
-    phrases.sort((a, b) => ORDER.indexOf(a.clarity) - ORDER.indexOf(b.clarity) || Number(!!b.isCalendar) - Number(!!a.isCalendar));
-  const rhythms = counted.filter(({ repeat }) => repeat);
-  // "Every Monday until Jan 5" begins on a Monday and not on Jan 5.
-  const days = inOrder(counted.filter(({ date, isLast }) => date && !(isLast && rhythms.length > 0)));
-  const times = inOrder(counted.filter(({ time }) => time));
-  const parts = counted.filter(({ about }) => about);
-  // Only one day, one time and one rhythm can be kept. When the words name more, they stay whole.
-  const isMore =
-    goesOn ||
-    days.some((day) => !isSameDay(day, days[0])) ||
-    times.some(({ time }) => time !== times[0].time) ||
-    (times.length === 0 && parts.some(({ about }) => about !== parts[0].about)) ||
-    rhythms.some(({ repeat }) => repeat !== rhythms[0].repeat);
-
+/** How some phrases side by side stand in the words. */
+function placeOf(run: Phrase[], words: string, end: number) {
+  const { from } = run[0];
+  const { to } = run[run.length - 1];
+  const before = inFrontOf(words, from);
+  const after = words.slice(to, Math.max(to, end));
+  const own = words.slice(from, to);
+  const isThing = A_THING.test(before);
+  const goesWithVerb = (/^by\s/i.test(own) && STOPS_BY.test(before)) || (/^on\s/i.test(own) && TURNS_ON.test(before));
   return {
-    date: days[0]?.date ?? null,
-    time: times[0]?.time ?? parts[0]?.about ?? null,
-    repeat: rhythms[0]?.repeat ?? 'none',
-    ...(rhythms[0]?.weeklyDays && { weeklyDays: rhythms[0].weeklyDays }),
-    places: isMore || /\?\s*$/.test(words) ? [] : places
+    /** One of them only says when, so the ordinary words beside it do too. */
+    isClear: run.some(({ clarity }) => clarity !== 'maybe'),
+    isThing,
+    belongs: isThing || NEEDS_IT.test(before) || goesWithVerb,
+    isAtEnd: ONLY_SIGNS.test(after),
+    // "Friday: call mom", and "remind me Friday to call mom".
+    isLabel:
+      (/^[\s([]*$/.test(words.slice(0, from)) && /^\s*(?:[:,;–—]|-\s)/.test(after)) ||
+      (/^\s*remind\s+me\s+$/i.test(words.slice(0, from)) && /^\s*(?:to|that|about)\s/i.test(after))
   };
 }
 
+/** Whether a word that is also an ordinary one says when here. */
+function isMeant(phrase: Phrase, run: Phrase[], place: ReturnType<typeof placeOf>, words: string): boolean {
+  if (phrase.clarity !== 'maybe') return true;
+  if (place.isThing && phrase === run[0]) return false;
+  if (place.isClear || place.isLabel || (place.isAtEnd && phrase === run[run.length - 1])) return true;
+  // A midnight snack is no time. "Evening pills" and "weekly review" say when and have it in their name.
+  if (phrase.time) return false;
+  if (GOES_WITH.test(words.slice(phrase.to))) return true;
+  return !TAKES_A_THING.test(inFrontOf(words, phrase.from)) && (!!phrase.date || !place.belongs);
+}
+
+/** "Watch Freaky Friday", "Listen to Blue Monday". */
+const WATCHES_A_NAME = /\b(?:[Ww]atch|[Rr]ead|[Ll]isten\s+to)\s+(?:\p{Lu}\S*\s+)+$/u;
+
+/** "Tomorrow Never Dies", "The Day After Tomorrow": capital letters in the middle of a sentence are a name. */
+function isName({ from, to }: Phrase, words: string): boolean {
+  const own = words.slice(from, to);
+  const before = inFrontOf(words, from);
+  if (/Day\s+After/.test(own)) return true;
+  if (!/^\p{Lu}/u.test(own) || !/\S/.test(before)) return false;
+  return /^\s+\p{Lu}/u.test(words.slice(to)) || WATCHES_A_NAME.test(before);
+}
+
+/** Whether the words of a phrase that counts leave the title. In doubt they stay. */
+function isToLeave(phrase: Phrase, run: Phrase[], place: ReturnType<typeof placeOf>, words: string): boolean {
+  const isCutOut = /^(?:[/-]|[–—]\d)/.test(words.slice(phrase.to));
+  if (place.belongs || phrase.stays || phrase.isList || isCutOut) return false;
+  if (run.length === 1 && isName(phrase, words)) return false;
+  if (phrase.clarity === 'clear' || place.isLabel) return true;
+  const isBesideOther = run.length > 1 && (phrase.clarity === 'named' || place.isClear);
+  return isBesideOther || (place.isAtEnd && phrase === run[run.length - 1] && !phrase.isWord);
+}
+
+/** The phrases that count. Without one that does not, the others can stand differently, so they are asked again. */
+function countedIn(phrases: Phrase[], words: string, end: number): Counted[] {
+  const counted = runsOf(phrases, words).flatMap((run) => {
+    const place = placeOf(run, words, end);
+    return run
+      .filter((phrase) => isMeant(phrase, run, place, words))
+      .map((phrase) => ({ ...phrase, run, belongs: place.belongs, leaves: isToLeave(phrase, run, place, words) }));
+  });
+  return counted.length === phrases.length ? counted : countedIn(counted, words, end);
+}
+
+/** Where these phrases stand. Two of them are one place when only a space or a comma is between them. */
+function placesOf(phrases: Phrase[], words: string): Place[] {
+  const places: [number, number][] = [];
+  for (const { from, to } of phrases) {
+    const last = places.at(-1);
+    if (last && SIDE_BY_SIDE.test(words.slice(last[1], from))) last[1] = to;
+    else places.push([from, to]);
+  }
+  return places;
+}
+
 const ORDER: Clarity[] = ['clear', 'named', 'maybe'];
+
+/**
+ * Finds the day, the time and the rhythm in typed words, and says where they stand, so that the title is
+ * the words without exactly these letters. How they look is in `whenPhrases`, and what only looks like them
+ * in `notADay`.
+ *
+ * A day that is not understood is an alert that never comes, and a word that is gone cannot be guessed. So
+ * in doubt a day counts, but its words stay: in the middle of other words, or when it belongs to them. When
+ * the words name more than can be kept, or ask something, all of them stay.
+ */
+export function findWhen(typed: string, now: Date): When {
+  const words = hideNames(typed);
+  const counted = countedIn(phrasesIn(words, now), words, urgentAt(words)?.[0] ?? words.length);
+  const inOrder = [...counted].sort(
+    (a, b) =>
+      Number(a.belongs) - Number(b.belongs) ||
+      ORDER.indexOf(a.clarity) - ORDER.indexOf(b.clarity) ||
+      Number(!!b.isCalendar) - Number(!!a.isCalendar)
+  );
+
+  const rhythm = inOrder.find(({ repeat }) => repeat);
+  // "Every Monday until Jan 5" begins on a Monday and not on Jan 5.
+  const day = inOrder.find(({ date, isLast }) => date && !(isLast && rhythm));
+  // The time beside the day belongs to it: "lecture mon 9am, lab wed 11am".
+  const beside = inOrder.filter(({ run }) => run === day?.run);
+  const time =
+    (beside.find((phrase) => phrase.time) ?? inOrder.find((phrase) => phrase.time))?.time ??
+    (beside.find((phrase) => phrase.about) ?? inOrder.find((phrase) => phrase.about))?.about ??
+    null;
+  const { repeat, weeklyDays } = { repeat: rhythm?.repeat ?? ('none' as const), weeklyDays: rhythm?.weeklyDays };
+  const date = day?.date ? onItsFirstDay({ date: day.date, time, repeat, weeklyDays }).date : null;
+
+  /** The schedule says exactly the same. "This evening at 8pm" is one time, "in the morning, 8pm" are two. */
+  const isSaid = (phrase: Counted) =>
+    (!phrase.date || (date === day?.date && isSameDay(phrase, day!))) &&
+    (!phrase.time || phrase.time === time) &&
+    (!phrase.about || phrase.about < '12:00' === time! < '12:00') &&
+    // "Weekly" says nothing more than "every Friday".
+    (!phrase.repeat || (phrase.repeat === repeat && (!phrase.weeklyDays || String(phrase.weeklyDays) === String(weeklyDays))));
+  const goesOn = ({ run, to }: Counted) => to === run[run.length - 1].to && GOES_ON.test(words.slice(to));
+  const isMore = counted.some((phrase) => !phrase.belongs && (phrase.isList || !isSaid(phrase) || goesOn(phrase)));
+
+  return {
+    date,
+    time,
+    repeat,
+    ...(weeklyDays && { weeklyDays }),
+    places: isMore || /\?\s*$/.test(words) ? [] : placesOf(counted.filter(({ leaves }) => leaves), words)
+  };
+}
 
 /** Where "urgent" stands when it is only a mark: in front with a colon, or behind everything. */
 export function urgentAt(words: string): Place | null {
