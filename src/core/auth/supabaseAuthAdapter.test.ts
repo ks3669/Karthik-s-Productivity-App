@@ -17,6 +17,7 @@ const EMAIL = 'maya@example.invalid';
 const PASSWORD = 'Made up 1!';
 const NO_ANSWER = 'The sign-in service does not answer. Please try again in a moment.';
 const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
 const MAY_EXIST = 'No clear answer came back, but your account may exist. Look into your mail before you try again.';
 const USER = { id: 'u1', email: EMAIL, user_metadata: { username: 'maya' } };
 
@@ -115,6 +116,7 @@ describe('a connection that breaks', () => {
 });
 
 describe('an answer', () => {
+  const REFUSED = { error: { code: 'refused', message: 'Refused' } };
   const says = (status: number, body: unknown) => server.mockResolvedValue(Response.json(body, { status }));
 
   it('leads to the mail after creating an account, and before the address is confirmed', async () => {
@@ -146,16 +148,32 @@ describe('an answer', () => {
     expect(err).toMatchObject({ message: 'Password should be at least 12 characters.' });
   });
 
-  it.each([200, 403, 404, 429])('that nobody can read (%s) is no wrong password', async (status) => {
-    server.mockImplementation(async () => new Response('<html>', { status }));
+  it('that nobody can read is no yes', async () => {
+    server.mockImplementation(async () => new Response('<html>'));
     for (const press of [signIn, signUp, sendAgain]) {
       expect(await trouble(press)).toMatchObject({ kind: 'service', message: NOT_REACHED });
+    }
+  });
+
+  // Not our server but the host, or somebody on the way, may refuse. They do it each in their own manner.
+  it.each([
+    [403, REFUSED, NOT_REACHED],
+    [403, '<html>', NOT_REACHED],
+    [404, '', NOT_REACHED],
+    [404, null, NOT_REACHED],
+    [429, REFUSED, TOO_OFTEN],
+    [429, 'Refused', TOO_OFTEN]
+  ])('that has no sentence is nobody\'s mistake: %s %j', async (status, body, words) => {
+    server.mockImplementation(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+    for (const press of [signIn, signUp, sendAgain, saveName]) {
+      expect(await trouble(press)).toMatchObject({ kind: 'service', message: words });
     }
   });
 
   it.each([
     ['nobody can read (500)', async () => new Response('<html>', { status: 500 })],
     ['nobody can read (504)', async () => new Response('<html>', { status: 504 })],
+    ['has no sentence (500)', async () => Response.json(REFUSED, { status: 500 })],
     ['says that somebody gave up on the way', async () => Response.json({ error: NOT_REACHED, code: 'no_answer' }, { status: 503 })]
   ])('that %s leaves open whether there is an account now', async (_, answer) => {
     server.mockImplementation(answer);

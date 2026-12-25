@@ -1,3 +1,5 @@
+import { serverAnswer } from './serverAnswer';
+
 export type OAuthProviderId = 'google' | 'azure';
 
 export const OAUTH_CALLBACK_PATH = '/auth/callback';
@@ -121,10 +123,7 @@ export async function startOAuthSignIn(
     throw new Error('Could not reach the sign-in service. Please try again.');
   }
 
-  const data = (await response.json().catch(() => ({}))) as {
-    authorizeUrl?: string;
-    error?: string;
-  };
+  const data = await serverAnswer<{ authorizeUrl: string }>(response);
   if (!response.ok || typeof data.authorizeUrl !== 'string' || !isSafeAuthorizeUrl(data.authorizeUrl)) {
     setGuestMigrationIntent(false);
     throw new Error(data.error || 'Could not start sign-in. Please try again.');
@@ -183,9 +182,7 @@ export async function exchangeOAuthCode(code: string, state: string): Promise<OA
     throw new Error('Could not reach the sign-in service. Please try again.');
   });
 
-  const data = (await response.json().catch(() => ({}))) as OAuthClientSession & {
-    error?: string;
-  };
+  const data = await serverAnswer<OAuthClientSession>(response);
   if (!response.ok || typeof data.access_token !== 'string' || !data.access_token) {
     throw new Error(data.error || DEFAULT_CALLBACK_ERROR);
   }

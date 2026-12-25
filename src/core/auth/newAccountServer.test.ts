@@ -204,8 +204,6 @@ describe('signing in', () => {
     const wrong = { error: 'Invalid email or password.', code: 'wrong_password' };
     says(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     expect(await signIn()).toMatchObject({ status: 400, body: wrong });
-    service.mockResolvedValue(new Response('', { status: 401 }));
-    expect(await signIn()).toMatchObject({ status: 401, body: wrong });
     says(403, { code: 403, error_code: 'user_banned', msg: 'User is banned' });
     expect((await signIn()).body).toEqual({ error: 'User is banned' });
   });
@@ -215,10 +213,40 @@ describe('signing in', () => {
     expect(await press()).toMatchObject({ status: 429, body: { error: TOO_OFTEN } });
   });
 
+  it('says the same after a fault of the service, whatever its words', async () => {
+    says(500, { code: 500, error_code: 'unexpected_failure', msg: 'Database error querying schema' });
+    const answer = await signIn();
+    expect(answer.status).toBe(503);
+    expect(answer.body).toEqual({ error: NOT_REACHED });
+  });
+
   it.each([200, 500, 502, 503, 504, 520])('says that the service cannot be reached after an unreadable %s', async (status) => {
     service.mockResolvedValue(new Response('<html>', { status }));
     const answer = await signIn();
     expect(answer.status).toBe(503);
     expect(answer.body).toEqual({ error: NOT_REACHED });
+  });
+});
+
+// Something in front of the service may refuse without asking it, for example because our plan is used up.
+// Then nobody typed anything wrong.
+describe.each([['signing in', signIn], ['creating an account', signUp]])('a refusal without a reason: %s', (_, press) => {
+  it.each([
+    [401, { message: 'No key', hint: 'Look at the key' }],
+    [402, { message: 'Restricted' }],
+    [402, { msg: 'Restricted' }],
+    [400, { msg: { reason: 'Restricted' } }],
+    [403, null],
+    [404, '']
+  ])('says that the service cannot be reached: %s %j', async (status, body) => {
+    service.mockResolvedValue(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+    const answer = await press();
+    expect(answer.status).toBe(503);
+    expect(answer.body).toEqual({ error: NOT_REACHED });
+  });
+
+  it('asks for patience when it is a limit', async () => {
+    service.mockResolvedValue(new Response('<html>', { status: 429 }));
+    expect(await press()).toMatchObject({ status: 429, body: { error: TOO_OFTEN } });
   });
 });

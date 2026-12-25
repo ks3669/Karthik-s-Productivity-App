@@ -87,7 +87,7 @@ async function openWindow(...how) {
 }
 
 async function signIn(browser, origin) {
-  const { page, server, button, dialog, field, named, helpers, choose, refused, gone, hasKeyboard, stored, done } =
+  const { page, server, button, dialog, field, named, helpers, choose, refused, told, gone, hasKeyboard, stored, done } =
     await openWindow(browser, origin, DESKTOP, false, '/#notes');
   const opener = button('Sign in or sign up');
   await page.getByText('Garden plan').first().waitFor();
@@ -135,6 +135,19 @@ async function signIn(browser, origin) {
   server.auth.signin = 'offline';
   await refused('Sign in', 'Could not reach the sign-in service. Check your connection and try again.');
   assert.equal(await field('Password').inputValue(), 'not the right one', 'nobody has to type it again');
+
+  // Trouble somewhere else is nobody's mistake. When the host itself refuses, its answer has no sentence.
+  const REFUSED = { error: { code: 'refused', message: 'Refused' } };
+  for (const [answer, words] of [
+    [[429, REFUSED], 'Many tries in a short time. Please wait a few minutes.'],
+    [[403, REFUSED], 'The sign-in service cannot be reached right now. Please try again in a few minutes.'],
+    [[500, REFUSED], 'The sign-in service cannot be reached right now. Please try again in a few minutes.'],
+    [[503, { error: 'The sign-in service cannot be reached right now. Please try again in a few minutes.' }],
+      'The sign-in service cannot be reached right now. Please try again in a few minutes.']
+  ]) {
+    server.auth.signin = answer;
+    await told('Sign in', words);
+  }
 
   // Showing the password, and the other side of the window starts without it.
   await choose('Show password');
