@@ -166,9 +166,9 @@ async function writing(browser, origin) {
   await sam.writeAfter(PLAN[4], ' today');
   await mia.look();
   await mia.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
+  // Mia was faster. Her words and his come together in one turn, without waiting for the next.
   await sam.look();
   await sam.page.waitForFunction(() => document.querySelector('.paper-editor textarea').value.startsWith('Leave on Friday after work at six'));
-  await sam.look();
   await sam.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
   assert.deepEqual(bodies(doc), [PLAN[0] + ' at six', PLAN[1], '', PLAN[3], PLAN[4] + ' today']);
 
@@ -232,7 +232,7 @@ async function writing(browser, origin) {
   await sam.paper.waitFor({ state: 'detached' });
   assert(wasAsked());
 
-  // The connection breaks while Mia writes. Her words stay too.
+  // The connection breaks while Mia writes. Her words stay too, and are saved as soon as it is back.
   await mia.look();
   await mia.writeAfter('Leave on Tuesday', ' early');
   world.before = () => false;
@@ -241,10 +241,20 @@ async function writing(browser, origin) {
   assert.match(await mia.paper.getByLabel('Unsaved draft').inputValue(), /^Leave on Tuesday early\n/);
   world.before = undefined;
   await mia.paper.getByRole('button', { name: 'Retry' }).click();
-  await mia.paper.getByRole('button', { name: 'Save my draft' }).click();
-  await mia.paper.getByRole('button', { name: 'Replace it' }).click();
-  await mia.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
+  const isSaved = () => mia.page.locator('.page-bar').getByText('Saved', { exact: true }).waitFor();
+  await isSaved();
+  assert.equal(await mia.paper.getByText('Review both versions before saving.').count(), 0);
   assert.equal(bodies(doc)[0], 'Leave on Tuesday early');
+
+  // She writes and puts the page away. Her words do not wait until she comes back.
+  await mia.writeAfter('Leave on Tuesday early', ' or late');
+  await mia.page.getByText('Unsaved changes').waitFor();
+  await mia.page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await isSaved();
+  assert.equal(bodies(doc)[0], 'Leave on Tuesday early or late');
   await Promise.all([mia, sam].map(one => one.leave()));
 }
 
