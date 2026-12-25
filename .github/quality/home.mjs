@@ -581,11 +581,20 @@ async function theFoundWord(browser, origin) {
 
 /** What somebody types is what is saved, "Undo" gives it back, and what is too long for a reminder becomes a note. */
 async function theTypedWords(browser, origin) {
-  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  const long = 'Ask the landlord about the heating, the window and the door. '.repeat(5).trim();
+  const late = reminder('Write to the family about the summer, the tickets and the house. '.repeat(5).trim(), once('2026-12-22', '17:00'));
+  const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
+  await onCard(page).filter({ hasText: 'Write to the family' }).waitFor();
+  for (const [width, height] of [[320, 640], ...SIZES]) {
+    await page.setViewportSize({ width, height });
+    // A very long title leaves the button of the card in sight. The page needs a moment to arrange itself.
+    await page.waitForFunction(() =>
+      document.querySelector('.start-acts > .btn-primary').getBoundingClientRect().bottom < innerHeight - 64);
+  }
+  await shot(page, 'home-long-title');
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
   const titles = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title), REMINDERS);
   const before = await titles();
-  const long = 'Ask the landlord about the heating, the window and the door. '.repeat(5).trim();
   for (const [words, title = words] of [
     ['7 eggs'], ['Read https://www.youtube.com/watch?v=abc123'], ['Ask the ER nurse: is it done?'], ['Sun cream for Mia'], [long],
     ['2 tickets for Mia tomorrow at 3pm', '2 tickets for Mia']
