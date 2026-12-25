@@ -156,7 +156,7 @@ const measure = () => {
   const end = document.querySelector('.ws-bar-end');
   const bell = document.createElement('button');
   bell.className = 'icon-btn';
-  if (innerWidth < 960 && !end.children.length) end.append(bell);
+  if (document.querySelector('[data-sidebar="hidden"]') || innerWidth < 960 && !end.children.length) end.append(bell);
   // While somebody writes on a phone, the tools of the note stand at the bottom and not in this line.
   const bar = document.querySelector('.ws-bar').getBoundingClientRect();
   const line = all('.page-bar-start > *, .page-actions > *, .ws-bar-end > *').filter(({ top }) => top < bar.bottom);
@@ -185,20 +185,27 @@ async function staysInside(browser, origin, errors, phone = false) {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Turn alerts back on' }).waitFor();
   // With a finger the buttons are wider. One of the phones is held sideways, and the last one is a tablet.
-  for (const [width, height] of phone
+  for (const [width, height, isHidden = false] of phone
     ? [[320, 568], [568, 320], [360, 740], [390, 844], [430, 932], [820, 1180]]
-    : [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000]]) {
+    : [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1710, 1000], [960, 700, true], [1560, 900, true]]) {
     await page.setViewportSize({ width, height });
+    // With the sidebar away, more stands in the top line.
+    if (isHidden) {
+      await page.evaluate(() => localStorage.setItem('workspace.sidebar.mode', 'hidden'));
+      await page.reload();
+    }
     const starts = new Set();
     for (const view of PAGES) {
       await page.goto(`${origin}/#${view}`);
       // A window that has just changed its size gets its menu a moment later.
-      await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+      await page.locator(width < 960 ? '.ws-mobile-dock' : isHidden ? '.ws-stage' : '.ws-sidebar').waitFor();
       await arrive(page, view);
       const { wide, cut, over, name, first } = await page.evaluate(measure);
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
+      // On a page as wide as two, the timer stands in the middle.
+      if (view === 'pomodoro' && width === 1560) continue;
       starts.add(Math.round(first));
       if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
@@ -652,35 +659,53 @@ async function pressing(browser, origin, errors) {
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
   }
 
-  // One press in the sidebar does it too. Its sign shows when the mouse or the keyboard gets there, and
-  // the narrow sidebar opens for it.
-  const mode = (now, name) => until(page, `One press for light and dark: ${now}, "${name}"`, ([now, name]) => {
-    const sign = document.querySelector('.ws-mode');
-    const edge = part => part.getBoundingClientRect().right;
-    return document.body.dataset.activeMode === now && sign.getAttribute('aria-label') === name &&
-      getComputedStyle(sign).opacity === '1' && edge(sign) < edge(document.querySelector('.ws-sidebar'));
-  }, [now, name]);
-  await button('Settings').hover();
-  await mode('light', 'Dark mode');
-  await button('Dark mode').click();
-  await mode('dark', 'Light mode');
-  await button('Light mode').click();
+  // One press does it too, on every page. Nobody has to look for its sign: it is always there, also in the
+  // narrow sidebar, and in the top line when the sidebar is away.
+  // While the sidebar lies over the page, only what is in it can be reached.
+  const sign = name => button(name, page.locator('.ws-shell[data-expanded="false"], .ws-shell[data-expanded="true"] .ws-sidebar'));
+  const mode = async (now, name, where) => {
+    await becomes(() => page.evaluate(() => document.body.dataset.activeMode), now, `Light or dark ${where}`);
+    const seen = await sign(name).evaluate(sign => {
+      const { x, y, width, height } = sign.querySelector('svg').getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      return { isThere: sign.checkVisibility({ opacityProperty: true }) && sign.contains(top), place: [x, y].map(Math.round) };
+    });
+    assert(seen.isThere, `"${name}" can be seen ${where}: ${JSON.stringify(seen)}`);
+  };
+  const isNarrow = narrow => until(page, `The sidebar is ${narrow ? 'narrow' : 'open'}`, narrow =>
+    document.querySelector('.ws-sidebar').getBoundingClientRect().width < 60 === narrow, narrow);
+  await page.mouse.move(900, 300);
+  await mode('light', 'Dark mode', 'in the sidebar');
+  await sign('Dark mode').click();
+  await mode('dark', 'Light mode', 'in the sidebar');
   await button('Collapse sidebar').click();
   await page.mouse.move(900, 300);
-  await until(page, 'No second sign in the narrow sidebar', () => getComputedStyle(document.querySelector('.ws-mode')).opacity === '0');
+  await isNarrow(true);
+  await mode('dark', 'Light mode', 'in the narrow sidebar');
+  await sign('Light mode').click();
+  await mode('light', 'Dark mode', 'in the narrow sidebar');
+  await page.mouse.move(900, 300);
   await button('Settings').focus();
-  await page.keyboard.press('Tab');
-  await mode('light', 'Dark mode');
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
-  await mode('dark', 'Light mode');
+  await mode('dark', 'Light mode', 'with the keyboard');
   assert.equal(await focused(), 'Light mode', 'The keyboard stays on it');
   await page.keyboard.press('Space');
-  await mode('light', 'Dark mode');
+  await mode('light', 'Dark mode', 'with the keyboard');
 
-  // A sidebar that was opened for a moment gives the keyboard back.
   await page.locator('.ws-sidebar').hover();
+  await isNarrow(false);
   await button('Hide sidebar').click();
+  await becomes(focused, 'Open sidebar', 'The button that brings it back has the keyboard');
+  await mode('light', 'Dark mode', 'in the top line');
+  await sign('Dark mode').press('Enter');
+  await mode('dark', 'Light mode', 'in the top line');
+  assert.equal(await focused(), 'Light mode', 'The keyboard stays on it in the top line');
+  // A sidebar that was opened for a moment stays open for it, and gives the keyboard back.
   await button('Open sidebar').press('Enter');
+  await sign('Light mode').press('Enter');
+  await mode('light', 'Dark mode', 'in the sidebar over the page');
+  assert.equal(await focused(), 'Dark mode', 'The keyboard stays on it over the page');
   await button('Close sidebar').press('Enter');
   await becomes(focused, 'Open sidebar', 'The keyboard is back where it was');
 

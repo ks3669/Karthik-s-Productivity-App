@@ -79,13 +79,25 @@ function BrandMark() {
   );
 }
 
-/** Light or dark with one press. It keeps its place on the page, so the keyboard stays on it. */
-function ModeButton() {
+/**
+ * Light or dark with one press, always in sight: a line in the sidebar, and a sign in the top line when
+ * the sidebar is away. It keeps its place on the page, so the keyboard stays on it.
+ */
+function ModeButton({ placement }: { placement: 'sidebar' | 'header' }) {
   const { mode, switchMode } = useAppTheme();
   const name = mode === 'dark' ? 'Light mode' : 'Dark mode';
+  const Icon = mode === 'dark' ? Sun : Moon;
+  const inSidebar = placement === 'sidebar';
   return (
-    <button type="button" className="icon-btn ws-mode" title={name} aria-label={name} onClick={switchMode}>
-      {mode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+    <button
+      type="button"
+      className={inSidebar ? 'ws-nav-item ws-mode' : 'icon-btn'}
+      title={inSidebar ? undefined : name}
+      aria-label={name}
+      onClick={switchMode}
+    >
+      <Icon size={inSidebar ? 16 : 18} aria-hidden="true" />
+      {inSidebar && <span className="ws-nav-text">{name}</span>}
     </button>
   );
 }
@@ -144,7 +156,7 @@ export function AppShell({
               className="ws-sidebar"
               aria-label="Workspace navigation"
               onClick={(event) => {
-                if ((event.target as Element).closest('.ws-nav-item, .ws-brand')) sidebar.setOpen(false);
+                if ((event.target as Element).closest('.ws-nav-item:not(.ws-mode), .ws-brand')) sidebar.setOpen(false);
               }}
             >
               <div className="ws-brand-row">
@@ -215,25 +227,23 @@ export function AppShell({
                     <span className="ws-nav-text">Sign in or sign up</span>
                   </button>
                 )}
-                <div className="ws-nav-row">
-                  <button
-                    type="button"
-                    onMouseEnter={() => prefetchService('settings')}
-                    onClick={() => onNavigate('settings')}
-                    aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
-                    aria-current={activeView === 'settings' ? 'page' : undefined}
-                    className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
-                  >
-                    {isAuthenticated && user ? (
-                      <AccountAvatar uid={user.id} size={18} />
-                    ) : (
-                      <Settings size={16} aria-hidden="true" />
-                    )}
-                    <span className="ws-nav-text">Settings</span>
-                    {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
-                  </button>
-                  <ModeButton />
-                </div>
+                <ModeButton placement="sidebar" />
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchService('settings')}
+                  onClick={() => onNavigate('settings')}
+                  aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
+                  aria-current={activeView === 'settings' ? 'page' : undefined}
+                  className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
+                >
+                  {isAuthenticated && user ? (
+                    <AccountAvatar uid={user.id} size={18} />
+                  ) : (
+                    <Settings size={16} aria-hidden="true" />
+                  )}
+                  <span className="ws-nav-text">Settings</span>
+                  {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
+                </button>
               </div>
             </aside>
           )}
@@ -275,6 +285,7 @@ export function AppShell({
               </div>
               <div className="ws-bar-page" ref={setHeaderSlot} />
               <div className="ws-bar-end">
+                {hidden && <ModeButton placement="header" />}
                 {(compact || hidden) && <NotificationButton placement="header" />}
                 {compact && activeView === 'home' && <AuthBadge className="ws-mobile-auth" />}
               </div>
