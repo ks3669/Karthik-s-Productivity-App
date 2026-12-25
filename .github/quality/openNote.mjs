@@ -43,9 +43,10 @@ export async function checkOpenNote(browser, origin) {
     aboveTheKeyboard(browser, origin),
     withTheTools(browser, origin),
     changedElsewhere(browser, origin),
+    withKeys(browser, origin),
     fromTheMenu(browser, origin)
   ]);
-  console.log('One open note: one sheet to read and to write, the tools, the keyboard of a phone, changes from another tab and its menu passed');
+  console.log('One open note: one sheet to read and to write, the tools, only keys, the keyboard of a phone, changes from another tab and its menu passed');
 }
 
 /** Opens Notes for a guest, with the tools to read a note and to write in it. */
@@ -241,6 +242,47 @@ async function emptyPaper(browser, origin, screen) {
   assert.match((await stored('Alone')).html, /Something else for the tomatoes and more</);
   await press('Done');
   await marked([], 'after "Done"');
+  await done();
+}
+
+/** The title of an open note has the keyboard. On the way back its line in the list has it again. */
+async function withKeys(browser, origin) {
+  const notes = Array.from({ length: 30 }, (_, at) => note(`Note ${at}`, lines(30)));
+  const { page, row, press, scrolled, done } = await openNotes(browser, origin, { viewport: { width: 1280, height: 800 } }, notes);
+  const line = row('Note 20').locator('.note-library-title');
+  const title = page.getByRole('heading', { name: 'Note 20', level: 1 });
+  const holds = async (part, hasRing, when) => {
+    await part.waitFor();
+    assert.deepEqual(await part.evaluate(el => [document.activeElement === el, el.matches(':focus-visible')]), [true, hasRing], when);
+  };
+  const walkTo = async (name, most) => {
+    const button = page.getByRole('button', { name, exact: true });
+    for (let step = 0; step < most; step++) {
+      await page.keyboard.press('Shift+Tab');
+      if (await button.evaluate(el => document.activeElement === el)) return;
+    }
+    assert.fail(`${name} is more than ${most} steps away from the title`);
+  };
+  await line.scrollIntoViewIfNeeded();
+  const place = await scrolled();
+  assert(place > 0, 'The list is scrolled');
+
+  // Whoever uses the mouse sees no ring.
+  await line.click();
+  await holds(title, false, 'A click opens a note, and its title has the keyboard');
+  assert.equal(await scrolled(), 0, 'The note begins at its top');
+  await press('Back to Notes');
+  await holds(line, false, 'On the way back its line has the keyboard');
+  assert.equal(await scrolled(), place, 'The list is where it was');
+
+  // With keys the ring shows where one is, and the buttons of the note are near.
+  await page.keyboard.press('Enter');
+  await holds(title, true, 'Enter opens a note, and the ring is around its title');
+  await walkTo('Edit note', 3);
+  await walkTo('Back to Notes', 3);
+  await page.keyboard.press('Enter');
+  await holds(line, true, 'On the way back the ring is around its line');
+  assert.equal(await scrolled(), place, 'The list is where it was, also with keys');
   await done();
 }
 

@@ -210,7 +210,9 @@ export function OpenNote({
             />
           </div>
         ) : (
-          <h1 className="note-title">{title}</h1>
+          <h1 className="note-title" tabIndex={-1}>
+            {title}
+          </h1>
         )}
         <p className="note-meta fade-in">
           {changedLabel(note.updatedAt)} · {createdLabel(note.createdAt ?? note.updatedAt)} · {wordsLabel(words)}
