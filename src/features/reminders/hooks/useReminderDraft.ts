@@ -52,8 +52,8 @@ interface DraftOptions {
   light: (ids: string[]) => void;
   changes: ReminderChanges;
   learnCategory: LearnCategory;
-  /** Goes to a note. Without it nobody is sent to one. */
-  openNote?: (id: string) => void;
+  /** Goes to Notes, where a new note opens by itself. Without it nobody is sent there. */
+  openNotes?: () => void;
 }
 
 /** Tells the model on this device what became of a category, so that it guesses better. */
@@ -75,7 +75,7 @@ const OFFER_MS = 8000;
  */
 export function useReminderDraft(
   saved: SavedReminders,
-  { say, light, changes, learnCategory, openNote }: DraftOptions
+  { say, light, changes, learnCategory, openNotes }: DraftOptions
 ) {
   const { reminders, addReminder } = saved;
   const [title, setTitle] = useState('');
@@ -112,12 +112,11 @@ export function useReminderDraft(
   const needsNote = (words: string): boolean => {
     if (!isTooLong(words)) return false;
     const start = async () => {
-      const id = await startNote(words).catch(() => null);
-      if (id) openNote?.(id);
+      if (await startNote(words).catch(() => null)) openNotes?.();
       else say('That was not saved');
     };
     say('That is too long for a reminder. A note has room for all of it', {
-      also: openNote && { label: 'Start a note', run: () => void start() }
+      also: openNotes && { label: 'Start a note', run: () => void start() }
     });
     return true;
   };
