@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
@@ -7,15 +7,16 @@ import { Unfold } from '../../../core/ui/Unfold';
 import { useSay } from '../../../core/ui/useSay';
 import { useAlertAnswers } from '../hooks/useAlertAnswers';
 import { useAlertPlace } from '../hooks/useAlertPlace';
+import { isOnCards, useKeptPlaces } from '../hooks/useKeptPlaces';
 import { useNow } from '../hooks/useNow';
 import { AlertLine, type Later } from './AlertLine';
 import { useReminderAlerts, type ActiveAlertItem } from './ReminderAlertsContext';
 import './alerts.css';
 
-/** Cards shown at once. The line above them says how many are due in all. */
-const MAX_VISIBLE_ALERTS = 4;
 /** How long a ticked card stays, so that the tick can be seen. As long as a row in the list. */
 const TICK_SEEN_MS = 620;
+/** For so long a second press at the same place belongs to the first one. */
+const PRESS_RESTS_MS = 1000;
 
 /**
  * Words for screen readers each time a new alert arrives. The cards alone are silent to them.
@@ -44,6 +45,12 @@ function useAlertAnnouncement(activeAlerts: ActiveAlertItem[]): { id: number; te
   return announcement;
 }
 
+/** Where somebody has just pressed, in the window. */
+interface PressedAt {
+  x: number;
+  y: number;
+}
+
 interface Ticked {
   alert: ActiveAlertItem;
   /** Its place among the others. */
@@ -66,6 +73,7 @@ export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => vo
   const say = useSay();
   const { tick, move } = useAlertAnswers();
   const [ticked, setTicked] = useState<Ticked[]>([]);
+  const [pressedAt, setPressedAt] = useState<PressedAt | null>(null);
 
   // A ticked one is done at once, and with that its alert is over. Its card stays a moment longer, but
   // never on the screen of somebody else.
@@ -107,52 +115,88 @@ export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => vo
     clearAll: dismissAllAlerts
   };
 
+  // It starts again when a card goes, because only then something else comes to its place.
+  useEffect(() => {
+    if (!pressedAt) return;
+    const timer = window.setTimeout(() => setPressedAt(null), PRESS_RESTS_MS);
+    return () => window.clearTimeout(timer);
+  }, [pressedAt, alerts.length]);
+
   return (
     <>
       <div className="sr-only" role="status" aria-live="polite">
         <span key={announcement.id}>{announcement.text}</span>
       </div>
-      {alerts.length > 0 && <AlertCards alerts={alerts} tickedKeys={tickedKeys} answers={answers} />}
+      {alerts.length > 0 && (
+        <AlertCards alerts={alerts} tickedKeys={tickedKeys} answers={answers} onPress={setPressedAt} />
+      )}
+      {pressedAt && (
+        <div
+          className="alert-toast-rest"
+          aria-hidden="true"
+          style={{ left: pressedAt.x, top: pressedAt.y }}
+          onMouseDown={(event) => event.preventDefault()}
+        />
+      )}
     </>
   );
+}
+
+/** The place of a card that has gone while the mouse is on the box. It is just as high. */
+function EmptyPlace({ height }: { height: () => number }) {
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    place.current!.style.height = `${height()}px`;
+  }, []);
+  return <div ref={place} aria-hidden="true" />;
 }
 
 function AlertCards({
   alerts,
   tickedKeys,
-  answers
+  answers,
+  onPress
 }: {
   alerts: ActiveAlertItem[];
   tickedKeys: ReadonlySet<string>;
   answers: Answers;
+  onPress: (at: PressedAt) => void;
 }) {
   const now = useNow();
   const listId = useId();
   const stack = useAlertPlace();
+  const places = useKeptPlaces(alerts);
+  const heights = useRef(new Map<string, number>());
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [foldedAt, setFoldedAt] = useState(0);
 
-  const isSeveral = alerts.length > 1;
+  const isSeveral = places.length > 1;
   // Only what was there is folded away. A new one opens the list again, so nobody misses it.
   const isFolded = isSeveral && alerts.every(({ firedAt }) => firedAt <= foldedAt);
-  const visibleAlerts = alerts.slice(0, MAX_VISIBLE_ALERTS);
-  const isCut = !isFolded && alerts.length > visibleAlerts.length;
+  const shown = places.filter(({ alert }) => alert).length;
+  const isCut = !isFolded && alerts.length > shown;
 
   // A card that is open gets small again when somebody goes on with the page.
   useEffect(() => {
     if (!openKey) return;
     const press = (event: Event) => {
-      if (!stack.current?.contains(event.target as Node)) setOpenKey(null);
+      if (!isOnCards(event.target)) setOpenKey(null);
     };
     document.addEventListener('pointerdown', press, true);
     return () => document.removeEventListener('pointerdown', press, true);
-  }, [openKey, stack]);
+  }, [openKey]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !openKey) return;
     // This Escape is for the card. A window behind it stays.
     event.stopPropagation();
     setOpenKey(null);
+  };
+
+  const onClick = ({ target, detail, clientX: x, clientY: y }: MouseEvent) => {
+    // Opening a card takes nothing away and has a pause of its own. The keyboard does not press at a place.
+    const isOpening = (target as Element).closest('.alert-toast-line [aria-expanded]');
+    if (detail > 0 && !isOpening) onPress({ x, y });
   };
 
   return (
@@ -164,6 +208,7 @@ function AlertCards({
       onKeyDown={onKeyDown}
       // Who answers a card with the mouse while writing goes on writing in the same place.
       onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
     >
       <div className={`alert-toast-box${isSeveral ? ' is-several' : ''}`}>
         {isSeveral && (
@@ -177,8 +222,8 @@ function AlertCards({
             >
               <ChevronDown size={15} aria-hidden="true" />
               <span>
-                {alerts.length} reminders due
-                {isCut ? ` · newest ${visibleAlerts.length} shown` : ''}
+                {alerts.length === 1 ? '1 reminder due' : `${alerts.length} reminders due`}
+                {isCut ? ` · newest ${shown} shown` : ''}
               </span>
             </button>
             <button
@@ -192,24 +237,26 @@ function AlertCards({
           </div>
         )}
         <Unfold open={!isFolded} id={listId}>
-          <SettlingList role="list" order={visibleAlerts.map(({ occurrenceKey }) => occurrenceKey).join('\n')}>
-            {visibleAlerts.map((alert) => {
-              const { occurrenceKey, reminder } = alert;
-              return (
+          <SettlingList role="list" order={places.map(({ key, alert }) => (alert ? key : `${key} empty`)).join('\n')}>
+            {places.map(({ key, alert }) =>
+              alert ? (
                 <AlertLine
-                  key={occurrenceKey}
-                  reminder={reminder}
+                  key={key}
+                  reminder={alert.reminder}
                   now={now}
-                  isOpen={openKey === occurrenceKey}
-                  isTicked={tickedKeys.has(occurrenceKey)}
-                  onOpen={() => setOpenKey(openKey === occurrenceKey ? null : occurrenceKey)}
+                  isOpen={openKey === key}
+                  isTicked={tickedKeys.has(key)}
+                  onOpen={() => setOpenKey(openKey === key ? null : key)}
                   onTick={() => answers.tick(alert)}
                   onSeen={() => answers.seen(alert)}
                   onView={() => answers.view(alert)}
                   onLater={(when) => answers.later(alert, when)}
+                  onGone={(height) => heights.current.set(key, height)}
                 />
-              );
-            })}
+              ) : (
+                <EmptyPlace key={key} height={() => heights.current.get(key) ?? 0} />
+              )
+            )}
           </SettlingList>
         </Unfold>
       </div>
