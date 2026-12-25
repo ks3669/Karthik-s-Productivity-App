@@ -53,27 +53,10 @@ export function consumePendingHighlightTarget(
  */
 const PENDING_MS = 15_000;
 
-interface MinimalReminder {
-  id: string;
-  title: string;
-  tag: 'General' | 'Today' | 'Urgent';
-  completed: boolean;
-  completedAt?: number | null;
-  createdAt?: number;
-  updatedAt?: number;
-  schedule?: {
-    date: string | null;
-    time: string | null;
-    repeat: RepeatFrequency;
-    weeklyDays?: number[];
-    customEvery?: number;
-    customUnit?: 'days';
-  } | null;
-  subReminders: never[];
-  sourceNoteId?: string;
-  sourceNoteTitle?: string;
-}
-
+/**
+ * Saves new reminders. Gives back the ones that are in the list now. While the vault of an account is
+ * locked, for example, the storage keeps nothing and does not complain.
+ */
 export async function createScheduledRemindersBatch(
   items: Array<{
     title: string;
@@ -86,18 +69,22 @@ export async function createScheduledRemindersBatch(
     sourceNoteId?: string;
     sourceNoteTitle?: string;
   }>
-): Promise<number> {
+): Promise<ReminderItem[]> {
   const valid = items
     .map((item) => ({
       ...item,
       cleanTitle: item.title.replace(/\s+/g, ' ').trim().slice(0, 140)
     }))
     .filter((item) => Boolean(item.cleanTitle));
-  if (valid.length === 0) return 0;
+  if (valid.length === 0) return [];
 
-  const current = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  const readList = async () => {
+    const saved = await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+    return Array.isArray(saved) ? saved : [];
+  };
+  const existing = await readList();
   const now = Date.now();
-  const created: MinimalReminder[] = valid.map((item, idx) => ({
+  const created: ReminderItem[] = valid.map((item, idx) => ({
     id: uid(),
     title: item.cleanTitle,
     tag: item.tag,
@@ -124,8 +111,7 @@ export async function createScheduledRemindersBatch(
       : {})
   }));
 
-  const existing = Array.isArray(current) ? current : [];
-  const next: MinimalReminder[] = [...created, ...existing];
+  const next = [...created, ...existing];
   await localStore.change(STORAGE_KEYS.REMINDERS, { items: existing }, { items: next });
   window.dispatchEvent(
     new CustomEvent('playground:reminders-updated', { detail: { external: true } })
@@ -135,17 +121,22 @@ export async function createScheduledRemindersBatch(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reminders: next })
   });
-  return created.length;
+  const saved = new Set((await readList()).map((reminder) => reminder?.id));
+  return created.filter(({ id }) => saved.has(id));
 }
 
+/**
+ * Makes a reminder of typed words, with the day and the time in them. Gives back the reminder it made,
+ * or nothing when there were no words or it was not saved.
+ */
 export async function createReminderFromText(
   rawText: string,
   sourceNote?: { noteId: string; noteTitle?: string }
-): Promise<boolean> {
+): Promise<ReminderItem | undefined> {
   const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
-  if (!cleanedRaw) return false;
+  if (!cleanedRaw) return undefined;
   const { title, tag, ...when } = parseSpokenReminder(cleanedRaw);
-  const added = await createScheduledRemindersBatch([
+  const [made] = await createScheduledRemindersBatch([
     {
       title: title || cleanedRaw.slice(0, 140),
       ...when,
@@ -155,7 +146,7 @@ export async function createReminderFromText(
         : {})
     }
   ]);
-  return added > 0;
+  return made;
 }
 
 /**
@@ -250,18 +241,18 @@ export async function syncNoteChecklistToReminders(
   const total = extractUncheckedChecklistTasks(noteHtml).length;
   if (total === 0) return { added: 0, total };
 
-  const existing = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  const existing = await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
   const missing = checklistWithoutReminders(noteId, noteHtml, Array.isArray(existing) ? existing : []);
   if (missing.length === 0) return { added: 0, total };
 
   const added = await createScheduledRemindersBatch(
     missing.map((item) => ({ ...item, sourceNoteId: noteId, sourceNoteTitle: noteTitle || 'Untitled Note' }))
   );
-  return { added, total };
+  return { added: added.length, total };
 }
 
 export async function toggleLinkedReminderById(reminderId: string): Promise<void> {
-  const current = await localStore.get<MinimalReminder[]>(STORAGE_KEYS.REMINDERS, []);
+  const current = await localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
   if (!Array.isArray(current)) return;
   const now = Date.now();
   const next = current.map((rem) => {

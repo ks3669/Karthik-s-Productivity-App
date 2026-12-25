@@ -125,11 +125,13 @@ export function OpenNote({
 
   const remind = async () => {
     if (!editor) return;
+    const words = selectedWordsOrLine(editor);
+    if (!words) return say('Put the cursor on a line first');
     const from = { noteId: note.id, noteTitle: note.title || 'Untitled Note' };
-    if (await createReminderFromText(selectedWordsOrLine(editor), from)) {
+    if (await createReminderFromText(words, from).catch(() => undefined)) {
       say('Added to Reminders', { also: { label: 'Open', run: onOpenReminders } });
     } else {
-      say('Put the cursor on a line first');
+      say('That was not saved. Your words are still here');
     }
   };
 

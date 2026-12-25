@@ -79,17 +79,10 @@ export function useHomeReminders() {
   /** Saves the typed words as a reminder. False when that did not work, so that they can stay. */
   const add = useCallback(
     async (words: string): Promise<boolean> => {
-      try {
-        const before = new Set((await readSaved()).map(({ id }) => id));
-        await createReminderFromText(words);
-        const added = (await readSaved()).find(({ id }) => !before.has(id));
-        if (!added) throw new Error('It was not saved.');
-        changes.added(added);
-        return true;
-      } catch {
-        say('That was not saved. Your words are still here');
-        return false;
-      }
+      const added = await createReminderFromText(words).catch(() => undefined);
+      if (added) changes.added(added);
+      else say('That was not saved. Your words are still here');
+      return Boolean(added);
     },
     [changes, say]
   );

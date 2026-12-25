@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
+import { localStore } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
@@ -83,7 +84,7 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
       noteId: 'note_finance',
       noteTitle: 'Monthly Budget'
     });
-    expect(created).toBe(true);
+    expect(created).toMatchObject({ title: 'Pay rent', tag: 'Urgent', completed: false, sourceNoteId: 'note_finance' });
 
     const html =
       '<ul data-type="taskList">' +
@@ -118,6 +119,29 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     ) as ReminderItem[];
     expect(afterUntoggle[0].completed).toBe(false);
     expect(afterUntoggle[0].completedAt).toBeNull();
+  });
+
+  it('gives back exactly the reminder it made, and nothing when there is none', async () => {
+    const saved = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+    const change = localStore.change;
+    const spy = vi.spyOn(localStore, 'change').mockImplementationOnce(async (...mine) => {
+      await change(...mine);
+      // Another tab saves one in the same moment.
+      const items = await saved();
+      await change(STORAGE_KEYS.REMINDERS, { items }, { items: [{ ...items[0], id: 'theirs', title: 'Buy tea' }, ...items] });
+    });
+    const made = await createReminderFromText('Buy stamps');
+    expect((await saved()).map(({ title }) => title)).toEqual(['Buy tea', 'Buy stamps']);
+    expect(made).toEqual((await saved())[1]);
+
+    expect(await createReminderFromText('  \n ')).toBeUndefined();
+    // The storage keeps nothing and does not complain, as with a locked vault.
+    spy.mockResolvedValueOnce(undefined);
+    expect(await createReminderFromText('Buy soil')).toBeUndefined();
+    spy.mockRejectedValueOnce(new Error('no room'));
+    await expect(createReminderFromText('Buy soil')).rejects.toThrow('no room');
+    expect(await saved()).toHaveLength(2);
+    spy.mockRestore();
   });
 
   it('saves how often it comes, from a line and from a checklist', async () => {
