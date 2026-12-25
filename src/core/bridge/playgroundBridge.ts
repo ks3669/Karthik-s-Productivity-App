@@ -3,6 +3,7 @@ import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
+import { onAccountLeft } from '../storage/scope';
 import { uid } from '../utils/uid';
 import { parseSpokenReminder } from '../voice/voiceCleaner';
 import { localBridgeFetch } from './localBridge';
@@ -285,6 +286,13 @@ interface MinimalNote {
 }
 
 let noteToOpen: { id: string; isWriting: boolean; askedAt: number } | null = null;
+
+// What one person asked another page for is nothing for the next one.
+onAccountLeft(() => {
+  pendingFocusTask = null;
+  pendingHighlightTarget = null;
+  noteToOpen = null;
+});
 
 /** Asks for a note to open, to read or to write in. Go to Notes after that. */
 export function askToOpenNote(id: string, isWriting = false): void {
