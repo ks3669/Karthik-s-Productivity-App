@@ -68,6 +68,8 @@ async function openWithHand(browser, origin, screen) {
     },
     /** Takes the last change back, and makes sure that everything is as it was. */
     async undo(what) {
+      // A press right after letting go still belongs to the hand. No person is as fast as this walk.
+      await page.waitForTimeout(150);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       const plain = saved => saved.map(({ id, schedule }) => [id, schedule]);
       for (let i = 0; i < 40 && JSON.stringify(plain(await all())) !== JSON.stringify(plain(SAVED)); i += 1) await page.waitForTimeout(50);
@@ -334,20 +336,33 @@ async function onASmallPhone(browser, origin) {
   const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
   await button('Next week').click();
   await looked();
-  await bring('2027-01-01');
-  const from = await at('2027-01-01', 'Pay rent');
+  await bring('2026-12-30');
+  const from = await at('2026-12-29', 'Read chapter 5');
   assert.ok(await scrolled() > 200, `${name}: “Any day” is far above`);
   await rest(from);
+  await page.evaluate(() => {
+    window.rooms = [];
+    const look = () => {
+      const gap = document.querySelector('.cal-gap');
+      const room = gap && (gap.closest('.cal-day')?.dataset.day ?? 'any day');
+      if (gap && room !== window.rooms.at(-1)) window.rooms.push(room);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  assert.equal(await stage.evaluate(part => getComputedStyle(part).overflowAnchor), 'none', `${name}: the browser does not scroll by itself now`);
   const { y } = await stage.boundingBox();
-  // So far to the left it comes in front of the last one there, which has to go into a new line.
+  // “Any day” needs one line more for it.
   await slide(from, { x: 60, y: y + 8 });
   for (let i = 0; i < 100 && await scrolled() > 0; i += 1) await page.waitForTimeout(50);
   assert.equal(await scrolled(), 0, `${name}: the page gets up to its beginning`);
   await looked();
   assert.ok((await lines(null)).includes('----'), `${name}: “Any day” has made room`);
+  const rooms = await page.evaluate(() => window.rooms);
+  assert.deepEqual(rooms, [...new Set(rooms)], `${name}: on the way every place makes room once, and none of them again and again`);
   await touch('touchEnd');
   await says('Any day is fine now');
-  await isSaved('rent', { date: null });
+  await isSaved('more-4', { date: null });
   await undo('the way up to “Any day”');
   await done();
 }
