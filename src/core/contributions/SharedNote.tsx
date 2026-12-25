@@ -178,7 +178,6 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       warn(msg);
       // Revalidate access with a fresh snapshot before allowing any further save.
       closing.current = false;
-      composing.current = false;
       const { doc: last, draft, start = documentText(last?.lines ?? []), conflict } = current.current;
       update(draft === undefined ? {} : { draft, start, conflict });
     } finally {
@@ -204,7 +203,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       if (timer || isPaused()) return;
       timer = setInterval(() => {
         const now = Date.now();
-        const isWaiting = !current.current.conflict && !isSaved(current.current);
+        const { doc, draft } = current.current;
+        const isWaiting = doc ? !!unsent() : draft !== undefined;
         if (isPaused() || (!isWaiting && now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
         lastPoll = now;
         void sync();

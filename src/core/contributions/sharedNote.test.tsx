@@ -371,6 +371,19 @@ it('saves a word that the keyboard has not finished yet', async () => {
   expect(saved.text).toBe('Leave on Satur');
 });
 
+it('goes on normally when the field goes in the middle of a word', async () => {
+  await open();
+  await click('Edit');
+  await compose('start');
+  await type('Leave on Saturday');
+  await click('Done');
+  expect(field()).toBeNull();
+  saveAsSam('Leave on Saturday at noon');
+  await wait(6000);
+  await click('Edit');
+  expect(field()!.value).toBe('Leave on Saturday at noon');
+});
+
 it('leaves the field alone until the word is finished, and then shows what others wrote', async () => {
   saved.text = 'Leave on Friday\n\nBring a map';
   await open();
@@ -479,7 +492,11 @@ it('looks for the connection every six seconds as long as words are not saved', 
   isOnline = true;
   await wait(6000);
   expect(saved.text).toBe('Leave on Saturday');
-  // Without unsaved words an hour of rest costs little.
+  // Without words that could be saved an hour of rest costs little.
+  calls = [];
+  await wait(3600000);
+  expect(calls.length).toBeLessThan(135);
+  await type('Line\n'.repeat(400));
   calls = [];
   await wait(3600000);
   expect(calls.length).toBeLessThan(135);
