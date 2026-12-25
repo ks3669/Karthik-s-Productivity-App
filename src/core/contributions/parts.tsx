@@ -38,13 +38,24 @@ export function Ask({ asked, at, close, far }: AskProps) {
   const question = last.current;
   const place = useRef<HTMLDivElement>(null);
   const openedAt = useRef(0);
+  /** What the last press since then was made with. */
+  const pressedWith = useRef<string>(undefined);
   useEffect(() => {
     if (!open) return;
     openedAt.current = performance.now();
+    pressedWith.current = undefined;
+    // On the whole window, because a finger may have gone down before its answer was there.
+    const press = (event: PointerEvent) => {
+      pressedWith.current = event.pointerType;
+    };
+    window.addEventListener('pointerdown', press, true);
     if (far) place.current?.querySelector('button')?.focus({ preventScroll: true });
     // At the end of the window it would open out of sight.
     const timer = setTimeout(() => place.current?.scrollIntoView?.({ block: 'nearest' }), UNFOLDED_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointerdown', press, true);
+    };
   }, [open, far]);
   return (
     <Unfold open={open}>
@@ -54,10 +65,15 @@ export function Ask({ asked, at, close, far }: AskProps) {
           className="cn-ask"
           role="group"
           aria-label={question.words}
-          // It may open right under a finger that taps twice, quickly or not so quickly. That is no answer.
+          // It may open right under a finger that taps twice, quickly or not so quickly. That is no answer. So
+          // only what is known to be a mouse or the keyboard answers at once. A click that says nothing may be
+          // one of a finger, as in an older Safari.
           onClickCapture={(event) => {
-            const isFinger = (event.nativeEvent as PointerEvent).pointerType === 'touch';
-            if (event.detail > 1 || (isFinger && performance.now() - openedAt.current < READ_MS)) event.stopPropagation();
+            const { pointerType } = event.nativeEvent as PointerEvent;
+            const madeWith = pressedWith.current || pointerType || (event.detail === 0 ? 'keyboard' : 'unknown');
+            const isKnown = madeWith === 'mouse' || madeWith === 'keyboard';
+            const isTooEarly = !isKnown && performance.now() - openedAt.current < READ_MS;
+            if (event.detail > 1 || isTooEarly) event.stopPropagation();
           }}
         >
           <span>{question.words}</span>

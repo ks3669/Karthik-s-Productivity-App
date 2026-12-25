@@ -68,11 +68,16 @@ const open = async (...list: Share[]) => {
 const named = (label: string) => (one: Element) =>
   (one.getAttribute('aria-label') ?? one.textContent?.trim()) === label;
 const button = (label: string) => [...host.querySelectorAll('button')].find(named(label));
-const press = (label: string, detail = 1) => act(async () => {
+/** Presses with whatever says so: the press when it goes down, the click, both or none of them. */
+const pressWith = (label: string, down?: string, click?: string, detail = 1) => act(async () => {
   const one = button(label)!;
   one.focus();
-  one.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  const says = (type: string, pointerType?: string) =>
+    one.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, detail }), pointerType && { pointerType }));
+  if (down) says('pointerdown', down);
+  says('click', click);
 });
+const press = (label: string, detail = 1) => pressWith(label, 'mouse', 'mouse', detail);
 const escape = () => act(async () => {
   host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
 });
@@ -458,20 +463,31 @@ it('counts a double click once, but two quick presses on two places as two', asy
   expect(sent()).toEqual([{ action: 'permission', args: { id: 'ben', access: 'read' } }]);
 });
 
-it('takes no answer from a finger before the question can have been read', async () => {
+it.each<[string, string | undefined, string | undefined, number, number]>([
+  ['at once from a mouse', 'mouse', 'mouse', 1, 100],
+  ['at once from a mouse in an older Safari, whose click does not say it', 'mouse', undefined, 1, 100],
+  ['at once from the keyboard', undefined, '', 0, 100],
+  ['at once from the keyboard in an older Safari', undefined, undefined, 0, 100],
+  ['later from a finger', 'touch', 'touch', 1, 600],
+  ['later from a finger in an older Safari', 'touch', undefined, 1, 600],
+  ['later from a finger that was down before the question was there', undefined, 'touch', 1, 600],
+  ['later from a finger whose click looks like one of the keyboard', undefined, 'touch', 0, 600],
+  ['later from a pen', 'pen', 'pen', 1, 600],
+  ['later from something that does not say what it is', undefined, undefined, 1, 600]
+])('takes an answer %s', async (_, down, click, detail, after) => {
   vi.useFakeTimers();
   await open(share('ann', { access: 'read' }));
+  // What an earlier question was answered with says nothing about this one.
   await press('Allow @ann to edit');
-  const tap = () => act(async () => {
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    button('Allow editing')!.dispatchEvent(Object.assign(event, { pointerType: 'touch' }));
-  });
-  await wait(400);
-  await tap();
-  expect(asked()).toHaveLength(1);
-  expect(sent()).toEqual([]);
-  await wait(300);
-  await tap();
+  await press('Keep view only');
+  await press('Allow @ann to edit');
+  let ms = 0;
+  while (!sent().length && ms < 1000) {
+    await wait(100);
+    ms += 100;
+    await pressWith('Allow editing', down, click, detail);
+  }
+  expect(ms).toBe(after);
   expect(sent()).toEqual([{ action: 'permission', args: { id: 'ann', access: 'write' } }]);
 });
 

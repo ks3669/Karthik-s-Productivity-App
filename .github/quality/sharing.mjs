@@ -372,7 +372,46 @@ async function onPhones(browser, origin) {
   }
 }
 
+/** A question may open right under a finger that taps twice. That is no answer, also where the browser does not say it. */
+async function tappedTwice(browser, origin) {
+  for (const width of [430, 768]) {
+    const world = sharedWorld();
+    const doc = world.addDoc('mia', 'Lentil soup', SOUP, { source: 'soup' });
+    for (const guest of ['ann', 'ben']) world.addShare(doc, guest, 'accepted', 'read');
+    const mia = await sit(browser, origin, world, 'mia', { notes: [soup], ...phone(width) });
+    await mia.open();
+    await mia.page.evaluate(() => {
+      // An older Safari does not say with a click that it was a finger, nor that it was the second one.
+      const says = (Kind, what, instead) => {
+        const { get } = Object.getOwnPropertyDescriptor(Kind.prototype, what);
+        Object.defineProperty(Kind.prototype, what, { get() { return this.type === 'click' ? instead : get.call(this); } });
+      };
+      says(PointerEvent, 'pointerType', undefined);
+      says(UIEvent, 'detail', 1);
+      // The clock stands still, so the second tap is never too late.
+      const now = performance.now();
+      performance.now = () => now;
+    });
+    for (const [text, word, words, yes] of [
+      ['Lentil soup', 'Delete shared copy', 'Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.', 'Delete for everyone'],
+      ['@ann', 'Allow editing', 'Allow @ann to edit and delete shared lines?', 'Allow editing']
+    ]) {
+      await mia.press(text, undefined, word);
+      const answer = mia.question(words).getByRole('button', { name: yes });
+      for (let taps = 0; taps < 2; taps += 1) await answer.tap();
+      assert(await answer.isVisible(), `"${word}" at ${width}px: the question is gone`);
+      assert.deepEqual(['delete_all', 'permission'].flatMap(world.only), [], `"${word}" was tapped twice at ${width}px`);
+    }
+    // Later it is an answer.
+    await mia.page.evaluate(() => delete performance.now);
+    await mia.page.waitForTimeout(700);
+    await mia.question('Allow @ann to edit and delete shared lines?').getByRole('button', { name: 'Allow editing' }).tap();
+    await mia.line('@ann · Accepted · Editor').waitFor();
+    await mia.leave();
+  }
+}
+
 /** Sharing notes, with a made-up server and made-up people. */
 export async function checkSharing(browser, origin) {
-  await Promise.all([inviting, connection, inTurn, accountsGone, onPhones].map(walk => walk(browser, origin)));
+  await Promise.all([inviting, connection, inTurn, accountsGone, onPhones, tappedTwice].map(walk => walk(browser, origin)));
 }
