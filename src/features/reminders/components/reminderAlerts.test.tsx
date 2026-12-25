@@ -150,9 +150,14 @@ async function openApp() {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  await showApp();
+}
+
+async function showApp() {
   await act(async () => {
     root!.render(
-      <ReminderAlertsProvider onOpenReminders={onOpenReminders}>
+      // Another person gets a page of their own, as in `VaultBoundary`.
+      <ReminderAlertsProvider key={fake.account ?? 'guest'} onOpenReminders={onOpenReminders}>
         <AlertToastStack onOpenReminders={onOpenReminders} />
         <HeaderControls />
         <input aria-label="A note" />
@@ -525,10 +530,47 @@ describe('reminder alerts and accounts', () => {
     fake.account = 'ann';
     saveReminders([makeReminder({ id: 'rent', title: 'Pay rent' })]);
     await announce('playground:storage-scope-changed');
+    expect(cardTitles()).toEqual([]);
 
+    await showApp();
     expect(cardTitles()).toEqual(['Pay rent']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual(['rent:2026-05-10:09:30']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS, null)).toEqual([MEETING_KEY]);
+  });
+
+  it.each([['ann', null], [null, 'ann'], ['bob', 'ann']])(
+    'leaves what is due to the page of the next person (%s, then %s)', async (first, next) => {
+      setBrowserPermission('granted');
+      fake.account = first;
+      await openApp();
+
+      // The storage changes first. Their page comes when everything has arrived, which can take a while.
+      fake.account = next;
+      await announce('playground:storage-scope-changed');
+      saveReminders([makeReminder({ id: 'mom', title: 'Call mom' })]);
+      await announce('playground:storage-scope-changed');
+      await announce('playground:reminders-updated');
+      await announce('focus');
+      await passTime(30_000);
+      expect(cardTitles()).toEqual([]);
+      expect(FakeNotification.made).toHaveLength(0);
+      expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
+
+      await showApp();
+      expect(cardTitles()).toEqual(['Call mom']);
+      expect(FakeNotification.made).toHaveLength(1);
+      expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual(['mom:2026-05-10:09:30']);
+    }
+  );
+
+  it('goes on for the person who stays when signing in did not work', async () => {
+    await openApp();
+    fake.account = 'ann';
+    await announce('playground:storage-scope-changed');
+    fake.account = null;
+    saveReminders([makeReminder()]);
+    await announce('playground:storage-scope-changed');
+    expect(cardTitles()).toEqual(['Team meeting']);
   });
 
   it('clears the cards when someone signs out to an empty workspace', async () => {
@@ -619,6 +661,7 @@ describe('reminder alerts and accounts', () => {
     fake.saved.set(savedKey(STORAGE_KEYS.ALERTS_ENABLED), false);
     saveReminders([makeReminder({ id: 'rent', title: 'Pay rent' })]);
     await announce('playground:storage-scope-changed');
+    await showApp();
     await passTime(30_000);
 
     expect(findButton('Alerts muted')).not.toBeNull();
