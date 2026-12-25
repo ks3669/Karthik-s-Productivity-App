@@ -176,6 +176,9 @@ describe('carrying in the calendar', () => {
     expect(on('2026-12-23')).toEqual(['milk', 'slides']);
     expect(on('2026-12-24')).toEqual(['plants', 'train', '----', 'read']);
     expect(all('.is-under').map((day) => day.dataset.day)).toEqual(['2026-12-24']);
+    // The room for it is not the reminder itself, so nobody who looks for that one finds it there.
+    expect(all('.cal-gap').length).toBe(1);
+    expect(all('.cal-gap [data-reminder-id]')).toEqual([]);
     expect(plain()).toEqual(before);
 
     await drop();
@@ -455,6 +458,24 @@ describe('carrying with a finger', () => {
     await over('2026-12-25');
     await drop();
     expect(scheduleOf('milk')).toMatchObject({ date: '2026-12-25' });
+  });
+
+  it('keeps hold of the only one of a day, and that day is free meanwhile', async () => {
+    await open([reminder('milk', '2026-12-23')]);
+    const free = () => all('.cal-free').map((words) => words.closest<HTMLElement>('.cal-day')!.dataset.day);
+    expect(free()).toEqual(['2026-12-24', '2026-12-25', '2026-12-26']);
+    finger = true;
+    at = { x: 450, y: 245 };
+    const pressed = entry('milk', '2026-12-23');
+    hand('pointerdown', pressed.querySelector('.cal-title')!);
+    await wait(400);
+    await over('2026-12-25');
+    // A finger loses what it has pressed when that leaves the page, also when nothing else stands there.
+    expect(pressed.isConnected).toBe(true);
+    expect([on('2026-12-23'), on('2026-12-25')]).toEqual([[], ['----']]);
+    expect(free()).toEqual(['2026-12-23', '2026-12-24', '2026-12-26']);
+    await drop();
+    expect(on('2026-12-25')).toEqual(['milk']);
   });
 });
 
