@@ -37,24 +37,36 @@ export async function until(isTrue, words) {
  * Opens the app on a made-up server, as a guest with some work or signed in as Ann. `server` can be
  * changed on the way: `fails` or `offline` for the notes, `slow` to let them wait, `auth` for one answer
  * about signing in. `saved` is other work for this person, by its name in the storage, and `now` is a
- * time for the clock of the page.
+ * time for the clock of the page. With `google` the site offers that way too, and it is the address of
+ * whoever signs in there.
  */
-export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now } = {}) {
+export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google } = {}) {
   const errors = [];
   const server = { rows: new Map(Object.entries({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved })), fails: false, offline: false, slow: null,
-    auth: {}, asked: [], username, mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
+    auth: {}, asked: [], username, email: 'ann@example.invalid', mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   let session = signedIn;
+  const user = () => ({ id: uid, email: server.email, user_metadata: { username: server.username } });
+  const opened = () => ({ ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600, user: user() });
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
     const json = (body, status = 200) => route.fulfill({ status, json: body });
-    if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
+    if (url.origin === origin && !url.pathname.startsWith('/api/')) {
+      if (!google || !url.pathname.endsWith('.js')) return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace(/(\{BASE_URL:[^{}]*)\}/, '$1,VITE_OAUTH_GOOGLE_ENABLED:"true"}') });
+    }
+    if (google && url.pathname === '/api/auth-oauth') {
+      if (request.postDataJSON().action === 'start') return json({ ok: true, authorizeUrl: `${origin}/auth/callback?code=x&oauth_state=y` });
+      session = true;
+      server.email = google;
+      return json(opened());
+    }
     if (url.pathname === '/api/auth') {
       const { action, scope, ...asked } = request.postDataJSON();
-      const user = () => ({ id: uid, email: 'ann@example.invalid', user_metadata: { username: server.username } });
       if (action === 'signout') {
         session = false;
         server.signouts.push(scope || 'global');
@@ -68,8 +80,10 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
         server.username = asked.username;
         return json({ ok: true, user: user() });
       }
+      if (action === 'resend' || action === 'end-link') return json({ ok: true });
       if (action !== 'refresh') session = true;
-      return session ? json({ ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600, user: user() }) : json({}, 401);
+      if (asked.email) server.email = asked.email;
+      return session ? json(opened()) : json({}, 401);
     }
     if (url.pathname === '/api/search-model')
       return json({ state: 'on', model: 'gte-base-1', codes: Buffer.alloc(request.postDataJSON().texts.length * 768, 1).toString('base64') });

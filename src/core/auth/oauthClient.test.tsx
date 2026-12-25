@@ -11,6 +11,7 @@ import {
   runSingleOAuthExchange,
   startOAuthSignIn
 } from './oauthClient';
+import { forgetPendingMail, keepPendingMail } from './pendingMail';
 import {
   SUPABASE_SESSION_KEY,
   applyInMemorySupabaseSession,
@@ -145,7 +146,8 @@ describe('oauthClient', () => {
         action: 'start',
         provider: 'google',
         redirectTo: `${window.location.origin}/auth/callback`
-      })
+      }),
+      signal: expect.any(AbortSignal)
     });
     expect(navigate).toHaveBeenCalledWith(
       'https://proj.supabase.co/auth/v1/authorize?provider=google'
@@ -158,6 +160,26 @@ describe('oauthClient', () => {
       startOAuthSignIn('azure', { migrateGuestData: true, navigate })
     ).rejects.toThrow('Could not start sign-in');
     expect(window.sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it('remembers on the way to Google for whom the guest work is meant, once', async () => {
+    const start = async (answer: Response) => {
+      keepPendingMail({ email: 'maya@example.invalid', at: null, again: false, bring: true, open: true });
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(answer);
+      await startOAuthSignIn('google', { migrateGuestData: 'maya@example.invalid', navigate: vi.fn() });
+    };
+    const isFine = () => Response.json({ ok: true, authorizeUrl: 'https://proj.supabase.co/auth/v1/authorize' });
+    await start(isFine());
+    expect([consumeOAuthGuestMigrationIntent(), consumeOAuthGuestMigrationIntent()]).toEqual(['maya@example.invalid', false]);
+
+    // Somebody turned around and signed in with the password. Then the address is nowhere in this tab.
+    await start(isFine());
+    forgetPendingMail();
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('maya');
+    expect(consumeOAuthGuestMigrationIntent()).toBe(false);
+
+    await expect(start(Response.json({ error: 'No' }, { status: 429 }))).rejects.toThrow('No');
+    expect(consumeOAuthGuestMigrationIntent()).toBe(false);
   });
 
   it('exchanges auth code once, strips unexpected tokens, and deduplicates StrictMode calls', async () => {
@@ -185,7 +207,8 @@ describe('oauthClient', () => {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'exchange', code: 'code_1', state: 'state_1' })
+      body: JSON.stringify({ action: 'exchange', code: 'code_1', state: 'state_1' }),
+      signal: expect.any(AbortSignal)
     });
     expect(first).toEqual(second);
     expect(first.access_token).toBe('oauth_jwt_1');
@@ -196,6 +219,33 @@ describe('oauthClient', () => {
       Response.json({ error: 'OAuth session check failed.' }, { status: 403 })
     );
     await expect(exchangeOAuthCode('bad', 'bad')).rejects.toThrow('OAuth session check failed.');
+  });
+
+  it.each([
+    ['on the way to Google', () => startOAuthSignIn('google', { migrateGuestData: true, navigate: vi.fn() })],
+    ['on the way back', () => exchangeOAuthCode('code', 'state')]
+  ])('gives up when our server never answers, %s', async (_, ask) => {
+    const waiting = new AbortController();
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(waiting.signal);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, request) => new Promise((_resolve, reject) =>
+      request?.signal?.addEventListener('abort', () => reject(request.signal!.reason))));
+    let end: unknown = 'still waiting';
+    void ask().catch((err) => (end = err));
+    await Promise.resolve();
+    expect([end, limit.mock.calls]).toEqual(['still waiting', [[20_000]]]);
+    waiting.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await vi.waitFor(() => expect(end).toEqual(new Error('Could not reach the sign-in service. Please try again.')));
+    expect(sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([
+    ['on the way to Google', () => startOAuthSignIn('google', { navigate: vi.fn() }), 'Could not start sign-in. Please try again.'],
+    ['on the way back', () => exchangeOAuthCode('code', 'state'), 'Sign-in could not be completed. Please try again.']
+  ])('shows only sentences, whoever refuses %s', async (_, ask, words) => {
+    for (const body of [{ error: { code: 'refused', message: 'Refused' } }, null, 'Refused']) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body, { status: 429 }));
+      await expect(ask()).rejects.toThrow(new Error(words));
+    }
   });
 
   it('applies OAuth session strictly in memory and clears legacy localStorage tokens', () => {

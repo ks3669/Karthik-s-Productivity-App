@@ -1,3 +1,7 @@
+import type { GuestWork } from './guestWork';
+import { readPendingMail } from './pendingMail';
+import { serverAnswer } from './serverAnswer';
+
 export type OAuthProviderId = 'google' | 'azure';
 
 export const OAUTH_CALLBACK_PATH = '/auth/callback';
@@ -25,6 +29,8 @@ interface OAuthEnvFlags {
 }
 
 const DEFAULT_CALLBACK_ERROR = 'Sign-in could not be completed. Please try again.';
+/** How long the page waits for our server. */
+const PATIENCE_MS = 20_000;
 
 let pendingCallbackExchange: Promise<OAuthClientSession> | null = null;
 
@@ -51,11 +57,12 @@ export function getEnabledOAuthProviders(
   return enabled;
 }
 
-function setGuestMigrationIntent(shouldMigrate: boolean): void {
+/** The address of a remembered tick stays in `pendingMail`, so that it is forgotten there and nowhere else. */
+function setGuestMigrationIntent(work: GuestWork): void {
   if (typeof window === 'undefined') return;
   try {
-    if (shouldMigrate) {
-      window.sessionStorage.setItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY, '1');
+    if (work) {
+      window.sessionStorage.setItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY, work === true ? '1' : 'mail');
     } else {
       window.sessionStorage.removeItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
     }
@@ -64,12 +71,12 @@ function setGuestMigrationIntent(shouldMigrate: boolean): void {
   }
 }
 
-export function consumeOAuthGuestMigrationIntent(): boolean {
+export function consumeOAuthGuestMigrationIntent(): GuestWork {
   if (typeof window === 'undefined') return false;
   try {
     const raw = window.sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
     window.sessionStorage.removeItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY);
-    return raw === '1';
+    return raw === '1' || (raw === 'mail' && readPendingMail()?.email) || false;
   } catch {
     return false;
   }
@@ -92,13 +99,13 @@ function isSafeAuthorizeUrl(rawUrl: string): boolean {
  */
 export async function startOAuthSignIn(
   provider: OAuthProviderId,
-  options: { migrateGuestData?: boolean; navigate?: (url: string) => void } = {}
+  options: { migrateGuestData?: GuestWork; navigate?: (url: string) => void } = {}
 ): Promise<void> {
   if (typeof window === 'undefined') {
     throw new Error('OAuth sign-in is only available in the browser.');
   }
 
-  setGuestMigrationIntent(Boolean(options.migrateGuestData));
+  setGuestMigrationIntent(options.migrateGuestData ?? false);
 
   const redirectTo = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
   let response: Response;
@@ -111,17 +118,15 @@ export async function startOAuthSignIn(
         action: 'start',
         provider,
         redirectTo
-      })
+      }),
+      signal: AbortSignal.timeout(PATIENCE_MS)
     });
   } catch {
     setGuestMigrationIntent(false);
     throw new Error('Could not reach the sign-in service. Please try again.');
   }
 
-  const data = (await response.json().catch(() => ({}))) as {
-    authorizeUrl?: string;
-    error?: string;
-  };
+  const data = await serverAnswer<{ authorizeUrl: string }>(response);
   if (!response.ok || typeof data.authorizeUrl !== 'string' || !isSafeAuthorizeUrl(data.authorizeUrl)) {
     setGuestMigrationIntent(false);
     throw new Error(data.error || 'Could not start sign-in. Please try again.');
@@ -174,14 +179,13 @@ export async function exchangeOAuthCode(code: string, state: string): Promise<OA
       action: 'exchange',
       code,
       state
-    })
+    }),
+    signal: AbortSignal.timeout(PATIENCE_MS)
   }).catch(() => {
     throw new Error('Could not reach the sign-in service. Please try again.');
   });
 
-  const data = (await response.json().catch(() => ({}))) as OAuthClientSession & {
-    error?: string;
-  };
+  const data = await serverAnswer<OAuthClientSession>(response);
   if (!response.ok || typeof data.access_token !== 'string' || !data.access_token) {
     throw new Error(data.error || DEFAULT_CALLBACK_ERROR);
   }
