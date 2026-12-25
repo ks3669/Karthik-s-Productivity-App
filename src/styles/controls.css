@@ -784,7 +784,7 @@
   .match {
     border-radius: 3px;
     background: var(--pal-mark);
-    color: inherit;
+    color: var(--pal-text);
   }
 
   .pg-tooltip {

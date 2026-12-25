@@ -91,6 +91,8 @@ export function contrast(one, other) {
 const PAGE = ['pal-bg', 'pal-card', 'pal-card-alt'];
 const PAIRS = [
   ['pal-text', [...PAGE, 'pal-accent-soft', 'above', 'lifted', 'picked'], 7],
+  // The words somebody looks for. The quiet colour of the words around them is too faint on the mark.
+  ['pal-text', ['pal-mark'], 4.5],
   ['pal-text-muted', [...PAGE, 'pal-accent-soft', 'above'], 4.5],
   ['pal-accent', [...PAGE, 'pal-accent-soft'], 4.5],
   ['pal-accent-contrast', ['pal-accent'], 4.5],
@@ -142,6 +144,7 @@ export function faintWords(tokens, controls) {
     const measure = (colours, pairs, place) => {
       const colour = value => {
         if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+        if (value === 'transparent') return colour(colours['pal-bg']);
         const name = value?.match(/^var\(--([\w-]+)\)$/)?.[1];
         if (name) return colour(colours[name]);
         const mixed = value?.match(/^color-mix\(in srgb, (.+) (\d+)%, (.+)\)$/);
