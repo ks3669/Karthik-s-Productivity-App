@@ -18,6 +18,7 @@ import {
   type ReminderItem,
   type ReminderSchedule
 } from '../../../domain/reminders/types';
+import type { StepWords } from '../hooks/useRowPart';
 import { useSeenWhenOpen } from '../hooks/useSeenWhenOpen';
 import { CategoryChoice } from './CategoryChoice';
 import { OftenMoved } from './OftenMoved';
@@ -54,6 +55,8 @@ interface ReminderCardProps {
   onDeletePrimary: (id: string) => void;
   onToggleSubComposer: (id: string) => void;
   onCloseSubComposer: () => void;
+  /** What is typed in the field for a new step. Closing the field adds it. */
+  newStep: StepWords;
   onToggleSchedule: (id: string) => void;
   onCloseSchedule: () => void;
   onUpdateSchedule: (id: string, schedule: ReminderSchedule | null) => void;
@@ -94,6 +97,7 @@ export function ReminderCard({
   onDeletePrimary,
   onToggleSubComposer,
   onCloseSubComposer,
+  newStep,
   onToggleSchedule,
   onCloseSchedule,
   onUpdateSchedule,
@@ -322,7 +326,7 @@ export function ReminderCard({
         parentCompleted={completed}
         onToggleSub={onToggleSub}
         onDeleteSub={onDeleteSub}
-        onAddSub={onAddSub}
+        newStep={newStep}
         onEditSub={onEditSubTitle}
         onFocusSub={onFocusTask ? (subTitle) => onFocusTask(`${title}: ${subTitle}`) : undefined}
         onCloseComposer={onCloseSubComposer}

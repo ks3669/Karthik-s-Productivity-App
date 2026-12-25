@@ -50,6 +50,7 @@ const row = (more: Partial<Parameters<typeof ReminderCard>[0]> = {}): RenderRow 
         onDeletePrimary={nothing}
         onToggleSubComposer={nothing}
         onCloseSubComposer={nothing}
+        newStep={{ words: () => '', write: nothing }}
         onToggleSchedule={nothing}
         onCloseSchedule={nothing}
         onUpdateSchedule={nothing}
