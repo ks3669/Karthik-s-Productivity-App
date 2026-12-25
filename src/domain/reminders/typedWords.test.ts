@@ -98,7 +98,11 @@ const STAYS = [
   "Print today's list",
   "Do Friday's homework",
   'Gym Monday-Friday',
-  'Trip Jan 10-14'
+  'Trip Jan 10-14',
+  'Buy a gift for Black Friday',
+  'Easter Monday brunch',
+  'Ship it to 12/14 Main Street',
+  'Send photos from last Friday'
 ];
 
 describe('typed words stay as they were typed', () => {
@@ -127,7 +131,6 @@ describe('only the words that say when are taken out', () => {
     ['Room 204 at 5pm', 'Room 204', once('2026-12-23', '17:00')],
     ['Gate 5 at 6:30am', 'Gate 5', once('2026-12-24', '06:30')],
     ['Call the plumber! tomorrow', 'Call the plumber!', once('2026-12-24')],
-    ['Can you call mom tomorrow?', 'Can you call mom?', once('2026-12-24')],
     ['Renew the passport tomorrow before it expires', 'Renew the passport before it expires', once('2026-12-24')],
     ['Buy milk 🥛 tomorrow', 'Buy milk 🥛', once('2026-12-24')],
     ['iPhone case tomorrow', 'iPhone case', once('2026-12-24')],
@@ -158,7 +161,10 @@ describe('only the words that say when are taken out', () => {
     ['Call Ana tomorrow about the trip', 'Call Ana about the trip', once('2026-12-24')],
     ['Call Ana on Friday about the trip', 'Call Ana about the trip', once('2026-12-25')],
     ['Call Ana the day after tomorrow', 'Call Ana', once('2026-12-25')],
-    ['Remind me to call mom at 5pm', 'Call mom', once('2026-12-23', '17:00')]
+    ['Dentist day after tomorrow', 'Dentist', once('2026-12-25')],
+    ['Remind me to call mom at 5pm', 'Call mom', once('2026-12-23', '17:00')],
+    ['Meeting 3-4pm tomorrow', 'Meeting 3-4pm', once('2026-12-24', '15:00')],
+    ['Shift Mon 9am-5pm', 'Shift 9am-5pm', once('2026-12-28', '09:00')]
   ])('%s', (words, title, schedule) => {
     expect(read(words)).toMatchObject({ title, schedule });
   });
@@ -168,6 +174,9 @@ describe('only the words that say when are taken out', () => {
     ['Take 2 pills every morning', 'Take 2 pills', { date: '2026-12-24', time: '09:00', repeat: 'daily' }],
     ['Take vitamins daily', 'Take vitamins', { date: null, time: null, repeat: 'daily' }],
     ['Swim every Tuesday and Thursday', 'Swim', { date: '2026-12-24', time: null, repeat: 'weekly', weeklyDays: [2, 4] }],
+    ['Gym on weekdays', 'Gym', { date: null, time: null, repeat: 'weekdays' }],
+    ['Swim every Monday until Jan 5', 'Swim until Jan 5', { date: '2026-12-28', time: null, repeat: 'weekly', weeklyDays: [1] }],
+    ['Take meds every morning and evening', 'Take meds every morning and evening', { date: '2026-12-24', time: '09:00', repeat: 'daily' }],
     // Without a day it begins today. Without a first day it would never ring.
     ['Clean the kitchen every week', 'Clean the kitchen', { date: '2026-12-23', time: null, repeat: 'weekly' }],
     ['Clean the kitchen weekly', 'Clean the kitchen', { date: '2026-12-23', time: null, repeat: 'weekly' }],
@@ -186,6 +195,10 @@ describe('a day in the middle of other words counts, and stays there', () => {
     ['Buy tickets for Friday', once('2026-12-25')],
     ['Buy food for tomorrow', once('2026-12-24')],
     ['Rent is due Friday', once('2026-12-25')],
+    ['Put cream on sun burns', once('2026-12-27')],
+    // The day belongs to the question.
+    ['Is it due today?', once('2026-12-23')],
+    ['What time does the shop open on Friday?', once('2026-12-25')],
     // Only one day and one time can be kept, so the words have to say the rest.
     ['Swim Tuesday and Thursday', once('2026-12-29')],
     ['Meeting 5pm-6pm', once('2026-12-23', '17:00')],

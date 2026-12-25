@@ -43,6 +43,8 @@ interface Meaning {
 interface Phrase extends Meaning {
   from: number;
   to: number;
+  /** Behind "until": the last day, not the first one. */
+  isLast?: boolean;
 }
 
 const MONTH =
@@ -135,6 +137,7 @@ const RULES: Rule[] = [
     'every\\s+(weekday|day|week|month|year)',
     ([, unit]) => ({ repeat: RHYTHMS[unit.toLowerCase()], clarity: 'clear' })
   ],
+  ['on\\s+weekdays', () => ({ repeat: 'weekdays', clarity: 'clear' })],
   [
     'weekdays|daily|weekly|monthly|yearly|annually',
     ([word]) => ({ repeat: RHYTHMS[word.toLowerCase()], clarity: 'maybe' })
@@ -151,7 +154,7 @@ const RULES: Rule[] = [
     }
   ],
   // Tomorrow evening
-  [`${BY}?the\\s+day\\s+after\\s+tomorrow`, (_, now) => ({ date: inDays(now, 2), clarity: 'clear' })],
+  [`${BY}?(?:the\\s+)?day\\s+after\\s+tomorrow`, (_, now) => ({ date: inDays(now, 2), clarity: 'clear' })],
   [
     `${BY}?(today|tomorrow|tmrw|tmw)(?:\\s+(${PART}))?`,
     ([, day, part], now) => ({ date: inDays(now, /today/i.test(day) ? 0 : 1), ...partOf(part), clarity: 'clear' })
@@ -171,7 +174,8 @@ const RULES: Rule[] = [
         date: dayNamed(now, weekdayOf(name), before),
         weekday: weekdayOf(name),
         ...partOf(part),
-        clarity: before ? 'clear' : isShort ? 'maybe' : 'named',
+        // Something can lie on sun, too.
+        clarity: before ? (name === 'sun' ? 'named' : 'clear') : isShort ? 'maybe' : 'named',
         // "Get some sun", and the exam with the name SAT.
         needsTime: name === 'sun' || name === 'SAT'
       };
@@ -237,10 +241,18 @@ const hideNames = (words: string) =>
 
 /** After one of these, a day belongs to the words before it: "the Friday report", "tickets for Friday". */
 const BELONGS =
-  /(?:^|[\s(])(?:the|an?|some|any|no|my|our|your|his|her|its|their|good|of|for|from|with|without|to|and|or|&|in|under|about|than|until|till|since|after|like|is|are|was)\s+$/i;
+  /(?:^|[\s(])(?:the|an?|some|any|no|my|our|your|his|her|its|their|good|of|for|from|with|without|to|and|or|&|in|under|about|re|regarding|if|that|than|until|till|since|after|like|is|are|was)\s+$/i;
 /** "3/4" is no day after one of these. */
 const COUNTS_THINGS = /\b(?:chapters?|pages?|parts?|steps?|units?|lessons?|sections?|sizes?|numbers?|no\.)\s+$/i;
 const IS_OVER = /\b(?:last|past)\s+$/i;
+const IS_LAST = /\b(?:until|till?|through)\s+$/i;
+/** Days with a name of their own come once a year. "Black Friday" is not the Friday of this week. */
+const HAS_NAME = /\b(?:black|cyber|good|easter|ash|palm|super|fat|holy)\s+$/i;
+/** "Every morning and evening": the words go on with more than can be kept. */
+const GOES_ON = new RegExp(
+  `^\\s*(?:and|or|&|to|[-–])\\s+(?:(?:in\\s+the|at|on)\\s+)?(?:${PART}|${DAY}|noon|midnight|\\d{1,2}(?::\\d{2})?(?:\\s*[ap]m)?)(?![\\p{L}\\p{N}])`,
+  'iu'
+);
 const ONLY_SIGNS = /^[\s.,;!?)\]…]*$/;
 
 function phrasesIn(words: string, now: Date): Phrase[] {
@@ -249,10 +261,12 @@ function phrasesIn(words: string, now: Date): Phrase[] {
     for (const found of words.matchAll(looksLike)) {
       const [whole, before, ...parts] = found;
       const from = found.index + before.length;
+      const inFront = words.slice(0, from);
       const meaning = means([whole.slice(before.length), ...parts], now);
-      const isNone = !meaning || IS_OVER.test(words.slice(0, from)) ||
-        (meaning.isCalendar && meaning.clarity === 'maybe' && COUNTS_THINGS.test(words.slice(0, from)));
-      if (!isNone) all.push({ ...meaning, from, to: found.index + whole.length });
+      if (!meaning || IS_OVER.test(inFront)) continue;
+      if (meaning.weekday !== undefined && meaning.clarity !== 'clear' && HAS_NAME.test(inFront)) continue;
+      if (meaning.isCalendar && meaning.clarity === 'maybe' && COUNTS_THINGS.test(inFront)) continue;
+      all.push({ ...meaning, from, to: found.index + whole.length, isLast: IS_LAST.test(inFront) });
     }
   }
   // Of two that lie on each other, the first and longer one is meant.
@@ -296,12 +310,14 @@ function runsOf(phrases: Phrase[], words: string): Phrase[][] {
  * and it says where they stand, so that the title is the words without exactly these letters.
  *
  * In doubt a word stays in the title. A day in the middle of other words counts, but stays there. A word
- * that is also an ordinary one only counts beside another phrase, after "on", or at the end.
+ * that is also an ordinary one only counts beside another phrase, after "on", or at the end. A question
+ * stays whole, because its day belongs to what is asked.
  */
 export function findWhen(typed: string, now: Date): When {
   const words = hideNames(typed);
   const counted: Phrase[] = [];
   const places: Place[] = [];
+  let goesOn = false;
   const end = urgentAt(words)?.[0] ?? words.length;
 
   for (const run of runsOf(phrasesIn(words, now), words)) {
@@ -313,18 +329,27 @@ export function findWhen(typed: string, now: Date): When {
     const isAlone = run.length === 1;
     if (isAlone && run[0].clarity === 'maybe' && (belongs || !isAtEdge)) continue;
     counted.push(...run);
-    const isRange = run.some((phrase) => phrase.isRange);
-    if (!belongs && !isRange && (!isAlone || run[0].clarity === 'clear' || isAtEdge)) places.push([from, to]);
+    if (belongs || (isAlone && run[0].clarity !== 'clear' && !isAtEdge)) continue;
+    goesOn ||= GOES_ON.test(words.slice(to));
+    // "Tomorrow 3-4pm": the day goes, and how long it takes stays.
+    let start = 0;
+    for (let i = 0; i <= run.length; i++) {
+      if (i < run.length && !run[i].isRange) continue;
+      if (i > start) places.push([run[start].from, run[i - 1].to]);
+      start = i + 1;
+    }
   }
 
   const inOrder = (phrases: Phrase[]) =>
     phrases.sort((a, b) => ORDER.indexOf(a.clarity) - ORDER.indexOf(b.clarity) || Number(!!b.isCalendar) - Number(!!a.isCalendar));
-  const days = inOrder(counted.filter(({ date }) => date));
+  const rhythms = counted.filter(({ repeat }) => repeat);
+  // "Every Monday until Jan 5" begins on a Monday and not on Jan 5.
+  const days = inOrder(counted.filter(({ date, isLast }) => date && !(isLast && rhythms.length > 0)));
   const times = inOrder(counted.filter(({ time }) => time));
   const parts = counted.filter(({ about }) => about);
-  const rhythms = counted.filter(({ repeat }) => repeat);
   // Only one day, one time and one rhythm can be kept. When the words name more, they stay whole.
   const isMore =
+    goesOn ||
     days.some((day) => !isSameDay(day, days[0])) ||
     times.some(({ time }) => time !== times[0].time) ||
     (times.length === 0 && parts.some(({ about }) => about !== parts[0].about)) ||
@@ -335,7 +360,7 @@ export function findWhen(typed: string, now: Date): When {
     time: times[0]?.time ?? parts[0]?.about ?? null,
     repeat: rhythms[0]?.repeat ?? 'none',
     ...(rhythms[0]?.weeklyDays && { weeklyDays: rhythms[0].weeklyDays }),
-    places: isMore ? [] : places
+    places: isMore || /\?\s*$/.test(words) ? [] : places
   };
 }
 

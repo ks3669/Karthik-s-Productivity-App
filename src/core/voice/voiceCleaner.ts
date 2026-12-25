@@ -8,8 +8,9 @@ function normalizeSpokenCommon(raw: string): string {
       // Web Speech often outputs "5 p.m." / "9 a.m." with dots — normalize so date/time rules match cleanly.
       .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?(?=\s|$|[,.!?])/gi, '$1am')
       .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?(?=\s|$|[,.!?])/gi, '$1pm')
-      // Strip pure vocal hesitation fillers ("uh", "um", "er", "ah", "like you know")
-      .replace(/\b(?:uh+|um+|er+|ah+|hmm+|you know)\b[,\s]*/gi, ' ')
+      // Strip pure vocal hesitation fillers ("uh", "um", "er", "ah"). The ER of a hospital is written in
+      // capital letters, and "you know" is only a filler in front of a pause: "do you know the way".
+      .replace(/\b(?:[Uu]h+|[Uu]m+|[Ee]r+|[Aa]h+|[Hh]mm+)\b[,\s]*|\b[Yy]ou know,\s*|^[Yy]ou know\s+/g, ' ')
       .replace(/\s{2,}/g, ' ')
       .trim()
   );
