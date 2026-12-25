@@ -182,7 +182,10 @@ async function signIn(browser, origin) {
   delete server.auth.signin;
   await page.goto(`${origin}/#notes`);
   await opener.click();
-  await startsNew();
+  // The window knows nothing about the one who has signed out, not even the address.
+  const inside = [await field('Email').inputValue(), await field('Password').inputValue(), await dialog.getByRole('checkbox').isChecked()];
+  assert.deepEqual(inside, ['', '', false]);
+  await field('Email').fill(EMAIL);
   await field('Password').fill(PASSWORD);
   await dialog.getByText('Bring the notes and reminders I made before signing in').click();
   await dialog.getByText('Leave this off to see only what is in your account.').waitFor();

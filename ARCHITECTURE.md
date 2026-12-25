@@ -20,6 +20,12 @@ tab stays. `src/core/storage/mergeChange.ts` has the rules for two changes of th
 gets a list and its bin from `useSavedLists`, which also shows what other tabs save and leaves an
 item alone while somebody types in it.
 
+Several people can use one browser. `VaultBoundary` gives everything below it the id of its owner
+as a key, so the app starts afresh for another person and nothing stays that a page only holds in
+memory. The storage changes to the next account a little earlier. So whatever saves later, or when
+its page goes, first checks that `getActiveUserScopeId()` is still the one it began with. What a
+module keeps outside of React, it forgets in `onAccountLeft`.
+
 Keep domain logic independent of React, browser APIs, storage and networking. Pass time
 and other environmental inputs explicitly where practical. For example, Notes, Gmail and
 voice use the same reminder parser with a reference date. Search reads the same note and

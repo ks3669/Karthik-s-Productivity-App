@@ -58,7 +58,7 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
   window.addEventListener('playground:storage-scope-changed', changed);
   await show(<ClearGuestWorkspace />);
   // The bin is not emptied, and the words say so.
-  expect(row('Clear guest workspace')!.textContent).toContain('The Recycle Bin stays as it is.');
+  expect(row('Clear guest workspace')!.textContent).toContain("sets the timer and today's minutes back. The Recycle Bin stays as it is.");
   await press('Clear data');
   await press('Clear data');
   expect(button('Clear data').getAttribute('aria-expanded')).toBe('false');
@@ -82,6 +82,8 @@ it('asks before it clears the work of a guest, and only the answer deletes', asy
     STORAGE_KEYS.BRIEFING_CACHE,
     STORAGE_KEYS.REMINDERS,
     STORAGE_KEYS.NOTES,
+    // The timer comes last. When it goes, another tab reads both again.
+    STORAGE_KEYS.POMODORO_HISTORY,
     STORAGE_KEYS.POMODORO_STATE
   ]);
   expect(changed).toHaveBeenCalledOnce();
