@@ -25,6 +25,12 @@ const daily = (id: string, title: string, time: string | null = null): ReminderI
   subReminders: []
 });
 
+/** On Tuesdays and Thursdays. Its turn yesterday was missed, today it has none, and the next one is tomorrow. */
+const twiceAWeek = (id: string, title: string, time: string): ReminderItem => ({
+  ...daily(id, title),
+  schedule: { date: '2026-12-29', time, repeat: 'weekly', weeklyDays: [2, 4] }
+});
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -80,7 +86,7 @@ afterEach(() => {
 
 describe('one that repeats, done in a window', () => {
   it('says in the quick sprint when it comes back, and brings it back there', async () => {
-    await open(daily('pills', 'Take pills', '08:00'), daily('plants', 'Water the plants', '09:00'));
+    await open(twiceAWeek('pills', 'Take pills', '08:00'), twiceAWeek('plants', 'Water the plants', '09:00'));
     await press('2 from earlier');
     await press('Do it now');
     expect(inFront().textContent).toContain('1 of 2');
@@ -89,7 +95,7 @@ describe('one that repeats, done in a window', () => {
     expect(inFront().textContent).toContain('2 of 2');
     expect(inFront().textContent).toContain('Done: Take pills');
     await press('Bring it back tomorrow');
-    expect(saved('pills')).toMatchObject({ completed: false, schedule: { date: '2026-12-31', time: '08:00', repeat: 'daily' } });
+    expect(saved('pills')).toMatchObject({ completed: false, schedule: { date: '2026-12-31', time: '08:00', repeat: 'weekly' } });
     expect(saved('plants').completed).toBe(false);
   });
 
@@ -106,7 +112,7 @@ describe('one that repeats, done in a window', () => {
 });
 
 it('does not count what was taken back in the sprint', async () => {
-  await open(daily('pills', 'Take pills', '08:00'));
+  await open(twiceAWeek('pills', 'Take pills', '08:00'));
   await press('1 from earlier');
   await press('Do it now');
   await press('Done');
