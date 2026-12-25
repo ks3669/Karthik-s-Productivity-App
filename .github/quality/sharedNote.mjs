@@ -4,6 +4,8 @@ import { sharedWorld } from './sharedWorld.mjs';
 
 const TITLE = 'Weekend trip plan';
 const PLAN = ['Leave on Friday after work', 'The drive takes three hours', '', 'Bring rain coats', 'Sam books the room'];
+/** One line that takes several rows on a phone, with what is easily broken or spaced in another way. */
+const WANTS_ROOM = 'Two  spaces,\t\ttwo tabs, 木曜日に湖へ行きましょう and a 🚗 - then some more words, so that this line goes on in the next row';
 const own = { id: 'trip', title: TITLE, html: PLAN.map(line => `<p>${line}</p>`).join(''), createdAt: 1, updatedAt: 2 };
 
 /** Mia's note, shared with Sam, who writes, Ann, who reads, and Ben, who has not answered yet. */
@@ -42,6 +44,32 @@ async function onNote(browser, origin, world, who, more) {
     },
     /** Coming back to the window looks at once. Without it the next look is up to six seconds away. */
     look: () => page.evaluate(() => void dispatchEvent(new Event('focus'))),
+    /** Every letter in the box to type in lies on the same letter of the copy that carries the colours. */
+    async isOnItsColours(what) {
+      const wrong = await field.evaluate(box => {
+        const wrong = [];
+        let start = 0;
+        box.value.split('\n').forEach((line, index) => {
+          const span = box.parentElement.querySelectorAll('.paper-mirror span')[index];
+          span.scrollIntoView({ block: 'center', behavior: 'instant' });
+          for (const { segment, index: at } of new Intl.Segmenter().segment(line)) {
+            const range = document.createRange();
+            range.setStart(span.firstChild, at);
+            range.setEnd(span.firstChild, at + segment.length);
+            const { left, top, width, height } = range.getBoundingClientRect();
+            const isOnBox = document.elementFromPoint(left + width / 4, top + height / 2) === box;
+            // A space at the end of a row may hang over.
+            if (!isOnBox && !segment.trim()) continue;
+            const under = [top + 1, top + height - 1].map(y => isOnBox ? document.caretPositionFromPoint(left + width / 4, y).offset : box.value.length);
+            const other = under.find(offset => offset !== start + at);
+            if (other !== undefined) wrong.push(`line ${index + 1}: "${line.slice(at, at + 12)}" lies on "${box.value.slice(other, other + 12)}"`);
+          }
+          start += line.length + 1;
+        });
+        return wrong;
+      });
+      assert.deepEqual(wrong.slice(0, 3), [], `${what} at ${page.viewportSize().width}px: ${wrong.length} letters lie on others in the coloured copy`);
+    },
     /** The whole page is no wider than the screen, and what can be pressed is big enough for a thumb. */
     async isTidy(what) {
       const { over, small } = await page.evaluate(() => {
@@ -95,6 +123,7 @@ async function reading(browser, origin) {
     const lines = [...document.querySelectorAll('.paper-mirror span')].map(colour);
     return colour(me) === lines[0] && colour(sam) === lines[4] && lines[0] !== lines[4];
   });
+  await mia.isOnItsColours('Writing');
   await mia.bar('Done').click();
   await mia.paper.locator('.paper-line').first().waitFor();
   assert.deepEqual(sent(world, 'mia'), [], 'Looking and changing nothing sends nothing');
@@ -292,7 +321,7 @@ async function onPhones(browser, origin) {
   for (const width of [390, 320]) {
     const world = sharedWorld();
     const long = 'Everything_we_want_to_remember_about_the_long_weekend_at_the_lake';
-    const doc = world.addDoc('mia', long, [...PLAN, long.repeat(3)], { source: 'trip' });
+    const doc = world.addDoc('mia', long, [...PLAN, long.repeat(3), WANTS_ROOM], { source: 'trip' });
     for (const guest of ['sam', 'ann', 'cat', 'samira', 'kim']) world.addShare(doc, guest);
     const old = world.addDoc('mia', long, [long.repeat(2)], { source: 'trip' });
     world.addShare(old, 'ben', 'accepted', 'read');
@@ -310,13 +339,14 @@ async function onPhones(browser, origin) {
     await mia.writeAfter(PLAN[0], ' at six');
     await mia.page.getByText('Unsaved changes').waitFor();
     await mia.isTidy('Writing');
+    await mia.isOnItsColours('Writing');
     // The way back, what is said and "Done" stand beside each other, not on each other.
     const parts = await mia.page.locator('.page-back, .paper-tools > .note-saved, .paper-tools > .btn').evaluateAll(all =>
       all.map(one => one.getBoundingClientRect()).map(({ left, right }) => [left, right]));
     assert.equal(parts.length, 3);
     parts.slice(1).forEach(([left], i) => assert(left >= parts[i][1], `The bar overlaps at ${width}px`));
     world.does('sam', 'document', { id: [...world.shares.values()].find(one => one.guest === 'sam').id, revision: doc.revision,
-      lines: ['Leave on Sunday', 2, 3, 4, 5, 6] });
+      lines: ['Leave on Sunday', 2, 3, 4, 5, 6, 7] });
     await mia.look();
     await mia.paper.getByRole('button', { name: 'Save my draft' }).tap();
     await mia.paper.getByRole('button', { name: 'Replace it' }).waitFor();
