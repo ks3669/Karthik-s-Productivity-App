@@ -9,9 +9,16 @@ import { DESKTOP, NOTES, PASSPHRASE, note, open, readable, until } from './accou
 
 const EMAIL = 'ann@example.invalid';
 const PASSWORD = 'Made-up-word-1';
+const PHONE = { viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' };
+/** What the server says while the address still has to be confirmed. */
+const NOT_CONFIRMED = [400, { error: 'Your address is not confirmed yet.', code: 'address_not_confirmed' }];
+const SENT = [{ ok: true, needsConfirmation: true }];
+/** What stands behind the # after the link in the mail. Everything in it is made up. */
+const linkOf = kind => `/#access_token=made.up.key&expires_at=1&expires_in=3600&refresh_token=made-up-key&token_type=bearer&type=${kind}`;
+const OLD_LINK = '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=';
 
 export async function checkSigning(browser, origin) {
-  await Promise.all([[signIn, downloads, noWayIn], [signUp, chooseName, vault, phones]].map(async walks => {
+  await Promise.all([[signIn, downloads, noWayIn], [signUp, chooseName, vault, phones], [newPerson, noMail, mailLinks]].map(async walks => {
     for (const walk of walks) {
       await walk(browser, origin).catch(error => {
         error.message = `${walk.name}: ${error.message}`;
@@ -19,7 +26,7 @@ export async function checkSigning(browser, origin) {
       });
     }
   }));
-  console.log('Signing in and up, the first name, a page that does not load, the vault, downloads and small pages passed');
+  console.log('Signing in and up, the way of a new person, links from the mail, the first name, a page that does not load, the vault, downloads and small pages passed');
 }
 
 /** How far every field and button is below the title, also when the window was scrolled. */
@@ -28,6 +35,21 @@ const placesIn = part => part.evaluate(all => {
   const title = top(all.querySelector('h1, h2'));
   return [...all.querySelectorAll('input, textarea, button, a')].map(one => Math.round(top(one) - title)).join();
 });
+
+/** Whether anything in this part is red like an error. Nothing that waits for the mail should be. */
+const redIn = part => part.evaluate(all => {
+  const sample = document.body.appendChild(document.createElement('i'));
+  sample.style.color = 'var(--pal-danger)';
+  const red = getComputedStyle(sample).color;
+  sample.remove();
+  return [...all.querySelectorAll('*')].filter(one => one.checkVisibility() && getComputedStyle(one).color === red).map(one => one.innerText);
+});
+
+/** Nothing in the window of this page is red, and with a finger everything can be read and pressed. */
+async function isCalm(page, screen, when) {
+  assert.deepEqual(await redIn(page.getByRole('dialog')), [], `${when}: nothing is red`);
+  if (screen.hasTouch) assert.deepEqual(await page.evaluate(readable, '.dialog'), [], when);
+}
 
 /** What the window for signing in needs in every walk. */
 async function openWindow(...how) {
@@ -50,6 +72,14 @@ async function openWindow(...how) {
       const answer = dialog.getByRole('alert').getByText(words, { exact: true });
       await answer.waitFor();
       await isRed(answer);
+      assert.equal(await places(), before, `"${words}" moves nothing`);
+    },
+    /** Presses the button and demands calm words: nobody's mistake is red, and nothing moves. */
+    async told(name, words) {
+      const before = await places();
+      await dialog.getByRole('button', { name, exact: true }).click();
+      await dialog.locator('[role=alert], [role=status]').getByText(words, { exact: true }).waitFor();
+      assert.deepEqual(await redIn(dialog), [], `"${words}" is calm`);
       assert.equal(await places(), before, `"${words}" moves nothing`);
     },
     gone: () => dialog.waitFor({ state: 'detached' })
@@ -151,7 +181,7 @@ async function signIn(browser, origin) {
 }
 
 async function signUp(browser, origin) {
-  const { page, server, dialog, field, named, helpers, choose, refused, gone, hasKeyboard, done } =
+  const { page, server, dialog, field, named, helpers, choose, refused, told, gone, hasKeyboard, done } =
     await openWindow(browser, origin, DESKTOP, false, '/#about');
   // About the creator leads here too.
   await until(async () => await page.title() === 'About the creator | Productivity Hub', 'the title of the page');
@@ -196,30 +226,253 @@ async function signUp(browser, origin) {
   await refused('Create account', 'User already registered');
   assert.deepEqual(server.asked, [{ action: 'signup', email: EMAIL, password: PASSWORD, username: 'ann' }]);
 
-  // The address has to be confirmed first. That is good news, and the window is ready for what comes next.
-  server.auth.signup = [{ ok: true, needsConfirmation: true }];
+  // The address has to be confirmed first. One page says so, and signing in is one press with what was typed.
+  server.auth.signup = SENT;
   await dialog.getByRole('checkbox').check();
   await choose('Create account');
-  await named('Almost done');
-  const good = dialog.getByRole('alert').getByText('Account created. Please confirm your email, then click Sign in.');
-  assert(await good.evaluate(one => {
-    const sample = document.body.appendChild(document.createElement('i'));
-    sample.style.color = 'var(--pal-ok)';
-    const green = getComputedStyle(sample).color;
-    sample.remove();
-    return getComputedStyle(one).color === green;
-  }), 'good news is not red');
-  assert.deepEqual([await field('Email').inputValue(), await field('Password').inputValue(), await dialog.getByRole('checkbox').isChecked()], [EMAIL, PASSWORD, true]);
+  await named('Check your mail');
+  await dialog.getByText('Do you have an account with this address already? Then no mail comes. Sign in instead.', { exact: true }).waitFor();
+  assert.deepEqual([await redIn(dialog), await dialog.locator('input').count()], [[], 0], 'good news is not red, and there is nothing to fill in');
   await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
-  server.auth.signin = [400, { error: 'Email not confirmed' }];
-  await refused('Sign in', 'Email not confirmed');
+  server.auth.signin = NOT_CONFIRMED;
+  await told('Sign in', 'Not confirmed yet. Press the link in the mail first.');
   delete server.auth.signin;
   await choose('Sign in');
   await gone();
   await about.getByRole('link', { name: 'View & Contribute on GitHub' }).waitFor();
+  assert.deepEqual(server.asked.at(-1), { action: 'signin', email: EMAIL, password: PASSWORD });
+  await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
   assert.equal(await about.getByRole('button', { name: 'Create a free account' }).count(), 0, 'who has an account needs no other');
   await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
   await page.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
+  await done();
+}
+
+/** Fills in the form for a new account and sends it off. */
+async function createAccount({ press, dialog, field, choose }, name, address) {
+  await press('Create a free account');
+  await dialog.getByRole('textbox', { name: /^Username/ }).fill(name);
+  await field('Email').fill(address);
+  await field('Password').fill(PASSWORD);
+  await dialog.getByRole('checkbox').check();
+  await choose('Create account');
+}
+const sentTo = (address, time = '\\d+:\\d\\d') =>
+  new RegExp(`^We sent a link to ${address} at ${time}\\s[AP]M\\. Press it, then sign in here\\. It can take a few minutes\\. Look into spam too\\.$`);
+
+/**
+ * The whole way of a new person: a mistake in the address, a username that their own first try has taken,
+ * signing in too early, coming back from the mail to a page that was loaded anew, and signing in with the
+ * work from before.
+ */
+async function newPerson(browser, origin) {
+  for (const screen of [PHONE, DESKTOP]) {
+    const opened = await openWindow(browser, origin, screen, false, '/#about');
+    const { page, server, press, dialog, field, named, choose, told, gone, hasKeyboard, done } = opened;
+    const address = 'maya@example.invalid', wrongAddress = 'maya@exmple.invalid';
+    const username = dialog.getByRole('textbox', { name: /^Username/ });
+
+    server.auth.signup = SENT;
+    await createAccount(opened, 'maya', wrongAddress);
+    await named('Check your mail');
+    await dialog.getByText(sentTo(wrongAddress)).waitFor();
+    await isCalm(page, screen, 'waiting for the mail');
+    await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
+
+    // The mistake is seen. Everything is still there, only the password has to be typed again.
+    await choose('Use another address');
+    await named('Create your account');
+    await hasKeyboard(field('Email'));
+    assert.deepEqual([await username.inputValue(), await field('Email').inputValue(), await field('Password').inputValue(), await dialog.getByRole('checkbox').isChecked()],
+      ['maya', wrongAddress, '', true]);
+    await field('Email').fill(address);
+    await field('Password').fill(PASSWORD);
+    server.auth.signup = [409, { error: 'This username is taken. Please choose another one.', code: 'username_taken' }];
+    await choose('Create account');
+    await dialog.getByText(/^This username is taken, maybe by your first try\. Please choose another one\. How about maya\d\d\?$/).waitFor();
+    await hasKeyboard(username);
+    await isCalm(page, screen, 'the username is taken');
+    await dialog.getByRole('button', { name: /^maya\d\d$/ }).click();
+    const name = await username.inputValue();
+    assert.match(name, /^maya\d\d$/);
+    server.auth.signup = SENT;
+    await choose('Create account');
+    await named('Check your mail');
+    assert.deepEqual(server.asked.at(-1), { action: 'signup', email: address, password: PASSWORD, username: name });
+    server.auth.signin = NOT_CONFIRMED;
+    await told('Sign in', 'Not confirmed yet. Press the link in the mail first.');
+
+    // On the way back from the mail the page is loaded anew. It is still there, without the password.
+    await page.reload();
+    await named('Check your mail');
+    await dialog.getByText(sentTo(address)).waitFor();
+    assert(await dialog.getByRole('button', { name: 'Send it again', exact: true }).isDisabled(), 'the minute goes on');
+    const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    assert(kept.includes(address) && !kept.includes(PASSWORD), 'the address stays in the tab, the password does not');
+    await choose('Close');
+    await gone();
+    await page.reload();
+    await page.locator('.about').waitFor();
+    assert.equal(await dialog.count(), 0, 'who closed it is not asked again');
+    await press('Create a free account');
+    await named('Check your mail');
+
+    // The link was pressed meanwhile. One thing is left to type, and the work from before comes along.
+    delete server.auth.signin;
+    await choose('Sign in');
+    await hasKeyboard(field('Password'));
+    assert.deepEqual([await field('Email').inputValue(), await dialog.getByRole('checkbox').isChecked()], [address, true]);
+    await field('Password').fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await gone();
+    assert.deepEqual(server.asked.at(-1), { action: 'signin', email: address, password: PASSWORD });
+    await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
+    assert(!(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes(address), 'the address is forgotten');
+    await done();
+  }
+}
+
+/** Neither the server nor the mail answers. The page has its own clock, so that nobody has to wait here. */
+async function noMail(browser, origin) {
+  for (const screen of [PHONE, DESKTOP]) {
+    const opened = await openWindow(browser, origin, screen, false, '/#about', { now: new Date('2026-12-25T14:31:00') });
+    const { page, server, dialog, named, choose, told, done } = opened;
+    const sendAgain = dialog.getByRole('button', { name: 'Send it again', exact: true });
+    const busy = name => dialog.getByRole('button', { name, exact: true, disabled: true }).waitFor();
+
+    // The window gives up, says so, and works again.
+    server.auth.signup = new Promise(() => {});
+    await createAccount(opened, 'maya', EMAIL);
+    await busy('Creating your account…');
+    await page.clock.runFor(21_000);
+    await dialog.getByText('No answer came back, but your account may exist. Look into your mail before you try again.', { exact: true }).waitFor();
+    await isCalm(page, screen, 'no answer');
+    server.auth.signup = SENT;
+    await choose('Create account');
+    await named('Check your mail');
+    await dialog.getByText(sentTo(EMAIL, '2:31')).waitFor();
+
+    // Nothing comes. After a minute by our own clock the mail can be sent again.
+    await dialog.getByText('You can send it again after a minute.', { exact: true }).waitFor();
+    const asked = server.asked.length;
+    await sendAgain.click({ force: true });
+    assert.deepEqual([await sendAgain.isDisabled(), server.asked.length], [true, asked], 'not before the minute is over');
+    await page.clock.runFor(61_000);
+    await until(async () => !(await sendAgain.isDisabled()), 'after a minute it can be sent again');
+    await told('Send it again', 'Sent again.');
+    await dialog.getByText(sentTo(EMAIL, '2:32')).waitFor();
+    assert.deepEqual([server.asked.slice(asked), await sendAgain.isDisabled()], [[{ action: 'resend', email: EMAIL }], true]);
+    server.auth.signin = new Promise(() => {});
+    await choose('Sign in');
+    await busy('Signing in…');
+    await page.clock.runFor(21_000);
+    await dialog.getByText('The sign-in service does not answer. Please try again in a moment.', { exact: true }).waitFor();
+    assert.deepEqual([await redIn(dialog), await dialog.getByRole('button', { name: 'Sign in', exact: true }).isEnabled()], [[], true]);
+    await done();
+  }
+}
+
+/** The link in the mail opens the app, often in another tab. What it brings along is used by nobody. */
+async function mailLinks(browser, origin) {
+  /** Everything of the link that is left somewhere in the page. */
+  const leftIn = page => page.evaluate(() => [location.href, document.documentElement.outerHTML, JSON.stringify([{ ...localStorage }, { ...sessionStorage }])]
+    .filter(words => /made.up.key|access_token|error_code/.test(words)));
+  for (const screen of [PHONE, DESKTOP]) {
+    const opened = await openWindow(browser, origin, screen, false, '/#about');
+    const { page, server, named, gone, hasKeyboard, done } = opened;
+    const sent = [];
+    page.context().on('request', request => sent.push(request.url() + (request.postData() ?? '')));
+    // The first tab waits for the mail.
+    server.auth.signup = SENT;
+    await createAccount(opened, 'ann', EMAIL);
+    await named('Check your mail');
+
+    // A link that is too old, or that a mail program has opened before. First signing in, then a new one.
+    const tab = await page.context().newPage();
+    const second = tab.getByRole('dialog');
+    const inTab = name => second.getByRole('button', { name, exact: true });
+    const clean = async when => {
+      assert.deepEqual([tab.url(), await leftIn(tab)], [`${origin}/`, []]);
+      await isCalm(tab, screen, when);
+    };
+    await tab.goto(origin + OLD_LINK);
+    await second.getByText('This link is too old or was used already. Your address may be confirmed, so try to sign in first.', { exact: true }).waitFor();
+    await clean('an old link');
+    await hasKeyboard(second.getByLabel('Email', { exact: true }));
+    await inTab('Send me a new link').click();
+    await second.getByText('Type your address first. Then we can send you a new link.', { exact: true }).waitFor();
+    await second.getByLabel('Email', { exact: true }).fill(EMAIL);
+    await inTab('Send me a new link').click();
+    await second.getByText(`We sent a link to ${EMAIL}`).waitFor();
+    assert.deepEqual(server.asked.at(-1), { action: 'resend', email: EMAIL });
+
+    // The new one works. Nobody is signed in by it, and the page says what to do.
+    await tab.goto('about:blank');
+    await tab.goto(origin + linkOf('signup'));
+    const good = second.getByRole('alert').getByText('Your address is confirmed. Sign in now.', { exact: true });
+    await good.waitFor();
+    assert(await good.evaluate(one => {
+      const sample = document.body.appendChild(document.createElement('i'));
+      sample.style.color = 'var(--pal-ok)';
+      const green = getComputedStyle(sample).color;
+      sample.remove();
+      return getComputedStyle(one).color === green;
+    }), 'good news is green');
+    await clean('a confirmed address');
+    assert.equal(server.asked.at(-1).action, 'resend', 'the link itself signs nobody in');
+    await second.getByLabel('Email', { exact: true }).fill(EMAIL);
+    await second.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await tab.keyboard.press('Enter');
+    await second.waitFor({ state: 'detached' });
+
+    // The first tab notices, and its window makes room for the work.
+    await gone();
+    await page.goto(`${origin}/#notes`);
+    await page.getByText('Cloud plan').first().waitFor();
+
+    // Somebody who is signed in stays at their work. Only a line tells about another address.
+    await tab.goto('about:blank');
+    await tab.goto(origin + linkOf('signup'));
+    const line = tab.getByRole('alert').getByText('The new address is confirmed. To use that account, sign out here first.', { exact: true });
+    await line.waitFor();
+    assert.deepEqual([tab.url(), await leftIn(tab), await second.count()], [`${origin}/`, [], 0]);
+    await tab.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await line.waitFor({ state: 'detached' });
+    for (const other of [OLD_LINK, linkOf('recovery'), linkOf('email_change')]) {
+      await tab.goto('about:blank');
+      await tab.goto(origin + other);
+      await tab.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
+      assert.deepEqual([tab.url(), await leftIn(tab), await second.count(), await tab.locator('.ws-notice').count()], [`${origin}/`, [], 0, 0], other);
+    }
+    assert.deepEqual(sent.filter(words => /made.up.key/.test(words)), [], 'nothing of the link is sent anywhere');
+    await done();
+  }
+
+  // It goes before anything else runs, so with a slow line there is nothing at all until then. And should the
+  // script not arrive, the app does it. Our own pages keep their names.
+  const { page, done } = await open(browser, origin, DESKTOP, false);
+  let go;
+  const held = new Promise(resolve => { go = resolve; });
+  await page.route('**/link-init.js', async route => { await held; await route.continue(); });
+  await page.goto('about:blank');
+  await page.goto(origin + linkOf('signup'), { waitUntil: 'commit' });
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.body), null, 'nothing runs before the address is clean');
+  go();
+  await page.getByText('Your address is confirmed. Sign in now.').waitFor();
+  assert.deepEqual(await leftIn(page), []);
+  await page.unroute('**/link-init.js');
+  await page.route('**/link-init.js', route => route.abort());
+  await page.goto('about:blank');
+  await page.goto(origin + linkOf('signup'));
+  await page.locator('.ws-shell').waitFor();
+  assert.deepEqual([page.url(), await leftIn(page)], [`${origin}/`, []]);
+  await page.unroute('**/link-init.js');
+  await page.goto(`${origin}/#settings`);
+  await page.locator('.settings').waitFor();
+  await page.reload();
+  await page.locator('.settings').waitFor();
+  assert.equal(page.url(), `${origin}/#settings`);
   await done();
 }
 
@@ -433,7 +686,12 @@ async function phones(browser, origin) {
     const seen = await guest.dialog.getByRole('alert').boundingBox();
     assert(seen.y >= 0 && seen.y + seen.height <= 640, 'the answer can be seen');
     await fits(guest.page, '.dialog', 'signing up with an error');
-    await guest.choose('Sign in');
+    guest.server.auth.signup = SENT;
+    await guest.dialog.getByRole('textbox', { name: /^Username/ }).fill('ann');
+    await guest.choose('Create account');
+    await guest.named('Check your mail');
+    await fits(guest.page, '.dialog', 'checking the mail');
+    await guest.choose('Sign in instead');
     await guest.named('Welcome back');
     await fits(guest.page, '.dialog', 'signing in');
     await guest.done();
