@@ -8,6 +8,7 @@ import { checkCalendar } from './calendar.mjs';
 import { checkCalendarCarry } from './calendarCarry.mjs';
 import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
+import { checkDiary } from './diary.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
@@ -725,6 +726,7 @@ try {
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
     await checkTwoTabs(browser, origin);
+    await checkDiary(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);

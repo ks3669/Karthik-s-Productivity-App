@@ -25,6 +25,7 @@ import {
   type ReminderSchedule,
   type SubReminder
 } from '../../../domain/reminders/types';
+import { recordedChanges } from '../diary/recordedParts';
 import { usePutBack } from './usePutBack';
 import type { useReminders } from './useReminders';
 
@@ -192,7 +193,7 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
       });
     };
 
-    return {
+    return recordedChanges({
       /** Says that a new one is there and where. `also` is one more offer, for example the first words again. */
       added(reminder: ReminderItem, also?: Offers['also'], words = addedWords(reminder, new Date())) {
         sayInPlace(reminder.id, words, { undo: () => at().moveReminderToTrash(reminder.id), also });
@@ -353,7 +354,7 @@ export function useReminderChanges(saved: ReturnType<typeof useReminders>, optio
           }
         });
       }
-    };
+    }, at);
   }, []);
 
   return { changes, shown, onItsWay };

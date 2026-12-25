@@ -12,6 +12,7 @@ import { PageHeader } from '../../../core/ui/PageHeader';
 import { ScrollPlace } from '../../../core/ui/ScrollPlace';
 import { useSay } from '../../../core/ui/useSay';
 import type { NoteItem } from '../../../domain/notes/types';
+import { useDiagramDiary } from '../diary/useNotesPageDiary';
 import { useAboveKeyboard } from '../hooks/useAboveKeyboard';
 import { useDictation } from '../hooks/useDictation';
 import { useNoteEditor } from '../hooks/useNoteEditor';
@@ -73,6 +74,7 @@ export function OpenNote({
   const after = useRef<HTMLDivElement>(null);
   const [isFolded, setFolded] = useState(false);
   const [diagramOpen, setDiagramOpen] = useState(false);
+  useDiagramDiary(note.id, diagramOpen);
   const [hasRoom, setRoom] = useState(false);
   const [related, setRelated] = useState<RelatedNoteHit[]>([]);
   const reminders = useSavedReminders();

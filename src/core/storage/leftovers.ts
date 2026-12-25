@@ -1,6 +1,7 @@
 import { endOldVersionSessions } from '../auth/sessionChannel';
 import { getActiveDek, isVaultLockedForUser } from '../crypto/e2eeSession';
 import { buildKeyAad, decryptPayload, isE2eeEnvelope } from '../crypto/e2eeVault';
+import { diaryOwners, forgetDiaryHere } from '../diary/device';
 import { accountSettled, browserKeys, isProtected, listSlots, restoreUnsent, SLOT_PREFIX, VAULT_KEYS } from './accountStore';
 import { isCloudSyncConfigured } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
@@ -173,6 +174,7 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
   const owner = (name: string) => name.slice(2, name.indexOf('::'));
   const accounts = new Set([...readable].map(owner));
   slots.forEach(({ uid }) => accounts.add(uid));
+  diaryOwners().forEach((uid) => accounts.add(uid));
   markers.forEach((name) => accounts.add(name.slice(VAULT_MARKER.length)));
   if (activeUid) accounts.add(activeUid);
 
@@ -193,6 +195,7 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
     if (!expired || getActiveUserScopeId() === uid) continue;
     delete next[uid];
     window.localStorage.removeItem(VAULT_MARKER + uid);
+    forgetDiaryHere(uid);
     for (const { slot, uid: slotOwner, inDb } of slots) {
       if (slotOwner !== uid) continue;
       window.localStorage.removeItem(slot);
@@ -214,6 +217,7 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
 export async function forgetAccount(uid: string): Promise<void> {
   if (!uid) return;
   await accountSettled(); // A save that was under way would come back afterwards.
+  forgetDiaryHere(uid);
   for (const name of browserKeys()) {
     if (name.startsWith(`u_${uid}::`) || name.startsWith(`${SLOT_PREFIX}${uid}::`) ||
         name.endsWith(`::${uid}`) || name === VAULT_MARKER + uid || name === LOOK_KEY) {

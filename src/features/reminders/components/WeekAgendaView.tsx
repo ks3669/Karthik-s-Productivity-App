@@ -4,6 +4,7 @@ import { Unfold } from '../../../core/ui/Unfold';
 import type { OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInCalendar, type CalendarCarrying } from '../carry/useCarryInCalendar';
+import { useCalendarDiary } from '../diary/watched';
 import { useNarrow } from '../hooks/useNarrow';
 import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { OpenedDay, type RenderReminder } from './OpenedDay';
@@ -57,6 +58,7 @@ export function WeekAgendaView({
   const [monthOffset, setMonthOffset] = useState(0);
   const [opened, setOpened] = useState<Opened | null>(null);
   const offset = view === 'week' ? weekOffset : monthOffset;
+  useCalendarDiary({ view, offset, opened, isDay: opened?.key !== ANY_DAY });
 
   const days = useMemo(
     () => fillDays(daysOnShow(view, offset, now), reminders, now, ownOrder),

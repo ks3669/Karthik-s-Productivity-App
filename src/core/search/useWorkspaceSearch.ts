@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Share } from '../contributions/api';
 import { refreshSharedNotesForSearch, SHARED_NOTES_UPDATED_EVENT } from '../contributions/sharedSearchCache';
+import { recordModelAnswer } from '../diary/presses';
+import { useSearchDiary } from '../diary/useSearchDiary';
 import type { ModelLoadState } from '../ml/embeddings';
 import { isBgeOptedIn } from '../ml/optIn';
 import { createWorkspaceSearch } from './searchEngine';
@@ -110,6 +112,7 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
     if (serverState === 'ask') return choose(true);
     if (serverState === 'on') return setRevision((n) => n + 1);
     if (serverState === 'failed' && semanticMode !== 'hybrid') return retry();
+    recordModelAnswer('smart_search', true);
     void import('../ml/embeddings')
       .then(({ warmupBgeModel }) => warmupBgeModel())
       .catch(() => setModel((now) =>
@@ -157,6 +160,7 @@ export function useWorkspaceSearch(query: string, limit: number, open = true) {
       })
     };
   }, [search, keywords, matches, answered, readAll, limit, data.sharedById, server, mayRead]);
+  useSearchDiary(query, merged.reminders, merged.notes);
 
   return {
     ...merged,

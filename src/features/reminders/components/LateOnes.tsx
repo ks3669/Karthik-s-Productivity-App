@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import type { OverdueTarget } from '../../../domain/reminders/overdue';
+import { useLateDiary } from '../diary/watched';
 import './moments.css';
 
 interface LateOnesProps {
@@ -27,6 +28,7 @@ export function LateOnes({ count, onDoNow, onMoveAll }: LateOnesProps) {
   const [said, setSaid] = useState(count);
   if (count > 0 && said !== count) setSaid(count);
   if (count === 0 && open) setOpen(false);
+  useLateDiary(open, count);
 
   useCloseOutside(open, (part) => part === box.current, () => setOpen(false));
   const answer = (run: () => void) => () => {

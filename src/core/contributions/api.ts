@@ -1,5 +1,6 @@
 import { checkAccountStillExists } from '../auth/accountDeletion';
 import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
+import { recordSharing } from '../diary/sharing';
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
 
@@ -132,6 +133,7 @@ export async function rpc<T>(uid: string, action: string, args: object = {}): Pr
           messages[data.code] ||
           'Could not complete this request. Refresh and try again.',
       );
+    recordSharing(action, args, data);
     return data;
   } finally {
     clearTimeout(timeout);

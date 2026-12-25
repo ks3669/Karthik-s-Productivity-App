@@ -1,6 +1,7 @@
 import { getValidSupabaseAccessToken, refreshSupabaseSession } from '../auth/supabaseAuthAdapter';
 import { getE2eeState } from '../crypto/e2eeSession';
 import { fromBase64 } from '../crypto/sealedBox';
+import { recordModelAnswer } from '../diary/presses';
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { clearSearchCodes } from '../storage/dejaVuCleanup';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -102,6 +103,7 @@ export function loadServerSearchState(uid: string): Promise<void> {
 
 /** Saves the person's own answer. If that does not work, the state is `failed` until it is loaded again. */
 export async function chooseServerSearch(uid: string, allow: boolean): Promise<void> {
+  recordModelAnswer('smart_search', allow);
   try {
     takeAnswer(uid, await askDatabase<string>(uid, 'choose', { allow }));
   } catch {

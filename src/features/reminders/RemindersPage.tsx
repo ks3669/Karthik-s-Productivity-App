@@ -44,6 +44,7 @@ import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
 import type { RenderRow } from './components/listLayouts';
+import { useRemindersDiary } from './diary/useRemindersDiary';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
@@ -177,6 +178,10 @@ export function RemindersPage({
 
   const late = useMemo(() => getOverdueReminders(activeReminders, now), [activeReminders, now]);
   const isSearching = filters.searchQuery.trim() !== '';
+  useRemindersDiary({
+    reminders, draft, filters, displayMode, doneOpen: isSearching ? null : completedOpen,
+    mirrorOpen, binOpen, binCount: saved.trashedReminders.length, ignitionId, sprint
+  });
   useEffect(() => {
     if (!isSearching) setFoundOpen(true);
   }, [isSearching]);

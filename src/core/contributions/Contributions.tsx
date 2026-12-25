@@ -1,6 +1,8 @@
 import { type PhotoCache, SharedWorkspace, canLeaveSharedNote } from './workspace';
 import type { Share } from './api';
 import { refreshSharedNotesForSearch } from './sharedSearchCache';
+import { recordSharedJump } from '../diary/bridge';
+import { recordedNews } from '../diary/sharing';
 import {
   createContext,
   lazy,
@@ -71,6 +73,7 @@ export function Contributions({
   }
   function openNote(note?: Share) {
     if (!uid || !canLeaveSharedNote()) return;
+    recordSharedJump(note?.id, visible);
     if (note) goNotes?.();
     setPage(note ? { uid, note } : undefined);
     setOriginal(undefined);
@@ -78,6 +81,7 @@ export function Contributions({
   }
   function openOriginal(id: string) {
     if (!uid || !canLeaveSharedNote()) return;
+    recordSharedJump(id, true);
     goNotes?.();
     setPage(undefined);
     setOriginal({ uid, id });
@@ -177,7 +181,7 @@ export function Contributions({
   }, [uid, visible]);
   return (
     <Notifications.Provider
-      value={uid ? { count, open: () => show({ uid, invitation: null }) } : null}
+      value={uid ? { count, open: recordedNews(count, () => show({ uid, invitation: null })) } : null}
     >
       <SharedWorkspace.Provider
         value={

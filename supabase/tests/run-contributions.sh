@@ -88,3 +88,4 @@ echo 'Concurrent setup blocked the legacy plaintext write.'
 bash supabase/tests/run-shared-copy.sh "$dir"
 bash supabase/tests/run-delete-account.sh "$dir"
 bash supabase/tests/run-smart-search.sh "$dir"
+bash supabase/tests/run-action-diary.sh "$dir"

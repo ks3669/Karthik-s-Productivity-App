@@ -18,6 +18,7 @@ import type { PlaceGroup } from '../../../domain/reminders/putDown';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import type { InListHand } from '../carry/useCarryInList';
+import { recordedFar } from '../diary/watched';
 import { categoryLabel } from './SortMenu';
 
 /* The ways the list can be put together. Each fills one page, or two that stand side by side where
@@ -172,7 +173,7 @@ export function byDay({
         <div className="row-line hover-row">
           <span className="row-dash" aria-hidden="true" />
           <div className="row-words">
-            <span className="row-title" {...pressable(onUnfold)}>
+            <span className="row-title" {...pressable(recordedFar(folded.length, onUnfold))}>
               {folded.length} more, the next one {onDay(folded[0].day!, now)}
             </span>
           </div>

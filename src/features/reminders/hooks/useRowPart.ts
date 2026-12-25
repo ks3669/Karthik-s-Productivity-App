@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import type { useHeldRows } from '../../../core/ui/useHeldRows';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { recordRowPart } from '../diary/rowPart';
 
 /** What can be open below a row. */
 export type RowPart = 'date' | 'category' | 'step';
@@ -22,6 +23,7 @@ export function useRowPart(
   const change = (next: typeof opened) => {
     now.current = next;
     setOpened(next);
+    recordRowPart(next);
   };
 
   const close = ({ isQuiet = false } = {}) => {

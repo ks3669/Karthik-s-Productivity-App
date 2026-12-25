@@ -5,6 +5,7 @@ import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
+import { useDiary } from './core/diary/useDiary';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
 import { arriveOnPage, leavePage } from './core/ui/glide';
@@ -98,6 +99,7 @@ export function App() {
   const view = navHistory.stack[navHistory.index] ?? 'home';
   const canGoBack = navHistory.index > 0;
   const canGoForward = navHistory.index < navHistory.stack.length - 1;
+  useDiary(navHistory, paletteOpen);
 
   const syncUrlHash = useCallback((target: AppView, pushHash: boolean) => {
     if (!pushHash) return;

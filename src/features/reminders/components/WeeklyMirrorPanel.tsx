@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Clock3, X } from 'lucide-react';
+import { pressedIn } from '../../../core/diary/useRecorded';
 import { Unfold } from '../../../core/ui/Unfold';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
@@ -43,7 +44,7 @@ export function WeeklyMirrorPanel({ open, stats, onClose, ...actions }: WeeklyMi
           </button>
         </div>
         {stats.hasAnyData ? (
-          <Numbers stats={stats} {...actions} />
+          <Numbers stats={stats} {...pressedIn('mirror', actions)} />
         ) : (
           <p className="rem-quiet">Once you have done or moved a few reminders, your week shows up here.</p>
         )}

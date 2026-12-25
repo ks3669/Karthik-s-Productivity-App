@@ -1,4 +1,5 @@
 import { useAppTheme } from '../../core/theme/ThemeContext';
+import { ActionDiarySetting } from './diary/ActionDiarySetting';
 import { SettingGroup, SettingRow } from './SettingRow';
 import { SmartSearchSetting } from './SmartSearchSetting';
 
@@ -29,6 +30,7 @@ export function PrivacyGroup() {
         }
       />
       <SmartSearchSetting />
+      <ActionDiarySetting />
       <SettingRow name="Dictation language" hint="Needs a browser that can listen on this device." wide>
         <select
           aria-label="Voice dictation language"

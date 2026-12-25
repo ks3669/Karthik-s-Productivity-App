@@ -15,6 +15,7 @@ import type {
   ReminderTag
 } from '../../../domain/reminders/types';
 import type { PendingDuplicateConflict } from '../components/DuplicateQuestion';
+import { recordedDraft } from '../diary/recordedParts';
 import type { ReminderChanges, useReminderChanges } from './useReminderChanges';
 import type { useReminders } from './useReminders';
 
@@ -309,7 +310,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     cancel: () => setDuplicate(null)
   };
 
-  return {
+  return recordedDraft({
     title,
     setTitle,
     tag: tag ?? meant?.tag ?? 'General',
@@ -334,5 +335,5 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
     answerDuplicate,
     offersAlerts,
     dismissAlertsOffer: () => setOffersAlerts(false)
-  };
+  });
 }

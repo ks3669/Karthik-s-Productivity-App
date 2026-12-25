@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { onAccountLeft } from '../../core/storage/scope';
 import { currentSprintStep, sprintStepKind, sprintSummary, type SprintState, type SprintStepKind } from '../../domain/reminders/sprint';
 import type { ReminderItem } from '../../domain/reminders/types';
+import { recordRun } from './diary/useCardDiary';
 
 export const TWO_MINUTES = 120_000;
 
@@ -30,6 +31,7 @@ onAccountLeft(() => {
 export function useStartRun() {
   const [run, setRun] = useState(running);
   const keep = useCallback((next: StartRun | null) => {
+    recordRun(running, next);
     running = next;
     setRun(next);
   }, []);

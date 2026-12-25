@@ -23,6 +23,7 @@ import {
 } from '../../../domain/reminders/overdue';
 import { computeNextOccurrence, keepMonthDay } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { useRecordedReminders } from '../diary/useRecordedReminders';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
 const REMINDER_TRASH_KEY = STORAGE_KEYS.REMINDERS_TRASH;
@@ -464,7 +465,7 @@ export function useReminders() {
     [trashedReminders]
   );
 
-  return {
+  return useRecordedReminders({
     reminders,
     activeReminders,
     completedReminders,
@@ -491,5 +492,5 @@ export function useReminders() {
     addSubReminder,
     toggleSubReminder,
     deleteSubReminder
-  };
+  });
 }

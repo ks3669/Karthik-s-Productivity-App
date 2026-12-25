@@ -13,6 +13,7 @@ import { applyPostponeToReminder } from '../../../domain/reminders/overdue';
 import { localStore } from '../../../core/storage/localStore';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { recordAlertSeen, recordedAlerts } from '../diary/recordedAlerts';
 import {
   mergeNotifiedKeys,
   planDueAlerts,
@@ -176,6 +177,7 @@ export function ReminderAlertsProvider({
         if (prev.some((a) => a.occurrenceKey === occurrenceKey)) return prev;
         return [{ occurrenceKey, reminder, firedAt: Date.now() }, ...prev].slice(0, MAX_ACTIVE_ALERTS);
       });
+      const recordPress = recordAlertSeen(occurrenceKey, reminder);
 
       const currentPerm = getPermissionState();
       setPermission(currentPerm);
@@ -190,6 +192,7 @@ export function ReminderAlertsProvider({
           });
           nativeNotificationsRef.current.set(occurrenceKey, notif);
           notif.onclick = () => {
+            recordPress();
             window.focus();
             onOpenRemindersRef.current();
             markAlertViewed(occurrenceKey);
@@ -476,5 +479,5 @@ export function useReminderAlerts(): ReminderAlertsContextValue {
   if (!ctx) {
     throw new Error('useReminderAlerts must be used inside ReminderAlertsProvider');
   }
-  return ctx;
+  return recordedAlerts(ctx);
 }

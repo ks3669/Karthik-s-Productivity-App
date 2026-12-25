@@ -1,6 +1,7 @@
 import { withDay } from '../../domain/reminders/choosing';
 import { isSchedulePostponed } from '../../domain/reminders/overdue';
 import type { ReminderItem, TrashedReminderItem } from '../../domain/reminders/types';
+import { recordBroughtBack, recordRemovedInNote, recordSavedChange } from '../diary/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -26,6 +27,7 @@ function tell(reminders: ReminderItem[]) {
 
 /** Changes one reminder. Returns how it was and how it is, or nothing when it is not there any more. */
 export async function changeReminder(id: string, change: (reminder: ReminderItem) => ReminderItem) {
+  recordSavedChange(id, change, 'note');
   const owner = getActiveUserScopeId();
   const list = await savedList<ReminderItem>(STORAGE_KEYS.REMINDERS);
   const was = list.find((one) => one?.id === id);
@@ -53,6 +55,7 @@ export function putOnDay(id: string, day: string, now: Date) {
 
 /** Moves a reminder to the Recycle Bin. Returns it, or nothing when it is not there any more. */
 export async function removeReminder(id: string): Promise<ReminderItem | undefined> {
+  recordRemovedInNote(id);
   const owner = getActiveUserScopeId();
   const [list, bin] = await Promise.all([
     savedList<ReminderItem>(STORAGE_KEYS.REMINDERS),
@@ -69,6 +72,7 @@ export async function removeReminder(id: string): Promise<ReminderItem | undefin
 
 /** Takes a reminder out of the Recycle Bin again. False when it was deleted for good on another device. */
 export async function bringBackReminder(id: string): Promise<boolean> {
+  recordBroughtBack(id);
   await executeConfirmedRestore<ReminderItem, TrashedReminderItem>({
     id,
     activeKey: STORAGE_KEYS.REMINDERS,

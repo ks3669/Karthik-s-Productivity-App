@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { recordedAnswers } from '../diary/last';
 import { onAccountLeft } from '../storage/scope';
 
 export interface SayOptions {
@@ -77,7 +78,8 @@ export function useSay() {
     [by]
   );
   return useCallback(
-    (words: string, { undo, also }: SayOptions = {}) => tell({ id: ++count, words, undo, also, by, line: lines.at(-1) }),
+    (words: string, options: SayOptions = {}) =>
+      tell({ id: ++count, words, ...recordedAnswers(options), by, line: lines.at(-1) }),
     [by]
   );
 }
