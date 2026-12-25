@@ -120,6 +120,8 @@ export function AuthModal() {
   const [side, setSide] = useState<'signin' | 'signup'>('signin');
   /** The account waits for its address to be confirmed. Then "Check your mail" stands here, not a form. */
   const [waiting, setWaiting] = useState<PendingMail | null>(null);
+  /** Where the keyboard goes next, once it is there. */
+  const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   const isSignUp = side === 'signup';
   const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
@@ -145,14 +147,14 @@ export function AuthModal() {
         setIdentifier(mail.email);
         setMigrateGuestData(mail.bring);
       }
-      if (mailLink) setAnswer(FROM_THE_MAIL[mailLink]);
-      else if (!oauthError) setWaiting(mail);
+      if (mailLink) {
+        setAnswer(FROM_THE_MAIL[mailLink]);
+        setNextField(mail ? 'current-password' : 'email');
+      } else if (!oauthError) setWaiting(mail);
     }
   }
 
-  // The keyboard goes to the field that matters next, once it is there.
   const form = useRef<HTMLFormElement>(null);
-  const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   useEffect(() => {
     if (!nextField) return;
     form.current?.querySelector<HTMLInputElement>(`[autocomplete="${nextField}"]`)?.focus();
@@ -497,16 +499,16 @@ export function AuthModal() {
                   {isSignUp ? 'Sign in' : 'Create an account'}
                 </button>
               </p>
+              <p className="auth-foot hint">
+                {isCloud
+                  ? 'Your work is saved online so it can sync. It is not end-to-end encrypted unless you turn that on in Settings.'
+                  : 'This account is kept on this computer, encrypted with your password.'}{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link-btn">
+                  Privacy Policy
+                </a>
+              </p>
             </>
           )}
-          <p className="auth-foot hint">
-            {isCloud
-              ? 'Your work is saved online so it can sync. It is not end-to-end encrypted unless you turn that on in Settings.'
-              : 'This account is kept on this computer, encrypted with your password.'}{' '}
-            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link-btn">
-              Privacy Policy
-            </a>
-          </p>
         </Dialog>
       ))}
     </AnimatePresence>

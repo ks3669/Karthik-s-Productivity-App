@@ -361,6 +361,7 @@ describe('a link from the mail', () => {
     await show('signup');
     expect([title(), words().textContent, words().className]).toEqual(['Almost done', 'Your address is confirmed. Sign in now.', 'is-done']);
     expect([field('Email').value, field('Password').value]).toEqual(['', '']);
+    hasKeyboard('Email');
     expect(host.textContent).not.toContain('Send me a new link');
     await type('Email', 'ann@example.invalid');
     await type('Password', PASSWORD);
@@ -375,6 +376,7 @@ describe('a link from the mail', () => {
     app.mailLink = 'confirmed';
     await show('signin');
     expect([title(), field('Email').value, field('Bring the notes').checked]).toEqual(['Almost done', 'ann@example.invalid', true]);
+    hasKeyboard('Password');
   });
 
   it.each([
