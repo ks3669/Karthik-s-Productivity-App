@@ -208,6 +208,37 @@ it('renews an old sign-in once, for our server and for the database', async () =
   expect(signIn.refreshSupabaseSession).toHaveBeenCalledTimes(4);
 });
 
+it('needs a sign-in of this person, also after it was renewed', async () => {
+  const signInOf = (sub: string) => `made.${btoa(JSON.stringify({ sub }))}.up`;
+  const signedIn = (...people: string[]) =>
+    people.forEach((sub) => signIn.getValidSupabaseAccessToken.mockResolvedValueOnce(signInOf(sub)));
+  const refused = (request: Promise<unknown>) => expect(request).rejects.toThrow('Not signed in');
+  await open('on');
+  signedIn('bob');
+  await refused(search.readOnServer('ann', ['a']));
+  signedIn('bob');
+  await refused(search.askDatabase('ann', 'save'));
+  // It changes right before the database is asked.
+  signedIn('ann', 'bob');
+  await refused(search.readOnServer('ann', ['a']));
+  expect(sent()).toEqual([]);
+
+  // It has run out, and the new one is not theirs.
+  signedIn('ann', 'ann');
+  signIn.refreshSupabaseSession.mockResolvedValueOnce(signInOf('bob'));
+  network.mockResolvedValueOnce(new Response('', { status: 401 }));
+  await refused(search.readOnServer('ann', ['a']));
+  expect(everything.mock.calls.map(([, { headers }]) => new Headers(headers).get('authorization')))
+    .toEqual(Array(2).fill(`Bearer ${signInOf('ann')}`));
+
+  // Their no still counts here at once, and it is saved later.
+  everything.mockClear();
+  signedIn('bob');
+  await search.chooseServerSearch('ann', false);
+  expect(search.getServerSearchState('ann')).toBe('failed');
+  expect(sent()).toEqual([]);
+});
+
 it('refuses codes from another model or of the wrong length', async () => {
   await open('on');
   network.mockResolvedValueOnce(codes(1, 'gte-base-2')).mockResolvedValueOnce(codes(2));

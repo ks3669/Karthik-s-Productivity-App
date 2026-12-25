@@ -1,3 +1,4 @@
+import { readToken } from '../auth/accountDeletion';
 import { getValidSupabaseAccessToken, refreshSupabaseSession } from '../auth/supabaseAuthAdapter';
 import { getE2eeState, subscribeE2eeState } from '../crypto/e2eeSession';
 import { fromBase64 } from '../crypto/sealedBox';
@@ -113,6 +114,9 @@ async function post(
 ): Promise<Response | null> {
   let token = await getValidSupabaseAccessToken();
   for (let tries = 0; token && uid === getActiveUserScopeId(); tries++) {
+    // The sign-in has to be theirs, as in `contributions/api.ts`.
+    const { sub = uid } = readToken(token);
+    if (sub !== uid) break;
     if (mayLeave && !(await mayLeave())) return null;
     const res = await fetch(url, {
       method: 'POST', cache: 'no-store', signal: endAfter(30_000).signal, ...init,
