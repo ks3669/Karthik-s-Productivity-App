@@ -121,6 +121,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       const result = await rpc<Inbox>(uid, 'inbox', { notices: true });
       if (ticket !== currentRequest.current) return;
       setInbox(result);
+      changes.newListCame();
       void reconcileSharedNoteCache(uid, result.items);
       return result.items;
     } catch (e) {

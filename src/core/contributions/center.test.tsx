@@ -173,6 +173,13 @@ const stopSharing = async (name: string) => {
   await press(`Stop sharing with @${name}`);
   await press('Stop sharing');
 };
+/** The list as it is now comes at once, while a change is still on its way. */
+const refreshed = async (...list: Share[]) => {
+  const waiting = held;
+  [items, held] = [list, undefined];
+  await press('Refresh notifications');
+  held = waiting;
+};
 const waits = () => [...host.querySelectorAll('.cn-people li')].filter((row) => row.querySelector('.cn-soon'))
   .map((row) => row.querySelector('bdi')!.textContent);
 const alert = () => host.querySelector('[role="alert"]')?.textContent;
@@ -206,6 +213,59 @@ it('never loses a yes: what is pressed meanwhile waits, and is sent in the order
   expect(waits()).toEqual([]);
   expect(host.textContent).not.toContain('Updating…');
   expect(alert()).toBeUndefined();
+});
+
+it('sends the same press again after something else was said yes to for the same person', async () => {
+  await open(share('sam'), share('ann'), share('ben'));
+  held = [];
+  await press('Make @sam a viewer');
+  await stopSharing('ann');
+  await letGo();
+  await refreshed(share('sam', { access: 'read' }), share('ann'), share('ben'));
+  await press('Allow @sam to edit');
+  await press('Allow editing');
+  await press('Make @ben a viewer');
+  await letGo();
+  await letGo();
+  await refreshed(share('sam'), share('ann', { state: 'revoked' }), share('ben'));
+  await press('Make @sam a viewer');
+  await letGo();
+  await letGo();
+  expect(sent().map(({ args }) => [args.id, args.access])).toEqual([
+    ['sam', 'read'], ['ann', undefined], ['sam', 'write'], ['ben', 'read'], ['sam', 'read']
+  ]);
+});
+
+it('sends the same press again when a newer list shows that it was changed back somewhere else', async () => {
+  const list = [share('sam'), share('ann'), share('ben')];
+  await open(...list);
+  held = [];
+  await press('Make @sam a viewer');
+  await stopSharing('ann');
+  await press('Make @ben a viewer');
+  await letGo();
+  // On the list from before it is no second wish, although the first one is through.
+  await press('Make @sam a viewer');
+  await refreshed(...list);
+  for (let n = 0; n < 2; n += 1) await press('Make @sam a viewer');
+  // What still waits is not sent twice, whatever list one presses it on.
+  await press('Make @ben a viewer');
+  for (let n = 0; n < 4; n += 1) await letGo();
+  expect(sent().map(({ args }) => args.id)).toEqual(['sam', 'ann', 'ben', 'sam']);
+});
+
+it('ends with the last press, although the same one still waits and another device was faster', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('ann');
+  await press('Make @sam a viewer');
+  await refreshed(share('sam', { access: 'read' }), share('ann'));
+  await press('Allow @sam to edit');
+  await press('Allow editing');
+  await refreshed(share('sam'), share('ann'));
+  await press('Make @sam a viewer');
+  for (let n = 0; n < 4; n += 1) await letGo();
+  expect(sent().map(({ args }) => args.access)).toEqual([undefined, 'read', 'write', 'read']);
 });
 
 it.each([
