@@ -2,6 +2,7 @@
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { markWords } from './liveMatchExtension';
 import { endOfWords, moveInList, selectedWordsOrLine, showText } from './noteEditor';
 import { createNoteTipTapExtensions, storedHtml } from './tiptapConfig';
 
@@ -30,6 +31,37 @@ const beforeCursor = ({ state: { selection } }: Editor) =>
   selection.$from.parent.textBetween(0, selection.$from.parentOffset, undefined, '|');
 
 afterEach(() => open.splice(0).forEach((editor) => editor.destroy()));
+
+describe('the marks for words of a related note', () => {
+  const marked = (editor: Editor) =>
+    [...editor.view.dom.querySelectorAll('.note-live-match-word')].map((word) => word.textContent);
+
+  it('leave the cursor where somebody has just put it', () => {
+    const editor = write('<p>Buy apples</p><p>The boat needs paint</p>');
+    document.body.append(editor.view.dom);
+    putCursor(editor, 'paint');
+    editor.view.focus();
+    // The browser has moved the cursor already, and the editor has not heard of it yet.
+    const line = editor.view.dom.querySelector('p')!;
+    document.getSelection()!.collapse(line.firstChild, 3);
+    markWords(editor, ['boat']);
+    expect(beforeCursor(editor)).toBe('Buy');
+    expect(line.contains(document.getSelection()!.anchorNode)).toBe(true);
+    expect(marked(editor)).toEqual(['boat']);
+  });
+
+  it('change nothing for a cursor that stays, not even bold for the next letters', () => {
+    const editor = write('<p>Buy apples</p>');
+    document.body.append(editor.view.dom);
+    putCursor(editor, 'Buy');
+    editor.view.focus();
+    editor.commands.toggleBold();
+    markWords(editor, ['apples']);
+    expect(beforeCursor(editor)).toBe('Buy');
+    expect(editor.isActive('bold')).toBe(true);
+    expect(marked(editor)).toEqual(['apples']);
+  });
+});
 
 describe('a text that was changed somewhere else', () => {
   const TEXTS = [

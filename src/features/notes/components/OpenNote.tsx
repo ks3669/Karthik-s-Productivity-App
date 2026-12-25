@@ -15,7 +15,7 @@ import type { NoteItem } from '../../../domain/notes/types';
 import { useAboveKeyboard } from '../hooks/useAboveKeyboard';
 import { useDictation } from '../hooks/useDictation';
 import { useNoteEditor } from '../hooks/useNoteEditor';
-import { LIVE_MATCH_PLUGIN_KEY } from '../utils/liveMatchExtension';
+import { markWords } from '../utils/liveMatchExtension';
 import { selectedWordsOrLine, startWriting } from '../utils/noteEditor';
 import { changedLabel, createdLabel, getNoteWordCount, noteExcerpt, noteName, wordsLabel } from '../utils/noteSummary';
 import { hasNestedOutline, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
@@ -117,7 +117,7 @@ export function OpenNote({
   }, [isWriting, related, reminders, text]);
 
   const highlight = (terms: string[]) => {
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
+    if (editor && !editor.isDestroyed) markWords(editor, terms);
   };
 
   // Pointing at a related note marks the words it shares. A finger cannot point, so without a mouse the words of
