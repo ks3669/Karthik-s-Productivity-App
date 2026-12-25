@@ -6,7 +6,7 @@
     --edge-side: 22px;
     --edge-below: 22px;
     position: fixed;
-    z-index: 70;
+    z-index: var(--layer-comes);
     right: var(--edge-side);
     bottom: var(--edge-below);
     min-width: 400px;
@@ -38,7 +38,7 @@
   /* The picture of the last card, while it fades. */
   .alert-toast-box.is-leaving {
     position: fixed;
-    z-index: 70;
+    z-index: var(--layer-comes);
     min-width: 0;
     max-width: none;
     animation: none;
@@ -270,6 +270,7 @@
   /* A window has its answers at its lower right. The cards stay beside it, and there the words of a
      card have a line of their own. */
   .alert-toast-stack:has(~ .dialog-backdrop) {
+    z-index: var(--layer-comes-by-window);
     min-width: 0;
     max-width: max(360px, calc(50vw - 264px));
   }

@@ -9,6 +9,9 @@
     gap: 6px;
     margin: 12px calc(var(--hang) * -1) 0;
   }
+  .rem-picks-line:has(.menu) {
+    z-index: var(--layer-opened);
+  }
   .rem-picks {
     display: flex;
     flex: 1;

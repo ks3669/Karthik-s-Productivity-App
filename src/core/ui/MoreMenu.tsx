@@ -3,6 +3,9 @@ import { createPortal, flushSync } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { Unfold } from './Unfold';
 
+/** A little longer than something takes to unfold. Before that its end is not where it will be. */
+const UNFOLDED_MS = 340;
+
 interface MoreMenuProps {
   label: string;
   /** What the button shows. Three dots when left out. */
@@ -40,6 +43,17 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
       start: align === 'start' ? fitsStart || !fitsEnd : fitsStart && !fitsEnd
     });
   }, [open, inPlace, align]);
+
+  // In place it can come out below the end of the window, or under a card that lies there, as if nothing
+  // had happened. So the page moves just far enough to show it.
+  useEffect(() => {
+    if (!open || !inPlace) return;
+    const timer = window.setTimeout(() => {
+      const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      menu.current?.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
+    }, UNFOLDED_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, inPlace]);
 
   const close = () => {
     setOpen(false);

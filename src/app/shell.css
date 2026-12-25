@@ -149,7 +149,7 @@
   }
   .ws-shell[data-sidebar='auto'] .ws-sidebar {
     position: absolute;
-    z-index: 45;
+    z-index: calc(var(--layer-said) + 1);
     inset: 0 auto 0 0;
     transition: width 0.16s ease 0.25s, box-shadow 0.16s ease 0.25s;
     box-shadow: var(--pal-float);
@@ -214,7 +214,6 @@
     --left: clamp(60px, 7cqw, 116px);
     --right: 28px;
     position: relative;
-    isolation: isolate;
     container: stage / inline-size;
     display: flex;
     flex: 1;
@@ -235,7 +234,7 @@
 
   .ws-bar {
     position: relative;
-    z-index: 30;
+    z-index: calc(var(--layer-opened) + 1);
     align-items: center;
     flex: none;
     min-height: 58px;
@@ -491,10 +490,6 @@
   }
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
-  /* On a low screen a menu from the top line lies over them. */
-  .ws-shell[data-sidebar='dock'] .ws-stage {
-    z-index: 1;
-  }
   .ws-mobile-dock {
     display: grid;
     flex: none;
