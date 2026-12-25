@@ -37,25 +37,27 @@
   .cal-carrying .cal-day.is-past:not(.is-under) {
     opacity: 0.45;
   }
-  /* Held at a side, the arrow there leans first, and then the next week comes. */
+  /* Held at a side, the arrow there leans first, and then the next week comes. It stands in the margin of
+     the page and never further out, or the page would be wider than the phone. */
   .cal-edge {
+    --out: min(var(--gutter), 34px);
     position: absolute;
     z-index: 3;
     top: 0;
     bottom: 0;
     display: grid;
     place-items: center;
-    width: 40px;
+    width: calc(var(--out) + 6px);
     color: var(--pal-text-muted);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s var(--soft);
   }
   .cal-edge.is-left {
-    left: -34px;
+    left: calc(-1 * var(--out));
   }
   .cal-edge.is-right {
-    right: -34px;
+    right: calc(-1 * var(--out));
   }
   .cal-carrying .cal-edge {
     opacity: 0.55;
@@ -80,18 +82,6 @@
       transform: translateX(-6px);
     }
   }
-  @media (max-width: 959px) {
-    .cal-edge {
-      width: 28px;
-    }
-    /* No further out than the edge of the page, or the page would be wider than the phone. */
-    .cal-edge.is-left {
-      left: -22px;
-    }
-    .cal-edge.is-right {
-      right: -22px;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .cal-edge.is-on > svg {
       animation: none;
@@ -101,5 +91,10 @@
   /* The hand is full, so nothing says that it can be pressed. */
   .cal-carrying :is(.cal-any, .cal-in) {
     pointer-events: none;
+  }
+  /* The page only moves with the hand. A browser scrolls along by itself when something on top grows. That took
+     the days back under the hand as soon as "Any day" had made room, and so on without an end. */
+  :root:has(.cal-carrying) .ws-stage-body {
+    overflow-anchor: none;
   }
 }
