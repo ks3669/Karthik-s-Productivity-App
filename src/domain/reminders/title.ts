@@ -1,10 +1,15 @@
 /**
  * How long the title of a reminder can be, in every place that makes one. Nothing that keeps, syncs,
- * exports or shows a reminder needs a shorter one, and alerts are cut by the device itself. Whoever has
- * more to say than this writes a note.
+ * exports or shows a reminder needs a shorter one, and the device cuts its alerts by itself.
  */
 export const LONGEST_TITLE = 500;
 
-/** Words that are too long end with "…", so that everybody sees that there was more. */
+/** Typed words that are longer are never cut. They belong into a note, which takes everything. */
+export const isTooLong = (words: string): boolean => words.trim().length > LONGEST_TITLE;
+
+/**
+ * Only for a line that stands somewhere else too, in a note for example, or that somebody sees before
+ * it is added. It ends with "…", to show that there is more of it.
+ */
 export const fitTitle = (words: string): string =>
   words.length <= LONGEST_TITLE ? words : `${words.slice(0, LONGEST_TITLE - 1).trimEnd()}…`;

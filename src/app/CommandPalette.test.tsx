@@ -146,6 +146,17 @@ it('finds first what has all of the words, also when one of them is a day', asyn
   expect(names()).toContain('Remind me: Sun cream');
 });
 
+it('starts a note with everything when the words are too long for a reminder', async () => {
+  const long = 'Everything about the heating. '.repeat(20).trim();
+  await type(long);
+  await vi.waitFor(() => expect(names()[0]).toBe(`Start a note: ${long}`));
+  expect(names().some((name) => name?.startsWith('Remind me:'))).toBe(false);
+  await key('Enter');
+  await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledExactlyOnceWith('notes'));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES)!)[0].html).toBe(`<p>${long}</p>`);
+  expect(localStorage.getItem(STORAGE_KEYS.REMINDERS) ?? '').not.toContain('heating');
+});
+
 it('makes the found words strong, and stays calm when one letter fits nothing', async () => {
   await type('router');
   await vi.waitFor(() => expect(host.querySelector('.cmd-label mark')?.textContent).toBe('Router'));

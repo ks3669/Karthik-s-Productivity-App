@@ -128,7 +128,8 @@ export function RemindersPage({
     say,
     light,
     changes,
-    learnCategory: recordPersonalCategoryFeedback
+    learnCategory: recordPersonalCategoryFeedback,
+    openNote: onOpenNote
   });
   const filters = useReminderFilters({
     reminders,

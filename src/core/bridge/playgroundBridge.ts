@@ -1,4 +1,4 @@
-import { titleFrom } from '../../domain/notes/title';
+import { noteTitleFrom } from '../../domain/notes/title';
 import { readReminder } from '../../domain/reminders/readReminder';
 import { fitTitle } from '../../domain/reminders/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
@@ -306,18 +306,20 @@ export function consumeNoteToOpen(isThere: (id: string) => boolean): { id: strin
 }
 
 /**
- * Saves a new note with these words as its title. Go to Notes after that: it opens there, ready to
- * write in. Gives back the id of the note, or null when there were no words or it was not saved.
+ * Saves a new note with these words as its title, or in the note itself when there are many. Go to
+ * Notes after that: it opens there, ready to write in. Gives back the id of the note, or null when
+ * there were no words or it was not saved.
  */
 export async function startNote(words: string): Promise<string | null> {
-  const title = titleFrom(words);
+  const { title, isLonger } = noteTitleFrom(words);
   if (!title) return null;
   const readNotes = async () => {
     const saved = await localStore.get<MinimalNote[]>(NOTES_STORAGE_KEY, []);
     return Array.isArray(saved) ? saved : [];
   };
   const now = Date.now();
-  const note: MinimalNote = { id: uid(), title, html: '', createdAt: now, updatedAt: now };
+  const html = isLonger ? `<p>${escapeHtml(words.trim())}</p>` : '';
+  const note: MinimalNote = { id: uid(), title, html, createdAt: now, updatedAt: now };
   const items = await readNotes();
   const list = [note, ...items];
   await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });

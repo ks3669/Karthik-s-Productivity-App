@@ -2,6 +2,7 @@ import { splitTextByMatchedTerms, type UniversalNoteHit, type UniversalReminderH
 import { heardSchedule, readReminder } from '../../domain/reminders/readReminder';
 import { titleFrom } from '../../domain/notes/title';
 import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
+import { isTooLong } from '../../domain/reminders/title';
 import type { ReminderItem } from '../../domain/reminders/types';
 
 /** One line below the white line on Home: something that was found, or an offer to do something with the words. */
@@ -113,7 +114,10 @@ export function foundLines(
   first: FoundLine | null;
   reminders: FoundLine[];
   notes: FoundLine[];
-  /** What else can be done with the words. To write a note about it is always the last thing to choose. */
+  /**
+   * What else can be done with the words. To write a note about it is always the last thing to choose, and
+   * the only one when they are too long for a reminder.
+   */
   offers: FoundLine[];
 } {
   const words = typed.trim();
@@ -121,13 +125,13 @@ export function foundLines(
   const notes = found.notes.map(noteLine);
 
   const offers: FoundLine[] = [];
-  if (words.length > 1) {
+  // Somebody who pastes a whole page wants a note, and only there is room for all of it.
+  if (words.length > 1 && !isTooLong(words)) {
     const heard = readReminder(words, now);
-    offers.push(
-      { id: 'add', kind: 'add', title: `Remind me: ${heard.title || words}`, side: scheduleWords(heardSchedule(heard, now), now) },
-      { id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` }
-    );
+    const side = scheduleWords(heardSchedule(heard, now), now);
+    offers.push({ id: 'add', kind: 'add', title: `Remind me: ${heard.title}`, side });
   }
+  if (words.length > 1) offers.push({ id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` });
 
   const hits = [...found.reminders, ...found.notes];
   const called = hits.filter((hit) => isCalled(hit, wordsOf(words)));

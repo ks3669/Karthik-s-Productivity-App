@@ -6,3 +6,19 @@ export function titleFrom(words: string): string {
   const title = words.replace(/\s+/g, ' ').trim();
   return /^\p{Ll}[\p{Ll}'’-]*[,.:;!?]?( |$)/u.test(title) ? title.charAt(0).toUpperCase() + title.slice(1) : title;
 }
+
+/** A title that is longer than this would be cut in a shared note. */
+const LONGEST_TITLE = 160;
+
+/**
+ * The title of a note that is started with these words, and whether they need more room than that. Then
+ * their beginning is the title, and all of them stand in the note.
+ */
+export function noteTitleFrom(words: string): { title: string; isLonger: boolean } {
+  const title = titleFrom(words);
+  if (title.length <= LONGEST_TITLE) return { title, isLonger: false };
+  const start = title.slice(0, 80);
+  // Not in the middle of a word, unless it is one very long one, a link for example.
+  const end = start.lastIndexOf(' ');
+  return { title: `${start.slice(0, end > 40 ? end : 80).replace(/[\s,;:.–—-]+$/, '')}…`, isLonger: true };
+}

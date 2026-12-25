@@ -50,6 +50,20 @@ describe('a note that is started on another page', () => {
     expect(consumeNoteToOpen(anywhere)).toEqual({ id, isWriting: true });
   });
 
+  it('keeps every letter of a long text in the note, with its beginning as the title', async () => {
+    const long = `Dear Anna, <b>here</b> is what we talked about: ${'the boiler, the window and the door, '.repeat(30)}and that is all?`;
+    const id = await startNote(long);
+    const note = (await saved())[0];
+    expect(note).toMatchObject({ id, title: 'Dear Anna, <b>here</b> is what we talked about: the boiler, the window and the…' });
+    const page = document.createElement('div');
+    page.innerHTML = note.html;
+    expect(page.textContent).toBe(long);
+    expect(page.querySelector('b')).toBeNull();
+    // Up to the longest title that a shared note can have, the words are the title.
+    await startNote('w'.repeat(160));
+    expect((await saved())[0]).toMatchObject({ title: `W${'w'.repeat(159)}`, html: '' });
+  });
+
   it('is nothing without words', async () => {
     expect(await startNote('   ')).toBeNull();
     expect(await saved()).toEqual([trip]);
