@@ -143,7 +143,7 @@ it('finds first what has all of the words, also when one of them is a day', asyn
   await save({ id: 'summer', title: 'Packing list', html: '<p>Hat, sun cream, towel</p>', createdAt: 2, updatedAt: 2 });
   await type('sun cream');
   await vi.waitFor(() => expect(names()[0]).toBe('Packing list'));
-  expect(names()).toContain('Remind me: Cream');
+  expect(names()).toContain('Remind me: Sun cream');
 });
 
 it('makes the found words strong, and stays calm when one letter fits nothing', async () => {
