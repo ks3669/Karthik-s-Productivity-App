@@ -1,7 +1,7 @@
 import { QUICK_TIMES, isOver, placeOf, repeats } from './choosing';
 import { comesAlmostDaily, lightWords, loadOfDays } from './dayLoad';
 import { isOpenReminder } from './dayPlan';
-import { addDays, occursOnDate, startOfDay } from './occurrence';
+import { addDays, occursOnDate, scheduleOf, startOfDay } from './occurrence';
 import { parseTimeMinutes } from './overdue';
 import { parseIsoDate, toIsoDate } from './schedule';
 import type { ReminderItem, ReminderSchedule } from './types';
@@ -102,7 +102,7 @@ export function freeTime(
   const taken = listOf(reminders).flatMap((other) => {
     if (!isOpenReminder(other) || other.id === exceptId) return [];
     const minutes = parseTimeMinutes(other.schedule?.time);
-    return minutes !== null && occursOnDate(other.schedule, parseIsoDate(day)) ? [minutes] : [];
+    return minutes !== null && occursOnDate(scheduleOf(other), parseIsoDate(day)) ? [minutes] : [];
   });
   const ahead = QUICK_TIMES.filter((time) => day !== toIsoDate(now) || !isOver(time, now));
   const free = ahead.filter((time) =>

@@ -231,6 +231,15 @@ describe('what falls on no day', () => {
     expect(show(items, 'month', 0, now).flatMap((day) => ids(day.items))).toEqual(['today']);
   });
 
+  it('is not a rhythm that was saved without a day: that counts from the day it was made', () => {
+    const now = new Date(2026, 11, 22, 10, 0);
+    const weekly = { ...planned('weekly', { repeat: 'weekly' }), createdAt: new Date(2026, 11, 3, 15).getTime() };
+    expect(withoutDay([weekly])).toEqual([]);
+    expect(show([weekly], 'week', 0, now).filter(({ items }) => items.length > 0).map(({ iso }) => iso)).toEqual(['2026-12-24']);
+    expect(show([weekly], 'week', -3, now).flatMap(({ items }) => ids(items))).toEqual(['weekly']);
+    expect(show([weekly], 'week', -4, now).flatMap(({ items }) => ids(items))).toEqual([]);
+  });
+
   it('can stand in an order somebody gave it', () => {
     const items = ['a', 'b', 'c'].map((id) => planned(id, null));
     expect(ids(withoutDay(items, { anyDay: ['c', 'a', 'b'] }))).toEqual(['c', 'a', 'b']);

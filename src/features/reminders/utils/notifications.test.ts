@@ -34,4 +34,16 @@ describe('getDueOccurrence', () => {
     };
     expect(getDueOccurrence(createdLate, new Date(2026, 4, 10, 14, 0))).toBeNull();
   });
+
+  it('rings for a rhythm that was saved without any day, on the weekday or the date it was made', () => {
+    // Made on Friday May 1, before anybody wrote a day into such a rhythm.
+    const weekly = { ...baseReminder, schedule: { date: null, time: '09:30', repeat: 'weekly' as const } };
+    expect(getDueOccurrence(weekly, new Date(2026, 4, 15, 10, 0))?.occurrenceKey).toBe('rem-1:2026-05-15:09:30');
+    expect(getDueOccurrence(weekly, new Date(2026, 4, 16, 10, 0))).toBeNull();
+    const yearly = { ...baseReminder, schedule: { date: null, time: null, repeat: 'yearly' as const } };
+    expect(getDueOccurrence(yearly, new Date(2027, 4, 1, 10, 0))?.occurrenceKey).toBe('rem-1:2027-05-01:09:00');
+    expect(getDueOccurrence(yearly, new Date(2027, 4, 2, 10, 0))).toBeNull();
+    // Nothing is written into what is saved.
+    expect(getDueOccurrence(weekly, new Date(2026, 4, 15, 10, 0))?.reminder).toBe(weekly);
+  });
 });

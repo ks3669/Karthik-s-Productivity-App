@@ -266,6 +266,13 @@ describe('the Next button on a finished repeating reminder', () => {
     expect((await pressNext(finished(anyTime, thisMorning))).schedule?.date).toBe('2026-12-24');
   });
 
+  it('knows on which day a rhythm comes back that was saved without any', async () => {
+    const weekly = finished({ date: null, time: '09:00', repeat: 'weekly' }, earlierToday);
+    // Made on Monday December 7, and ticked on a Wednesday.
+    const after = await pressNext({ ...weekly, createdAt: new Date(2026, 11, 7, 15).getTime() });
+    expect(after.schedule).toEqual({ date: '2026-12-28', time: '09:00', repeat: 'weekly' });
+  });
+
   it('keeps "the 31st" through a shorter month, in what is really saved', async () => {
     // Done early, so the saved date is still to come.
     const february = await pressNext(finished({ date: '2027-01-31', time: null, repeat: 'monthly' }, earlierToday));

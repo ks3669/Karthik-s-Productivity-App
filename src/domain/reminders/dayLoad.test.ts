@@ -37,6 +37,11 @@ describe('how much is on a day', () => {
     ).toEqual([[0, 0], [2, 2], [1, 1], [0, 0]]);
   });
 
+  it('counts a rhythm that was saved without any day on the weekday it was made', () => {
+    const made = { createdAt: new Date(2026, 11, 3, 15).getTime() };
+    expect(counted([open(every('weekly', { date: null }), made)])).toEqual([[0, 0], [1, 1], [0, 0], [0, 0]]);
+  });
+
   it('tells what comes almost every day from what makes a day special', () => {
     const almost = [every('daily'), every('weekdays'), every('weekly', { weeklyDays: [1, 2, 3, 4, 5] }), every('custom', { customEvery: 1 })];
     expect(counted(almost.map((schedule) => open(schedule)))).toEqual([[4, 0], [4, 0], [4, 0], [2, 0]]);

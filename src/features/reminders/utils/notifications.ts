@@ -1,5 +1,5 @@
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { occursOnDate } from '../../../domain/reminders/occurrence';
+import { occursOnDate, scheduleOf } from '../../../domain/reminders/occurrence';
 import { formatScheduleSummary, toIsoDate } from '../../../domain/reminders/schedule';
 
 const DEFAULT_TIMELESS_HOUR = 9;
@@ -15,8 +15,8 @@ export interface DueOccurrence {
  * if the Mac was shut down or asleep when the scheduled time passed today), or null.
  */
 export function getDueOccurrence(reminder: ReminderItem, now: Date): DueOccurrence | null {
-  if (reminder.completed || !reminder.schedule) return null;
-  const sched = reminder.schedule;
+  const sched = scheduleOf(reminder);
+  if (reminder.completed || !sched) return null;
 
   if (!sched.date && sched.repeat === 'none') return null;
 

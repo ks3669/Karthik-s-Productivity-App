@@ -1,7 +1,7 @@
 import { WEEKDAY_NAMES } from './calendarPages';
 import { placeOf, repeats, weekdaysOf, withDay } from './choosing';
 import { groupByDay, inOneList, type ListedReminder } from './listGroups';
-import { addDays, occursOnDate } from './occurrence';
+import { addDays, occursOnDate, scheduleOf } from './occurrence';
 import { dayKey } from './ownOrder';
 import type { PutDown, Refused } from './putDown';
 import { parseIsoDate, toIsoDate } from './schedule';
@@ -106,7 +106,7 @@ export function putOnDay(
   to: string | null,
   now: Date
 ): PutDown | Refused {
-  const { schedule } = reminder;
+  const schedule = scheduleOf(reminder);
   const today = toIsoDate(now);
   const becomes = (change: PutDown['change']): PutDown => {
     const [is] = inOneList(groupByDay([{ ...reminder, ...change }], now));
