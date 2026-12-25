@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { PageHeader } from '../ui/PageHeader';
+import { getActiveUserScopeId } from '../storage/scope';
 import { ScrollPlace } from '../ui/ScrollPlace';
 import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
 import { BothVersions } from './BothVersions';
-import { documentText, mergeDraft, planDocument } from './document';
+import { documentText, hasChanges, mergeDraft, planDocument, wholeText } from './document';
 import { DocumentEditor } from './DocumentEditor';
 import { EarlierCopies } from './EarlierCopies';
 import { Trouble } from './parts';
@@ -22,8 +24,30 @@ interface Props {
   onEnded?: () => void;
 }
 
-type Session = { doc?: Snapshot; draft?: string; conflict?: boolean };
+type Session = {
+  /** The newest text from the server. */
+  doc?: Snapshot;
+  /** What is in the field, once somebody has typed there. */
+  draft?: string;
+  /** The text the draft was written on, as long as `doc` is another one. */
+  start?: string;
+  conflict?: boolean;
+};
 type Reply = (Snapshot & { saved?: boolean }) | { unchanged: true };
+/** A text on its way to the server: what was saved before, what was in the field, and what should be saved. */
+type Sent = { revision: number; before: string; field: string; text: string };
+
+/** The draft together with what others have saved. Null when both changed the same words. */
+function join({ doc, draft, start }: Session) {
+  const saved = documentText(doc?.lines ?? []);
+  if (draft === undefined) return saved;
+  return start === undefined ? wholeText(draft) : mergeDraft(start, wholeText(draft), saved);
+}
+
+function isSaved(session: Session) {
+  const { doc, draft, start } = session;
+  return draft === undefined || (doc ? join(session) === documentText(doc.lines) : draft === start);
+}
 
 export function SharedNote({ uid, share: opened, back, original, onEnded }: Props) {
   // An owner reaches the text through any person on it, so this can change.
@@ -36,7 +60,10 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
   // The timer and pending requests must see keystrokes made after they started.
   const current = useRef(session);
   const composing = useRef(false);
-  const inFlight = useRef(false);
+  const onItsWay = useRef<'look' | 'save' | undefined>(undefined);
+  const sent = useRef<Sent[]>([]);
+  const nextTry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const closing = useRef(false);
   const sequence = useRef(0);
   const lastChange = useRef(Date.now());
   const { doc, draft, conflict } = session;
@@ -44,7 +71,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
   const edit = canEdit && editing;
   const saved = documentText(doc?.lines ?? []);
   const value = draft ?? saved;
-  const dirty = draft !== undefined;
+  const dirty = !isSaved(session);
   const people = doc?.people;
   const plan = edit && doc ? planDocument(doc.lines, value) : undefined;
 
@@ -63,49 +90,81 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     return others.find((item) => item.state === 'accepted') ?? others[0];
   }
 
-  async function sync(finish = false) {
-    if (inFlight.current || composing.current || document.hidden) return;
-    const before = current.current;
-    const base = before.doc;
-    const patch = base && (share.owner || base.access === 'write') &&
-      before.draft !== undefined && !before.conflict
-      ? planDocument(base.lines, before.draft).patch : undefined;
+  /** What the server does not have yet, if it can be sent. */
+  function unsent() {
+    const { doc, draft, conflict } = current.current;
+    if (!doc || draft === undefined || conflict || !(share.owner || doc.access === 'write')) return undefined;
+    const before = documentText(doc.lines), text = join(current.current);
+    if (text === null || text === before) return undefined;
+    const { patch } = planDocument(doc.lines, text);
+    return patch && { patch, sent: { revision: doc.revision, before, field: draft, text } };
+  }
+
+  /** Brings a text from the server and the words in the field together. */
+  function take(next: Snapshot) {
+    const { doc, draft, start, conflict } = current.current;
+    const before = documentText(doc?.lines ?? []), remote = documentText(next.lines);
+    const field = draft ?? start ?? before;
+    // The answer to a save can get lost. What I sent did arrive when all of its changes are in this text.
+    const arrived = sent.current.filter((one) => hasChanges(one.before, one.text, remote));
+    const last = arrived.find((one) => one.text === remote) ?? arrived.at(-1);
+    sent.current = sent.current.filter((one) => one.revision >= next.revision);
+    const from = wholeText(last?.field ?? start ?? before), text = wholeText(field);
+    // Two different versions wait for the answer of the person. Two equal ones need no question.
+    const joined = conflict && text !== remote ? null : mergeDraft(from, text, remote);
+    // Drawn at once: a letter typed into the old text would look as if I had deleted what is new in it.
+    flushSync(() => {
+      if (joined === null) update({ doc: next, draft: field, conflict: true });
+      // A new text in the field would break off the word that the keyboard is still putting together.
+      else if (composing.current && joined !== field) update({ doc: next, draft: field, start: from });
+      else update({ doc: next, draft: joined === remote ? undefined : joined });
+    });
+  }
+
+  /** Shows what others saved while the keyboard was still putting a word together. A save on its way does this too. */
+  function settle() {
+    const { doc, start } = current.current;
+    if (doc && start !== undefined && !composing.current && onItsWay.current !== 'save') take(doc);
+  }
+
+  async function sync(tries = 0) {
+    // One save at a time. A look makes room for it, and comes only while somebody is looking.
+    if (onItsWay.current === 'save') return;
+    clearTimeout(nextTry.current);
+    const next = unsent();
+    if (!next && (onItsWay.current || document.hidden)) return setBusy(false);
+    const { doc } = current.current;
     const ticket = ++sequence.current;
-    inFlight.current = true;
-    if (patch) setBusy(true);
+    let isUrgent = false;
+    onItsWay.current = next ? 'save' : 'look';
+    if (next) {
+      setBusy(true);
+      sent.current.push(next.sent);
+    }
     try {
-      const reply = await rpc<Reply>(uid, patch ? 'document' : 'open', {
-        id: share.id, revision: base?.revision, lines: patch,
+      const reply = await rpc<Reply>(uid, next ? 'document' : 'open', {
+        id: share.id, revision: doc?.revision, lines: next?.patch,
         // Whose picture is already here. Someone unnamed may get one later.
-        known: base ? base.people?.filter((person) => person.name).map((person) => person.key) : [],
-      });
+        known: doc ? doc.people?.filter((person) => person.name).map((person) => person.key) : [],
+      }, { keepalive: !!next });
       if (ticket !== sequence.current) return;
-      // Do not interrupt an IME candidate selection. Reconcile on the next poll.
-      if (composing.current && !patch) return;
       warn('');
-      if ('unchanged' in reply) {
-        if (current.current.draft === documentText(base?.lines ?? [])) update({ doc: base });
-        return;
-      }
-      const next = mergeSnapshot(base, reply);
+      if ('unchanged' in reply) return settle();
+      const news = mergeSnapshot(doc, reply);
       lastChange.current = Date.now();
-      const local = current.current.draft;
-      const remote = documentText(next.lines);
-      const old = base ? documentText(base.lines) : '';
-      // When the save succeeded, further typing is based on the submitted text.
-      // A stale revision returns the latest document without applying our write.
-      const merged = reply.saved ? local : local === undefined ? remote :
-        before.conflict || !base ? null : mergeDraft(old, local, remote);
-      const pending = merged === null ? local : merged === remote ? undefined : merged;
-      update({ doc: next, draft: pending, conflict: merged === null && local !== undefined });
-      if (next.state === 'accepted') {
-        void upsertSharedNoteBodyCache(uid, { ...share, state: next.state, access: next.access }, remote);
+      take(news);
+      if (news.state === 'accepted') {
+        void upsertSharedNoteBodyCache(uid, { ...share, state: news.state, access: news.access }, documentText(news.lines));
       } else {
         void removeSharedNoteCache(uid, share.id);
       }
-      if (finish && pending === undefined) setEditing(false);
+      if (closing.current && isSaved(current.current)) setEditing(false);
+      if (!unsent()) closing.current = false;
+      // Somebody else was faster, "Done" waits for it, or nobody is here for the next turn.
+      else isUrgent = !reply.saved || closing.current || document.hidden || !document.hasFocus();
     } catch (error) {
-      if (ticket !== sequence.current) return;
+      // While nobody is looking there is nobody to tell. Coming back sends it again.
+      if (ticket !== sequence.current || document.hidden) return;
       let msg = explain(error);
       if (/no longer available/i.test(msg)) {
         const other = await findAnotherWay();
@@ -120,12 +179,16 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       }
       warn(msg);
       // Revalidate access with a fresh snapshot before allowing any further save.
-      composing.current = false;
-      update({ draft: current.current.draft });
+      closing.current = false;
+      const { doc: last, draft, start = documentText(last?.lines ?? []), conflict } = current.current;
+      update(draft === undefined ? {} : { draft, start, conflict });
     } finally {
       if (ticket === sequence.current) {
-        inFlight.current = false;
-        setBusy(false);
+        onItsWay.current = undefined;
+        if (!isUrgent || tries > 5) setBusy(false);
+        else if (!tries || document.hidden) void sync(tries + 1);
+        // Others who write now are trying again as well, so not all in the same moment.
+        else nextTry.current = setTimeout(() => void sync(tries + 1), Math.random() * Math.min(2000, 150 * 2 ** tries));
       }
     }
   }
@@ -142,7 +205,9 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       if (timer || isPaused()) return;
       timer = setInterval(() => {
         const now = Date.now();
-        if (isPaused() || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
+        const { doc, draft } = current.current;
+        const isWaiting = doc ? !!unsent() : draft !== undefined;
+        if (isPaused() || (!isWaiting && now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
         lastPoll = now;
         void sync();
       }, 6000);
@@ -153,32 +218,51 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
         timer = undefined;
       }
     };
+    const sendNow = () => {
+      if (unsent()) void sync();
+    };
     const resume = () => {
       if (isPaused()) {
         stopPolling();
+        sendNow();
         return;
       }
       lastPoll = Date.now();
       void sync();
       startPolling();
     };
+    const onVisibility = () => {
+      if (!document.hidden) {
+        // A phone may have cut off what was on its way, and tells nobody. The server takes only one of the two.
+        sequence.current++;
+        onItsWay.current = undefined;
+        setBusy(false);
+      }
+      resume();
+    };
     const onBlur = () => {
       windowFocused = false;
-      stopPolling();
+      resume();
     };
     const onFocus = () => {
       windowFocused = true;
       resume();
     };
     startPolling();
-    document.addEventListener('visibilitychange', resume);
+    document.addEventListener('visibilitychange', onVisibility);
+    // At `pagehide` it can be too late: when the page is loaded again, Chrome sometimes drops what starts only then.
+    window.addEventListener('beforeunload', sendNow);
+    window.addEventListener('pagehide', sendNow);
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
     return () => {
       sequence.current++;
-      inFlight.current = false;
+      onItsWay.current = undefined;
+      clearTimeout(nextTry.current);
       stopPolling();
-      document.removeEventListener('visibilitychange', resume);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('beforeunload', sendNow);
+      window.removeEventListener('pagehide', sendNow);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
     };
@@ -191,6 +275,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     }
     window.addEventListener('playground:leave-shared-note', guard);
     function preventLoss(event: BeforeUnloadEvent) {
+      // After signing out nobody is here any more who could save these words.
+      if (uid !== getActiveUserScopeId()) return;
       event.preventDefault();
       event.returnValue = true;
     }
@@ -218,7 +304,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
               disabled={busy || conflict || !!plan?.error || !!connection}
               onClick={() => {
                 lastChange.current = Date.now();
-                if (edit && dirty) void sync(true);
+                closing.current = edit && dirty;
+                if (closing.current) void sync();
                 else setEditing(!editing);
               }}
             >
@@ -315,11 +402,15 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
             people={people}
             patch={plan?.patch}
             value={value}
-            onCompose={active => { composing.current = active; }}
+            onCompose={active => {
+              composing.current = active;
+              // The last letters can come right after the end of a word.
+              if (!active) setTimeout(settle);
+            }}
             onChange={text => {
               lastChange.current = Date.now();
-              update({ doc, draft: text === saved && !inFlight.current ? undefined : text,
-                conflict: conflict && text !== saved });
+              const now = current.current;
+              update({ ...now, draft: text, conflict: now.conflict && text !== documentText(now.doc?.lines ?? []) });
             }}
           />
         </>
