@@ -18,6 +18,8 @@ export async function checkServerSearch(browser, origin) {
     // Stands in for the database and for the model.
     let state = 'ask';
     let saved = [];
+    // What happens on another device while this one asks.
+    let meanwhile = () => {};
     const read = [];
     const asked = [];
     await context.route('**/*', route => {
@@ -27,6 +29,7 @@ export async function checkServerSearch(browser, origin) {
         assert.equal(state, 'on', 'our server was asked to read without a yes');
         assert.equal(request.headers().authorization, 'Bearer t');
         const { texts } = request.postDataJSON();
+        assert(!texts.length || asked.at(-1) === 'state', 'the database was not asked right before a text');
         read.push(...texts);
         const codes = Buffer.alloc(texts.length * 768);
         texts.forEach((text, i) => codes.writeInt8(127, i * 768 + (/teeth|dentist/i.test(text) ? 0 : 1)));
@@ -51,6 +54,7 @@ export async function checkServerSearch(browser, origin) {
         asked.push(smart);
         if (smart === 'choose') state = body.allow ? 'on' : 'off';
         if (smart === 'save') saved = [...saved, ...body.items];
+        if (smart === 'state') meanwhile();
         return route.fulfill({ json: smart === 'codes' ? [] : state });
       }
       if (url.pathname.includes('/rpc/contribution')) return route.fulfill({ json: { items: [foreign], avatars: {} } });
@@ -133,14 +137,59 @@ export async function checkServerSearch(browser, origin) {
     };
     await searchReadsNothing();
 
-    // A vault deletes them too, even though the answer is yes again.
-    await page.goto(origin + '/#settings');
-    await setting.click();
-    await page.getByRole('switch', { name: 'Smart Search', checked: true }).waitFor();
+    // An open tab hears each answer from the other one at once. After a no it does not even ask.
+    const turn = async (checked) => {
+      await page.goto(origin + '/#settings');
+      await setting.click();
+      await page.getByRole('switch', { name: 'Smart Search', checked }).waitFor();
+    };
+    await turn(true);
+    const second = await context.newPage();
+    const add = async (title) => {
+      await second.goto(origin + '/#reminder');
+      await second.getByLabel('New primary reminder').fill(title);
+      await second.getByLabel('New primary reminder').press('Enter');
+      await second.goto(origin + '/#home');
+      await second.getByText(title).first().waitFor();
+    };
+    const untilRead = async (title) => {
+      for (let i = 0; i < 80 && !read.includes(title); i++) await second.waitForTimeout(100);
+      assert(read.includes(title), title + ' was not read');
+    };
+    await add('Water the ferns');
+    await untilRead('Water the ferns');
+    read.length = 0;
+    await turn(false);
+    asked.length = 0;
+    await add('Sew the curtains');
+    await second.locator('.universal-search-input').fill('soft fabric');
+    await second.waitForTimeout(1500);
+    assert.deepEqual([read, asked], [[], []], 'the other tab did not hear the no');
+    await turn(true);
+    await untilRead('Sew the curtains');
+
+    // A no on another device: the next text is not sent, not even the first one, and words are still found.
     await page.goto(origin + '/#home');
     await search();
     await results.getByText('Dentist appointment').waitFor();
-    assert.equal((await untilOnDevice(4)).length, 4);
+    await untilOnDevice(6);
+    read.length = 0;
+    meanwhile = () => { state = 'off'; };
+    await page.locator('.universal-search-input').fill('check tyre');
+    await results.getByText('Check tyres').waitFor();
+    for (let i = 0; i < 80 && (await onDevice()).length; i++) await page.waitForTimeout(100);
+    assert.equal((await onDevice()).length, 0, 'the codes stayed on this device');
+    assert.deepEqual(read, []);
+    assert.equal(await status.getByText('had a problem').count(), 0);
+    meanwhile = () => {};
+    await second.close();
+
+    // A vault deletes them too, even though the answer is yes again.
+    await turn(true);
+    await page.goto(origin + '/#home');
+    await search();
+    await results.getByText('Dentist appointment').waitFor();
+    assert.equal((await untilOnDevice(6)).length, 6);
     await page.goto(origin + '/#settings');
     await page.getByRole('button', { name: 'Turn on vault' }).click();
     await page.getByLabel('New vault passphrase').fill('Browser fixture only 123');
@@ -152,7 +201,7 @@ export async function checkServerSearch(browser, origin) {
     assert.equal(await setting.count(), 0);
     assert.equal((await untilOnDevice(0)).length, 0);
     await searchReadsNothing();
-    console.log('Smart search on our server: only after a yes, each text once, nothing from others, and gone after a no or with a vault');
+    console.log('Smart search on our server: only after a yes, each text once, nothing from others, and gone after a no or with a vault, in every tab');
   } finally {
     await context.close();
   }

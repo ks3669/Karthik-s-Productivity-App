@@ -19,6 +19,10 @@ Nothing is read for guests, for accounts with a vault, without a yes, or from no
 someone else. For them, and on the Notes and Reminders pages, search works as before. Suggestions
 and smart categories stay on the device.
 
+The answer can change on another device. So the app asks the database right before each text
+leaves (`stillOn` in `src/core/search/serverSearch.ts`). Without a clear yes within 5 seconds it
+sends nothing, and word search goes on. Other tabs of the same browser hear a new answer at once.
+
 ## 1. Before: check, change nothing
 
 Run in the Supabase SQL Editor. It only reads.
@@ -64,6 +68,7 @@ the database, search works as before and nobody is asked.
 2. Search on a second device. It does not ask again and finds the same.
 3. Turn Smart Search off in Account Settings. This must give 0, with your own email address:
    `select count(*) from account_private.search_codes where uid=(select id from auth.users where email='…');`
+   The second device, still open, now finds words only.
 4. Turn it on again.
 
 ## Good to know

@@ -78,6 +78,8 @@ and run the local privacy and browser regression tests before merging.
 Smart search is the one exception. Our own server (`api/search-model.js`) reads a signed-in
 person's own notes and reminders and what they type into search, once they have said yes. It
 runs our own model, saves and logs no text, and passes nothing on. It never reads for guests or
-for accounts with a vault, and never a note that belongs to someone else. Anything beyond this,
-such as another kind of content or another use, needs a new decision by the owner of the app.
+for accounts with a vault, and never a note that belongs to someone else. The app asks the
+database right before each text leaves, so that a no on one device counts on all of them.
+Anything beyond this, such as another kind of content or another use, needs a new decision by the
+owner of the app.
 See `docs/smart-search-rollout.md`.
