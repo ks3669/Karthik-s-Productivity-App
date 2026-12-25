@@ -204,4 +204,13 @@ describe('the first line, which is what Enter does', () => {
       expect(foundLines(words, more, NOW, reminders).first, words).toEqual(foundLines(words, atOnce, NOW, reminders).first);
     }
   });
+
+  it('offers only the note for what is too long for a reminder', () => {
+    const long = 'Everything about the heating. '.repeat(17).trim();
+    expect(long.length).toBeGreaterThan(500);
+    const { first, offers } = foundLines(long, { reminders: [], notes: [] }, new Date(), []);
+    expect([first, ...offers].map((line) => line?.kind)).toEqual(['write']);
+    const shorter = foundLines(long.slice(0, 500), { reminders: [], notes: [] }, new Date(), []);
+    expect([shorter.first, ...shorter.offers].map((line) => line?.kind)).toEqual(['add', 'write']);
+  });
 });

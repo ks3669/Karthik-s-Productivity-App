@@ -77,10 +77,13 @@ const categoryModel: CategoryModel = {
  */
 export function RemindersPage({
   onLaunchPomodoro,
-  onOpenNote
+  onOpenNote,
+  onOpenNotes
 }: {
   onLaunchPomodoro: () => void;
   onOpenNote?: (noteId: string) => void;
+  /** To Notes, where a note that was started here opens by itself. */
+  onOpenNotes?: () => void;
 }) {
   const saved = useReminders();
   const { reminders, activeReminders, completedReminders, toggleReminder, rescheduleReminders } = saved;
@@ -128,7 +131,8 @@ export function RemindersPage({
     say,
     light,
     changes,
-    learnCategory: recordPersonalCategoryFeedback
+    learnCategory: recordPersonalCategoryFeedback,
+    openNotes: onOpenNotes
   });
   const filters = useReminderFilters({
     reminders,
