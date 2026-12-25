@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
@@ -109,10 +110,13 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     sent.current = sent.current.filter((one) => one.revision >= next.revision);
     const from = arrived?.field ?? start ?? before;
     const joined = conflict ? null : mergeDraft(from, field, remote);
-    if (joined === null) update({ doc: next, draft: field, conflict: true });
-    // A new text in the field would break off the word that the keyboard is still putting together.
-    else if (composing.current && joined !== field) update({ doc: next, draft: field, start: from });
-    else update({ doc: next, draft: joined === remote ? undefined : joined });
+    // Drawn at once: a letter typed into the old text would look as if I had deleted what is new in it.
+    flushSync(() => {
+      if (joined === null) update({ doc: next, draft: field, conflict: true });
+      // A new text in the field would break off the word that the keyboard is still putting together.
+      else if (composing.current && joined !== field) update({ doc: next, draft: field, start: from });
+      else update({ doc: next, draft: joined === remote ? undefined : joined });
+    });
   }
 
   /** Shows what others saved while the keyboard was still putting a word together. A save on its way does this too. */
@@ -400,7 +404,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
             }}
             onChange={text => {
               lastChange.current = Date.now();
-              update({ ...session, draft: text, conflict: conflict && text !== saved });
+              const now = current.current;
+              update({ ...now, draft: text, conflict: now.conflict && text !== documentText(now.doc?.lines ?? []) });
             }}
           />
         </>

@@ -485,6 +485,35 @@ it('looks for the connection every six seconds as long as words are not saved', 
   expect(calls.length).toBeLessThan(135);
 });
 
+it.each([['the words of somebody else', 0], ['a yes to mine', 1]])(
+  'keeps a letter that comes between %s and the new drawing', async (_answer, turn) => {
+    const press = (letter: string) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), field()!.value + letter);
+      field()!.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    for (let moment = 0; moment < 25; moment += 1) {
+      saved = { revision: 1, text: 'Sam:\n\nMe:' };
+      await act(async () => root.render(<SharedNote key={moment} uid="me" share={share} />));
+      await click('Edit');
+      await type('Sam:\n\nMe: a');
+      saveAsSam('Sam: here\n\nMe:');
+      let answers = 0;
+      vi.mocked(fetch).mockImplementation(async (_url, init) => ({
+        ok: true,
+        json: async () => {
+          let steps = answers++ === turn ? moment : -1;
+          const go = () => { if (steps-- === 0) press('b'); else if (steps >= 0) queueMicrotask(go); };
+          queueMicrotask(go);
+          return answer(JSON.parse(init!.body as string));
+        }
+      }) as Response);
+      await wait(6000);
+      await wait(6000);
+      expect([moment, isReview(), saved.text, field()!.value])
+        .toEqual([moment, false, 'Sam: here\n\nMe: ab', 'Sam: here\n\nMe: ab']);
+    }
+  });
+
 it('gives the words only to the person who typed them', async () => {
   await open();
   await click('Edit');
