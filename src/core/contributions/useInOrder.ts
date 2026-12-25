@@ -43,8 +43,8 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
 
   async function add(change: Change) {
     const isSame = ({ at, name }: Pick<Change, 'at' | 'name'>) => at === change.at && name === change.name;
-    // The same press again is no second wish while the first one waits, or while the list is still the one
-    // from before it. On a newer list it is one: it may have been changed back, here or somewhere else.
+    // The same press again is no second wish while the first one waits, or while the list is the one from
+    // before that was sent. On a newer list it counts: it may have been changed back, here or somewhere else.
     const last = changes.current.filter(({ at }) => at === change.at).at(-1);
     if (last && isSame(last) && !last.isOld) return;
     setFailed((all) => all.filter((one) => !isSame(one)));
@@ -89,8 +89,8 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
 
   return {
     add,
-    /** A new list is there. Whether it shows what was sent before it came, nobody knows. */
-    hasNewList: () => changes.current.forEach((one) => { one.isOld = one.isSent; }),
+    /** A new list is on the screen. What was sent before is no reason any more to ignore the same press. */
+    newListCame: () => changes.current.forEach((one) => { one.isOld = one.isSent; }),
     onTheirWay,
     failed,
     forgetFailed: () => setFailed([]),

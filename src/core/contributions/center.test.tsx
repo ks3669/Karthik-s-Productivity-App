@@ -254,6 +254,20 @@ it('sends the same press again when a newer list shows that it was changed back 
   expect(sent().map(({ args }) => args.id)).toEqual(['sam', 'ann', 'ben', 'sam']);
 });
 
+it('ends with the last press, although the same one still waits and another device was faster', async () => {
+  await open(share('sam'), share('ann'));
+  held = [];
+  await stopSharing('ann');
+  await press('Make @sam a viewer');
+  await refreshed(share('sam', { access: 'read' }), share('ann'));
+  await press('Allow @sam to edit');
+  await press('Allow editing');
+  await refreshed(share('sam'), share('ann'));
+  await press('Make @sam a viewer');
+  for (let n = 0; n < 4; n += 1) await letGo();
+  expect(sent().map(({ args }) => args.access)).toEqual([undefined, 'read', 'write', 'read']);
+});
+
 it.each([
   ['closes', () => press('Close notifications'), close],
   ['closes with Escape', () => escape(), close],
