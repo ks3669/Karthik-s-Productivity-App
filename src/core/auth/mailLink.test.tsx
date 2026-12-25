@@ -51,20 +51,37 @@ describe('the first script of the page', () => {
     [`/#notes&${KEYS}&type=signup`, 'confirmed']
   ])('takes everything behind the # away: %s', (link, word) => {
     const [length, log] = [history.length, vi.spyOn(console, 'log')];
-    const [save, send] = [vi.spyOn(Storage.prototype, 'setItem'), vi.spyOn(globalThis, 'fetch')];
+    const save = vi.spyOn(Storage.prototype, 'setItem');
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
     arrive(link);
     expect([address(), history.length, history.state]).toEqual(['/', length, null]);
     expect(document.documentElement.outerHTML).not.toContain('made');
     expect([takeMailLink(), takeMailLink()]).toEqual([word, null]);
-    for (const spy of [log, save, send]) expect(spy).not.toHaveBeenCalled();
+    for (const spy of [log, save]) expect(spy).not.toHaveBeenCalled();
+    // The link has opened a session as well. Our own server ends it, and that is all that is ever done with its key.
+    expect(send.mock.calls).toEqual(link.includes('access_token') ? [['/api/auth', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer made.up.token' },
+      body: '{"action":"end-link"}'
+    }]] : []);
+  });
+
+  it('says its word also when our server cannot be reached', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    arrive(`/#${KEYS}&type=signup`);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect([address(), takeMailLink()]).toEqual(['/', 'confirmed']);
   });
 
   it.each(['/', '/#settings', '/#notes', '/#', '/?view=1#pomodoro', '/auth/callback?code=x&oauth_state=y',
     '/auth/callback?error=access_denied#error=access_denied&error_code=x', `/auth/callback#${KEYS}`])('leaves %s alone', (link) => {
     history.replaceState({ ours: 1 }, '', link);
     const before = [address(), history.state];
+    const send = vi.spyOn(globalThis, 'fetch');
     new Function(headScript)();
     expect([address(), history.state]).toEqual(before);
+    expect(send).not.toHaveBeenCalled();
     expect(takeMailLink()).toBeNull();
   });
 

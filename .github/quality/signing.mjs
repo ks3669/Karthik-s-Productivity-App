@@ -414,7 +414,13 @@ async function mailLinks(browser, origin) {
     const opened = await openWindow(browser, origin, screen, false, '/#about');
     const { page, server, named, gone, hasKeyboard, done } = opened;
     const sent = [];
-    page.context().on('request', request => sent.push(request.url() + (request.postData() ?? '')));
+    const ended = [];
+    page.context().on('request', request => {
+      const what = request.url() + (request.postData() ?? '');
+      const { authorization = '', ...headers } = request.headers();
+      if (/made.up.key/.test(authorization)) ended.push([authorization, request.method(), what]);
+      sent.push(what + JSON.stringify(headers));
+    });
     // The first tab waits for the mail.
     server.auth.signup = SENT;
     await createAccount(opened, 'ann', EMAIL);
@@ -452,7 +458,7 @@ async function mailLinks(browser, origin) {
       return getComputedStyle(one).color === green;
     }), 'good news is green');
     await clean('a confirmed address');
-    assert.equal(server.asked.at(-1).action, 'resend', 'the link itself signs nobody in');
+    assert.deepEqual(server.asked.slice(-2).map(({ action }) => action), ['resend', 'end-link'], 'the link itself signs nobody in');
     await second.getByLabel('Email', { exact: true }).fill(EMAIL);
     await second.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await tab.keyboard.press('Enter');
@@ -471,13 +477,17 @@ async function mailLinks(browser, origin) {
     assert.deepEqual([tab.url(), await leftIn(tab), await second.count()], [`${origin}/`, [], 0]);
     await tab.getByRole('button', { name: 'Dismiss', exact: true }).click();
     await line.waitFor({ state: 'detached' });
+    // Other links say nothing, and it does no harm when our server does not answer.
+    server.auth['end-link'] = 'offline';
     for (const other of [OLD_LINK, linkOf('recovery'), linkOf('email_change')]) {
       await tab.goto('about:blank');
       await tab.goto(origin + other);
       await tab.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
       assert.deepEqual([tab.url(), await leftIn(tab), await second.count(), await tab.locator('.ws-notice').count()], [`${origin}/`, [], 0, 0], other);
     }
-    assert.deepEqual(sent.filter(words => /made.up.key/.test(words)), [], 'nothing of the link is sent anywhere');
+    // Each of the four good links has opened a session as well. Our own server ends it, and nobody else sees a key.
+    assert.deepEqual(ended, Array(4).fill(['Bearer made.up.key', 'POST', `${origin}/api/auth{"action":"end-link"}`]));
+    assert.deepEqual([sent.filter(words => /made.up.key/.test(words)), server.signouts], [[], []], 'nothing else of the link is sent anywhere');
     await done();
   }
 

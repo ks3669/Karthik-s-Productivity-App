@@ -19,12 +19,17 @@ function reasonIn(data) {
   return typeof reason === 'string' ? reason : '';
 }
 
+/** Our project is restricted (402) or asleep (540). Then every question gets this answer, whoever asks. */
+function isClosed(status) {
+  return status === 402 || status === 540;
+}
+
 /**
- * Whether the "no" says nothing about the person: the service has a problem, something in front of it refused
- * without a reason, or our plan is used up (402).
+ * Whether the "no" says nothing about the person: the project is closed, the service has a problem, or
+ * something in front of it refused without a reason.
  */
 function hasTrouble(status, said) {
-  return status >= 500 || status === 402 || !said;
+  return isClosed(status) || status >= 500 || !said;
 }
 
 function parseCookieValue(req, name) {
@@ -192,7 +197,7 @@ export default async function handler(req, res) {
           res.status(503).json({ error: NO_MAIL });
         } else if (upstream.status === 429) {
           res.status(429).json({ error: TOO_OFTEN });
-        } else if (upstream.status > 500) {
+        } else if (upstream.status > 500 && !isClosed(upstream.status)) {
           // Somebody on the way gave up waiting, so nobody knows what became of the account.
           res.status(503).json({ error: NOT_REACHED, code: 'no_answer' });
         } else if (hasTrouble(upstream.status, said)) {
@@ -235,8 +240,7 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({ type: 'signup', email })
       });
-      // Restricted (402) or asleep (540), the project answers every question like this, so it can be said.
-      if (upstream.status === 402 || upstream.status === 540) {
+      if (isClosed(upstream.status)) {
         res.status(503).json({ error: NOT_REACHED });
         return;
       }
@@ -338,11 +342,13 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === 'signout') {
-      const scope = body?.scope === 'local' ? 'local' : 'global';
+    if (action === 'signout' || action === 'end-link') {
+      // A link from a mail opens a session of its own. Whoever is signed in in this browser stays signed in.
+      const isLink = action === 'end-link';
+      const scope = isLink || body?.scope === 'local' ? 'local' : 'global';
       const authHeader = String(req.headers?.authorization || '');
       const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
+      if (!isLink) res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
 
       let confirmed = false;
       if (accessToken) {

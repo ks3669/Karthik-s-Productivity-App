@@ -237,6 +237,36 @@ describe('signing in', () => {
   });
 });
 
+// Pressing the link in a mail opens a session at the service. Nobody here uses it.
+describe('the session of a link', () => {
+  const end = (more = {}, headers: Record<string, string> = { authorization: 'Bearer made.up.key' }) =>
+    ask({ action: 'end-link', ...more }, { cookie: 'pg_sb_rt=somebody', ...headers });
+
+  it.each([{}, { scope: 'global' }])('ends alone, and whoever is signed in here stays signed in: %j', async (more) => {
+    service.mockResolvedValue(new Response(null, { status: 204 }));
+    const answer = await end(more);
+    expect([answer.status, answer.body]).toEqual([200, { ok: true, confirmed: true }]);
+    expect(answer.headers['set-cookie']).toBeUndefined();
+    expect(service).toHaveBeenCalledTimes(1);
+    const [url, request] = service.mock.calls[0];
+    expect(url).toBe('https://proj.supabase.co/auth/v1/logout?scope=local');
+    expect(request).toEqual({ method: 'POST', headers: { apikey: 'anon_key_123', Authorization: 'Bearer made.up.key' } });
+  });
+
+  it('stays when the service cannot be reached, and nothing else happens', async () => {
+    service.mockRejectedValue(new TypeError('fetch failed'));
+    const answer = await end();
+    expect([answer.status, answer.body]).toEqual([200, { ok: true, confirmed: false }]);
+    expect(answer.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('is not touched by another website, or without its key', async () => {
+    expect((await end({}, { authorization: 'Bearer made.up.key', origin: 'https://other.example.com' })).status).toBe(403);
+    expect((await end({}, {})).body).toEqual({ ok: true, confirmed: false });
+    expect(service).not.toHaveBeenCalled();
+  });
+});
+
 // Something in front of the service may refuse without asking it, for example because our plan is used up.
 // Then nobody typed anything wrong.
 describe.each([['signing in', signIn], ['creating an account', signUp]])('a refusal without a reason: %s', (_, press) => {
