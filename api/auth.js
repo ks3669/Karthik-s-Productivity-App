@@ -227,7 +227,7 @@ export default async function handler(req, res) {
         return;
       }
 
-      await fetch(`${supabaseUrl}/auth/v1/resend`, {
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/resend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,7 +235,12 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({ type: 'signup', email })
       });
-      // The same answer for every address.
+      // Restricted (402) or asleep (540), the project answers every question like this, so it can be said.
+      if (upstream.status === 402 || upstream.status === 540) {
+        res.status(503).json({ error: NOT_REACHED });
+        return;
+      }
+      // Everything else may depend on the address, so the answer is the same for all of them.
       res.status(200).json({ ok: true });
       return;
     }
@@ -356,6 +361,7 @@ export default async function handler(req, res) {
 
     res.status(400).json({ error: 'Unsupported auth action' });
   } catch {
-    res.status(500).json({ error: NOT_REACHED });
+    // The question for a new account may have arrived before the connection broke.
+    res.status(500).json({ error: NOT_REACHED, ...(action === 'signup' && { code: 'no_answer' }) });
   }
 }

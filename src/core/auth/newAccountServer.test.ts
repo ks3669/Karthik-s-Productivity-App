@@ -70,7 +70,8 @@ describe('sending the mail again', () => {
     }],
     ['is over the limit of the hour', 429, { code: 429, error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' }],
     ['did not work', 500, { code: 500, error_code: 'unexpected_failure', msg: 'Error sending confirmation email' }],
-    ['is not allowed for the address', 400, { code: 400, error_code: 'email_address_not_authorized', msg: 'Email address not authorized' }]
+    ['is not allowed for the address', 400, { code: 400, error_code: 'email_address_not_authorized', msg: 'Email address not authorized' }],
+    ['took too long', 504, null]
   ];
 
   it.each(answers)('gives the same answer when it %s', async (_, status, body) => {
@@ -102,6 +103,14 @@ describe('sending the mail again', () => {
     const answer = await ask({ action: 'resend', email: EMAIL }, { origin: 'https://other.example.com' });
     expect(answer.status).toBe(403);
     expect(service).not.toHaveBeenCalled();
+  });
+
+  // The project is restricted or asleep. Then it answers every question like this, whatever the address.
+  it.each([402, 540])('says so when nobody is there to send it (%s)', async (status) => {
+    says(status, { message: 'Restricted' });
+    const answer = await sendAgain();
+    expect(answer.status).toBe(503);
+    expect(answer.body).toEqual({ error: NOT_REACHED });
   });
 
   it('says so when the service cannot be reached', async () => {
