@@ -167,4 +167,30 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
       { title: 'Fix the shelf', schedule: null }
     ]);
   });
+
+  it('makes reminders of a checklist without losing a word of it', async () => {
+    const long = `Ask the landlord about the heating ${'and the window '.repeat(12)}in the small room`;
+    const lines = ['Ask the ER nurse about the bill', 'Er schreibt um acht', '7 eggs', 'Xmas presents for Mia', 'Is it done?', long];
+    const item = (words: string) => `<li data-type="taskItem" data-checked="false"><p>${words}</p></li>`;
+    const html = `<ul data-type="taskList">${[...lines, '2 tickets for Ben tomorrow'].map(item).join('')}</ul>`;
+    expect(await syncNoteChecklistToReminders('trip', 'Trip', html)).toEqual({ added: 7, total: 7 });
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
+    expect(saved.map(({ title }) => title)).toEqual([...lines, '2 tickets for Ben']);
+
+    // The bell behind a line finds the reminder that was made of it.
+    for (const line of lines) expect(openReminders('trip', saved)(line)?.title).toBe(line);
+    expect(checklistWithoutReminders('trip', html, saved)).toEqual([]);
+  });
+
+  it('adds the typed words from Home and Cmd+K as they are', async () => {
+    for (const words of ['Do you know where the keys are', 'Read https://www.youtube.com/watch?v=abc123', '50% off', `${'Water the plants, '.repeat(20)}all`]) {
+      expect(await createReminderFromText(words)).toMatchObject({ title: words });
+    }
+  });
+
+  it('shows with three dots that a line was longer than a title can be', async () => {
+    const made = await createReminderFromText('word '.repeat(200));
+    expect(made!.title).toHaveLength(500);
+    expect(made!.title).toMatch(/word…$/);
+  });
 });

@@ -1,35 +1,5 @@
-import {
-  cleanConversationalNoiseLine,
-  cleanReminderTitle,
-  detectDateAndTag,
-  parseReminderDraft
-} from '../../domain/reminders/parseReminder';
-import { toIsoDate } from '../../domain/reminders/schedule';
-import type { ReminderSchedule, RepeatFrequency } from '../../domain/reminders/types';
-
-export interface ParsedSpokenReminder {
-  title: string;
-  date: string | null;
-  time: string | null;
-  tag: 'General' | 'Today' | 'Urgent';
-  /** Only there when it comes again, as in "every Monday" or "daily". */
-  repeat?: Exclude<RepeatFrequency, 'none'>;
-  /** The weekdays it comes on, 0 (Sun) to 6 (Sat), when they were named. */
-  weeklyDays?: number[];
-}
-
-/** When it will come, to say so before it is saved. Without a day or a rhythm it counts for today. */
-export function heardSchedule({ date, time, repeat, weeklyDays }: ParsedSpokenReminder, now: Date): ReminderSchedule {
-  return {
-    date: date ?? (repeat ? null : toIsoDate(now)),
-    time,
-    repeat: repeat ?? 'none',
-    ...(weeklyDays && { weeklyDays })
-  };
-}
-
-/** Whether the words also said when, so that they are more than a name. */
-export const saysWhen = ({ date, time, repeat }: ParsedSpokenReminder) => Boolean(date || time || repeat);
+import { cleanConversationalNoiseLine } from '../../domain/reminders/parseReminder';
+import { readReminder, type ReadReminder } from '../../domain/reminders/readReminder';
 
 function normalizeSpokenCommon(raw: string): string {
   return (
@@ -80,42 +50,12 @@ export function cleanSpokenNoteText(raw: string): string {
 
 /**
  * Pure $0 local parser for spoken Reminder dictation.
- * Strips filler ("uh remind me to ..."), extracts due date / time / urgency tag
- * using our shared date parser, and returns a crisp reminder title.
+ * Strips filler ("uh remind me to ..."), and reads the rest like a typed line. Only for speech:
+ * somebody who types "ER" or "um" means it.
  */
-export function parseSpokenReminder(
-  raw: string,
-  refDate = new Date()
-): ParsedSpokenReminder {
-  const normalized = normalizeSpokenCommon(raw);
-  if (!normalized) {
-    return { title: '', date: null, time: null, tag: 'General' };
-  }
-
-  const noiseTrimmed = cleanConversationalNoiseLine(normalized);
-  const meta = detectDateAndTag(noiseTrimmed, refDate);
-  const strippedTag = (cleanReminderTitle(noiseTrimmed) || noiseTrimmed)
-    .replace(/\s+\b(?:urgent|asap)\b[,!.\s]*$/i, '')
-    .trim();
-  const cleanedTitle = strippedTag
-    ? strippedTag.charAt(0).toUpperCase() + strippedTag.slice(1)
-    : noiseTrimmed;
-
-  const once = {
-    title: cleanedTitle.slice(0, 140),
-    date: meta.date,
-    time: meta.time,
-    tag: meta.tag
-  };
-
-  // The words for how often it comes are not in the title any more, so they have to be kept here.
-  // It is read like a line typed on the Reminders page, so both start on the same day.
-  const { schedule } = parseReminderDraft(noiseTrimmed, refDate);
-  if (!schedule || schedule.repeat === 'none') return once;
-  return {
-    ...once,
-    date: schedule.date,
-    repeat: schedule.repeat,
-    ...(schedule.weeklyDays && { weeklyDays: schedule.weeklyDays })
-  };
+export function parseSpokenReminder(raw: string, refDate = new Date()): ReadReminder {
+  const words = cleanConversationalNoiseLine(normalizeSpokenCommon(raw))
+    .replace(/^TODO:\s*/i, '')
+    .replace(/^(?:i\s+)?(?:need|have)\s+to\s+(?=\S)|^make\s+sure\s+to\s+(?=\S)/i, '');
+  return readReminder(words, refDate);
 }
