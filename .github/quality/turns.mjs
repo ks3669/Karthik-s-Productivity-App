@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
 const REMINDERS = 'karthik_playground_reminders_v1';
+const BIN = 'karthik_playground_reminders_trash_v1';
 
 const open = (id, title, schedule, more = {}) => ({
   // Written just before the page opens, so it rings no catch-up alert.
@@ -39,6 +40,20 @@ function saveAsGuest([key, reminders]) {
     // A blank page has no storage to save to.
   }
 }
+
+/** Runs in the page. What the database of this browser has for one key: the app reads that when it opens again. */
+const readDatabase = key => new Promise((resolve, reject) => {
+  const opening = indexedDB.open('karthik-playground-db');
+  opening.onerror = () => reject(opening.error);
+  opening.onsuccess = () => {
+    const get = opening.result.transaction('kv').objectStore('kv').get(key);
+    get.onerror = () => reject(get.error);
+    get.onsuccess = () => {
+      opening.result.close();
+      resolve(get.result ?? []);
+    };
+  };
+});
 
 const SCREENS = [
   { name: 'desktop', viewport: { width: 1280, height: 720 } },
@@ -83,10 +98,14 @@ async function walk(browser, origin, { name, ...screen }) {
   /** What is really saved: when, how often, and which steps are ticked. */
   const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(({ title, schedule, subReminders }) =>
     [title, schedule, subReminders.map(step => step.completed)]), REMINDERS);
-  const isSaved = async (wanted, what) => {
-    for (let i = 0; i < 60 && JSON.stringify(await saved()) !== JSON.stringify(wanted); i += 1) await page.waitForTimeout(50);
-    assert.deepEqual(await saved(), wanted, `${name}: ${what}`);
+  /** The hidden marks in the bin. They say that a reminder is gone for good, so that no older copy brings it back. */
+  const marks = async () => (await page.evaluate(readDatabase, BIN)).filter(one => one.purged).map(one => one.title).sort();
+  /** Asks again until it is so, and says what is there instead when it never gets so. */
+  const becomes = async (read, wanted, what) => {
+    for (let i = 0; i < 60 && JSON.stringify(await read()) !== JSON.stringify(wanted); i += 1) await page.waitForTimeout(50);
+    assert.deepEqual(await read(), wanted, `${name}: ${what}`);
   };
+  const isSaved = (wanted, what) => becomes(saved, wanted, what);
   const asItWas = await saved();
   assert.equal(asItWas.length, SAVED.length);
 
@@ -139,6 +158,8 @@ async function walk(browser, origin, { name, ...screen }) {
   else await page.keyboard.press('ControlOrMeta+z');
   await fromEarlier.getByRole('button', { name: '3 from earlier', exact: true }).waitFor();
   await isSaved(asItWas, 'everything is as it was');
+  // The database gets it a moment later than the quick storage, and no hand loads a page again within that moment.
+  await becomes(marks, [grandma, plants], 'the two that only the move had made are gone for good');
   await page.reload();
   await fromEarlier.getByRole('button', { name: '3 from earlier', exact: true }).waitFor();
   assert.deepEqual(await list(), before, `${name}: the list says the same as in the beginning`);
