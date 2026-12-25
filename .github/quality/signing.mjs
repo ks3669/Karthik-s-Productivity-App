@@ -236,8 +236,9 @@ async function signUp(browser, origin) {
   await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
   server.auth.signin = NOT_CONFIRMED;
   await told('Sign in', 'Not confirmed yet. Press the link in the mail first.');
+  await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
   delete server.auth.signin;
-  await choose('Sign in');
+  await page.keyboard.press('Enter');
   await gone();
   await about.getByRole('link', { name: 'View & Contribute on GitHub' }).waitFor();
   assert.deepEqual(server.asked.at(-1), { action: 'signin', email: EMAIL, password: PASSWORD });
@@ -295,6 +296,7 @@ async function newPerson(browser, origin) {
     await dialog.getByRole('button', { name: /^maya\d\d$/ }).click();
     const name = await username.inputValue();
     assert.match(name, /^maya\d\d$/);
+    await hasKeyboard(dialog.getByRole('button', { name: 'Create account', exact: true }));
     server.auth.signup = SENT;
     await choose('Create account');
     await named('Check your mail');
@@ -365,6 +367,10 @@ async function noMail(browser, origin) {
     server.auth.signin = new Promise(() => {});
     await choose('Sign in');
     await busy('Signing in…');
+    for (const name of ['Signing in…', 'Send it again', 'Use another address']) {
+      const one = dialog.getByRole('button', { name, exact: true });
+      await until(() => one.evaluate(button => getComputedStyle(button).opacity === '0.45'), `"${name}" looks as if it waits`);
+    }
     await page.clock.runFor(21_000);
     await dialog.getByText('The sign-in service does not answer. Please try again in a moment.', { exact: true }).waitFor();
     assert.deepEqual([await redIn(dialog), await dialog.getByRole('button', { name: 'Sign in', exact: true }).isEnabled()], [[], true]);

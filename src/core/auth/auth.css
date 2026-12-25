@@ -126,7 +126,7 @@
     gap: 4px;
     margin-top: 12px;
   }
-  .auth-ways > [aria-disabled='true'] {
+  :is(.auth-form, .auth-ways) > [aria-disabled='true'] {
     opacity: 0.45;
   }
 

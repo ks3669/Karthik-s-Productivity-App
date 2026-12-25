@@ -9,7 +9,7 @@ import { CheckMail } from './CheckMail';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 import { PasswordField } from './PasswordField';
-import { keepPendingMail, readPendingMail, type PendingMail } from './pendingMail';
+import { justSentTo, keepPendingMail, readPendingMail, type PendingMail } from './pendingMail';
 import { reasonOf } from './reasonOf';
 import { resendConfirmation } from './supabaseAuthAdapter';
 import { UsernameField } from './UsernameField';
@@ -264,11 +264,17 @@ export function AuthModal() {
   const sendAgain = async (address: string) => {
     setAnswer(null);
     setBusy('resend');
+    const justSent = justSentTo(address);
     try {
       await resendConfirmation(address);
-      const at = Date.now();
       const mail = readPendingMail();
-      showMail({ email: address, at, again: mail?.email === address && mail.again, bring: migrateGuestData, open: true });
+      showMail({
+        email: address,
+        at: justSent ?? Date.now(),
+        again: mail?.email === address && mail.again,
+        bring: migrateGuestData,
+        open: true
+      });
       if (waiting) setAnswer({ tone: 'told', words: 'Sent again.' });
     } catch (err) {
       setAnswer(answerTo(err, 'The mail could not be sent. Please try again in a moment.'));
@@ -284,6 +290,7 @@ export function AuthModal() {
 
   /** An old link does not say for whom it was, so the address comes from the field. */
   const sendNewLink = () => {
+    if (busy) return;
     const address = validateEmail(identifier);
     if (address.valid) {
       void sendAgain(address.value);
@@ -304,11 +311,18 @@ export function AuthModal() {
     setBusy('other');
     const address = validateEmail(email).value;
     const before = readPendingMail();
+    const justSent = justSentTo(address);
     try {
       await signUp({ username, email, password, migrateGuestData });
     } catch (err) {
       if (isTrouble(err, 'confirm')) {
-        showMail({ email: address, at: Date.now(), again: before?.email === address, bring: migrateGuestData, open: true });
+        showMail({
+          email: address,
+          at: justSent ?? Date.now(),
+          again: before?.email === address,
+          bring: migrateGuestData,
+          open: true
+        });
       } else if (isTrouble(err, 'taken')) {
         const free = similarName(username);
         setAnswer({
@@ -322,6 +336,8 @@ export function AuthModal() {
                 onClick={() => {
                   setUsername(free);
                   setAnswer(null);
+                  // This button goes away, so the keyboard goes on to the next step.
+                  form.current?.querySelector<HTMLButtonElement>('[type="submit"]')?.focus();
                 }}
               >
                 {free}
@@ -490,7 +506,7 @@ export function AuthModal() {
 
               {!isSignUp && mailLink && mailLink !== 'confirmed' && (
                 <div className="auth-ways">
-                  <button type="button" disabled={Boolean(busy)} onClick={sendNewLink} className="btn btn-ghost">
+                  <button type="button" aria-disabled={Boolean(busy)} onClick={sendNewLink} className="btn btn-ghost">
                     {busy === 'resend' ? 'Sending…' : 'Send me a new link'}
                   </button>
                 </div>

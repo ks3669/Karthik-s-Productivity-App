@@ -42,13 +42,16 @@ export function CheckMail({ mail, said, busy, providers, onSignIn, onSendAgain, 
       </p>
 
       <div className="auth-form">
-        {/* The form is gone, so the keyboard goes on to the next step, and its words are read out with it. */}
+        {/* The form is gone, so the keyboard goes on to the next step, and its words are read out with it.
+            Never quite switched off, here and below: the keyboard would lose its place. */}
         <button
           type="button"
           autoFocus
           aria-describedby="checkMailText"
-          disabled={Boolean(busy)}
-          onClick={onSignIn}
+          aria-disabled={Boolean(busy)}
+          onClick={() => {
+            if (!busy) onSignIn();
+          }}
           className="btn btn-primary btn-lg"
         >
           {busy === 'signin' ? 'Signing in…' : 'Sign in'}
@@ -58,7 +61,6 @@ export function CheckMail({ mail, said, busy, providers, onSignIn, onSendAgain, 
         {said || (left > 0 && 'You can send it again after a minute.')}
       </p>
       <div className="auth-ways">
-        {/* Not switched off, so the keyboard stays where it is during the minute. */}
         <button
           type="button"
           aria-disabled={Boolean(busy) || left > 0}
