@@ -85,6 +85,10 @@ beforeEach(() => {
     }
     if (init?.method === 'POST') {
       if (pushFails) throw new TypeError('offline');
+      // Like the real database, it only takes whole characters.
+      if (/\\u(0000|d[89a-f])/.test(String(init.body).replaceAll('\\\\', ''))) {
+        return Response.json({ code: '22P02', message: 'invalid input syntax for type json' }, { status: 400 });
+      }
       const rows = JSON.parse(String(init.body));
       duringPush?.();
       await slowPush;
@@ -158,6 +162,37 @@ it('keeps an edit made while the previous one is uploading', async () => {
   expect(savedCopies()).toHaveLength(1);
   await tab.flushPendingUserSync();
   expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Second' }]);
+  expect(savedCopies()).toHaveLength(0);
+});
+
+it('sends a title that was cut inside an emoji with a whole character at its end', async () => {
+  const before = await openTab(ANN);
+  await before.localStore.set(K.NOTES, [note('Written before', 10)]);
+  await before.localStore.set(K.REMINDERS, [{ id: 'r1', title: 'Order the cake \ud83c', updatedAt: 20 }]);
+  await before.flushPendingUserSync();
+  const cake = { title: 'Order the cake �' };
+  expect(cloud.get(ANN)!.get(K.REMINDERS)).toMatchObject([cake]);
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Written before' }]);
+  expect(savedCopies()).toHaveLength(0);
+
+  // The other devices and this one end up with the same words, and nobody sends them again.
+  duringPush = vi.fn();
+  await before.syncUserWorkspaceNow(ANN);
+  expect(await before.localStore.get(K.REMINDERS, [])).toMatchObject([cake]);
+  expect(duringPush).not.toHaveBeenCalled();
+});
+
+it('sends work with such a title that waited on this device', async () => {
+  const before = await openTab(ANN);
+  pushFails = true;
+  await before.localStore.set(K.REMINDERS, [{ id: 'r1', title: 'Order the cake \ud83c', updatedAt: 20 }]);
+  await before.localStore.set(K.NOTES, [note('Written afterwards', 30)]);
+  await before.flushPendingUserSync();
+  expect(savedCopies()).toHaveLength(2);
+  pushFails = false;
+  await openTab(ANN);
+  expect(cloud.get(ANN)!.get(K.REMINDERS)).toMatchObject([{ title: 'Order the cake �' }]);
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Written afterwards' }]);
   expect(savedCopies()).toHaveLength(0);
 });
 
