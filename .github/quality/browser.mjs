@@ -13,6 +13,7 @@ import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
+import { checkNextPerson } from './nextPerson.mjs';
 import { checkNotes } from './notes.mjs';
 import { checkOpenNote } from './openNote.mjs';
 import { checkReminders } from './reminders.mjs';
@@ -732,7 +733,7 @@ try {
     await checkSuggestions(browser, origin);
     await checkDoNow(browser, origin);
     await sideBySide([
-      checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
+      checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
       checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
       checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry
     ]);
