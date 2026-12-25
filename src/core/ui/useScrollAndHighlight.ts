@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { consumePendingHighlightTarget } from '../bridge/playgroundBridge';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { consumePendingHighlightTarget, onPendingHighlightTarget } from '../bridge/playgroundBridge';
 
 const HOVER_GRACE_MS = 600;
 const ELEMENT_WAIT_INTERVAL_MS = 50;
@@ -21,18 +21,29 @@ function isElementComfortablyInView(el: HTMLElement, scrollContainer?: HTMLEleme
 
 /**
  * Consumes a pending navigation highlight target, waits reliably across lazy route
- * loads and AnimatePresence transitions until the element is mounted, smoothly scrolls
- * it into view if needed, and runs a 3-second rainbow + zoom-dance highlight.
+ * loads and AnimatePresence transitions until the element is mounted, scrolls it into view
+ * if needed (smoothly, or at once with "reduce motion"), and marks it for 3 seconds.
  */
 export function useScrollAndHighlight(
   view: 'pomodoro' | 'reminder' | 'notes',
   selectorBuilder: (targetId?: string) => string,
   readyCount: number
 ): { highlightedId: string | null; clearHighlight: () => void } {
-  const pendingRef = useRef<{ id?: string } | null | undefined>(undefined);
-  if (pendingRef.current === undefined) {
-    pendingRef.current = consumePendingHighlightTarget(view);
-  }
+  const pendingRef = useRef<{ id?: string } | null>(null);
+  const [asked, setAsked] = useState(0);
+
+  // Read when the page stands, never while it is being drawn: React may throw a drawing away and
+  // start again, and the target would be gone with it. A page that is already open listens for more.
+  useLayoutEffect(() => {
+    const take = () => {
+      const target = consumePendingHighlightTarget(view);
+      if (!target) return;
+      pendingRef.current = target;
+      setAsked((n) => n + 1);
+    };
+    take();
+    return onPendingHighlightTarget(take);
+  }, [view]);
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const selectorBuilderRef = useRef(selectorBuilder);
@@ -107,8 +118,14 @@ export function useScrollAndHighlight(
         return;
       }
 
-      const scrollParent = el.closest<HTMLElement>('.notes-list-scroll');
+      const scrollParent = el.closest<HTMLElement>('.ws-stage-body');
       if (isElementComfortablyInView(el, scrollParent)) {
+        startHighlight();
+        return;
+      }
+      // Somebody who asked for less motion is there at once.
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        el.scrollIntoView({ block: 'center' });
         startHighlight();
         return;
       }
@@ -148,7 +165,7 @@ export function useScrollAndHighlight(
         scrollTarget.removeEventListener('scrollend', scrollListener);
       }
     };
-  }, [readyCount, view]);
+  }, [asked, readyCount, view]);
 
   return { highlightedId, clearHighlight: () => clearHighlight(false) };
 }

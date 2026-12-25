@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Pause, Play, SkipForward, Timer, X, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import './focusTools.css';
+import { StepWindow } from './StepWindow';
 
 const IGNITION_SECONDS = 120;
 
@@ -26,8 +26,8 @@ function formatClock(totalSeconds: number): string {
 }
 
 /**
- * Anti-freeze "2-Minute Ignition" overlay.
- * Hides every other task and runs a calm wall-clock 2:00 timer so starting feels effortless.
+ * Two minutes of one thing, so that starting feels easy. Everything else is out of sight, the clock
+ * follows the time on the wall, and a light behind the words leaves as slowly as the minutes pass.
  */
 export function TwoMinuteIgnition({
   reminder,
@@ -43,22 +43,6 @@ export function TwoMinuteIgnition({
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
   const finished = remaining <= 0;
 
-  // As one step of a sprint the timer takes the keyboard when it comes up. The button that was
-  // just pressed belonged to the task before and is gone, and a screen reader hears the new task.
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inSprint = Boolean(sprint);
-  useEffect(() => {
-    if (inSprint) dialogRef.current?.focus();
-  }, [inSprint]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   useEffect(() => {
     if (!running || finished) return;
     const endAt = Date.now() + remaining * 1000;
@@ -71,90 +55,73 @@ export function TwoMinuteIgnition({
   }, [running, finished]);
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={sprint ? -1 : undefined}
-      className={sprint ? 'rem-modal-backdrop sprint-step' : 'rem-modal-backdrop'}
-      role="dialog"
-      aria-modal="true"
-      aria-label={
+    <StepWindow
+      label={
         sprint
           ? `Quick sprint, task ${sprint.position} of ${sprint.total}: ${reminder.title}`
           : `2-Minute Ignition for ${reminder.title}`
       }
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      name={sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}
+      title={reminder.title}
+      detail={`First tiny step: ${starterLabel}`}
+      light={!finished && <TwoMinuteLight isResting={!running} />}
+      inSprint={Boolean(sprint)}
+      isFirst={!sprint || sprint.position === 1}
+      onClose={onClose}
+      ways={
+        <>
+          {sprint && (
+            <button type="button" className="btn plain" onClick={sprint.onSkip}>
+              Skip
+            </button>
+          )}
+          <button type="button" className="btn plain" onClick={onClose}>
+            {sprint ? 'Stop sprint' : 'Park it'}
+          </button>
+        </>
+      }
     >
-      <div className="rem-modal-card ignition-card">
-        <div className="ignition-kicker">
-          <Zap size={12} aria-hidden="true" />
-          <span>{sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}</span>
-        </div>
-
-        <h2 className="ignition-title">{reminder.title}</h2>
-        <p className="ignition-step">
-          First tiny step: <strong>{starterLabel}</strong>
-        </p>
-
-        <div className="ignition-clock" aria-live="off">
+      <div className="ignition-say">
+        <span className="ignition-clock" role="timer" aria-live="off" aria-label="Time left">
           {formatClock(remaining)}
-        </div>
-        <div className="ignition-status" role="status">
+        </span>
+        <p role="status">
           {finished
             ? 'You started. Keep going or call it a win?'
             : running
               ? 'Just 2 minutes. Everything else can wait.'
               : 'Paused'}
-        </div>
-
-        <div className="ignition-actions">
-          {!finished && (
-            <button
-              type="button"
-              className="ignition-btn"
-              onClick={() => setRunning((r) => !r)}
-            >
-              {running ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-              <span>{running ? 'Pause' : 'Resume'}</span>
-            </button>
-          )}
+        </p>
+      </div>
+      <div className="ignition-acts">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            onComplete(reminder.id);
+            if (!sprint) onClose();
+          }}
+        >
+          Done
+        </button>
+        {!finished && (
+          <button type="button" className="btn plain is-strong" onClick={() => setRunning((r) => !r)}>
+            {running ? 'Pause' : 'Resume'}
+          </button>
+        )}
+        {onKeepGoing && (
           <button
             type="button"
-            className="ignition-btn"
+            className="btn plain is-strong"
             onClick={() => {
-              onComplete(reminder.id);
-              if (!sprint) onClose();
+              onKeepGoing(reminder.title);
+              onClose();
             }}
           >
-            <Check size={13} aria-hidden="true" />
-            <span>Done</span>
+            Keep going (25m)
           </button>
-          {sprint && (
-            <button type="button" className="ignition-btn" onClick={sprint.onSkip}>
-              <SkipForward size={13} aria-hidden="true" />
-              <span>Skip</span>
-            </button>
-          )}
-          {onKeepGoing && (
-            <button
-              type="button"
-              className="ignition-btn"
-              onClick={() => {
-                onKeepGoing(reminder.title);
-                onClose();
-              }}
-            >
-              <Timer size={13} aria-hidden="true" />
-              <span>Keep going (25m)</span>
-            </button>
-          )}
-          <button type="button" className="ignition-btn is-ghost" onClick={onClose}>
-            <X size={13} aria-hidden="true" />
-            <span>{sprint ? 'Stop sprint' : 'Park it'}</span>
-          </button>
-        </div>
+        )}
       </div>
-    </div>
+    </StepWindow>
   );
 }

@@ -34,10 +34,10 @@ beforeEach(() => {
     if (!String(url).includes('/rpc/contribution')) return new Response('{}');
     const call = JSON.parse(init!.body as string) as Call;
     calls.push(call);
-    const result = answer(call);
+    const result = await answer(call);
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   }));
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  vi.stubGlobal('confirm', vi.fn(() => { throw new Error('A window of the browser asked'); }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   localStorage.clear();
   uid = 'owner' + ++user;
@@ -127,6 +127,41 @@ it('makes one note when the connection drops after saving', async () => {
   expect(button('Save as a note')).toBeUndefined();
 });
 
+it('never deletes a text whose saving did not work, however quickly that is pressed', async () => {
+  await center([notice(), notice({ id: 'n2', doc: 'd2', title: 'Plan', last: false, others: 1 })], ['Changed']);
+  const working = answer;
+  let go!: () => void;
+  // "OK" takes its time. Both presses about the other text wait behind it.
+  answer = (call) => call.action === 'notice_done' && (call.args.ids as string[])[0] === 'n2'
+    ? new Promise((done) => { go = () => done(working(call)); }) : working(call);
+  vi.spyOn(localStore, 'change').mockResolvedValue();
+  await click('OK');
+  await click('Save as a note');
+  await click('Delete shared version');
+  await click('Delete for good');
+  await act(async () => go());
+  await settle();
+  expect(only('notice_done').map(({ args }) => args.ids)).toEqual([['n2']]);
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe(
+    '“Save as a note: Trip” did not work. Could not save the note on this device. Nothing was deleted. '
+      + '“Delete shared version: Trip” did not happen, because “Save as a note: Trip” did not work.');
+  expect(button('Save as a note')).toBeDefined();
+});
+
+it('takes back the question about deleting when the saving before it did not work', async () => {
+  await center([notice()], ['Changed']);
+  let go!: () => void;
+  vi.spyOn(localStore, 'change').mockReturnValue(new Promise((done) => { go = done; }));
+  await click('Save as a note');
+  await click('Delete shared version');
+  expect(host.querySelector('.unfold.is-on .cn-ask')).not.toBeNull();
+  await act(async () => go());
+  await settle();
+  expect(host.textContent).toContain('Nothing was deleted.');
+  expect(host.querySelector('.unfold.is-on .cn-ask')).toBeNull();
+  expect(only('notice_done')).toEqual([]);
+});
+
 it('never ends the shared text when the note could not be saved', async () => {
   await center([notice()], ['Changed']);
   vi.spyOn(localStore, 'change').mockResolvedValue();
@@ -147,11 +182,13 @@ it('offers the shared text when the original was deleted, even if nobody changed
 it('asks before deleting a shared version, and mentions earlier copies', async () => {
   await center([notice({ earlier: 2 })], ['Changed']);
   expect(host.textContent).toContain('earlier copies (2)');
-  vi.mocked(confirm).mockReturnValue(false);
+  await click('Delete shared version');
+  expect(host.textContent).toContain('Permanently delete the shared version? This cannot be undone.');
+  await click('Keep it');
+  expect(only('notice_done')).toHaveLength(0);
   await click('Delete shared version');
   expect(only('notice_done')).toHaveLength(0);
-  vi.mocked(confirm).mockReturnValue(true);
-  await click('Delete shared version');
+  await click('Delete for good');
   expect(only('notice_done')).toHaveLength(1);
   expect(await savedNotes()).toEqual([mine]);
 });

@@ -58,19 +58,19 @@ export function SmartSearchStatus({
   const info = describe(phase);
   if (!info) return null;
   return (
-    <div className="smart-search-status">
+    <div className="notice smart-search-status">
       <span>
         <span role="status">{info.text}</span>
         {/* Kept out of the live region so screen readers don't announce every step. */}
-        {info.detail && <span className="smart-search-status-detail"> {info.detail}</span>}
+        {info.detail && <span className="tabular-nums"> {info.detail}</span>}
       </span>
       {info.action && (
-        <button type="button" onClick={onEnable} className="smart-search-status-btn">
+        <button type="button" onClick={onEnable} className="link-btn smart-search-status-btn">
           {info.action}
         </button>
       )}
       {info.refuse && (
-        <button type="button" onClick={onDecline} className="smart-search-status-btn">
+        <button type="button" onClick={onDecline} className="link-btn smart-search-status-btn">
           {info.refuse}
         </button>
       )}

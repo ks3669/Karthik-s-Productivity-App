@@ -1,389 +1,208 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Repeat, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Unfold } from '../../../core/ui/Unfold';
+import type { OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { occursOnDate } from '../../../domain/reminders/occurrence';
-import { formatTime12h, hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
-import {
-  CALENDAR_WEEKDAYS,
-  buildCalendarMonthGrid,
-  buildCalendarWeekDays,
-  type CalendarDayBucket
-} from './calendarModel';
+import { useCarryInCalendar, type CalendarCarrying } from '../carry/useCarryInCalendar';
+import { useNarrow } from '../hooks/useNarrow';
+import { CalendarDays, CalendarEntries } from './CalendarDays';
+import { OpenedDay, type RenderReminder } from './OpenedDay';
+import { SettlingCalendar } from './SettlingCalendar';
+import { ANY_DAY, daysOnShow, fillDays, monthOnShow, withoutDay, type CalendarView } from './calendarModel';
+import { monthTitle, weekTitle } from './calendarWords';
 import './calendar.css';
 
-export interface AgendaDayBucket {
-  iso: string;
-  date: Date;
-  label: string;
-  sublabel: string;
-  isToday: boolean;
-  items: ReminderItem[];
-}
-
-export type CalendarViewMode = 'week' | 'month';
-
-function addDays(base: Date, days: number): Date {
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
-}
-
-/**
- * Kept exported for backwards compatibility with existing schedule tests.
- * Groups active reminders into a 7-day rolling agenda window and an unscheduled list.
- */
-export function buildWeekAgendaDays(
-  reminders: ReminderItem[],
-  weekOffset: number,
-  refDate = new Date()
-): { days: AgendaDayBucket[]; unscheduled: ReminderItem[] } {
-  const startDay = addDays(refDate, weekOffset * 7);
-  const todayIso = toIsoDate(refDate);
-  const tomorrowIso = toIsoDate(addDays(refDate, 1));
-
-  const days: AgendaDayBucket[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    const date = addDays(startDay, i);
-    const iso = toIsoDate(date);
-    const isToday = iso === todayIso;
-    const isTomorrow = iso === tomorrowIso;
-    const weekday = date.toLocaleDateString(undefined, { weekday: 'short' });
-    const monthDay = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-    const occurring = reminders
-      .filter((rem) => occursOnDate(rem.schedule, date))
-      .sort((a, b) => {
-        const tA = a.schedule?.time ?? '99:99';
-        const tB = b.schedule?.time ?? '99:99';
-        return tA.localeCompare(tB);
-      });
-
-    days.push({
-      iso,
-      date,
-      label: isToday ? 'Today' : isTomorrow ? 'Tomorrow' : weekday,
-      sublabel: isToday || isTomorrow ? `${weekday} · ${monthDay}` : monthDay,
-      isToday,
-      items: occurring
-    });
-  }
-
-  const unscheduled = reminders.filter((rem) => !hasActiveSchedule(rem.schedule));
-  return { days, unscheduled };
-}
-
 interface WeekAgendaViewProps {
-  reminders: ReminderItem[];
+  reminders: readonly ReminderItem[];
+  now: Date;
+  /** 0 is the week of today. The page keeps it, so it is still there after a look at the list. */
   weekOffset: number;
   onChangeWeekOffset: (next: number) => void;
-  onSelectReminder: (id: string) => void;
-  renderReminderCard: (rem: ReminderItem) => ReactNode;
+  /** Lights a row, so that the eye finds the one that was pressed. */
+  onLight?: (id: string) => void;
+  /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
+  onAddOn?: (day: string | null) => void;
+  /** What happens when a reminder is carried to another day. Left out where nothing can be moved. */
+  carrying?: CalendarCarrying;
+  /** The order somebody gave what has no time. */
+  ownOrder?: OwnOrder;
+  renderReminderCard: RenderReminder;
 }
 
-const WEEK_CHIP_PREVIEW_LIMIT = 3;
+/** What is open below the calendar: a day or `ANY_DAY`, and the reminder that was pressed for it. */
+interface Opened {
+  key: string;
+  by: string | null;
+}
 
+const VIEWS: Array<[CalendarView, string]> = [['week', 'Week'], ['month', 'Month']];
+/** Beside the days, while something is in the hand: hold it there, and the calendar turns. */
+const SIDES = [[-1, 'is-left', ChevronLeft], [1, 'is-right', ChevronRight]] as const;
+const NO_ORDER: OwnOrder = {};
+
+/** All reminders in a week or a month. A day opens below it, with everything that can be done in the list. */
 export function WeekAgendaView({
   reminders,
+  now,
   weekOffset,
   onChangeWeekOffset,
-  onSelectReminder,
+  onLight,
+  onAddOn,
+  carrying,
+  ownOrder = NO_ORDER,
   renderReminderCard
 }: WeekAgendaViewProps) {
-  const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
+  const isNarrow = useNarrow();
+  const [view, setView] = useState<CalendarView>('week');
   const [monthOffset, setMonthOffset] = useState(0);
-  const [selectedIso, setSelectedIso] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const offset = view === 'week' ? weekOffset : monthOffset;
 
-  const weekData = useMemo(
-    () => buildCalendarWeekDays(reminders, weekOffset),
-    [reminders, weekOffset]
+  const days = useMemo(
+    () => fillDays(daysOnShow(view, offset, now), reminders, now, ownOrder),
+    [view, offset, reminders, now, ownOrder]
   );
+  const anyDay = useMemo(() => withoutDay(reminders, ownOrder), [reminders, ownOrder]);
 
-  const monthData = useMemo(
-    () => buildCalendarMonthGrid(reminders, monthOffset),
-    [reminders, monthOffset]
-  );
+  const shell = useRef<HTMLDivElement>(null);
+  const turnTo = view === 'week' ? onChangeWeekOffset : setMonthOffset;
+  const onTurn = (way: number) => turnTo(offset + way);
+  const carry = useCarryInCalendar(shell, { reminders, ownOrder, now, carrying, onTurn });
 
-  const visibleDays: CalendarDayBucket[] =
-    viewMode === 'week' ? weekData.days : monthData.cells;
+  const open = useMemo(() => {
+    if (opened?.key === ANY_DAY) return { key: ANY_DAY, date: null, items: anyDay, isOver: false };
+    const day = days.find(({ iso }) => iso === opened?.key);
+    return day ? { ...day, key: day.iso } : null;
+  }, [opened, days, anyDay]);
+  // While it closes it still has to be there, or the page would jump.
+  const [drawn, setDrawn] = useState(open);
+  if (open && open !== drawn) setDrawn(open);
 
-  const selectedDay = useMemo(
-    () => (selectedIso ? visibleDays.find((d) => d.iso === selectedIso) ?? null : null),
-    [selectedIso, visibleDays]
-  );
-
-  // Close the thought panel if the user navigates away to a range that doesn't include that day.
+  // Turned to another week, the day is closed for good and does not come back with its week.
   useEffect(() => {
-    if (selectedIso && !visibleDays.some((d) => d.iso === selectedIso)) {
-      setSelectedIso(null);
-    }
-  }, [selectedIso, visibleDays]);
+    if (opened && !open) setOpened(null);
+  }, [opened, open]);
 
-  const unscheduled = viewMode === 'week' ? weekData.unscheduled : monthData.unscheduled;
-
-  const rangeLabel = useMemo(() => {
-    if (viewMode === 'month') return monthData.monthLabel;
-    const first = weekData.days[0]?.date;
-    const last = weekData.days[6]?.date;
-    if (!first || !last) return '';
-    const startText = first.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const endText = last.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    return `${startText} – ${endText}`;
-  }, [viewMode, weekData.days, monthData.monthLabel]);
-
-  const atCurrent = viewMode === 'week' ? weekOffset === 0 : monthOffset === 0;
-
-  const handleToggleDay = (iso: string) => {
-    setSelectedIso((prev) => (prev === iso ? null : iso));
+  const close = () => {
+    // The keyboard goes back to the day, and not to what happened to be in front of the open part.
+    shell.current?.querySelector<HTMLElement>('.cal-any-name[aria-pressed="true"], .cal-num[aria-pressed="true"]')?.focus({ preventScroll: true });
+    setOpened(null);
   };
+  const press = (key: string, by: string | null = null) => {
+    const isAgain = opened?.key === key && (by === null || by === opened.by);
+    setOpened(isAgain ? null : { key, by });
+    if (by && !isAgain) onLight?.(by);
+  };
+
+  const [first, last] = [days[0].date, days[days.length - 1].date];
 
   return (
     <div
-      className="cal-shell"
-      aria-label={viewMode === 'week' ? 'Current Week Calendar' : 'Month Calendar'}
+      ref={shell}
+      className={`cal-shell${carry.inHand ? ' cal-carrying' : ''}`}
+      role="group"
+      aria-label={view === 'week' ? 'Current Week Calendar' : 'Month Calendar'}
     >
-      <div className="agenda-header-bar">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2">
-            <CalendarDays size={16} aria-hidden="true" />
-            <span className="font-bold text-[0.9rem]">{rangeLabel}</span>
+      <div className="cal-head">
+        {view === 'week' ? (
+          <h2>
+            {weekTitle(first, last)}
+            <span className="cal-year">, {last.getFullYear()}</span>
+          </h2>
+        ) : (
+          <h2>{monthTitle(monthOnShow(offset, now))}</h2>
+        )}
+        <div className="cal-ways">
+          <div className="cal-range" role="group" aria-label="Calendar range">
+            {VIEWS.map(([one, word]) => (
+              <button
+                key={one}
+                type="button"
+                className="word"
+                aria-pressed={view === one}
+                onClick={() => {
+                  setView(one);
+                  setOpened(null);
+                }}
+              >
+                {word}
+              </button>
+            ))}
           </div>
-
-          <div className="cal-mode-switch" role="group" aria-label="Calendar range">
-            <button
-              type="button"
-              aria-pressed={viewMode === 'week'}
-              onClick={() => {
-                setViewMode('week');
-                setSelectedIso(null);
-              }}
-              className={`cal-mode-btn${viewMode === 'week' ? ' active' : ''}`}
-            >
-              Week
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === 'month'}
-              onClick={() => {
-                setViewMode('month');
-                setSelectedIso(null);
-              }}
-              className={`cal-mode-btn${viewMode === 'month' ? ' active' : ''}`}
-            >
-              Month
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              viewMode === 'week'
-                ? onChangeWeekOffset(weekOffset - 1)
-                : setMonthOffset((mOff) => mOff - 1)
-            }
-            aria-label={viewMode === 'week' ? 'Previous week' : 'Previous month'}
-            className="sched-nav-btn"
-          >
-            <ChevronLeft size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (viewMode === 'week') onChangeWeekOffset(0);
-              else setMonthOffset(0);
-            }}
-            disabled={atCurrent}
-            className="doc-tool-btn text-[0.75rem]"
-          >
+          <button type="button" className="btn plain" disabled={offset === 0} onClick={() => turnTo(0)}>
             Today
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              viewMode === 'week'
-                ? onChangeWeekOffset(weekOffset + 1)
-                : setMonthOffset((mOff) => mOff + 1)
-            }
-            aria-label={viewMode === 'week' ? 'Next week' : 'Next month'}
-            className="sched-nav-btn"
-          >
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
+          {([['Previous', -1, ChevronLeft], ['Next', 1, ChevronRight]] as const).map(([word, by, Sign]) => (
+            <button
+              key={word}
+              type="button"
+              className="icon-btn"
+              aria-label={`${word} ${view}`}
+              title={`${word} ${view}`}
+              onClick={() => onTurn(by)}
+            >
+              <Sign size={16} aria-hidden="true" />
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Connected "thought" expansion rising above the calendar grid when a day is clicked */}
-      <AnimatePresence initial={false}>
-        {selectedDay && (
-          <m.div
-            key="cal-thought-panel"
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.985 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="cal-thought-wrap"
-            style={{ '--connector-col': selectedDay.weekdayIndex } as CSSProperties}
-            role="region"
-            aria-label={`Reminders for ${selectedDay.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}
+      <SettlingCalendar calendar={shell} view={view} offset={offset} days={days} anyDay={anyDay} inHand={carry.inHand}>
+        <section className="cal-any" aria-label="Unscheduled reminders">
+          <button
+            type="button"
+            className="cal-any-name"
+            aria-pressed={opened?.key === ANY_DAY}
+            aria-label={`Any day, ${anyDay.length} without a date`}
+            onClick={() => press(ANY_DAY)}
           >
-            <div className="cal-thought-card">
-              <div className="cal-thought-head">
-                <div className="cal-thought-title">
-                  <span>
-                    {selectedDay.date.toLocaleDateString(undefined, {
-                      weekday: 'long',
-                      month: 'short',
-                      day: 'numeric'
-                    })}
-                  </span>
-                  <span className="cal-thought-count">
-                    {selectedDay.items.length} {selectedDay.items.length === 1 ? 'reminder' : 'reminders'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIso(null)}
-                  aria-label="Close day reminders"
-                  className="cal-thought-close"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-
-              {selectedDay.items.length === 0 ? (
-                <div className="cal-thought-empty">Nothing scheduled on this day yet.</div>
-              ) : (
-                <div className="cal-thought-list">
-                  {selectedDay.items.map((rem) => (
-                    <div key={`${selectedDay.iso}-${rem.id}`}>
-                      {renderReminderCard(rem)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="cal-thought-stem-track" aria-hidden="true">
-              <div className="cal-thought-stem">
-                <span className="cal-thought-stem-line" />
-                <span className="cal-thought-stem-dot" />
-              </div>
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {viewMode === 'week' ? (
-        <div className="cal-week-grid">
-          {weekData.days.map((day) => {
-            const isSelected = selectedIso === day.iso;
-            const visibleItems = day.items.slice(0, WEEK_CHIP_PREVIEW_LIMIT);
-            const overflowCount = day.items.length - visibleItems.length;
-            return (
-              <button
-                key={day.iso}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={`${day.label} ${day.sublabel}, ${day.items.length} ${day.items.length === 1 ? 'reminder' : 'reminders'}`}
-                onClick={() => handleToggleDay(day.iso)}
-                className={`cal-week-day${day.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-              >
-                <div className="cal-week-head">
-                  <div>
-                    <div className="cal-week-dow">{day.weekdayShort}</div>
-                    <div className="cal-week-num">{day.dayNumber}</div>
-                  </div>
-                  {day.items.length > 0 && (
-                    <span className="agenda-count-badge">{day.items.length}</span>
-                  )}
-                </div>
-
-                {day.items.length === 0 ? (
-                  <span className="cal-week-empty">Free</span>
-                ) : (
-                  <ul className="cal-week-items">
-                    {visibleItems.map((rem) => {
-                      const isRecurring = Boolean(rem.schedule && rem.schedule.repeat !== 'none');
-                      return (
-                        <li key={`${day.iso}-${rem.id}`} className="cal-week-chip" title={rem.title}>
-                          {rem.schedule?.time && (
-                            <span className="cal-week-chip-time">
-                              {formatTime12h(rem.schedule.time).replace(':00 ', '')}
-                            </span>
-                          )}
-                          {isRecurring && <Repeat size={9} className="inline mr-1 opacity-70" aria-hidden="true" />}
-                          <span>{rem.title}</span>
-                        </li>
-                      );
-                    })}
-                    {overflowCount > 0 && (
-                      <li className="cal-week-more">+{overflowCount} more</li>
-                    )}
-                  </ul>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          <div className="cal-month-weekdays" aria-hidden="true">
-            {CALENDAR_WEEKDAYS.map((dow) => (
-              <div key={dow} className="cal-month-dow">{dow}</div>
-            ))}
-          </div>
-
-          <div className="cal-month-grid">
-            {monthData.cells.map((cell) => {
-              const isSelected = selectedIso === cell.iso;
-              const count = cell.items.length;
-              return (
-                <button
-                  key={cell.iso}
-                  type="button"
-                  aria-pressed={isSelected}
-                  aria-label={`${cell.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${count} ${count === 1 ? 'reminder' : 'reminders'}`}
-                  onClick={() => handleToggleDay(cell.iso)}
-                  className={`cal-month-cell${cell.inCurrentMonth ? '' : ' is-outside'}${cell.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-                >
-                  <span className="cal-month-daynum">{cell.dayNumber}</span>
-                  {count > 0 ? (
-                    <span className="cal-month-badge">{count}</span>
-                  ) : (
-                    <span className="cal-month-badge-empty" aria-hidden="true" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {unscheduled.length > 0 && (
-        <section className="agenda-unscheduled-box" aria-label="Unscheduled reminders">
-          <div className="agenda-unscheduled-head">
-            <span>Unscheduled ({unscheduled.length})</span>
-            <span className="text-[0.72rem] opacity-75">No date set yet</span>
-          </div>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {unscheduled.map((rem) => (
-              <button
-                key={rem.id}
-                type="button"
-                onClick={() => onSelectReminder(rem.id)}
-                className="agenda-unscheduled-pill"
-              >
-                <span>{rem.title}</span>
-                {rem.tag !== 'General' && (
-                  <span className="rem-tag" data-tag={rem.tag}>
-                    {rem.tag}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+            Any day
+          </button>
+          <CalendarEntries
+            {...carry}
+            day={null}
+            slot={-1}
+            items={anyDay}
+            most={isNarrow ? 8 : 16}
+            now={now}
+            onEntry={(id) => press(ANY_DAY, id)}
+            onMore={() => press(ANY_DAY)}
+          />
         </section>
-      )}
+
+        <div className="cal-in">
+          <div key={view} className={`cal-${view}`}>
+            <CalendarDays
+              {...carry}
+              view={view}
+              days={days}
+              month={monthOnShow(offset, now)}
+              now={now}
+              openDay={opened?.key ?? null}
+              onDay={(iso) => press(iso)}
+              onEntry={press}
+            />
+          </div>
+          {SIDES.map(([way, place, Sign]) => (
+            <i key={place} className={`cal-edge ${place}${carry.side === way ? ' is-on' : ''}`} aria-hidden="true">
+              <Sign size={18} />
+            </i>
+          ))}
+        </div>
+      </SettlingCalendar>
+
+      <Unfold open={open !== null} className="cal-opened">
+        {drawn && (
+          <OpenedDay
+            date={drawn.date}
+            items={drawn.items}
+            now={now}
+            onAdd={onAddOn && !drawn.isOver ? () => onAddOn(drawn.date ? drawn.key : null) : undefined}
+            onClose={close}
+            renderReminder={renderReminderCard}
+          />
+        )}
+      </Unfold>
     </div>
   );
 }

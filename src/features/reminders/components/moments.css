@@ -1,0 +1,185 @@
+/* What only shows at its moment: suggestions, late ones, often moved, two minutes. */
+@layer components {
+  /* ---------- What is offered for the words in the line to add ---------- */
+  /* Closed it takes no room at all, not even the distance to the line. The same goes for what was
+     taken: it opens while the offer closes, so the page below hardly moves. */
+  .rem-offer {
+    transition: margin 0.32s var(--soft);
+  }
+  .rem-offer:not(:has(.unfold.is-on)),
+  .rem-taken:not(.is-on) {
+    margin-top: -8px;
+  }
+
+  /* ---------- Late ones ---------- */
+  /* One small chip. What it opens stands next to it where there is room, and below it where there is none. */
+  .late {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 14px;
+  }
+  .late > .chip {
+    margin-inline-start: -12px;
+    font-weight: 500;
+  }
+  .late > .chip > svg {
+    transition: rotate 0.26s var(--soft);
+  }
+  .late > .chip[aria-expanded='true'] > svg {
+    rotate: 180deg;
+  }
+  .late-place:not(.is-on) {
+    margin-top: -8px;
+  }
+  /* The days stay with their words. Where all of it is too long for one line, they get the next. */
+  .late-days {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: inherit;
+  }
+  @media (max-width: 560px) {
+    .late .words {
+      gap: 0;
+      margin-inline-start: -7px;
+    }
+    .late .word {
+      padding-inline: 7px;
+    }
+    .late .or {
+      padding-inline-start: 7px;
+    }
+  }
+  /* On the smallest phones that would leave one day alone in a line. */
+  @media (max-width: 374px) {
+    .late-days {
+      display: contents;
+    }
+  }
+
+  /* ---------- Often moved ---------- */
+  /* Below the words of its row, in quiet grey. The answers follow the words directly. */
+  .often-moved {
+    padding-inline-start: var(--step);
+  }
+  .often-moved.is-on {
+    margin-bottom: 8px;
+  }
+  .often-moved .notice.is-bare {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    padding-inline-start: 0;
+    color: var(--pal-text-muted);
+  }
+  .often-moved .notice-text {
+    flex: none;
+    margin-inline-end: 14px;
+  }
+  .often-moved .notice.is-bare > .notice-actions {
+    margin-inline-start: -9px;
+  }
+  .often-moved .avoidance-step-form {
+    margin-top: 6px;
+  }
+
+  /* ---------- Two minutes, and the quick sprint ---------- */
+  /* The same feeling as the start card on Home: the words first, the ways out quiet at the top, and a
+     light that leaves as slowly as the two minutes pass. */
+  .ignition {
+    position: relative;
+    max-width: 460px;
+    padding-top: 16px;
+  }
+  .ignition-in {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    animation: fade-in 0.26s var(--soft);
+  }
+  .ignition-in > * {
+    grid-column: 1 / -1;
+  }
+  .ignition-in > .section-label {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .ignition-ways {
+    grid-area: 1 / 2;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    margin-inline-end: -12px;
+  }
+  .ignition-in > .dialog-title {
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  .ignition-detail {
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  /* Two lines of words are as high as the clock, so nothing jumps when they change. */
+  .ignition-say {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 40px;
+    margin-top: 14px;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+  .ignition-say > p {
+    margin: 0;
+    text-wrap: balance;
+  }
+  .ignition-clock {
+    flex: none;
+    font-size: var(--text-clock-sm);
+    line-height: var(--text-clock-sm--line-height);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .ignition-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 0;
+    min-height: 40px;
+    margin: 12px -12px 0 0;
+  }
+  .ignition-acts > .btn-primary {
+    min-height: 40px;
+    margin-inline-end: 4px;
+    padding-inline: 20px;
+    font-size: var(--text-sm);
+  }
+  .ignition-acts.is-days {
+    margin-inline-start: -12px;
+  }
+  /* All of them stay in one row. With "Resume" in the place of "Pause" the last one would go into the
+     next, and a double tap would land on it. */
+  @media (max-width: 374px) {
+    .ignition-acts > .btn-primary {
+      padding-inline: 16px;
+    }
+    .ignition-acts > .plain {
+      padding-inline: 8px;
+    }
+    .ignition-acts.is-days {
+      margin-inline-start: -8px;
+    }
+  }
+  /* The window takes the keyboard itself when the next task comes up. It fills the screen, so a
+     ring around it would only frame the whole page. Its buttons keep their rings. */
+  .sprint-step:focus {
+    outline: none;
+  }
+}

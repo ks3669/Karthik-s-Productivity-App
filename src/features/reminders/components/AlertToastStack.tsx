@@ -1,11 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { BellRing, CalendarClock, Check, Clock, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { formatScheduleSummary, hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { setPendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { getActiveUserScopeId } from '../../../core/storage/scope';
+import { SettlingList } from '../../../core/ui/SettlingList';
+import { Unfold } from '../../../core/ui/Unfold';
+import { useSay } from '../../../core/ui/useSay';
+import { useAlertAnswers } from '../hooks/useAlertAnswers';
+import { useAlertPlace } from '../hooks/useAlertPlace';
+import { useNow } from '../hooks/useNow';
+import { AlertLine, type Later } from './AlertLine';
 import { useReminderAlerts, type ActiveAlertItem } from './ReminderAlertsContext';
+import './alerts.css';
 
 /** Cards shown at once. The line above them says how many are due in all. */
 const MAX_VISIBLE_ALERTS = 4;
+/** How long a ticked card stays, so that the tick can be seen. As long as a row in the list. */
+const TICK_SEEN_MS = 620;
 
 /**
  * Words for screen readers each time a new alert arrives. The cards alone are silent to them.
@@ -34,135 +44,175 @@ function useAlertAnnouncement(activeAlerts: ActiveAlertItem[]): { id: number; te
   return announcement;
 }
 
+interface Ticked {
+  alert: ActiveAlertItem;
+  /** Its place among the others. */
+  at: number;
+  owner: string | null;
+}
+
+/** What can be done with a card. */
+interface Answers {
+  tick: (alert: ActiveAlertItem) => void;
+  seen: (alert: ActiveAlertItem) => void;
+  view: (alert: ActiveAlertItem) => void;
+  later: (alert: ActiveAlertItem, when: Later) => void;
+  clearAll: () => void;
+}
+
 export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => void }) {
-  const { activeAlerts } = useReminderAlerts();
+  const { activeAlerts, markAlertViewed, dismissAllAlerts, snoozeAlert } = useReminderAlerts();
   const announcement = useAlertAnnouncement(activeAlerts);
+  const say = useSay();
+  const { tick, move } = useAlertAnswers();
+  const [ticked, setTicked] = useState<Ticked[]>([]);
+
+  // A ticked one is done at once, and with that its alert is over. Its card stays a moment longer, but
+  // never on the screen of somebody else.
+  const alerts = ticked.reduce((all, { alert, at, owner }) => {
+    const isThere = all.some(({ occurrenceKey }) => occurrenceKey === alert.occurrenceKey);
+    if (isThere || owner !== getActiveUserScopeId()) return all;
+    return [...all.slice(0, at), alert, ...all.slice(at)];
+  }, activeAlerts);
+  const tickedKeys = new Set(ticked.map(({ alert }) => alert.occurrenceKey));
+
+  const answers: Answers = {
+    tick(alert) {
+      if (tickedKeys.has(alert.occurrenceKey)) return;
+      const held = { alert, at: alerts.indexOf(alert), owner: getActiveUserScopeId() };
+      const letGo = () => setTicked((all) => all.filter((one) => one !== held));
+      setTicked((all) => [...all, held]);
+      void tick(alert.reminder).then((isSaved) => {
+        // The card stays and its circle is empty again, so nobody believes that it is done.
+        if (!isSaved) return letGo();
+        window.setTimeout(() => {
+          markAlertViewed(alert.occurrenceKey);
+          letGo();
+        }, TICK_SEEN_MS);
+      });
+    },
+    seen: ({ occurrenceKey }) => markAlertViewed(occurrenceKey),
+    view({ occurrenceKey, reminder }) {
+      // The page shows which one was meant, also when it stands far down or in a closed group.
+      setPendingHighlightTarget('reminder', reminder.id);
+      onOpenReminders();
+      markAlertViewed(occurrenceKey);
+    },
+    later({ occurrenceKey, reminder }, when) {
+      const wait = () => snoozeAlert(occurrenceKey, reminder, when);
+      if (when === 'tomorrow') return void move(reminder, wait);
+      void wait();
+      say(`It comes back in ${when === '15m' ? '15 minutes' : '1 hour'}`);
+    },
+    clearAll: dismissAllAlerts
+  };
 
   return (
     <>
       <div className="sr-only" role="status" aria-live="polite">
         <span key={announcement.id}>{announcement.text}</span>
       </div>
-      <AlertCards onOpenReminders={onOpenReminders} />
+      {alerts.length > 0 && <AlertCards alerts={alerts} tickedKeys={tickedKeys} answers={answers} />}
     </>
   );
 }
 
-function AlertCards({ onOpenReminders }: { onOpenReminders: () => void }) {
-  const { activeAlerts, markAlertViewed, dismissAllAlerts, snoozeAlert } = useReminderAlerts();
+function AlertCards({
+  alerts,
+  tickedKeys,
+  answers
+}: {
+  alerts: ActiveAlertItem[];
+  tickedKeys: ReadonlySet<string>;
+  answers: Answers;
+}) {
+  const now = useNow();
+  const listId = useId();
+  const stack = useAlertPlace();
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [foldedAt, setFoldedAt] = useState(0);
 
-  if (activeAlerts.length === 0) return null;
+  const isSeveral = alerts.length > 1;
+  // Only what was there is folded away. A new one opens the list again, so nobody misses it.
+  const isFolded = isSeveral && alerts.every(({ firedAt }) => firedAt <= foldedAt);
+  const visibleAlerts = alerts.slice(0, MAX_VISIBLE_ALERTS);
+  const isCut = !isFolded && alerts.length > visibleAlerts.length;
 
-  const visibleAlerts = activeAlerts.slice(0, MAX_VISIBLE_ALERTS);
-  const hiddenCount = activeAlerts.length - visibleAlerts.length;
+  // A card that is open gets small again when somebody goes on with the page.
+  useEffect(() => {
+    if (!openKey) return;
+    const press = (event: Event) => {
+      if (!stack.current?.contains(event.target as Node)) setOpenKey(null);
+    };
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, [openKey, stack]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !openKey) return;
+    // This Escape is for the card. A window behind it stays.
+    event.stopPropagation();
+    setOpenKey(null);
+  };
 
   return (
-    <div className="alert-toast-stack" role="region" aria-label="Reminder notifications">
-      {activeAlerts.length > 1 && (
-        <div className="alert-toast-card alert-toast-summary">
-          <span className="text-[0.78rem] font-semibold">
-            {activeAlerts.length} reminders due
-            {hiddenCount > 0 ? ` · newest ${visibleAlerts.length} shown` : ''}
-          </span>
-          <button type="button" onClick={dismissAllAlerts} className="alert-toast-btn-secondary">
-            Clear all
-          </button>
-        </div>
-      )}
-      <AnimatePresence initial={false}>
-        {visibleAlerts.map(({ occurrenceKey, reminder }) => {
-          const sched = formatScheduleSummary(reminder.schedule);
-          const hasSched = hasActiveSchedule(reminder.schedule);
-          const pendingSubs = reminder.subReminders.filter((s) => !s.completed);
-
-          return (
-            <m.div
-              key={occurrenceKey}
-              layout
-              initial={{ opacity: 0, y: -12, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, scale: 0.96 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="alert-toast-card"
+    <div
+      ref={stack}
+      className="alert-toast-stack"
+      role="region"
+      aria-label="Reminder notifications"
+      onKeyDown={onKeyDown}
+      // Who answers a card with the mouse while writing goes on writing in the same place.
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <div className={`alert-toast-box${isSeveral ? ' is-several' : ''}`}>
+        {isSeveral && (
+          <div className="alert-toast-card alert-toast-summary">
+            <button
+              type="button"
+              className="btn plain alert-toast-fold"
+              aria-expanded={!isFolded}
+              aria-controls={listId}
+              onClick={() => setFoldedAt(isFolded ? 0 : Date.now())}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="alert-toast-icon" aria-hidden="true">
-                    <BellRing size={14} />
-                  </span>
-                  <span className="font-bold text-[0.92rem] leading-snug truncate">
-                    {reminder.title}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => markAlertViewed(occurrenceKey)}
-                  aria-label="Dismiss notification"
-                  className="alert-toast-close"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              {hasSched && (
-                <div className="mt-1.5 inline-flex items-center gap-1.5 text-[0.74rem] font-semibold opacity-80">
-                  <CalendarClock size={12} aria-hidden="true" />
-                  <span>{sched}</span>
-                </div>
-              )}
-
-              {pendingSubs.length > 0 && (
-                <ul className="mt-2 pl-4 list-disc text-[0.79rem] opacity-90 space-y-0.5">
-                  {pendingSubs.slice(0, 3).map((sub) => (
-                    <li key={sub.id}>{sub.title}</li>
-                  ))}
-                  {pendingSubs.length > 3 && (
-                    <li className="list-none opacity-75">+{pendingSubs.length - 3} more</li>
-                  )}
-                </ul>
-              )}
-
-              <div className="flex items-center justify-between gap-2 mt-3 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <Clock size={11} className="opacity-65 mr-0.5" aria-hidden="true" />
-                  {(['15m', '1h', 'tomorrow'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => void snoozeAlert(occurrenceKey, reminder, mode)}
-                      className="alert-snooze-chip"
-                      title={`Snooze for ${mode}`}
-                    >
-                      {mode === 'tomorrow' ? 'Tomorrow' : mode}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenReminders();
-                      markAlertViewed(occurrenceKey);
-                    }}
-                    className="alert-toast-btn-secondary"
-                  >
-                    View
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => markAlertViewed(occurrenceKey)}
-                    className="alert-toast-btn-primary"
-                  >
-                    <Check size={12} aria-hidden="true" />
-                    <span>Got it</span>
-                  </button>
-                </div>
-              </div>
-            </m.div>
-          );
-        })}
-      </AnimatePresence>
+              <ChevronDown size={15} aria-hidden="true" />
+              <span>
+                {alerts.length} reminders due
+                {isCut ? ` · newest ${visibleAlerts.length} shown` : ''}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn plain is-strong"
+              title="They stay in your list"
+              onClick={answers.clearAll}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+        <Unfold open={!isFolded} id={listId}>
+          <SettlingList role="list" order={visibleAlerts.map(({ occurrenceKey }) => occurrenceKey).join('\n')}>
+            {visibleAlerts.map((alert) => {
+              const { occurrenceKey, reminder } = alert;
+              return (
+                <AlertLine
+                  key={occurrenceKey}
+                  reminder={reminder}
+                  now={now}
+                  isOpen={openKey === occurrenceKey}
+                  isTicked={tickedKeys.has(occurrenceKey)}
+                  onOpen={() => setOpenKey(openKey === occurrenceKey ? null : occurrenceKey)}
+                  onTick={() => answers.tick(alert)}
+                  onSeen={() => answers.seen(alert)}
+                  onView={() => answers.view(alert)}
+                  onLater={(when) => answers.later(alert, when)}
+                />
+              );
+            })}
+          </SettlingList>
+        </Unfold>
+      </div>
     </div>
   );
 }

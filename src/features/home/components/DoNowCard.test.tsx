@@ -1,31 +1,13 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react';
+import { act, StrictMode, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STORAGE_KEYS } from '../../../core/storage/keys';
-
-/** A stand-in for this device's storage. Nothing leaves this file. */
-const fake = vi.hoisted(() => ({
-  saved: new Map<string, unknown>(),
-  failReads: false,
-  /** While set, a read waits for it: storage that is still loading. */
-  loading: null as Promise<void> | null
-}));
-
-vi.mock('../../../core/storage/localStore', () => ({
-  localStore: {
-    async get(key: string, fallback: unknown) {
-      if (fake.loading) await fake.loading;
-      if (fake.failReads) throw new Error('storage is not available');
-      return fake.saved.has(key) ? structuredClone(fake.saved.get(key)) : fallback;
-    }
-  }
-}));
-
-import { useDailyBriefing } from '../../../core/ai/useDailyBriefing';
-import { consumePendingSprint } from '../../../core/bridge/playgroundBridge';
-import { announceWorkspace, setActiveUserScopeId } from '../../../core/storage/scope';
-import type { DoNowSuggestion } from '../../../domain/reminders/doNow';
+import { consumePendingFocusTask } from '../../../core/bridge/playgroundBridge';
+import { setActiveUserScopeId } from '../../../core/storage/scope';
+import { theWord } from '../../../core/ui/useSay';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import type { Offer } from '../offers';
+import { useStartCard } from '../useStartCard';
 import { DoNowCard } from './DoNowCard';
 import { rememberNotToday } from './notToday';
 
@@ -34,62 +16,63 @@ const TOMORROW = '2026-12-24';
 /** Wednesday December 23, 2026. */
 const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 23, hour, minute, second);
 
-const PLANTS: DoNowSuggestion = {
-  key: 'late:plants',
-  kind: 'late',
-  title: 'Water the plants',
-  detail: 'Overdue · yesterday',
-  ids: ['plants'],
-  missed: false
+const task = (id: string, title: string, date: string | null = null, time: string | null = null, more: Partial<ReminderItem> = {}) =>
+  ({
+    id, title, tag: 'General', completed: false, subReminders: [],
+    schedule: date === null && time === null ? null : { date, time, repeat: 'none' }, ...more
+  }) as ReminderItem;
+
+const TASKS = [
+  task('plants', 'Water the plants', '2026-12-22'),
+  task('meeting', 'Team meeting', TODAY, '08:00'),
+  task('c1', 'Call the dentist'), task('c2', 'Call mom back'), task('c3', 'Call the plumber'),
+  task('report', 'Write the report', TODAY, '15:00')
+];
+const PLANTS: Offer = { key: 'late:plants', kind: 'late', title: 'Water the plants', detail: 'Since yesterday', ids: ['plants'], missed: false };
+const MEETING: Offer = { key: 'late:meeting', kind: 'late', title: 'Team meeting', detail: 'Since 8:00 AM', ids: ['meeting'], missed: true };
+const CALLS: Offer = {
+  key: 'batch:ctx:calls', kind: 'batch', title: '3 Quick Calls', detail: 'Call the dentist, Call mom back, Call the plumber',
+  ids: ['c1', 'c2', 'c3'], missed: false
 };
-const MEETING: DoNowSuggestion = {
-  key: 'late:meeting',
-  kind: 'late',
-  title: 'Team meeting',
-  detail: 'Overdue · today at 8:00 AM',
-  ids: ['meeting'],
-  missed: true
-};
-const CALLS: DoNowSuggestion = {
-  key: 'batch:ctx:calls',
-  kind: 'batch',
-  title: '3 Quick Calls',
-  detail: 'Call the dentist, Call mom back, Call the plumber',
-  ids: ['c1', 'c2', 'c3'],
-  missed: false
-};
-const REPORT: DoNowSuggestion = {
-  key: 'next:report',
-  kind: 'next',
-  title: 'Write the report',
-  detail: 'Next up today at 3:00 PM',
-  ids: ['report'],
-  missed: false
-};
+const REPORT: Offer = { key: 'next:report', kind: 'next', title: 'Write the report', detail: 'Today at 3:00 PM', ids: ['report'], missed: false };
 const ALL = [PLANTS, MEETING, CALLS, REPORT];
 
 const onOpenService = vi.fn();
 const prefetchService = vi.fn();
+const tick = vi.fn();
+const move = vi.fn();
+const finish = vi.fn((_words: string, change?: () => void) => change?.());
 let root: Root | null = null;
 
-/** Draws the card with these offers. Called again, it hands the same card new ones. */
-async function show(suggestions: readonly DoNowSuggestion[], day = TODAY) {
-  if (!root) {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-  }
-  await act(async () => {
-    root!.render(
-      <DoNowCard
-        suggestions={suggestions}
-        day={day}
-        prefetchService={prefetchService}
-        onOpenService={onOpenService}
-      />
-    );
-  });
+const draw = async (page: ReactNode) => {
+  root ??= createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root!.render(page));
+};
+
+interface CardProps {
+  offers: readonly Offer[];
+  day: string;
+  reminders: ReminderItem[];
+  pageArea?: HTMLElement;
 }
+/** The card as Home draws it. Nothing it does is saved, only noted. */
+function Card({ offers, day, reminders, pageArea }: CardProps) {
+  return (
+    <DoNowCard
+      card={useStartCard(offers, { all: reminders, finish }, day)}
+      reminders={{ now: new Date(), tick, move }}
+      pageArea={pageArea}
+      prefetchService={prefetchService}
+      onOpenService={onOpenService}
+    />
+  );
+}
+/** The card with these offers. */
+const card = (offers: readonly Offer[], day = TODAY, reminders = TASKS, pageArea?: HTMLElement) => (
+  <Card offers={offers} day={day} reminders={reminders} pageArea={pageArea} />
+);
+/** Draws the card with these offers. Called again, it hands the same card new ones. */
+const show = (offers: readonly Offer[], day?: string, reminders?: ReminderItem[]) => draw(card(offers, day, reminders));
 
 /** Leaves Home: the card is taken down, as when another page opens. */
 async function leave() {
@@ -99,79 +82,96 @@ async function leave() {
 }
 
 /** Time passes with the page awake: the clock and the page's timers move together. */
-async function passTime(ms: number) {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-}
-
+const passTime = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 /** Long enough after a change for a press to count as meant for what is on screen now. */
 const settle = () => passTime(350);
 
 /** A text box somewhere else on the page, with the keyboard in it. */
 function typeElsewhere() {
-  const box = document.createElement('input');
-  document.body.appendChild(box);
-  box.focus();
+  const box = document.body.appendChild(document.createElement('input'));
+  act(() => box.focus());
   return box;
 }
 
-const card = () => document.querySelector('.do-now-card');
+const isUp = () => document.querySelector('.do-now-card') !== null;
 const title = () => document.querySelector('.do-now-title')?.textContent ?? null;
 const detail = () => document.querySelector('.do-now-detail')?.textContent ?? null;
-const buttons = () => Array.from(document.querySelectorAll('.do-now-card button')).map((b) => b.textContent);
+const clock = () => document.querySelector('[role="timer"]')?.textContent ?? null;
+const status = () => document.querySelector('.do-now-card [role="status"]')?.textContent ?? null;
+/** The light behind the words: where it began, and whether it moves. */
+const light = () => {
+  const style = document.querySelector<HTMLElement>('.do-now-card .two-minute-light')?.style;
+  return style ? [style.animationDelay, style.animationPlayState] : null;
+};
+const nameOf = (one: Element) => one.getAttribute('aria-label') ?? one.textContent;
+const buttons = () => [...document.querySelectorAll('.do-now-card button')].map(nameOf);
 const shield = () => document.querySelector('.do-now-shield');
 const button = (name: string) =>
-  Array.from(document.querySelectorAll<HTMLButtonElement>('.do-now-card button')).find(
-    (b) => b.textContent === name
-  ) ?? null;
+  [...document.querySelectorAll<HTMLButtonElement>('.do-now-card button')].find((one) => nameOf(one) === name) ?? null;
 
 async function press(name: string) {
   const target = button(name);
-  if (!target) throw new Error(`There is no "${name}" button on the card`);
+  if (!target) throw new Error(`There is no "${name}" button on the card, only ${buttons().join(', ')}`);
   await act(async () => target.click());
 }
+/** The same with the keyboard, which is then on the button. */
+async function enter(name: string) {
+  act(() => button(name)!.focus());
+  await press(name);
+}
+const undo = () => act(async () => theWord.now()!.undo!());
 
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   vi.setSystemTime(at(10, 15));
-  fake.saved.clear();
-  fake.failReads = false;
-  fake.loading = null;
-  onOpenService.mockClear();
-  prefetchService.mockClear();
+  window.localStorage.clear();
+  [onOpenService, prefetchService, tick, move, finish].forEach((spy) => spy.mockClear());
   rememberNotToday(null);
-  consumePendingSprint();
+  consumePendingFocusTask();
+  theWord.clear();
   setActiveUserScopeId(null);
 });
 
 afterEach(async () => {
+  // Another account takes over for a moment, so that no run of this test goes on in the next.
   await leave();
+  setActiveUserScopeId('nobody');
   setActiveUserScopeId(null);
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-describe('the "Do this now" card on Home', () => {
-  it('offers the most pressing thing with its three buttons', async () => {
-    await show(ALL);
-
-    expect(card()?.getAttribute('aria-label')).toBe('Do this now');
-    expect(title()).toBe('Water the plants');
-    expect(detail()).toBe('Overdue · yesterday');
-    expect(document.querySelector('.do-now-detail')?.classList.contains('is-late')).toBe(true);
-    expect(buttons()).toEqual(['Start 2 minutes', 'Pick another', 'Not today']);
+describe('the start card on Home', () => {
+  it('says beside the time that something is urgent, not in the colour of what is late', async () => {
+    await show([PLANTS], TODAY, [task('plants', 'Water the plants', '2026-12-22', null, { tag: 'Urgent' })]);
+    expect(detail()).toBe('Since yesterday Urgent');
+    expect(document.querySelector('.do-now-detail .is-late')?.textContent).toBe('Since yesterday');
+    await show([PLANTS]);
+    expect(detail()).toBe('Since yesterday');
   });
 
-  it('marks only an overdue task as late', async () => {
+  it('offers the most pressing thing, what to do with it, and the way to another one', async () => {
+    await show(ALL);
+    expect(document.querySelector('.do-now-card')?.getAttribute('aria-label')).toBe('A good place to start');
+    expect([title(), detail()]).toEqual(['Water the plants', 'Since yesterday']);
+    expect(document.querySelector('.do-now-detail .is-late')?.textContent).toBe('Since yesterday');
+    expect(buttons()).toEqual([
+      'Pick another', 'Hide until tomorrow', 'Start 2 minutes', 'Already done', 'Today', 'Tomorrow', 'Saturday'
+    ]);
+  });
+
+  it('marks only what is late as late, and offers other days only for that', async () => {
     await show([REPORT, CALLS]);
-    expect(detail()).toBe('Next up today at 3:00 PM');
-    expect(document.querySelector('.do-now-detail')?.classList.contains('is-late')).toBe(false);
+    expect(detail()).toBe('Today at 3:00 PM');
+    expect(document.querySelector('.do-now-card .is-late')).toBeNull();
+    expect(buttons()).toEqual(['Pick another', 'Hide until tomorrow', 'Start 2 minutes', 'Already done']);
   });
 
   it('is not there when nothing is worth offering', async () => {
     await show([]);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
     expect(document.querySelectorAll('button').length).toBe(0);
     // Nothing came or went, so no press is held back either.
     expect(shield()).toBeNull();
@@ -190,90 +190,282 @@ describe('the "Do this now" card on Home', () => {
 
   it('has no "Pick another" when there is only one thing to offer', async () => {
     await show([CALLS]);
-    expect(buttons()).toEqual(['Start 2 minutes', 'Not today']);
+    expect(buttons()).toEqual(['Hide until tomorrow', 'Start 2 minutes']);
   });
 
-  it('never offers "Start 2 minutes" for a missed meeting: it offers "Done or move it"', async () => {
+  it('never offers "Start 2 minutes" for a missed meeting: it is done, or it moves', async () => {
     await show([MEETING, PLANTS]);
     expect(title()).toBe('Team meeting');
-    expect(buttons()).toEqual(['Done or move it', 'Pick another', 'Not today']);
+    expect(buttons()).toEqual(['Pick another', 'Hide until tomorrow', 'Done', 'Today', 'Tomorrow', 'Saturday']);
 
     await settle();
     await press('Pick another');
-    expect(buttons()).toEqual(['Start 2 minutes', 'Pick another', 'Not today']);
+    expect(buttons()).toContain('Start 2 minutes');
+    expect(buttons()).not.toContain('Done');
   });
 
-  it('starts the one task on the Reminders page', async () => {
-    await show(ALL);
-    await settle();
-    await press('Start 2 minutes');
-
-    expect(onOpenService).toHaveBeenCalledTimes(1);
-    expect(onOpenService).toHaveBeenCalledWith('reminder');
-    expect(consumePendingSprint()).toEqual(['plants']);
-  });
-
-  it('starts every task of a batch, in order', async () => {
-    await show([CALLS, REPORT]);
-    await settle();
-    await press('Start 2 minutes');
-
-    expect(onOpenService).toHaveBeenCalledWith('reminder');
-    expect(consumePendingSprint()).toEqual(['c1', 'c2', 'c3']);
-  });
-
-  it('hands a missed meeting to the Reminders page too, which asks about it', async () => {
+  it('ticks the missed one, or moves it to the day that was pressed', async () => {
     await show([MEETING]);
     await settle();
-    await press('Done or move it');
-
-    expect(onOpenService).toHaveBeenCalledWith('reminder');
-    expect(consumePendingSprint()).toEqual(['meeting']);
+    await press('Tomorrow');
+    expect(move.mock.calls).toEqual([[TASKS[1], TOMORROW]]);
+    await press('Done');
+    expect(tick.mock.calls).toEqual([[TASKS[1]]]);
   });
 
-  it('starts what "Pick another" chose, not what was shown first', async () => {
-    await show(ALL);
+  it('ticks one that was done already without starting it', async () => {
+    await show([PLANTS]);
     await settle();
-    await press('Pick another');
-    await settle();
-    await press('Pick another');
-    await settle();
-    await press('Start 2 minutes');
-
-    expect(consumePendingSprint()).toEqual(['c1', 'c2', 'c3']);
+    await press('Already done');
+    expect(tick.mock.calls).toEqual([[TASKS[0]]]);
+    expect(clock()).toBeNull();
   });
 
-  it('changes nothing in the tasks and asks for nothing until a button is pressed', async () => {
+  it('changes nothing until a button is pressed', async () => {
     await show(ALL);
     await settle();
-    expect(onOpenService).not.toHaveBeenCalled();
-    expect(consumePendingSprint()).toBeNull();
+    [onOpenService, tick, move, finish].forEach((spy) => expect(spy).not.toHaveBeenCalled());
+    expect(theWord.now()).toBeNull();
   });
 
-  it('loads the Reminders page early when the main button is pointed at or reached by keyboard', async () => {
+  it('says which task each button is for', async () => {
     await show(ALL);
-    const main = button('Start 2 minutes')!;
-    expect(prefetchService).not.toHaveBeenCalled();
-
-    await act(async () => {
-      main.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    expect(prefetchService).toHaveBeenLastCalledWith('reminder');
-
-    prefetchService.mockClear();
-    await act(async () => main.focus());
-    expect(prefetchService).toHaveBeenLastCalledWith('reminder');
-  });
-
-  it('says which task the main button is for', async () => {
-    await show(ALL);
-    const main = button('Start 2 minutes')!;
-    const described = document.getElementById(main.getAttribute('aria-describedby') ?? '');
-    expect(described?.textContent).toBe('Water the plants');
+    for (const name of ['Start 2 minutes', 'Already done', 'Tomorrow']) {
+      expect(document.getElementById(button(name)!.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Water the plants');
+    }
   });
 });
 
-describe('a double tap on the "Do this now" card', () => {
+describe('two minutes in the card', () => {
+  it('run right there: nothing opens and nothing is saved', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    expect([title(), status(), clock()]).toEqual(['Water the plants', 'Just two minutes', '2:00']);
+    expect(buttons()).toEqual(['Stop', 'Done', 'Pause', 'Keep going']);
+    [onOpenService, tick, move, finish].forEach((spy) => expect(spy).not.toHaveBeenCalled());
+  });
+
+  it('count down, and say kindly when they are over', async () => {
+    await show([PLANTS]);
+    await settle();
+    await press('Start 2 minutes');
+    await passTime(1000);
+    expect(clock()).toBe('1:59');
+    await passTime(118_000);
+    expect([clock(), status()]).toEqual(['0:01', 'Just two minutes']);
+    await passTime(1000);
+    expect([clock(), status()]).toEqual([null, 'Two minutes are over. Well started.']);
+    expect(light()).toBeNull();
+    expect(buttons()).toEqual(['Stop', 'Done', 'Keep going']);
+    expect(tick).not.toHaveBeenCalled();
+  });
+
+  it('wait while they are paused', async () => {
+    await show([PLANTS]);
+    await settle();
+    await press('Start 2 minutes');
+    await passTime(30_000);
+    await press('Pause');
+    expect([clock(), status()]).toEqual(['1:30', 'Paused']);
+    await passTime(600_000);
+    expect(clock()).toBe('1:30');
+    await press('Resume');
+    await passTime(10_000);
+    expect([clock(), status()]).toEqual(['1:20', 'Just two minutes']);
+  });
+
+  it('have a light that is as far as the clock from its first moment, and rests with it', async () => {
+    await show([CALLS]);
+    await settle();
+    await press('Start 2 minutes');
+    expect([clock(), light()]).toEqual(['2:00', ['0s', 'running']]);
+    await passTime(40_000);
+    // Moving on by itself is up to the light. Told again where to begin, it would jump.
+    expect([clock(), light()]).toEqual(['1:20', ['0s', 'running']]);
+    await press('Done');
+    expect([title(), clock(), light()]).toEqual(['Call mom back', '2:00', ['0s', 'running']]);
+
+    await passTime(30_000);
+    await press('Pause');
+    expect([clock(), light()]).toEqual(['1:30', ['0s', 'paused']]);
+    // Another page was open meanwhile. The card is drawn anew, and the light has to catch up.
+    await leave();
+    await passTime(5000);
+    await show([CALLS]);
+    expect([clock(), light()]).toEqual(['1:30', ['-30s', 'paused']]);
+    await settle();
+    await press('Resume');
+    await passTime(10_000);
+    expect([clock(), light()]).toEqual(['1:20', ['-30s', 'running']]);
+  });
+
+  it('name one tiny step to begin with: the first open one, or one that fits the words', async () => {
+    const begin = async (one: Partial<ReminderItem>) => {
+      const reminder = task('a', 'Do it', TODAY, null, one);
+      await show([{ ...REPORT, key: 'next:a', title: reminder.title, ids: ['a'] }], TODAY, [reminder]);
+      await settle();
+      await press('Start 2 minutes');
+      const words = detail();
+      await leave();
+      setActiveUserScopeId('nobody');
+      setActiveUserScopeId(null);
+      return words;
+    };
+    const steps = [{ id: '1', title: 'Collect the numbers', completed: true }, { id: '2', title: 'Draft the first slide', completed: false }];
+    expect(await begin({ subReminders: steps })).toBe('First tiny step: Draft the first slide');
+    expect(await begin({ category: 'finance' })).toMatch(/^First tiny step: \S/);
+    expect(await begin({})).toBe('Only start. You can stop whenever you like.');
+  });
+
+  it('end with "Stop", and the same offer is back', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    await settle();
+    await press('Stop');
+    expect([title(), clock(), buttons()[2]]).toEqual(['Water the plants', null, 'Start 2 minutes']);
+    [tick, move, finish].forEach((spy) => expect(spy).not.toHaveBeenCalled());
+  });
+
+  it('go on in the Focus Timer with "Keep going", which is fetched as soon as somebody points at it', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    await settle();
+    expect(prefetchService).not.toHaveBeenCalled();
+    await act(async () => { button('Keep going')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+    expect(prefetchService).toHaveBeenLastCalledWith('pomodoro');
+    prefetchService.mockClear();
+    await enter('Keep going');
+    expect(prefetchService).toHaveBeenLastCalledWith('pomodoro');
+
+    expect(onOpenService.mock.calls).toEqual([['pomodoro']]);
+    expect(consumePendingFocusTask()).toBe('Water the plants');
+    expect(clock()).toBeNull();
+    expect(tick).not.toHaveBeenCalled();
+  });
+
+  it('walk through every task of a batch in order, and say at the end what happened', async () => {
+    await show([CALLS, REPORT]);
+    await settle();
+    await press('Start 2 minutes');
+    expect([title(), status(), buttons()]).toEqual([
+      'Call the dentist', 'Just two minutes · 1 of 3', ['Skip', 'Stop', 'Done', 'Pause', 'Keep going']
+    ]);
+    await passTime(40_000);
+    await press('Done');
+    expect(tick.mock.calls).toEqual([[TASKS[2]]]);
+    // Each one gets its own two minutes.
+    expect([title(), status(), clock()]).toEqual(['Call mom back', 'Just two minutes · 2 of 3', '2:00']);
+    await settle();
+    await press('Skip');
+    expect([title(), status()]).toEqual(['Call the plumber', 'Just two minutes · 3 of 3']);
+    await settle();
+    await press('Done');
+    expect(tick.mock.calls).toEqual([[TASKS[2]], [TASKS[4]]]);
+    expect(finish.mock.calls.map(([words]) => words)).toEqual(['', '', '1 done, 1 skipped']);
+    expect([title(), clock()]).toEqual(['3 Quick Calls', null]);
+  });
+
+  it('ask about one of the batch whose time has passed, with the days it can move to', async () => {
+    const late = TASKS.map((one) => (one.id === 'c1' ? task('c1', 'Call the dentist', TODAY, '09:00') : one));
+    await show([CALLS], TODAY, late);
+    await settle();
+    await press('Start 2 minutes');
+    expect([title(), detail(), status(), clock()]).toEqual([
+      'Call the dentist', 'Since 9:00 AM', 'Is it done, or should it move? · 1 of 3', null
+    ]);
+    expect(buttons()).toEqual(['Skip', 'Stop', 'Done', 'Today', 'Tomorrow', 'Saturday']);
+    await settle();
+    await press('Saturday');
+    expect(move.mock.calls).toEqual([[late[2], '2026-12-26']]);
+    expect([title(), clock()]).toEqual(['Call mom back', '2:00']);
+  });
+
+  it('pass over one that was finished or deleted somewhere else, also while it is up', async () => {
+    await show([CALLS]);
+    await settle();
+    await press('Start 2 minutes');
+    await show([CALLS], TODAY, TASKS.filter(({ id }) => id !== 'c1').map((one) => (one.id === 'c2' ? { ...one, completed: true } : one)));
+    expect([title(), status()]).toEqual(['Call the plumber', 'Just two minutes · 3 of 3']);
+    await show([REPORT], TODAY, TASKS.filter(({ id }) => id === 'report'));
+    expect([title(), clock()]).toEqual(['Write the report', null]);
+  });
+
+  it('go on while another page is open, also for something that is no longer the first offer', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    await leave();
+    await passTime(50_000);
+    await show([MEETING, REPORT]);
+    expect([title(), clock()]).toEqual(['Water the plants', '1:10']);
+  });
+
+  it('are not there for another account', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    await leave();
+    setActiveUserScopeId('account-b');
+    await show([REPORT]);
+    expect([title(), clock()]).toEqual(['Write the report', null]);
+  });
+});
+
+describe('the keyboard on the start card', () => {
+  it('stays on "Pick another"', async () => {
+    await show(ALL);
+    await settle();
+    await enter('Pick another');
+    expect(document.activeElement).toBe(button('Pick another'));
+  });
+
+  it('goes to the words when the two minutes begin, and stays on "Done" from one to the next', async () => {
+    await show([CALLS]);
+    await settle();
+    await enter('Start 2 minutes');
+    expect(document.activeElement).toBe(document.querySelector('.start-words'));
+    expect(document.activeElement!.textContent).toContain('Call the dentist');
+    await settle();
+    await enter('Done');
+    expect(title()).toBe('Call mom back');
+    expect(document.activeElement).toBe(button('Done'));
+  });
+
+  it('goes to the next offer when a run is over, and stays at the place of the card when nothing is left', async () => {
+    await show([PLANTS]);
+    await settle();
+    await enter('Start 2 minutes');
+    await settle();
+    await enter('Stop');
+    expect(document.activeElement).toBe(button('Start 2 minutes'));
+    await show([]);
+    expect(document.activeElement).toBe(document.querySelector('.start-place'));
+  });
+
+  it('is never taken from somewhere else', async () => {
+    await show(ALL);
+    const box = typeElsewhere();
+    await show([REPORT]);
+    await show([]);
+    await show([CALLS]);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('does not press the next one while Enter is held down', async () => {
+    await show(ALL);
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    button('Start 2 minutes')!.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    const once = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    button('Start 2 minutes')!.dispatchEvent(once);
+    expect(once.defaultPrevented).toBe(false);
+  });
+});
+
+describe('a double tap on the start card', () => {
   it('moves on by one with "Pick another", not by two', async () => {
     await show(ALL);
     await settle();
@@ -291,34 +483,55 @@ describe('a double tap on the "Do this now" card', () => {
     expect(title()).toBe('3 Quick Calls');
   });
 
-  it('does not start or hide what "Pick another" has only just brought up', async () => {
+  it('does not finish, move or hide what "Pick another" has only just brought up', async () => {
     await show(ALL);
     await settle();
     await press('Pick another');
 
     // The buttons are where they were, but they now stand for another task.
-    await press('Done or move it');
-    await press('Not today');
-    expect(onOpenService).not.toHaveBeenCalled();
-    expect(consumePendingSprint()).toBeNull();
+    for (const name of ['Done', 'Tomorrow', 'Hide until tomorrow']) await press(name);
+    expect(tick).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
     expect(title()).toBe('Team meeting');
 
     await settle();
-    await press('Done or move it');
-    expect(consumePendingSprint()).toEqual(['meeting']);
+    await press('Done');
+    expect(tick.mock.calls).toEqual([[TASKS[1]]]);
+  });
+
+  it('starts once, and does not finish what it has just started', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    // "Done" stands now where "Start 2 minutes" was.
+    for (const name of ['Done', 'Stop', 'Keep going', 'Pause']) await press(name);
+    expect([title(), status(), clock()]).toEqual(['Water the plants', 'Just two minutes', '2:00']);
+    expect(tick).not.toHaveBeenCalled();
+    expect(onOpenService).not.toHaveBeenCalled();
+  });
+
+  it('finishes one of a batch, not two', async () => {
+    await show([CALLS]);
+    await settle();
+    await press('Start 2 minutes');
+    await settle();
+    await press('Done');
+    await press('Done');
+    await press('Skip');
+    expect(tick).toHaveBeenCalledTimes(1);
+    expect(title()).toBe('Call mom back');
   });
 
   it('holds back a press on a card that has only just come up', async () => {
     await show(ALL);
-    await press('Start 2 minutes');
-    await press('Pick another');
-    await press('Not today');
-    expect(onOpenService).not.toHaveBeenCalled();
-    expect(title()).toBe('Water the plants');
+    for (const name of ['Start 2 minutes', 'Already done', 'Tomorrow', 'Pick another', 'Hide until tomorrow']) await press(name);
+    expect([title(), clock()]).toEqual(['Water the plants', null]);
+    expect(tick).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
 
     await settle();
     await press('Start 2 minutes');
-    expect(onOpenService).toHaveBeenCalledTimes(1);
+    expect(clock()).toBe('2:00');
   });
 
   it('holds back a press when fresh data changes what the card offers', async () => {
@@ -328,12 +541,12 @@ describe('a double tap on the "Do this now" card', () => {
     // The meeting's time passes: the card now offers something else under the same finger.
     await show([MEETING, REPORT, CALLS]);
     expect(title()).toBe('Team meeting');
-    await press('Done or move it');
-    expect(onOpenService).not.toHaveBeenCalled();
+    await press('Done');
+    expect(tick).not.toHaveBeenCalled();
 
     await settle();
-    await press('Done or move it');
-    expect(consumePendingSprint()).toEqual(['meeting']);
+    await press('Done');
+    expect(tick).toHaveBeenCalledTimes(1);
   });
 
   it('does not hold back a press when fresh data leaves the card as it was', async () => {
@@ -343,11 +556,12 @@ describe('a double tap on the "Do this now" card', () => {
     await show([...ALL]);
     expect(shield()).toBeNull();
     await press('Start 2 minutes');
-    expect(onOpenService).toHaveBeenCalledTimes(1);
+    expect(clock()).toBe('2:00');
   });
 
   it('covers the page for a moment whenever the card comes, changes or goes', async () => {
     // Comes: the rest of Home moves down.
+    await show([]);
     await show(ALL);
     expect(shield()).not.toBeNull();
     await passTime(349);
@@ -361,15 +575,22 @@ describe('a double tap on the "Do this now" card', () => {
     await settle();
     expect(shield()).toBeNull();
 
-    // Goes: the rest of Home moves up, to where "Not today" was.
-    await press('Not today');
-    expect(card()).toBeNull();
+    // Goes: the rest of Home moves up, to where the cross was.
+    await press('Hide until tomorrow');
+    expect(isUp()).toBe(false);
     expect(shield()).not.toBeNull();
     await settle();
     expect(shield()).toBeNull();
   });
 
+  it('covers nothing when the card is there as soon as the page opens, because nothing moved', async () => {
+    await show(ALL);
+    expect(isUp()).toBe(true);
+    expect(shield()).toBeNull();
+  });
+
   it('keeps the page covered for the whole wait when the card changes twice in a row', async () => {
+    await show([]);
     await show([REPORT]);
     await passTime(200);
     await show([MEETING, REPORT]);
@@ -385,39 +606,21 @@ describe('a double tap on the "Do this now" card', () => {
     const home = document.createElement('section');
     const bar = document.createElement('nav');
     document.body.append(bar, home);
-    const container = document.createElement('div');
-    home.appendChild(container);
-    root = createRoot(container);
-    await act(async () => {
-      root!.render(
-        <DoNowCard
-          suggestions={ALL}
-          day={TODAY}
-          pageArea={home}
-          prefetchService={prefetchService}
-          onOpenService={onOpenService}
-        />
-      );
-    });
+    root = createRoot(home.appendChild(document.createElement('div')));
+    await draw(card([], TODAY, TASKS, home));
+    await draw(card(ALL, TODAY, TASKS, home));
 
     expect(shield()?.parentElement).toBe(home);
     expect(bar.contains(shield())).toBe(false);
     await settle();
     expect(shield()).toBeNull();
-    expect(home.contains(card())).toBe(true);
+    expect(home.contains(document.querySelector('.do-now-card'))).toBe(true);
   });
 
   it('lifts the cover in development mode too, where every effect is run twice when the card is first drawn', async () => {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await act(async () => {
-      root!.render(
-        <StrictMode>
-          <DoNowCard suggestions={ALL} day={TODAY} prefetchService={prefetchService} onOpenService={onOpenService} />
-        </StrictMode>
-      );
-    });
+    await draw(<StrictMode>{card([])}</StrictMode>);
+    expect(shield()).toBeNull();
+    await draw(<StrictMode>{card(ALL)}</StrictMode>);
     expect(shield()).not.toBeNull();
     await passTime(349);
     expect(shield()).not.toBeNull();
@@ -435,22 +638,11 @@ describe('a double tap on the "Do this now" card', () => {
   });
 
   it('cannot be seen or reached by a screen reader, and takes no keyboard focus', async () => {
+    await show([]);
     await show(ALL);
     expect(shield()?.getAttribute('aria-hidden')).toBe('true');
     expect(shield()?.textContent).toBe('');
     expect(shield()?.hasAttribute('tabindex')).toBe(false);
-  });
-
-  it('starts once when "Start 2 minutes" is pressed twice', async () => {
-    await show(ALL);
-    await settle();
-    await press('Start 2 minutes');
-    await press('Start 2 minutes');
-
-    // Both presses ask for the same task. The page was already on its way there.
-    expect(onOpenService.mock.calls).toEqual([['reminder'], ['reminder']]);
-    expect(consumePendingSprint()).toEqual(['plants']);
-    expect(consumePendingSprint()).toBeNull();
   });
 
   it('does not leave the buttons dead when the device clock is set back', async () => {
@@ -460,45 +652,56 @@ describe('a double tap on the "Do this now" card', () => {
     expect(title()).toBe('Team meeting');
   });
 
-  it('stops its clock when Home is left', async () => {
+  it('stops its clocks when Home is left', async () => {
+    await show([]);
     await show(ALL);
+    expect(vi.getTimerCount()).toBe(1);
+    await settle();
+    await press('Start 2 minutes');
+    await settle();
     expect(vi.getTimerCount()).toBe(1);
     await leave();
     expect(vi.getTimerCount()).toBe(0);
   });
 });
 
-describe('"Not today" on the "Do this now" card', () => {
-  it('takes the card away, and starts nothing', async () => {
+describe('"Hide until tomorrow" on the start card', () => {
+  const NOTE = '“A good place to start” is hidden until tomorrow.';
+  const hide = async () => {
     await show(ALL);
     await settle();
-    await press('Not today');
+    await press('Hide until tomorrow');
+  };
 
-    expect(card()).toBeNull();
+  it('takes the card away, starts nothing, and can be taken back', async () => {
+    await hide();
+    expect(isUp()).toBe(false);
     expect(onOpenService).not.toHaveBeenCalled();
-    expect(consumePendingSprint()).toBeNull();
+    expect(theWord.now()!.words).toBe('Hidden until tomorrow');
+
+    await undo();
+    expect(title()).toBe('Water the plants');
+    expect(document.body.textContent).not.toContain(NOTE);
+    await leave();
+    await show(ALL);
+    expect(isUp()).toBe(true);
   });
 
   it('keeps it away after a visit to another page', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
+    await hide();
     await leave();
 
     await show(ALL);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
     // Nothing came or went this time.
     expect(shield()).toBeNull();
   });
 
   it('keeps it away when the tasks change later that day', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
-
+    await hide();
     await show([MEETING]);
     await show([REPORT, CALLS]);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
   });
 
   it('brings it back the next day, starting again with the most pressing task', async () => {
@@ -506,166 +709,152 @@ describe('"Not today" on the "Do this now" card', () => {
     await settle();
     await press('Pick another');
     await settle();
-    await press('Not today');
-    expect(card()).toBeNull();
+    await press('Hide until tomorrow');
+    expect(isUp()).toBe(false);
 
     await show(ALL, TOMORROW);
     expect(title()).toBe('Water the plants');
-    expect(buttons()).toEqual(['Start 2 minutes', 'Pick another', 'Not today']);
+    expect(buttons().slice(0, 3)).toEqual(['Pick another', 'Hide until tomorrow', 'Start 2 minutes']);
   });
 
   it('holds for the account it was pressed in, not for another one', async () => {
     setActiveUserScopeId('account-a');
-    await show(ALL);
-    await settle();
-    await press('Not today');
-    expect(card()).toBeNull();
+    await hide();
+    expect(isUp()).toBe(false);
     await leave();
 
-    setActiveUserScopeId('account-b');
-    await show(ALL);
-    expect(title()).toBe('Water the plants');
-    await leave();
-
-    setActiveUserScopeId(null);
-    await show(ALL);
-    expect(title()).toBe('Water the plants');
-    await leave();
+    for (const other of ['account-b', null]) {
+      setActiveUserScopeId(other);
+      await show(ALL);
+      expect(title()).toBe('Water the plants');
+      await leave();
+    }
 
     setActiveUserScopeId('account-a');
     await show(ALL);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
   });
 
-  it('tells the keyboard and a screen reader where the card went', async () => {
+  it('tells the keyboard and a screen reader where the card went, and leads back to it', async () => {
     await show(ALL);
     await settle();
-    button('Not today')!.focus();
-    await press('Not today');
+    await enter('Hide until tomorrow');
 
     const note = document.activeElement as HTMLElement;
-    expect(note.textContent).toBe('“Do this now” is hidden for today.');
+    expect(note.textContent).toBe(NOTE);
     // It can be read, but Tab does not stop on it again.
     expect(note.getAttribute('tabindex')).toBe('-1');
     expect(note.classList.contains('sr-only')).toBe(true);
+
+    await undo();
+    expect(document.activeElement).toBe(button('Start 2 minutes'));
   });
 
   it('leaves the keyboard where it is when Home reads its data again', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
+    await hide();
     const box = typeElsewhere();
 
-    // Home has no summary for a moment (another tab saved something), then has it again.
-    await show([], '');
-    expect(document.activeElement).toBe(box);
-    await show(ALL);
-    expect(document.activeElement).toBe(box);
-    expect(card()).toBeNull();
-
-    // And again, for as long as Home stays open.
-    await show([], '');
-    await show(ALL);
-    expect(document.activeElement).toBe(box);
-    expect(card()).toBeNull();
+    // Home has nothing to offer for a moment, then has it again, for as long as it stays open.
+    for (let times = 0; times < 2; times += 1) {
+      await show([]);
+      expect(document.activeElement).toBe(box);
+      await show(ALL);
+      expect(document.activeElement).toBe(box);
+      expect(isUp()).toBe(false);
+    }
   });
 
   it('keeps the line under the keyboard while Home reads its data again', async () => {
     await show(ALL);
     await settle();
-    button('Not today')!.focus();
-    await press('Not today');
+    await enter('Hide until tomorrow');
     const note = document.activeElement as HTMLElement;
-    expect(note.textContent).toBe('“Do this now” is hidden for today.');
+    expect(note.textContent).toBe(NOTE);
 
     // If the line were taken away for that moment, the keyboard would be left with nothing.
-    await show([], '');
-    expect(note.isConnected).toBe(true);
-    expect(document.activeElement).toBe(note);
-    await show(ALL);
-    expect(note.isConnected).toBe(true);
-    expect(document.activeElement).toBe(note);
+    for (const offers of [[], ALL]) {
+      await show(offers);
+      expect(note.isConnected).toBe(true);
+      expect(document.activeElement).toBe(note);
+    }
   });
 
   it('moves the keyboard to the line on the press only, not when the line comes back by itself', async () => {
     setActiveUserScopeId('account-a');
-    await show(ALL);
-    await settle();
-    await press('Not today');
+    await hide();
     const box = typeElsewhere();
 
     // Another account takes over while Home stays open. The line was about the first account.
     setActiveUserScopeId('account-b');
-    await show([], '');
-    expect(document.body.textContent).not.toContain('hidden for today');
+    await show([]);
+    expect(document.body.textContent).not.toContain(NOTE);
     await show(ALL);
     expect(title()).toBe('Water the plants');
-    expect(document.body.textContent).not.toContain('hidden for today');
+    expect(document.body.textContent).not.toContain(NOTE);
 
-    // The first account is back. Its card is still hidden for today and the line says so
-    // again, but nobody pressed anything: the keyboard stays where it is.
+    // The first account is back. Its card is still hidden and the line says so again, but nobody
+    // pressed anything: the keyboard stays where it is.
     setActiveUserScopeId('account-a');
-    await show([], '');
+    await show([]);
     await show(ALL);
-    expect(card()).toBeNull();
-    expect(document.body.textContent).toContain('hidden for today');
+    expect(isUp()).toBe(false);
+    expect(document.body.textContent).toContain(NOTE);
     expect(document.activeElement).toBe(box);
   });
 
-  it('never shows the line next to a card that is up', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
-    expect(document.body.textContent).toContain('hidden for today');
-
-    // Offers with no day to go with them: the card cannot tell that it is still the same day.
-    await show(ALL, '');
-    expect(title()).toBe('Water the plants');
-    expect(document.body.textContent).not.toContain('hidden for today');
-  });
-
   it('takes the line away the next day, also when there is nothing to offer then', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
-    expect(document.body.textContent).toContain('hidden for today');
+    await hide();
+    expect(document.body.textContent).toContain(NOTE);
 
     // Home stayed open over midnight, and the new day has nothing worth offering.
     await show([], TOMORROW);
-    expect(card()).toBeNull();
-    expect(document.body.textContent).not.toContain('hidden for today');
+    expect(isUp()).toBe(false);
+    expect(document.body.textContent).not.toContain(NOTE);
   });
 
-  it('says nothing about it on a later visit, or the next day', async () => {
-    await show(ALL);
-    await settle();
-    await press('Not today');
-    expect(document.body.textContent).toContain('hidden for today');
-
+  it('says nothing about it on a later visit, or next to a card that is up', async () => {
+    await hide();
+    expect(document.body.textContent).toContain(NOTE);
     await show(ALL, TOMORROW);
-    expect(document.body.textContent).not.toContain('hidden for today');
+    expect(title()).toBe('Water the plants');
+    expect(document.body.textContent).not.toContain(NOTE);
 
     await leave();
     rememberNotToday({ scope: null, day: TODAY });
     await show(ALL);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
     expect(document.body.textContent).toBe('');
+  });
+
+  it('does not stop two minutes that were already running', async () => {
+    await show(ALL);
+    await settle();
+    await press('Start 2 minutes');
+    await leave();
+    rememberNotToday({ scope: null, day: TODAY });
+    await show(ALL);
+    expect(clock()).toBe('2:00');
+    await settle();
+    await press('Stop');
+    expect(isUp()).toBe(false);
   });
 });
 
-describe('what the "Do this now" card keeps showing as the tasks change', () => {
-  it('stays on what "Pick another" chose while that is still on offer', async () => {
+describe('what the start card keeps showing as the tasks change', () => {
+  const pickCalls = async () => {
     await show(ALL);
-    await settle();
-    await press('Pick another');
-    await settle();
-    await press('Pick another');
+    for (let i = 0; i < 2; i += 1) {
+      await settle();
+      await press('Pick another');
+    }
     expect(title()).toBe('3 Quick Calls');
     await settle();
+  };
 
-    // A new overdue task arrives ahead of it, and another one leaves.
-    const fresh: DoNowSuggestion = { ...PLANTS, key: 'late:bins', title: 'Take out the bins', ids: ['bins'] };
-    await show([fresh, PLANTS, CALLS, REPORT]);
+  it('stays on what "Pick another" chose while that is still on offer', async () => {
+    await pickCalls();
+    // A new late task arrives ahead of it, and another one leaves.
+    await show([{ ...PLANTS, key: 'late:bins', title: 'Take out the bins', ids: ['bins'] }, PLANTS, CALLS, REPORT]);
     expect(title()).toBe('3 Quick Calls');
     // Nothing moved under the finger, so no press is held back.
     expect(shield()).toBeNull();
@@ -675,38 +864,32 @@ describe('what the "Do this now" card keeps showing as the tasks change', () => 
   });
 
   it('goes back to the most pressing one when what was chosen is no longer on offer', async () => {
-    await show(ALL);
-    await settle();
-    await press('Pick another');
-    await settle();
-    await press('Pick another');
-    expect(title()).toBe('3 Quick Calls');
-
+    await pickCalls();
     await show([PLANTS, MEETING, REPORT]);
     expect(title()).toBe('Water the plants');
   });
 
   it('forgets what "Pick another" chose when the day changes', async () => {
-    await show(ALL);
-    await settle();
-    await press('Pick another');
-    await settle();
-    await press('Pick another');
-    expect(title()).toBe('3 Quick Calls');
-
+    await pickCalls();
     await show(ALL, TOMORROW);
     expect(title()).toBe('Water the plants');
+  });
+
+  it('starts what "Pick another" chose, not what was shown first', async () => {
+    await pickCalls();
+    await press('Start 2 minutes');
+    expect([title(), status()]).toEqual(['Call the dentist', 'Just two minutes · 1 of 3']);
   });
 
   it('shows the new details of the same offer without holding anything back', async () => {
     await show([CALLS]);
     await settle();
 
-    await show([{ ...CALLS, title: '4 Quick Calls', ids: ['c1', 'c2', 'c3', 'c4'] }]);
+    await show([{ ...CALLS, title: '4 Quick Calls', ids: ['c1', 'c2', 'c3', 'report'] }]);
     expect(title()).toBe('4 Quick Calls');
     expect(shield()).toBeNull();
     await press('Start 2 minutes');
-    expect(consumePendingSprint()).toEqual(['c1', 'c2', 'c3', 'c4']);
+    expect(status()).toBe('Just two minutes · 1 of 4');
   });
 
   it('goes away by itself when the last offer is gone, and comes back with a new one', async () => {
@@ -714,219 +897,11 @@ describe('what the "Do this now" card keeps showing as the tasks change', () => 
     await settle();
 
     await show([]);
-    expect(card()).toBeNull();
+    expect(isUp()).toBe(false);
     expect(shield()).not.toBeNull();
     await settle();
 
     await show([CALLS]);
     expect(title()).toBe('3 Quick Calls');
-  });
-});
-
-describe('the "Do this now" card with what is really saved', () => {
-  function one(title: string, date: string | null, time: string | null = null) {
-    return {
-      id: title,
-      title,
-      tag: 'General',
-      completed: false,
-      subReminders: [],
-      schedule: date === null && time === null ? null : { date, time, repeat: 'none' }
-    };
-  }
-
-  function saveReminders(reminders: unknown[]) {
-    fake.saved.set(STORAGE_KEYS.REMINDERS, reminders);
-  }
-
-  /** The two lines of Home that feed the card. */
-  function CardOnHome() {
-    const { briefing, doNow } = useDailyBriefing();
-    return (
-      <DoNowCard
-        suggestions={doNow}
-        day={briefing?.dateKey ?? ''}
-        prefetchService={prefetchService}
-        onOpenService={onOpenService}
-      />
-    );
-  }
-
-  async function openHome() {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await act(async () => {
-      root!.render(<CardOnHome />);
-    });
-    await passTime(0);
-  }
-
-  async function announce(target: EventTarget, name: string) {
-    await act(async () => {
-      target.dispatchEvent(new Event(name));
-    });
-    await passTime(0);
-  }
-
-  it('offers an overdue task first, then the batch, then the next task, then the other overdue task', async () => {
-    saveReminders([
-      one('Write the report', TODAY, '15:00'),
-      one('Call the dentist', null),
-      one('Call mom back', null),
-      one('Call the plumber', null),
-      one('Team meeting', TODAY, '08:00'),
-      one('Water the plants', '2026-12-22')
-    ]);
-    await openHome();
-
-    const seen: Array<[string | null, string | null, string | null]> = [];
-    for (let i = 0; i < 4; i += 1) {
-      seen.push([title(), detail(), buttons()[0]]);
-      await settle();
-      await press('Pick another');
-    }
-    expect(seen).toEqual([
-      ['Water the plants', 'Overdue · yesterday', 'Start 2 minutes'],
-      ['3 Quick Calls', 'Call the dentist, Call mom back, Call the plumber', 'Start 2 minutes'],
-      ['Write the report', 'Next up today at 3:00 PM', 'Start 2 minutes'],
-      ['Team meeting', 'Overdue · today at 8:00 AM', 'Done or move it']
-    ]);
-    expect(title()).toBe('Water the plants');
-  });
-
-  it('starts the tasks it names', async () => {
-    saveReminders([one('Call the dentist', null), one('Call mom back', null), one('Buy milk', null)]);
-    await openHome();
-    expect(title()).toBe('2 Quick Calls');
-
-    await settle();
-    await press('Start 2 minutes');
-    expect(consumePendingSprint()).toEqual(['Call the dentist', 'Call mom back']);
-  });
-
-  it('is not there when no task is overdue, due today or part of a batch', async () => {
-    saveReminders([one('Buy milk', null), one('Dentist', TOMORROW, '14:30')]);
-    await openHome();
-    expect(card()).toBeNull();
-  });
-
-  it('is not there when nothing is saved at all', async () => {
-    saveReminders([]);
-    await openHome();
-    expect(card()).toBeNull();
-  });
-
-  it('turns the next task into a missed one by itself, the minute after its time', async () => {
-    saveReminders([one('Team meeting', TODAY, '10:30')]);
-    await openHome();
-    expect([title(), detail(), buttons()]).toEqual([
-      'Team meeting',
-      'Next up today at 10:30 AM',
-      ['Start 2 minutes', 'Not today']
-    ]);
-
-    await passTime(16 * 60_000);
-    expect([title(), detail(), buttons()]).toEqual([
-      'Team meeting',
-      'Overdue · today at 10:30 AM',
-      ['Done or move it', 'Not today']
-    ]);
-  });
-
-  it('does not offer "Start 2 minutes" for a missed time with no day, and shows the next thing instead', async () => {
-    // A time but no day, tagged Today: its time has passed, but a quick sprint would start the timer.
-    saveReminders([
-      { ...one('Morning pages', null, '08:00'), tag: 'Today' },
-      one('Write the report', TODAY, '15:00')
-    ]);
-    await openHome();
-    expect([title(), detail(), buttons()]).toEqual([
-      'Write the report',
-      'Next up today at 3:00 PM',
-      ['Start 2 minutes', 'Not today']
-    ]);
-  });
-
-  it('leaves the keyboard alone after "Not today" when the same account is told to read its data again', async () => {
-    saveReminders([one('Water the plants', '2026-12-22'), one('Write the report', TODAY, '15:00')]);
-    await openHome();
-    await settle();
-    await press('Not today');
-    expect(card()).toBeNull();
-    const box = typeElsewhere();
-
-    // What a save in another tab or a cloud download sends: the same account, read again.
-    for (let times = 0; times < 2; times += 1) {
-      await act(async () => announceWorkspace(null));
-      await passTime(600);
-      expect(document.activeElement).toBe(box);
-      expect(card()).toBeNull();
-    }
-  });
-
-  it('drops a task that was just ticked', async () => {
-    saveReminders([one('Water the plants', '2026-12-22'), one('Write the report', TODAY, '15:00')]);
-    await openHome();
-    expect(title()).toBe('Water the plants');
-
-    saveReminders([{ ...one('Water the plants', '2026-12-22'), completed: true }, one('Write the report', TODAY, '15:00')]);
-    await announce(window, 'playground:reminders-updated');
-    await passTime(2_000);
-    expect(title()).toBe('Write the report');
-  });
-
-  it('is cleared at once when another account takes over, and shows that account its own', async () => {
-    saveReminders([one('Water the plants', '2026-12-22')]);
-    await openHome();
-    expect(title()).toBe('Water the plants');
-
-    // The other account's tasks take a moment to load. The card must not wait for them.
-    let loaded = () => {};
-    fake.loading = new Promise<void>((resolve) => {
-      loaded = resolve;
-    });
-    saveReminders([one('Pay the rent', TODAY)]);
-    await act(async () => {
-      setActiveUserScopeId('account-b');
-    });
-    expect(card()).toBeNull();
-
-    fake.loading = null;
-    await act(async () => loaded());
-    await passTime(0);
-    expect([title(), detail()]).toEqual(['Pay the rent', 'Due today']);
-  });
-
-  it('is not there when storage cannot be read', async () => {
-    fake.failReads = true;
-    saveReminders([one('Water the plants', '2026-12-22')]);
-    await openHome();
-    expect(card()).toBeNull();
-  });
-
-  it('goes away when storage stops answering, rather than offer tasks it can no longer vouch for', async () => {
-    saveReminders([one('Water the plants', '2026-12-22')]);
-    await openHome();
-    expect(title()).toBe('Water the plants');
-
-    fake.failReads = true;
-    await announce(window, 'playground:reminders-updated');
-    await passTime(2_000);
-    expect(card()).toBeNull();
-  });
-
-  it('starts a new day at midnight: "Not today" is over, and yesterday is overdue', async () => {
-    vi.setSystemTime(at(23, 59, 30));
-    saveReminders([one('Write the report', TODAY)]);
-    await openHome();
-    expect([title(), detail()]).toEqual(['Write the report', 'Due today']);
-
-    await settle();
-    await press('Not today');
-    expect(card()).toBeNull();
-
-    await passTime(40_000);
-    expect([title(), detail()]).toEqual(['Write the report', 'Overdue · yesterday']);
   });
 });

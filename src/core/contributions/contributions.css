@@ -1,414 +1,291 @@
-dialog.cn-panel.settings-card {
-  position: fixed;
-  margin: auto;
-  width: min(650px, 96vw);
-  max-height: 90dvh;
-  overflow: auto;
-  padding: clamp(14px, 3vw, 26px);
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  overscroll-behavior: contain;
-  --cn-border: color-mix(in srgb, currentColor 18%, transparent);
-  --cn-soft: color-mix(in srgb, currentColor 5%, transparent);
-}
-.cn-panel::backdrop {
-  background: rgb(10 19 30 / 55%);
-}
-.cn-panel h2 {
-  font-size: 19px;
-  font-weight: 650;
-  flex: 1;
-}
-.cn-panel h3 {
-  font-size: 16px;
-  font-weight: 650;
-}
-.cn-panel header {
-  border-bottom: 1px solid var(--cn-border);
-  padding-bottom: 12px;
-  margin-bottom: 18px;
-}
-.cn-panel p {
-  margin: 8px 0 14px;
-  opacity: 0.85;
-}
-.cn-panel [role='alert'] {
-  border-left: 3px solid #d68a42;
-  padding-left: 10px;
-  opacity: 1;
-}
-.cn-panel .cn-row,
-.cn-panel button {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.cn-panel button {
-  border: 1px solid var(--cn-border);
-  border-radius: 9px;
-  padding: 7px 11px;
-  font-weight: 550;
-  cursor: pointer;
-  min-height: 36px;
-  font-size: 13px;
-}
-.cn-panel button:hover {
-  background: var(--cn-soft);
-}
-.cn-panel button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.cn-panel button.cn-primary,
-.cn-new {
-  background: #235c57;
-  color: white;
-}
-.cn-new {
-  border-radius: 14px;
-  font-size: 11px;
-  padding: 2px 8px;
-}
-.cn-card {
-  padding: 15px;
-  border: 1px solid var(--cn-border);
-  border-radius: 14px;
-  margin: 12px 0 18px;
-}
-.cn-panel label {
-  display: block;
-  font-weight: 600;
-  margin-top: 12px;
-}
-.cn-panel :is(input, textarea, select, pre) {
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  background: var(--cn-soft);
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-  border: 1px solid var(--cn-border);
-  border-radius: 9px;
-  margin: 8px 0;
-  white-space: pre-wrap;
-}
-.cn-panel option {
-  background: white;
-  color: #152135;
-}
-.cn-panel pre {
-  max-height: 24vh;
-  overflow: auto;
-}
-.cn-panel fieldset {
-  min-width: 0;
-}
-.cn-sidebar,
-.cn-bell {
-  position: relative;
-}
-.cn-count {
-  display: inline-grid;
-  place-items: center;
-  background: #c32d40;
-  color: #fff;
-  font-size: 11px;
-  border-radius: 99px;
-  min-width: 19px;
-  height: 19px;
-  padding-inline: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.cn-bell .cn-count {
-  position: absolute;
-  top: -8px;
-  right: -6px;
-}
-.cn-home {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  padding: 13px 16px;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
-  font-size: 14px;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  color: inherit;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  border-radius: 12px;
-  margin: 0 0 14px;
-}
-.cn-home:hover {
-  background: color-mix(in srgb, currentColor 9%, transparent);
-}
-.cn-home span {
-  font-size: 13px;
-  opacity: 0.8;
-}
-.cn-home svg:last-child {
-  margin-left: auto;
-}
-.cn-search {
-  position: relative;
-}
-.cn-search svg {
-  position: absolute;
-  left: 13px;
-  top: 50%;
-  transform: translateY(-50%);
-  opacity: 0.65;
-}
-.cn-panel .cn-search input {
-  padding-left: 39px;
-  font-size: 16px;
-}
-.cn-panel .cn-person {
-  display: flex;
-  width: 100%;
-  text-align: left;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  background: var(--cn-soft);
-  border-radius: 12px;
-  margin-block: 8px;
-}
-.cn-person span {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.cn-person small,
-.cn-access small {
-  font-weight: 400;
-  opacity: 0.8;
-  font-size: 13px;
-}
-.cn-panel details summary {
-  cursor: pointer;
-  font-weight: 550;
-  font-size: 13px;
-}
-.cn-access {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 8px 0 14px;
-}
-.cn-panel .cn-access button {
-  text-align: left;
-  padding: 14px;
-  align-content: start;
-  font-size: 14px;
-}
-.cn-access small {
-  width: 100%;
-}
-.cn-panel .cn-access button[aria-pressed='true'] {
-  background: var(--cn-soft);
-  border-color: currentColor;
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.cn-panel footer {
-  justify-content: flex-end;
-  border-top: 1px solid var(--cn-border);
-  padding-top: 16px;
-  margin-top: 18px;
-}
-.cn-panel button.cn-primary:hover {
-  background: #184943;
-}
-.cn-panel button:focus-visible,
-.cn-home:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
-}
-@media (max-width: 520px) {
-  .cn-home span {
-    display: none;
+/* Notes shared between accounts: the bell, the faces on a row, and the shared note itself. */
+@layer components {
+  /* ---------- The bell ---------- */
+  .cn-count {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: 5px;
+    border-radius: 999px;
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-size: var(--text-2xs);
+    line-height: 1;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
-  .cn-panel button {
-    min-height: 42px;
+  .cn-sidebar > .cn-count {
+    margin-inline-start: auto;
   }
-  .cn-panel .cn-access button {
-    padding: 10px;
+  .cn-bell {
+    position: relative;
   }
-  .cn-person small {
-    font-size: 12px;
+  .cn-bell > .cn-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
   }
-  .cn-panel .cn-person {
-    gap: 8px;
-    padding: 10px;
+  .cn-home {
+    appearance: none;
+    width: 100%;
+    border: 0;
+    color: inherit;
+    text-align: start;
   }
-}
-.shared-pair {
-  display: flex;
-  flex: none;
-}
-.shared-pair > * + * {
-  margin-left: -6px;
-  outline: 2px solid var(--pal-card, var(--surface));
-}
-.ws-stage-body:has(.shared-paper) {
-  display: block;
-}
-.ws-shell .shared-paper.settings-card {
-  --cn-border: color-mix(in srgb, currentColor 16%, transparent);
-  --cn-soft: color-mix(in srgb, currentColor 5%, transparent);
-  --mine: rgb(42 176 146 / 0.18);
-  --theirs: rgb(155 133 240 / 0.2);
-  margin: 0 auto;
-  width: 100%;
-  min-height: 100%;
-  overflow-wrap: anywhere;
-  padding: clamp(14px, 3vw, 38px);
-  border: none;
-  box-shadow: none;
-  border-radius: 0 !important;
-}
-body[data-active-mode='dark'] .shared-paper.settings-card {
-  background: #141c24;
-  color: #edf5f9;
-}
-.paper-tools {
-  justify-content: space-between;
-}
-.paper-column {
-  max-width: 76ch;
-  margin: clamp(20px, 5vh, 56px) auto 80px;
-}
-.paper-column h1 {
-  font-size: clamp(1.7rem, 4vw, 2.55rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
-}
-.paper-people {
-  margin: 18px 0 26px;
-}
-.paper-people > :is(span, li) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  padding: 4px 8px;
-  border-radius: 7px;
-}
-.shared-paper .mine {
-  background: var(--mine);
-}
-.shared-paper .theirs {
-  background: var(--theirs);
-}
-.shared-paper .hue-1 {
-  background: rgb(232 153 58 / 0.22);
-}
-.shared-paper .hue-2 {
-  background: rgb(72 149 226 / 0.22);
-}
-.shared-paper .hue-3 {
-  background: rgb(222 104 146 / 0.2);
-}
-.paper-earlier {
-  margin-top: 40px;
-  border-top: 1px solid var(--cn-border);
-  padding-top: 14px;
-}
-.paper-earlier details {
-  margin: 10px 0;
-}
-.cn-people li {
-  padding: 6px 0;
-}
-.cn-people li > span {
-  flex: 1 1 200px;
-}
-.cn-combine input[type='radio'] {
-  width: auto;
-  margin: 0 8px 0 0;
-}
-.cn-text {
-  max-height: 30vh;
-  overflow: auto;
-  white-space: pre-wrap;
-}
-.cn-card details + .cn-row {
-  margin-top: 12px;
-}
-.cn-text mark {
-  display: block;
-  color: inherit;
-  background: rgb(232 153 58 / 0.25);
-}
-.paper-line {
-  font-size: 1.06rem;
-  line-height: 1.86;
-  white-space: pre-wrap;
-  min-height: 1.86em;
-}
-.paper-version {
-  justify-content: space-between;
-  margin-top: 14px;
-  padding: 8px 12px;
-  border-radius: 9px;
-  font-size: 13px;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-}
-.paper-hint {
-  font-size: 13px;
-}
-.paper-editor {
-  position: relative;
-  min-height: 45vh;
-}
-.paper-mirror,
-.shared-paper .paper-editor textarea {
-  font: inherit;
-  font-size: 1.06rem;
-  line-height: 1.86;
-  letter-spacing: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  tab-size: 4;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-.paper-mirror {
-  color: transparent;
-  pointer-events: none;
-  user-select: none;
-}
-.paper-mirror span {
-  border-radius: 3px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.shared-paper .paper-editor textarea {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: transparent;
-  color: inherit;
-  resize: none;
-  overflow: hidden;
-  outline-offset: 5px;
-}
-.paper-conflict {
-  margin-bottom: 1rem;
-}
-.paper-conflict .paper-line {
-  max-height: 30vh;
-  overflow: auto;
-}
-@media (max-width: 600px) {
-  .paper-people > :is(span, li) { font-size: 12px; }
+  .cn-home > :last-child {
+    margin-inline-start: auto;
+  }
+  /* The window itself is still on its way. On a good connection nobody sees this. */
+  .cn-opening {
+    position: fixed;
+    z-index: 50;
+    inset: auto 0 96px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 10px 18px;
+    border-radius: var(--round);
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    font-size: var(--text-sm);
+    pointer-events: none;
+    animation: fade-in 0.3s 0.4s both;
+  }
+
+  /* ---------- Two faces on a shared row ---------- */
+  .shared-pair {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+  .shared-pair > * + * {
+    margin-inline-start: -6px;
+    outline: 2px solid var(--pal-bg);
+  }
+  .shared-pair > span {
+    margin-inline-start: 4px;
+    outline: 0;
+  }
+
+  /* ---------- The shared note ----------
+     The same sheet of paper as a note of your own: the same width, the same letters. */
+  .shared-paper.page {
+    max-width: 45rem;
+    padding-top: 6px;
+    overflow-wrap: anywhere;
+  }
+  .paper-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  /* "Edit" and "Done" take the same room. */
+  .paper-tools > .btn {
+    min-width: 66px;
+  }
+  .paper-version {
+    margin-top: 4px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.5rem;
+  }
+  /* The button stands right behind the words, or below them on the same line as they begin. */
+  .paper-version > span {
+    padding-inline-end: 12px;
+  }
+  .paper-version > .btn {
+    margin-block: -3px;
+    margin-inline-start: -12px;
+  }
+  /* It is as high as a thumb needs, and the lines of the words stay close together. */
+  @media (pointer: coarse) {
+    .paper-version > .btn {
+      margin-block: -7px;
+    }
+  }
+  .shared-paper > .notice {
+    margin-top: 14px;
+  }
+  /* On a good connection nobody sees this. */
+  .paper-opening {
+    margin: 14px 0 0;
+    animation: fade-in 0.3s 0.4s both;
+  }
+
+  /* Everybody on the note. While somebody writes, each has the colour of his or her lines. */
+  .paper-people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin: 8px 0 0 -4px;
+    padding: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    list-style: none;
+  }
+  .paper-people > :is(li, span) {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding: 3px 11px 3px 4px;
+    border-radius: 14px;
+    transition: background-color var(--out) var(--soft);
+  }
+  .paper-people > :is(li, span) > :first-child {
+    flex: none;
+  }
+
+  /* Between the people and the text is room for one line, so no word moves when writing starts. */
+  .paper-text {
+    margin-top: 36px;
+  }
+  .paper-hint {
+    margin: 0;
+    padding-block: 8px;
+    line-height: 1.25rem;
+  }
+  .paper-hint ~ .notice {
+    margin-block: 0 14px;
+  }
+  /* The box to type in lies exactly on a copy of the text that only carries the colours. Every
+     value that moves a letter has to be the same for both. */
+  .paper-line,
+  .paper-mirror,
+  .paper-editor > textarea {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    letter-spacing: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+  }
+  .paper-line {
+    min-height: 1.625rem;
+  }
+  .paper-editor {
+    position: relative;
+    min-height: 45dvh;
+  }
+  .paper-mirror {
+    color: transparent;
+    pointer-events: none;
+    user-select: none;
+  }
+  .paper-mirror span {
+    border-radius: 4px;
+    box-decoration-break: clone;
+  }
+  .paper-editor > textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    resize: none;
+  }
+  .shared-paper .mine {
+    background: color-mix(in srgb, var(--hue-green) 22%, transparent);
+  }
+  .shared-paper .theirs {
+    background: color-mix(in srgb, var(--hue-purple) 22%, transparent);
+  }
+  .shared-paper .hue-1 {
+    background: color-mix(in srgb, var(--hue-orange) 24%, transparent);
+  }
+  .shared-paper .hue-2 {
+    background: color-mix(in srgb, var(--hue-blue) 24%, transparent);
+  }
+  .shared-paper .hue-3 {
+    background: color-mix(in srgb, var(--hue-pink) 22%, transparent);
+  }
+
+  /* Two texts to choose from, or one that could not be saved. The own words stay on the page itself. */
+  .paper-conflict {
+    margin-block: 0 22px;
+  }
+  .paper-conflict strong {
+    font-weight: 500;
+  }
+  .paper-conflict p {
+    margin: 2px 0 6px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .paper-conflict > textarea {
+    field-sizing: content;
+    min-height: 120px;
+    max-height: 50vh;
+    margin-top: 8px;
+    font-size: var(--text-base);
+  }
+  .paper-text + .paper-conflict {
+    margin-top: 14px;
+  }
+
+  /* Texts from before copies were combined. The arrows stand on the first line and the words on the
+     second, like everything that opens. */
+  .paper-earlier {
+    margin-top: 36px;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .paper-earlier .cn-more > summary {
+    margin-inline-start: 0;
+    padding-block: 7px;
+  }
+  .paper-earlier .cn-more > summary::before {
+    margin-inline: 4px 21px;
+  }
+  .paper-earlier .cn-more > :is(p, .notice, .cn-text, .btn, .unfold) {
+    margin-inline-start: var(--step);
+  }
+  .paper-earlier p {
+    margin-block: 0 6px;
+    color: var(--pal-text-muted);
+  }
+  /* Their fill hangs out, so their words stand on the second line too. */
+  .paper-earlier .cn-more > :is(.cn-text, .btn) {
+    margin-inline-start: calc(var(--step) - 14px);
+  }
+  .paper-earlier .cn-text {
+    font-size: var(--text-sm);
+  }
+  .paper-earlier .cn-more > .btn {
+    margin-bottom: 8px;
+  }
+  .paper-earlier .cn-more .cn-more + .cn-more {
+    border-top: 1px solid var(--hair);
+  }
+
+  @media (max-width: 700px) {
+    /* All that stands in the bar shares one room. The words go on in a second line before they reach
+       the way back. */
+    .paper-tools {
+      display: contents;
+    }
+    .paper-tools > .note-saved {
+      flex: 0 99 auto;
+      line-height: 1.25;
+      text-align: end;
+      text-wrap: balance;
+      white-space: normal;
+    }
+    .paper-tools > .btn {
+      flex: none;
+    }
+  }
 }

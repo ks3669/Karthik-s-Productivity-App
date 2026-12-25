@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Check, Eye, Pencil, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
 import { explain, isActive, names, rpc, type Access, type Invitation, type Share, type Snapshot } from './api';
+import { More, Trouble } from './parts';
 
 type Person = { id: string; name: string; email: string | null; avatar: unknown };
 function Profile({ person }: { person: Person }) {
   return (
     <>
       <Avatar
-        size={42}
+        size={36}
         value={validAvatar(person.avatar) ? person.avatar : defaultAvatar(person.id)}
       />
       <span>
@@ -88,9 +89,9 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
     >
       {!person ? (
         <>
-          <label htmlFor="cn-recipient">Who would you like to invite?</label>
-          <div className="cn-search">
-            <Search size={17} />
+          <label className="field-label" htmlFor="cn-recipient">Who would you like to invite?</label>
+          <div className="field-box">
+            <Search size={17} aria-hidden="true" />
             <input
               id="cn-recipient"
               autoFocus
@@ -110,7 +111,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
               }}
             />
           </div>
-          <p role="status">
+          <p className="hint" role="status">
             {status ||
               (people.length
                 ? 'Select a person to continue.'
@@ -120,7 +121,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
             <button
               key={match.id}
               type="button"
-              className="cn-person"
+              className="cn-person hover-row"
               onClick={() => {
                 select(match);
                 choose('read');
@@ -134,8 +135,9 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         <div className="cn-person">
           <Profile person={person} />
           <button
-            disabled={busy}
             type="button"
+            className="btn plain"
+            disabled={busy}
             onClick={() => {
               select(undefined);
               setText('');
@@ -147,37 +149,35 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
           </button>
         </div>
       )}
-      <div className="cn-card">
-        <h3>{joined ? joined[0].title : note.title}</h3>
+      <div className="cn-what">
+        <h3 className="row-title">{joined ? joined[0].title : note.title}</h3>
         <p>{joined ? (joined.some(isActive)
           ? 'Joins the shared copy with ' + names(joined.filter(isActive)) + '.'
           : 'Uses the old shared copy. Nobody else is on it.') : note.summary}</p>
-        <details>
-          <summary>Preview shared text</summary>
-          {current.error ? (
-            <p role="alert">{current.error} <button type="button" onClick={() => retry((n) => n + 1)}>Retry</button></p>
-          ) : <pre>{lines?.join('\n') ?? 'Opening…'}</pre>}
-        </details>
+        <More words="Preview shared text">
+          {current.error ? <Trouble retry={() => retry((n) => n + 1)}>{current.error}</Trouble>
+            : <pre className="cn-text">{lines?.join('\n') ?? 'Opening…'}</pre>}
+        </More>
       </div>
       {person && (
         <fieldset disabled={busy}>
-          <legend>Access</legend>
-          <div className="cn-access">
-            {(['read', 'write'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={access === mode}
-                onClick={() => choose(mode)}
-              >
-                {mode === 'read' ? <Eye size={17} /> : <Pencil size={16} />}
-                <span>{mode === 'read' ? 'Viewer' : 'Editor'}</span>
-                {access === mode && <Check size={16} />}
-                <small>{mode === 'read' ? 'Read only' : 'Add, change and delete lines'}</small>
-              </button>
-            ))}
-          </div>
-          <p>
+          <legend className="section-label">Access</legend>
+          {(['read', 'write'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className="cn-choice hover-row"
+              aria-pressed={access === mode}
+              // The match that was pressed is gone. The keyboard goes on here, where Enter gives nothing away.
+              autoFocus={access === mode}
+              onClick={() => choose(mode)}
+            >
+              <span className="cn-dot" />
+              <span>{mode === 'read' ? 'Viewer' : 'Editor'}</span>
+              <small>{mode === 'read' ? 'Read only' : 'Add, change and delete lines'}</small>
+            </button>
+          ))}
+          <p className="hint">
             {joined
               ? 'Everyone on the shared copy reads and edits the same text. Later changes to your private original are not included.'
               : 'Only this text copy is shared. Your original stays private.'}{' '}
@@ -185,12 +185,13 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
           </p>
         </fieldset>
       )}
-      <footer className="cn-row">
-        <button type="button" disabled={busy} onClick={cancel}>
+      <footer className="dialog-actions">
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>
           Cancel
         </button>
         {person && (
-          <button type="submit" className="cn-primary" disabled={busy || !lines}>
+          // Not switched off while it works: the keyboard would lose its place. A second press does nothing.
+          <button type="submit" className="btn btn-primary" disabled={!lines}>
             {busy ? 'Sending…' : 'Confirm invite'}
           </button>
         )}

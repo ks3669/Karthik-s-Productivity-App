@@ -314,7 +314,8 @@ export function getBatchClusters(
     if (ids.size >= 2) {
       candidates.push({
         id: `cat:${cat}`,
-        label: REMINDER_CATEGORY_LABELS[cat],
+        // One this version does not know, from another device for example, keeps its own word.
+        label: REMINDER_CATEGORY_LABELS[cat] ?? cat,
         kind: 'category',
         matchedIds: ids,
         count: ids.size

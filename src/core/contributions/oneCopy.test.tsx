@@ -40,7 +40,7 @@ beforeEach(() => {
     const result = answer(call);
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   }));
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  vi.stubGlobal('confirm', vi.fn(() => { throw new Error('A window of the browser asked'); }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   localStorage.clear();
   setActiveUserScopeId('me');
@@ -163,8 +163,14 @@ it('changes one person without touching the others', async () => {
   await center(null);
   expect(host.querySelectorAll('.cn-card')).toHaveLength(1);
   await click('Allow @ben to edit');
+  expect(host.textContent).toContain('Allow @ben to edit and delete shared lines?');
+  expect(only('permission')).toHaveLength(0);
+  await click('Allow editing');
   expect(only('permission')[0].args).toEqual({ id: 'ben', access: 'write' });
   await click('Stop sharing with @ann');
+  expect(host.textContent).toContain('End access for @ann? Other people keep theirs.');
+  expect(only('revoke')).toHaveLength(0);
+  await click('Stop sharing');
   expect(only('revoke')[0].args).toEqual({ id: 'ann' });
   await click('Remove @cat from this list');
   expect(only('delete')[0].args).toEqual({ id: 'cat' });
@@ -257,6 +263,32 @@ it('survives another copy appearing while reviewing', async () => {
   await center(invitation({ combine: true }));
   await click('Combine copies');
   expect(host.querySelectorAll('input[type=radio]')).toHaveLength(3);
+});
+
+it('chooses the copy that was pressed last, also when the browser takes two quick presses for one double click', async () => {
+  const docs: Record<string, string> = { ann: 'x', ben: 'y', cat: 'z' };
+  answer = ({ action, args }) => action === 'inbox'
+    ? { items: Object.entries(docs).map(([name, doc]) => share(name, doc)) } : text(docs[args.id as string], ['A'], [me]);
+  await center(invitation({ combine: true }));
+  for (const [copy, detail] of [[1, 1], [2, 2]])
+    await act(async () => {
+      host.querySelectorAll('.cn-pick')[copy].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    });
+  expect([...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].map(({ checked }) => checked)).toEqual([false, false, true]);
+});
+
+it('combines once, however often it is pressed', async () => {
+  answer = ({ action, args }) => action === 'inbox' ? { items: [share('ann', 'x'), share('ben', 'y')] }
+    : text(args.id === 'ann' ? 'x' : 'y', ['A'], [me]);
+  await center(invitation({ combine: true }));
+  let finish = () => {};
+  vi.mocked(fetch).mockClear();
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise((done) => { finish = () => done(new Response('true')); }));
+  await click('Combine copies');
+  await click('Combining…');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+  expect(host.textContent).toContain('Everyone now shares one copy.');
 });
 
 it('keeps the owner and their draft on the note when one person is removed', async () => {

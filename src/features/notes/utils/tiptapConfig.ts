@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import StarterKit from '@tiptap/starter-kit';
 import TaskItem from '@tiptap/extension-task-item';
@@ -8,7 +9,7 @@ import { LiveMatchHighlight } from './liveMatchExtension';
 
 /**
  * Converts legacy `.note-check-row` DOM markup into native TipTap TaskList HTML
- * and sanitizes HTML so older or synced notes render safely in Reader and Editor modes.
+ * and sanitizes HTML so older or synced notes render safely, read or written.
  */
 export function normalizeLegacyNoteHtml(html: string): string {
   if (!html || !html.trim()) return '';
@@ -34,30 +35,35 @@ export function normalizeLegacyNoteHtml(html: string): string {
   return sanitizeRichHtml(doc.body.innerHTML);
 }
 
-export function createNoteTipTapExtensions(
-  placeholderText?: string,
-  { enableLiveMatches = false }: { enableLiveMatches?: boolean } = {}
-) {
-  const base = [
+/** `hint` stands in an empty note while somebody writes. */
+export function createNoteTipTapExtensions(hint = '') {
+  return [
     StarterKit.configure({
       underline: false, // Registered explicitly below.
+      // The sanitizer drops these, so one made while typing would vanish again.
+      link: false,
+      strike: false,
+      horizontalRule: false,
       heading: { levels: [1, 2] },
       bulletList: { keepMarks: true },
       orderedList: { keepMarks: true }
     }),
     Underline,
     TaskList,
-    TaskItem.configure({ nested: true }),
-    ...(enableLiveMatches ? [LiveMatchHighlight] : [])
+    // Without this answer the library puts a box that is ticked while reading back at once.
+    TaskItem.configure({ nested: true, onReadOnlyChecked: () => true }),
+    LiveMatchHighlight,
+    Placeholder.configure({ placeholder: hint })
   ];
-
-  if (placeholderText) {
-    return [...base, Placeholder.configure({ placeholder: placeholderText })];
-  }
-  return base;
 }
 
+/** A note's text as it is stored. The empty line the editor keeps at the end is not part of it. */
+export function storedHtml(editor: Editor): string {
+  return editor.isEmpty ? '' : editor.getHTML().replace(/(?:<p><\/p>)+$/, '');
+}
+
+/** Whether a list has steps inside its steps. */
 export function hasNestedOutline(html: string): boolean {
-  if (!html) return false;
-  return /<(ol|ul)[\s>][\s\S]*<(ol|ul)[\s>]/i.test(html);
+  if (!/<(?:ol|ul)[\s>]/i.test(html)) return false;
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('li ul, li ol') !== null;
 }

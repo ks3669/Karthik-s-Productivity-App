@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, Lock, Shield, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { useFocusTrap } from '../ui/useFocusTrap';
+import { useEffect, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { Dialog } from '../ui/Dialog';
+import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
-import { evaluatePasswordStrength, validateUsername } from './crypto';
+import { AuthText } from './AuthText';
+import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
+import { PasswordField } from './PasswordField';
+import { reasonOf } from './reasonOf';
+import { UsernameField } from './UsernameField';
+import './auth.css';
 
 function GoogleMark() {
   return (
@@ -40,6 +45,19 @@ function MicrosoftMark() {
   );
 }
 
+const PASSWORD_RULES = [
+  ['minLength', '8 characters'],
+  ['hasUpper', 'a capital letter'],
+  ['hasLower', 'a small letter'],
+  ['hasNumber', 'a number'],
+  ['hasSymbol', 'a symbol like ! or #']
+] as const;
+
+const PROVIDER_BUTTONS: Array<{ id: OAuthProviderId; label: string; Mark: () => React.ReactNode }> = [
+  { id: 'google', label: 'Continue with Google', Mark: GoogleMark },
+  { id: 'azure', label: 'Continue with Microsoft', Mark: MicrosoftMark }
+];
+
 export function AuthModal() {
   const {
     status,
@@ -61,40 +79,36 @@ export function AuthModal() {
   const needsUsernameSetup =
     status === 'authenticated' && Boolean(user?.needsUsername);
   const isDialogOpen = modalOpen || needsUsernameSetup;
-
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const backdropPressedRef = useRef(false);
-  useFocusTrap(cardRef, isDialogOpen);
+  const isCloud = providerName === 'supabase';
 
   const [username, setUsername] = useState('');
   const [onboardingUsername, setOnboardingUsername] = useState('');
   const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [migrateGuestData, setMigrateGuestData] = useState(false);
   const [busy, setBusy] = useState(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const enabledOAuthProviders =
-    providerName === 'supabase' ? getEnabledOAuthProviders() : [];
+  // The account is made, but the address has to be confirmed first. What is left to do is signing in,
+  // so the window goes over to that side and keeps what was typed.
+  const [created, setCreated] = useState<string | null>(null);
+  const isSignUp = modalTab === 'signup' && !created;
+  const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
-  useEffect(() => {
-    if (!isDialogOpen) return;
+  const startAnew = () => {
     setErrorMsg(null);
+    setCreated(null);
     setPassword('');
     setMigrateGuestData(false);
     setOauthBusy(null);
-    if (needsUsernameSetup) {
-      setOnboardingUsername('');
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeAuthModal();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isDialogOpen, needsUsernameSetup, modalTab, closeAuthModal]);
+  };
+
+  useEffect(() => {
+    if (!isDialogOpen) return;
+    startAnew();
+    if (needsUsernameSetup) setOnboardingUsername('');
+  }, [isDialogOpen, needsUsernameSetup, modalTab]);
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,13 +122,14 @@ export function AuthModal() {
     try {
       await completeUsernameSetup(check.value);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save username.');
+      setErrorMsg(reasonOf(err, 'Unable to save username.'));
     } finally {
       setBusy(false);
     }
   };
 
   const strength = evaluatePasswordStrength(password);
+  const missing = PASSWORD_RULES.filter(([rule]) => !strength.rules[rule]).map(([, words]) => words);
 
   const handleOAuthClick = async (provider: OAuthProviderId) => {
     setErrorMsg(null);
@@ -123,9 +138,7 @@ export function AuthModal() {
     try {
       await startOAuth(provider, { migrateGuestData });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to start sign-in. Please try again.'
-      );
+      setErrorMsg(reasonOf(err, 'Unable to start sign-in. Please try again.'));
       setOauthBusy(null);
     }
   };
@@ -140,7 +153,7 @@ export function AuthModal() {
     try {
       await signIn({ identifier, password, migrateGuestData });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
+      setErrorMsg(reasonOf(err, 'Unable to sign in.'));
     } finally {
       setBusy(false);
     }
@@ -151,14 +164,20 @@ export function AuthModal() {
     setErrorMsg(null);
     clearOAuthError();
     if (!strength.valid) {
-      setErrorMsg('Please satisfy all 5 strong password requirements below.');
+      setErrorMsg(`Your password still needs ${missing.join(', ')}.`);
       return;
     }
     setBusy(true);
     try {
       await signUp({ username, email, password, migrateGuestData });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to create account.');
+      const reason = reasonOf(err, 'Unable to create account.');
+      if (reason.startsWith('Account created.')) {
+        setIdentifier(email);
+        setCreated(reason);
+      } else {
+        setErrorMsg(reason);
+      }
     } finally {
       setBusy(false);
     }
@@ -166,372 +185,155 @@ export function AuthModal() {
 
   return (
     <AnimatePresence>
-      {isDialogOpen && (
-        <m.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          className="rem-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="authModalHeading"
-          onPointerDown={(e) => {
-            backdropPressedRef.current = e.target === e.currentTarget;
-          }}
-          onClick={(e) => {
-            const startedOnBackdrop = backdropPressedRef.current;
-            backdropPressedRef.current = false;
-            if (!needsUsernameSetup && startedOnBackdrop && e.target === e.currentTarget) {
-              closeAuthModal();
-            }
-          }}
+      {isDialogOpen && (needsUsernameSetup ? (
+        // There is no way around this one except signing out, because shared notes need a name.
+        <Dialog key="username" title="Choose your username" titleId="authModalHeading" onClose={() => {}}>
+          <AuthText wrong={displayedError}>People you share notes with see this name.</AuthText>
+          <form onSubmit={handleOnboardingSubmit} className="auth-form">
+            <UsernameField
+              value={onboardingUsername}
+              onChange={setOnboardingUsername}
+              autoFocus
+              wrong={Boolean(errorMsg) && !validateUsername(onboardingUsername).valid}
+            />
+            <button type="submit" disabled={busy} className="btn btn-primary btn-lg">
+              {busy ? 'Saving…' : 'Save username'}
+            </button>
+          </form>
+          <p className="auth-foot hint">
+            <button type="button" disabled={busy} onClick={() => void signOut('local')} className="link-btn">
+              Sign out
+            </button>
+          </p>
+        </Dialog>
+      ) : (
+        <Dialog
+          key="sign-in"
+          title={isSignUp ? 'Create your account' : created ? 'Almost done' : 'Welcome back'}
+          titleId="authModalHeading"
+          onClose={closeAuthModal}
+          closeLabel="Close"
         >
-          <m.div
-            ref={cardRef}
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="auth-modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {needsUsernameSetup ? (
-              <>
-                <div className="mb-4">
-                  <h2 id="authModalHeading" className="auth-modal-title">
-                    Choose your username
-                  </h2>
-                  <p className="auth-modal-sub">
-                    Pick a unique handle for your account and shared notes.
-                  </p>
-                </div>
+          <AuthText wrong={displayedError} done={created}>
+            {isCloud ? 'Your notes and reminders on all your devices.' : 'Your notes and reminders, kept apart from other people here.'}
+          </AuthText>
 
-                {displayedError && (
-                  <div className="auth-error-banner" role="alert">
-                    {displayedError}
-                  </div>
-                )}
-
-                <form onSubmit={handleOnboardingSubmit} className="auth-form">
-                  <label className="auth-field-label">
-                    <span>Username</span>
-                    <input
-                      type="text"
-                      required
-                      autoFocus
-                      autoComplete="username"
-                      value={onboardingUsername}
-                      onChange={(e) => setOnboardingUsername(e.target.value)}
-                      placeholder="alex_dev"
-                      className="auth-input"
-                    />
-                    <span className="text-[0.72rem] opacity-75 font-normal">
-                      3–24 characters: letters, numbers, underscores, hyphens, or dots.
-                    </span>
-                  </label>
-
-                  <button type="submit" disabled={busy} className="auth-submit-btn">
-                    <Shield size={14} aria-hidden="true" />
-                    <span>{busy ? 'Saving...' : 'Save Username'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void signOut('local')}
-                    className="auth-oauth-btn"
-                  >
-                    Sign Out
-                  </button>
-                </form>
-              </>
-            ) : (
+          {enabledOAuthProviders.length > 0 && (
             <>
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h2 id="authModalHeading" className="auth-modal-title">
-                  {modalTab === 'signin' ? 'Welcome back' : 'Create your account'}
-                </h2>
-                <p className="auth-modal-sub">
-                  {modalTab === 'signin'
-                    ? providerName === 'supabase'
-                      ? 'Sign in to sync your personal workspace across devices.'
-                      : 'Sign in to unlock your local vault.'
-                    : 'Keep your notes, reminders, and focus stats isolated to your account.'}
-                </p>
+              <div className="auth-providers">
+                {PROVIDER_BUTTONS.filter(({ id }) => enabledOAuthProviders.includes(id)).map(({ id, label, Mark }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="btn btn-lg"
+                    disabled={busy || oauthBusy !== null}
+                    onClick={() => void handleOAuthClick(id)}
+                  >
+                    <Mark />
+                    {oauthBusy === id ? 'Redirecting…' : label}
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                aria-label="Close authentication modal"
-                onClick={closeAuthModal}
-                className="auth-close-btn"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
+              <div className="auth-or">or with email</div>
+            </>
+          )}
 
-            <div className="auth-tabs" role="tablist" aria-label="Account mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={modalTab === 'signin'}
-                onClick={() => openAuthModal('signin')}
-                className={`auth-tab-btn${modalTab === 'signin' ? ' active' : ''}`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={modalTab === 'signup'}
-                onClick={() => openAuthModal('signup')}
-                className={`auth-tab-btn${modalTab === 'signup' ? ' active' : ''}`}
-              >
-                Sign Up
-              </button>
-            </div>
-
-            {displayedError && (
-              <div className="auth-error-banner" role="alert">
-                {displayedError}
-              </div>
-            )}
-
-            {enabledOAuthProviders.length > 0 && (
+          <form key={isSignUp ? 'up' : 'in'} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
+            {isSignUp ? (
               <>
-                <div className="auth-oauth-group">
-                  {enabledOAuthProviders.includes('google') && (
-                    <button
-                      type="button"
-                      className="auth-oauth-btn"
-                      disabled={busy || oauthBusy !== null}
-                      onClick={() => void handleOAuthClick('google')}
-                    >
-                      <GoogleMark />
-                      <span>
-                        {oauthBusy === 'google' ? 'Redirecting...' : 'Continue with Google'}
-                      </span>
-                    </button>
-                  )}
-                  {enabledOAuthProviders.includes('azure') && (
-                    <button
-                      type="button"
-                      className="auth-oauth-btn"
-                      disabled={busy || oauthBusy !== null}
-                      onClick={() => void handleOAuthClick('azure')}
-                    >
-                      <MicrosoftMark />
-                      <span>
-                        {oauthBusy === 'azure' ? 'Redirecting...' : 'Continue with Microsoft'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-                <div className="auth-oauth-divider" role="presentation">
-                  <span>or continue with email</span>
-                </div>
-              </>
-            )}
-
-            {modalTab === 'signin' ? (
-              <form onSubmit={handleSignInSubmit} className="auth-form">
-                <label className="auth-field-label">
-                  <span>{providerName === 'supabase' ? 'Email' : 'Username or Email'}</span>
-                  <input
-                    type={providerName === 'supabase' ? 'email' : 'text'}
-                    required
-                    autoComplete={providerName === 'supabase' ? 'email' : 'username'}
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={
-                      providerName === 'supabase'
-                        ? 'alex@example.com'
-                        : 'alex or alex@example.com'
-                    }
-                    className="auth-input"
-                  />
-                </label>
-
-                <label className="auth-field-label">
-                  <span>Password</span>
-                  <div className="auth-password-wrap">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="auth-input pr-10"
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="auth-eye-btn"
-                    >
-                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  </div>
-                </label>
-
-                <label className="auth-checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={migrateGuestData}
-                    onChange={(e) => setMigrateGuestData(e.target.checked)}
-                  />
-                  <span>
-                    Import notes &amp; reminders you created before signing in
-                    <span className="auth-checkbox-sub">
-                      Off by default. Leave unchecked to load only your saved account.
-                    </span>
-                  </span>
-                </label>
-
-                <button type="submit" disabled={busy} className="auth-submit-btn">
-                  <Lock size={14} aria-hidden="true" />
-                  <span>{busy ? 'Verifying...' : 'Sign In'}</span>
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleSignUpSubmit} className="auth-form">
-                <label className="auth-field-label">
-                  <span>Username</span>
-                  <input
-                    type="text"
-                    required
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="alex_dev"
-                    className="auth-input"
-                  />
-                </label>
-
-                <label className="auth-field-label">
-                  <span>Email</span>
+                <UsernameField value={username} onChange={setUsername} wrong={Boolean(errorMsg) && !validateUsername(username).valid} />
+                <label className="field-label">
+                  Email
                   <input
                     type="email"
                     required
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="alex@example.com"
-                    className="auth-input"
+                    aria-invalid={Boolean(errorMsg) && !validateEmail(email).valid}
+                    className="field"
                   />
                 </label>
-
-                <label className="auth-field-label">
-                  <span>Strong Password</span>
-                  <div className="auth-password-wrap">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 chars, mixed case, number & symbol"
-                      className="auth-input pr-10"
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="auth-eye-btn"
-                    >
-                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  </div>
-                </label>
-
-                {/* Live Password Strength Indicator */}
-                <div className="auth-strength-box">
-                  <div className="flex items-center justify-between text-[0.74rem] font-semibold mb-1.5">
-                    <span>Password Strength</span>
-                    <span className={`auth-strength-label score-${strength.score}`}>
-                      {strength.label}
-                    </span>
-                  </div>
-                  <div className="auth-strength-bars" aria-hidden="true">
-                    {[1, 2, 3, 4, 5].map((step) => (
-                      <span
-                        key={step}
-                        className={`auth-strength-bar${strength.score >= step ? ` filled score-${strength.score}` : ''}`}
-                      />
-                    ))}
-                  </div>
-                  <ul className="auth-rule-grid">
-                    {(
-                      [
-                        ['minLength', '8+ characters'],
-                        ['hasUpper', 'Uppercase (A-Z)'],
-                        ['hasLower', 'Lowercase (a-z)'],
-                        ['hasNumber', 'Number (0-9)'],
-                        ['hasSymbol', 'Symbol (!@#$...)']
-                      ] as const
-                    ).map(([key, label]) => {
-                      const ok = strength.rules[key];
-                      return (
-                        <li key={key} className={`auth-rule-item${ok ? ' met' : ''}`}>
-                          <Check size={11} aria-hidden="true" />
-                          <span>{label}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-
-                <label className="auth-checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={migrateGuestData}
-                    onChange={(e) => setMigrateGuestData(e.target.checked)}
-                  />
-                  <span>
-                    Import notes &amp; reminders you created before signing in
-                    <span className="auth-checkbox-sub">
-                      Off by default. Leave unchecked to start with a clean account.
-                    </span>
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={busy || !strength.valid}
-                  className="auth-submit-btn"
-                >
-                  <Shield size={14} aria-hidden="true" />
-                  <span>
-                    {busy
-                      ? providerName === 'supabase'
-                        ? 'Creating Account...'
-                        : 'Encrypting Vault...'
-                      : providerName === 'supabase'
-                        ? 'Create Account'
-                        : 'Create Encrypted Account'}
-                  </span>
-                </button>
-              </form>
+              </>
+            ) : (
+              <label className="field-label">
+                {isCloud ? 'Email' : 'Username or email'}
+                <input
+                  type={isCloud ? 'email' : 'text'}
+                  {...AS_TYPED}
+                  required
+                  autoComplete={isCloud ? 'email' : 'username'}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="field"
+                />
+              </label>
             )}
 
-            <div className="auth-security-footer">
-              <Shield size={12} className="shrink-0" aria-hidden="true" />
-              <span>
-                {providerName === 'supabase'
-                  ? 'Sessions use HttpOnly refresh cookies over HTTPS with Postgres Row-Level Security (not end-to-end encryption). '
-                  : 'Shared Local Vault: Salted PBKDF2-SHA256 (150k rounds) + AES-256-GCM encryption across local browsers. '}
-                <a href="/privacy" target="_blank" rel="noopener noreferrer">
-                  Privacy Policy
-                </a>
-              </span>
+            <div>
+              <PasswordField
+                label="Password"
+                isNew={isSignUp}
+                value={password}
+                onChange={setPassword}
+                describedBy={isSignUp ? 'passwordRules' : undefined}
+              />
+              {/* Shorter with every rule that is met, instead of a list with check marks. */}
+              {isSignUp && (
+                <p id="passwordRules" className="hint auth-rules" aria-live="polite">
+                  {strength.valid ? 'That is a strong password.' : `${password ? 'Still needs' : 'Needs'} ${missing.join(', ')}.`}
+                </p>
+              )}
             </div>
-            </>
-            )}
-          </m.div>
-        </m.div>
-      )}
+
+            <label className="auth-check">
+              <input
+                type="checkbox"
+                className="tick"
+                checked={migrateGuestData}
+                onChange={(e) => setMigrateGuestData(e.target.checked)}
+              />
+              <span>
+                Bring the notes and reminders I made before signing in
+                <span className="hint block">Leave this off to see only what is in your account.</span>
+              </span>
+            </label>
+
+            {/* The button of the other side is gone, so the keyboard goes on to the next step. */}
+            <button
+              type="submit"
+              autoFocus={Boolean(created)}
+              disabled={busy || (isSignUp && !strength.valid)}
+              className="btn btn-primary btn-lg"
+            >
+              {isSignUp ? (busy ? 'Creating your account…' : 'Create account') : busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+
+          <p className="auth-foot hint">
+            {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                // From "Almost done" it is the same tab for the app, so nothing else would do it.
+                startAnew();
+                openAuthModal(isSignUp ? 'signin' : 'signup');
+              }}
+            >
+              {isSignUp ? 'Sign in' : 'Create an account'}
+            </button>
+          </p>
+          <p className="auth-foot hint">
+            {isCloud
+              ? 'Your work is saved online so it can sync. It is not end-to-end encrypted unless you turn that on in Settings.'
+              : 'This account is kept on this computer, encrypted with your password.'}{' '}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link-btn">
+              Privacy Policy
+            </a>
+          </p>
+        </Dialog>
+      ))}
     </AnimatePresence>
   );
 }

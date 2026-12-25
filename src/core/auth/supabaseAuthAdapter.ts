@@ -363,7 +363,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
       throw new Error(data.error || 'Sign up failed.');
     }
     if (!data.access_token || data.needsConfirmation) {
-      throw new Error('Account created. Please confirm your email, then click Sign In.');
+      throw new Error('Account created. Please confirm your email, then click Sign in.');
     }
 
     sessionEpoch += 1;

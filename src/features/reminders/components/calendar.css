@@ -1,441 +1,465 @@
-/* Compact Week + Month Calendar & connected "Thought" day panel */
-.cal-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  width: 100%;
-}
-
-.cal-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  background: color-mix(in srgb, currentColor 6%, transparent);
-}
-
-.cal-mode-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 7px;
-  cursor: pointer;
-  opacity: 0.72;
-  transition: background 120ms ease, opacity 120ms ease;
-}
-
-.cal-mode-btn:hover {
-  opacity: 1;
-}
-
-.cal-mode-btn.active {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 18%, transparent);
-}
-
-/* Connected "thought" expansion rising above the calendar grid */
-.cal-thought-wrap {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  --cal-accent: #147496;
-  --connector-col: 0;
-}
-
-body[data-rem-theme="dark"] .cal-thought-wrap {
-  --cal-accent: #f778ba;
-}
-
-.cal-thought-card {
-  border-radius: 14px;
-  padding: 0.8rem 0.9rem 0.85rem;
-  background: #ffffff;
-  color: #06344b;
-  border: 1px solid color-mix(in srgb, var(--cal-accent) 48%, transparent);
-  box-shadow:
-    0 10px 26px rgba(3, 24, 36, 0.14),
-    0 0 0 1px color-mix(in srgb, var(--cal-accent) 12%, transparent);
-}
-
-body[data-rem-theme="dark"] .cal-thought-card {
-  background: #191c24;
-  color: #f0f3f7;
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.36),
-    0 0 0 1px color-mix(in srgb, var(--cal-accent) 16%, transparent);
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .cal-thought-card {
-  background: var(--pal-card) !important;
-  color: var(--pal-text) !important;
-  border-color: color-mix(in srgb, var(--cal-accent) 48%, var(--pal-border)) !important;
-}
-
-.cal-thought-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.6rem;
-  padding-bottom: 0.45rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.cal-thought-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.88rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.cal-thought-count {
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--cal-accent) 16%, transparent);
-  color: inherit;
-}
-
-.cal-thought-close {
-  appearance: none;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  background: transparent;
-  color: inherit;
-  border-radius: 8px;
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.75;
-}
-
-.cal-thought-close:hover {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-}
-
-.cal-thought-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  max-height: 360px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.cal-thought-empty {
-  font-size: 0.82rem;
-  opacity: 0.68;
-  padding: 0.5rem 0.25rem;
-}
-
-/* Smooth vertical stem + anchor dot pointing straight down to the selected day's column */
-.cal-thought-stem-track {
-  position: relative;
-  height: 20px;
-  width: 100%;
-  pointer-events: none;
-}
-
-.cal-thought-stem {
-  position: absolute;
-  top: 0;
-  left: calc(((var(--connector-col) + 0.5) / 7) * 100%);
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.cal-thought-stem-line {
-  width: 2px;
-  height: 13px;
-  background: linear-gradient(
-    180deg,
-    var(--cal-accent) 0%,
-    color-mix(in srgb, var(--cal-accent) 45%, transparent) 100%
-  );
-}
-
-.cal-thought-stem-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--cal-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cal-accent) 22%, transparent);
-}
-
-/* Compact 7-column Week View (entire current week visible side-by-side) */
-.cal-week-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 7px;
-}
-
-@media (max-width: 760px) {
-  .cal-week-grid {
-    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+/* The calendar on the Reminders page: a week or a month, with very faint lines and without boxes. */
+@layer components {
+  /* ---------- What is on show, and the way to other days ---------- */
+  .cal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 34px;
   }
-  .cal-thought-stem-track {
-    display: none;
+  .cal-head > h2 {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--text-group);
+    line-height: var(--text-group--line-height);
+    font-weight: 600;
   }
-}
-
-.cal-week-day {
-  background: #ffffff;
-  color: #06344b;
-  border: 1px solid rgba(185, 220, 232, 0.55);
-  border-radius: 12px;
-  padding: 8px 8px 9px;
-  min-height: 112px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
-}
-
-.cal-week-day:hover {
-  transform: translateY(-1px);
-  border-color: rgba(20, 116, 150, 0.65);
-}
-
-.cal-week-day.is-today {
-  border-color: #147496;
-  box-shadow: 0 4px 14px rgba(10, 82, 112, 0.16);
-}
-
-.cal-week-day.is-selected {
-  border-color: #bf3989;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #bf3989 24%, transparent);
-}
-
-body[data-rem-theme="dark"] .cal-week-day {
-  background: #191c24;
-  color: #f0f3f7;
-  border-color: #2c313f;
-}
-
-body[data-rem-theme="dark"] .cal-week-day.is-today {
-  border-color: #5ea8d1;
-}
-
-body[data-rem-theme="dark"] .cal-week-day.is-selected {
-  border-color: #f778ba;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #f778ba 26%, transparent);
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .cal-week-day {
-  background: var(--pal-card) !important;
-  color: var(--pal-text) !important;
-  border-color: var(--pal-border) !important;
-}
-
-.cal-week-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 11%, transparent);
-}
-
-.cal-week-dow {
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.72;
-}
-
-.cal-week-num {
-  font-size: 0.92rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.cal-week-items {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.cal-week-chip {
-  font-size: 0.71rem;
-  font-weight: 600;
-  line-height: 1.25;
-  padding: 3px 5px;
-  border-radius: 6px;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cal-week-chip-time {
-  font-size: 0.64rem;
-  opacity: 0.72;
-  margin-right: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.cal-week-more {
-  font-size: 0.67rem;
-  font-weight: 700;
-  opacity: 0.68;
-  padding-left: 2px;
-}
-
-.cal-week-empty {
-  font-size: 0.68rem;
-  opacity: 0.42;
-  margin-top: auto;
-}
-
-/* Compact Month View (just day number + count badge at first look) */
-.cal-month-weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  padding: 0 2px;
-}
-
-.cal-month-dow {
-  text-align: center;
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  opacity: 0.72;
-}
-
-.cal-month-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.cal-month-cell {
-  appearance: none;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 60px;
-  padding: 6px 4px;
-  border-radius: 11px;
-  background: #ffffff;
-  color: #06344b;
-  border: 1px solid rgba(185, 220, 232, 0.5);
-  cursor: pointer;
-  font-family: inherit;
-  transition: transform 130ms ease, border-color 130ms ease, background 130ms ease, box-shadow 130ms ease;
-}
-
-.cal-month-cell:hover {
-  transform: translateY(-1px);
-  border-color: rgba(20, 116, 150, 0.65);
-}
-
-.cal-month-cell.is-outside {
-  opacity: 0.36;
-}
-
-.cal-month-cell.is-today {
-  border-color: #147496;
-  box-shadow: inset 0 0 0 1px rgba(20, 116, 150, 0.25);
-}
-
-.cal-month-cell.is-selected {
-  border-color: #bf3989;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #bf3989 24%, transparent);
-  transform: translateY(-2px);
-}
-
-body[data-rem-theme="dark"] .cal-month-cell {
-  background: #191c24;
-  color: #f0f3f7;
-  border-color: #2c313f;
-}
-
-body[data-rem-theme="dark"] .cal-month-cell.is-today {
-  border-color: #5ea8d1;
-}
-
-body[data-rem-theme="dark"] .cal-month-cell.is-selected {
-  border-color: #f778ba;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #f778ba 28%, transparent);
-}
-
-body[data-theme-palette]:not([data-theme-palette="classic"]) .cal-month-cell {
-  background: var(--pal-card) !important;
-  color: var(--pal-text) !important;
-  border-color: var(--pal-border) !important;
-}
-
-.cal-month-daynum {
-  font-size: 0.9rem;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.cal-month-badge {
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, #bf3989 18%, transparent);
-  color: inherit;
-  border: 1px solid color-mix(in srgb, #bf3989 45%, transparent);
-}
-
-body[data-rem-theme="dark"] .cal-month-badge {
-  background: color-mix(in srgb, #f778ba 22%, transparent);
-  border-color: color-mix(in srgb, #f778ba 52%, transparent);
-}
-
-.cal-month-badge-empty {
-  height: 18px;
-}
-
-@media (max-width: 520px) {
-  .cal-month-cell {
-    min-height: 48px;
-    padding: 4px 2px;
+  .cal-year {
+    color: var(--pal-text-muted);
+    font-weight: 400;
   }
-  .cal-month-daynum {
-    font-size: 0.82rem;
+  .cal-ways {
+    display: flex;
+    align-items: center;
+    margin-inline: auto -8px;
   }
-}
+  .cal-range {
+    display: flex;
+    gap: 2px;
+    margin-inline-end: 8px;
+  }
 
-.cal-thought-card .reminder-card {
-  box-shadow: none;
-  border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
+  /* ---------- What has no day waits on top, where it is seen ---------- */
+  .cal-any {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    min-height: 30px;
+    margin-top: 8px;
+    padding-block: 2px 10px;
+    font-size: var(--text-ui);
+    line-height: 1.5rem;
+  }
+  .cal-any-name {
+    appearance: none;
+    flex: none;
+    align-self: flex-start;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--pal-text-muted);
+    font: inherit;
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 4px;
+  }
+  .cal-any-name:is(:hover, [aria-pressed='true']) {
+    color: var(--pal-text);
+  }
+  .cal-any > .cal-items {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    min-width: 0;
+  }
+  .cal-any .cal-items > li {
+    max-width: 100%;
+  }
+  .cal-any .cal-ev {
+    padding-block: 2px;
+    padding-inline-end: 9px;
+  }
+  .cal-tag {
+    margin-inline-start: 4px;
+    color: var(--pal-text-muted);
+  }
+
+  /* ---------- The days ---------- */
+  .cal-in {
+    position: relative;
+    isolation: isolate;
+    container: cal / inline-size;
+  }
+  .cal-week,
+  .cal-month {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    margin-top: 6px;
+  }
+  .cal-day {
+    position: relative;
+    min-width: 0;
+    min-height: max(190px, 100dvh - 660px);
+    padding: 8px 0 12px;
+    border-inline-start: 1px solid var(--faint);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+    cursor: pointer;
+    transition: opacity 0.2s var(--soft);
+  }
+  .cal-week > .cal-day:first-child,
+  .cal-month > .cal-day:nth-child(7n + 1) {
+    border-inline-start-color: transparent;
+  }
+  .cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    margin-bottom: 4px;
+    padding-inline: 9px 7px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .cal-num {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--round);
+    background: none;
+    color: var(--pal-text);
+    font: inherit;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 0.16s var(--soft);
+  }
+  .cal-day.is-today .cal-num {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+  }
+  /* The day that is open leads down to its rows. */
+  .cal-day::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(transparent, var(--wash) 86%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--in) var(--soft);
+  }
+  .cal-day.is-open::after {
+    opacity: 1;
+  }
+  .cal-day.is-open:not(.is-today) .cal-num {
+    background: var(--pal-accent-soft);
+  }
+  .cal-items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cal-free {
+    display: block;
+    padding: 6px 9px;
+    color: var(--pal-text-muted);
+  }
+
+  /* One reminder: the same soft shade and the same underlined time as in the list. */
+  .cal-ev {
+    appearance: none;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 6px minmax(0, 1fr);
+    gap: 0 7px;
+    width: 100%;
+    padding: 6px 7px 6px 9px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .cal-ev > .dot {
+    width: 6px;
+    height: 6px;
+    margin-top: calc((1lh - 6px) / 2);
+  }
+  .cal-words {
+    min-width: 0;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  /* A very long one shows its beginning, or it would push all others of its day away. */
+  .cal-week .cal-words {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+  .cal-when {
+    color: var(--pal-text-muted);
+    white-space: nowrap;
+  }
+  .cal-when.is-late {
+    color: var(--late);
+  }
+  .cal-when > .again:first-child {
+    margin-inline-start: 0;
+  }
+  .cal-time,
+  .cal-title {
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 3px;
+  }
+  .cal-ev::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--wash) 9% 82%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease-out;
+  }
+  /* A very faint line to the next one. */
+  .cal-week li + li > .cal-ev::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 7px;
+    left: 9px;
+    height: 1px;
+    background: var(--faint);
+  }
+  .cal-more {
+    appearance: none;
+    display: block;
+    width: 100%;
+    padding: 2px 9px 2px 22px;
+    border: 0;
+    background: none;
+    color: var(--pal-text-muted);
+    font: inherit;
+    text-align: start;
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 3px;
+  }
+  @media (hover: hover) {
+    /* Anywhere on a day a press opens it, and its number says so. */
+    .cal-day:hover:not(.is-today, .is-open, :has(li:hover)) .cal-num {
+      background: var(--pal-hover);
+    }
+    .cal-ev:hover::after {
+      opacity: 1;
+    }
+    .cal-in:hover .cal-ev::after,
+    .cal-any:hover .cal-ev::after {
+      transition: none;
+    }
+    .cal-ev:hover .cal-time,
+    .cal-ev:hover > .cal-words:not(:has(.cal-time)) > .cal-title,
+    .cal-more:hover,
+    .cal-any-name:hover {
+      text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    }
+    .cal-ev:hover .again > g {
+      transform: rotate(180deg);
+      transition: transform 0.8s var(--soft);
+    }
+    .cal-more:hover {
+      color: var(--pal-text);
+    }
+    /* That nothing is there can be seen. The word comes when somebody looks at the day. */
+    .cal-free {
+      opacity: 0;
+      transition: opacity 0.16s var(--soft);
+    }
+    .cal-day:hover > .cal-free {
+      opacity: 1;
+    }
+  }
+
+  /* ---------- A month ---------- */
+  .cal-month {
+    margin-top: 2px;
+  }
+  .cal-dow {
+    padding: 0 9px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.75rem;
+  }
+  .cal-month > .cal-day {
+    min-height: max(104px, (100dvh - 460px) / 6);
+    padding: 4px 0 6px;
+    border-top: 1px solid var(--faint);
+  }
+  .cal-month .cal-day-head {
+    justify-content: flex-start;
+    margin-bottom: 1px;
+    padding-inline: 3px;
+  }
+  .cal-month .cal-ev {
+    padding-block: 2px;
+  }
+  .cal-month .cal-words {
+    overflow: hidden;
+    hyphens: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cal-month .cal-time {
+    font-variant-numeric: tabular-nums;
+  }
+  .is-outside :is(.cal-num, .cal-ev, .cal-more) {
+    opacity: 0.55;
+  }
+  /* The words need all of the room here. What is late still says it, with its own words. */
+  @container cal (max-width: 1100px) {
+    .cal-month .cal-time {
+      display: none;
+    }
+    .cal-month .cal-when > .again {
+      margin-inline: 0 2px;
+    }
+    .cal-month .cal-when.is-late ~ .cal-title {
+      color: var(--late);
+    }
+  }
+  @container cal (min-width: 1300px) {
+    .cal-day {
+      font-size: var(--text-ui);
+      line-height: 1.25rem;
+    }
+    .cal-day-head {
+      font-size: var(--text-sm);
+    }
+  }
+
+  /* ---------- What was pressed, with full rows ---------- */
+  @container stage (min-width: 1560px) {
+    .cal-opened {
+      width: calc(50% - 44px);
+    }
+  }
+
+  /* ---------- Phones ---------- */
+  @media (max-width: 700px) {
+    /* One press changes the view, so only the other one is there. */
+    .cal-range > [aria-pressed='true']:not(:focus-visible) {
+      display: none;
+    }
+    .cal-range {
+      margin-inline-end: 0;
+    }
+    .cal-ways > .btn,
+    .cal-range > .word {
+      padding-inline: 8px;
+    }
+    /* The year only takes room here. A month says it anyway. */
+    .cal-year {
+      display: none;
+    }
+    .cal-any {
+      display: block;
+      padding-block: 4px 8px;
+      font-size: var(--text-sm);
+    }
+    .cal-any-name {
+      min-height: 26px;
+      font-size: var(--text-ui);
+    }
+    .cal-any > .cal-items {
+      gap: 0;
+      margin-inline: -9px;
+    }
+    .cal-any :is(.cal-ev, .cal-more) {
+      padding-block: 7px;
+      line-height: 1.375rem;
+    }
+
+    /* A week is a list of days, so the words have room. */
+    .cal-week {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cal-week > .cal-day {
+      display: grid;
+      grid-template-columns: 74px minmax(0, 1fr);
+      min-height: 0;
+      padding: 5px 0;
+      border: 0;
+      border-top: 1px solid var(--faint);
+      font-size: var(--text-sm);
+      line-height: 1.375rem;
+    }
+    .cal-week .cal-day-head {
+      align-self: start;
+      min-height: 34px;
+      margin: 0;
+      padding: 0 12px 0 0;
+    }
+    .cal-week .cal-ev {
+      padding-block: 7px;
+    }
+
+    /* A month has only room for dots. */
+    .cal-dow {
+      padding: 0;
+      text-align: center;
+    }
+    .cal-month > .cal-day {
+      min-height: 58px;
+      border-inline-start: 0;
+    }
+    .cal-month .cal-day-head {
+      justify-content: center;
+      padding: 0;
+    }
+    .cal-month .cal-items {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 8px;
+      pointer-events: none;
+    }
+    .cal-month .cal-ev {
+      display: block;
+      width: auto;
+      padding: 0;
+    }
+    .cal-month .cal-ev > .dot {
+      display: block;
+      margin: 0;
+    }
+    .cal-month :is(.cal-words, .cal-more > span) {
+      display: none;
+    }
+    .cal-month .cal-more {
+      padding: 0;
+      font-size: var(--text-2xs);
+      line-height: 0.5rem;
+    }
+    .cal-month .cal-more::before {
+      content: '+';
+    }
+    .cal-month > .cal-day:has(.is-late):not(.is-today) .cal-num {
+      color: var(--late);
+    }
+  }
+  @media (max-width: 379px) {
+    .cal-count {
+      display: none;
+    }
+  }
+  /* The arrows must not move while somebody goes from week to week, so here the name never shares their line. */
+  @media (max-width: 389px) {
+    .cal-ways {
+      flex: 1 0 100%;
+      margin-inline-start: -8px;
+    }
+    .cal-ways > .btn {
+      margin-inline-end: auto;
+    }
+  }
 }

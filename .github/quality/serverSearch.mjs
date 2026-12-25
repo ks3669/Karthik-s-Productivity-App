@@ -142,13 +142,13 @@ export async function checkServerSearch(browser, origin) {
     await results.getByText('Dentist appointment').waitFor();
     assert.equal((await untilOnDevice(4)).length, 4);
     await page.goto(origin + '/#settings');
-    await page.getByText('Enable E2EE').click();
+    await page.getByRole('button', { name: 'Turn on vault' }).click();
     await page.getByLabel('New vault passphrase').fill('Browser fixture only 123');
     await page.getByLabel('Confirm vault passphrase').fill('Browser fixture only 123');
-    await page.getByText('Continue to Recovery Key').click();
-    await page.getByText('I saved my Recovery Key somewhere safe.').click();
-    await page.getByText('Encrypt My Workspace Now').click();
-    await page.getByText('Lock Vault', { exact: true }).waitFor();
+    await page.getByText('Continue to recovery key').click();
+    await page.getByText('I saved my recovery key somewhere safe.').click();
+    await page.getByText('Encrypt my workspace now').click();
+    await page.getByText('Lock vault', { exact: true }).waitFor();
     assert.equal(await setting.count(), 0);
     assert.equal((await untilOnDevice(0)).length, 0);
     await searchReadsNothing();

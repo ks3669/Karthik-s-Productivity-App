@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
+import { localStore } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
+  checklistWithoutReminders,
   createReminderFromText,
   extractUncheckedChecklistTasks,
+  openReminders,
   syncNoteChecklistToReminders,
   toggleLinkedReminderById
 } from './playgroundBridge';
@@ -31,12 +34,57 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     ]);
   });
 
+  it('offers only the tasks of a note that have no reminder yet', async () => {
+    const html =
+      '<ul data-type="taskList">' +
+      ['Pack', 'Book train', 'Buy sunscreen', 'Water plants']
+        .map((task) => `<li data-type="taskItem" data-checked="false"><p>${task}</p></li>`)
+        .join('') +
+      '</ul>';
+    const reminders = [
+      // Open, made somewhere else: it would be the same reminder twice.
+      { title: 'pack', completed: false },
+      // Finished, made from this note: it is done, so it is not offered again.
+      { title: 'Book train', completed: true, sourceNoteId: 'trip' },
+      // Finished, made from another note: this one is a new task.
+      { title: 'Buy sunscreen', completed: true, sourceNoteId: 'last-trip' }
+    ];
+    expect(checklistWithoutReminders('trip', html, reminders).map((item) => item.title)).toEqual([
+      'Buy sunscreen',
+      'Water plants'
+    ]);
+  });
+
+  it('finds the open reminder a line has already, the one of this note first', () => {
+    const reminder = (id: string, title: string, more: Partial<ReminderItem> = {}): ReminderItem =>
+      ({ id, title, tag: 'Today', completed: false, subReminders: [], ...more });
+    const find = openReminders('trip', [
+      reminder('elsewhere', 'book train'),
+      reminder('ours', 'Book train', { sourceNoteId: 'trip' }),
+      reminder('ours too', 'Book train', { sourceNoteId: 'trip' }),
+      reminder('done', 'Pack', { completed: true, sourceNoteId: 'trip' })
+    ]);
+    // The day and the time in the words are not a part of its title.
+    expect(find('Book train tomorrow 10am')?.id).toBe('ours');
+    expect(find('Pack')).toBeUndefined();
+    expect(find('Buy sunscreen')).toBeUndefined();
+  });
+
+  it('finds the reminder of a line that is longer than a title can be', async () => {
+    const line = `${'a'.repeat(139)} and more`;
+    const html = `<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>${line}</p></li></ul>`;
+    await createReminderFromText(line, { noteId: 'trip' });
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
+    expect(openReminders('trip', saved)(line)?.id).toBe(saved[0].id);
+    expect(checklistWithoutReminders('trip', html, saved)).toEqual([]);
+  });
+
   it('creates linked reminders from note text & checklists and toggles completion back', async () => {
     const created = await createReminderFromText('Pay rent urgent', {
       noteId: 'note_finance',
       noteTitle: 'Monthly Budget'
     });
-    expect(created).toBe(true);
+    expect(created).toMatchObject({ title: 'Pay rent', tag: 'Urgent', completed: false, sourceNoteId: 'note_finance' });
 
     const html =
       '<ul data-type="taskList">' +
@@ -71,6 +119,29 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
     ) as ReminderItem[];
     expect(afterUntoggle[0].completed).toBe(false);
     expect(afterUntoggle[0].completedAt).toBeNull();
+  });
+
+  it('gives back exactly the reminder it made, and nothing when there is none', async () => {
+    const saved = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+    const change = localStore.change;
+    const spy = vi.spyOn(localStore, 'change').mockImplementationOnce(async (...mine) => {
+      await change(...mine);
+      // Another tab saves one in the same moment.
+      const items = await saved();
+      await change(STORAGE_KEYS.REMINDERS, { items }, { items: [{ ...items[0], id: 'theirs', title: 'Buy tea' }, ...items] });
+    });
+    const made = await createReminderFromText('Buy stamps');
+    expect((await saved()).map(({ title }) => title)).toEqual(['Buy tea', 'Buy stamps']);
+    expect(made).toEqual((await saved())[1]);
+
+    expect(await createReminderFromText('  \n ')).toBeUndefined();
+    // The storage keeps nothing and does not complain, as with a locked vault.
+    spy.mockResolvedValueOnce(undefined);
+    expect(await createReminderFromText('Buy soil')).toBeUndefined();
+    spy.mockRejectedValueOnce(new Error('no room'));
+    await expect(createReminderFromText('Buy soil')).rejects.toThrow('no room');
+    expect(await saved()).toHaveLength(2);
+    spy.mockRestore();
   });
 
   it('saves how often it comes, from a line and from a checklist', async () => {

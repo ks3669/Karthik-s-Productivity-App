@@ -1,40 +1,42 @@
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import {
+  consumeNoteToOpen,
+  onPendingHighlightTarget,
+  setPendingHighlightTarget
+} from '../../core/bridge/playgroundBridge';
 import { inviteEvent, type Invitation, type Share } from '../../core/contributions/api';
-import { SharedWorkspace } from '../../core/contributions/workspace';
 import { SharedNote } from '../../core/contributions/SharedNote';
 import { useSharedLibrary } from '../../core/contributions/sharedLibrary';
-import { libraryRows, visibleRows } from './utils/libraryRows';
-import { useMemo, useContext, lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { createOriginalFinder } from '../../domain/notes/shareLinks';
+import { SharedWorkspace } from '../../core/contributions/workspace';
 import { useSharedTextHits } from '../../core/search/useSharedTextHits';
-import { Trash2 } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { createReminderFromText } from '../../core/bridge/playgroundBridge';
-import { ExportMenu } from '../../core/export/ExportMenu';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
-import { BackButton } from '../../core/ui/BackButton';
-import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
-import { ThemeToggle } from '../../core/theme/ThemeToggle';
-import { DocEditor } from './components/DocEditor';
-import { DeleteConfirmModal } from '../../core/ui/DeleteConfirmModal';
-import { NoteReader } from './components/NoteReader';
-import { NotesLibrary } from './components/NotesLibrary';
+import { Overlay } from '../../core/ui/Dialog';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
+import { ScrollPlace } from '../../core/ui/ScrollPlace';
+import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
+import { createOriginalFinder } from '../../domain/notes/shareLinks';
+import { NotesHeader } from './components/NotesHeader';
+import { NotesLibrary } from './components/NotesLibrary';
 import { NoteTrashPreview } from './components/NoteTrashPreview';
+import { OpenNote } from './components/OpenNote';
+import { WriteNote } from './components/WriteNote';
+import { useNoteChanges } from './hooks/useNoteChanges';
 import { useNotes } from './hooks/useNotes';
+import { useTitleTravel } from './hooks/useTitleTravel';
+import { libraryRows, visibleRows } from './utils/libraryRows';
+import './notes.css';
 
 const ImportNoteModal = lazy(() =>
   import('./components/ImportNoteModal').then((m) => ({ default: m.ImportNoteModal }))
 );
 
-type NotesViewMode = 'list' | 'read' | 'edit';
+/** Asks for it the same way as a search does, so it is scrolled to and lit. */
+const showInList = (id: string) => setPendingHighlightTarget('notes', id);
 
-export function NotesPage({
-  onBackHome,
-  onOpenReminders
-}: {
-  onBackHome: () => void;
-  onOpenReminders: () => void;
-}) {
+export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) {
+  const saved = useNotes();
   const {
     notes,
     trashedNotes,
@@ -56,16 +58,28 @@ export function NotesPage({
     importCreatedNote,
     discardDraft,
     togglePinNote,
-    moveNoteToTrash,
-    restoreNoteFromTrash,
     deleteNotePermanently
-  } = useNotes();
+  } = saved;
 
   const workspace = useContext(SharedWorkspace);
-  const [viewMode, setViewMode] = useState<NotesViewMode>('list');
+  const [opened, setOpened] = useState<{ id: string; isWriting: boolean } | null>(null);
+  // A note can go away while it is open: deleted in another tab, or another account. Then the list
+  // comes back, and never another note.
+  const current = opened && activeNote?.id === opened.id ? activeNote : null;
+  const travel = useTitleTravel(current?.id);
   const [binOpen, setBinOpen] = useState(false);
-  const [sharedOnly, setSharedOnly] = useState(false);
-  const sharing = useSharedLibrary(!workspace?.page && !binOpen && viewMode === 'list');
+  const [onlyShared, setSharedOnly] = useState(false);
+  // A guest has no shared notes, and no button to leave them.
+  const sharedOnly = onlyShared && Boolean(workspace);
+  const [importOpen, setImportOpen] = useState(false);
+  // What is typed in the white line stays while a note is read, but never for the next account.
+  const account = workspace?.uid;
+  const typed = useRef({ account, words: '' });
+  if (typed.current.account !== account) typed.current = { account, words: '' };
+
+  const listOpen = !workspace?.page && !binOpen && !current;
+  const changes = useNoteChanges(saved, { isOpen: listOpen, show: showInList });
+  const sharing = useSharedLibrary(listOpen);
   const library = useMemo(
     () => libraryRows(notes, sharing.library?.items ?? [], trashedNotes),
     [notes, sharing.library, trashedNotes]
@@ -73,68 +87,91 @@ export function NotesPage({
   const rows = visibleRows(
     library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
   );
-  const [importOpen, setImportOpen] = useState(false);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [focusTitleToken, setFocusTitleToken] = useState(0);
-  const [reminderStatus, setReminderStatus] = useState<'idle' | 'added' | 'empty'>('idle');
-  const [importedReminderCount, setImportedReminderCount] = useState<number>(0);
 
+  const closeNote = () => {
+    discardDraft();
+    setOpened(null);
+  };
+  const backToList = () => {
+    travel.leave();
+    closeNote();
+  };
+  const showAll = () => {
+    setSharedOnly(false);
+    setSearchQuery('');
+  };
+  // A search or a link leads to its note once. Whatever is opened after that stays open.
+  const isAsked = useRef(true);
+  useEffect(() => onPendingHighlightTarget(() => { isAsked.current = true; }), []);
+  /** Makes sure that this note can be seen in the list, whatever is open or chosen now. */
+  const reveal = (id: string) => {
+    if (!isAsked.current || !notes.some((note) => note.id === id)) return;
+    isAsked.current = false;
+    if (workspace?.page) workspace.openNote();
+    setBinOpen(false);
+    // Not lit for the note that was open: this one is about to be.
+    closeNote();
+    if (!rows.some(({ note }) => note?.id === id)) showAll();
+  };
   const { highlightedId: highlightedNoteId, clearHighlight } = useScrollAndHighlight(
     'notes',
-    (id) => (id ? `[data-note-id="${id}"]` : '.note-library-card'),
+    (id) => {
+      // This is asked right before the note is looked for, and again when notes come in.
+      if (id) reveal(id);
+      return id ? `[data-note-id="${id}"]` : '.note-library-card';
+    },
     notes.length
   );
 
   useEffect(() => {
-    if (binOpen) {
-      void syncRecycleBinOnOpen();
-    }
+    if (binOpen) void syncRecycleBinOnOpen();
   }, [binOpen]);
-
-  useEffect(() => {
-    if (highlightedNoteId) {
-      setSharedOnly(false);
-      setBinOpen(false);
-      setViewMode('list');
-    }
-  }, [highlightedNoteId]);
-
-  useEffect(() => {
-    if (reminderStatus === 'idle') return;
-    const id = window.setTimeout(() => setReminderStatus('idle'), 5000);
-    return () => window.clearTimeout(id);
-  }, [reminderStatus]);
 
   useEffect(() => {
     document.title = binOpen ? 'Recycle Bin · Notes' : 'Notes · Productivity Hub';
   }, [binOpen]);
 
-  const pendingDeleteNote = pendingDeleteId
-    ? notes.find((n) => n.id === pendingDeleteId) ?? null
-    : null;
-
-  const handleOpenNote = (id: string) => {
+  const show = (id: string, isWriting = false) => {
     discardDraft();
     setActiveNoteId(id);
-    setViewMode('read');
+    setOpened({ id, isWriting });
+  };
+  const openNote = (id: string) => {
+    travel.leave(id);
+    show(id);
+  };
+  const newNote = (title = '') => {
+    showAll();
+    const id = createBlankNote();
+    if (title) updateNote(id, { title });
+    setOpened({ id, isWriting: true });
+  };
+  const removeNote = (id: string) => {
+    const note = notes.find((one) => one.id === id);
+    if (!note) return;
+    changes.remove(note);
+    setOpened(null);
   };
 
-  // Wait for the note itself: opening an unknown id would show a different note.
-  const request = workspace?.original;
-  const opened = useRef<typeof request>(undefined);
-  useEffect(() => {
-    if (!request || opened.current === request || !notes.some((n) => n.id === request.id)) return;
-    opened.current = request;
+  // A note that was asked for on Home, or started there, opens before the list is seen.
+  useLayoutEffect(() => {
+    const asked = consumeNoteToOpen((id) => notes.some((note) => note.id === id));
+    if (!asked) return;
+    if (workspace?.page) workspace.openNote();
     setBinOpen(false);
-    handleOpenNote(request.id);
-  }, [request, notes]);
+    travel.comeIn();
+    show(asked.id, asked.isWriting);
+  }, [notes]);
 
-  const handleNewBlankNote = () => {
-    setSharedOnly(false);
-    createBlankNote();
-    setViewMode('edit');
-    setFocusTitleToken((t) => t + 1);
-  };
+  // Wait for the note itself: opening an unknown id would show nothing.
+  const request = workspace?.original;
+  const answered = useRef<typeof request>(undefined);
+  useEffect(() => {
+    if (!request || answered.current === request || !notes.some((n) => n.id === request.id)) return;
+    answered.current = request;
+    setBinOpen(false);
+    openNote(request.id);
+  }, [request, notes]);
 
   if (workspace?.page) {
     // Looked up only among this account's own notes, and never for a guest.
@@ -150,13 +187,13 @@ export function NotesPage({
         } : undefined}
         onEnded={() => {
           setBinOpen(false);
-          setViewMode('list');
+          setOpened(null);
           workspace.endSharing?.(notes.some((n) => n.id === originalId) ? originalId : undefined);
         }}
         back={() => {
           workspace.openNote();
           setBinOpen(false);
-          setViewMode('list');
+          setOpened(null);
         }}
       />
     );
@@ -174,209 +211,109 @@ export function NotesPage({
     };
     window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
   };
-  const total = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
-  const isEditorExpanded = !binOpen && viewMode === 'edit';
+  const bin = { count: trashedNotes.length, open: () => setBinOpen(true) };
+  // What the list shows now. Notes that others shared are counted too.
+  const count = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
 
   return (
-    <m.section
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.13, ease: 'easeOut' }}
-      className="w-full flex flex-col items-center"
-      aria-label="Notes"
-    >
-      <AnimatePresence mode="wait">
-        {binOpen ? (
-          <RecycleBinPanel
-            service="notes"
-            renderPreview={(item, deletedAt) => <NoteTrashPreview item={item} deletedAt={deletedAt} />}
-            key="notes-recycle-bin"
-            items={trashedNotes}
-            pendingIds={pendingTrashIds}
-            notice={trashNotice}
-            onDismissNotice={dismissTrashNotice}
-            onRestore={(id) => void restoreNoteFromTrash(id)}
-            onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
-            onBack={() => {
-              dismissTrashNotice();
-              setBinOpen(false);
-            }}
+    <section className={binOpen ? 'page' : 'page notes-page spread'} aria-label="Notes">
+      {binOpen ? (
+        <RecycleBinPanel
+          service="notes"
+          renderPreview={(item, deletedAt) => <NoteTrashPreview item={item} deletedAt={deletedAt} />}
+          key="bin"
+          items={trashedNotes}
+          pendingIds={pendingTrashIds}
+          notice={trashNotice}
+          onDismissNotice={dismissTrashNotice}
+          onRestore={(id) => {
+            const note = trashedNotes.find((one) => one.id === id);
+            if (note) void changes.restore(note);
+          }}
+          onDeletePermanently={(id, forcePurge) => void deleteNotePermanently(id, forcePurge)}
+          onBack={() => {
+            dismissTrashNotice();
+            setBinOpen(false);
+          }}
+        />
+      ) : current && opened ? (
+        <OpenNote
+          key={current.id}
+          note={current}
+          isWriting={opened.isWriting}
+          isDraft={isDraftActive}
+          savedLabel={savedLabel}
+          searchIndex={notesSearchIndex}
+          copiesOf={sharesOf(current.id)}
+          onShared={(id) => linkShare(current.id, id)}
+          onChange={(patch) => updateNote(current.id, patch)}
+          onWrite={() => setOpened({ id: current.id, isWriting: true })}
+          // There is nothing to read in an empty note.
+          onDone={isDraftActive ? backToList : () => setOpened({ id: current.id, isWriting: false })}
+          onBack={backToList}
+          onPin={() => changes.pin(current)}
+          onDelete={() => removeNote(current.id)}
+          bin={bin}
+          onOpenNote={openNote}
+          onOpenReminders={onOpenReminders}
+        />
+      ) : (
+        <>
+          <ScrollPlace name="list" />
+          <NotesHeader
+            count={count}
+            canSearch={Boolean(searchQuery) || count > 0 || sharedOnly}
+            query={searchQuery}
+            onQuery={setSearchQuery}
+            canDownload={notes.length > 0}
+            onImport={() => setImportOpen(true)}
+            bin={bin}
           />
-        ) : (
-          <m.div
-            key="notes-main-island"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
-            className={`service-shell notes-shell ${
-              isEditorExpanded ? 'is-editor-expanded' : 'max-w-[820px]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-              <div className="flex items-center gap-3">
-                <BackButton label="Home" onClick={onBackHome} />
-                <h1 className="service-heading text-[1.45rem] font-bold text-white tracking-tight">
-                  Notes
-                </h1>
-              </div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                {reminderStatus === 'added' ? (
-                  <button
-                    type="button"
-                    onClick={onOpenReminders}
-                    className="service-stat-pill cursor-pointer hover:brightness-110"
-                  >
-                    {importedReminderCount > 0
-                      ? `Added ${importedReminderCount} ${importedReminderCount === 1 ? 'reminder' : 'reminders'} · Open →`
-                      : 'Added to Reminders · Open →'}
-                  </button>
-                ) : reminderStatus === 'empty' ? (
-                  <span className="service-stat-pill">
-                    Select text or place cursor on a line first
-                  </span>
-                ) : (
-                  <span className="service-stat-pill">
-                    {total} {total === 1 ? 'note' : 'notes'}
-                  </span>
-                )}
-                <ExportMenu
-                  mode="notes"
-                  activeNoteId={viewMode !== 'list' && !isDraftActive ? activeNote?.id : undefined}
-                  activeNoteTitle={viewMode !== 'list' && !isDraftActive ? activeNote?.title : undefined}
-                  themeScope="notes"
-                />
-                <ThemeToggle service="notes" />
-              </div>
-            </div>
-
-            <AnimatePresence mode="wait">
-              {viewMode === 'list' && (
-                <NotesLibrary
-                  rows={rows}
-                  sharing={sharing}
-                  sharedOnly={sharedOnly}
-                  onFilter={setSharedOnly}
-                  searchHitsById={searchHitsById}
-                  searchQuery={searchQuery}
-                  highlightedNoteId={highlightedNoteId}
-                  onStopHighlight={clearHighlight}
-                  onSearchChange={setSearchQuery}
-                  onNewBlankNote={handleNewBlankNote}
-                  onOpenImport={() => setImportOpen(true)}
-                  onOpenNote={handleOpenNote}
-                  onCombine={combineCopies}
-                  onTogglePin={togglePinNote}
-                  onRequestDeleteNote={(id) => setPendingDeleteId(id)}
-                />
-              )}
-
-              {viewMode === 'read' && activeNote && (
-                <NoteReader
-                  onShared={(id) => linkShare(activeNote.id, id)}
-                  copiesOf={sharesOf(activeNote.id)}
-                  note={activeNote}
-                  onBackToList={() => setViewMode('list')}
-                  onStartEdit={() => {
-                    setViewMode('edit');
-                    setFocusTitleToken((t) => t + 1);
-                  }}
-                  onTogglePin={togglePinNote}
-                  onRequestDeleteNote={(id) => setPendingDeleteId(id)}
-                  onOpenReminders={onOpenReminders}
-                />
-              )}
-
-              {viewMode === 'edit' && activeNote && (
-                <DocEditor
-                  note={activeNote}
-                  focusTitleToken={focusTitleToken}
-                  savedLabel={savedLabel}
-                  searchIndex={notesSearchIndex}
-                  onUpdate={updateNote}
-                  onOpenRelatedNote={handleOpenNote}
-                  onOpenReminders={onOpenReminders}
-                  onCreateReminder={async (text) => {
-                    const ok = await createReminderFromText(text, {
-                      noteId: activeNote.id,
-                      noteTitle: activeNote.title || 'Untitled Note'
-                    });
-                    setReminderStatus(ok ? 'added' : 'empty');
-                  }}
-                  onBackToList={() => {
-                    discardDraft();
-                    setViewMode('list');
-                  }}
-                  onSaveDone={() => {
-                    discardDraft();
-                    setViewMode('list');
-                  }}
-                />
-              )}
-            </AnimatePresence>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {!binOpen && (
-        <div className="recycle-bottom-bar">
-          <button
-            type="button"
-            onClick={() => {
-              if (isDraftActive) {
-                discardDraft();
-                setViewMode('list');
-              }
-              setBinOpen(true);
+          <WriteNote key={account} typed={typed} onStart={newNote} />
+          <NotesLibrary
+            rows={rows}
+            sharing={sharing}
+            sharedOnly={sharedOnly}
+            onFilter={setSharedOnly}
+            searchHitsById={searchHitsById}
+            searchQuery={searchQuery}
+            highlightedNoteId={highlightedNoteId ?? travel.litId}
+            onStopHighlight={() => {
+              clearHighlight();
+              travel.stopLight();
             }}
-            className="recycle-red-btn"
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>
-              Recycle Bin{trashedNotes.length > 0 ? ` (${trashedNotes.length})` : ''}
-            </span>
-          </button>
-        </div>
+            onNewNote={newNote}
+            onOpenImport={() => setImportOpen(true)}
+            onOpenNote={openNote}
+            onCombine={combineCopies}
+            onTogglePin={togglePinNote}
+            onDeleteNote={removeNote}
+          />
+          <div className="drawer">
+            <button type="button" onClick={bin.open} className="btn btn-ghost bin-open-btn">
+              <Trash2 size={15} aria-hidden="true" />
+              Recycle Bin
+              {bin.count > 0 && <span className="count">{bin.count}</span>}
+            </button>
+          </div>
+        </>
       )}
 
-      <AnimatePresence>
-        {pendingDeleteNote && (
-          <DeleteConfirmModal
-            kind="note"
-            onCancel={() => setPendingDeleteId(null)}
-            onConfirm={() => {
-              const targetId = pendingDeleteNote.id;
-              moveNoteToTrash(targetId);
-              setPendingDeleteId(null);
-              if (viewMode !== 'list') {
-                setViewMode('list');
-              }
-            }}
-          >
-            <NoteTrashPreview item={pendingDeleteNote} />
-          </DeleteConfirmModal>
-        )}
-      </AnimatePresence>
-
-      {importOpen && (
-        <Suspense fallback={null}>
-          <ImportNoteModal
-            open={importOpen}
-            onClose={() => setImportOpen(false)}
-            onImported={({ noteTitle, noteHtml, remindersAdded }) => {
-              setSharedOnly(false);
-              const id = importCreatedNote({ title: noteTitle, html: noteHtml });
-              setActiveNoteId(id);
-              setViewMode('read');
-              if (remindersAdded > 0) {
-                setImportedReminderCount(remindersAdded);
-                setReminderStatus('added');
-              }
-            }}
-          />
-        </Suspense>
-      )}
-    </m.section>
+      <Overlay>
+        <AnimatePresence>
+          {importOpen && (
+            <Suspense key="import" fallback={null}>
+              <ImportNoteModal
+                onClose={() => setImportOpen(false)}
+                onImported={(imported) => {
+                  setSharedOnly(false);
+                  openNote(importCreatedNote(imported));
+                }}
+              />
+            </Suspense>
+          )}
+        </AnimatePresence>
+      </Overlay>
+    </section>
   );
 }

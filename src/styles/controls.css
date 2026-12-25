@@ -1,0 +1,911 @@
+/* The shared pieces. Build a new screen from these before writing new ones. The white line, finding
+   and everything in a list are in lines.css.
+   Shapes: one line is fully round, several lines are a soft box, a list has no shape at all.
+   One strong button (`btn-primary`) per view at most: everything else stays quiet. */
+
+@layer components {
+  /* ---------- Buttons ---------- */
+  .btn,
+  .icon-btn,
+  .chip,
+  .menu-item {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+    transition: background-color var(--out) var(--soft), color var(--out) var(--soft), opacity var(--out) var(--soft);
+  }
+  /* The answer to the mouse comes at once. It leaves slowly. */
+  .btn:hover,
+  .icon-btn:hover,
+  .chip:hover {
+    transition-duration: 0.12s;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 14px;
+    border-radius: var(--round);
+    background: var(--pal-card-alt);
+    color: var(--pal-text);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-text) 8%, var(--pal-card-alt));
+  }
+
+  .btn-primary {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    box-shadow: var(--lift);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-accent) 88%, var(--pal-bg));
+  }
+
+  /* No fill until the mouse is on it. For the many small actions around the content. */
+  .btn-ghost {
+    background: transparent;
+    color: var(--pal-text-muted);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+
+  .btn-danger {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-danger) 8%, var(--pal-danger-soft));
+  }
+
+  .btn-lg {
+    min-height: 40px;
+    padding: 8px 20px;
+    font-size: var(--text-sm);
+  }
+
+  .btn:disabled,
+  .icon-btn:disabled,
+  .chip:disabled,
+  .menu-item:disabled {
+    opacity: 0.45;
+  }
+
+  .link-btn {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    color: var(--pal-text);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+  }
+  .link-btn:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--pal-text-muted);
+  }
+  .icon-btn:hover:where(:not(:disabled)),
+  .icon-btn[aria-expanded='true'] {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .icon-btn:is([aria-pressed='true'], .is-active) {
+    background: var(--pal-accent-soft);
+    color: var(--pal-text);
+  }
+
+  /* ---------- Chips: a small choice among several ---------- */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 12px;
+    border-radius: var(--round);
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .chip:hover:where(:not(:disabled)) {
+    background: var(--pal-hover);
+    color: var(--pal-text);
+  }
+  .chip:is([aria-pressed='true'], .is-active) {
+    background: var(--pal-accent-soft);
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+
+  .chip-fill {
+    background: var(--pal-card-alt);
+    color: var(--pal-text);
+  }
+
+  /* Two or three views of the same thing, side by side. */
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--round);
+    background: var(--tint);
+  }
+  .seg > button {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 14px;
+    border-radius: var(--round);
+    background: transparent;
+    color: var(--pal-text-muted);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+    transition: background-color var(--in) var(--soft), color var(--in) var(--soft);
+  }
+  /* Two views that are only signs. On a phone just the other one is left: one press changes the view. */
+  .seg.is-icons > button {
+    width: 36px;
+    padding: 0;
+  }
+  @media (max-width: 700px) {
+    .seg.is-icons {
+      padding: 0;
+      background: none;
+    }
+    .seg.is-icons > button[aria-pressed='true']:not(:focus-visible) {
+      display: none;
+    }
+  }
+  .seg > button:hover {
+    color: var(--pal-text);
+  }
+  .seg > button[aria-pressed='true'],
+  .seg > button[aria-selected='true'],
+  .seg > button.active {
+    background: var(--picked);
+    color: var(--pal-text);
+    font-weight: 500;
+  }
+
+  /* ---------- Fields ---------- */
+  /* A quiet tint at rest. It turns white with a thin line inside when it is the one you write in. */
+  .field {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: var(--round);
+    background: var(--tint);
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    outline: none;
+    transition: background-color var(--in) var(--soft), box-shadow var(--in) var(--soft);
+  }
+  textarea.field {
+    padding-block: 10px;
+    border-radius: var(--radius-lg);
+  }
+  /* The browser's own arrow would stand on the round edge. This one has the colour of the words. */
+  select.field {
+    appearance: none;
+    padding-inline-end: 34px;
+    background-image:
+      linear-gradient(45deg, transparent 41%, currentColor 41% 59%, transparent 59%),
+      linear-gradient(-45deg, transparent 41%, currentColor 41% 59%, transparent 59%);
+    background-position: right 19px center, right 14px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+  .field:hover:not(:focus, :disabled) {
+    background-color: color-mix(in srgb, var(--pal-text) 5%, var(--tint));
+  }
+  .field:focus {
+    background-color: var(--above);
+    box-shadow: var(--ring);
+  }
+
+  /* A field made of several parts, with a plain input inside. It stands in windows, so it has their tint. */
+  .field-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 5px 7px 5px var(--hang);
+    border-radius: 23px;
+    background: var(--tint);
+    transition: background-color var(--in) var(--soft), box-shadow var(--in) var(--soft);
+  }
+  .field-box:hover:not(:focus-within) {
+    background-color: color-mix(in srgb, var(--pal-text) 5%, var(--tint));
+  }
+  .field-box:focus-within {
+    background-color: var(--above);
+    box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent);
+  }
+  .field-box > input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    margin-block: -6px;
+    padding: 8px 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+  }
+
+  .field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--text-ui);
+    font-weight: 500;
+  }
+
+  .hint {
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    color: var(--pal-text-muted);
+  }
+
+  /* The second name is for checklists in a note: the editor library draws those boxes itself. */
+  .tick,
+  .note-editor li > label > input {
+    appearance: none;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 1.5px solid var(--pal-outline);
+    border-radius: 50%;
+    background: transparent;
+    transition: background-color 0.3s var(--soft), border-color 0.3s var(--soft), box-shadow 0.3s var(--soft);
+  }
+  .tick:hover,
+  .note-editor li > label > input:hover {
+    border-color: var(--pal-accent);
+    background: var(--pal-hover);
+  }
+  .tick::after,
+  .note-editor li > label > input::after {
+    content: '';
+    width: 9px;
+    height: 5px;
+    margin-top: -3px;
+    border: solid var(--pal-accent-contrast);
+    border-width: 0 0 1.75px 1.75px;
+    transform: rotate(-45deg) scale(0.5);
+    opacity: 0;
+    transition: opacity 0.2s 0.06s var(--soft), transform 0.3s 0.04s var(--soft);
+  }
+  .tick:checked,
+  .tick[aria-checked='true'],
+  .note-editor li > label > input:checked {
+    border-color: var(--pal-accent);
+    background: var(--pal-accent);
+  }
+  .tick:checked::after,
+  .tick[aria-checked='true']::after,
+  .note-editor li > label > input:checked::after {
+    opacity: 1;
+    transform: rotate(-45deg);
+  }
+  /* A breath of light around the circle that was just ticked. */
+  .tick.just-done {
+    animation: breathe 0.8s var(--soft);
+  }
+  @keyframes breathe {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--pal-accent) 34%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 12px transparent;
+    }
+  }
+
+  /* On or off. The button carries aria-pressed or aria-checked. */
+  .switch {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 36px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--round);
+    background: color-mix(in srgb, var(--pal-text) 28%, var(--pal-bg));
+    transition: background-color var(--in) var(--soft);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--pal-bg);
+    box-shadow: var(--pal-raise);
+    transition: transform var(--in) var(--soft);
+  }
+  .switch:is([aria-pressed='true'], [aria-checked='true']) {
+    background: var(--pal-accent);
+  }
+  .switch:is([aria-pressed='true'], [aria-checked='true'])::after {
+    transform: translateX(14px);
+  }
+
+  /* ---------- Menus ---------- */
+  .menu-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+  .menu {
+    position: absolute;
+    z-index: var(--layer-opened);
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    min-width: 200px;
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: min(70dvh, 560px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px;
+    border-radius: var(--box);
+    background: var(--above);
+    color: var(--pal-text);
+    box-shadow: var(--pal-float);
+    animation: appear 0.18s var(--soft);
+  }
+  .menu-start {
+    right: auto;
+    left: 0;
+  }
+  .menu-up {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 14px 6px 12px;
+    border-radius: 17px;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+    /* In a list the shade is under the mouse at once and never trails behind. */
+    transition: none;
+  }
+  .menu-item > svg {
+    flex: none;
+    color: var(--pal-text-muted);
+  }
+  .menu-item:hover:not(:disabled),
+  .menu-item.is-active {
+    background: var(--pal-hover);
+  }
+  .menu-item.is-danger,
+  .menu-item.is-danger > svg {
+    color: var(--pal-danger);
+  }
+  .menu-end {
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .menu-line {
+    height: 1px;
+    margin: 6px 12px;
+    background: var(--hair);
+  }
+  .menu-label {
+    padding: 6px 12px 4px;
+    font-size: var(--text-xs);
+    color: var(--pal-text-muted);
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- Windows ---------- */
+  /* A window stands in the middle. A tall one moves up first: below it is the place of the quiet line,
+     and that should not lie on its buttons. */
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--layer-window);
+    display: grid;
+    grid-template-rows: minmax(20px, 1fr) max-content minmax(76px, 1fr);
+    justify-items: center;
+    padding-inline: 16px;
+    background: var(--pal-scrim);
+  }
+  .dialog {
+    grid-row: 2;
+    width: 100%;
+    max-width: 440px;
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 24px;
+    border: 0;
+    border-radius: var(--box);
+    background: var(--above);
+    color: var(--pal-text);
+    box-shadow: var(--pal-float);
+  }
+  .dialog:has(> .dialog-close) {
+    position: relative;
+  }
+  .dialog-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+  .dialog:has(> .dialog-close) > .dialog-title {
+    padding-inline-end: 36px;
+  }
+  .dialog-title {
+    margin: 0 0 4px;
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  .dialog-text {
+    margin: 0;
+    color: var(--pal-text-muted);
+  }
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  /* Some windows are the browser's own `dialog` and bring their own backdrop. */
+  dialog.dialog {
+    margin: auto;
+    color: inherit;
+  }
+  dialog.dialog::backdrop {
+    background: var(--pal-scrim);
+  }
+  @media (max-width: 640px) {
+    .dialog-backdrop {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-end;
+      padding: 0;
+    }
+    /* A window's own width is meant for bigger screens. */
+    .dialog-backdrop > .dialog,
+    dialog.dialog {
+      max-width: none;
+    }
+    dialog.dialog {
+      margin: auto 0 0;
+    }
+    .dialog {
+      max-width: none;
+      max-height: 92dvh;
+      padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+      border-radius: var(--box) var(--box) 0 0;
+    }
+  }
+
+  /* ---------- The three areas ----------
+     Reminders, Notes and the timer each have one colour, the same in the menu, on Home and on phones.
+     What carries the class draws its sign with --area, on --tile. */
+  .area-1 {
+    --area: var(--area-1);
+    --tile: var(--tile-1);
+  }
+  .area-2 {
+    --area: var(--area-2);
+    --tile: var(--tile-2);
+  }
+  .area-3 {
+    --area: var(--area-3);
+    --tile: var(--tile-3);
+  }
+
+  /* ---------- Page pieces ---------- */
+  .page {
+    width: 100%;
+    max-width: var(--page-width, 760px);
+    margin-inline: auto;
+  }
+  /* A page, or a part that takes the place of another, comes in softly. What was there is gone at
+     once: nobody waits for it, and it can never stay behind on the screen. */
+  .page,
+  .fade-in {
+    animation: fade-in 0.18s ease-out;
+  }
+
+  /* The name of a group of rows. */
+  .section-label {
+    margin: 0;
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+    color: var(--pal-text-muted);
+  }
+
+  .card {
+    border-radius: var(--box);
+    background: var(--pal-card);
+    box-shadow: inset 0 1px 0 var(--edge);
+  }
+
+  /* ---------- The head of a note, your own or a shared one ---------- */
+  .note-title {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-family: var(--head);
+    font-size: var(--text-hero);
+    line-height: var(--text-hero--line-height);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    /* The same line breaks as in the field, so nothing moves when writing starts. */
+    text-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  /* While writing, a hidden copy of the title behind the field makes room for every line of it. */
+  .note-title-edit {
+    display: grid;
+  }
+  .note-title-edit::after {
+    content: attr(data-title) ' ';
+    visibility: hidden;
+    white-space: pre-wrap;
+  }
+  .note-title-edit::after,
+  .note-title-edit > textarea {
+    grid-area: 1 / 1;
+  }
+  .note-title-edit > textarea {
+    width: 100%;
+    /* Book letters reach a little below their line. With room for that, the field never scrolls. */
+    margin: 0 0 -6px;
+    padding: 0 0 6px;
+    border: 0;
+    overflow: hidden;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    overflow-wrap: inherit;
+  }
+  .note-title-edit > textarea::placeholder {
+    color: color-mix(in srgb, var(--pal-text-muted) 60%, var(--pal-bg));
+  }
+  .note-meta {
+    margin: 4px 0 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .note-saved {
+    padding-inline: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+
+  .count {
+    color: var(--pal-text-muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One quiet line with something the person may want to act on. */
+  .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 9px 14px;
+    border-radius: var(--box);
+    background: var(--tint);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .notice.is-error {
+    background: var(--pal-danger-soft);
+    color: var(--pal-danger);
+  }
+  .notice-text {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    margin: -3px -7px -3px 0;
+  }
+  .notice-actions .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .notice-actions .btn {
+    min-height: 28px;
+    padding: 3px 9px;
+  }
+  /* On the quiet fill of the line itself a filled button needs its own shade, also under the mouse. */
+  .notice:not(.is-bare) .notice-actions .btn:not(.btn-ghost, .btn-primary, .btn-danger) {
+    background: var(--pal-press);
+  }
+  .notice:not(.is-bare) .notice-actions .btn:hover:not(.btn-ghost, .btn-primary, .btn-danger, :disabled) {
+    background: color-mix(in srgb, var(--pal-text) 8%, var(--pal-press));
+  }
+  /* Only words: they stand right below the words of the line above, and the stars below its sign.
+     The answers stand at the end of the last line, or below it when there is no room left. */
+  .notice.is-bare {
+    display: flow-root;
+    padding: 3px 0 3px var(--step);
+    background: none;
+    line-height: 1.5rem;
+  }
+  .notice.is-bare > .notice-text {
+    display: inline;
+  }
+  .notice.is-bare > .notice-text > .ai:first-child > .ai-stars {
+    margin-inline: calc(var(--step) * -1) calc(var(--step) - 1.44em);
+  }
+  .notice.is-bare > .notice-actions {
+    float: inline-end;
+    margin: -2px -7px -2px 10px;
+  }
+  .notice.is-bare > .notice-actions :is(.btn, .icon-btn) {
+    min-height: 28px;
+    height: 28px;
+  }
+  /* With nothing to press but the cross, that one always stays next to the words. */
+  .notice.is-bare:not(:has(.notice-actions > .btn)) {
+    display: flex;
+    align-items: flex-start;
+  }
+  .notice.is-bare:not(:has(.notice-actions > .btn)) > .notice-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Nothing is here yet. That stands where the first line would begin, with a button right beside it. */
+  .empty {
+    padding-block: 14px;
+    color: var(--pal-text-muted);
+  }
+  .empty:has(> .btn) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .kbd {
+    padding: 0 7px;
+    border-radius: var(--round);
+    background: var(--pal-card-alt);
+    color: var(--pal-text-muted);
+    font-family: inherit;
+    font-size: var(--text-2xs);
+    line-height: 1.125rem;
+  }
+
+  /* The colour of a category or a priority. The word always stands next to it. */
+  .dot {
+    flex: none;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dot, var(--hue-gray));
+  }
+  .dot[data-kind='Urgent'] { --dot: var(--hue-red); }
+  .dot[data-kind='Today'] { --dot: var(--hue-blue); }
+  .dot[data-kind='work'] { --dot: var(--hue-blue); }
+  .dot[data-kind='home'] { --dot: var(--hue-green); }
+  .dot[data-kind='errands'] { --dot: var(--hue-orange); }
+  .dot[data-kind='finance'] { --dot: var(--hue-yellow); }
+  .dot[data-kind='health'] { --dot: var(--hue-pink); }
+  .dot[data-kind='study'] { --dot: var(--hue-purple); }
+  .dot[data-kind='travel'] { --dot: var(--hue-teal); }
+
+  /* Late is honey, never red: nothing is lost, it only waits. Without colours it is a little stronger. */
+  .is-late {
+    color: var(--late);
+  }
+  body[data-theme-palette='monochrome'] .is-late {
+    font-weight: 500;
+  }
+
+  /* A word that was searched for. */
+  .match {
+    border-radius: 3px;
+    background: var(--pal-mark);
+    color: var(--pal-text);
+  }
+
+  .pg-tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    width: max-content;
+    max-width: min(320px, 88vw);
+    padding: 5px 9px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--pal-text) 92%, var(--pal-bg));
+    color: var(--pal-bg);
+    font-size: var(--text-xs);
+    line-height: 1.125rem;
+    overflow-wrap: break-word;
+    text-align: center;
+    transform: translate(-50%, -100%);
+  }
+  .pg-tooltip-bottom {
+    transform: translate(-50%, 0);
+  }
+
+  /* Where a jump from search or Home landed. A row has a light of its own, see lines.css. */
+  .just-found:not(.hover-row, :has(> .hover-row)) {
+    animation: just-found 2.6s ease-out;
+  }
+  @keyframes just-found {
+    0%,
+    45% {
+      background-color: color-mix(in srgb, var(--pal-accent) 14%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--pal-accent) 14%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .just-found:not(.hover-row, :has(> .hover-row)) {
+      background-color: color-mix(in srgb, var(--pal-accent) 14%, transparent);
+      animation: none;
+    }
+  }
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  @layer components {
+    .btn {
+      min-height: 40px;
+    }
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .chip {
+      position: relative;
+      min-height: 36px;
+    }
+    .seg > button {
+      position: relative;
+      min-height: 36px;
+    }
+    .field {
+      min-height: 44px;
+    }
+    .menu-item {
+      min-height: 44px;
+      border-radius: 22px;
+    }
+    .notice {
+      row-gap: 8px;
+    }
+    /* Buttons react a little beyond their edge, so two lines of them need this much between them. */
+    .notice-actions {
+      row-gap: 6px;
+      margin-block: 0;
+    }
+    .notice-actions :is(.btn, .icon-btn) {
+      position: relative;
+      min-width: 36px;
+      min-height: 36px;
+    }
+    .tick,
+    .note-editor li > label > input {
+      position: relative;
+    }
+    .switch {
+      width: 44px;
+      height: 26px;
+    }
+    /* What reacts is bigger than what you see. A chip that only holds a button is left alone. */
+    button.chip::before,
+    .seg > button::before,
+    .notice-actions :is(.btn, .icon-btn)::before,
+    .tick::before,
+    .switch::before,
+    .note-editor li > label > input::before {
+      content: '';
+      position: absolute;
+      inset: -4px 0;
+    }
+    .notice.is-bare > .notice-actions :is(.btn, .icon-btn)::before {
+      inset: -8px 0;
+    }
+    .tick::before,
+    .switch::before,
+    .note-editor li > label > input::before {
+      inset: -13px;
+    }
+    .switch::after {
+      width: 22px;
+      height: 22px;
+    }
+    .switch:is([aria-pressed='true'], [aria-checked='true'])::after {
+      transform: translateX(18px);
+    }
+  }
+}
+
+@media (hover: none) {
+  .pg-tooltip {
+    display: none;
+  }
+}

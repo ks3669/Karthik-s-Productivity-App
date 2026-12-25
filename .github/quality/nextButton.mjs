@@ -62,6 +62,7 @@ export async function checkNextButton(browser, origin) {
   await page.goto(origin + '/#reminder');
   await page.locator('.ws-shell').waitFor();
   await page.getByLabel('New primary reminder').waitFor();
+  await page.getByRole('button', { name: /^Completed/ }).click();
 
   const card = id => page.locator(`[data-reminder-id="${id}"]`);
   const nextButton = id => card(id).getByRole('button', { name: 'Next', exact: true });
@@ -91,23 +92,23 @@ export async function checkNextButton(browser, origin) {
   };
 
   // Three weeks behind: one press brings it to today's turn, which has not been done.
-  await pressNext('next-vitamins', 'Overdue · Today · 8:00 AM · Daily');
+  await pressNext('next-vitamins', 'since 8:00 AM, daily');
   await isSavedAs('next-vitamins', '2026-12-23', null);
 
   // Ticked today: it moves on to tomorrow and is not shown as late.
-  await pressNext('next-stretch', 'Tomorrow · 9:00 AM · Daily');
+  await pressNext('next-stretch', 'tomorrow, 9:00 AM, daily');
   await isSavedAs('next-stretch', '2026-12-24', null);
 
   // Last night's turn ticked this morning: one press brings tonight's turn, not tomorrow's.
-  await pressNext('next-walk', 'Today · 9:00 PM · Daily');
+  await pressNext('next-walk', '9:00 PM, daily');
   await isSavedAs('next-walk', '2026-12-23', null);
 
   // Seven Mondays behind: one press lands on the Monday to come, not on November 9.
-  await pressNext('next-review', 'Dec 28 · Weekly');
+  await pressNext('next-review', 'Monday, weekly');
   await isSavedAs('next-review', '2026-12-28', null);
 
   // The 31st lands on February's last day and the day it is meant for is kept with it.
-  await pressNext('next-rent', 'Feb 28, 2027 · Monthly');
+  await pressNext('next-rent', 'Feb 28, monthly');
   const rentSavedAt = await isSavedAs('next-rent', '2027-02-28', 31);
 
   // Typing the same reminder again merges it into the one in the list. The merged schedule is
@@ -116,7 +117,7 @@ export async function checkNextButton(browser, origin) {
   const composer = page.getByLabel('New primary reminder');
   await composer.fill('Rent');
   await composer.press('Enter');
-  await page.getByText(/Kept existing .Rent. \(Feb 28, 2027 · Monthly\)\./).waitFor();
+  await page.getByText(/Kept existing .Rent. \(Feb 28, monthly\)$/).waitFor();
   await isSavedAs('next-rent', '2027-02-28', 31, rentSavedAt);
   assert.equal(await page.getByLabel('Toggle reminder: Rent', { exact: true }).count(), 1, 'Typing Rent again adds no second card');
 
@@ -124,7 +125,7 @@ export async function checkNextButton(browser, origin) {
   // The card is drawn afresh in the finished list, so this is a click and a wait, not a check().
   await page.getByLabel('Toggle reminder: Rent', { exact: true }).click();
   await nextButton('next-rent').waitFor();
-  await pressNext('next-rent', 'Mar 31, 2027 · Monthly');
+  await pressNext('next-rent', 'Mar 31, monthly');
   await isSavedAs('next-rent', '2027-03-31', null);
 
   assert.deepEqual(errors, [], 'Pressing Next raised no errors');

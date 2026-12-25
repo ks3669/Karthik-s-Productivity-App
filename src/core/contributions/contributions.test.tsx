@@ -31,8 +31,8 @@ function Library({ query = '', notes = [], open = vi.fn() }: {
   const library = libraryRows(notes, sharing.library?.items ?? []);
   return <NotesLibrary rows={visibleRows(library, notes, query, shared)}
     sharing={sharing} sharedOnly={shared} onFilter={filter} searchQuery={query}
-    onOpenNote={open} onTogglePin={vi.fn()} onRequestDeleteNote={vi.fn()}
-    onNewBlankNote={vi.fn()} onOpenImport={vi.fn()} onSearchChange={vi.fn()} />;
+    onOpenNote={open} onTogglePin={vi.fn()} onDeleteNote={vi.fn()}
+    onNewNote={vi.fn()} onOpenImport={vi.fn()} />;
 }
 
 const share: Share = {
@@ -422,7 +422,7 @@ it('shows one owner card, preserves both destinations and filters without refetc
   ));
   const count = () => host.querySelectorAll('[role=listitem]').length;
   expect(count()).toBe(2);
-  expect(host.querySelector('.note-library-meta')?.textContent).toContain('2 words');
+  expect(host.querySelector('.note-library-summary')?.textContent).toContain('Two words');
   expect(host.querySelectorAll('.note-library-meta .shared-pair svg')).toHaveLength(2);
   const [all, shared] = host.querySelectorAll<HTMLButtonElement>('.library-filter button');
   await act(async () => shared.click());

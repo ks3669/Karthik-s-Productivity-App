@@ -1,18 +1,20 @@
 import { canLeaveSharedNote } from './core/contributions/workspace';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, LazyMotion, MotionConfig } from 'motion/react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
+import { LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
+import { arriveOnPage, leavePage } from './core/ui/glide';
+import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
+import { HomeWithReminders } from './app/HomeWithReminders';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { TooltipLayer } from './core/ui/TooltipLayer';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
-import { HomePage } from './features/home';
-import { PomodoroProvider } from './features/pomodoro/provider';
+import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
 const loadMotionFeatures = () => import('./core/ui/motionFeatures').then((m) => m.default);
@@ -47,11 +49,42 @@ function parseViewFromHash(): AppView {
   return VALID_VIEWS.has(raw) ? raw : 'home';
 }
 
+/** Says so only when it takes a moment. Most pages are there before anybody could read it. */
 function ViewFallback() {
   return (
-    <div className="py-12 text-center text-sm font-medium opacity-75">
-      Loading workspace...
-    </div>
+    <div className="empty ws-waiting">Loading…</div>
+  );
+}
+
+/**
+ * Stands before a page, so the page starts at its top, and a field in it that takes the keyboard still
+ * comes into sight after that. The other way round, somebody would write in a field far below the screen.
+ */
+function PageStarts() {
+  useLayoutEffect(scrollPageToTop, []);
+  return null;
+}
+
+/** Stands behind a page, so it speaks up when the page is really there, also when it had to be loaded. */
+function PageArrived() {
+  useLayoutEffect(arriveOnPage, []);
+  return null;
+}
+
+/** Home shows the focus timer. Features may not use each other, so the app hands over what Home says about it. */
+function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'timer'>) {
+  const timer = usePomodoroContext();
+  return (
+    <HomeWithReminders
+      {...props}
+      timer={{
+        timeLeft: timer.isRunning ? timer.formattedTime : undefined,
+        minutesToday: timer.todayFocusMinutes,
+        task: timer.taskLabel,
+        rounds: timer.completedFocusSessions,
+        minutes: timer.durations.focus
+      }}
+    />
   );
 }
 
@@ -81,6 +114,7 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+      if (target !== view) leavePage();
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
         if (cur === target) return prev;
@@ -89,11 +123,12 @@ export function App() {
       });
       syncUrlHash(target, pushHash);
     },
-    [syncUrlHash]
+    [syncUrlHash, view]
   );
 
   const goBack = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index <= 0) return prev;
       const nextIndex = prev.index - 1;
@@ -104,6 +139,7 @@ export function App() {
 
   const goForward = useCallback(() => {
     if (!canLeaveSharedNote()) return;
+    leavePage();
     setNavHistory((prev) => {
       if (prev.index >= prev.stack.length - 1) return prev;
       const nextIndex = prev.index + 1;
@@ -135,10 +171,10 @@ export function App() {
     return prefetchAllIdle();
   }, []);
 
+  // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {
-    if (view === 'home') {
-      document.title = 'Productivity Hub';
-    }
+    if (view === 'home') document.title = 'Productivity Hub';
+    if (view === 'settings') document.title = 'Settings · Productivity Hub';
   }, [view]);
 
   return (
@@ -165,52 +201,39 @@ export function App() {
                   onBack={goBack}
                   onForward={goForward}
                   onNavigate={(v) => navigateTo(v)}
+                  onSearch={() => setPaletteOpen(true)}
                 >
                   <Suspense fallback={<ViewFallback />}>
-                    <AnimatePresence mode="wait">
-                      {view === 'home' && (
-                        <HomePage
-                          prefetchService={prefetchService}
-                          key="home"
-                          onSelect={(service) => navigateTo(service)}
-                          onOpenPalette={() => setPaletteOpen(true)}
-                        />
-                      )}
-                      {view === 'settings' && (
-                        <AccountSettingsPage
-                          key="settings"
-                          onBackHome={() => navigateTo('home')}
-                        />
-                      )}
-                      {view === 'about' && (
-                        <AboutPage key="about" onBackHome={() => navigateTo('home')} />
-                      )}
-                      {view === 'pomodoro' && (
-                        <PomodoroPage
-                          key="pomodoro"
-                          onBackHome={() => navigateTo('home')}
-                          onOpenNotes={() => navigateTo('notes')}
-                        />
-                      )}
-                      {view === 'reminder' && (
-                        <RemindersPage
-                          key="reminder"
-                          onBackHome={() => navigateTo('home')}
-                          onLaunchPomodoro={() => navigateTo('pomodoro')}
-                          onOpenNote={(noteId) => {
-                            setPendingHighlightTarget('notes', noteId);
-                            navigateTo('notes');
-                          }}
-                        />
-                      )}
-                      {view === 'notes' && (
-                        <NotesPage
-                          key="notes"
-                          onBackHome={() => navigateTo('home')}
-                          onOpenReminders={() => navigateTo('reminder')}
-                        />
-                      )}
-                    </AnimatePresence>
+                    <PageStarts key={`top of ${view}`} />
+                    {view === 'home' && (
+                      <HomeWithTimer
+                        prefetchService={prefetchService}
+                        onSelect={(service) => navigateTo(service)}
+                        onOpenPalette={() => setPaletteOpen(true)}
+                      />
+                    )}
+                    {view === 'settings' && (
+                      <AccountSettingsPage onBackHome={() => navigateTo('home')} />
+                    )}
+                    {view === 'about' && (
+                      <AboutPage onBackHome={() => navigateTo('home')} />
+                    )}
+                    {view === 'pomodoro' && (
+                      <PomodoroPage onOpenNotes={() => navigateTo('notes')} />
+                    )}
+                    {view === 'reminder' && (
+                      <RemindersPage
+                        onLaunchPomodoro={() => navigateTo('pomodoro')}
+                        onOpenNote={(noteId) => {
+                          setPendingHighlightTarget('notes', noteId);
+                          navigateTo('notes');
+                        }}
+                      />
+                    )}
+                    {view === 'notes' && (
+                      <NotesPage onOpenReminders={() => navigateTo('reminder')} />
+                    )}
+                    <PageArrived key={view} />
                   </Suspense>
                 </AppShell>
               </ErrorBoundary>

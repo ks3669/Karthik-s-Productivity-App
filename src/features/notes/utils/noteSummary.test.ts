@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { getNoteWordCount, isNoteEffectivelyEmpty, summarizeNoteOneSentence } from './noteSummary';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  changedLabel,
+  createdLabel,
+  formatNoteUpdatedLabel,
+  getNoteWordCount,
+  isNoteEffectivelyEmpty,
+  noteExcerpt,
+  noteName,
+  wordsLabel
+} from './noteSummary';
+
+afterEach(() => vi.useRealTimers());
 
 describe('noteSummary utilities', () => {
   it('detects completely empty or whitespace-only notes accurately', () => {
@@ -14,41 +25,57 @@ describe('noteSummary utilities', () => {
     expect(isNoteEffectivelyEmpty('', '<p> 1 </p>')).toBe(false);
   });
 
-  it('summarizes biographical multi-sentence prose naturally without dangling word cuts', () => {
-    const bioHtml =
-      '<p>Karthik Srivathsan Sekar is a Software Development Engineer with a background in computer science from Northern Arizona University. Based in Houston, he focuses on backend development, cloud deployments, and building practical web applications with modern AI tools. Outside of coding, he enjoys exploring national parks, taking road trips across the Southwest, and discovering great local food spots.</p>';
-
-    const summary = summarizeNoteOneSentence({ title: 'About Karthik', html: bioHtml });
-    expect(summary).toBe(
-      'Profiles Karthik Srivathsan Sekar, a Software Development Engineer focusing on backend development, cloud deployments, and practical web applications with modern AI tools, with personal interests in national parks, road trips across the Southwest, and great local food spots.'
+  it('shows the first words of a note as they were written', () => {
+    expect(noteExcerpt('<h1>Health</h1><p>Drink water regularly.</p><p>Track morning steps</p><p>Sleep</p>')).toBe(
+      'Drink water regularly. Track morning steps · Sleep'
     );
-    expect(summary).not.toContain('is a,');
-    expect(summary).not.toContain('he focuses,');
+    expect(noteExcerpt('<ol><li><p>Core storage</p><ul><li><p>Keys</p></li></ul></li><li><p>Pages</p></li></ol>')).toBe(
+      'Core storage · Keys · Pages'
+    );
   });
 
-  it('summarizes checklists, structured outlines, and short prose cleanly', () => {
-    const checklistHtml =
-      '<h2>Launch Prep</h2>' +
-      '<ul data-type="taskList">' +
-      '<li data-type="taskItem" data-checked="true"><p>Fix padding</p></li>' +
-      '<li data-type="taskItem" data-checked="false"><p>Verify dark mode</p></li>' +
-      '</ul>';
-
-    expect(summarizeNoteOneSentence({ title: 'Release', html: checklistHtml })).toBe(
-      'Launch Prep checklist with 1 open task, including Verify dark mode.'
+  it('shows what is still open in a checklist, in the new and in the old form', () => {
+    const task = (done: boolean, text: string) =>
+      `<li data-type="taskItem" data-checked="${done}"><p>${text}</p></li>`;
+    expect(noteExcerpt(`<ul data-type="taskList">${task(true, 'Fix padding')}${task(false, 'Check dark mode')}</ul>`)).toBe(
+      'Check dark mode'
     );
+    expect(noteExcerpt(`<ul data-type="taskList">${task(true, 'Fix padding')}</ul>`)).toBe('All done');
+    const row = (done: string, text: string) =>
+      `<div class="note-check-row"><input type="checkbox"${done}><span class="note-check-text">${text}</span></div>`;
+    expect(noteExcerpt(row(' checked', 'Old and done') + row('', 'Old and open'))).toBe('Old and open');
+  });
 
-    const outlineHtml =
-      '<h1>Architecture</h1>' +
-      '<ol><li><p>Core storage layer</p></li><li><p>Feature modules</p></li></ol>';
-    expect(summarizeNoteOneSentence({ title: 'Design', html: outlineHtml })).toBe(
-      'Structured outline on Architecture covering Core storage layer and Feature modules.'
-    );
+  it('says so when there is nothing to show, and never grows without end', () => {
+    expect(noteExcerpt('')).toBe('No text yet');
+    expect(noteExcerpt('<p> </p>')).toBe('No text yet');
+    expect(noteExcerpt('<h1>Only</h1><h2>two headings</h2>')).toBe('Only two headings');
+    expect(noteExcerpt('<div>Very old</div><div>note</div>')).toBe('Very old note');
+    expect(noteExcerpt(`<h1>${'word '.repeat(5000)}</h1>`).length).toBeLessThanOrEqual(320);
+    expect(noteExcerpt(`<p>${'word '.repeat(5000)}</p>`).length).toBeLessThanOrEqual(320);
+  });
 
-    const proseHtml = '<p>Remember to drink water regularly. Track morning steps.</p>';
-    expect(summarizeNoteOneSentence({ title: 'Health', html: proseHtml })).toBe(
-      'Covers drink water regularly, along with track morning steps.'
-    );
-    expect(getNoteWordCount(proseHtml)).toBe(8);
+  it('counts words', () => {
+    expect(getNoteWordCount('<p>Remember to drink water regularly. Track morning steps.</p>')).toBe(8);
+    expect(getNoteWordCount('<h1>One</h1><p>two</p>')).toBe(2);
+    expect(getNoteWordCount('')).toBe(0);
+    expect([0, 1, 2].map(wordsLabel)).toEqual(['0\u00a0words', '1\u00a0word', '2\u00a0words']);
+  });
+
+  it('says when a note was changed and made, with the year only when it is another one', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 12, 0) });
+    const ago = (minutes: number) => Date.now() - minutes * 60_000;
+    expect([0, 5, 60, 26 * 60, 6 * 24 * 60, 7 * 24 * 60].map((minutes) => formatNoteUpdatedLabel(ago(minutes)))).toEqual([
+      'Just now', '5m ago', '1h ago', '1d ago', '6d ago', 'Dec 17'
+    ]);
+    expect(changedLabel(ago(0))).toBe('Changed just now');
+    expect(createdLabel(new Date(2026, 0, 2).getTime())).toBe('Created Jan 2');
+    expect(createdLabel(new Date(2025, 11, 31).getTime())).toBe('Created Dec 31, 2025');
+    expect(formatNoteUpdatedLabel(new Date(2025, 11, 31).getTime())).toBe('Dec 31, 2025');
+  });
+
+  it('has a name for a note without a title', () => {
+    expect(noteName({ title: ' Trip ' })).toBe('Trip');
+    expect(noteName({ title: '  ' })).toBe('Untitled Note');
   });
 });

@@ -1,4 +1,5 @@
 export const STORAGE_KEYS = {
+  /** Not read any more: it held light or dark for each page apart. Do not reuse the name. */
   THEMES: 'karthik_playground_themes_v1',
   POMODORO_STATE: 'karthik_playground_pomodoro_v1',
   POMODORO_HISTORY: 'karthik_playground_pomo_history_v1',

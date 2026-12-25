@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { formatShortDate } from '../../domain/reminders/schedule';
 import { explain, rpc } from './api';
+import { Ask, More, Trouble, type Question } from './parts';
 
 interface Copy {
   id: string;
@@ -12,23 +14,38 @@ function EarlierCopy({ uid, share, copy, owner, removed }: {
 }) {
   const [lines, setLines] = useState<string[]>();
   const [error, fail] = useState('');
+  const [asked, ask] = useState<Question>();
   const run = (work: Promise<void>) => void work.then(() => fail(''), (e) => fail(explain(e)));
   const load = () => run(rpc<string[]>(uid, 'previous', { id: share, copy: copy.id }).then(setLines));
+  const words = copy.names.length ? 'Shared with ' + copy.names.map((name) => '@' + name).join(', ') : 'Earlier copy';
   return (
-    <details onToggle={(event) => { if (event.currentTarget.open && !lines) load(); }}>
-      <summary>
-        {copy.names.length ? 'Shared with ' + copy.names.map((name) => '@' + name).join(', ') : 'Earlier copy'}
-        {' · '}{new Date(copy.changed).toLocaleDateString()}
-      </summary>
-      {error ? <p role="alert">{error} <button onClick={load}>Retry</button></p>
-        : lines ? <div className="paper-line">{lines.join('\n') || 'Empty note'}</div> : <p>Opening…</p>}
+    <More
+      words={`${words} · ${formatShortDate(new Date(copy.changed), new Date().getFullYear())}`}
+      onToggle={(isOpen) => isOpen && !lines && load()}
+    >
+      {error ? <Trouble retry={load}>{error}</Trouble>
+        : lines ? <div className="cn-text">{lines.join('\n') || 'Empty note'}</div> : <p>Opening…</p>}
       {owner && (
-        <button onClick={() => {
-          if (confirm('Permanently delete this earlier copy? This cannot be undone.'))
-            run(rpc(uid, 'delete_previous', { id: share, copy: copy.id }).then(removed));
-        }}>Delete earlier copy</button>
+        <>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-expanded={!!asked}
+            onClick={() => ask(asked ? undefined : {
+              at: copy.id,
+              words: 'Permanently delete this earlier copy? This cannot be undone.',
+              yes: 'Delete for good',
+              no: 'Keep it',
+              danger: true,
+              run: () => run(rpc(uid, 'delete_previous', { id: share, copy: copy.id }).then(removed))
+            })}
+          >
+            Delete earlier copy
+          </button>
+          <Ask asked={asked} at={copy.id} close={() => ask(undefined)} />
+        </>
       )}
-    </details>
+    </More>
   );
 }
 
@@ -39,6 +56,7 @@ export function EarlierCopies({ uid, share, count, owner }: {
   const [copies, setCopies] = useState<Copy[]>();
   const [error, fail] = useState('');
   const [open, setOpen] = useState(false);
+  const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -48,16 +66,19 @@ export function EarlierCopies({ uid, share, count, owner }: {
     return () => { active = false; };
   }, [uid, share, count, open]);
   return (
-    <details className="paper-earlier" onToggle={(event) => {
-      if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
-    }}>
-      <summary>Earlier copies ({count})</summary>
-      <p>Kept from before the copies were combined. They can be read and copied, not changed.</p>
-      {error && <p role="alert">{error}</p>}
-      {copies?.map((copy) => (
-        <EarlierCopy key={copy.id} uid={uid} share={share} copy={copy} owner={owner}
-          removed={() => setCopies((now) => now?.filter(({ id }) => id !== copy.id))} />
-      ))}
-    </details>
+    <div className="paper-earlier" ref={place}>
+      <More words={<>Earlier copies <span className="count">{count}</span></>} onToggle={setOpen}>
+        <p>Kept from before the copies were combined. They can be read and copied, not changed.</p>
+        {error && <Trouble>{error}</Trouble>}
+        {copies?.map((copy) => (
+          <EarlierCopy key={copy.id} uid={uid} share={share} copy={copy} owner={owner}
+            removed={() => {
+              setCopies((now) => now?.filter(({ id }) => id !== copy.id));
+              // The keyboard was on the copy that is gone.
+              place.current?.querySelector('summary')?.focus({ preventScroll: true });
+            }} />
+        ))}
+      </More>
+    </div>
   );
 }

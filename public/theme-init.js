@@ -1,61 +1,35 @@
+// Runs in the head, before there is a page to paint. So the very first thing people see already has
+// the right colours. Must agree with src/core/theme/ThemeContext.tsx.
 (function () {
+  var palette = 'velvet';
+  var mode = 'system';
+  var view = 'home';
   try {
-    var b = document.body;
     var h = (window.location.hash || '').replace(/^#/, '');
-    var v =
-      h === 'pomodoro' || h === 'reminder' || h === 'notes' || h === 'settings'
-        ? h
-        : 'home';
-    b.setAttribute('data-view', v);
-
-    var raw = window.localStorage.getItem('karthik_playground_themes_v1');
-    var pomoMode = 'light';
-    var remMode = 'light';
-    var notesMode = 'light';
-    if (raw) {
-      var t = JSON.parse(raw);
-      if (t && t.pomodoro === 'dark') pomoMode = 'dark';
-      if (t && t.reminder === 'dark') remMode = 'dark';
-      if (t && t.notes === 'dark') notesMode = 'dark';
-    }
-    b.setAttribute('data-pomo-theme', pomoMode);
-    b.setAttribute('data-rem-theme', remMode);
-    b.setAttribute('data-notes-theme', notesMode);
+    if (/^(pomodoro|reminder|notes|settings|about)$/.test(h)) view = h;
 
     var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
     // An account's own data is never readable here, only the colours it last used.
-    var settingsKey = activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1';
-    var homeMode = 'light';
-    var sRaw = window.localStorage.getItem(settingsKey);
-    if (sRaw) {
-      var s = JSON.parse(sRaw);
-      if (s && (s.palette === 'matcha' || s.palette === 'sandstone' || s.palette === 'lavender')) {
-        b.setAttribute('data-theme-palette', s.palette);
-      } else {
-        b.setAttribute('data-theme-palette', 'classic');
-      }
-      if (s && s.homeMode === 'dark') homeMode = 'dark';
-    } else {
-      b.setAttribute('data-theme-palette', 'classic');
-    }
-    b.setAttribute('data-home-theme', homeMode);
-
-    var activeMode =
-      v === 'pomodoro'
-        ? pomoMode
-        : v === 'reminder'
-          ? remMode
-          : v === 'notes'
-            ? notesMode
-            : homeMode;
-    b.setAttribute('data-active-mode', activeMode);
-
-    var pRaw = activeUid ? null : window.localStorage.getItem('karthik_playground_pomodoro_v1');
-    if (pRaw) {
-      var p = JSON.parse(pRaw);
-      if (p && (p.currentMode === 'short' || p.currentMode === 'long')) {
-        b.setAttribute('data-mode', p.currentMode);
-      }
-    }
+    var look = JSON.parse(window.localStorage.getItem(
+      activeUid ? 'karthik_playground_look_v1' : 'karthik_playground_settings_v1'
+    ) || 'null') || {};
+    if (/^(velvet|monochrome|classic|matcha|sandstone|lavender)$/.test(look.palette)) palette = look.palette;
+    if (look.homeMode === 'dark' || look.homeMode === 'light') mode = look.homeMode;
   } catch (e) {}
+  if (mode === 'system') {
+    mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function dress(body) {
+    body.setAttribute('data-view', view);
+    body.setAttribute('data-theme-palette', palette);
+    body.setAttribute('data-active-mode', mode);
+  }
+  if (document.body) return dress(document.body);
+  // The page itself comes a moment later. This runs right when it does, still before it is painted.
+  new MutationObserver(function (changes, waiting) {
+    if (!document.body) return;
+    waiting.disconnect();
+    dress(document.body);
+  }).observe(document.documentElement, { childList: true });
 })();

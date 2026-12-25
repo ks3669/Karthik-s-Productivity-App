@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AccountAvatar, Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
+import { PageHeader } from '../ui/PageHeader';
+import { ScrollPlace } from '../ui/ScrollPlace';
 import { explain, mergeSnapshot, roleLabel, rpc, type Inbox, type Share, type Snapshot } from './api';
-import { EarlierCopies } from './EarlierCopies';
+import { BothVersions } from './BothVersions';
 import { documentText, mergeDraft, planDocument } from './document';
 import { DocumentEditor } from './DocumentEditor';
+import { EarlierCopies } from './EarlierCopies';
+import { Trouble } from './parts';
 import { removeSharedNoteCache, upsertSharedNoteBodyCache } from './sharedSearchCache';
 
 interface Props {
@@ -199,144 +202,143 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
   }, [dirty, busy]);
 
   return (
-    <article className="shared-paper cn-panel settings-card" aria-label="Shared note">
-      <div className="paper-tools cn-row">
-        {back && (
-          <button onClick={back}>
-            <ArrowLeft size={16} /> All notes
-          </button>
-        )}
-        {canEdit && (
-          <button
-            className="cn-primary"
-            disabled={busy || conflict || !!plan?.error || !!connection}
-            onClick={() => {
-              lastChange.current = Date.now();
-              if (edit && dirty) void sync(true);
-              else setEditing(!editing);
-            }}
-          >
-            <Pencil size={15} /> {edit ? 'Done' : 'Edit'}
-          </button>
-        )}
-      </div>
-      <div className="paper-column">
-        <h1>{share.title}</h1>
-        {share.owner && (
-          <aside className="paper-version cn-row" aria-label="Note version">
-            <span>
-              This is the shared version, not your private original.
-              {original?.deleted && ' Your original is in the Recycle Bin.'}
+    <article className="page shared-paper" aria-label="Shared note">
+      <ScrollPlace name={share.id} />
+      <PageHeader back={back && { label: 'Notes', onClick: back }}>
+        <div className="paper-tools">
+          {edit && (
+            <span className="note-saved" role="status">
+              {busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}
             </span>
-            {original && !original.deleted && (
-              <button onClick={original.open}>See original version</button>
-            )}
-          </aside>
-        )}
-        {connection && (
-          <p role="alert">
-            {connection} <button onClick={() => void sync()}>Retry</button>
-          </p>
-        )}
-        {!doc && !connection && <p>Opening note…</p>}
-        {doc?.told === false && (
-          <aside className="paper-version cn-row" aria-label="Who sees your name">
-            <span>
-              Several people can share this note. After you choose OK, other guests on it see your username and picture.
-            </span>
-            <button onClick={() => {
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              className={`btn cn-primary${edit ? ' btn-primary' : ''}`}
+              disabled={busy || conflict || !!plan?.error || !!connection}
+              onClick={() => {
+                lastChange.current = Date.now();
+                if (edit && dirty) void sync(true);
+                else setEditing(!editing);
+              }}
+            >
+              {edit ? 'Done' : 'Edit'}
+            </button>
+          )}
+        </div>
+      </PageHeader>
+      <h1 className="note-title">{share.title}</h1>
+      {share.owner && (
+        <aside className="paper-version" aria-label="Note version">
+          <span>
+            This is the shared version, not your private original.
+            {original?.deleted && ' Your original is in the Recycle Bin.'}
+          </span>
+          {original && !original.deleted && (
+            <button type="button" className="btn plain is-strong" onClick={original.open}>
+              See original version
+            </button>
+          )}
+        </aside>
+      )}
+      {connection && <Trouble retry={() => void sync()}>{connection}</Trouble>}
+      {!doc && !connection && <p className="hint paper-opening">Opening note…</p>}
+      {doc?.told === false && (
+        <aside className="notice" aria-label="Who sees your name">
+          <span className="notice-text">
+            Several people can share this note. After you choose OK, other guests on it see your username and picture.
+          </span>
+          <div className="notice-actions">
+            <button type="button" className="btn" onClick={() => {
               rpc(uid, 'names', { id: share.id }).then(() => sync(), (error) => warn(explain(error)));
             }}>OK</button>
-          </aside>
-        )}
-        {doc && people && (
-          <ul className="cn-row paper-people" aria-label="People on this note">
-            {people.map((person, index) => (
-              <li key={person.key} className={!edit ? '' : person.me ? 'mine' : 'theirs hue-' + index % 4}>
-                {person.me ? <AccountAvatar uid={uid} /> : (
-                  <Avatar
-                    value={validAvatar(person.avatar) ? person.avatar : defaultAvatar(person.key)}
-                    size={22}
-                  />
-                )}
-                <bdi>{person.name ? '@' + person.name : 'Another guest'}</bdi> · {roleLabel(person.role)}
-                {person.state === 'pending' && ' · Awaiting reply'}
-              </li>
-            ))}
-          </ul>
-        )}
-        {doc && !people && (
-          <header className="cn-row paper-people">
-            <span className={edit ? 'mine' : ''}>
-              <AccountAvatar uid={uid} /> @{user?.username} ·{' '}
-              {share.owner ? 'Owner' : canEdit ? 'Editor' : 'Viewer'}
-            </span>
-            {doc.state === 'accepted' && (
-              <span className={edit ? 'theirs' : ''}>
+          </div>
+        </aside>
+      )}
+      {doc && people && (
+        <ul className="paper-people" aria-label="People on this note">
+          {people.map((person, index) => (
+            <li key={person.key} className={!edit ? '' : person.me ? 'mine' : 'theirs hue-' + index % 4}>
+              {person.me ? <AccountAvatar uid={uid} /> : (
                 <Avatar
-                  value={validAvatar(doc.avatar) ? doc.avatar : defaultAvatar(doc.peer)}
+                  value={validAvatar(person.avatar) ? person.avatar : defaultAvatar(person.key)}
                   size={22}
                 />
+              )}
+              <span>
+                <bdi>{person.name ? '@' + person.name : 'Another guest'}</bdi> · {roleLabel(person.role)}
+                {person.state === 'pending' && ' · Awaiting reply'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {doc && !people && (
+        <div className="paper-people">
+          <span className={edit ? 'mine' : ''}>
+            <AccountAvatar uid={uid} />
+            <span>@{user?.username} · {share.owner ? 'Owner' : canEdit ? 'Editor' : 'Viewer'}</span>
+          </span>
+          {doc.state === 'accepted' && (
+            <span className={edit ? 'theirs' : ''}>
+              <Avatar
+                value={validAvatar(doc.avatar) ? doc.avatar : defaultAvatar(doc.peer)}
+                size={22}
+              />
+              <span>
                 <bdi>@{share.name}</bdi> ·{' '}
                 {!share.owner ? 'Owner' : doc.access === 'write' ? 'Editor' : 'Viewer'}
               </span>
-            )}
-          </header>
-        )}
-        {edit && doc ? (
-          <>
-            <p className="paper-hint" id="paper-hint">
-              Color shows who last edited each line.{' '}
-              <span role="status">{busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</span>
-            </p>
-            {plan?.error && <p role="alert">{plan?.error}</p>}
-            {conflict && (
-              <section role="alert" className="paper-conflict">
-                <strong>Review both versions before saving.</strong>
-                <p>Your draft is below. Copy any changes you want from the saved version.</p>
-                <details open>
-                  <summary>Saved version</summary>
-                  <div className="paper-line">{saved || 'Empty note'}</div>
-                </details>
-                <div className="cn-row">
-                  <button onClick={() => update({ doc })}>Use saved version</button>
-                  <button disabled={!!plan?.error} onClick={() => {
-                    if (confirm('Replace the saved version with the draft below?')) {
-                      update({ doc, draft });
-                      void sync();
-                    }
-                  }}>Save my draft</button>
-                </div>
-              </section>
-            )}
-            <DocumentEditor
-              lines={doc.lines}
-              people={people}
-              patch={plan?.patch}
-              value={value}
-              onCompose={active => { composing.current = active; }}
-              onChange={text => {
-                lastChange.current = Date.now();
-                update({ doc, draft: text === saved && !inFlight.current ? undefined : text,
-                  conflict: conflict && text !== saved });
+            </span>
+          )}
+        </div>
+      )}
+      {edit && doc ? (
+        <>
+          <p className="hint paper-hint fade-in" id="paper-hint">Color shows who last edited each line.</p>
+          {plan?.error && <Trouble>{plan.error}</Trouble>}
+          {conflict && (
+            <BothVersions
+              saved={saved}
+              revision={doc.revision}
+              isTooLong={!!plan?.error}
+              takeSaved={() => update({ doc })}
+              keepDraft={() => {
+                // The saved text that was looked at, and what the draft says by now.
+                update({ doc, draft: current.current.draft });
+                void sync();
               }}
             />
-          </>
-        ) : (
-          <>
+          )}
+          <DocumentEditor
+            lines={doc.lines}
+            people={people}
+            patch={plan?.patch}
+            value={value}
+            onCompose={active => { composing.current = active; }}
+            onChange={text => {
+              lastChange.current = Date.now();
+              update({ doc, draft: text === saved && !inFlight.current ? undefined : text,
+                conflict: conflict && text !== saved });
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <div className="paper-text">
             {doc?.lines.map(line => <div key={line.id} className="paper-line">{line.body || ' '}</div>)}
-            {dirty && (
-              <section role="alert">
-                Your edits are unsaved. Copy your draft before leaving.
-                <textarea readOnly aria-label="Unsaved draft" value={draft} />
-              </section>
-            )}
-          </>
-        )}
-        {!!doc?.earlier && (
-          <EarlierCopies uid={uid} share={share.id} count={doc.earlier} owner={share.owner} />
-        )}
-      </div>
+          </div>
+          {dirty && (
+            <section role="alert" className="paper-conflict">
+              <strong>Your edits are unsaved. Copy your draft before leaving.</strong>
+              <textarea className="field" readOnly aria-label="Unsaved draft" value={draft} />
+            </section>
+          )}
+        </>
+      )}
+      {!!doc?.earlier && (
+        <EarlierCopies uid={uid} share={share.id} count={doc.earlier} owner={share.owner} />
+      )}
     </article>
   );
 }

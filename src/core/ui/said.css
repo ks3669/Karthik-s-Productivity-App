@@ -1,0 +1,96 @@
+/* The quiet line at the bottom that says what just happened, with the way back. */
+@layer components {
+  .said-place {
+    position: absolute;
+    z-index: var(--layer-said);
+    right: 16px;
+    bottom: 22px;
+    left: 16px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  /* In the browser's own kind of window, which scrolls by itself. */
+  .said-place:is(dialog > *) {
+    position: fixed;
+  }
+  /* On a phone a window stands at the bottom itself. The line comes right above it, so it never lies on
+     its answers. */
+  @media (max-width: 640px) {
+    .said-place:is(.dialog-backdrop > *) {
+      position: relative;
+      inset: auto;
+      order: -1;
+      flex: none;
+      align-items: flex-end;
+      height: 0;
+      margin: 0 16px clamp(-10px, 8dvh - 50px, 12px);
+    }
+    .said-place:is(dialog > *) {
+      top: max(12px, env(safe-area-inset-top));
+      bottom: auto;
+    }
+  }
+  .said {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    min-height: 42px;
+    padding: 4px 18px;
+    border-radius: 21px;
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    font-size: var(--text-sm);
+    pointer-events: auto;
+    transition: opacity 0.22s var(--soft), transform 0.22s var(--soft);
+    animation: said 0.22s var(--soft);
+  }
+  .said:has(> .btn) {
+    padding-inline-end: 6px;
+  }
+  .said.is-leaving {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  @keyframes said {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .said-words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .said:has(> .btn) > .said-words {
+    padding-inline-end: 12px;
+  }
+
+  /* On a phone one more offer gets a line of its own, and long words may take two. */
+  @media (max-width: 700px) {
+    .said-words {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .said.has-more {
+      flex-wrap: wrap;
+      width: 292px;
+      padding-block: 7px;
+      border-radius: var(--box);
+    }
+    .said.has-more > .said-words {
+      flex: 1;
+    }
+    .said-more {
+      order: 2;
+      flex: 0 0 100%;
+      justify-content: flex-start;
+      margin-inline-start: -12px;
+    }
+  }
+}

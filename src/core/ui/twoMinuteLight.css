@@ -1,0 +1,26 @@
+/* The light behind the words. It leaves slowly while the two minutes go by. What it lies in is
+   `position: relative`, and the words in there lie above it. */
+@layer components {
+  .two-minute-light {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--pal-accent-soft) 52%, transparent) 84%,
+      transparent
+    );
+    transform-origin: 0 0;
+    animation: two-minute-light 120s linear both;
+  }
+  @keyframes two-minute-light {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  /* Without movement the light stays as it is, and the clock says how much is left. */
+  @media (prefers-reduced-motion: reduce) {
+    .two-minute-light {
+      animation: none;
+    }
+  }
+}

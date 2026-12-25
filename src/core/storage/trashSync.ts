@@ -239,7 +239,7 @@ export async function executeConfirmedPermanentDelete<
         itemId: id,
         title,
         canForceDelete: true,
-        message: `"${title}" was just restored on another device. Keep it restored, or Delete Everywhere?`
+        message: `"${title}" was just restored on another device. Keep it, or delete it everywhere?`
       }
     };
   }

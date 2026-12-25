@@ -15,7 +15,6 @@ interface UseTrashActionsOptions<
   activeKey: ListKey;
   trashKey: string;
   toActiveItem: (trashed: TTrash, restoredAt: number) => TActive;
-  onRestored?: (id: string) => void;
 }
 
 /**
@@ -28,8 +27,7 @@ export function useTrashActions<
 >({
   activeKey,
   trashKey,
-  toActiveItem,
-  onRestored
+  toActiveItem
 }: UseTrashActionsOptions<TActive, TTrash>) {
   const [pendingTrashIds, setPendingTrashIds] = useState<Set<string>>(new Set());
   const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(null);
@@ -47,7 +45,6 @@ export function useTrashActions<
           trashKey,
           toActiveItem
         });
-        onRestored?.(id);
         if (res.notice) setTrashNotice(res.notice);
       } finally {
         setPendingTrashIds((prev) => {
@@ -57,7 +54,7 @@ export function useTrashActions<
         });
       }
     },
-    [activeKey, onRestored, toActiveItem, trashKey]
+    [activeKey, toActiveItem, trashKey]
   );
 
   const deleteItemPermanently = useCallback(

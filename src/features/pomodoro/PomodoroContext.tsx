@@ -19,8 +19,8 @@ export type PomodoroMode = 'focus' | 'short' | 'long';
 
 export const MODE_LABELS: Record<PomodoroMode, string> = {
   focus: 'Focus',
-  short: 'Short Break',
-  long: 'Long Break'
+  short: 'Short break',
+  long: 'Long break'
 };
 
 const POMODORO_STORAGE_KEY = STORAGE_KEYS.POMODORO_STATE;
@@ -220,10 +220,6 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   autoStartRef.current = autoStart;
 
   const totalSeconds = durations[currentMode] * 60;
-
-  useEffect(() => {
-    document.body.setAttribute('data-mode', currentMode);
-  }, [currentMode]);
 
   const showTimer = useCallback((next: PersistedPomodoroState) => {
     knownRef.current = next;

@@ -7,7 +7,7 @@ vi.mock('../theme/ThemeContext', () => ({
   useAppTheme: () => ({
     settings: { snowEffect: true, snowIntensity: 'normal', homeMode: 'dark' },
     effectivePalette: 'classic',
-    themes: { pomodoro: 'dark', reminder: 'dark', notes: 'dark' }
+    mode: 'dark'
   })
 }));
 
@@ -75,7 +75,7 @@ describe('SnowfallLayer visibility lifecycle', () => {
     const root = createRoot(container);
 
     act(() => {
-      root.render(<SnowfallLayer activeView="home" />);
+      root.render(<SnowfallLayer />);
     });
     expect(rafSpy).toHaveBeenCalledTimes(1);
     expect(rafCallbacks.size).toBe(1);
@@ -112,7 +112,7 @@ describe('SnowfallLayer visibility lifecycle', () => {
     const root = createRoot(container);
 
     act(() => {
-      root.render(<SnowfallLayer activeView="home" />);
+      root.render(<SnowfallLayer />);
     });
     expect(rafSpy).not.toHaveBeenCalled();
 
@@ -132,7 +132,7 @@ describe('SnowfallLayer visibility lifecycle', () => {
     const root = createRoot(container);
 
     act(() => {
-      root.render(<SnowfallLayer activeView="home" />);
+      root.render(<SnowfallLayer />);
     });
     expect(rafSpy).toHaveBeenCalledTimes(1);
     expect(rafCallbacks.size).toBe(1);
@@ -172,7 +172,7 @@ describe('SnowfallLayer visibility lifecycle', () => {
     const root = createRoot(container);
 
     act(() => {
-      root.render(<SnowfallLayer activeView="home" />);
+      root.render(<SnowfallLayer />);
     });
     expect(clearRectSpy).toHaveBeenCalledTimes(1);
     expect(rafSpy).not.toHaveBeenCalled();

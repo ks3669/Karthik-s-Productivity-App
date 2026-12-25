@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWeekAgendaDays } from '../components/WeekAgendaView';
+import { daysOnShow, fillDays, withoutDay } from '../components/calendarModel';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import {
   createEmptySchedule,
@@ -48,7 +48,7 @@ describe('schedule utilities', () => {
     expect(formatRepeatLabel(custom)).toBe('Every 3 weeks');
   });
 
-  it('groups scheduled, recurring, and unscheduled reminders into 7-day Week Agenda buckets', () => {
+  it('puts scheduled, recurring, and unscheduled reminders into the seven days of a calendar week', () => {
     const ref = new Date(2026, 11, 15); // Tue Dec 15, 2026
     const items: ReminderItem[] = [
       {
@@ -77,12 +77,14 @@ describe('schedule utilities', () => {
       }
     ];
 
-    const { days, unscheduled } = buildWeekAgendaDays(items, 0, ref);
+    // The week begins on a Sunday, so Tuesday is its third day.
+    const days = fillDays(daysOnShow('week', 0, ref), items, ref);
+    const ids = (place: number) => days[place]?.items.map(({ reminder }) => reminder.id);
     expect(days).toHaveLength(7);
-    expect(days[0]?.isToday).toBe(true);
-    expect(days[0]?.items.map((r) => r.id)).toEqual(['r1']);
-    expect(days[2]?.iso).toBe('2026-12-17');
-    expect(days[2]?.items.map((r) => r.id)).toEqual(['r1', 'r2']);
-    expect(unscheduled.map((r) => r.id)).toEqual(['r3']);
+    expect(days[2]?.isToday).toBe(true);
+    expect(ids(2)).toEqual(['r1']);
+    expect(days[4]?.iso).toBe('2026-12-17');
+    expect(ids(4)).toEqual(['r1', 'r2']);
+    expect(withoutDay(items).map(({ reminder }) => reminder.id)).toEqual(['r3']);
   });
 });

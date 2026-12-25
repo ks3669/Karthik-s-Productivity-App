@@ -1,231 +1,115 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { FileUp, Upload, X } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { useFocusTrap } from '../../../core/ui/useFocusTrap';
-import {
-  extractTextFromImportedFile,
-  inferTitleFromContent,
-  markdownToTipTapHtml,
-} from '../utils/noteImporter';
+import { Upload } from 'lucide-react';
+import { Dialog } from '../../../core/ui/Dialog';
+import { extractTextFromImportedFile, inferTitleFromContent, markdownToTipTapHtml } from '../utils/noteImporter';
 
 interface ImportNoteModalProps {
-  open: boolean;
   onClose: () => void;
-  onImported: (result: { noteTitle: string; noteHtml: string; remindersAdded: number }) => void;
+  onImported: (note: { title: string; html: string }) => void;
 }
 
-export function ImportNoteModal({ open, onClose, onImported }: ImportNoteModalProps) {
+export function ImportNoteModal({ onClose, onImported }: ImportNoteModalProps) {
   const reading = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [fileLabel, setFileLabel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
   useEffect(() => () => reading.current?.abort(), []);
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const backdropPressedRef = useRef(false);
-  useFocusTrap(cardRef, open);
 
-  const [titleInput, setTitleInput] = useState('');
-  const [rawText, setRawText] = useState('');
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
-  const [busyMode, setBusyMode] = useState<'file' | 'saving' | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
+  // Someone else signed in: this text must not end up in their notes.
   useEffect(() => {
-    if (!open) return;
-    setErrorMsg(null);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('playground:storage-scope-changed', onClose);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('playground:storage-scope-changed', onClose);
-    };
-  }, [open, onClose]);
+    return () => window.removeEventListener('playground:storage-scope-changed', onClose);
+  }, [onClose]);
 
-  const resetAll = () => {
-    setTitleInput('');
-    setRawText('');
-    setFileLabel(null);
-    setBusyMode(null);
-    setErrorMsg(null);
-  };
-
-  const handleClose = () => {
-    resetAll();
-    onClose();
-  };
-
-  const handleFilePicked = async (file: File | undefined) => {
-    if (!file || busyMode) return;
-    setErrorMsg(null);
-    setBusyMode('file');
+  const read = async (file: File | undefined) => {
+    if (!file || busy) return;
+    setError('');
+    setBusy(true);
+    const controller = new AbortController();
+    reading.current = controller;
     try {
-      const controller = new AbortController();
-      reading.current = controller;
       const parsed = await extractTextFromImportedFile(file, controller.signal);
       if (controller.signal.aborted) return;
-      setTitleInput((prev) => prev.trim() || parsed.title);
-      setRawText(parsed.text);
-      setFileLabel(`${file.name} (${parsed.format.toUpperCase()})`);
+      setTitle((typed) => typed.trim() || parsed.title);
+      setText(parsed.text);
+      setFileLabel(file.name);
     } catch (err) {
-      if (!reading.current?.signal.aborted) {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to read that file.');
-      }
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Unable to read that file.');
     } finally {
-      setBusyMode(null);
+      setBusy(false);
     }
   };
 
-  const handleNormalImport = async () => {
-    const clean = rawText.trim();
-    if (!clean) {
-      setErrorMsg('Drop a file or paste some text first.');
-      return;
-    }
-    setBusyMode('saving');
-    try {
-      const finalTitle = titleInput.trim() || inferTitleFromContent(clean);
-      const finalHtml = markdownToTipTapHtml(clean);
-      onImported({ noteTitle: finalTitle, noteHtml: finalHtml, remindersAdded: 0 });
-      handleClose();
-    } finally {
-      setBusyMode(null);
-    }
-  };
-
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <m.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          className="rem-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="importNoteHeading"
-          onPointerDown={(e) => {
-            backdropPressedRef.current = e.target === e.currentTarget;
+  return (
+    <Dialog title="Import a note" onClose={onClose} closeLabel="Close import dialog" className="note-import-dialog">
+      <p className="dialog-text">Choose a document or paste text. You can change it before it is saved.</p>
+      <form
+        className="note-import"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const clean = text.trim();
+          if (!clean || busy) return;
+          onImported({ title: title.trim() || inferTitleFromContent(clean), html: markdownToTipTapHtml(clean) });
+          onClose();
+        }}
+      >
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".pdf,.docx,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="hidden"
+          onChange={(event) => {
+            void read(event.target.files?.[0]);
+            event.target.value = '';
           }}
-          onClick={(e) => {
-            const started = backdropPressedRef.current;
-            backdropPressedRef.current = false;
-            if (started && e.target === e.currentTarget) handleClose();
+        />
+        <button
+          type="button"
+          className="note-import-drop"
+          onClick={() => fileInput.current?.click()}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            void read(event.dataTransfer.files?.[0]);
           }}
         >
-          <m.div
-            ref={cardRef}
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="rem-modal-card auth-modal-card max-w-[580px]"
-          >
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <div>
-                <h2 id="importNoteHeading" className="rem-modal-title inline-flex items-center gap-2">
-                  <FileUp size={18} className="text-[#0b5270]" aria-hidden="true" />
-                  <span>Import note</span>
-                </h2>
-                <p className="text-[0.8rem] opacity-75 m-0">
-                  Choose a document or paste text. Review the content before saving.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Close import dialog"
-                className="sched-close-btn"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                className="hidden"
-                onChange={(e) => {
-                  void handleFilePicked(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  void handleFilePicked(e.dataTransfer.files?.[0]);
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className="import-dropzone"
-              >
-                <Upload size={20} className="mx-auto mb-1.5 opacity-80" aria-hidden="true" />
-                <p className="text-[0.86rem] font-semibold m-0">
-                  {busyMode === 'file'
-                    ? 'Reading document in browser...'
-                    : fileLabel
-                      ? `Loaded: ${fileLabel}`
-                      : 'Click or drop .pdf, .docx, .md, or .txt'}
-                </p>
-                <p className="text-[0.74rem] opacity-70 mt-1 mb-0">
-                  Files are read on this device. Saved notes sync when signed in.
-                </p>
-              </div>
-
-              <input
-                type="text"
-                disabled={busyMode !== null}
-                value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
-                placeholder="Optional Note Title"
-                aria-label="Note title"
-                className="auth-input"
-              />
-
-              <textarea
-                disabled={busyMode !== null}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                placeholder="...or paste raw lecture notes, syllabus deadlines, or meeting bullets here"
-                rows={6}
-                aria-label="Raw note text"
-                className="auth-input min-h-[130px] resize-y"
-              />
-
-              {errorMsg && (
-                <p className="m-0 text-[0.8rem] font-semibold text-red-600">{errorMsg}</p>
-              )}
-
-              <div className="flex items-center justify-end gap-2.5 flex-wrap pt-1">
-                <button
-                  type="button"
-                  disabled={busyMode !== null || !rawText.trim()}
-                  onClick={() => void handleNormalImport()}
-                  className="auth-submit-btn m-0 disabled:opacity-50"
-                >
-                  {busyMode === 'saving' ? 'Importing...' : 'Import note'}
-                </button>
-              </div>
-            </div>
-          </m.div>
-        </m.div>
-      )}
-    </AnimatePresence>,
-    document.body
+          <Upload size={18} aria-hidden="true" />
+          <span>{busy ? 'Reading the document…' : fileLabel || 'Choose a PDF, Word, Markdown or text file'}</span>
+          <span className="hint">It is read on this device.</span>
+        </button>
+        <input
+          type="text"
+          className="field"
+          disabled={busy}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Title (optional)"
+          aria-label="Note title"
+        />
+        <textarea
+          className="field"
+          disabled={busy}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Or paste text here"
+          rows={6}
+          aria-label="Raw note text"
+        />
+        {error && (
+          <p className="notice is-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button type="submit" className="btn btn-lg btn-primary" disabled={busy || !text.trim()}>
+            Import note
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

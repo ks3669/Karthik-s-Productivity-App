@@ -12,28 +12,18 @@ const fake = vi.hoisted(() => ({
   reads: [] as string[],
   /** Reads of these keys wait until the promise settles, to act out a slow device. */
   slow: new Map<string, Promise<void>>(),
-  bridge: null as null | ((path: string) => unknown)
+  /** Nothing can be saved, as on a device that is full. */
+  isFull: false,
+  bridge: null as null | ((path: string) => unknown),
+  /** What the app told the Mac helper. */
+  sent: [] as string[]
 }));
 
 const savedKey = (key: string, account: string | null = fake.account) => `${account ?? 'guest'}::${key}`;
 
-vi.mock('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
-  m: {
-    div: ({
-      children,
-      layout: _layout,
-      initial: _initial,
-      animate: _animate,
-      exit: _exit,
-      transition: _transition,
-      ...rest
-    }: React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) => <div {...rest}>{children}</div>
-  }
-}));
-
 vi.mock('../../../core/storage/scope', () => ({
-  getActiveUserScopeId: () => fake.account
+  getActiveUserScopeId: () => fake.account,
+  onAccountLeft: () => {}
 }));
 
 vi.mock('../../../core/storage/localStore', () => ({
@@ -47,18 +37,26 @@ vi.mock('../../../core/storage/localStore', () => ({
       return value;
     },
     async set(key: string, value: unknown) {
+      if (fake.isFull) throw new Error('full');
       fake.saved.set(savedKey(key), structuredClone(value));
     },
     async change(key: string, _before: unknown, after: { items: unknown }) {
+      if (fake.isFull) throw new Error('full');
       fake.saved.set(savedKey(key), structuredClone(after.items));
     }
   }
 }));
 
 vi.mock('../../../core/bridge/localBridge', () => ({
-  localBridgeFetch: async (path: string) => (fake.bridge ? fake.bridge(path) : null)
+  localBridgeFetch: async (path: string, init?: RequestInit) => {
+    fake.sent.push(`${init?.method ?? 'GET'} ${path}`);
+    return fake.bridge ? fake.bridge(path) : null;
+  }
 }));
 
+import { consumePendingHighlightTarget } from '../../../core/bridge/playgroundBridge';
+import { Said } from '../../../core/ui/Said';
+import { theWord } from '../../../core/ui/useSay';
 import { AlertToastStack } from './AlertToastStack';
 import { AlertsControls, DesktopAlertsHelp } from './AlertsControls';
 import { ReminderAlertsProvider } from './ReminderAlertsContext';
@@ -157,6 +155,8 @@ async function openApp() {
       <ReminderAlertsProvider onOpenReminders={onOpenReminders}>
         <AlertToastStack onOpenReminders={onOpenReminders} />
         <HeaderControls />
+        <input aria-label="A note" />
+        <Said />
       </ReminderAlertsProvider>
     );
   });
@@ -170,9 +170,7 @@ async function closeApp() {
 }
 
 const cardTitles = () =>
-  Array.from(document.querySelectorAll('.alert-toast-card:not(.alert-toast-summary) .truncate')).map(
-    (el) => el.textContent
-  );
+  Array.from(document.querySelectorAll('.alert-toast-card .alert-toast-title')).map((el) => el.textContent);
 const summaryText = () =>
   document.querySelector('.alert-toast-summary span')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 const findButton = (text: string, within: ParentNode = document) =>
@@ -210,7 +208,10 @@ beforeEach(() => {
   fake.saved.clear();
   fake.reads.length = 0;
   fake.slow.clear();
+  fake.isFull = false;
   fake.bridge = null;
+  fake.sent.length = 0;
+  theWord.clear();
   FakeNotification.made.length = 0;
   FakeNotification.requestPermission.mockClear();
   FakeNotification.requestPermission.mockImplementation(async () => FakeNotification.permission);
@@ -320,8 +321,8 @@ describe('reminder alerts inside the app', () => {
     expect(cardTitles()).toEqual([]);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
 
-    await click(findButton('Alerts Muted'));
-    expect(findButton('Alerts On')).not.toBeNull();
+    await click(findButton('Alerts muted'));
+    expect(findButton('Alerts on')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(true);
     expect(cardTitles()).toEqual(['Team meeting']);
   });
@@ -337,7 +338,7 @@ describe('reminder alerts inside the app', () => {
     expect(cardTitles()).toEqual(['Team meeting']);
 
     // Muting leaves the card that is already showing.
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     await passTime(20 * 60_000);
     expect(cardTitles()).toEqual(['Team meeting']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual([MEETING_KEY]);
@@ -382,6 +383,7 @@ describe('reminder alerts inside the app', () => {
     saveReminders([makeReminder()]);
     await openApp();
 
+    await click(findButton('Later'));
     await click(findButton('15m'));
     expect(cardTitles()).toEqual([]);
     expect(readSaved<unknown[]>(STORAGE_KEYS.SNOOZED_ALERTS)).toHaveLength(1);
@@ -400,6 +402,7 @@ describe('reminder alerts inside the app', () => {
     await openApp();
 
     fake.slow.set(STORAGE_KEYS.SNOOZED_ALERTS, new Promise<void>((resolve) => { finishRead = resolve; }));
+    await click(findButton('Later'));
     const clickedAt = Date.now();
     await click(findButton('15m'));
     await passTime(5 * 60_000);
@@ -491,12 +494,12 @@ describe('reminder alerts inside the app', () => {
     const spoken = () => document.querySelector('[role="status"] span');
     await openApp();
 
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
     const first = spoken();
     expect(first?.textContent).toBe('Reminder due: Prepare project demo');
 
     await passTime(1000);
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
     expect(cardTitles()).toHaveLength(2);
     expect(spoken()?.textContent).toBe('Reminder due: Prepare project demo');
     // A fresh element, because screen readers stay silent when nothing in the page changes.
@@ -603,7 +606,7 @@ describe('reminder alerts and accounts', () => {
     finishRead();
     fake.slow.clear();
     await settle();
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
@@ -618,14 +621,14 @@ describe('reminder alerts and accounts', () => {
     await announce('playground:storage-scope-changed');
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
   it('stays quiet for a muted account whose data arrives after the app opened', async () => {
     fake.account = 'ann';
     await openApp();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
 
     // Ann's reminders and her mute setting arrive together. No page has been told yet.
     fake.saved.set(savedKey(STORAGE_KEYS.ALERTS_ENABLED), false);
@@ -634,7 +637,7 @@ describe('reminder alerts and accounts', () => {
 
     expect(cardTitles()).toEqual([]);
     expect(FakeNotification.made).toHaveLength(0);
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
   });
 
@@ -647,7 +650,7 @@ describe('reminder alerts and accounts', () => {
     await passTime(10_000);
 
     expect(cardTitles()).toEqual(['Team meeting']);
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
   });
 });
 
@@ -718,7 +721,7 @@ describe('reminder alerts and the Mac helper', () => {
 
     await openApp();
 
-    expect(findButton('Mac Alerts On')).not.toBeNull();
+    expect(findButton('Mac alerts on')).not.toBeNull();
     expect(cardTitles()).toEqual(['Pay rent']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toEqual([MEETING_KEY, 'rent:2026-05-10:09:30']);
   });
@@ -771,11 +774,11 @@ describe('alert buttons in the Reminders header', () => {
       setBrowserPermission(permission);
       await openApp();
 
-      const on = findButton('Alerts On');
+      const on = findButton('Alerts on');
       expect(on?.getAttribute('aria-pressed')).toBe('true');
 
       await click(on);
-      expect(findButton('Alerts Muted')?.getAttribute('aria-pressed')).toBe('false');
+      expect(findButton('Alerts muted')?.getAttribute('aria-pressed')).toBe('false');
       expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(false);
     }
   );
@@ -783,7 +786,7 @@ describe('alert buttons in the Reminders header', () => {
   it('explains how to unblock desktop alerts', async () => {
     await openApp();
 
-    const blocked = findButton('Desktop Alerts Blocked');
+    const blocked = findButton('Desktop alerts blocked');
     expect(blocked?.getAttribute('aria-expanded')).toBe('false');
     expect(helpNote()).toBeNull();
 
@@ -800,17 +803,17 @@ describe('alert buttons in the Reminders header', () => {
 
   it('removes the help once the person unblocks desktop alerts', async () => {
     await openApp();
-    await click(findButton('Desktop Alerts Blocked'));
+    await click(findButton('Desktop alerts blocked'));
     expect(helpNote()).not.toBeNull();
 
     setBrowserPermission('granted');
     await passTime(10_000);
 
     expect(helpNote()).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
-  it('asks the browser only when the person clicks Enable Desktop Alerts', async () => {
+  it('asks the browser only when the person clicks Enable desktop alerts', async () => {
     setBrowserPermission('default');
     vi.setSystemTime(at(9, 29, 55));
     saveReminders([makeReminder()]);
@@ -821,11 +824,11 @@ describe('alert buttons in the Reminders header', () => {
       FakeNotification.permission = 'granted';
       return 'granted';
     });
-    await click(findButton('Enable Desktop Alerts'));
+    await click(findButton('Enable desktop alerts'));
 
     expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1);
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
 
     await passTime(10_000);
     expect(cardTitles()).toEqual(['Team meeting']);
@@ -840,31 +843,31 @@ describe('alert buttons in the Reminders header', () => {
       FakeNotification.permission = 'denied';
       return 'denied';
     });
-    await click(findButton('Enable Desktop Alerts'));
+    await click(findButton('Enable desktop alerts'));
 
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).not.toBeNull();
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
   });
 
   it('offers no desktop button where the browser has no desktop alerts', async () => {
     setBrowserPermission('unsupported');
     await openApp();
 
-    expect(findButton('Enable Desktop Alerts')).toBeNull();
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Enable desktop alerts')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
   it('hides the desktop button while alerts are muted', async () => {
     await openApp();
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
 
-    expect(findButton('Desktop Alerts Blocked')).toBeNull();
+    expect(findButton('Desktop alerts blocked')).toBeNull();
   });
 
   it('previews an alert without marking a real one as shown', async () => {
     await openApp();
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
 
     expect(cardTitles()).toEqual(['Prepare project demo']);
     expect(readSaved(STORAGE_KEYS.NOTIFIED_KEYS)).toBeUndefined();
@@ -877,13 +880,13 @@ describe('alert buttons in the Reminders header', () => {
     saveReminders([makeReminder()]);
     await openApp();
 
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     finishRead();
     fake.slow.clear();
     await settle();
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(cardTitles()).toEqual([]);
   });
 
@@ -898,13 +901,13 @@ describe('alert buttons in the Reminders header', () => {
     expect(cardTitles()).toEqual([]);
 
     // The person mutes before that read comes back with the older setting.
-    await click(findButton('Alerts On'));
+    await click(findButton('Alerts on'));
     finishRead();
     fake.slow.clear();
     await settle();
     await passTime(30_000);
 
-    expect(findButton('Alerts Muted')).not.toBeNull();
+    expect(findButton('Alerts muted')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(false);
     expect(cardTitles()).toEqual([]);
   });
@@ -914,18 +917,417 @@ describe('alert buttons in the Reminders header', () => {
     fake.saved.set(savedKey(STORAGE_KEYS.ALERTS_ENABLED), false);
     saveReminders([makeReminder()]);
     await openApp();
-    await click(findButton('Test Alert'));
+    await click(findButton('Test alert'));
 
     // With a card on screen a muted app still checks. This check reads the older "muted".
     fake.slow.set(STORAGE_KEYS.ALERTS_ENABLED, new Promise<void>((resolve) => { finishRead = resolve; }));
     await announce('playground:reminders-updated');
-    await click(findButton('Alerts Muted'));
+    await click(findButton('Alerts muted'));
     finishRead();
     fake.slow.clear();
     await settle();
 
-    expect(findButton('Alerts On')).not.toBeNull();
+    expect(findButton('Alerts on')).not.toBeNull();
     expect(readSaved(STORAGE_KEYS.ALERTS_ENABLED)).toBe(true);
     expect(cardTitles()).toContain('Team meeting');
+  });
+});
+
+describe('answering an alert card', () => {
+  const saidWords = () => document.querySelector('.said-words')?.textContent ?? null;
+  const circle = (title: string) => cardFor(title).querySelector<HTMLInputElement>('.tick');
+  const words = (title: string) =>
+    Array.from(cardFor(title).querySelectorAll('.alert-toast-when')).map((el) => el.textContent);
+  const laterTimes = () => Array.from(document.querySelectorAll('.alert-snooze-chip')).map((el) => el.textContent);
+  const savedList = () => readSaved<ReminderItem[]>(STORAGE_KEYS.REMINDERS)!;
+  const milk = makeReminder({
+    id: 'milk',
+    title: 'Buy milk',
+    completed: false,
+    schedule: { date: '2026-05-12', time: '18:00', repeat: 'none' }
+  });
+  const plants = makeReminder({
+    id: 'plants',
+    title: 'Water the plants',
+    subReminders: [{ id: 's1', title: 'Fill the can', completed: true }],
+    schedule: { date: '2026-05-10', time: '09:00', repeat: 'daily' }
+  });
+
+  async function press(target: Element, key: string) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    await settle();
+    return event;
+  }
+
+  it('ticks the reminder, lets the tick be seen, and offers the way back', async () => {
+    saveReminders([milk, makeReminder({ postponeCount: 2 })]);
+    await openApp();
+    const told = vi.fn();
+    window.addEventListener('playground:reminders-updated', told);
+    fake.sent.length = 0;
+
+    await click(circle('Team meeting'));
+
+    const doneAt = at(9, 31).getTime();
+    expect(savedList()).toEqual([
+      milk,
+      makeReminder({ postponeCount: 2, completed: true, completedAt: doneAt, updatedAt: doneAt })
+    ]);
+    // An open list hears of it, and so does the Mac helper.
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(fake.sent).toContain('PUT /api/reminders');
+    expect(saidWords()).toBe('Done: Team meeting');
+    // It is done, and still there for a moment with its tick.
+    expect(circle('Team meeting')?.checked).toBe(true);
+
+    await passTime(700);
+    expect(cardTitles()).toEqual([]);
+
+    await click(findButton('Undo'));
+    expect(savedList()[1]).toMatchObject({ completed: false, completedAt: null, postponeCount: 2 });
+    // It is open again, but its alert was answered and does not come a second time.
+    await passTime(30_000);
+    expect(cardTitles()).toEqual([]);
+    window.removeEventListener('playground:reminders-updated', told);
+  });
+
+  it('keeps the ticked card in its place among the others', async () => {
+    saveReminders([makeReminder({ id: 'a', title: 'A' }), makeReminder({ id: 'b', title: 'B' }), makeReminder({ id: 'c', title: 'C' })]);
+    await openApp();
+    expect(cardTitles()).toEqual(['C', 'B', 'A']);
+
+    fake.sent.length = 0;
+    await click(circle('B'));
+    await click(circle('B'));
+    // A second press in a hurry does nothing more.
+    expect(fake.sent).toEqual(['PUT /api/reminders']);
+    expect(cardTitles()).toEqual(['C', 'B', 'A']);
+    expect(savedList().map(({ completed }) => completed)).toEqual([false, true, false]);
+
+    await passTime(700);
+    expect(cardTitles()).toEqual(['C', 'A']);
+  });
+
+  it('can bring a repeating one back for its next day, and undo that too', async () => {
+    saveReminders([plants]);
+    await openApp();
+    await click(circle('Water the plants'));
+
+    await click(findButton('Bring it back tomorrow'));
+    expect(savedList()[0]).toMatchObject({
+      completed: false,
+      schedule: { date: '2026-05-11', time: '09:00', repeat: 'daily' },
+      subReminders: [{ id: 's1', completed: false }]
+    });
+    expect(saidWords()).toBe('It comes back tomorrow');
+
+    await click(findButton('Undo'));
+    expect(savedList()[0]).toMatchObject({
+      completed: true,
+      schedule: { date: '2026-05-10' },
+      subReminders: [{ id: 's1', completed: true }]
+    });
+  });
+
+  it('does not take back what was done meanwhile on another device', async () => {
+    saveReminders([plants]);
+    await openApp();
+    await click(circle('Water the plants'));
+    await click(findButton('Bring it back tomorrow'));
+    const doneThere = { ...savedList()[0], completed: true, completedAt: at(9, 32).getTime() };
+    saveReminders([doneThere]);
+
+    await click(findButton('Undo'));
+    expect(savedList()).toEqual([doneThere]);
+  });
+
+  it('offers no next day for one that comes only once', async () => {
+    saveReminders([makeReminder()]);
+    await openApp();
+    await click(circle('Team meeting'));
+    expect(Array.from(document.querySelectorAll('.said button')).map((el) => el.textContent)).toEqual(['Undo']);
+  });
+
+  it('leaves the card and says so when the tick cannot be saved', async () => {
+    saveReminders([makeReminder()]);
+    await openApp();
+    fake.isFull = true;
+
+    await click(circle('Team meeting'));
+
+    expect(saidWords()).toBe('That could not be saved. It is still open');
+    expect(circle('Team meeting')?.checked).toBe(false);
+    expect(savedList()[0].completed).toBe(false);
+    await passTime(700);
+    expect(cardTitles()).toEqual(['Team meeting']);
+  });
+
+  it('writes nothing for the example of a test alert', async () => {
+    saveReminders([milk]);
+    await openApp();
+    await click(findButton('Test alert'));
+    fake.sent.length = 0;
+    await click(circle('Prepare project demo'));
+    await passTime(700);
+
+    expect(cardTitles()).toEqual([]);
+    expect(savedList()).toEqual([milk]);
+    expect(fake.sent).not.toContain('PUT /api/reminders');
+    expect(saidWords()).toBeNull();
+  });
+
+  it('never writes the list of one account over that of the next', async () => {
+    let finishRead = () => {};
+    saveReminders([makeReminder()]);
+    await openApp();
+
+    // The tick reads slowly. Before it is done, Ann signs in.
+    fake.slow.set(STORAGE_KEYS.REMINDERS, new Promise<void>((resolve) => { finishRead = resolve; }));
+    await click(circle('Team meeting'));
+    fake.account = 'ann';
+    saveReminders([milk]);
+    await announce('playground:storage-scope-changed');
+    // Not for a moment does she see what belongs to the one before her.
+    expect(cardTitles()).toEqual([]);
+    finishRead();
+    fake.slow.clear();
+    await settle();
+
+    expect(savedList()).toEqual([milk]);
+    expect(readSaved<ReminderItem[]>(STORAGE_KEYS.REMINDERS, null)![0].completed).toBe(false);
+    expect(saidWords()).toBeNull();
+  });
+
+  it('tells the page how much room the cards take, only while they are there', async () => {
+    const room = () => ['high', 'wide'].map((side) => document.documentElement.style.getPropertyValue(`--alerts-${side}`));
+    saveReminders([makeReminder()]);
+    expect(room()).toEqual(['', '']);
+    await openApp();
+    // Nothing has a size in this test, so it is 0. The browser check measures the real page.
+    expect(room()).toEqual(['0px', '0px']);
+    await click(findButton('Got it'));
+    expect(room()).toEqual(['', '']);
+  });
+
+  it('takes damaged entries as they are', async () => {
+    saveReminders([null as unknown as ReminderItem, makeReminder()]);
+    await openApp();
+    await click(circle('Team meeting'));
+    expect(savedList()).toEqual([null, expect.objectContaining({ id: 'meeting', completed: true })]);
+  });
+
+  it('opens the later choices in place, one card at a time, and closes them again', async () => {
+    saveReminders([makeReminder(), makeReminder({ id: 'rent', title: 'Pay rent' })]);
+    await openApp();
+    expect(laterTimes()).toEqual([]);
+
+    const later = () => findButton('Later', cardFor('Team meeting'));
+    expect(later()?.getAttribute('aria-expanded')).toBe('false');
+    await click(later());
+    expect(laterTimes()).toEqual(['15m', '1h', 'Tomorrow']);
+    expect(later()?.getAttribute('aria-expanded')).toBe('true');
+
+    // The words open it as well.
+    await click(cardFor('Pay rent').querySelector('.alert-toast-title'));
+    expect(laterTimes()).toEqual(['15m', '1h', 'Tomorrow']);
+    expect(later()?.getAttribute('aria-expanded')).toBe('false');
+    await click(cardFor('Pay rent').querySelector('.alert-toast-title'));
+    expect(laterTimes()).toEqual([]);
+
+    // Going on with the page closes it, and nothing is answered by that.
+    await click(later());
+    await act(async () => {
+      document.querySelector('input[aria-label="A note"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    await settle();
+    expect(laterTimes()).toEqual([]);
+    expect(cardTitles()).toEqual(['Pay rent', 'Team meeting']);
+  });
+
+  it('keeps an Escape that closes a card from a window behind it', async () => {
+    saveReminders([makeReminder()]);
+    await openApp();
+    const heard = vi.fn();
+    document.addEventListener('keydown', heard);
+
+    await click(findButton('Later'));
+    await press(circle('Team meeting')!, 'Escape');
+    expect(laterTimes()).toEqual([]);
+    expect(heard).not.toHaveBeenCalled();
+
+    // With nothing open it is not for the card.
+    await press(circle('Team meeting')!, 'Escape');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(cardTitles()).toEqual(['Team meeting']);
+    document.removeEventListener('keydown', heard);
+  });
+
+  it('moves it to tomorrow, says so, and brings it back', async () => {
+    saveReminders([makeReminder({ postponeCount: 1 })]);
+    await openApp();
+    await click(findButton('Later'));
+    await click(findButton('Tomorrow'));
+
+    expect(cardTitles()).toEqual([]);
+    expect(savedList()[0]).toMatchObject({ postponeCount: 2, schedule: { date: '2026-05-11', time: '09:30' } });
+    expect(saidWords()).toBe('Moved to tomorrow');
+
+    await click(findButton('Undo'));
+    expect(savedList()[0]).toMatchObject({ postponeCount: 1, schedule: { date: '2026-05-10', time: '09:30' } });
+    expect(savedList()[0].lastPostponedAt).toBeUndefined();
+  });
+
+  it.each([
+    ['15m', 'It comes back in 15 minutes'],
+    ['1h', 'It comes back in 1 hour']
+  ])('says when it comes back after %s', async (choice, said) => {
+    saveReminders([makeReminder()]);
+    await openApp();
+    await click(findButton('Later'));
+    await click(findButton(choice));
+    expect(saidWords()).toBe(said);
+    expect(savedList()).toEqual([makeReminder()]);
+  });
+
+  it('shows open steps when the card is open, three at most, and only their number before', async () => {
+    const subReminders = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((title, i) => ({ id: title, title, completed: i === 0 }));
+    saveReminders([makeReminder({ subReminders })]);
+    await openApp();
+    const steps = () => Array.from(document.querySelectorAll('.alert-toast-steps li')).map((el) => el.textContent);
+    expect(steps()).toEqual([]);
+    expect(words('Team meeting')).toEqual(['since 9:30 AM', '5 steps']);
+
+    await click(findButton('Later'));
+    expect(steps()).toEqual(['Two', 'Three', 'Four', '+2 more']);
+    expect(words('Team meeting')).toEqual(['since 9:30 AM']);
+  });
+
+  it('says when it is due in the words of the list', async () => {
+    saveReminders([
+      plants,
+      makeReminder({ id: 'milk', title: 'Buy milk', schedule: { date: '2026-05-10', time: null, repeat: 'none' } }),
+      makeReminder()
+    ]);
+    vi.setSystemTime(at(9, 30, 5));
+    await openApp();
+    expect(words('Water the plants')).toEqual(['since 9:00 AM, daily']);
+    expect(words('Buy milk')).toEqual(['any time']);
+    // Due this very minute, so not late yet. The words go on with the clock.
+    expect(words('Team meeting')).toEqual(['9:30 AM']);
+    expect(cardFor('Team meeting').querySelector('.is-late')).toBeNull();
+    await passTime(60_000);
+    expect(words('Team meeting')).toEqual(['since 9:30 AM']);
+    expect(cardFor('Team meeting').querySelector('.is-late')).not.toBeNull();
+
+    await click(findButton('Later', cardFor('Buy milk')));
+    expect(words('Buy milk')).toEqual(['today']);
+  });
+
+  it('shows on the page which one View was for', async () => {
+    saveReminders([makeReminder()]);
+    await openApp();
+    await click(findButton('View'));
+    expect(consumePendingHighlightTarget('reminder')).toEqual({ id: 'meeting' });
+  });
+
+  it('folds several away into one line, and opens again for a new one', async () => {
+    vi.setSystemTime(at(9, 29, 55));
+    const early = { date: '2026-05-10', time: '09:00', repeat: 'none' } as const;
+    saveReminders([
+      ...Array.from({ length: 5 }, (_, i) => makeReminder({ id: `r${i}`, title: `Task ${i}`, schedule: early })),
+      makeReminder()
+    ]);
+    await openApp();
+    expect(summaryText()).toBe('5 reminders due · newest 4 shown');
+    const fold = () => document.querySelector('.alert-toast-fold');
+    expect(fold()?.getAttribute('aria-expanded')).toBe('true');
+
+    await click(fold());
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false');
+    expect(cardTitles()).toEqual([]);
+    expect(summaryText()).toBe('5 reminders due');
+    expect(findButton('Clear all')).not.toBeNull();
+
+    // Nobody misses the next one because the others were folded away.
+    await passTime(10_000);
+    expect(cardTitles()).toEqual(['Team meeting', 'Task 4', 'Task 3', 'Task 2']);
+    expect(summaryText()).toBe('6 reminders due · newest 4 shown');
+
+    await click(fold());
+    await click(findButton('Clear all'));
+    expect(summaryText()).toBeNull();
+    expect(cardTitles()).toEqual([]);
+  });
+
+  it('never takes the keyboard from somebody who writes', async () => {
+    vi.setSystemTime(at(9, 29, 55));
+    saveReminders([makeReminder()]);
+    await openApp();
+    const note = document.querySelector<HTMLInputElement>('input[aria-label="A note"]')!;
+    note.focus();
+
+    await passTime(10_000);
+    expect(cardTitles()).toEqual(['Team meeting']);
+    expect(document.activeElement).toBe(note);
+
+    // A press with the mouse answers the card and does not take the keyboard either.
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    findButton('Got it')!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    await click(findButton('Got it'));
+    expect(cardTitles()).toEqual([]);
+    expect(document.activeElement).toBe(note);
+  });
+
+  it('gives the keyboard to the next card, and after the last one back to where it came from', async () => {
+    saveReminders([makeReminder(), makeReminder({ id: 'rent', title: 'Pay rent' })]);
+    await openApp();
+    const note = document.querySelector<HTMLInputElement>('input[aria-label="A note"]')!;
+    note.focus();
+    const gotIt = (title: string) => findButton('Got it', cardFor(title)) as HTMLElement;
+
+    gotIt('Pay rent').focus();
+    await click(gotIt('Pay rent'));
+    expect(document.activeElement).toBe(circle('Team meeting'));
+
+    gotIt('Team meeting').focus();
+    await click(gotIt('Team meeting'));
+    expect(document.activeElement).toBe(note);
+  });
+
+  it('lets the last card fade as a picture that nobody can press, and not for another account', async () => {
+    const ended: Array<() => void> = [];
+    const animate = vi.fn(() => {
+      const fading = { onfinish: null as null | (() => void), oncancel: null };
+      ended.push(() => fading.onfinish?.());
+      return fading;
+    });
+    Object.assign(Element.prototype, { animate });
+    window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+    const pictures = () => Array.from(document.querySelectorAll<HTMLElement>('.is-leaving.alert-toast-box'));
+    try {
+      saveReminders([makeReminder()]);
+      await openApp();
+      await click(findButton('Got it'));
+      expect(document.querySelector('.alert-toast-stack')).toBeNull();
+      expect(pictures()).toHaveLength(1);
+      expect(pictures()[0].inert).toBe(true);
+      expect(pictures()[0].getAttribute('aria-hidden')).toBe('true');
+      ended.forEach((end) => end());
+      expect(pictures()).toHaveLength(0);
+
+      await click(findButton('Test alert'));
+      expect(cardTitles()).toHaveLength(1);
+      fake.account = 'ann';
+      await announce('playground:storage-scope-changed');
+      expect(cardTitles()).toEqual([]);
+      expect(pictures()).toHaveLength(0);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'animate');
+      Reflect.deleteProperty(window, 'matchMedia');
+    }
   });
 });

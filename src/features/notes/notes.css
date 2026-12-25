@@ -1,0 +1,692 @@
+/* Notes: a list of quiet lines, and one sheet of paper to read or write on. */
+@layer components {
+  /* ---------- The list ----------
+     The rows themselves are in `lines.css`. A note has no circle, so its words begin on the first line. */
+  .notes-list {
+    --step: 0px;
+    --row-pad: 11px;
+    margin-top: 12px;
+  }
+  .notes-page > .drawer {
+    margin-top: 14px;
+  }
+  /* The sign that starts a note stands where it stands in every white line, and is a button here. */
+  .note-start > .icon-btn {
+    margin-inline: -8px;
+  }
+  .note-start:has(> input:focus) > .icon-btn {
+    color: var(--pal-accent);
+  }
+  .library-filter {
+    display: flex;
+    gap: 2px;
+    margin: 12px 0 0 -14px;
+  }
+  .library-filter > .chip {
+    min-height: 32px;
+    padding: 4px 14px;
+  }
+  .library-failed {
+    margin-top: 12px;
+  }
+  .note-count {
+    margin-inline-end: 8px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .note-library-card {
+    cursor: pointer;
+  }
+  .note-library-title {
+    font-weight: 500;
+  }
+  .note-library-pin {
+    display: inline;
+    margin-inline-start: 7px;
+    color: var(--pal-text-muted);
+    vertical-align: -1px;
+  }
+  .note-line {
+    display: flex;
+    gap: 0 18px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .note-library-summary {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* While searching the found words must be in sight, wherever they are in the line. */
+  .note-library-summary.is-excerpt {
+    white-space: normal;
+  }
+  /* When it was made and how long it is. That is seldom asked, so it only shows with the mouse or the
+     keyboard on the note. Its room is kept free, so nothing moves. */
+  .note-facts {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.16s var(--soft);
+  }
+  .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
+    opacity: 1;
+  }
+
+  /* Two pages side by side: the notes go from the left one to the right one and back, line by line. */
+  @container stage (min-width: 1560px) {
+    .notes-page.spread.page {
+      display: block;
+    }
+    .notes-page > .note-start {
+      width: calc((100% - 88px) / 2 + 2 * var(--hang));
+    }
+    .notes-page > .library-filter {
+      position: absolute;
+      top: 7px;
+      left: calc(50% + 44px);
+      margin-top: 0;
+    }
+    .notes-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* While the list keeps its height, its lines must not share the room that is left. */
+      align-content: start;
+      gap: 0 88px;
+    }
+    .notes-list > .row:nth-child(2)::before {
+      display: none;
+    }
+    .notes-page:has(> .notes-list > :nth-child(2))::after {
+      content: '';
+      position: absolute;
+      top: 78px;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: var(--hair);
+      pointer-events: none;
+    }
+  }
+
+  /* A finger or a narrow page: there is no room to keep free. It comes when the note is asked for more. */
+  @media (hover: none), (max-width: 700px) {
+    .note-facts {
+      display: none;
+      opacity: 1;
+    }
+    /* On a line of its own, or there is nothing left of the first words of the text. */
+    .note-library-card:has(.row-more [aria-expanded='true']) .note-line {
+      flex-wrap: wrap;
+    }
+    .note-library-card:has(.row-more [aria-expanded='true']) .note-facts {
+      display: inline;
+      flex-basis: 100%;
+    }
+  }
+  @media (hover: hover) and (max-width: 700px) {
+    .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
+      display: inline;
+    }
+  }
+  @media (pointer: coarse) {
+    .note-start > .icon-btn {
+      margin-inline: -11px;
+    }
+  }
+  /* The line of text goes on below ⋯, which stands at the end of the title. */
+  @media (hover: none) and (max-width: 700px) {
+    .note-library-card:has(.row-more) .note-line {
+      margin-inline-end: -36px;
+    }
+  }
+  @media (max-width: 379px) {
+    .note-count {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) {
+    .library-filter {
+      margin-inline-start: -11px;
+    }
+    .library-filter > .chip {
+      padding-inline: 11px;
+    }
+    .note-count:has(~ .find:is(:focus-within, .has-words)) {
+      display: none;
+    }
+  }
+
+  /* ---------- One note ----------
+     Read and written it is the same sheet of paper: the same letters in the same places. */
+  .note-sheet {
+    max-width: 45rem;
+    padding-top: 6px;
+  }
+  .note-sheet > .note-meta {
+    font-variant-numeric: tabular-nums;
+  }
+  .note-body {
+    margin-top: 18px;
+  }
+  .note-blank {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--pal-text-muted);
+  }
+  /* "Edit" and "Done" take the same room. */
+  .note-edit {
+    min-width: 66px;
+  }
+  /* An empty note has nothing to pin or delete. The place for ⋯ is kept, so nothing moves with the first letter. */
+  .note-no-menu {
+    visibility: hidden;
+  }
+
+  .note-editor {
+    outline: none;
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    overflow-wrap: anywhere;
+  }
+  .note-editor > * + * {
+    margin-top: 8px;
+  }
+  .note-editor :is(h1, h2, h3) {
+    font-family: var(--head);
+    font-size: var(--text-base);
+    line-height: 1.625rem;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  .note-editor h1 {
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+    letter-spacing: -0.005em;
+  }
+  /* Below a list there is always one more empty line to press. It takes no room of its own. */
+  .note-editor > * + p:last-child:has(> br:only-child) {
+    margin-bottom: -1.625rem;
+  }
+  .note-editor > * + h1 {
+    margin-top: 28px;
+  }
+  .note-editor > * + :is(h2, h3) {
+    margin-top: 22px;
+  }
+
+  /* All words of a list stand on the second line, one --step from the first. */
+  .note-editor li {
+    position: relative;
+  }
+  .note-editor li + li,
+  .note-editor li > :is(ul, ol),
+  .note-editor li > div > :is(ul, ol) {
+    margin-top: 3px;
+  }
+  .note-editor li:not([data-checked]) {
+    padding-inline-start: var(--step);
+    list-style: none;
+  }
+  .note-editor ul > li:not([data-checked])::before {
+    content: '';
+    position: absolute;
+    top: 0.65em;
+    left: 6px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  /* 1. then 1.1. then 1.1.1. */
+  .note-editor ol {
+    counter-reset: doc-item;
+  }
+  .note-editor ol > li {
+    counter-increment: doc-item;
+  }
+  .note-editor ol > li::before {
+    content: counters(doc-item, '.') '. ';
+    position: absolute;
+    left: 0;
+    color: var(--pal-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .note-editor ol ol > li:not([data-checked]) {
+    padding-inline-start: 38px;
+  }
+  .note-editor ol ol ol > li:not([data-checked]) {
+    padding-inline-start: 50px;
+  }
+  /* A checklist: the box stands in front of its words. The library writes only `data-checked`. */
+  .note-editor li[data-checked] {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .note-editor li[data-checked] > label {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 1.625rem;
+    user-select: none;
+  }
+  .note-editor li[data-checked] > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .note-editor li[data-checked='true'] > div > p {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  .outline-collapsed :is(ul, ol) :is(ul, ol) {
+    display: none;
+  }
+
+  .note-editor blockquote {
+    margin-inline: 0;
+    padding-inline-start: 14px;
+    border-inline-start: 2px solid var(--pal-border);
+    color: var(--pal-text-muted);
+  }
+  .note-editor :is(code, pre) {
+    border-radius: var(--radius-sm);
+    background: var(--pal-card-alt);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+  .note-editor code {
+    padding: 2px 5px;
+  }
+  .note-editor pre {
+    padding: 12px 14px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }
+  .note-editor pre code {
+    padding: 0;
+    background: transparent;
+  }
+  .note-editor hr {
+    margin-block: 24px;
+    border: 0;
+    border-top: 1px solid var(--pal-border);
+  }
+  .note-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--pal-text-muted);
+    pointer-events: none;
+  }
+  .note-live-match-word {
+    border-radius: 3px;
+    background: var(--pal-mark);
+  }
+
+  /* ---------- The tools ----------
+     They stand in the top bar, right behind the way back. Their place is kept while somebody reads, so
+     nothing moves when they come. */
+  div:has(> .doc-toolbar) {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .doc-toolbar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: -4px auto -4px 0;
+    padding: 4px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s var(--soft), visibility 0s 0.2s;
+  }
+  .doc-toolbar.is-on {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .doc-toolbar > * {
+    flex: none;
+  }
+  .doc-toolbar > .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .doc-toolbar > .btn {
+    gap: 5px;
+    min-height: 30px;
+    padding: 3px 9px;
+  }
+  .doc-toolbar > .btn[aria-pressed='true'] {
+    background: var(--pal-accent-soft);
+    color: var(--pal-accent);
+  }
+  .doc-toolbar > .is-unsupported {
+    opacity: 0.5;
+  }
+  .doc-tool-gap {
+    width: 9px;
+  }
+  /* "Dictate" and "Stop" take the same room. */
+  .doc-tool-voice > span {
+    min-width: 2.85rem;
+  }
+  /* A narrow window: first the words of the last three go, then "Saved". */
+  @media (min-width: 960px) and (hover: hover) and (pointer: fine) {
+    div:has(> .doc-toolbar) {
+      container: note-bar / inline-size;
+    }
+  }
+  @container note-bar (max-width: 760px) {
+    .doc-toolbar > .btn > span {
+      display: none;
+    }
+    .doc-toolbar > .btn {
+      padding-inline: 7px;
+    }
+  }
+  @container note-bar (max-width: 580px) {
+    .doc-toolbar ~ .note-saved {
+      display: none;
+    }
+    .doc-toolbar > .icon-btn {
+      width: 28px;
+    }
+    .doc-toolbar > .doc-tool-gap {
+      width: 4px;
+    }
+  }
+
+  /* What the app heard, on one line that stays in sight. It lies in the empty space below the text, so
+     nothing moves, and of a long note in the space that the page keeps free at its bottom. */
+  .note-voice {
+    position: sticky;
+    z-index: 4;
+    bottom: -62px;
+    height: 40px;
+    margin-bottom: -40px;
+  }
+  .note-voice > .notice {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+  }
+  /* A long sentence hangs out on the left, so its last words show. */
+  .note-voice .notice-text:has(> .note-heard) {
+    display: flex;
+    flex-direction: row-reverse;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .note-heard {
+    flex: none;
+    margin-inline-end: auto;
+  }
+
+  /* ---------- What belongs to the note ----------
+     Below its words. A wide window has room beside them, like the margin of a book. */
+  .note-after {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    max-width: 45rem;
+    margin-top: 40px;
+  }
+  .note-after:not(:has(*)) {
+    display: none;
+  }
+  .note-after-part {
+    min-width: 0;
+  }
+  .note-after-part > .section-label {
+    margin-bottom: 4px;
+  }
+  .note-after-part > .btn {
+    gap: 17px;
+    margin-inline-start: -14px;
+    text-align: start;
+    white-space: normal;
+  }
+  .note-linked {
+    padding-block: 6px;
+  }
+  .related-note {
+    appearance: none;
+    display: block;
+    width: 100%;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    text-align: start;
+  }
+  .related-note > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .related-note-excerpt {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+
+  /* While nothing stands below the text, all the empty paper there can be pressed to write on. It stays as
+     large until "Done": what is found meanwhile comes below it, and never under the hand. */
+  .note-editor[contenteditable='false'] {
+    min-height: 0;
+    transition: min-height 0.42s var(--soft);
+  }
+  .note-leaf.has-room .note-editor {
+    min-height: 46dvh;
+  }
+  @container stage (min-width: 1160px) {
+    .note-leaf {
+      display: grid;
+      grid-template-columns: minmax(0, 45rem) 14rem;
+      gap: 0 52px;
+      width: min(62.25rem, 100cqw - 2 * var(--gutter) - var(--left));
+    }
+    .note-leaf .note-editor[contenteditable='true'] {
+      min-height: 46dvh;
+    }
+    .note-leaf > .note-after {
+      position: sticky;
+      top: 20px;
+      align-self: start;
+      margin-top: 74px;
+    }
+    .note-after-part > .btn {
+      align-items: flex-start;
+    }
+    .note-after-part > .btn > svg {
+      margin-top: 3px;
+    }
+    .related-note > .related-note-excerpt {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      white-space: normal;
+    }
+  }
+
+  /* ---------- Windows ---------- */
+  .note-import-dialog {
+    max-width: 520px;
+  }
+  .note-import {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .note-import-drop {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 20px 16px;
+    border: 1px dashed var(--pal-outline);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .note-import-drop:hover {
+    background: var(--pal-hover);
+  }
+  .note-import-drop > svg {
+    margin-bottom: 4px;
+    color: var(--pal-text-muted);
+  }
+  .note-import textarea {
+    min-height: 130px;
+    resize: vertical;
+  }
+
+  .diagram-dialog {
+    max-width: 680px;
+  }
+  .diagram-tree,
+  .diagram-tree ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .diagram-tree {
+    margin-block: 16px;
+    overflow-wrap: anywhere;
+  }
+  .diagram-tree li > span {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font-size: var(--text-sm);
+  }
+  .diagram-tree > li > span {
+    background: var(--pal-accent-soft);
+    font-weight: 500;
+  }
+  .diagram-tree ul {
+    margin-inline-start: 12px;
+    border-inline-start: 1px solid var(--pal-border);
+  }
+  .diagram-tree ul li {
+    position: relative;
+    padding: 6px 0 0 16px;
+  }
+  .diagram-tree ul li::before {
+    content: '';
+    position: absolute;
+    top: 22px;
+    left: 0;
+    width: 12px;
+    border-top: 1px solid var(--pal-border);
+  }
+  /* Steps that follow each other go straight down. */
+  .diagram-tree li:only-child > ul:has(> li:only-child) {
+    margin-inline-start: 0;
+    border: 0;
+  }
+  .diagram-tree li:only-child > ul > li:only-child {
+    padding-inline-start: 0;
+  }
+  .diagram-tree li:only-child > ul > li:only-child::before {
+    content: '↓';
+    display: block;
+    position: static;
+    width: auto;
+    margin: 0 0 4px 10px;
+    border: 0;
+    color: var(--pal-text-muted);
+  }
+  .diagram-code {
+    max-height: 240px;
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    overflow: auto;
+    border-radius: var(--radius-md);
+    background: var(--pal-card-alt);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Phones and touch tablets ---------- */
+  /* Room for a finger between one box and the next. */
+  @media (pointer: coarse) {
+    .note-editor li[data-checked] {
+      padding-block: 6px;
+    }
+  }
+
+  /* While somebody writes, the tools take the place of the five buttons at the bottom, right above the
+     keyboard. They are as high as those, so the page keeps its size. */
+  @media (max-width: 959px), (hover: none), (pointer: coarse) {
+    body:has(.doc-toolbar.is-on) {
+      --tools: max(62px, calc(53px + env(safe-area-inset-bottom) - var(--keyboard, 0px)));
+      --below: calc(var(--tools) + var(--keyboard, 0px));
+    }
+    body:has(.doc-toolbar.is-on) .ws-mobile-dock {
+      display: none;
+    }
+    body:has(.doc-toolbar.is-on) .ws-stage-body {
+      margin-bottom: var(--below);
+    }
+    body:has(.doc-toolbar.is-on) .said-place {
+      bottom: calc(22px + var(--below));
+    }
+    /* So that the tools find the bottom of the page, and not the bottom of the bar they are written in. */
+    body:has(.doc-toolbar.is-on) .ws-bar {
+      position: static;
+    }
+    .doc-toolbar {
+      position: absolute;
+      inset: auto 0 var(--keyboard, 0px);
+      box-sizing: border-box;
+      height: var(--tools, 62px);
+      margin: 0;
+      padding: 6px max(12px, env(safe-area-inset-right)) max(6px, calc(var(--tools, 62px) - 53px)) max(12px, env(safe-area-inset-left));
+      justify-content: safe center;
+      border-top: 1px solid var(--pal-border);
+      background: var(--pal-bg);
+    }
+    .note-voice {
+      bottom: -24px;
+    }
+    .doc-toolbar > .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .doc-toolbar > .btn {
+      min-height: 40px;
+    }
+  }
+}
