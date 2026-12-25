@@ -197,7 +197,12 @@ export function useCarry<Place extends CarryPlace>(
       watch.abort();
       cancelAnimationFrame(frame);
       document.body.classList.remove('is-carrying');
-      window.setTimeout(() => was.lastPress.abort(), PRESS_MS);
+      // The press that ends the carry follows at once, and never begins anew. A new press does, with the hand or a key.
+      // That one counts, also when the page is too busy to end the wait in time.
+      const { lastPress } = was;
+      const letNextThrough = () => lastPress.abort();
+      for (const begins of ['pointerdown', 'keydown']) window.addEventListener(begins, letNextThrough, { signal: lastPress.signal, capture: true });
+      window.setTimeout(letNextThrough, PRESS_MS);
       return was;
     };
     const end = (isPutDown: boolean) => {
