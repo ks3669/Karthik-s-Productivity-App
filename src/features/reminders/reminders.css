@@ -182,6 +182,11 @@
       opacity: 0;
     }
   }
+  /* "since Dec 21, 8:00 AM, every Mon, Tue, Fri" is longer than a line on a phone. It goes on in a second
+     one there, or it would run under the ⋯. */
+  .reminders .row-when {
+    white-space: normal;
+  }
   /* Something that seems to matter has no day yet. */
   .reminders .row-when.is-ask {
     text-decoration-style: dotted;
@@ -257,6 +262,11 @@
     .rem-drag-handle,
     .rem-cat-clear-btn {
       display: none;
+    }
+    /* With a mouse the thin line under what can be pressed comes when it is on the row. A finger points at
+       nothing before it presses, so there the words for when always have it, only fainter. */
+    .reminders button.row-when {
+      text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
     }
   }
 

@@ -407,7 +407,7 @@ async function withKeyboard(browser, origin, screen) {
   assert.equal(await focus(), 'Today');
   await page.keyboard.press('Escape');
   await closed();
-  assert.equal(await focus(), 'since yesterday', 'Escape brings the keyboard back to where it came from');
+  assert.equal(await focus(), 'since yesterday, 5:00 PM', 'Escape brings the keyboard back to where it came from');
 
   await page.keyboard.press('Enter');
   await word('Choose a date').focus();
@@ -438,7 +438,7 @@ async function withKeyboard(browser, origin, screen) {
   await onDay('2026-12-22');
   await page.keyboard.press('Escape');
   await closed();
-  assert.equal(await focus(), 'since yesterday', 'and from the calendar too');
+  assert.equal(await focus(), 'since yesterday, 5:00 PM', 'and from the calendar too');
 
   await page.keyboard.press('Enter');
   await word('Choose a date').waitFor();

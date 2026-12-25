@@ -169,10 +169,17 @@ describe('whenInFull', () => {
     expect(inFull(once('2026-12-22', '17:00'))).toBe('Since yesterday, 5:00 PM');
     expect(inFull(once('2026-12-23', '08:00'))).toBe('Since 8:00 AM');
     expect(inFull(once('2026-12-20'))).toBe('Since Dec 20');
+    expect(inFull(once('2026-12-01', '08:00'))).toBe('Since Dec 1, 8:00 AM');
+    expect(inFull(once('2025-12-31', '08:00'))).toBe('Since Dec 31, 2025, 8:00 AM');
+    expect(inFull(weekly('2026-12-14', [1], '08:00'))).toBe('Since Dec 21, 8:00 AM, weekly');
     expect(inFull(once('2026-12-25', '10:00'))).toBe('Friday, 10:00 AM');
     expect(inFull(weekly('2026-12-28', [1], '09:00'))).toBe('Monday, 9:00 AM, weekly');
     expect(inFull(once('2026-12-23'))).toBe('Today');
     expect(inFull(null)).toBe('Any day');
+  });
+
+  it('never says "since" without saying since when', () => {
+    expect(whenInFull({ ...placed(reminder(once('2026-12-23'))), late: true }, NOW)).toBe('Since today');
   });
 });
 
