@@ -343,12 +343,11 @@ interface WhenProps {
 }
 
 /**
- * When it is, right behind the title, and the way to change it. A late one says its time and how
- * often it was moved once it is pressed. With a mouse the hint says it too, but a phone has no hints.
+ * When it is, right behind the title, and the way to change it. A late one always says its time too.
+ * How often it was moved is only said once it is pressed: the list counts nothing against anybody.
  */
 function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: WhenProps) {
   const { completed, schedule } = reminder;
-  const change = 'Edit reminder schedule';
 
   if (completed || !place) {
     const words = inSentence(scheduleWords(schedule, now));
@@ -356,7 +355,7 @@ function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: W
     return (
       <>
         {words && (
-          <button type="button" className="row-when" title={change} onClick={onPress}>
+          <button type="button" className="row-when" title="Edit reminder schedule" aria-expanded={isOpen} onClick={onPress}>
             {words}
           </button>
         )}
@@ -365,22 +364,26 @@ function When({ reminder, now, place, above, postponeCount, isOpen, onPress }: W
     );
   }
 
-  const words = isOpen && place.late ? inSentence(whenInFull(place, now)) : whenInLine(place, now, above);
+  const inFull = whenInFull(place, now);
+  const words = place.late ? inSentence(inFull) : whenInLine(place, now, above);
   const mayMatter = place.day === null && looksImportant(reminder);
-  const moved = postponeCount >= 2 ? `. Moved ${postponeCount} times so far` : '';
+  const wasMoved = postponeCount >= 2;
+  // The hint of a mouse is also what a screen reader says after the words. They are not said twice.
+  const hint = [words ? !place.late && inFull : 'No day yet', wasMoved && `Moved ${postponeCount} times so far`, 'Press to change'];
   return (
     <>
       {(words || mayMatter) && (
         <button
           type="button"
           className={`row-when${place.late ? ' is-late' : ''}${words ? '' : ' is-ask'}`}
-          title={`${words ? whenInFull(place, now) + moved : 'No day yet'}. Press to change`}
+          title={hint.filter(Boolean).join('. ')}
+          aria-expanded={isOpen}
           onClick={onPress}
         >
           {words || 'pick a day'}
         </button>
       )}
-      {isOpen && moved && <span className="tag">moved {postponeCount} times so far</span>}
+      {isOpen && wasMoved && <span className="tag">moved {postponeCount} times so far</span>}
       {mayMatter && <span className="tag">looks important</span>}
     </>
   );

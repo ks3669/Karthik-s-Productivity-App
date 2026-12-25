@@ -112,7 +112,8 @@ export function repeatWords(schedule: ReminderSchedule | null | undefined, dayIs
 
 /**
  * When, right behind the words of a line, like the end of the sentence: "since yesterday",
- * "tomorrow, 10:00 AM, weekly". What the heading above says already is left out.
+ * "tomorrow, 10:00 AM, weekly". What the heading above says already is left out. So is the time of a
+ * late one from an earlier day. Where there is room for it, as in the list, `whenInFull` says it.
  */
 export function whenInLine(item: ListedReminder, now: Date, above?: SaidAbove): string {
   const time = item.minutes === null ? '' : clockTime(item.minutes);
@@ -124,14 +125,14 @@ export function whenInLine(item: ListedReminder, now: Date, above?: SaidAbove): 
   return together(!above && day, time || (saysAnyTime && 'any time'), often);
 }
 
-/** Everything about when, for a hint or a card: "Since yesterday, 5:00 PM", "Friday, 10:00 AM, weekly". */
+/** Everything about when, for a card, a hint or a late row: "Since yesterday, 5:00 PM", "Friday, 10:00 AM, weekly". */
 export function whenInFull(item: ListedReminder, now: Date): string {
   const time = item.minutes !== null && clockTime(item.minutes);
   const often = repeatWords(item.reminder.schedule, true);
   if (item.day === null) return together('Any day', time, often);
   const day = dayName(item.day, now);
   if (!item.late) return together(day, time, often);
-  return `Since ${together(day !== 'Today' && inSentence(day), time, often)}`;
+  return `Since ${together((day !== 'Today' || !time) && inSentence(day), time, often)}`;
 }
 
 /** A date and time that somebody just chose or typed: "Tomorrow, 5:00 PM", "every Monday, 9:00 AM". */

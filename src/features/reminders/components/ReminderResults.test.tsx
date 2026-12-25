@@ -313,7 +313,7 @@ describe('today from morning to night', () => {
           'Plants | since 8:00 AM',
           'Gym | 11:00 AM',
           '# Do these anytime today',
-          'Invoice | since yesterday',
+          'Invoice | since yesterday, 5:00 PM',
           'Milk | '
         ]
       ],
@@ -408,15 +408,37 @@ describe('one row', () => {
     expect(box.querySelector('.row-info')?.textContent).toContain('1 of 2 done');
   });
 
-  it('says the time of a late one and how often it was moved once it is pressed, as a phone has no hints', () => {
+  it('says the time of a late one by itself, and how often it was moved only once it is pressed', () => {
     const late = reminder('Invoice', null, {
       schedule: { date: '2026-12-22', time: '17:00', repeat: 'none' },
       postponeCount: 2
     });
     const info = () => [...box.querySelectorAll('.row-info > :is(.row-when, .tag)')].map((part) => part.textContent);
+    // A screen reader says all three: the words, that they open something, and what else there is to know.
+    const heard = () => {
+      const when = box.querySelector('button.row-when')!;
+      return [when.textContent, when.getAttribute('aria-expanded'), when.getAttribute('title')];
+    };
+    const more = 'Moved 2 times so far. Press to change';
     show([late]);
-    expect(info()).toEqual(['since yesterday']);
+    expect(info()).toEqual(['since yesterday, 5:00 PM']);
+    expect(heard()).toEqual(['since yesterday, 5:00 PM', 'false', more]);
     show([late], { renderRow: row({ isScheduleOpen: true }) });
     expect(info()).toEqual(['since yesterday, 5:00 PM', 'moved 2 times so far']);
+    expect(heard()).toEqual(['since yesterday, 5:00 PM', 'true', more]);
+  });
+
+  it('says since when a late one has waited in every way the list can be put together', () => {
+    const at = (title: string, date: string, time: string | null) =>
+      reminder(title, null, { schedule: { date, time, repeat: 'none' } });
+    const late = [at('Rent', '2026-12-01', '08:00'), at('Bill', '2026-12-20', null), at('Plants', '2026-12-23', '08:00')];
+    for (const layout of ['days', 'parts', 'categories', 'flat'] as const) {
+      show(late, { layout });
+      expect(read().filter((line) => !line.startsWith('#')).sort(), layout).toEqual([
+        'Bill | since Dec 20',
+        'Plants | since 8:00 AM',
+        'Rent | since Dec 1, 8:00 AM'
+      ]);
+    }
   });
 });

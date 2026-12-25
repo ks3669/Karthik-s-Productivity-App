@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 // What is easily lost on a calm page. In a long list a new reminder, a finished one and the Recycle Bin
 // can still be reached, and a chosen group can be done from the calendar too. On a phone nothing in the
 // line to add moves away from the finger, and "Urgent" stays on until somebody turns it off. On two
-// pages side by side nothing jumps from one to the other. The workspace is a guest with made-up
-// reminders and its own clock.
+// pages side by side nothing jumps from one to the other. A late one says since when, with its time, and
+// all of it can be read on the narrowest phone. The workspace is a guest with made-up reminders and its
+// own clock.
 
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
@@ -32,6 +33,19 @@ const FEW = [
   open('Call mom')
 ];
 
+/** All of them late but the last. The long ones have more behind their words than fits into one line of a phone. */
+const once = (date, time) => ({ date, time, repeat: 'none' });
+const weekly = (date, time, weeklyDays) => ({ date, time, repeat: 'weekly', weeklyDays });
+const LONG = 'Call the insurance about the water damage in the kitchen and ask what they still need from us';
+const LATE = [
+  open('Send the invoice', null, { schedule: once('2026-12-22', '17:00'), postponeCount: 2, category: 'finance', tag: 'Urgent' }),
+  open(LONG, null, { schedule: once('2026-12-01', '08:00') }),
+  open('Water the plants', null, { schedule: weekly('2026-12-21', '08:00', [1, 2, 4, 5]) }),
+  open('Send the parcel', null, { schedule: once('2025-12-31', '22:30'), category: 'errands' }),
+  open('Take the pills', null, { schedule: once('2026-12-23', '08:00') }),
+  open('Go for a run', null, { schedule: weekly('2026-12-23', '15:00', [1, 2, 3, 4, 5, 6]) })
+];
+
 /** Runs in the page before the app starts. */
 function saveAsGuest([key, reminders]) {
   try {
@@ -45,8 +59,8 @@ function saveAsGuest([key, reminders]) {
 
 export async function checkReminders(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([longList, lineToAdd, twoPages].map(walk => walk(browser, origin)));
-  console.log('Reminders: what is new, done, deleted or done together can be reached, and the line to add stays calm, and nothing jumps on two pages passed');
+  await Promise.all([longList, lineToAdd, twoPages, lateOnes].map(walk => walk(browser, origin)));
+  console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, and a late one says its time passed');
 }
 
 async function openGuest(browser, origin, screen, saved = SAVED) {
@@ -234,4 +248,55 @@ async function twoPages(browser, origin) {
   await nothingJumps('The search is over', () => search.fill(''), heading('Today'));
   await nothingJumps('The last one for later is done', () => page.getByLabel('Toggle reminder: Book the train').click(), page.locator('.reminders > .rows.on-right:not(:has(> :not(.ghost)))'));
   await done();
+}
+
+async function lateOnes(browser, origin) {
+  for (const width of [320, 375, 1280]) {
+    const isPhone = width < 700;
+    const screen = { viewport: { width, height: 800 }, ...(isPhone && { hasTouch: true, isMobile: true }) };
+    const { page, row, done } = await openGuest(browser, origin, screen, LATE);
+    const when = title => row(title).locator('button.row-when');
+    const says = Object.fromEntries(await Promise.all(LATE.map(async ({ title }) => [title, await when(title).innerText()])));
+    assert.deepEqual(says, {
+      'Send the invoice': 'since yesterday, 5:00 PM',
+      [LONG]: 'since Dec 1, 8:00 AM',
+      'Water the plants': 'since yesterday, 8:00 AM, every Mon, Tue, Thu, Fri',
+      'Send the parcel': 'since Dec 31, 2025, 10:30 PM',
+      'Take the pills': 'since 8:00 AM',
+      'Go for a run': '3:00 PM, every Mon, Tue, Wed, Thu, Fri, Sat'
+    }, `${width}: a late one says since when`);
+
+    // Nothing is cut, runs over the edge or lies over something else in its row.
+    assert.deepEqual(await page.locator('.reminder-card:not(.ghost)').evaluateAll(cards => cards.flatMap(card => {
+      const name = card.querySelector('.row-title').textContent;
+      const line = card.querySelector('.row-line').getBoundingClientRect();
+      const boxes = [...card.querySelectorAll('.row-title, .row-when, .tag, .row-more .icon-btn')].flatMap(part =>
+        [...part.getClientRects()].map(box => ({ part, box, says: part.textContent || 'the three dots' })));
+      return [
+        ...boxes.filter(({ part, box }) => part.closest('.row-info > :not(.row-more)') && (box.left < line.left || box.right > line.right + 0.5))
+          .map(one => `${name}: “${one.says}” runs over the edge`),
+        ...boxes.flatMap((one, i) => boxes.slice(i + 1).filter(other => other.part !== one.part &&
+          Math.min(one.box.right, other.box.right) - Math.max(one.box.left, other.box.left) > 1 &&
+          Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.top, other.box.top) > 2)
+          .map(other => `${name}: “${one.says}” lies over “${other.says}”`))
+      ];
+    })), [], `${width}: everything in a row has its room`);
+
+    // A thin line says that the words can be pressed: always for a finger, for a mouse when it is on the row.
+    const line = title => when(title).evaluate(words => getComputedStyle(words).textDecorationColor);
+    const isSeen = async title => !/^(transparent|rgba\(.*, 0\))$/.test(await line(title));
+    assert.equal(await isSeen('Send the invoice'), isPhone, `${width}: the line under the words at rest`);
+    if (!isPhone) {
+      await when('Send the invoice').hover();
+      assert.equal(await isSeen('Send the invoice'), true, 'The mouse on the row brings the line');
+    }
+
+    // How often it was moved is not in the list. It is one press away, and a screen reader hears it with the words.
+    assert.equal(await page.locator('.reminders').getByText(/moved \d/).count(), 0, `${width}: nothing is counted in the list`);
+    const words = page.getByRole('button', { name: 'since yesterday, 5:00 PM', exact: true, description: 'Moved 2 times so far. Press to change', expanded: false });
+    await words.click();
+    await row('Send the invoice').getByText('moved 2 times so far', { exact: true }).waitFor();
+    assert.equal(await when('Send the invoice').getAttribute('aria-expanded'), 'true');
+    await done();
+  }
 }
