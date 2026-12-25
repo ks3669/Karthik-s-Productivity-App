@@ -420,6 +420,36 @@ describe('the white line, with the keyboard and for adding', () => {
     expect(onAdd).toHaveBeenLastCalledWith('Wash windows');
   });
 
+  it('keeps only what was typed on while the words before were being saved', async () => {
+    let done = (_: boolean) => {};
+    onAdd.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    await type('Buy stamps');
+    await key('Enter');
+    await type('Buy stampsWash win');
+    await act(async () => done(true));
+    expect(input().value).toBe('Wash win');
+  });
+
+  it('gives the words back when what was added is taken back', async () => {
+    const show = (takenBack: { words: string } | null) => act(async () =>
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} takenBack={takenBack} />));
+    await type('2 tickets for Mia tomorrow');
+    await key('Enter');
+    expect(input().value).toBe('');
+    await show({ words: '2 tickets for Mia tomorrow' });
+    expect(input().value).toBe('2 tickets for Mia tomorrow');
+    // It can be added once more, and taken back once more.
+    await key('Enter');
+    expect(onAdd).toHaveBeenCalledTimes(2);
+    expect(input().value).toBe('');
+    await show({ words: '2 tickets for Mia tomorrow' });
+    expect(input().value).toBe('2 tickets for Mia tomorrow');
+    // The next words are not thrown away for the ones before.
+    await type('Wash windows');
+    await show({ words: 'Something else' });
+    expect(input().value).toBe('Wash windows');
+  });
+
   it('does not take the Enter that ends a word written with an input method', async () => {
     await type('Buy stamps tomorrow');
     await key('Enter', { isComposing: true });

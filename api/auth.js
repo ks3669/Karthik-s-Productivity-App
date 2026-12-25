@@ -1,11 +1,36 @@
 import {
+  checkRateLimit,
   isSameOriginRequest,
   normalizeEmailInput
 } from '../local-notifier/authGuard.mjs';
+import { getClientRateKey } from '../local-notifier/oauthPkce.mjs';
 import { normalizeSupabaseUrl } from '../local-notifier/ttlCache.mjs';
 
 const REFRESH_COOKIE_NAME = 'pg_sb_rt';
 const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
+const NO_MAIL = 'No mail can be sent right now, so your account is not ready. Please try again in an hour.';
+
+/** The sign-in service gives its reason in a sentence. */
+function reasonIn(data) {
+  const reason = data?.error_description || data?.msg;
+  return typeof reason === 'string' ? reason : '';
+}
+
+/** Our project is restricted (402) or asleep (540). Then every question gets this answer, whoever asks. */
+function isClosed(status) {
+  return status === 402 || status === 540;
+}
+
+/**
+ * Whether the "no" says nothing about the person: the project is closed, the service has a problem, or
+ * something in front of it refused without a reason.
+ */
+function hasTrouble(status, said) {
+  return isClosed(status) || status >= 500 || !said;
+}
 
 function parseCookieValue(req, name) {
   const raw = String(req?.headers?.cookie || '');
@@ -113,9 +138,21 @@ export default async function handler(req, res) {
       });
       const data = await upstream.json().catch(() => ({}));
       if (!upstream.ok || !data?.access_token) {
-        res.status(upstream.status >= 400 ? upstream.status : 401).json({
-          error: data?.error_description || data?.msg || 'Invalid email or password.'
-        });
+        const said = reasonIn(data);
+        if (data?.error_code === 'email_not_confirmed' || /email not confirmed/i.test(said)) {
+          res.status(upstream.status).json({
+            error: 'Your address is not confirmed yet. Press the link in the mail first.',
+            code: 'address_not_confirmed'
+          });
+        } else if (upstream.status === 429) {
+          res.status(429).json({ error: TOO_OFTEN });
+        } else if (hasTrouble(upstream.status, said)) {
+          res.status(503).json({ error: NOT_REACHED });
+        } else if (/invalid login credentials/i.test(said)) {
+          res.status(upstream.status).json({ error: 'Invalid email or password.', code: 'wrong_password' });
+        } else {
+          res.status(upstream.status).json({ error: said });
+        }
         return;
       }
 
@@ -144,21 +181,71 @@ export default async function handler(req, res) {
         body: JSON.stringify({ email, password, data: { username } })
       });
       const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        res.status(upstream.status >= 400 ? upstream.status : 400).json({
-          error: data?.error_description || data?.msg || 'Sign up failed.'
-        });
+      const said = reasonIn(data);
+      // Asked twice within a minute: the first mail is on its way, so the answer is the same.
+      const justSent = upstream.status === 429 && /after \d+ seconds?/i.test(said);
+      if (!upstream.ok && !justSent) {
+        if (/database error saving new user/i.test(said)) {
+          res.status(409).json({
+            error: 'This username is taken. Please choose another one.',
+            code: 'username_taken'
+          });
+        } else if (
+          ['over_email_send_rate_limit', 'email_address_not_authorized'].includes(data?.error_code) ||
+          /error sending confirmation/i.test(said)
+        ) {
+          res.status(503).json({ error: NO_MAIL });
+        } else if (upstream.status === 429) {
+          res.status(429).json({ error: TOO_OFTEN });
+        } else if (upstream.status > 500 && !isClosed(upstream.status)) {
+          // Somebody on the way gave up waiting, so nobody knows what became of the account.
+          res.status(503).json({ error: NOT_REACHED, code: 'no_answer' });
+        } else if (hasTrouble(upstream.status, said)) {
+          res.status(503).json({ error: NOT_REACHED });
+        } else {
+          res.status(upstream.status).json({ error: said });
+        }
+        return;
+      }
+
+      // The address has to be confirmed first. Nothing about the account is said before that.
+      if (!data.access_token) {
+        res.status(200).json({ ok: true, needsConfirmation: true });
         return;
       }
 
       if (data.refresh_token) {
         res.setHeader('Set-Cookie', buildRefreshCookie(req, data.refresh_token, false));
       }
-      res.status(200).json({
-        ok: true,
-        needsConfirmation: !data.access_token,
-        ...toSafeClientSession(data)
+      res.status(200).json({ ok: true, needsConfirmation: false, ...toSafeClientSession(data) });
+      return;
+    }
+
+    if (action === 'resend') {
+      const email = normalizeEmailInput(body?.email);
+      if (!email) {
+        res.status(400).json({ error: 'Email is required.' });
+        return;
+      }
+      if (!checkRateLimit('auth-resend', getClientRateKey(req), 10)) {
+        res.status(429).json({ error: TOO_OFTEN });
+        return;
+      }
+
+      const upstream = await fetch(`${supabaseUrl}/auth/v1/resend`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({ type: 'signup', email })
       });
+      if (isClosed(upstream.status)) {
+        res.status(503).json({ error: NOT_REACHED });
+        return;
+      }
+      // Everything else may depend on the address, so the answer is the same for all of them.
+      res.status(200).json({ ok: true });
       return;
     }
 
@@ -255,11 +342,13 @@ export default async function handler(req, res) {
       return;
     }
 
-    if (action === 'signout') {
-      const scope = body?.scope === 'local' ? 'local' : 'global';
+    if (action === 'signout' || action === 'end-link') {
+      // A link from a mail opens a session of its own. Whoever is signed in in this browser stays signed in.
+      const isLink = action === 'end-link';
+      const scope = isLink || body?.scope === 'local' ? 'local' : 'global';
       const authHeader = String(req.headers?.authorization || '');
       const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
+      if (!isLink) res.setHeader('Set-Cookie', buildRefreshCookie(req, '', true));
 
       let confirmed = false;
       if (accessToken) {
@@ -278,6 +367,7 @@ export default async function handler(req, res) {
 
     res.status(400).json({ error: 'Unsupported auth action' });
   } catch {
-    res.status(500).json({ error: 'Authentication service error' });
+    // The question for a new account may have arrived before the connection broke.
+    res.status(500).json({ error: NOT_REACHED, ...(action === 'signup' && { code: 'no_answer' }) });
   }
 }

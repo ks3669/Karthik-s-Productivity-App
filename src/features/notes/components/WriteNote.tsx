@@ -1,23 +1,19 @@
-import { useState, type RefObject } from 'react';
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { titleFrom } from '../../../domain/notes/title';
 
 interface WriteNoteProps {
-  /** What is typed here. The page keeps it, so it is still there after another note was opened. */
-  typed: RefObject<{ words: string }>;
-  onStart: (title: string) => void;
+  /** What was typed here before. The page keeps it, so it is still there after another note was opened. */
+  typed: string;
+  onType: (words: string) => void;
+  onStart: () => void;
 }
 
 /** The white line: Enter starts a note with these words as its title. Without words it starts an empty one. */
-export function WriteNote({ typed, onStart }: WriteNoteProps) {
-  const [words, setWords] = useState(typed.current.words);
+export function WriteNote({ typed, onType, onStart }: WriteNoteProps) {
+  const [words, setWords] = useState(typed);
   const type = (next: string) => {
-    typed.current.words = next;
+    onType(next);
     setWords(next);
-  };
-  const start = () => {
-    type('');
-    onStart(titleFrom(words));
   };
 
   return (
@@ -25,10 +21,10 @@ export function WriteNote({ typed, onStart }: WriteNoteProps) {
       className={`pill note-start${words.trim() ? ' has-words' : ''}`}
       onSubmit={(event) => {
         event.preventDefault();
-        start();
+        onStart();
       }}
     >
-      <button type="button" className="icon-btn" aria-label="New note" title="New note" onClick={start}>
+      <button type="button" className="icon-btn" aria-label="New note" title="New note" onClick={onStart}>
         <Plus size={18} aria-hidden="true" />
       </button>
       <input

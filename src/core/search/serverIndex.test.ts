@@ -187,6 +187,27 @@ it.each([
   expect(world.device.size).toBe(16);
 });
 
+it('sends nothing more to the database once smart search is off', async () => {
+  server.readOnServer.mockImplementationOnce(async (_uid, texts) => texts.map(() => new Int8Array(768)))
+    .mockImplementationOnce(async () => { world.state = 'off'; return null; });
+  const notes = Array.from({ length: 20 }, (_, i) => note(String(i), `<p>Text ${i}</p>`));
+  expect((await run(notes)).done).toBe(false);
+  expect(world.calls).toEqual(['codes']);
+  expect(world.database.size).toBe(0);
+});
+
+it('stops between two packets for the database as well', async () => {
+  const original = server.askDatabase.getMockImplementation()!;
+  server.askDatabase.mockImplementation(async (uid, name, body) => {
+    if (name === 'save') world.state = 'off';
+    return original(uid, name, body);
+  });
+  await run(Array.from({ length: 70 }, (_, i) => note(String(i), `<p>Text ${i}</p>`)));
+  server.askDatabase.mockImplementation(original);
+  expect(world.calls).toEqual(['codes', 'save']);
+  expect(world.database.size).toBe(50);
+});
+
 it('reads nothing once smart search is off or the account changed', async () => {
   world.state = 'off';
   expect((await run([note('a', '<p>Alpha</p>')])).done).toBe(false);

@@ -1,26 +1,20 @@
 import { expect, it } from 'vitest';
-import {
-  cleanConversationalNoiseLine,
-  cleanReminderTitle,
-  detectDateAndTag,
-  detectRepeat,
-  parseReminderDraft
-} from './parseReminder';
+import { cleanConversationalNoiseLine, parseReminderDraft } from './parseReminder';
+import { readReminder } from './readReminder';
 
 it('extracts local dates across a year boundary without changing the reference date', () => {
   const reference = new Date(2026, 11, 31, 20);
   const line = 'Urgent: submit report tomorrow at 12 am';
-  expect(detectDateAndTag(line, reference)).toEqual({
-    date: '2027-01-01', time: '00:00', tag: 'Urgent'
+  expect(readReminder(line, reference)).toEqual({
+    title: 'Submit report', date: '2027-01-01', time: '00:00', tag: 'Urgent'
   });
-  expect(cleanReminderTitle(line)).toBe('Submit report');
   expect(reference.getDate()).toBe(31);
 });
 
 it('ignores page markers and leaves unscheduled text undated', () => {
   expect(cleanConversationalNoiseLine('Page 2 of 9')).toBe('');
-  expect(detectDateAndTag('Read proposal', new Date())).toEqual({
-    date: null, time: null, tag: 'General'
+  expect(readReminder('Read proposal', new Date())).toEqual({
+    title: 'Read proposal', date: null, time: null, tag: 'General'
   });
 });
 
@@ -63,7 +57,7 @@ it('strips tonight, relative durations, weekdays, part-of-day, and repeat phrase
     title: 'Submit draft',
     schedule: { time: '09:00', repeat: 'none' }
   });
-  expect(detectRepeat('Take vitamins daily')).toEqual({ repeat: 'daily' });
+  expect(parseReminderDraft('Take vitamins daily', ref).schedule).toEqual({ date: null, time: null, repeat: 'daily' });
 });
 
 it('never strips a reminder down to an empty title', () => {

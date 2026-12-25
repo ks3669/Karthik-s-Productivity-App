@@ -299,11 +299,11 @@ describe('planDay: repeating reminders', () => {
 
   it('does not call a repeat late before it has come due even once', () => {
     // Saved on Wednesday December 23 at nine, but set to repeat on Mondays and Fridays, so its
-    // first day is Friday. The Reminders page calls it overdue from 9:01 on Wednesday, yet no
-    // alert has rung and no calendar shows it. The shared rule has the last word.
+    // first day is Friday. Nothing is open before that, and every page says so.
     const odd = reminder('Odd one', repeating('weekly', { date: '2026-12-23', time: '09:00', weeklyDays: [1, 5] }));
-    expect(isReminderOverdue(odd, at('2026-12-23', '10:15'))).toBe(true);
-    expect(isReminderOverdue(odd, at('2026-12-24', '10:15'))).toBe(true);
+    expect(isReminderOverdue(odd, at('2026-12-23', '10:15'))).toBe(false);
+    expect(isReminderOverdue(odd, at('2026-12-24', '10:15'))).toBe(false);
+    expect(isReminderOverdue(odd, at('2026-12-25', '10:15'))).toBe(true);
 
     for (const moment of [at('2026-12-23', '08:00'), at('2026-12-23', '10:15'), at('2026-12-24', '10:15')]) {
       const plan = planDay([odd], moment);
@@ -328,7 +328,8 @@ describe('planDay: repeating reminders', () => {
   it('does not call a repeat late when its start day is past but its first day is still ahead', () => {
     // Saved on Wednesday December 16, repeating on Mondays. Friday December 18 is before its first Monday.
     const mondays = reminder('Mondays', repeating('weekly', { date: '2026-12-16', weeklyDays: [1] }));
-    expect(isReminderOverdue(mondays, at('2026-12-18', '10:15'))).toBe(true);
+    expect(isReminderOverdue(mondays, at('2026-12-18', '10:15'))).toBe(false);
+    expect(isReminderOverdue(mondays, at('2026-12-22', '10:15'))).toBe(true);
 
     const friday = planDay([mondays], at('2026-12-18', '10:15'));
     expect(friday.earlier).toEqual([]);
@@ -587,16 +588,16 @@ describe('planDay: nothing is lost or shown twice', () => {
     return null;
   }
 
-  it('shows everything the Reminders page calls overdue, once it has really come due', () => {
+  it('shows everything that is called overdue, and all of it has really come due', () => {
     for (const now of moments) {
       const plan = planDay(everyReminder, now);
       const today = startOfDay(now);
       const shown = new Set([...plan.earlier, ...plan.today].map((task) => task.reminder.id));
-      for (const item of everyReminder) {
-        if (!isReminderOverdue(item, now)) continue;
-        // The one exception is a repeat whose first day is still ahead: it has never been due.
+      const overdue = everyReminder.filter((item) => isReminderOverdue(item, now));
+      expect(overdue.length, now.toString()).toBeGreaterThan(0);
+      for (const item of overdue) {
         const hasComeDue = occursOnDate(item.schedule, today) || lastDueByCounting(item.schedule, today) !== null;
-        expect(shown.has(item.id), `${item.id} at ${now.toString()}`).toBe(hasComeDue);
+        expect([shown.has(item.id), hasComeDue], `${item.id} at ${now.toString()}`).toEqual([true, true]);
       }
     }
   });

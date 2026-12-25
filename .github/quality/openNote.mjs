@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { openGuest } from './notes.mjs';
+import { openGuest, untilSettled } from './notes.mjs';
 
 // One open note. It is one sheet to read and to write: pressing "Edit" moves no word, only the tools
 // come. On phones they stand at the bottom, above the keyboard. The workspace is a guest with made-up
@@ -42,11 +42,12 @@ export async function checkOpenNote(browser, origin) {
     inTheTopLine(browser, origin),
     aboveTheKeyboard(browser, origin),
     withTheTools(browser, origin),
+    withStars(browser, origin),
     changedElsewhere(browser, origin),
     withKeys(browser, origin),
     fromTheMenu(browser, origin)
   ]);
-  console.log('One open note: one sheet to read and to write, the tools, only keys, the keyboard of a phone, changes from another tab and its menu passed');
+  console.log('One open note: one sheet to read and to write, the tools, stars that stay, only keys, the keyboard of a phone, changes from another tab and its menu passed');
 }
 
 /** Opens Notes for a guest, with the tools to read a note and to write in it. */
@@ -435,6 +436,30 @@ async function withTheTools(browser, origin) {
   await done();
 }
 
+/** Stars make words slanted or bold when they touch them. Everywhere else they are what somebody wrote. */
+async function withStars(browser, origin) {
+  const { page, read, write, sheet, stored, done } = await openNotes(browser, origin, COMPUTER, [note('Sums', '<p>Sums</p>')]);
+  const paste = (kind, words) => sheet.evaluate((paper, [kind, words]) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(kind, words);
+    paper.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, [kind, words]);
+  await read('Sums');
+  await write();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('5 * 3 * 2 = 30, *slanted* and **bold**', { delay: 15 });
+  await page.keyboard.press('Enter');
+  await paste('text/plain', 'Beds: 2 * 4 m and 3 * 5 m, *really*');
+  await page.keyboard.press('Enter');
+  await paste('text/html', '<p>Delete *.txt and *.doc</p>');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('* milk', { delay: 15 });
+  await isSaved(page);
+  assert.equal((await stored('Sums')).html, '<p>Sums</p><p>5 * 3 * 2 = 30, <em>slanted</em> and <strong>bold</strong></p>'
+    + '<p>Beds: 2 * 4 m and 3 * 5 m, <em>really</em></p><p>Delete *.txt and *.doc</p><ul><li><p>milk</p></li></ul>');
+  await done();
+}
+
 /** Another tab changes the note that is open here. */
 async function changedElsewhere(browser, origin) {
   const { page, read, write, sheet, putCursor, cursor, stored, done } = await openNotes(browser, origin, COMPUTER);
@@ -448,6 +473,7 @@ async function changedElsewhere(browser, origin) {
   await other.goto(origin + '/#notes');
   await other.locator('.note-library-title').getByText('Long', { exact: true }).click();
   await other.getByRole('button', { name: 'Edit note' }).click();
+  await untilSettled(other);
   await other.locator('.ProseMirror p').first().click({ position: { x: 1, y: 10 } });
   for (const words of ['One', 'Two', 'Three']) {
     await other.keyboard.insertText(words);

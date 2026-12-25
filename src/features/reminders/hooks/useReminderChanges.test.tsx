@@ -3,11 +3,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
-import { hydrateUserWorkspaceFromServer, localStore } from '../../../core/storage/localStore';
+import { hydrateUserWorkspaceFromServer, localStore, pushUserWorkspaceToServer } from '../../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
+import { getOverdueReminders } from '../../../domain/reminders/overdue';
 import { putDown as putDownAt, type PlaceGroup } from '../../../domain/reminders/putDown';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { addDays } from '../../../domain/reminders/occurrence';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 import { useOwnOrder } from './useOwnOrder';
 import { useReminderChanges } from './useReminderChanges';
 import { useReminders } from './useReminders';
@@ -32,6 +35,16 @@ const on = (date: string, time: string | null = null, more: Partial<ReminderSche
   repeat: 'none',
   ...more
 });
+
+const STEPS = [
+  { id: 's', title: 'Count the money', completed: true },
+  { id: 't', title: 'Get a receipt', completed: false }
+];
+/** Every Monday at eight, and the last one was never ticked. */
+const rent = (extra: Partial<ReminderItem> = {}) =>
+  reminder('rent', { schedule: on('2026-12-07', '08:00', { repeat: 'weekly', weeklyDays: [1] }), ...extra });
+/** Every day at eight. The one of today is late, and tomorrow it comes again anyway. */
+const pills = () => reminder('pills', { schedule: on('2026-12-01', '08:00', { repeat: 'daily' }) });
 
 interface Said {
   words: string;
@@ -74,6 +87,10 @@ const putDown = (id: string, group: PlaceGroup, above: string | null, below: str
 const wait = (ms = 0) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const get = (id: string) => page.saved.reminders.find((one) => one.id === id)!;
 const last = () => said[said.length - 1];
+/** What the page counts as "from earlier". */
+const late = () => getOverdueReminders(page.saved.activeReminders, NOW);
+const when = (all: ReminderItem[]) =>
+  all.map(({ title, schedule }) => [title, schedule?.date, schedule?.time, schedule?.repeat]);
 /** Presses "Undo". What takes longer, like asking the server, goes on after it. */
 const undo = () => act(() => { last().undo!(); });
 const order = () => page.saved.reminders.map(({ id }) => id).join('');
@@ -88,13 +105,14 @@ async function open() {
 }
 
 /** Does something, takes it back, and expects the saved reminders to be what they were. */
-async function thereAndBack(change: () => void, words: string) {
+async function thereAndBack(change: () => void, words: string, later = 0) {
   const before = await inStore();
   act(change);
   await wait();
   expect(last().words).toBe(words);
   const changed = await inStore();
   expect(changed).not.toEqual(before);
+  vi.setSystemTime(Date.now() + later);
   undo();
   await wait(30);
   expect(await inStore()).toEqual(before);
@@ -194,6 +212,105 @@ describe('a change on the page', () => {
       () => page.changes.moveTogether(page.saved.reminders, 'tomorrow'),
       'Both moved to tomorrow'
     );
+  });
+
+  it('moves only the missed turn of one that repeats, and brings both back with one Undo', async () => {
+    await start(rent({ subReminders: STEPS }), reminder('b'));
+    const changed = await thereAndBack(
+      () => page.changes.moveTogether(late(), 'today'),
+      'Moved to today, and it comes back on Monday'
+    );
+    // Eight o'clock is over for today, and it stays for all the Mondays to come.
+    expect(when(changed)).toEqual([
+      ['Task rent', '2026-12-23', null, 'none'],
+      ['Task rent', '2026-12-28', '08:00', 'weekly'],
+      ['Task b', undefined, undefined, undefined]
+    ]);
+    expect(changed[0].subReminders).toEqual(STEPS);
+    expect(changed[1].subReminders.map(({ completed }: { completed: boolean }) => completed)).toEqual([false, false]);
+    expect(lit.at(-1)).toEqual([changed[0].id, 'rent']);
+    expect(page.saved.trashedReminders).toEqual([]);
+  });
+
+  it('moves several at once, to any day, also when some of them repeat', async () => {
+    await start(
+      reminder('a', { schedule: on('2026-12-22', '17:00') }),
+      rent(),
+      reminder('mia', { schedule: on('2019-12-22', null, { repeat: 'yearly' }) }),
+      pills()
+    );
+    expect(late().map(({ id }) => id)).toEqual(['a', 'rent', 'mia']);
+    const isSaved = vi.fn();
+    window.addEventListener('playground:reminders-updated', isSaved);
+    for (const [to, day, name] of [
+      ['today', '2026-12-23', 'today'],
+      ['tomorrow', '2026-12-24', 'tomorrow'],
+      [{ day: '2026-12-29' }, '2026-12-29', 'Tuesday']
+    ] as const) {
+      isSaved.mockClear();
+      const changed = await thereAndBack(() => page.changes.moveTogether(late(), to), `All 3 moved to ${name}, just this once`, 1000);
+      // Once for all of them, and once for the way back.
+      expect(isSaved).toHaveBeenCalledTimes(2);
+      expect(when(changed)).toEqual([
+        ['Task a', day, '17:00', 'none'],
+        ['Task rent', day, to === 'today' ? null : '08:00', 'none'],
+        ['Task rent', '2026-12-28', '08:00', 'weekly'],
+        ['Task mia', day, null, 'none'],
+        ['Task mia', '2027-12-22', null, 'yearly'],
+        ['Task pills', '2026-12-01', '08:00', 'daily']
+      ]);
+    }
+    window.removeEventListener('playground:reminders-updated', isSaved);
+  });
+
+  it('goes on with the next turn of a rhythm that comes on that day anyway', async () => {
+    const thursdays = on('2026-12-03', '08:00', { repeat: 'weekly', weeklyDays: [4] });
+    await start(reminder('a', { schedule: thursdays, subReminders: STEPS }));
+    const changed = await thereAndBack(() => page.changes.moveTogether(late(), 'tomorrow'), 'It comes back tomorrow');
+    expect(changed).toHaveLength(1);
+    expect(changed[0]).toMatchObject({ schedule: { ...thursdays, date: '2026-12-24' }, subReminders: STEPS });
+  });
+
+  it('takes the other late ones along, also those that repeat', async () => {
+    await start(reminder('a', { schedule: on('2026-12-22', '17:00') }), rent(), pills());
+    const before = await inStore();
+    act(() => page.changes.schedule(get('a'), on('2026-12-24', '17:00')));
+    expect(last()).toMatchObject({ words: 'Moved to tomorrow', also: { label: 'Move the other late one too' } });
+    act(() => last().also!.run());
+    await wait();
+    expect(last().words).toBe('Both moved to tomorrow, just this once');
+    expect(when(await inStore())).toEqual([
+      ['Task a', '2026-12-24', '17:00', 'none'],
+      ['Task rent', '2026-12-24', '08:00', 'none'],
+      ['Task rent', '2026-12-28', '08:00', 'weekly'],
+      ['Task pills', '2026-12-01', '08:00', 'daily']
+    ]);
+    expect(lit.at(-1)).toEqual(['a', page.saved.reminders[1].id, 'rent']);
+    undo();
+    await wait();
+    expect(await inStore()).toEqual(before);
+
+    // The one of today at eight is late as well, so moving that one offers the same. It went there for good,
+    // so what is said then is only about the other two.
+    act(() => page.changes.schedule(get('pills'), on('2026-12-24', '08:00', { repeat: 'daily' })));
+    expect(last()).toMatchObject({ words: 'Moved to tomorrow', also: { label: 'Move the other 2 late ones too' } });
+    act(() => last().also!.run());
+    expect(last().words).toBe('Both moved to tomorrow, just this once');
+    expect(get('pills').schedule?.date).toBe('2026-12-24');
+    undo();
+    await wait();
+    expect(await inStore()).toEqual(before);
+  });
+
+  it('keeps what was ticked between the move and Undo', async () => {
+    await start(rent({ subReminders: STEPS }));
+    const [before] = await inStore();
+    act(() => page.changes.moveTogether(late(), 'tomorrow'));
+    const [once] = page.saved.reminders;
+    act(() => page.saved.toggleSubReminder(once.id, 't'));
+    undo();
+    await wait();
+    expect(await inStore()).toEqual([{ ...before, subReminders: STEPS.map((step) => ({ ...step, completed: true })) }]);
   });
 
   it('ticks and unticks', async () => {
@@ -585,6 +702,25 @@ describe('Undo after deleting, for somebody who is signed in', () => {
     await wait(50);
     expect(await savedOrder()).toBe(`${id}abc`);
     expect(page.saved.trashNotice).toBeNull();
+  });
+
+  it('brings no double back when the server still has the moved turn of a rhythm', async () => {
+    const userId = '11111111-0000-4000-8000-000000000004';
+    const now = new Date();
+    const lastWeek = toIsoDate(addDays(now, -8));
+    const weekly = reminder('rent', { schedule: on(lastWeek, null, { repeat: 'weekly' }) });
+    await signIn(userId, [weekly]);
+    act(() => page.changes.moveTogether([get('rent')], 'today'));
+    await pushUserWorkspaceToServer(userId);
+    expect(server.rows.get(STORAGE_KEYS.REMINDERS)!.value).toHaveLength(2);
+    undo();
+    // What it knows comes back before it has heard of that.
+    await act(async () => { await hydrateUserWorkspaceFromServer(userId, { forceDispatch: true }); });
+    await wait(50);
+    expect(page.saved.reminders).toEqual([{ ...weekly, updatedAt: expect.any(Number) }]);
+    expect(page.saved.trashedReminders).toEqual([]);
+    await pushUserWorkspaceToServer(userId);
+    expect(server.rows.get(STORAGE_KEYS.REMINDERS)!.value).toHaveLength(1);
   });
 
   it('says so when it was deleted for good on another device meanwhile', async () => {

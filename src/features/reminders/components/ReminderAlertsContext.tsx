@@ -92,6 +92,8 @@ export function ReminderAlertsProvider({
   const onOpenRemindersRef = useRef(onOpenReminders);
   onOpenRemindersRef.current = onOpenReminders;
 
+  /** Who this page was started for. The next person gets one of their own, see `VaultBoundary`. */
+  const [startedFor] = useState(getActiveUserScopeId);
   /** Whose alerts these are. It changes when someone signs in or out. */
   const ownerRef = useRef<string | null>(getActiveUserScopeId());
   /** Goes up on every account change, so a slow read for the previous account is thrown away. */
@@ -292,6 +294,9 @@ export function ReminderAlertsProvider({
         Array.from(nativeNotificationsRef.current.keys()).forEach(closeNative);
         setActiveAlerts([]);
       }
+      // The storage changes a little earlier than the page. What this page showed now would go away with it,
+      // marked as shown. The page of the next person looks by itself.
+      if (owner !== startedFor) return;
       const turn = accountTurnRef.current;
       const edit = settingsEditRef.current;
       Promise.all([
@@ -313,7 +318,7 @@ export function ReminderAlertsProvider({
       mounted = false;
       window.removeEventListener('playground:storage-scope-changed', loadAccountSettings);
     };
-  }, [applyAlertsEnabled, checkDueReminders, closeNative]);
+  }, [applyAlertsEnabled, checkDueReminders, closeNative, startedFor]);
 
   useEffect(() => {
     const onTick = () => {

@@ -1,8 +1,8 @@
 import { WEEKDAY_NAMES } from './calendarPages';
-import { weekdaysOf } from './choosing';
+import { repeats, weekdaysOf } from './choosing';
 import { clockTime, dayName, inSentence, onDay, scheduleWords } from './inWords';
 import { groupByDay, inOneList } from './listGroups';
-import { computeNextOccurrence } from './occurrence';
+import { computeNextOccurrence, scheduleOf } from './occurrence';
 import { parseTimeMinutes } from './overdue';
 import { MONTH_NAMES, hasActiveSchedule, parseIsoDate, toIsoDate } from './schedule';
 import type { CustomRepeatUnit, ReminderItem, ReminderSchedule } from './types';
@@ -110,13 +110,31 @@ export function movedWords(before: ReminderItem, after: ReminderItem, now: Date)
   return `Set for ${inSentence(newPlace(after, now))}`;
 }
 
-/** The same for several at once: "Both moved to tomorrow", "All 4 moved to tomorrow". */
-export function movedTogetherWords(after: readonly ReminderItem[], now: Date): string {
+/**
+ * The same for what `moveOpenTurn` has moved: "Moved to today", "Both moved to tomorrow", "All 4 moved
+ * to tomorrow". `goOn` are the rhythms of which only the missed turn went there. When that is the only
+ * one, it says when the next turn comes, and of several it says that it was just this once.
+ */
+export function movedTogetherWords(
+  after: readonly ReminderItem[],
+  now: Date,
+  goOn: readonly ReminderItem[] = []
+): string {
+  const comesBack = (reminder: ReminderItem) => {
+    const day = dayOf(reminder, now);
+    return day && `it comes back ${onDay(day, now)}`;
+  };
   const days = new Set(after.map((reminder) => dayOf(reminder, now)));
   const [day] = days;
   const place = days.size === 1 && day ? ` to ${inSentence(dayName(day, now))}` : '';
-  if (after.length === 1) return `Moved${place}`;
-  return `${after.length === 2 ? 'Both' : `All ${after.length}`} moved${place}`;
+  if (after.length > 1) {
+    const all = after.length === 2 ? 'Both' : `All ${after.length}`;
+    return `${all} moved${place}${goOn.length > 0 ? ', just this once' : ''}`;
+  }
+  // It went on with its next turn, which can come before the day that was chosen.
+  if (after[0] && repeats(after[0].schedule)) return comesBack(after[0])?.replace(/^i/, 'I') ?? 'Moved';
+  const next = goOn[0] && comesBack(goOn[0]);
+  return `Moved${place}${next ? `, and ${next}` : ''}`;
 }
 
 /** Offered after one late reminder was moved. */
@@ -139,7 +157,7 @@ export function updatedWords(updated: ReminderItem, now: Date): string {
 
 /** For a repeating one that was ticked at `doneAt`: "tomorrow" or "on Friday", or null if it is over. */
 export function comesBackWords(reminder: ReminderItem, doneAt: number, now: Date): string | null {
-  const { schedule } = reminder;
+  const schedule = scheduleOf(reminder);
   if (!schedule || schedule.repeat === 'none') return null;
   const next = computeNextOccurrence(schedule, now, doneAt);
   return next?.date ? onDay(next.date, now) : null;

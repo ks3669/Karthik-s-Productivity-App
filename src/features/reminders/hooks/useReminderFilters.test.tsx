@@ -20,7 +20,13 @@ const reminder = (title: string, more: Partial<ReminderItem> = {}): ReminderItem
 const ALL = [
   reminder('Call the dentist', { tag: 'Urgent' }),
   reminder('Water the plants'),
-  reminder('Morning walk', { completed: true })
+  reminder('Morning walk', { completed: true }),
+  // Made on a Thursday, before anybody wrote a day into such a rhythm.
+  reminder('Call the club', {
+    completed: true,
+    createdAt: new Date(2026, 11, 3, 15).getTime(),
+    schedule: { date: null, time: null, repeat: 'weekly' }
+  })
 ];
 const OPEN = ALL.filter((one) => !one.completed);
 const DONE = ALL.filter((one) => one.completed);
@@ -55,6 +61,11 @@ it('finds what is done as well', () => {
   search('morning walk');
   expect(found()).toEqual([[], ['Morning walk']]);
   expect(filters.isElsewhere).toBe(false);
+});
+
+it('finds what was done today, also of a rhythm that was saved without any day', () => {
+  act(() => filters.showFilter('today'));
+  expect(found()[1]).toEqual(['Call the club']);
 });
 
 it('knows when a match is only outside of what is chosen', () => {

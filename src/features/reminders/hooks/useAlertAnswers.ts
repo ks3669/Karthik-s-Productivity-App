@@ -4,7 +4,7 @@ import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { useSay } from '../../../core/ui/useSay';
-import { computeNextOccurrence } from '../../../domain/reminders/occurrence';
+import { computeNextOccurrence, scheduleOf } from '../../../domain/reminders/occurrence';
 import { comesBackWords, movedWords } from '../../../domain/reminders/saidWords';
 import type { ReminderItem } from '../../../domain/reminders/types';
 
@@ -56,7 +56,8 @@ export function useAlertAnswers() {
     /** One that repeats stands on its next day again. */
     const bringBack = async (id: string, day: string) => {
       const was = await changeSaved(id, (one) => {
-        const next = one.schedule && computeNextOccurrence(one.schedule, new Date(), one.completedAt);
+        const schedule = scheduleOf(one);
+        const next = schedule && computeNextOccurrence(schedule, new Date(), one.completedAt);
         if (!next) return one;
         const subReminders = one.subReminders.map((step) => ({ ...step, completed: false }));
         return { ...one, completed: false, schedule: next, subReminders, updatedAt: Date.now() };

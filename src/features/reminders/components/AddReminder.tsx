@@ -69,11 +69,10 @@ export function AddReminder({
         <input
           ref={field}
           type="text"
-          maxLength={140}
           autoComplete="off"
           enterKeyHint="done"
           value={draft.title}
-          onChange={(event) => draft.setTitle(event.target.value)}
+          onChange={(event) => draft.write(event.target.value)}
           placeholder={
             voice.listening
               ? 'Listening… like “Pay the bill tomorrow 7pm”'

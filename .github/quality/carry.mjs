@@ -242,8 +242,8 @@ async function withFinger(browser, origin) {
 
   // A finger that moves at once scrolls.
   let from = await at('Finish the slides');
-  await touch('touchStart', from);
-  await slide(from, { x: from.x, y: from.y - 200 });
+  // Both are sent together. To wait for the answer in between would be a rest, and on a slow machine a long one.
+  await Promise.all([touch('touchStart', from), slide(from, { x: from.x, y: from.y - 200 })]);
   assert.equal(await capsule(), '');
   assert.ok(await scrolled() > 100, 'the page scrolls under a finger that does not rest');
   await touch('touchEnd');

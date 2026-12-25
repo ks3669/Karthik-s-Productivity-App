@@ -3,7 +3,7 @@ import {
   getValidSupabaseAccessToken,
   refreshSupabaseSession
 } from '../auth/supabaseAuthAdapter';
-import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
+import { getCloudSyncConfig, isCloudSyncConfigured, jsonForDatabase } from './cloudSyncAdapter';
 import {
   clearE2eeSession,
   vaultKnown,
@@ -252,7 +252,7 @@ export async function pushUserWorkspaceToServer(
             apikey: supabaseAnonKey,
             Authorization: `Bearer ${bearer}`
           },
-          body: JSON.stringify(rows)
+          body: jsonForDatabase(rows)
         });
 
       try {

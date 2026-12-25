@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { setActiveUserScopeId } from '../storage/scope';
+import { LONGEST_TITLE } from '../../domain/reminders/title';
 import type { ReminderItem } from '../../domain/reminders/types';
 import {
   checklistWithoutReminders,
@@ -71,7 +72,7 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
   });
 
   it('finds the reminder of a line that is longer than a title can be', async () => {
-    const line = `${'a'.repeat(139)} and more`;
+    const line = `${'a'.repeat(LONGEST_TITLE - 1)} and more`;
     const html = `<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>${line}</p></li></ul>`;
     await createReminderFromText(line, { noteId: 'trip' });
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
@@ -166,5 +167,38 @@ describe('Bidirectional Note <-> Reminder links & checklist sync', () => {
       { title: 'Take vitamins', schedule: expect.objectContaining({ repeat: 'daily', weeklyDays: [] }) },
       { title: 'Fix the shelf', schedule: null }
     ]);
+  });
+
+  it('makes reminders of a checklist without losing a word of it', async () => {
+    const long = `Ask the landlord about the heating ${'and the window '.repeat(12)}in the small room`;
+    const lines = ['Ask the ER nurse about the bill', 'Er schreibt um acht', '7 eggs', 'Xmas presents for Mia', 'Is it done?', long];
+    const item = (words: string) => `<li data-type="taskItem" data-checked="false"><p>${words}</p></li>`;
+    const html = `<ul data-type="taskList">${[...lines, '2 tickets for Ben tomorrow'].map(item).join('')}</ul>`;
+    expect(await syncNoteChecklistToReminders('trip', 'Trip', html)).toEqual({ added: 7, total: 7 });
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.REMINDERS) || '[]') as ReminderItem[];
+    expect(saved.map(({ title }) => title)).toEqual([...lines, '2 tickets for Ben']);
+
+    // The bell behind a line finds the reminder that was made of it.
+    for (const line of lines) expect(openReminders('trip', saved)(line)?.title).toBe(line);
+    expect(checklistWithoutReminders('trip', html, saved)).toEqual([]);
+  });
+
+  it('adds the typed words from Home and Cmd+K as they are', async () => {
+    for (const words of ['Do you know where the keys are', 'Read https://www.youtube.com/watch?v=abc123', '50% off', `${'Water the plants, '.repeat(20)}all`]) {
+      expect(await createReminderFromText(words)).toMatchObject({ title: words });
+    }
+  });
+
+  it('shows with three dots that a line was longer than a title can be', async () => {
+    const made = await createReminderFromText('word '.repeat(200));
+    expect(made!.title).toHaveLength(500);
+    expect(made!.title).toMatch(/word…$/);
+  });
+
+  it('does not cut an emoji in half, neither in the title nor in the name of the note', async () => {
+    const title = 'a'.repeat(LONGEST_TITLE - 2);
+    const noteTitle = 'n'.repeat(119);
+    const made = await createReminderFromText(`${title}🥛 and more`, { noteId: 'trip', noteTitle: `${noteTitle}🥛 and more` });
+    expect(made).toMatchObject({ title: `${title}…`, sourceNoteTitle: noteTitle });
   });
 });

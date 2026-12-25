@@ -62,6 +62,11 @@
     letter-spacing: -0.005em;
     text-wrap: wrap;
     overflow-wrap: anywhere;
+    /* A very long one shows its beginning, or it would push the buttons off a phone. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
   }
   /* "Urgent" stands behind the words, or below them on a narrow phone. There it begins where they begin. */
   .start-detail {

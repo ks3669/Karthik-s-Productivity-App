@@ -28,3 +28,15 @@ export function isCloudSyncConfigured(): boolean {
   const cfg = getCloudSyncConfig();
   return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
 }
+
+/**
+ * JSON for the database, which only takes whole characters. Half of an emoji that was cut in two
+ * becomes "�", and so does a zero character.
+ */
+export function jsonForDatabase(value: unknown): string {
+  const json = JSON.stringify(value);
+  // There they are written as \ud83c and \u0000. Looking for them first is much quicker for a long list.
+  if (!/\\u(0000|d[89a-f])/.test(json)) return json;
+  // A backslash that somebody typed is doubled, so what follows it stays.
+  return json.replace(/\\(?:u(0000|d[89a-f]..)|.)/g, (sign, notWhole) => notWhole ? '�' : sign);
+}

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { consumeNoteToOpen } from '../../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { useReminderChanges } from '../hooks/useReminderChanges';
@@ -51,6 +52,7 @@ interface Said {
 }
 let said: Said[] = [];
 const show = vi.fn();
+const openNotes = vi.fn();
 let reminders: ReminderItem[] = [];
 let draft: ReturnType<typeof useReminderDraft>;
 let root: Root;
@@ -61,7 +63,7 @@ function Page() {
   const say = (words: string, offers: Omit<Said, 'words'> = {}) => void said.push({ words, ...offers });
   const light = () => undefined;
   const { changes } = useReminderChanges(saved, { say, light, show });
-  draft = useReminderDraft(saved, { say, light, changes, learnCategory: async () => undefined });
+  draft = useReminderDraft(saved, { say, light, changes, learnCategory: async () => undefined, openNotes });
   reminders = saved.reminders;
   return <AddReminder draft={draft} now={NOW} />;
 }
@@ -101,6 +103,7 @@ beforeEach(() => {
   Microphone.now = null;
   said = [];
   show.mockClear();
+  openNotes.mockClear();
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -109,6 +112,49 @@ afterEach(async () => {
   box.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('long words', () => {
+  const long = `Ask the landlord about ${'the heating, the window and the door, '.repeat(14)}`.slice(0, 500).trim();
+  const notes = () => JSON.parse(window.localStorage.getItem(STORAGE_KEYS.NOTES) ?? '[]') as Array<{ id: string; html: string }>;
+
+  it('keeps every letter, also with a day behind them', async () => {
+    await open();
+    add(long);
+    expect(get(long)).toBeDefined();
+    add(`${long.slice(0, 300)} tomorrow at 3pm`);
+    expect(get(long.slice(0, 300).trim())).toMatchObject({ schedule: { date: '2026-12-25', time: '15:00' } });
+  });
+
+  it('takes nothing of what is too long, says so, and a note takes all of it', async () => {
+    await open();
+    type('Read this');
+    const pasted = `Read this ${'word after word '.repeat(60)}`;
+    type(pasted);
+    expect(field().value).toBe('Read this');
+    expect(last().words).toBe('That is too long for a reminder. A note has room for all of it');
+    expect(last().also!.label).toBe('Start a note');
+    await act(async () => last().also!.run());
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+    expect(notes()[0].html).toBe(`<p>${pasted.trim()}</p>`);
+    expect(openNotes).toHaveBeenCalledOnce();
+    // It opens there, ready to write in.
+    expect(consumeNoteToOpen(() => true)).toEqual({ id: notes()[0].id, isWriting: true });
+    expect(reminders).toEqual([]);
+  });
+
+  it('keeps what was said into the microphone in the line when it is too long', async () => {
+    await open();
+    press('Dictate reminder by voice');
+    const spoken = 'word after word '.repeat(40).trim();
+    hear(spoken, true);
+    finish();
+    expect(field().value.toLowerCase()).toBe(spoken);
+    add();
+    expect(last().also!.label).toBe('Start a note');
+    expect(field().value.toLowerCase()).toBe(spoken);
+    expect(reminders).toEqual([]);
+  });
 });
 
 describe('how important a new one is', () => {

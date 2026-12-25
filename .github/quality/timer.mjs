@@ -394,6 +394,9 @@ async function smallScreens(browser, origin) {
     await makesRoom('beside the reminders and the question');
     await press('Clear all');
     await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
+    // For a second the place of that press rests, so that a second one does not go through to the page.
+    await later(1000);
+    await page.locator('.alert-toast-rest').waitFor({ state: 'detached' });
     await fits('beside the question');
     await isInReach(button('Save to Notes'), 'the question can be answered');
     await kind('Focus');

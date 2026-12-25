@@ -20,6 +20,12 @@ tab stays. `src/core/storage/mergeChange.ts` has the rules for two changes of th
 gets a list and its bin from `useSavedLists`, which also shows what other tabs save and leaves an
 item alone while somebody types in it.
 
+Several people can use one browser. `VaultBoundary` gives everything below it the id of its owner
+as a key, so the app starts afresh for another person and nothing stays that a page only holds in
+memory. The storage changes to the next account a little earlier. So whatever saves later, or when
+its page goes, first checks that `getActiveUserScopeId()` is still the one it began with. What a
+module keeps outside of React, it forgets in `onAccountLeft`.
+
 Keep domain logic independent of React, browser APIs, storage and networking. Pass time
 and other environmental inputs explicitly where practical. For example, Notes, Gmail and
 voice use the same reminder parser with a reference date. Search reads the same note and
@@ -78,6 +84,8 @@ and run the local privacy and browser regression tests before merging.
 Smart search is the one exception. Our own server (`api/search-model.js`) reads a signed-in
 person's own notes and reminders and what they type into search, once they have said yes. It
 runs our own model, saves and logs no text, and passes nothing on. It never reads for guests or
-for accounts with a vault, and never a note that belongs to someone else. Anything beyond this,
-such as another kind of content or another use, needs a new decision by the owner of the app.
+for accounts with a vault, and never a note that belongs to someone else. The app asks the
+database right before each text leaves, so that a no on one device counts on all of them.
+Anything beyond this, such as another kind of content or another use, needs a new decision by the
+owner of the app.
 See `docs/smart-search-rollout.md`.

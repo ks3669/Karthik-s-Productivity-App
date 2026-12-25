@@ -48,6 +48,9 @@ function createNoiseBuffer(ctx: AudioContext, kind: 'rain' | 'brown'): AudioBuff
   return buffer;
 }
 
+/** What plays now. The sound goes on while the page around it starts afresh. */
+export const getAmbientSound = (): AmbientSoundMode => currentMode;
+
 export function stopAmbientSound(): void {
   currentMode = 'off';
   if (stopTimerId !== null) {

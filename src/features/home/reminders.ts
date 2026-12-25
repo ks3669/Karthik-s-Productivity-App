@@ -22,4 +22,6 @@ export interface HomeReminders {
   finish: (words: string, change?: () => void) => void;
   /** Saves the words as a reminder and says so. False when that did not work, so that they can stay. */
   add: (words: string) => Promise<boolean>;
+  /** The typed words of a reminder that was just taken back with "Undo". */
+  takenBack?: { words: string } | null;
 }

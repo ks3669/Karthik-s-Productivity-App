@@ -96,8 +96,8 @@ export async function checkSuggestions(browser, origin) {
   const computer = (width) => ({ viewport: { width, height: 860 } });
   // Three pages at a time, which is enough for GitHub's machine.
   await Promise.all([
-    [[oneAtATime, computer(1240)], [turningOn, phone(390)], [quietInTheList, computer(1240)]],
-    [[nothingCovered, computer(1720)], [nothingCovered, phone(390)], [quietInTheList, phone(390)]],
+    [[oneAtATime, computer(1240)], [turningOn, phone(390)], [quietInTheList, computer(1240)], [likeAHand, computer(1240)]],
+    [[nothingCovered, computer(1720)], [nothingCovered, phone(390)], [quietInTheList, phone(390)], [likeAHand, { ...computer(390), reducedMotion: 'no-preference' }]],
     [[nothingCovered, computer(820)], [nothingCovered, phone(320)], [quietInTheList, phone(320)]]
   ].map(async walks => {
     for (const [walk, screen] of walks) await walk(browser, origin, screen);
@@ -159,6 +159,33 @@ async function hasRead(page, count) {
     await page.waitForTimeout(100);
   }
   throw new Error('The model never read the saved reminders');
+}
+
+/** A hand needs a moment for a double click. What has come to that place by then does not take the keyboard. */
+async function likeAHand(browser, origin, screen) {
+  for (const between of [0, 120, 250]) {
+    const { page, field, line, says, look, done } = await openGuest(browser, origin, screen);
+    await field.fill('Return the parcel tomorrow 3pm');
+    await says('Errands might fit');
+    await look();
+    const { x, y, width, height } = await line.getByRole('button', { name: 'Apply', exact: true }).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    for (const clickCount of [1, 2]) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      if (clickCount === 1) await page.waitForTimeout(between);
+    }
+    const picked = page.locator('.rem-picked .tag');
+    await picked.getByText('Errands', { exact: true }).waitFor();
+    await look();
+    await page.keyboard.type(' or so');
+    assert.equal(await field.inputValue(), 'Return the parcel tomorrow 3pm or so', `${between} ms between the two presses: the letters go on in the line`);
+    // Whoever wants to mark a word can do that. It stands at the left, and in the middle there is only the comma.
+    const when = page.locator('.reminder-composer .understood');
+    await when.dblclick({ position: { x: 14, y: (await when.boundingBox()).height / 2 } });
+    assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'Tomorrow', 'a double click on a word marks it');
+    await done();
+  }
 }
 
 async function oneAtATime(browser, origin, screen) {

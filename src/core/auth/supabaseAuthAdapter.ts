@@ -1,6 +1,14 @@
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
-import type { AuthAdapter, AuthUser, SignInInput, SignOutScope, SignUpInput } from './AuthAdapter';
+import {
+  AuthTrouble,
+  type AuthAdapter,
+  type AuthUser,
+  type SignInInput,
+  type SignOutScope,
+  type SignUpInput
+} from './AuthAdapter';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
+import { serverAnswer } from './serverAnswer';
 import { broadcastAuthEvent } from './sessionChannel';
 
 export const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
@@ -121,7 +129,8 @@ export function getSupabaseAccessToken(): string | null {
 
 async function callAuthBff(
   body: Record<string, unknown>,
-  accessToken?: string | null
+  accessToken?: string | null,
+  signal?: AbortSignal
 ): Promise<Response> {
   return fetch('/api/auth', {
     method: 'POST',
@@ -130,8 +139,46 @@ async function callAuthBff(
       'Content-Type': 'application/json',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal
   });
+}
+
+/** How long somebody waits after a press. Sending a mail alone takes a few seconds. */
+const PATIENCE_MS = 20_000;
+const NO_ANSWER = 'The sign-in service does not answer. Please try again in a moment.';
+const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
+
+/**
+ * Asks our server after somebody pressed a button. The waiting has an end, and every "no" comes back as
+ * an error with words. Not for `refresh`: a slow answer there must never look like being signed out.
+ */
+async function askAuthBff<Answer extends object>(
+  body: Record<string, unknown>,
+  accessToken?: string | null
+): Promise<Partial<Answer>> {
+  const waiting = new AbortController();
+  const timer = setTimeout(() => waiting.abort(), PATIENCE_MS);
+  try {
+    const res = await callAuthBff(body, accessToken, waiting.signal);
+    const data = await serverAnswer<Answer>(res);
+    if (waiting.signal.aborted) throw new AuthTrouble('silent', NO_ANSWER);
+    if (res.ok) return data;
+    // Our own server always says why. Without words the answer came from the host or from somewhere on the way.
+    const words = data.error || (res.status === 429 ? TOO_OFTEN : NOT_REACHED);
+    if (data.code === 'no_answer' || (res.status >= 500 && !data.error)) throw new AuthTrouble('silent', words);
+    if (data.code === 'address_not_confirmed') throw new AuthTrouble('confirm', words);
+    if (data.code === 'username_taken') throw new AuthTrouble('taken', words);
+    if (data.code === 'wrong_password') throw new AuthTrouble('wrong', words);
+    // Being asked to wait is nobody's mistake either.
+    if (res.status >= 500 || res.status === 429 || !data.error) throw new AuthTrouble('service', words);
+    throw new Error(words);
+  } catch (err) {
+    throw waiting.signal.aborted ? new AuthTrouble('silent', NO_ANSWER) : err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -348,29 +395,28 @@ export const supabaseAuthAdapter: AuthAdapter = {
       );
     }
 
-    const res = await callAuthBff({
+    const data = await askAuthBff<SupabaseTokenPayload & { needsConfirmation: boolean }>({
       action: 'signup',
       email: eCheck.value,
       password: input.password,
       username: uCheck.value
+    }).catch((err: unknown) => {
+      // The question may have arrived even when the answer did not.
+      const mayExist = err instanceof AuthTrouble ? err.kind === 'silent' : err instanceof TypeError && navigator.onLine !== false;
+      throw mayExist
+        ? new AuthTrouble('silent', 'No clear answer came back, but your account may exist. Look into your mail before you try again.')
+        : err;
     });
-
-    const data = (await res.json().catch(() => ({}))) as SupabaseTokenPayload & {
-      error?: string;
-      needsConfirmation?: boolean;
-    };
-    if (!res.ok) {
-      throw new Error(data.error || 'Sign up failed.');
+    if (data.needsConfirmation) {
+      throw new AuthTrouble('confirm', 'Check your mail, and press the link in it.');
     }
-    if (!data.access_token || data.needsConfirmation) {
-      throw new Error('Account created. Please confirm your email, then click Sign in.');
-    }
+    if (!data.access_token) throw new AuthTrouble('service', NOT_REACHED);
 
     sessionEpoch += 1;
-    persistSession(data);
+    persistSession(data as SupabaseTokenPayload);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) {
-      throw new Error('Account created. Please sign in.');
+      throw new AuthTrouble('service', 'Account created. Please sign in.');
     }
     return mapped;
   },
@@ -386,19 +432,15 @@ export const supabaseAuthAdapter: AuthAdapter = {
       throw new Error('Please sign in with your email address for online accounts.');
     }
 
-    const res = await callAuthBff({
+    const data = await askAuthBff<SupabaseTokenPayload>({
       action: 'signin',
       email,
       password: input.password
     });
-
-    const data = (await res.json().catch(() => ({}))) as SupabaseTokenPayload & { error?: string };
-    if (!res.ok || !data.access_token) {
-      throw new Error(data.error || 'Invalid email or password.');
-    }
+    if (!data.access_token) throw new AuthTrouble('service', NOT_REACHED);
 
     sessionEpoch += 1;
-    persistSession(data);
+    persistSession(data as SupabaseTokenPayload);
     const mapped = mapSupabaseUser(data.user);
     if (!mapped) throw new Error('Unable to read signed-in profile.');
     return mapped;
@@ -453,6 +495,12 @@ export const supabaseAuthAdapter: AuthAdapter = {
   }
 };
 
+/** Asks for the confirmation mail once more. The answer is the same for every address. */
+export async function resendConfirmation(email: string): Promise<void> {
+  const { ok } = await askAuthBff<{ ok: boolean }>({ action: 'resend', email });
+  if (!ok) throw new AuthTrouble('service', NOT_REACHED);
+}
+
 /** Removes the sign-in cookie of an account that no longer exists. There is no session left to end. */
 export async function dropSupabaseSessionCookie(): Promise<void> {
   await fetch('/api/auth', {
@@ -479,13 +527,12 @@ export async function updateSupabaseUsername(username: string): Promise<AuthUser
   if (!token) {
     throw new Error('Your session expired. Please sign in again.');
   }
-  const res = await callAuthBff({ action: 'set-username', username: check.value }, token);
-  const data = (await res.json().catch(() => ({}))) as {
-    user?: SupabaseTokenPayload['user'];
-    error?: string;
-  };
-  if (!res.ok || !data.user) {
-    throw new Error(data.error || 'Could not save username right now.');
+  const data = await askAuthBff<{ user: SupabaseTokenPayload['user'] }>(
+    { action: 'set-username', username: check.value },
+    token
+  );
+  if (!data.user) {
+    throw new Error('Could not save username right now.');
   }
   if (memorySession) {
     memorySession = {

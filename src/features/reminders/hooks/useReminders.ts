@@ -15,13 +15,14 @@ import type {
   TrashedReminderItem
 } from '../../../domain/reminders/types';
 import {
-  applyPostponeToReminder,
   isSchedulePostponed,
+  moveOpenTurn,
   resolveOverdueTargetDate,
-  type OverdueTarget,
+  takeBackMoves,
+  type MoveTarget,
   type RescheduleSnapshotEntry
 } from '../../../domain/reminders/overdue';
-import { computeNextOccurrence, keepMonthDay } from '../../../domain/reminders/occurrence';
+import { computeNextOccurrence, keepMonthDay, scheduleOf } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 
 const REMINDER_STORAGE_KEY = STORAGE_KEYS.REMINDERS;
@@ -53,10 +54,12 @@ export function useReminders() {
 
   useEffect(() => {
     if (!loaded) return;
+    // The helper on the Mac cannot know since when a rhythm counts that was saved without a day.
+    const told = reminders.map((reminder) => ({ ...reminder, schedule: scheduleOf(reminder) }));
     void localBridgeFetch('/api/reminders', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reminders })
+      body: JSON.stringify({ reminders: told })
     });
   }, [loaded, reminders]);
 
@@ -182,8 +185,9 @@ export function useReminders() {
     [persist]
   );
 
+  /** Moves what is open now to one day (`moveOpenTurn`). Returns the way back, with what each became. */
   const rescheduleReminders = useCallback(
-    (ids: string[], target: OverdueTarget): RescheduleSnapshotEntry[] => {
+    (ids: string[], target: MoveTarget): RescheduleSnapshotEntry[] => {
       if (ids.length === 0) return [];
       const idSet = new Set(ids);
       const now = new Date();
@@ -191,16 +195,18 @@ export function useReminders() {
       const snapshot: RescheduleSnapshotEntry[] = [];
       // Single batched persist -> 1 local write + 1 cloud sync upsert regardless of count.
       persist((prev) =>
-        prev.map((rem) => {
+        prev.flatMap((rem) => {
           if (!idSet.has(rem.id)) return rem;
+          const becomes = moveOpenTurn(rem, targetIso, now, uid());
           snapshot.push({
             id: rem.id,
             schedule: rem.schedule ?? null,
             postponeCount: rem.postponeCount,
             lastPostponedAt: rem.lastPostponedAt,
-            updatedAt: rem.updatedAt
+            updatedAt: rem.updatedAt,
+            becomes
           });
-          return applyPostponeToReminder(rem, targetIso, now);
+          return becomes;
         })
       );
       return snapshot;
@@ -211,30 +217,28 @@ export function useReminders() {
   const undoReschedule = useCallback(
     (snapshot: RescheduleSnapshotEntry[]) => {
       if (snapshot.length === 0) return;
-      const map = new Map(snapshot.map((entry) => [entry.id, entry]));
-      persist((prev) =>
-        prev.map((rem) => {
-          const orig = map.get(rem.id);
-          if (!orig) return rem;
-          return {
-            ...rem,
-            schedule: orig.schedule,
-            postponeCount: orig.postponeCount,
-            lastPostponedAt: orig.lastPostponedAt,
-            updatedAt: Date.now()
-          };
-        })
-      );
+      const now = Date.now();
+      save(({ items, bin }) => {
+        const back = takeBackMoves(items, snapshot, now);
+        const left = new Set(back.map(({ id }) => id));
+        // A reminder that only the move has made is gone for good. Without this hidden marker, which
+        // deleting for good leaves as well, a download from before would bring it back as a double.
+        const gone = items
+          .filter(({ id }) => !left.has(id))
+          .map(({ id, title }) => ({ id, title, deletedAt: now, purged: true, purgedAt: now }) as TrashedReminderItem);
+        return gone.length > 0 ? { items: back, bin: [...bin, ...gone] } : { items: back };
+      });
     },
-    [persist]
+    [save]
   );
 
   const advanceRecurringReminder = useCallback(
     (id: string) => {
       persist((prev) =>
         prev.map((rem) => {
-          if (rem.id !== id || !rem.schedule || rem.schedule.repeat === 'none') return rem;
-          const next = computeNextOccurrence(rem.schedule, new Date(), rem.completedAt);
+          const schedule = scheduleOf(rem);
+          if (rem.id !== id || !schedule || schedule.repeat === 'none') return rem;
+          const next = computeNextOccurrence(schedule, new Date(), rem.completedAt);
           // No next day to move to: it stays finished, not re-opened on the day it was done for.
           if (!next) return rem;
           return {

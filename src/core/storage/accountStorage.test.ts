@@ -85,6 +85,10 @@ beforeEach(() => {
     }
     if (init?.method === 'POST') {
       if (pushFails) throw new TypeError('offline');
+      // Like the real database, it only takes whole characters.
+      if (/\\u(0000|d[89a-f])/.test(String(init.body).replaceAll('\\\\', ''))) {
+        return Response.json({ code: '22P02', message: 'invalid input syntax for type json' }, { status: 400 });
+      }
       const rows = JSON.parse(String(init.body));
       duringPush?.();
       await slowPush;
@@ -161,6 +165,37 @@ it('keeps an edit made while the previous one is uploading', async () => {
   expect(savedCopies()).toHaveLength(0);
 });
 
+it('sends a title that was cut inside an emoji with a whole character at its end', async () => {
+  const before = await openTab(ANN);
+  await before.localStore.set(K.NOTES, [note('Written before', 10)]);
+  await before.localStore.set(K.REMINDERS, [{ id: 'r1', title: 'Order the cake \ud83c', updatedAt: 20 }]);
+  await before.flushPendingUserSync();
+  const cake = { title: 'Order the cake �' };
+  expect(cloud.get(ANN)!.get(K.REMINDERS)).toMatchObject([cake]);
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Written before' }]);
+  expect(savedCopies()).toHaveLength(0);
+
+  // The other devices and this one end up with the same words, and nobody sends them again.
+  duringPush = vi.fn();
+  await before.syncUserWorkspaceNow(ANN);
+  expect(await before.localStore.get(K.REMINDERS, [])).toMatchObject([cake]);
+  expect(duringPush).not.toHaveBeenCalled();
+});
+
+it('sends work with such a title that waited on this device', async () => {
+  const before = await openTab(ANN);
+  pushFails = true;
+  await before.localStore.set(K.REMINDERS, [{ id: 'r1', title: 'Order the cake \ud83c', updatedAt: 20 }]);
+  await before.localStore.set(K.NOTES, [note('Written afterwards', 30)]);
+  await before.flushPendingUserSync();
+  expect(savedCopies()).toHaveLength(2);
+  pushFails = false;
+  await openTab(ANN);
+  expect(cloud.get(ANN)!.get(K.REMINDERS)).toMatchObject([{ title: 'Order the cake �' }]);
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Written afterwards' }]);
+  expect(savedCopies()).toHaveLength(0);
+});
+
 it('combines work left by two crashed tabs, and leaves an open tab alone', async () => {
   const names: string[] = [];
   const realNavigator = navigator;
@@ -201,7 +236,8 @@ it('keeps accounts apart on a shared browser and returns unsent work to its owne
   await ben.tidyDevice(BEN);
   expect(await ben.localStore.get(K.NOTES, [])).toEqual([]);
   expect(cloud.get(BEN)!.size).toBe(0);
-  expect(deviceText()).not.toContain('Ann');
+  // As a word of its own. Encrypted text can have these three letters by chance, about once in 1,000 runs.
+  expect(deviceText()).not.toMatch(/\bAnn\b/);
   const back = await openTab(ANN);
   expect(await back.localStore.get(K.NOTES, [])).toMatchObject([{ title: 'Only for Ann' }]);
   expect(await back.hasWaitingWork()).toBe(false);

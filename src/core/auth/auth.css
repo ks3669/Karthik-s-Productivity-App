@@ -19,6 +19,18 @@
   .auth-text > .is-done {
     color: var(--pal-ok);
   }
+  .auth-text > .is-told {
+    color: var(--pal-text);
+  }
+  /* Room for a finger around the name that is offered in the sentence. */
+  .auth-text .link-btn {
+    position: relative;
+  }
+  .auth-text .link-btn::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
   .auth-text + :is(.auth-providers, .auth-form) {
     margin-top: 16px;
   }
@@ -113,6 +125,28 @@
     justify-content: center;
     gap: 4px;
     margin-top: 12px;
+  }
+  :is(.auth-form, .auth-ways) > [aria-disabled='true'] {
+    opacity: 0.45;
+  }
+
+  /* ---------- Waiting for the mail ---------- */
+  .auth-mail {
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .auth-mail > strong {
+    font-weight: 600;
+    color: var(--pal-text);
+  }
+  /* One line is always kept free, so an answer moves nothing. */
+  .auth-said {
+    min-height: 1lh;
+    margin: 12px 0 0;
+    text-align: center;
+  }
+  .auth-said + .auth-ways {
+    margin-top: 4px;
   }
 
   /* A whole page shown instead of the app, for example while the vault is locked. */

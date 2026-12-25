@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core';
+import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -8,6 +8,14 @@ export interface LiveMatchPluginState {
 }
 
 export const LIVE_MATCH_PLUGIN_KEY = new PluginKey<LiveMatchPluginState>('liveMatchHighlight');
+
+/** Marks these words. That only draws, so the cursor stays where the person has just put it. */
+export function markWords(editor: Editor, terms: string[]) {
+  // A press moves the cursor on the page first, and the editor hears of it a moment later. Drawing in between would
+  // put it back, and the next letters would land in the old place. So the editor hears of it now.
+  document.dispatchEvent(new Event('selectionchange'));
+  editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
+}
 
 function buildDecorations(doc: Parameters<typeof DecorationSet.create>[0], terms: string[]): DecorationSet {
   const cleanTerms = Array.from(

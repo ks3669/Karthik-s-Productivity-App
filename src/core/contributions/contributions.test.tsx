@@ -103,6 +103,13 @@ it('merges changed lines in order and respects a full reset after deletion', () 
   expect(merged.avatar).toBe(3);
   expect(mergeSnapshot(merged, { ...doc, lines: [] }).lines).toEqual([]);
 });
+it('sends whole characters, also when a text was cut inside an emoji', async () => {
+  reply({});
+  await rpc('alice', 'share', { title: 'Order the cake \ud83c', body: 'Cake 🎂' });
+  const { args } = JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(args).toEqual({ title: 'Order the cake �', body: 'Cake 🎂' });
+});
+
 it('blocks dispatch after an account switch', async () => {
   setActiveUserScopeId('bob');
   await expect(rpc('alice', 'inbox')).rejects.toThrow();
@@ -181,19 +188,20 @@ it('preserves a stale draft without overwriting a parallel edit', async () => {
   expect(JSON.parse(fetcher.mock.calls[2][1].body).action).toBe('open');
 });
 
-it('merges different paragraphs, sends a single patch per poll and preserves later typing', async () => {
+it('merges different paragraphs, sends the result at once, one patch at a time, and preserves later typing', async () => {
   await beginDocument();
   await typeDocument('First\nMine');
   expect(fetcher).toHaveBeenCalledTimes(1);
   reply({ ...doc, saved: false, revision: 2, partial: true, lines: [{ ...doc.lines[0], body: 'Sam' }] });
-  await act(async () => vi.advanceTimersByTimeAsync(6000));
-  expect(host.querySelector('textarea')?.value).toBe('Sam\nMine');
   let finish!: (r: Response) => void;
   fetcher.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
   await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(host.querySelector('textarea')?.value).toBe('Sam\nMine');
   expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({
     action: 'document', args: { id: share.id, revision: 2, lines: [1, 'Mine'] },
   });
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(fetcher).toHaveBeenCalledTimes(3);
   await typeDocument('Sam\nMine\nMore');
   await act(async () => finish(new Response(JSON.stringify({
     ...doc, saved: true, revision: 3, partial: true, lines: [{ ...doc.lines[1], body: 'Mine' }],

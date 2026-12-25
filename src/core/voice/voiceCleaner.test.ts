@@ -72,4 +72,12 @@ describe('Zero-cost voice transcription cleaners', () => {
     expect(schedule?.repeat).not.toBe('none');
     expect(heard).toEqual({ title, tag: 'General', ...schedule });
   });
+
+  it('hears the difference between a pause and a word', () => {
+    const now = new Date(2026, 11, 15, 10, 0);
+    expect(parseSpokenReminder('um take Mia to the ER er tomorrow', now)).toMatchObject({ title: 'Take Mia to the ER', date: '2026-12-16' });
+    expect(parseSpokenReminder('ask Ben do you know where the keys are', now).title).toBe('Ask Ben do you know where the keys are');
+    expect(parseSpokenReminder('you know call mom', now).title).toBe('Call mom');
+    expect(cleanSpokenNoteText('the nurse in the ER said uh come back')).toBe('The nurse in the ER said come back');
+  });
 });
