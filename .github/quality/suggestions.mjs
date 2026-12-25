@@ -180,9 +180,10 @@ async function likeAHand(browser, origin, screen) {
     await look();
     await page.keyboard.type(' or so');
     assert.equal(await field.inputValue(), 'Return the parcel tomorrow 3pm or so', `${between} ms between the two presses: the letters go on in the line`);
-    // Whoever wants to mark a word can do that.
-    await page.locator('.reminder-composer .understood').dblclick();
-    assert.ok(await page.evaluate(() => String(getSelection()).trim()), 'a double click on words marks them');
+    // Whoever wants to mark a word can do that. It stands at the left, and in the middle there is only the comma.
+    const when = page.locator('.reminder-composer .understood');
+    await when.dblclick({ position: { x: 14, y: (await when.boundingBox()).height / 2 } });
+    assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'Tomorrow', 'a double click on a word marks it');
     await done();
   }
 }
