@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { openGuest } from './notes.mjs';
+import { openGuest, untilSettled } from './notes.mjs';
 
 // One open note. It is one sheet to read and to write: pressing "Edit" moves no word, only the tools
 // come. On phones they stand at the bottom, above the keyboard. The workspace is a guest with made-up
@@ -473,6 +473,7 @@ async function changedElsewhere(browser, origin) {
   await other.goto(origin + '/#notes');
   await other.locator('.note-library-title').getByText('Long', { exact: true }).click();
   await other.getByRole('button', { name: 'Edit note' }).click();
+  await untilSettled(other);
   await other.locator('.ProseMirror p').first().click({ position: { x: 1, y: 10 } });
   for (const words of ['One', 'Two', 'Three']) {
     await other.keyboard.insertText(words);

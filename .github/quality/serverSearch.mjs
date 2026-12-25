@@ -72,6 +72,11 @@ export async function checkServerSearch(browser, origin) {
     const page = await context.newPage();
     const results = page.locator('.universal-search-results');
     const status = page.locator('.universal-search-results .smart-search-status');
+    // The switch shows an answer at once, and the database hears it a moment later.
+    const untilSaved = async (right) => {
+      for (let i = 0; i < 80 && state !== right; i++) await page.waitForTimeout(100);
+      assert.equal(state, right);
+    };
     const search = async () => {
       await page.locator('.ws-shell').waitFor();
       await page.locator('.universal-search-input').fill('check teeth');
@@ -134,7 +139,7 @@ export async function checkServerSearch(browser, origin) {
     assert.equal(await setting.getAttribute('aria-checked'), 'true');
     await setting.click();
     await page.getByRole('switch', { name: 'Smart Search', checked: false }).waitFor();
-    assert.equal(state, 'off');
+    await untilSaved('off');
     assert.equal((await untilOnDevice(0)).length, 0);
     const searchReadsNothing = async () => {
       read.length = 0;
@@ -151,6 +156,7 @@ export async function checkServerSearch(browser, origin) {
       await page.goto(origin + '/#settings');
       await setting.click();
       await page.getByRole('switch', { name: 'Smart Search', checked }).waitFor();
+      await untilSaved(checked ? 'on' : 'off');
     };
     await turn(true);
     const second = await context.newPage();
