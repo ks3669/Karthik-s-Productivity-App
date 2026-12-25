@@ -167,6 +167,8 @@ describe('Home with what is really saved', () => {
     await undo();
     await passTime(0);
     expect((await inStore()).map((one) => one.title)).toEqual(['Buy milk']);
+    // The words are not gone with it. They can be changed, or added once more.
+    expect(field().value).toBe('Call Sam Friday 3pm');
   });
 
   it('offers a late task first, then the batch, then the next task, then the other late one', async () => {
