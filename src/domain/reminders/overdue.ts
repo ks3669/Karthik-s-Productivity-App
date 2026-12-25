@@ -130,7 +130,7 @@ export function moveOpenTurn(reminder: ReminderItem, day: string, now: Date, new
   const rhythm: ReminderItem = { ...reminder, schedule: next, ...putOff(reminder, now) };
   if (occursOnDate(next, parseIsoDate(day))) return [rhythm];
 
-  const { title, tag, category, sourceNoteId, sourceNoteTitle, subReminders = [] } = reminder;
+  const { title, tag, category, sourceNoteId, sourceNoteTitle, lastPostponedAt, subReminders = [] } = reminder;
   const once: ReminderItem = {
     id: newId,
     title,
@@ -142,9 +142,32 @@ export function moveOpenTurn(reminder: ReminderItem, day: string, now: Date, new
     createdAt: now.getTime(),
     updatedAt: now.getTime(),
     schedule: { date: day, time: timeOn(day, schedule.time, now), repeat: 'none' },
+    // This one knows when it was moved, and the rhythm how often that happened: one move counts once.
+    lastPostponedAt: now.getTime(),
     subReminders
   };
-  return [once, { ...rhythm, subReminders: subReminders.map((step) => ({ ...step, completed: false })) }];
+  return [once, { ...rhythm, lastPostponedAt, subReminders: subReminders.map((step) => ({ ...step, completed: false })) }];
+}
+
+/**
+ * The open ones as things to do, for whoever suggests something. A missed turn that was moved stands next
+ * to its rhythm, with the same title. That is one thing to do and not two: the one that comes first.
+ */
+export function thingsToDo(reminders: readonly ReminderItem[]): ReminderItem[] {
+  const open = reminders.filter(({ completed }) => !completed);
+  const comesOnce = ({ schedule }: ReminderItem) => (schedule?.repeat ?? 'none') === 'none';
+  const dayOf = ({ schedule }: ReminderItem) => schedule?.date ?? '';
+  const firstOnce = new Map<string, string>();
+  const firstTurn = new Map<string, string>();
+  for (const reminder of open) {
+    const first = comesOnce(reminder) ? firstOnce : firstTurn;
+    const known = first.get(reminder.title);
+    if (known === undefined || dayOf(reminder) < known) first.set(reminder.title, dayOf(reminder));
+  }
+  return open.filter((reminder) => {
+    const other = (comesOnce(reminder) ? firstTurn : firstOnce).get(reminder.title);
+    return other === undefined || dayOf(reminder) < other || (dayOf(reminder) === other && comesOnce(reminder));
+  });
 }
 
 /** What a reminder for just one day has of its own. Everything else is the same as in its rhythm. */

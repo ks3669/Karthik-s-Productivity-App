@@ -7,13 +7,17 @@ import {
   isReminderOverdue,
   moveOpenTurn,
   resolveOverdueTargetDate,
-  takeBackMoves
+  takeBackMoves,
+  thingsToDo
 } from './overdue';
 import { parseIsoDate, toIsoDate } from './schedule';
 import type { ReminderItem, ReminderSchedule } from './types';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
 const NOW = new Date(2026, 11, 23, 9, 40);
+const TODAY = '2026-12-23';
+const TOMORROW = '2026-12-24';
+const SATURDAY = '2026-12-26';
 
 const on = (date: string | null, time: string | null = null, more: Partial<ReminderSchedule> = {}): ReminderSchedule => ({
   date,
@@ -124,9 +128,6 @@ describe('moving what is open to another day', () => {
     { id: 's', title: 'Buy a card', completed: true },
     { id: 't', title: 'Call at noon', completed: false }
   ];
-  const TODAY = '2026-12-23';
-  const TOMORROW = '2026-12-24';
-  const SATURDAY = '2026-12-26';
 
   it('is just another day for one that comes once', () => {
     for (const schedule of [on('2026-12-22', '08:00'), on('2026-12-20', '17:00'), on('2026-12-21')]) {
@@ -152,7 +153,8 @@ describe('moving what is open to another day', () => {
     });
     const [once, rhythm, ...more] = moveOpenTurn(birthday, TODAY, NOW, 'new');
     expect(more).toEqual([]);
-    // Its steps go along with their ticks, and so does the note. It is a new one and was never put off itself.
+    // Its steps go along with their ticks, and so does the note. It knows when it was moved, and the
+    // rhythm how often that happened, so one move is never counted twice.
     expect(once).toEqual({
       id: 'new',
       title: 'Birthday of Mia',
@@ -164,14 +166,14 @@ describe('moving what is open to another day', () => {
       subReminders: steps,
       schedule: on(TODAY, '17:00'),
       createdAt: NOW.getTime(),
-      updatedAt: NOW.getTime()
+      updatedAt: NOW.getTime(),
+      lastPostponedAt: NOW.getTime()
     });
     expect(rhythm).toEqual({
       ...birthday,
       schedule: on('2027-12-22', '17:00', { repeat: 'yearly' }),
       subReminders: [{ ...steps[0], completed: false }, steps[1]],
       postponeCount: 3,
-      lastPostponedAt: NOW.getTime(),
       updatedAt: NOW.getTime()
     });
     expect(getOverdueReminders([once, rhythm], NOW)).toEqual([]);
@@ -265,6 +267,34 @@ describe('moving what is open to another day', () => {
   it('knows a day by its name and by its date', () => {
     expect(resolveOverdueTargetDate('weekend', NOW)).toBe(SATURDAY);
     expect(resolveOverdueTargetDate({ day: '2027-01-04' }, NOW)).toBe('2027-01-04');
+  });
+});
+
+describe('what there is to do', () => {
+  const ids = (reminders: ReminderItem[]) => thingsToDo(reminders).map(({ id }) => id);
+  const moved = (schedule: ReminderSchedule, day: string) => moveOpenTurn(reminder(schedule, { id: 'rhythm' }), day, NOW, 'once');
+
+  it('counts a missed turn that was moved and its rhythm as one: the one that comes first', () => {
+    expect(ids(moved(on('2026-12-07', '08:00', weekly(1)), TODAY))).toEqual(['once']);
+    expect(ids(moved(on('2020-12-22', null, { repeat: 'yearly' }), SATURDAY))).toEqual(['once']);
+    // Moved to Saturday, but the rhythm has a turn tomorrow already. When that one is done, it is the other way round.
+    const [once, rhythm] = moved(on('2026-12-01', '17:00', weekly(2, 4)), SATURDAY);
+    expect(ids([once, rhythm])).toEqual(['rhythm']);
+    expect(ids([once, { ...rhythm, schedule: on('2026-12-29', '17:00', weekly(2, 4)) }])).toEqual(['once']);
+    // Done, or with no day any more.
+    expect(ids([{ ...once, completed: true }, rhythm])).toEqual(['rhythm']);
+    expect(ids([{ ...once, schedule: null }, rhythm])).toEqual(['once']);
+  });
+
+  it('leaves all others alone, also two with one title', () => {
+    const others = [
+      reminder(on(TODAY), { id: 'bank today' }),
+      reminder(on(SATURDAY), { id: 'bank on Saturday' }),
+      reminder(on('2026-12-01', '08:00', daily), { id: 'pills in the morning', title: 'Pills' }),
+      reminder(on('2026-12-01', '20:00', daily), { id: 'pills in the evening', title: 'Pills' }),
+      reminder(null, { id: 'any day', title: 'Any day' })
+    ];
+    expect(thingsToDo([...others, reminder(null, { id: 'done', title: 'Done', completed: true })])).toEqual(others);
   });
 });
 

@@ -1,3 +1,4 @@
+import { thingsToDo } from './overdue';
 import { REMINDER_CATEGORY_LABELS, type ReminderCategory, type ReminderItem } from './types';
 
 export interface BatchCluster {
@@ -279,7 +280,7 @@ export function getBatchClusters(
   reminders: readonly ReminderItem[],
   options: BatchClusterOptions = {}
 ): BatchCluster[] {
-  const active = reminders.filter((r) => !r.completed);
+  const active = thingsToDo(reminders);
   if (active.length < 2) return [];
 
   const candidates: BatchCluster[] = [];

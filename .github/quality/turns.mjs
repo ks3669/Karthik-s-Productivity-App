@@ -131,6 +131,8 @@ async function walk(browser, origin, { name, ...screen }) {
     bins
   ], 'only the missed turns have moved');
   assert.deepEqual((await list()).filter(([title]) => title === plants), [[plants, 'any time'], [plants, 'Monday, 8:00 AM, weekly']]);
+  // Grandma of today and grandma of next year are one call, and not "2 Quick Calls" to do together.
+  assert.equal(await page.getByText('Quick Calls').count(), 0, `${name}: a moved turn is not counted twice`);
 
   // 3. One Undo brings back all of it, and nothing stands there twice, also not after the page is loaded again.
   if (isPhone) await press(button('Undo'));
