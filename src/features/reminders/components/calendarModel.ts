@@ -1,6 +1,12 @@
 import { comesAlmostDaily } from '../../../domain/reminders/dayLoad';
 import { groupByDay, type ListedReminder } from '../../../domain/reminders/listGroups';
-import { addDays, fallsOnSomeDay, occursOnDate, startOfDay } from '../../../domain/reminders/occurrence';
+import {
+  addDays,
+  fallsOnSomeDay,
+  occursOnDate,
+  scheduleOf,
+  startOfDay
+} from '../../../domain/reminders/occurrence';
 import { parseTimeMinutes } from '../../../domain/reminders/overdue';
 import { inOwnOrder, type OrderKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import { toIsoDate } from '../../../domain/reminders/schedule';
@@ -68,7 +74,7 @@ export function fillDays(
   const lateOn = new Map(late.map(({ reminder, day }) => [reminder.id, day]));
 
   for (const reminder of reminders) {
-    const { schedule } = reminder;
+    const schedule = scheduleOf(reminder);
     if (!schedule) continue;
     const minutes = parseTimeMinutes(schedule.time);
     // One that comes once can only be on its own day. That saves most of the work in a long list.
@@ -90,7 +96,7 @@ export function fillDays(
 /** All that falls on no day at all, so that nothing is ever missing in the calendar. */
 export function withoutDay(reminders: readonly ReminderItem[], own: OwnOrder = {}): ListedReminder[] {
   const items = reminders
-    .filter(({ schedule }) => !fallsOnSomeDay(schedule))
+    .filter((reminder) => !fallsOnSomeDay(scheduleOf(reminder)))
     .map((reminder): ListedReminder => ({
       reminder,
       group: 'anyDay',

@@ -1,6 +1,5 @@
-import type { ReminderSchedule } from './types';
-import { parseTimeMinutes } from './overdue';
-import { parseIsoDate, toIsoDate } from './schedule';
+import type { ReminderItem, ReminderSchedule } from './types';
+import { parseIsoDate, parseTimeMinutes, toIsoDate } from './schedule';
 
 /**
  * The one place that knows which days a reminder falls on. Home, the alerts, the calendars and
@@ -18,6 +17,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAY_NUMBERS = [0, 1, 2, 3, 4, 5, 6];
 /** How far the search for a next or an earlier day looks: 100 years. */
 const SEARCH_LIMIT_DAYS = 36_525;
+/** Two rhythms that agree this many times agree for good: every weekday and short months are among them. */
+const TURNS_TO_COMPARE = 8;
 
 /** The same calendar day with the time of day removed. */
 export function startOfDay(date: Date): Date {
@@ -203,6 +204,18 @@ export function fallsOnSomeDay(schedule: ReminderSchedule | null | undefined): b
 }
 
 /**
+ * The schedule to ask about a reminder. "Every week" and "every year" could once be saved without any
+ * day, and then they fell on none and never alerted. Such a rhythm counts from the day it was made. It
+ * is only read like that: what is saved stays as it is, and every other schedule comes back unchanged.
+ */
+export function scheduleOf(reminder: Pick<ReminderItem, 'schedule' | 'createdAt'>): ReminderSchedule | null {
+  const schedule = reminder.schedule ?? null;
+  if (!isReadable(schedule) || schedule.date || schedule.repeat === 'none' || fallsOnSomeDay(schedule)) return schedule;
+  const made = new Date(typeof reminder.createdAt === 'number' ? reminder.createdAt : Number.NaN);
+  return isRealDate(made) ? { ...schedule, date: toIsoDate(made) } : schedule;
+}
+
+/**
  * The first day after `after` that the schedule falls on, or null when there is none in the
  * next 100 years. It asks `occursOnDate` about one day at a time, so the two always agree.
  */
@@ -251,6 +264,62 @@ export function lastOccurrenceBefore(
     if (occursOnDate(schedule, day)) return day;
   }
   return null;
+}
+
+/**
+ * The turn that is open now: today's, or else the last one before today. Null when it has not come yet,
+ * or when there is no first day, because then nobody knows whether one was missed.
+ *
+ * The date of a rhythm is only the day on which it began. Whether something is late, was left over or
+ * can be moved depends on this day and never on that one.
+ */
+export function openTurn(schedule: ReminderSchedule | null | undefined, now: Date): Date | null {
+  const today = startOfDay(now);
+  if (occursOnDate(schedule, today)) return today;
+  return isReadable(schedule) && isRealDate(readStartDay(schedule)) ? lastOccurrenceBefore(schedule, today) : null;
+}
+
+/**
+ * Has a turn come before `day`? It gives the same answer as looking for the last one, but a long list can
+ * ask it for every reminder: it only needs the first turn, and that one is never far from the first day.
+ */
+export function cameBefore(schedule: ReminderSchedule | null | undefined, day: Date): boolean {
+  const start = isReadable(schedule) ? readStartDay(schedule) : null;
+  if (!isRealDate(start)) return false;
+  const first = occursOnDate(schedule, start) ? start : nextOccurrenceAfter(schedule, start);
+  return first !== null && daysBetween(first, day) > 0;
+}
+
+/** Do the two come on the same days from now on? It makes no difference when each of them began. */
+export function comeOnSameDays(
+  one: ReminderSchedule | null | undefined,
+  other: ReminderSchedule | null | undefined,
+  today: Date
+): boolean {
+  let day = today;
+  for (let turn = 0; turn < TURNS_TO_COMPARE; turn += 1) {
+    const next = nextOccurrenceAfter(one, day);
+    if (next?.getTime() !== nextOccurrenceAfter(other, day)?.getTime()) return false;
+    if (!next) return true;
+    day = next;
+  }
+  return true;
+}
+
+/** The same rhythm, beginning with its first turn after `day`, or null when none comes any more. */
+export function continueAfter(schedule: ReminderSchedule, day: Date): ReminderSchedule | null {
+  const next = nextOccurrenceAfter(schedule, day);
+  if (!next) return null;
+
+  const date = toIsoDate(next);
+  const moved: ReminderSchedule = { ...withoutMonthDay(schedule), date };
+  const start = readStartDay(schedule);
+  if (start && repeatsByMonth(schedule)) {
+    // Landing on a shorter month's last day must not turn "the 31st" into "the 28th" for good.
+    const wanted = wantedDayOfMonth(schedule, start);
+    if (wanted > next.getDate()) moved.monthDay = { day: wanted, date };
+  }
+  return moved;
 }
 
 /**
@@ -303,18 +372,7 @@ export function computeNextOccurrence(
   const doneToday = tickWasForToday(schedule, todayStart, completedAt);
   const earliest = doneToday ? todayStart : addDays(todayStart, -1);
   // The search looks at the days after this one: the later of the saved day and `earliest`.
-  const after = daysBetween(start, earliest) > 0 ? earliest : start;
-  const next = nextOccurrenceAfter(pattern, after);
-  if (!next) return null;
-
-  const date = toIsoDate(next);
-  const moved: ReminderSchedule = { ...withoutMonthDay(schedule), date };
-  if (repeatsByMonth(schedule)) {
-    // Landing on a shorter month's last day must not turn "the 31st" into "the 28th" for good.
-    const wanted = wantedDayOfMonth(pattern, start);
-    if (wanted > next.getDate()) moved.monthDay = { day: wanted, date };
-  }
-  return moved;
+  return continueAfter(pattern, daysBetween(start, earliest) > 0 ? earliest : start);
 }
 
 /**

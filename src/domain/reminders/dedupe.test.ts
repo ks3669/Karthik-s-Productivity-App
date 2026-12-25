@@ -205,3 +205,107 @@ describe('a monthly reminder whose day of the month was kept by "Next"', () => {
     ).toMatchObject({ kind: 'auto-replace', reason: 'same-schedule' });
   });
 });
+
+describe('when one of the two repeats', () => {
+  type Some = Partial<ReminderSchedule>;
+  const plan = (some: Some | null): ReminderSchedule | null => some && { date: null, time: null, repeat: 'none', ...some };
+  /** The one in the list, saved on Monday December 7, and the same words typed again on Tuesday the 22nd. */
+  const typedAgain = (there: Some | null, typed: Some | null, more: Partial<ReminderItem> = {}) => {
+    const existing = { ...makeRem('1', 'Take pills', plan(there)), createdAt: new Date(2026, 11, 7, 15).getTime(), ...more };
+    const decision = evaluateDuplicateReminder([existing], { title: 'take pills', schedule: plan(typed) }, ref);
+    if (decision.kind === 'none') throw new Error('It was not seen that the two have the same name');
+    const { kind, reason } = decision;
+    return { kind, reason, schedule: decision.kind === 'auto-replace' ? decision.nextSchedule : undefined };
+  };
+  const daily: ReminderSchedule = { repeat: 'daily', date: '2026-12-01', time: '08:00' };
+  const mondays: ReminderSchedule = { repeat: 'weekly', weeklyDays: [1], date: '2026-12-07', time: '08:00' };
+
+  it('asks before another time takes the place of one that repeats, also when that began long ago', () => {
+    expect(typedAgain(daily, { ...daily, date: '2026-12-22', time: '20:00' })).toEqual({ kind: 'conflict', reason: 'conflicting-time' });
+    expect(typedAgain(mondays, { ...mondays, date: '2026-12-28', time: '20:00' })).toEqual({ kind: 'conflict', reason: 'conflicting-time' });
+  });
+
+  it('asks when the two come on other days', () => {
+    const others: Array<[Some, Some]> = [
+      [mondays, { ...mondays, weeklyDays: [2], date: '2026-12-22' }],
+      [mondays, { ...mondays, weeklyDays: [1, 4], date: '2026-12-24' }],
+      [{ repeat: 'monthly', date: '2026-11-05' }, { repeat: 'monthly', date: '2027-01-20' }],
+      [{ repeat: 'yearly', date: '2020-03-03' }, { repeat: 'yearly', date: '2027-04-01' }],
+      [{ repeat: 'custom', customEvery: 2, customUnit: 'days', date: '2026-12-21' }, { repeat: 'custom', customEvery: 2, customUnit: 'days', date: '2026-12-22' }],
+      // The new one only begins in January.
+      [daily, { ...daily, date: '2027-01-11' }]
+    ];
+    for (const [there, typed] of others) {
+      expect(typedAgain(there, typed), JSON.stringify([there, typed])).toEqual({ kind: 'conflict', reason: 'conflicting-future-dates' });
+    }
+  });
+
+  it('asks when only one of the two repeats, or when they repeat differently', () => {
+    const others: Array<[Some, Some]> = [
+      [daily, { date: '2026-12-22', time: '08:00' }],
+      [{ date: '2026-12-18', time: '08:00' }, daily],
+      [{ date: '2026-12-22' }, { ...mondays, date: '2026-12-28' }],
+      [{ time: '08:00' }, { ...daily, date: '2026-12-22', time: '20:00' }],
+      [{ time: '08:00' }, { ...daily, date: '2026-12-22', time: null }],
+      [mondays, { ...daily, date: '2026-12-22' }],
+      [{ repeat: 'custom', customEvery: 2, customUnit: 'days', date: '2026-12-21' }, { repeat: 'custom', customEvery: 3, customUnit: 'days', date: '2026-12-23' }],
+      [{ repeat: 'custom', customEvery: 1, customUnit: 'weeks', date: '2026-12-21' }, { repeat: 'custom', customEvery: 1, customUnit: 'months', date: '2027-01-21' }]
+    ];
+    for (const [there, typed] of others) {
+      expect(typedAgain(there, typed), JSON.stringify([there, typed])).toEqual({ kind: 'conflict', reason: 'conflicting-repeat' });
+    }
+  });
+
+  it('sees that it is the same rhythm, and leaves the one in the list as it is', () => {
+    const same: Array<[Some, Some]> = [
+      [daily, { ...daily, date: '2026-12-22' }],
+      // The time of today is over, so the new one would begin tomorrow.
+      [daily, { ...daily, date: '2026-12-23' }],
+      [mondays, { ...mondays, date: '2026-12-28' }],
+      [mondays, { repeat: 'weekly', date: '2026-12-28', time: '08:00' }],
+      [{ repeat: 'monthly', date: '2026-11-05' }, { repeat: 'monthly', date: '2027-01-05' }],
+      [{ repeat: 'daily' }, { repeat: 'daily', date: '2026-12-22' }]
+    ];
+    for (const [there, typed] of same) {
+      expect(typedAgain(there, typed), JSON.stringify([there, typed])).toEqual({
+        kind: 'auto-replace',
+        reason: 'same-schedule',
+        schedule: plan(there)
+      });
+    }
+  });
+
+  it('gives it a time it did not have, and never takes one away, without losing a turn that is still open', () => {
+    expect(typedAgain({ ...mondays, time: null }, { ...mondays, date: '2026-12-28' })).toEqual({
+      kind: 'auto-replace',
+      reason: 'more-info',
+      schedule: plan(mondays)
+    });
+    expect(typedAgain(mondays, { ...mondays, date: '2026-12-28', time: null })).toEqual({
+      kind: 'auto-replace',
+      reason: 'keep-existing-richer',
+      schedule: plan(mondays)
+    });
+    expect(typedAgain({ time: '08:00' }, { ...daily, date: '2026-12-22' })).toMatchObject({ kind: 'auto-replace', reason: 'more-info' });
+  });
+
+  it('knows on which day one comes that was saved without any', () => {
+    // It counts from the Monday it was made on.
+    expect(typedAgain({ repeat: 'weekly' }, { repeat: 'weekly', date: '2026-12-28' })).toMatchObject({ reason: 'same-schedule' });
+    expect(typedAgain({ repeat: 'weekly' }, { repeat: 'weekly', date: '2026-12-22' })).toMatchObject({ kind: 'conflict' });
+  });
+
+  it('never takes a missed turn and its rhythm for the same', () => {
+    const once = makeRem('new', 'Take pills', { date: '2026-12-22', time: null, repeat: 'none' });
+    const rhythm = makeRem('1', 'Take pills', { ...mondays, date: '2026-12-28' });
+    const typed = (schedule: ReminderSchedule | null) => {
+      const decision = evaluateDuplicateReminder([once, rhythm], { title: 'Take pills', schedule }, ref);
+      return decision.kind === 'none' ? decision : [decision.reason, decision.existing.id];
+    };
+    expect(typed({ ...mondays, weeklyDays: [1], date: '2026-12-28' })).toEqual(['same-schedule', '1']);
+    expect(typed(once.schedule!)).toEqual(['same-schedule', 'new']);
+    // Another rhythm is about the rhythm, and another day is about the one that comes once.
+    expect(typed({ ...mondays, weeklyDays: [5], date: '2026-12-25' })).toEqual(['conflicting-future-dates', '1']);
+    expect(typed({ date: '2026-12-24', time: null, repeat: 'none' })).toEqual(['conflicting-future-dates', 'new']);
+  });
+});
