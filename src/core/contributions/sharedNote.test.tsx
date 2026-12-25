@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Share } from './api';
 import { SharedNote } from './SharedNote';
 import { canLeaveSharedNote } from './workspace';
@@ -387,6 +387,48 @@ it('asks when an answer got lost and somebody else has changed the same words si
   expect(isReview()).toBe(true);
   expect(saved.text).toBe('Leave on Sunday');
   expect(field()!.value).toBe('Leave on Saturday at noon');
+});
+
+describe('half an emoji, which the database does not take', () => {
+  const refuseHalves = ({ args }: Call) => {
+    if (/[\p{Cs}\0]/u.test(String(args.lines))) throw new TypeError('Only whole characters');
+  };
+
+  it('is saved as "\ufffd" once, and the note is at rest afterwards', async () => {
+    onTheWay = refuseHalves;
+    await open();
+    await click('Edit');
+    await type('Order the cake \ud83c');
+    await wait(6000);
+    expect(saved.text).toBe('Order the cake \ufffd');
+    expect(field()!.value).toBe(saved.text);
+    await wait(12000);
+    expect(only('document')).toHaveLength(1);
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+    await type('Order the cake \ufffd 🎂');
+    await wait(6000);
+    expect(isReview()).toBe(false);
+    expect(saved.text).toBe('Order the cake \ufffd 🎂');
+  });
+
+  it('brings no question when I go on writing behind it', async () => {
+    let arrive!: () => void;
+    onTheWay = async (call) => {
+      refuseHalves(call);
+      if (call.action === 'document') await new Promise<void>((done) => { arrive = done; });
+    };
+    await open();
+    await click('Edit');
+    await type('Order the cake \ud83c');
+    await wait(6000);
+    await type('Order the cake \ud83c and tea');
+    onTheWay = refuseHalves;
+    await act(async () => arrive());
+    await wait(6000);
+    expect(isReview()).toBe(false);
+    expect(saved.text).toBe('Order the cake \ufffd and tea');
+    expect(field()!.value).toBe(saved.text);
+  });
 });
 
 it('saves a word that the keyboard has not finished yet', async () => {
