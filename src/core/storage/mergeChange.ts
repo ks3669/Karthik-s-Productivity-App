@@ -97,7 +97,8 @@ function joinPlaces(
 /**
  * Puts what the server has now together with what was changed here. `was` is what the server had
  * when this browser last heard from it, so everything that is different in `mine` was changed here.
- * `isMine` knows the versions of items that this browser made itself.
+ * `isMine` knows the versions of items that this browser made itself. `knowsAllDeleted` is false when
+ * the marker of something that was deleted for good may be gone already.
  */
 export function joinServer(
   was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean
@@ -113,10 +114,11 @@ export function joinServer(
     // has saved its whole old list over it, and what is newer here has to go there again.
     if (isMine(place.item) || (old && newerBy(place.item, old.item) < 0)) before.set(id, place);
   }
-  for (const [id, { item }] of known) {
-    // The app always leaves a marker of what somebody deleted for good. Without one, the same has
-    // happened to something new. But the oldest markers go away, and then nobody can tell.
-    if (knowsAllDeleted && !item.purged && !there.has(id) && here.has(id)) before.delete(id);
+  for (const [id, { part }] of known) {
+    // The app never takes something out of the list without putting it, or its marker, into the bin.
+    // When it is in neither, an older version of the app has saved its whole old list over something
+    // new. What was in the bin stays away, because somebody wanted it gone.
+    if (knowsAllDeleted && part === 'items' && !there.has(id) && here.has(id)) before.delete(id);
   }
   return joinPlaces(before, here, now, now, false, known);
 }

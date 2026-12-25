@@ -154,17 +154,19 @@ export async function pushToCloud(
       await done(name, stamp);
       return true;
     };
-    // A page that is closing has no time for one after the other.
-    if (keepalive) return (await Promise.all([savePart('bin'), savePart('items')])).every(Boolean);
     // Something that moves is in both for a moment, never in neither. So what was put back stays in
     // the bin until the list has it, and what was deleted is in the bin before it leaves the list.
-    const listed = new Set(mine.items?.map(({ id }) => id));
-    const inBin = serverLists(key)?.bin ?? [];
-    const back = inBin.filter(({ id }) => listed.has(id));
-    const first = back.length ? [...mine.bin ?? [], ...back] : mine.bin;
-    const isThere = back.length > 0 && sameItems(first!, inBin);
-    if (!isThere && !await savePart('bin', first)) return false;
-    return await savePart('items') && await savePart('bin');
+    const there = serverLists(key);
+    const saveWithMoving = async (part: keyof ListState, other: keyof ListState): Promise<boolean> => {
+      const elsewhere = new Set(mine[other]?.map(({ id }) => id));
+      const moving = there?.[part]?.filter(({ id }) => elsewhere.has(id)) ?? [];
+      const list = [...mine[part] ?? [], ...moving];
+      if (!moving.length) return savePart(part);
+      return sameItems(list, there?.[part] ?? []) || savePart(part, list);
+    };
+    // A page that is closing has no time for one after the other, and any of them may not get there.
+    const first = await Promise.all([saveWithMoving('bin', 'items'), !keepalive || saveWithMoving('items', 'bin')]);
+    return first.every(Boolean) && await savePart('items') && await savePart('bin');
   };
 
   // The other tabs hear of a change before the server does.

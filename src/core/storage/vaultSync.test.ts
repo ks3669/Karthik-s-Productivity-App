@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
+import { buildKeyAad, createVaultKeyring, decryptPayload, encryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
 import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
 import { forgetAccountKey, loadAccountKey } from './accountKey';
@@ -153,6 +153,32 @@ it('hides local data on lock and restores a fresh device with recovery', async (
   expect(await localStore.get(K.NOTES, [])).toEqual(notes);
   setActiveUserScopeId('different');
   expect(await localStore.get(K.NOTES, [])).toEqual([]);
+});
+
+it.each([true, false])('locks and keeps its words when another device has turned the vault on meanwhile (this one sends first: %s)', async (sendsFirst) => {
+  cloud.set(K.NOTES, notes);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  cloud.set(E2EE_KEYRING_KEY, vault.keyring);
+  cloud.set(K.NOTES, await encryptPayload(vault.dek, notes, { aad: buildKeyAad(uid, K.NOTES), kid: vault.keyring.kid }));
+  const sealed = structuredClone(cloud.get(K.NOTES));
+  await localStore.set(K.NOTES, later);
+  const readable = () => vi.mocked(fetch).mock.calls.filter(([, init]) => String(init?.body).includes('Later')).length;
+  if (sendsFirst) expect(await flushPendingUserSync()).toBe(false);
+  else await syncUserWorkspaceNow(uid);
+  expect(isVaultLockedForUser(uid)).toBe(true);
+  // The save that finds out about the vault is refused. After that, nothing readable leaves this device.
+  expect(readable()).toBe(sendsFirst ? 1 : 0);
+  await localStore.set(K.NOTES, [{ ...later[0], title: 'Later still' }]);
+  await flushPendingUserSync();
+  await syncUserWorkspaceNow(uid);
+  expect(readable()).toBe(sendsFirst ? 1 : 0);
+  expect(cloud.get(K.NOTES)).toEqual(sealed);
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+  expect(onDevice()).not.toContain('Later');
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  expect(await cloudNotes()).toEqual(later);
 });
 
 it('rejects partial pulls without advancing the cursor or allowing a push', async () => {

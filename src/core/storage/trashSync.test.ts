@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteItem, TrashedNoteItem } from '../../domain/notes/types';
 import { STORAGE_KEYS } from './keys';
 import { localStore } from './localStore';
+import { separate } from './mergeChange';
 import { ServerRows } from './pretendServer';
 import { setActiveUserScopeId } from './scope';
-import { filterActiveByTombstones } from './syncMerge';
 import {
   executeConfirmedPermanentDelete,
   executeConfirmedRestore
@@ -226,8 +226,8 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
   });
 
   it('reconciles active lists against tombstones by timestamp', () => {
-    const tombstones = [{ id: 'a', deletedAt: 100, purged: true, purgedAt: 500 }];
-    expect(filterActiveByTombstones([{ id: 'a', updatedAt: 400 }], tombstones)).toEqual([]);
-    expect(filterActiveByTombstones([{ id: 'a', updatedAt: 600 }], tombstones)).toHaveLength(1);
+    const bin = [{ id: 'a', deletedAt: 100, purged: true, purgedAt: 500 }];
+    expect(separate({ items: [{ id: 'a', updatedAt: 400 }], bin })).toEqual({ items: [], bin });
+    expect(separate({ items: [{ id: 'a', updatedAt: 600 }], bin })).toEqual({ items: [{ id: 'a', updatedAt: 600 }], bin: [] });
   });
 });

@@ -277,6 +277,47 @@ describe('what two devices do to the things they both have', () => {
     expect([idsOf(items), idsOf(bin)]).toEqual([['old', 'two', 'three'], ['one']]);
   });
 
+  it.each([1, 2, 3])('has everything when one thing goes and one comes back, and the network ends after %i requests', async (count) => {
+    await phone.change(discard('one', 20));
+    await phone.change(putBack('old', 30));
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    let left = count;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method && String(url).includes('playground_kv') && (left -= 1) < 0) throw new TypeError('offline');
+      return real(url, init);
+    });
+    await phone.send();
+    vi.mocked(fetch).mockImplementation(real);
+    const there = onServer();
+    expect(new Set(idsOf([...there.items, ...there.bin]))).toEqual(new Set(['one', 'two', 'three', 'old']));
+    // Each of them is in the later place for everybody else, also when the phone never comes back.
+    const tablet = await open('tablet');
+    const { items, bin } = await inTheEnd(computer, tablet);
+    const isDone = count > 1;
+    expect(idsOf(bin)).toContain('one');
+    expect(idsOf(isDone ? items : bin)).toContain('old');
+    expect([...items, ...bin]).toHaveLength(4);
+    const last = await inTheEnd(phone, computer, tablet);
+    expect([idsOf(last.items), idsOf(last.bin)]).toEqual([['old', 'two', 'three'], ['one']]);
+  });
+
+  it.each(['the list', 'the bin'])('has everything when a page closes at once, and only %s gets there', async (arrives) => {
+    await phone.change(discard('one', 20));
+    await phone.change(putBack('old', 30));
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const isBin = `${url}${init?.body}`.includes(K.NOTES_TRASH);
+      if (init?.method && String(url).includes('playground_kv') && isBin !== (arrives === 'the bin')) throw new TypeError('closed');
+      return real(url, init);
+    });
+    await phone.flushPendingUserSync({ keepalive: true });
+    vi.mocked(fetch).mockImplementation(real);
+    const there = onServer();
+    expect(new Set(idsOf([...there.items, ...there.bin]))).toEqual(new Set(['one', 'two', 'three', 'old']));
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect([idsOf(items), idsOf(bin)]).toEqual([['old', 'two', 'three'], ['one']]);
+  });
+
   it('says that something is gone for good only when the server has that', async () => {
     const forGood = { id: 'old', activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] } as const;
     // The computer is quicker each time, so the phone has to try again.
@@ -360,6 +401,38 @@ describe('a device that still runs the version before this one', () => {
   });
 });
 
+describe('something that is gone from the server without a marker', () => {
+  const marker = (id: string) => ({ id, title: id, deletedAt: 5, purged: true, purgedAt: 50 }) as Note;
+
+  it('stays away when it was in the bin', async () => {
+    server.set(K.NOTES, [note('one')]).set(K.NOTES_TRASH, [note('old', 1, { deletedAt: 5 }), note('older', 1, { deletedAt: 4 })]);
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    server.set(K.NOTES_TRASH, [marker('old')]);
+    await phone.change(add('new', 60));
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect([idsOf(items), bin.map(({ id, purged }) => [id, purged])]).toEqual([['new', 'one'], [['old', true]]]);
+  });
+
+  it('stays away when the bin has as many markers as the app keeps', async () => {
+    server.set(K.NOTES, [note('one'), note('two')]);
+    const phone = await open('phone');
+    // Elsewhere, somebody deleted it and then emptied a bin with more things than that.
+    server.set(K.NOTES, [note('one')]).set(K.NOTES_TRASH, Array.from({ length: 100 }, (_, i) => marker(`n${i}`)));
+    await phone.change(add('new', 60));
+    expect(idsOf((await inTheEnd(phone)).items)).toEqual(['new', 'one']);
+  });
+
+  it('stays away when nobody here has heard from the server for a month, because markers go away too', async () => {
+    server.set(K.NOTES, [note('one'), note('two')]);
+    const phone = await open('phone');
+    server.set(K.NOTES, [note('one')]);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31 * 24 * 60 * 60 * 1000 });
+    const session = JSON.parse(localStorage.getItem('karthik_playground_supabase_session_v1')!);
+    localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({ ...session, expires_at: Date.now() / 1000 + 3600 }));
+    expect(idsOf((await inTheEnd(phone)).items)).toEqual(['one']);
+  });
+});
+
 it('takes a list over the next time when that failed once', async () => {
   server.set(K.NOTES, [note('one')]);
   const phone = await open('phone');
@@ -406,6 +479,38 @@ describe('two tabs in one browser, and a phone', () => {
     expect(await behind.send()).toBe(true);
     expect(saves().length - before).toBe(1);
     expect(idsOf(onServer().items)).toEqual(['from behind', 'from the front', 'from the phone', 'plan']);
+  });
+});
+
+describe('what an older version of the app or an import has left behind', () => {
+  it.each([2, 3])('is put right, and then %i devices become quiet', async (count) => {
+    const mess: Lists = {
+      items: [
+        note('twice', 5), note('twice', 5), note('both', 10, { html: '<p>In the list</p>' }), note('same', 5),
+        note('rival', 5), note('rival', 9, { html: '<p>Newer words</p>' }), note('gone', 5), note('back', 90), note('plain')
+      ],
+      bin: [
+        note('both', 4, { html: '<p>In the bin</p>', deletedAt: 20 }), note('same', 5, { deletedAt: 5 }), note('gone', 5, { purged: true, deletedAt: 6, purgedAt: 50 }),
+        note('back', 5, { purged: true, deletedAt: 6, purgedAt: 50 }), note('binned twice', 3, { deletedAt: 7 }), note('binned twice', 3, { deletedAt: 7 })
+      ]
+    };
+    server.set(K.NOTES, mess.items).set(K.NOTES_TRASH, mess.bin);
+    const devices: Device[] = [];
+    for (let i = 0; i < count; i += 1) devices.push(await open(`device ${i}`));
+    for (const [i, device] of devices.entries()) await device.change(add(`new ${i}`, 100 + i));
+    for (const device of devices) await device.send();
+    const { items, bin } = await inTheEnd(...devices);
+    const all = [...items, ...bin];
+    expect(new Set(idsOf(all)).size).toBe(all.length);
+    const words = new Set(all.map(({ html }) => html));
+    for (const { html, id } of [...mess.items, ...mess.bin]) if (id !== 'gone') expect(words).toContain(html);
+    expect(idsOf(items)).not.toContain('gone');
+    expect(idsOf(items)).toContain('back');
+    // Putting it right takes a few requests, and every later look at the server only one.
+    const sent = saves().length;
+    const asked = downloads().length;
+    for (let round = 0; round < 3; round += 1) for (const device of devices) await device.look();
+    expect([saves().length - sent, downloads().length - asked]).toEqual([0, 3 * count]);
   });
 });
 

@@ -321,7 +321,7 @@ export function restoreUnsent(uid: string, base: string, saved: unknown): void {
 }
 
 export const isProtected = (base: string) => unsent.has(base) && !unprotected.has(base);
-export const trashFirst = (a: string, b: string) => Number(b.includes('_trash_')) - Number(a.includes('_trash_'));
+const trashFirst = (a: string, b: string) => Number(b.includes('_trash_')) - Number(a.includes('_trash_'));
 
 /** These merge safely, item by item or by time. The rest are single choices. */
 function isMergeable(base: string): boolean {
