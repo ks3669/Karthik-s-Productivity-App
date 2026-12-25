@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerRows, serverRows } from './serverRows.mjs';
 
 const CODES = 'karthik_pg_search_codes_v1';
 const note = (id, title, html) => ({ id, title, html, createdAt: 1, updatedAt: 2 });
@@ -9,11 +10,11 @@ export async function checkServerSearch(browser, origin) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   context.setDefaultTimeout(12000);
   try {
-    let rows = [
-      { key: 'karthik_playground_notes_v1', value: [note('rocket', 'Rocket plans', '<p>private rocket words</p>'),
-        note('list', 'Long list', Array.from({ length: 30 }, (_, i) => `<p>Line ${i} of a long private list</p>`).join(''))] },
-      { key: 'karthik_playground_reminders_v1', value: [reminder('dentist', 'Dentist appointment'), reminder('tyres', 'Check tyres')] }
-    ].map(row => ({ ...row, updated_at: new Date().toISOString() }));
+    let rows = serverRows({
+      karthik_playground_notes_v1: [note('rocket', 'Rocket plans', '<p>private rocket words</p>'),
+        note('list', 'Long list', Array.from({ length: 30 }, (_, i) => `<p>Line ${i} of a long private list</p>`).join(''))],
+      karthik_playground_reminders_v1: [reminder('dentist', 'Dentist appointment'), reminder('tyres', 'Check tyres')]
+    });
     const foreign = { id: 's1', title: 'Check the boiler', owner: false, name: 'sam', access: 'read', state: 'accepted', unread: false };
     // Stands in for the database and for the model.
     let state = 'ask';
@@ -36,13 +37,11 @@ export async function checkServerSearch(browser, origin) {
       if (url.pathname === '/api/auth') return route.fulfill({ json: { ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600,
         user: { id: 'ann', email: 'ann@example.invalid', user_metadata: { username: 'ann' } } } });
       if (url.pathname.endsWith('/rpc/account_device_key')) return route.fulfill({ json: Buffer.alloc(32, 1).toString('base64') });
-      if (url.pathname.endsWith('/playground_kv'))
-        return request.method() === 'GET' ? route.fulfill({ json: rows }) : route.fulfill({ status: 201 });
+      if (url.pathname.endsWith('/playground_kv')) return answerRows(route, rows);
       if (url.pathname.endsWith('/rpc/enable_workspace_vault')) {
         const { ring, payloads } = request.postDataJSON();
         state = 'vault';
-        rows = Object.entries({ e2ee_keyring_v1: ring, ...payloads })
-          .map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
+        rows = serverRows({ e2ee_keyring_v1: ring, ...payloads });
         return route.fulfill({ status: 204 });
       }
       const smart = url.pathname.match(/\/rpc\/smart_search_(\w+)$/)?.[1];

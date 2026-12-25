@@ -10,7 +10,7 @@ import { BIN_OF, LIST_KEYS, PRIVATE_KEYS, type ListKey } from './keys';
 import { finishMoving } from './leftovers';
 import type { ListState } from './mergeChange';
 import { getActiveUserScopeId } from './scope';
-import { forgetVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
+import { forgetVersion, isNewVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
 import { sameJson } from './syncMerge';
 import { getSyncStatus, reportSyncError, updateSyncStatus } from './syncStatus';
 import { sendNow, tellServerRows } from './workspaceTabs';
@@ -126,7 +126,8 @@ export async function pushToCloud(
     if (value !== undefined && value !== null) {
       const version = await save(key, value);
       if (!version) return false;
-      if (!takeVersion(key, version)) return true;
+      if (!isNewVersion(key, version)) return true;
+      takeVersion(key, version);
       tellServerRows(uid, [{ key, value, version }]);
     }
     await done(key, stamp);
@@ -145,7 +146,8 @@ export async function pushToCloud(
         const version = await save(name, list);
         if (!version) return false;
         // Another tab may have said something newer about the server by now.
-        if (!takeVersion(name, version)) return true;
+        if (!isNewVersion(name, version)) return true;
+        takeVersion(name, version);
         setServerLists(key, { ...serverLists(key), [part]: list }, readLists(uid, key));
         tellServerRows(uid, [{ key: name, value: list, version }]);
       }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { answerRows, serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
 
 // Deletes synthetic accounts through the real screens. The mock server follows the same
@@ -20,7 +21,7 @@ const until = async (check, what) => {
 function createServer(providers) {
   const server = { users: new Map(), sessions: new Map(), deletions: [], mode: 'normal', uploads: true, chosen: 'ann' };
   for (const [name, id] of Object.entries(ids)) {
-    server.users.set(id, { name, rows: new Map([[NOTES, { value: note(`Words of ${name}`), at: new Date().toISOString() }]]) });
+    server.users.set(id, { name, rows: serverRows({ [NOTES]: note(`Words of ${name}`) }) });
   }
   server.start = uid => {
     const id = 'session-' + server.sessions.size;
@@ -90,15 +91,11 @@ async function openDevice(browser, origin, server, signedInAs) {
       return server.mode === 'reply-lost' ? route.abort() : json(true);
     }
     if (url.pathname.endsWith('/playground_kv')) {
-      if (request.method() === 'GET') {
-        const since = url.searchParams.get('updated_at')?.slice(3);
-        return json([...user?.rows ?? []].filter(([, row]) => !since || row.at > since)
-          .map(([key, row]) => ({ key, value: row.value, updated_at: row.at })));
+      if (request.method() !== 'GET') {
+        if (!server.uploads) return route.abort();
+        if (!user && request.method() === 'POST') return json({ code: '23503', message: 'violates foreign key constraint' }, 409);
       }
-      if (!server.uploads) return route.abort();
-      if (!user) return json({ code: '23503', message: 'violates foreign key constraint' }, 409);
-      for (const { key, value } of request.postDataJSON()) user.rows.set(key, { value, at: new Date().toISOString() });
-      return route.fulfill({ status: 201 });
+      return answerRows(route, user?.rows ?? serverRows());
     }
     if (!user) return json({ code: 'P0001', message: 'verified_account_required' }, 400);
     return json(request.postDataJSON()?.action === 'count' ? 0 : { items: [], avatars: {}, notices: [] });
@@ -340,8 +337,7 @@ async function onOtherDevices(browser, origin) {
 async function withLockedVault(browser, origin) {
   const server = createServer(['email', 'google']);
   const slot = { salt: 'A'.repeat(24), iterations: 600000, iv: 'A'.repeat(16), wrappedKey: 'A'.repeat(64) };
-  server.users.get(ids.ann).rows = new Map([['e2ee_keyring_v1', { at: new Date().toISOString(),
-    value: { __e2ee_keyring: 1, kid: 'demo', createdAt: 1, passphrase: slot, recovery: slot } }]]);
+  server.users.get(ids.ann).rows = serverRows({ e2ee_keyring_v1: { __e2ee_keyring: 1, kid: 'demo', createdAt: 1, passphrase: slot, recovery: slot } });
   const device = await openDevice(browser, origin, server, 'ann');
   const page = await device.open('home');
   await page.getByText('Unlock your private vault').waitFor();

@@ -1,3 +1,5 @@
+import { answerRows, serverRows } from './serverRows.mjs';
+
 /** What the database says when it refuses something. */
 class Refusal extends Error {}
 const no = message => { throw new Refusal(message); };
@@ -208,7 +210,7 @@ export function sharedWorld() {
 
 /** Signs a browser in as one of these people. Everything stays on this computer. */
 export async function signIn(context, origin, world, who, saved = {}) {
-  const rows = new Map(Object.entries(saved));
+  const rows = serverRows(saved);
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -217,12 +219,7 @@ export async function signIn(context, origin, world, who, saved = {}) {
       expires_at: Date.now() / 1000 + 3600, user: { id: who, email: who + '@example.invalid', user_metadata: { username: who } } } });
     if (url.pathname.endsWith('/rpc/account_device_key')) return route.fulfill({ json: Buffer.alloc(32, 1).toString('base64') });
     if (url.pathname.includes('/rpc/smart_search_')) return route.fulfill({ status: 404, json: {} });
-    if (url.pathname.endsWith('/playground_kv')) {
-      if (request.method() === 'GET') return route.fulfill({ json: [...rows].map(([key, value]) =>
-        ({ key, value, updated_at: '2026-01-01T12:00:00+00:00' })) });
-      for (const row of [request.postDataJSON()].flat()) rows.set(row.key, row.value);
-      return route.fulfill({ status: 201 });
-    }
+    if (url.pathname.endsWith('/playground_kv')) return answerRows(route, rows);
     if (url.pathname.endsWith('/rpc/contribution')) {
       // The database knows from the signed session who asks. Nothing in the request can say it.
       const me = request.headers().authorization?.replace('Bearer token-', '');

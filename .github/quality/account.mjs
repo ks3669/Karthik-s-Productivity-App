@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerRows, serverRows } from './serverRows.mjs';
 
 // One made-up person with some work and a made-up server, for the checks of Settings and of signing in.
 // All names, words and passphrases are made up.
@@ -41,7 +42,7 @@ export async function until(isTrue, words) {
  */
 export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now } = {}) {
   const errors = [];
-  const server = { rows: new Map(Object.entries({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved })), fails: false, offline: false, slow: null,
+  const server = { rows: serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null,
     auth: {}, asked: [], username, mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
@@ -83,7 +84,7 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
     if (url.pathname.endsWith('/rpc/enable_workspace_vault')) {
       const { ring, payloads } = request.postDataJSON();
       server.vaults += 1;
-      server.rows = new Map(Object.entries({ e2ee_keyring_v1: ring, ...payloads }));
+      server.rows = serverRows({ e2ee_keyring_v1: ring, ...payloads });
       return route.fulfill({ status: 204 });
     }
     if (url.pathname.includes('/rpc/smart_search_'))
@@ -92,16 +93,8 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
       await server.slow;
       if (server.offline) return route.abort();
       if (server.fails) return json({ message: 'no service' }, 503);
-      if (request.method() === 'PATCH') {
-        server.rows.set(url.searchParams.get('key').slice(3), request.postDataJSON().value);
-        return json([{}]);
-      }
-      if (request.method() !== 'GET') {
-        for (const { key, value } of request.postDataJSON()) server.rows.set(key, value);
-        return route.fulfill({ status: 201 });
-      }
-      server.pulls.push(url.searchParams.has('updated_at') ? 'news' : 'everything');
-      return json([...server.rows].map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+      if (request.method() === 'GET') server.pulls.push(url.searchParams.has('updated_at') ? 'news' : 'everything');
+      return answerRows(route, server.rows);
     }
     return json(request.postDataJSON()?.action === 'count' ? 0 : { items: [], avatars: {}, notices: [] });
   });

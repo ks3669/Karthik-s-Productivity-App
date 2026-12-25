@@ -102,8 +102,9 @@ function joinPlaces(
 export function joinServer(
   was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean
 ): ListState {
-  const now = inOnePlace(server);
-  const [there, here, known] = [now, mine, inOnePlace(was)].map(placesOf);
+  const known = placesOf(inOnePlace(was));
+  const now = withKnownWords(inOnePlace(server, known), known);
+  const [there, here] = [now, mine].map(placesOf);
   const before = new Map(known);
   for (const [id, place] of there) {
     const old = known.get(id);
@@ -123,18 +124,37 @@ export function joinServer(
 /**
  * Something that moves between the list and the bin is on the server in both for a moment, so that
  * it is never in neither. The device that moves it is not done yet. Until then the later place
- * counts, with the newest words.
+ * counts, with the newest words. But an older version of the app can also leave two versions of one
+ * note behind, each with words of its own. Then the one in the bin becomes a note of its own.
  */
-function inOnePlace(server: ListState): ListState {
-  const binned = new Set(server.bin?.map(({ id }) => id));
-  if (!server.items?.some(({ id }) => binned.has(id))) return server;
-  return addNewer({ items: server.items, bin: [] }, { items: [], bin: server.bin }, 'other');
+function inOnePlace(server: ListState, known?: Places): ListState {
+  const listed = new Map(server.items?.map((item) => [item.id, item]));
+  if (!server.bin?.some(({ id }) => listed.has(id))) return server;
+  const bin = server.bin.map((item) => {
+    const other = listed.get(item.id);
+    if (!other || other.purged || item.purged) return item;
+    const [older, newer] = (item.updatedAt ?? 0) < (other.updatedAt ?? 0) ? [item, other] : [other, item];
+    return hasOwnWords(older, newer, known?.get(item.id)?.item) ? withOwnId(item) : item;
+  });
+  return addNewer({ items: server.items, bin: [] }, { items: [], bin }, 'other');
+}
+
+/** Somebody deleted an item with an older version of the app, and did not know its newest words. */
+function withKnownWords(server: ListState, known: Places): ListState {
+  let changed = false;
+  const bin = server.bin?.map((item) => {
+    const old = known.get(item.id)?.item;
+    const next = old && newerBy(item, old) >= 0 ? withNewerWords(item, old) : item;
+    changed ||= next !== item;
+    return next;
+  });
+  return changed ? { ...server, bin } : server;
 }
 
 /**
- * The same for a tab that was just opened, and that knows nothing else about these lists. Then the
- * one in the list and the one in the bin can also be two versions of one item, which an older
- * version of the app has left behind. Such a pair stays, and `separate` keeps both.
+ * For a tab that was just opened, and that knows nothing else about these lists. Two versions of
+ * one item, which an older version of the app has left behind, stay as they are, and `separate`
+ * keeps both. Only the half of something that is on its way to the other place goes.
  */
 export function withoutHalves(server: ListState): ListState {
   const binned = new Map(server.bin?.map((item) => [item.id, item]));
@@ -144,7 +164,8 @@ export function withoutHalves(server: ListState): ListState {
     if (!other || item.purged || other.purged) continue;
     const inBin = newerBy(other, item) > 0;
     const sameWords = sameJson({ ...item, updatedAt: 0, deletedAt: 0 }, { ...other, updatedAt: 0, deletedAt: 0 });
-    if (sameWords || (inBin && (other.updatedAt ?? 0) > (item.updatedAt ?? 0))) left.add(inBin ? item : other);
+    const isOlder = inBin && (other.updatedAt ?? 0) > (item.updatedAt ?? 0) && !hasOwnWords(item, other);
+    if (sameWords || isOlder) left.add(inBin ? item : other);
   }
   if (!left.size) return server;
   return { items: server.items?.filter((item) => !left.has(item)), bin: server.bin?.filter((item) => !left.has(item)) };
@@ -198,12 +219,16 @@ export function separate<Lists extends ListState>(lists: Lists): Lists {
     const keeper = keepers.get(item.id)!;
     if (item === keeper) return item;
     if (item.purged || keeper.purged || sameContent(item, keeper)) return [];
-    // Links to people belong to the one that keeps the id.
-    const { shareIds: _s, ...rest } = item as Note;
-    return { ...rest, id: `${item.id}-${itemTimestamp(item)}` };
+    return withOwnId(item);
   };
   // Again, in case one of the new ids is taken as well.
   return separate({ ...lists, ...(lists.items && { items: lists.items.flatMap(own) }), ...(lists.bin && { bin: lists.bin.flatMap(own) }) });
+}
+
+/** Every device gives it the same id. Links to people belong to the one that keeps the old id. */
+function withOwnId(item: SyncIdItem): SyncIdItem {
+  const { shareIds: _s, ...rest } = item as Note;
+  return { ...rest, id: `${item.id}-${itemTimestamp(item)}` };
 }
 
 /** True when a page that shows `shown` has nothing to catch up with. Cheap, because typing asks it for every key. */
@@ -350,6 +375,12 @@ function keepOtherText(
   };
   result.set(id, { item: extra, part });
   return id;
+}
+
+/** Whether a version of a note has words that are neither in the other one nor in the one that both were made from. */
+function hasOwnWords(item: SyncIdItem, other: SyncIdItem, was?: SyncIdItem): boolean {
+  const text = textOf(item);
+  return Boolean(text) && text !== (was && textOf(was)) && !hasAllOf(textOf(other), text!);
 }
 
 /**

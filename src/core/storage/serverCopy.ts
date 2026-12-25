@@ -20,13 +20,16 @@ export const versionOf = (key: string) => versions.get(key);
 export const knownVersions = () => [...versions.values()];
 export const serverLists = (key: ListKey) => lists.get(key);
 
-/** Returns false for a version that is not newer than the known one. The server writes them so that they sort as text. */
-export function takeVersion(key: string, version: string | undefined): boolean {
+/** Whether a version is newer than the known one. The server writes them so that they sort as text. */
+export function isNewVersion(key: string, version: string | undefined): boolean {
   const known = versions.get(key);
-  if (known && version && version <= known) return false;
+  return !known || !version || version > known;
+}
+
+/** Without a version, the next download brings the row. */
+export function takeVersion(key: string, version: string | undefined): void {
   if (version) versions.set(key, version);
   else versions.delete(key);
-  return true;
 }
 
 /** Another device saved this row, so the next download has to bring it. */

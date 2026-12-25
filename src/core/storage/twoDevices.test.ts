@@ -300,12 +300,13 @@ describe('what two devices do to the things they both have', () => {
 describe('a device that still runs the version before this one', () => {
   /** It sends its whole list, over whatever is there. */
   const older = () => {
-    const known = structuredClone(onServer());
+    let known = structuredClone(onServer());
     return {
       save(update: (shown: Lists) => Partial<Lists>) {
         const next = { ...known, ...update(known) };
         server.set(K.NOTES, next.items);
         if (next.bin !== known.bin) server.set(K.NOTES_TRASH, next.bin);
+        known = next;
       }
     };
   };
@@ -323,6 +324,29 @@ describe('a device that still runs the version before this one', () => {
     expect(idsOf(bin)).toEqual(['three']);
   });
 
+  it('deletes a note and does not know the newest words, so those go into the bin with it', async () => {
+    server.set(K.NOTES, [note('one'), note('two')]);
+    const [phone, computer, old] = [await open('phone'), await open('computer'), older()];
+    await phone.change(edit('one', { html: '<p>The newest words</p>', updatedAt: 20 }));
+    await phone.send();
+    old.save(discard('one', 30));
+    const { items, bin } = await inTheEnd(computer, phone);
+    expect(idsOf(items)).toEqual(['two']);
+    expect(bin.map(({ id, html }) => [id, html])).toEqual([['one', '<p>The newest words</p>']]);
+  });
+
+  it('and a second one leave two versions of one note, and nobody loses the words of either', async () => {
+    server.set(K.NOTES, [note('one'), note('two')]);
+    const [phone, tablet, laptop] = [await open('phone'), older(), older()];
+    tablet.save(edit('one', { html: '<p>Written on the tablet</p>', updatedAt: 20 }));
+    laptop.save(edit('one', { html: '<p>And this on the laptop</p>', updatedAt: 25 }));
+    laptop.save(discard('one', 30));
+    tablet.save(edit('two', { title: 'New title', updatedAt: 40 }));
+    // One device knew the note before, and one is new.
+    const { items, bin } = await inTheEnd(phone, await open('computer'));
+    expect([...items, ...bin].map(({ html }) => html).sort()).toEqual(['<p>And this on the laptop</p>', '<p>Written on the tablet</p>', '<p>two</p>']);
+  });
+
   it('deletes something for good, and nobody brings that back', async () => {
     const many = Array.from({ length: 120 }, (_, i) => note(`n${i}`, 1, { deletedAt: 5 }));
     server.set(K.NOTES, [note('one')]).set(K.NOTES_TRASH, many);
@@ -334,6 +358,23 @@ describe('a device that still runs the version before this one', () => {
     expect(idsOf(items)).toEqual(['new', 'one']);
     expect(bin.filter(({ purged }) => !purged)).toEqual([]);
   });
+});
+
+it('takes a list over the next time when that failed once', async () => {
+  server.set(K.NOTES, [note('one')]);
+  const phone = await open('phone');
+  server.set(K.NOTES, [note('one'), note('from the computer', 10)]);
+  const { parse } = JSON;
+  // Something goes wrong while the lists are put together, after the answer came.
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('made up'); });
+  const failing = vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+    if (String(text).startsWith('[{"id":"one"')) throw new Error('made up');
+    return parse(text, reviver);
+  });
+  await phone.look();
+  failing.mockRestore();
+  await phone.change(add('from the phone', 20));
+  expect(idsOf((await inTheEnd(phone)).items).sort()).toEqual(['from the computer', 'from the phone', 'one']);
 });
 
 describe('two tabs in one browser, and a phone', () => {

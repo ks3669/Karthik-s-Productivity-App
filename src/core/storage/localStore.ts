@@ -48,7 +48,7 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
+import { isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
 import { mergeConflictValue, toList } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
 import {
@@ -181,7 +181,7 @@ export async function pushUserWorkspaceToServer(
     // Two devices that both try again at once would only meet again.
     if (round > 1) await new Promise((resolve) => setTimeout(resolve, Math.random() * 200 * round));
     // Puts what the other device saved together with what is here.
-    await hydrateUserWorkspaceFromServer(userId, { fullRefresh: round > 2 });
+    await hydrateUserWorkspaceFromServer(userId);
   }
   cancelScheduledSync();
   reportSyncError('Could not save online yet. Your changes are kept on this device and will be sent again.');
@@ -241,7 +241,8 @@ async function pushToDevServer(
  * changed in this tab.
  */
 function takeServerRows(uid: string, rows: ServerRow[], isDownload: boolean): boolean {
-  const news = new Map(rows.filter(({ key, version }) => isCloudSyncableKey(key) && takeVersion(key, version)).map(({ key, value }) => [key, value]));
+  const newer = rows.filter(({ key, version }) => isCloudSyncableKey(key) && isNewVersion(key, version));
+  const news = new Map(newer.map(({ key, value }) => [key, value]));
   let changed = false;
   for (const key of LIST_KEYS) {
     const bin = BIN_OF[key];
@@ -252,6 +253,8 @@ function takeServerRows(uid: string, rows: ServerRow[], isDownload: boolean): bo
     news.delete(bin);
   }
   for (const [key, value] of news) if (value !== undefined && value !== null && mergeServerValue(uid, key, value)) changed = true;
+  // Only now. If something goes wrong before, the next download has to bring these rows again.
+  newer.forEach(({ key, version }) => takeVersion(key, version));
   return changed;
 }
 
