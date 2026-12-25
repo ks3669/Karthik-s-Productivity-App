@@ -127,6 +127,12 @@
       padding-inline: 4px 0;
     }
   }
+  /* In a line of its own it begins where the title begins. */
+  @container start (max-width: 560px) {
+    .start-acts > .start-move {
+      margin-inline-start: -10px;
+    }
+  }
   /* Holds back presses on Home for a moment after the card changed. Nothing to see. */
   .do-now-shield {
     position: absolute;

@@ -9,6 +9,13 @@
     overflow-wrap: anywhere;
     /* What is scrolled into sight comes to rest below the head, and not on the very edge of a phone. */
     scroll-padding-block: 72px calc(20px + env(safe-area-inset-bottom));
+    /* It opens as high as it stays. What is in it comes from the server a moment later. */
+    min-height: min(21rem, 60dvh);
+  }
+  @media (max-width: 700px) {
+    .cn-panel {
+      min-height: min(23rem, 60dvh);
+    }
   }
   .cn-panel :is(p, ul) {
     margin: 0;
