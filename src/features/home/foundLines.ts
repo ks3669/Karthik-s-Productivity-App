@@ -1,8 +1,6 @@
-import { isOneSlipAway, type UniversalNoteHit, type UniversalReminderHit } from '../../core/search/searchEngine';
-import { heardSchedule, parseSpokenReminder, saysWhen } from '../../core/voice/voiceCleaner';
-import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
+import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
+import { heardSchedule, parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { titleFrom } from '../../domain/notes/title';
-import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
 import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
 import type { ReminderItem } from '../../domain/reminders/types';
 
@@ -33,13 +31,19 @@ const relatedWords = (hit: { related?: boolean }, below = '') =>
   hit.related ? (below ? 'Related' : 'Related by meaning') : undefined;
 
 type Hit = UniversalReminderHit | UniversalNoteHit;
-const isComplete = (hit: Hit) => !hit.related && !hit.partial;
+/** An accent or a vowel sign belongs to its letter. */
+const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 
-/** What somebody new finds here. The words of nearly every task stand somewhere in it, so only the title counts. */
-const EXAMPLES = new Set([...SEED_NOTES_10, ...DEFAULT_REMINDERS].map(({ title }) => title));
-const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-const isOnlyExample = ({ title }: Hit, typed: string) => EXAMPLES.has(title) &&
-  !wordsOf(typed).every((word) => wordsOf(title).some((own) => own.startsWith(word) || isOneSlipAway(word, own)));
+/**
+ * Whether something is called what was typed: every typed word begins a word in its title. A slip does
+ * not count, and neither do words from inside a note, a step or what only fits by its meaning. A done
+ * one does not count either: to buy milk again is a new task.
+ */
+function isCalled(hit: Hit, typed: string[]): boolean {
+  if (typed.length === 0 || hit.related || ('completed' in hit && hit.completed)) return false;
+  const title = wordsOf(hit.title);
+  return typed.every((word) => title.some((own) => own.startsWith(word)));
+}
 
 function reminderLine(hit: UniversalReminderHit, now: Date, saved?: ReminderItem): FoundLine {
   // Without a day it counts for today when it is marked Today or Urgent, or else any day is fine.
@@ -74,10 +78,11 @@ function noteLine(hit: UniversalNoteHit): FoundLine {
 }
 
 /**
- * Everything that fits what was typed. Enter adds it, unless something has all of these words: then it
- * was a search, and Enter opens that. Only the words decide. What fits by its meaning comes a moment
- * later, and Enter must not do something else by then. To write a note about it is always the last thing
- * to choose. Only the search knows the examples for somebody new, so its own words say when one of those is.
+ * Everything that fits what was typed, in its order. Enter always does the first line: it adds what was
+ * typed, unless something is called that. To open something by mistake loses the typed words, and to add
+ * something by mistake can be undone. What fits by its meaning comes a moment later and only moves the
+ * lines below. Only the search knows the examples for somebody new, so its own words say when one of
+ * those is.
  */
 export function foundLines(
   typed: string,
@@ -85,29 +90,31 @@ export function foundLines(
   now: Date,
   saved: readonly ReminderItem[]
 ): {
+  /** What Enter does. A single letter is nothing to add, so it can be missing then. */
+  first: FoundLine | null;
   reminders: FoundLine[];
   notes: FoundLine[];
-  add: FoundLine | null;
-  addFirst: boolean;
-  write: FoundLine | null;
-  /** The line that was searched for. Something with only some of the words can stand above it. */
-  meant?: string;
+  /** What else can be done with the words. To write a note about it is always the last thing to choose. */
+  offers: FoundLine[];
 } {
   const words = typed.trim();
   const reminders = found.reminders.map((hit) => reminderLine(hit, now, saved.find(({ id }) => id === hit.id)));
   const notes = found.notes.map(noteLine);
-  if (words.length < 2) return { reminders, notes, add: null, addFirst: false, write: null };
 
-  const heard = parseSpokenReminder(words, now);
-  const isMore = saysWhen(heard) && heard.title.toLowerCase() !== words.toLowerCase();
+  const offers: FoundLine[] = [];
+  if (words.length > 1) {
+    const heard = parseSpokenReminder(words, now);
+    offers.push(
+      { id: 'add', kind: 'add', title: `Remind me: ${heard.title || words}`, side: scheduleWords(heardSchedule(heard, now), now) },
+      { id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` }
+    );
+  }
+
   const hits = [...found.reminders, ...found.notes];
-  const meant = hits.findIndex((hit) => (hit.exact || hit.typo) && !isOnlyExample(hit, words));
-  return {
-    reminders,
-    notes,
-    add: { id: 'add', kind: 'add', title: `Remind me: ${heard.title || words}`, side: scheduleWords(heardSchedule(heard, now), now) },
-    addFirst: isMore ? !hits.some((hit) => isComplete(hit) && !isOnlyExample(hit, words)) : meant < 0,
-    write: { id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` },
-    meant: [...reminders, ...notes][meant]?.id
-  };
+  const called = hits.filter((hit) => isCalled(hit, wordsOf(words)));
+  // The one with the words as they were typed comes first. The search moves it there as well, but later.
+  const best = called.find((hit) => hit.exact) ?? called[0];
+  const first = (best && [...reminders, ...notes][hits.indexOf(best)]) ?? offers.shift() ?? null;
+  const isBelow = (line: FoundLine) => line !== first;
+  return { first, reminders: reminders.filter(isBelow), notes: notes.filter(isBelow), offers };
 }

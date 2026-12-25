@@ -506,6 +506,10 @@ async function aStartedNote(browser, origin) {
     const isBelow = (one, other) => one.left === other.left && Math.abs(one.top - other.bottom) < 4;
     assert(parts.every(part => part.isWhole) && (width < 700 ? isBelow(when, title) && isBelow(step, when) : when.left > title.left && isBelow(step, title)),
       `At ${width}: ${JSON.stringify(parts)}`);
+    // Enter does the first line, and this one is called that. The letters of a phone cover the lower half of the page.
+    const [first] = await page.locator('.universal-result-btn').evaluateAll(all => all.map(line =>
+      ({ words: line.innerText, isLit: line.classList.contains('is-active'), bottom: line.getBoundingClientRect().bottom })));
+    assert(first.isLit && first.words.startsWith('Send the December invoice') && first.bottom < 844 / 2, `At ${width}: ${JSON.stringify(first)}`);
     await shot(page, 'home-found-' + width);
   }
   const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });

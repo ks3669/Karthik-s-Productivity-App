@@ -272,8 +272,11 @@ describe('the white line, with the keyboard and for adding', () => {
     await type('call');
     await key('ArrowDown');
     await key('ArrowDown');
+    const list = host.querySelector('.universal-search-results')!;
+    list.scrollTop = 90;
     await type('call m');
     expect(lit()).toBe(lines()[0]);
+    expect(list.scrollTop, 'and it is in sight').toBe(0);
   });
 
   it('puts adding first when a day was typed, says what it understood, and adds it once', async () => {
@@ -313,22 +316,83 @@ describe('the white line, with the keyboard and for adding', () => {
     expect(lit()).toBe('Jazz Guitar Voicings & Modal Colors');
   });
 
-  it('opens the note that has all of the words, also when a reminder above it has one of them', async () => {
-    const recipe = { id: 'n', title: 'Mom’s soup recipe', html: '<p>Carrots</p>', createdAt: 1, updatedAt: 1 };
-    await act(async () => {
-      window.localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([recipe]));
-      window.dispatchEvent(new CustomEvent('playground:notes-updated'));
-    });
+  /** Somebody who has written a lot already. */
+  const has = (reminders: object[], notes: Array<{ id: string; title: string; html: string }>) => act(async () => {
+    window.localStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(reminders));
+    window.localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes.map((note) => ({ ...note, createdAt: 1, updatedAt: 1 }))));
+    window.dispatchEvent(new CustomEvent('playground:reminders-updated'));
+    window.dispatchEvent(new CustomEvent('playground:notes-updated'));
+  });
+
+  it.each([
+    // Some of the words are in a reminder, and words like them in a note.
+    'Book flights Friday', 'Feed the cat Friday',
+    // Only a slip away from "Call Tom", which is for tomorrow.
+    'Call Tim tomorrow',
+    // It is ticked already, so this is a new one.
+    'Buy milk',
+    // Deep inside a note, as words of their own and inside of other words.
+    'Clean the kitchen', 'Fix the light',
+    'Jazz gitar'
+  ])('adds "%s", because nothing is called that', async (words) => {
+    await has([
+      saved('a', 'Book train tickets home'), saved('b', 'Finish the slides for Monday'), { ...saved('d', 'Buy milk'), completed: true },
+      { ...saved('c', 'Call Tom'), schedule: { date: '2026-12-24', time: '10:00', repeat: 'none' } }
+    ], [
+      { id: 'n1', title: 'Weekend trip', html: '<p>Two nights by the lake from Friday on. We can cook there, so we need only one evening out.</p>' },
+      { id: 'n2', title: 'House', html: '<p>The roof was fixed before the sunlight came in. On Sundays we clean the kitchen.</p>' },
+      { id: 'n3', title: 'Jazz Guitar Voicings', html: '<p>Chords</p>' }
+    ]);
+    await type(words);
+    expect(lines().length, 'Something was found').toBeGreaterThan(2);
+    expect(lines()[0]).toBe(`Remind me: ${words.replace(/ (Friday|tomorrow)$/, '')}`);
+    expect(lit()).toBe(lines()[0]);
+    await key('Enter');
+    expect(onAdd.mock.calls).toEqual([[words]]);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('opens what is called that, also with one word', async () => {
+    await has([saved('a', 'Call the dentist'), saved('b', 'Buy milk and bread')], [{ id: 'n', title: 'Tea', html: '<p>With milk</p>' }]);
+    for (const words of ['milk', 'bre', 'buy milk']) {
+      await type(words);
+      expect([lines()[0], lit()], words).toEqual(['Buy milk and bread', 'Buy milk and bread']);
+      expect(host.querySelector('.found-nothing'), 'It is not said that nothing was found').toBeNull();
+    }
+    await key('Enter');
+    expect(consumePendingHighlightTarget('reminder')).toEqual({ id: 'b' });
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('puts a note that is called that above the reminders with some of the words', async () => {
+    await has([saved('a', 'Call the plumber'), saved('b', 'Call mom')], [{ id: 'n', title: 'Mom’s soup recipe', html: '<p>Carrots</p>' }]);
     await type('soup recipe mom');
-    expect(lines()[0]).toBe('Call mom');
+    expect(lines()).toEqual(['Mom’s soup recipe', 'Call mom', 'Remind me: Soup recipe mom', 'Start a note: Soup recipe mom']);
     expect(lit()).toBe('Mom’s soup recipe');
+    // The picture says what it is, but only to the eyes.
+    expect(host.querySelector('.is-active')!.closest('[role="group"]')!.getAttribute('aria-label')).toBe('Note');
     // The arrow keys go on from there.
-    await key('ArrowUp');
-    expect(lit()).toBe('Call mom');
     await key('ArrowDown');
+    expect(lit()).toBe('Call mom');
+    await key('ArrowUp');
     await key('Enter');
     expect(consumePendingHighlightTarget('notes')).toEqual({ id: 'n' });
     expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('still does the first line after a finger has moved the list. Only a mouse chooses by moving', async () => {
+    const move = (pointerType: string, line: number) => act(async () => void host.querySelectorAll('.universal-result-btn')[line]
+      .dispatchEvent(new window.PointerEvent('pointermove', { pointerType, bubbles: true })));
+    await type('Call Sam');
+    expect(lines()).toHaveLength(4);
+    await move('mouse', 1);
+    expect(lit()).toBe(lines()[1]);
+    await move('mouse', 0);
+    await move('touch', 1);
+    expect(lit()).toBe('Remind me: Call Sam');
+    await key('Enter');
+    expect(onAdd.mock.calls).toEqual([['Call Sam']]);
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it('keeps the words when they could not be saved, and tries again', async () => {

@@ -429,7 +429,9 @@ describe('Home with what is really saved', () => {
     expect(found.find((words) => words!.includes('Repot'))).toContain('Friday');
     // A done one is struck through for the eyes. Somebody who hears the page is told as well.
     expect(found.find((words) => words!.includes('Sell'))).toContain('Done, Dec 21');
+    // One step down, because to do it again is a new task and stands first.
     await type('sell the old');
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     expect(document.querySelector('.home-search .sr-only[role="status"]')!.textContent).toBe('Sell the old plants, Done, Dec 21');
   });
 
