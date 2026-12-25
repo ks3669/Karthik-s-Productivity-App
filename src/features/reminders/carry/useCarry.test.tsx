@@ -2,6 +2,7 @@
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Rename } from '../components/Rename';
 import { useCarry, type CarryPlace, type InHand } from './useCarry';
 
 /** Three places next to each other, each 100 wide. The third one takes nothing. */
@@ -17,6 +18,7 @@ const putDown = vi.fn();
 const show = vi.fn();
 const say = vi.fn();
 const pressed = vi.fn();
+const renamed = vi.fn();
 let inHand: InHand<CarryPlace> | null;
 let root: Root;
 let box: HTMLElement;
@@ -37,6 +39,8 @@ function Page() {
     <section ref={page} onClick={pressed}>
       <b tabIndex={0}>Buy milk</b>
       <button type="button">any time</button>
+      {/* As in the calendar: the card of the same reminder, which goes away while that is in the hand. */}
+      {!inHand && <Rename words="Buy milk" label="Edit title" max={120} onSave={renamed} />}
     </section>
   );
 }
@@ -290,5 +294,35 @@ describe('with the keyboard', () => {
     expect(key('ArrowDown', { altKey: true, metaKey: true })).toBe(false);
     expect(putDown).not.toHaveBeenCalled();
     expect(inHand).toBeNull();
+  });
+});
+
+describe('while somebody writes', () => {
+  /** Opens the title and types. A finger that presses elsewhere leaves the keyboard in it. */
+  const write = (words: string) => {
+    act(() => box.querySelector<HTMLElement>('.row-title')!.click());
+    const field = box.querySelector<HTMLElement>('[role="textbox"]')!;
+    expect(document.activeElement).toBe(field);
+    field.textContent = words;
+  };
+
+  it('keeps the words when a finger lifts the reminder they belong to', async () => {
+    write('Buy oat milk');
+    hand('pointerdown', 10, { finger: true });
+    expect(renamed).not.toHaveBeenCalled();
+    await wait(400);
+    expect(inHand).toEqual({ id: 'milk', place: PLACES[0] });
+    expect(renamed).toHaveBeenCalledExactlyOnceWith('Buy oat milk');
+    hand('pointerup', 10, { finger: true });
+    expect(renamed).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the keyboard where it is when it is not in a field', async () => {
+    box.querySelector('b')!.focus();
+    hand('pointerdown', 10, { finger: true });
+    await wait(400);
+    expect(inHand).not.toBeNull();
+    expect(document.activeElement).toBe(box.querySelector('b'));
+    hand('pointerup', 10, { finger: true });
   });
 });
