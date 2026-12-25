@@ -9,7 +9,7 @@ export const ACCOUNT_DELETED_EVENT = 'playground:account-deleted';
 interface TokenDetails { sub?: string; app_metadata?: { provider?: unknown; providers?: unknown } }
 
 /** Reads what the server wrote in the session token. The server still checks everything itself. */
-function readToken(token: string | null): TokenDetails {
+export function readToken(token: string | null): TokenDetails {
   try {
     const part = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(part), (char) => char.charCodeAt(0));

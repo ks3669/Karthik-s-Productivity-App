@@ -9,8 +9,8 @@ import { IN_HAND } from './carry.mjs';
 
 export async function checkCalendarCarry(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([toAnotherDay, overTheSide, inAMonth, byFinger, onASmallPhone, withoutMovement].map(walk => walk(browser, origin)));
-  console.log('Carrying in the calendar: another day, any day, another week and month, with a mouse and a finger passed');
+  await Promise.all([toAnotherDay, overTheSide, inAMonth, byFinger, whileWriting, onASmallPhone, withoutMovement].map(walk => walk(browser, origin)));
+  console.log('Carrying in the calendar: another day, any day, another week and month, with a mouse and a finger, also while somebody writes, passed');
 }
 
 /** The calendar, and a hand for it. */
@@ -264,8 +264,8 @@ async function byFinger(browser, origin) {
 
   // A finger that moves at once scrolls.
   let from = await at('2026-12-24', 'Book the train');
-  await touch('touchStart', from);
-  await slide(from, { x: from.x, y: from.y - 160 });
+  // Both are sent together. To wait for the answer in between would be a rest, and on a slow machine a long one.
+  await Promise.all([touch('touchStart', from), slide(from, { x: from.x, y: from.y - 160 })]);
   assert.equal(await capsule(), '');
   assert.ok(await scrolled() > 80, `${name}: the page scrolls under a finger that does not rest`);
   await touch('touchEnd');
@@ -309,6 +309,37 @@ async function byFinger(browser, origin) {
   assert.equal(await capsule(), '');
   await touch('touchEnd');
   assert.deepEqual(await all(), before);
+  await done();
+}
+
+/** A finger does not take the keyboard out of a field. What is written there is kept all the same. */
+async function whileWriting(browser, origin) {
+  const { page, name, entry, picked, at, on, bring, looked, rested, saved, isSaved, done } = await openWithHand(browser, origin, PHONE);
+  const { touch, slide, rest } = await fingerOn(page, looked);
+  const carry = async (from, to, title) => {
+    await bring(to);
+    await rested();
+    const start = await at(from, title);
+    await rest(start);
+    await slide(start, { ...await on(to), x: start.x });
+    await looked();
+    await touch('touchEnd');
+    await isSaved('milk', { date: to });
+  };
+  await entry('2026-12-23', 'Buy milk').tap();
+  await picked.locator('.row-title').getByText('Buy milk', { exact: true }).tap();
+  await picked.locator('.row-title.is-edited').fill('Buy oat milk');
+  await carry('2026-12-23', '2026-12-24', 'Buy milk');
+  assert.equal((await saved('milk')).title, 'Buy oat milk', `${name}: a half-written title is kept`);
+
+  // A press right after letting go still belongs to the hand. No person is as fast as this walk.
+  await page.waitForTimeout(150);
+  await entry('2026-12-24', 'Buy oat milk').tap();
+  await page.getByRole('button', { name: 'More for: Buy oat milk', exact: true }).tap();
+  await page.getByRole('button', { name: 'Add a step', exact: true }).tap();
+  await page.getByLabel('New step').pressSequentially('Take a bag');
+  await carry('2026-12-24', '2026-12-25', 'Buy oat milk');
+  assert.deepEqual((await saved('milk')).subReminders.map(step => step.title), ['Take a bag'], `${name}: a half-written step is kept`);
   await done();
 }
 

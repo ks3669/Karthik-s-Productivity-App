@@ -1,10 +1,12 @@
-import { titleFrom } from '../../domain/notes/title';
+import { beginningOf, noteTitleFrom } from '../../domain/notes/title';
+import { readReminder } from '../../domain/reminders/readReminder';
+import { fitTitle } from '../../domain/reminders/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
+import { onAccountLeft } from '../storage/scope';
 import { uid } from '../utils/uid';
-import { parseSpokenReminder } from '../voice/voiceCleaner';
 import { localBridgeFetch } from './localBridge';
 
 const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
@@ -73,7 +75,7 @@ export async function createScheduledRemindersBatch(
   const valid = items
     .map((item) => ({
       ...item,
-      cleanTitle: item.title.replace(/\s+/g, ' ').trim().slice(0, 140)
+      cleanTitle: fitTitle(item.title.replace(/\s+/g, ' ').trim())
     }))
     .filter((item) => Boolean(item.cleanTitle));
   if (valid.length === 0) return [];
@@ -106,7 +108,7 @@ export async function createScheduledRemindersBatch(
     ...(item.sourceNoteId
       ? {
           sourceNoteId: item.sourceNoteId,
-          sourceNoteTitle: (item.sourceNoteTitle || 'Untitled Note').trim().slice(0, 120)
+          sourceNoteTitle: beginningOf((item.sourceNoteTitle || 'Untitled Note').trim(), 120)
         }
       : {})
   }));
@@ -135,10 +137,10 @@ export async function createReminderFromText(
 ): Promise<ReminderItem | undefined> {
   const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
   if (!cleanedRaw) return undefined;
-  const { title, tag, ...when } = parseSpokenReminder(cleanedRaw);
+  const { title, tag, ...when } = readReminder(cleanedRaw);
   const [made] = await createScheduledRemindersBatch([
     {
-      title: title || cleanedRaw.slice(0, 140),
+      title,
       ...when,
       tag: tag === 'General' ? 'Today' : tag,
       ...(sourceNote
@@ -168,7 +170,7 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
         const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
         if (text && !seen.has(text.toLowerCase())) {
           seen.add(text.toLowerCase());
-          tasks.push(text.slice(0, 140));
+          tasks.push(text);
         }
       });
       return tasks;
@@ -183,7 +185,7 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
     const text = match[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     if (text && !seen.has(text.toLowerCase())) {
       seen.add(text.toLowerCase());
-      tasks.push(text.slice(0, 140));
+      tasks.push(text);
     }
   }
   return tasks;
@@ -191,9 +193,9 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
 
 /** A line of a checklist as a reminder: its title is what the line says without the day and the time in it. */
 function taskOf(line: string) {
-  const { title, tag, ...when } = parseSpokenReminder(line);
+  const { title, tag, ...when } = readReminder(line);
   return {
-    title: (title || line).slice(0, 140).trim(),
+    title: fitTitle(title),
     ...when,
     tag: (tag === 'General' ? 'Today' : tag) as 'General' | 'Today' | 'Urgent'
   };
@@ -286,6 +288,13 @@ interface MinimalNote {
 
 let noteToOpen: { id: string; isWriting: boolean; askedAt: number } | null = null;
 
+// What one person asked another page for is nothing for the next one.
+onAccountLeft(() => {
+  pendingFocusTask = null;
+  pendingHighlightTarget = null;
+  noteToOpen = null;
+});
+
 /** Asks for a note to open, to read or to write in. Go to Notes after that. */
 export function askToOpenNote(id: string, isWriting = false): void {
   noteToOpen = { id, isWriting, askedAt: Date.now() };
@@ -305,18 +314,20 @@ export function consumeNoteToOpen(isThere: (id: string) => boolean): { id: strin
 }
 
 /**
- * Saves a new note with these words as its title. Go to Notes after that: it opens there, ready to
- * write in. Gives back the id of the note, or null when there were no words or it was not saved.
+ * Saves a new note with these words as its title, or in the note itself when there are many. Go to
+ * Notes after that: it opens there, ready to write in. Gives back the id of the note, or null when
+ * there were no words or it was not saved.
  */
 export async function startNote(words: string): Promise<string | null> {
-  const title = titleFrom(words);
+  const { title, isLonger } = noteTitleFrom(words);
   if (!title) return null;
   const readNotes = async () => {
     const saved = await localStore.get<MinimalNote[]>(NOTES_STORAGE_KEY, []);
     return Array.isArray(saved) ? saved : [];
   };
   const now = Date.now();
-  const note: MinimalNote = { id: uid(), title, html: '', createdAt: now, updatedAt: now };
+  const html = isLonger ? `<p>${escapeHtml(words.trim())}</p>` : '';
+  const note: MinimalNote = { id: uid(), title, html, createdAt: now, updatedAt: now };
   const items = await readNotes();
   const list = [note, ...items];
   await localStore.change(NOTES_STORAGE_KEY, { items }, { items: list });

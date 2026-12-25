@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getBatchClusters, getBestBatchCluster } from './batchMode';
+import { moveOpenTurn } from './overdue';
 import { buildWeeklyMirror } from './weeklyMirror';
 import type { ReminderCategory, ReminderItem } from './types';
 
@@ -139,6 +140,38 @@ describe('Batch Mode (batchMode.ts)', () => {
     );
 
     expect(clusters.map((c) => c.label)).toEqual(['Quick Calls']);
+  });
+});
+
+describe('a missed turn that was moved, next to its rhythm', () => {
+  const now = new Date(2026, 11, 23, 9, 40);
+  const birthday = makeRem({
+    id: 'rhythm',
+    title: 'Call grandma',
+    category: 'home',
+    schedule: { date: '2024-12-22', time: null, repeat: 'yearly' }
+  });
+  const moved = moveOpenTurn(birthday, '2026-12-23', now, 'once');
+
+  it('is one thing to do, and not two to do together', () => {
+    expect(moved.map(({ id }) => id)).toEqual(['once', 'rhythm']);
+    expect(getBatchClusters(moved)).toEqual([]);
+
+    // With another call, the one of today counts and not the one of next year.
+    const [calls] = getBatchClusters([...moved, makeRem({ id: 'bank', title: 'Call the bank' })]);
+    expect([calls.label, calls.count, [...calls.matchedIds]]).toEqual(['Quick Calls', 2, ['once', 'bank']]);
+  });
+
+  it('is "moved first, then done" in the week when it is done, and not "done on the first try"', () => {
+    const [once, rhythm] = moved;
+    const week = buildWeeklyMirror([{ ...once, completed: true, completedAt: now.getTime() }, rhythm], now.getTime());
+    expect([week.completedFirstTry, week.completedAfterMoving, week.stuckActiveCount]).toEqual([0, 1, 0]);
+  });
+
+  it('was moved once, so nothing is said yet about when things are moved most', () => {
+    expect(buildWeeklyMirror(moved, now.getTime()).dangerWindowLabel).toBeNull();
+    const another = moveOpenTurn({ ...birthday, id: 'other', title: 'Write to Ben' }, '2026-12-23', now, 'other-once');
+    expect(buildWeeklyMirror([...moved, ...another], now.getTime()).dangerWindowLabel).toBe('mornings (before noon)');
   });
 });
 

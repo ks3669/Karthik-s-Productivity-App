@@ -5,7 +5,7 @@ import { getBatchClusters } from '../../../domain/reminders/batchMode';
 import { planDay } from '../../../domain/reminders/dayPlan';
 import { getEnergyMatches } from '../../../domain/reminders/energyMatch';
 import { categoryOf } from '../../../domain/reminders/listGroups';
-import { occursOnDate } from '../../../domain/reminders/occurrence';
+import { occursOnDate, scheduleOf } from '../../../domain/reminders/occurrence';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 
@@ -116,7 +116,7 @@ export function useReminderFilters({
   const completed = useMemo(() => {
     if (filter === 'energy' || filter === 'batch') return [];
     return completedReminders.filter((rem) => {
-      if (filter === 'today' && rem.tag !== 'Today' && !occursOnDate(rem.schedule, now)) return false;
+      if (filter === 'today' && rem.tag !== 'Today' && !occursOnDate(scheduleOf(rem), now)) return false;
       if (filter === 'urgent' && rem.tag !== 'Urgent') return false;
       if (filter === 'scheduled' && !hasActiveSchedule(rem.schedule)) return false;
       if (filter === 'category' && categoryOf(rem) !== category) return false;

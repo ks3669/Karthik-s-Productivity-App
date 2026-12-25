@@ -11,8 +11,8 @@ import { localBridgeFetch } from '../../core/bridge/localBridge';
 import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { getActiveUserScopeId, getLocalStorageJson } from '../../core/storage/scope';
-import { setAmbientSound, type AmbientSoundMode } from './utils/ambient';
+import { getActiveUserScopeId, getLocalStorageJson, getScopedStorageKey } from '../../core/storage/scope';
+import { getAmbientSound, setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
 
 export type PomodoroMode = 'focus' | 'short' | 'long';
@@ -121,7 +121,8 @@ function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolea
   return essence(a) === essence(b);
 }
 
-function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string) {
+/** Gives back the message of the browser, if there is one. */
+function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string): Notification | undefined {
   const isFocus = completedMode === 'focus';
   const title = isFocus ? '🍅 Focus sprint complete!' : '⏱ Break complete!';
   const body = isFocus
@@ -143,6 +144,7 @@ function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string) {
         window.focus();
         n.close();
       };
+      return n;
     } catch {
       // Ignore restricted contexts.
     }
@@ -196,7 +198,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     init.completedFocusSessions
   );
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(init.soundEnabled);
-  const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>('off');
+  const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>(getAmbientSound);
   const [todayHistory, setTodayHistory] = useState<{ minutes: number; sessions: number }>(() => {
     const map = getLocalStorageJson<DailyHistoryMap | null>(POMODORO_HISTORY_KEY, null);
     return map?.[getTodayDateKey()] ?? { minutes: 0, sessions: 0 };
@@ -211,10 +213,20 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const endTimeRef = useRef<number | null>(init.endTime);
   const soundEnabledRef = useRef(soundEnabled);
   const autoStartRef = useRef(autoStart);
-  // The state this tab last loaded or saved, and whose it was. Anything else in storage
-  // came from another tab or device.
+  // The state this tab last loaded or saved. Anything else in storage came from another tab or device.
   const knownRef = useRef<PersistedPomodoroState>(init);
-  const ownerRef = useRef(getActiveUserScopeId());
+  const messageRef = useRef<Notification | undefined>(undefined);
+  /**
+   * Whose timer this is. The next person gets a new one (`VaultBoundary`). Until their workspace has
+   * opened this one is still there, but it neither reads nor saves: that would happen in theirs.
+   */
+  const [owner] = useState(getActiveUserScopeId);
+  const isMine = useCallback(() => owner === getActiveUserScopeId(), [owner]);
+  const withSaved = useCallback(async <T,>(key: string, fallback: T, use: (saved: T) => void) => {
+    if (!isMine()) return;
+    const saved = await localStore.get<T>(key, fallback);
+    if (isMine()) use(saved);
+  }, [isMine]);
 
   soundEnabledRef.current = soundEnabled;
   autoStartRef.current = autoStart;
@@ -223,7 +235,6 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   const showTimer = useCallback((next: PersistedPomodoroState) => {
     knownRef.current = next;
-    ownerRef.current = getActiveUserScopeId();
     endTimeRef.current = next.endTime;
     setDurations(next.durations);
     setCurrentMode(next.currentMode);
@@ -237,34 +248,44 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   /** The account's timer, if another tab or device changed it since this tab last saw it. */
   const changedElsewhere = useCallback((saved?: PersistedPomodoroState | null) => {
-    if (!saved?.durations || !ownerRef.current || ownerRef.current !== getActiveUserScopeId()) return null;
+    if (!saved?.durations || !owner || !isMine()) return null;
     return sameTimer(saved, knownRef.current) ? null : loadInitialPomodoroState(saved);
-  }, []);
+  }, [isMine, owner]);
 
   useEffect(() => {
     let mounted = true;
-    const loadHistory = () => {
-      localStore.get<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}).then((map) => {
+    const loadScopedPomodoro = () => {
+      void withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
+        if (mounted) setTodayHistory(map[getTodayDateKey()] || { minutes: 0, sessions: 0 });
+      });
+      void withSaved<PersistedPomodoroState | undefined>(POMODORO_STORAGE_KEY, undefined, (saved) => {
         if (!mounted) return;
-        const entry = map[getTodayDateKey()];
-        setTodayHistory(entry || { minutes: 0, sessions: 0 });
+        if (!saved) {
+          // Nothing was saved yet, or somebody pressed "Clear data". Then the last round goes as well.
+          setLastCompletedSprint(null);
+          messageRef.current?.close();
+        }
+        // A timer running here gives way only when it was deleted, or the same account's timer changed elsewhere.
+        const next = saved && endTimeRef.current ? changedElsewhere(saved) : loadInitialPomodoroState(saved);
+        if (next) showTimer(next);
       });
     };
-    const loadScopedPomodoro = async () => {
-      loadHistory();
-      const saved = await localStore.get<PersistedPomodoroState | undefined>(POMODORO_STORAGE_KEY, undefined);
-      if (!mounted) return;
-      // A timer running here gives way only when the same account's timer changed elsewhere.
-      const next = endTimeRef.current ? changedElsewhere(saved) : loadInitialPomodoroState(saved);
-      if (next) showTimer(next);
+    // This is how another tab hears of "Clear data".
+    const onDeleted = ({ key, newValue }: StorageEvent) => {
+      if (newValue === null && key === getScopedStorageKey(POMODORO_STORAGE_KEY)) loadScopedPomodoro();
     };
-    void loadScopedPomodoro();
+    loadScopedPomodoro();
     window.addEventListener('playground:storage-scope-changed', loadScopedPomodoro);
+    window.addEventListener('storage', onDeleted);
     return () => {
       mounted = false;
       window.removeEventListener('playground:storage-scope-changed', loadScopedPomodoro);
+      window.removeEventListener('storage', onDeleted);
     };
-  }, [changedElsewhere, showTimer]);
+  }, [changedElsewhere, showTimer, withSaved]);
+
+  // Its words are for nobody else.
+  useEffect(() => () => messageRef.current?.close(), []);
 
   const cycleAmbientMode = useCallback(() => {
     setAmbientMode((prev) => {
@@ -291,15 +312,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       autoStart,
       taskLabel
     };
-    if (sameTimer(snapshot, knownRef.current)) return;
+    if (!isMine() || sameTimer(snapshot, knownRef.current)) return;
     knownRef.current = snapshot;
-    ownerRef.current = getActiveUserScopeId();
     void localStore.set(POMODORO_STORAGE_KEY, snapshot);
   }, [
     autoStart,
     completedFocusSessions,
     currentMode,
     durations,
+    isMine,
     isRunning,
     stoppedSeconds,
     soundEnabled,
@@ -343,7 +364,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     (completedNormally: boolean) => {
       stopTimer();
       if (completedNormally) {
-        notifySessionFinished(currentMode, taskLabel);
+        messageRef.current = notifySessionFinished(currentMode, taskLabel);
       }
 
       if (currentMode === 'focus') {
@@ -357,7 +378,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
             minutes: prev.minutes + addedMin,
             sessions: prev.sessions + 1
           }));
-          void localStore.get<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}).then((map) => {
+          void withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
             const cur = map[dateKey] || { minutes: 0, sessions: 0 };
             const updated: DailyHistoryMap = {
               ...map,
@@ -385,7 +406,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [completedFocusSessions, currentMode, durations, stopTimer, taskLabel]
+    [completedFocusSessions, currentMode, durations, stopTimer, taskLabel, withSaved]
   );
 
   const startTimer = useCallback(() => {

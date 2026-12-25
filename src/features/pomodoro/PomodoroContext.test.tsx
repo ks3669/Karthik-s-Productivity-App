@@ -16,6 +16,8 @@ vi.mock('../../core/storage/localStore', () => ({
 }));
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 vi.mock('./utils/sound', () => ({ playCompletionChime: vi.fn() }));
+const sound = vi.hoisted(() => ({ plays: 'off' }));
+vi.mock('./utils/ambient', () => ({ getAmbientSound: () => sound.plays, setAmbientSound: (mode: string) => void (sound.plays = mode) }));
 
 /** Saves where the app does: in memory for a cloud account, otherwise in this browser. */
 function save(key: string, value: unknown) {
@@ -50,6 +52,7 @@ afterEach(() => {
   act(() => root.unmount());
   setActiveUserScopeId(null);
   localStorage.clear();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -123,4 +126,122 @@ it('still saves the first change after a refresh that changed nothing', async ()
   await act(async () => { window.dispatchEvent(new Event('playground:storage-scope-changed')); });
   act(() => timer.toggleStartPause());
   expect(writes()).toHaveLength(1);
+});
+
+const STATE = STORAGE_KEYS.POMODORO_STATE;
+const HISTORY = STORAGE_KEYS.POMODORO_HISTORY;
+const changed = () => act(async () => void window.dispatchEvent(new Event('playground:storage-scope-changed')));
+const minutes = async (count: number) => {
+  for (let i = 0; i < count; i++) await act(async () => { vi.advanceTimersByTime(60000); });
+};
+const start = (words: string) => {
+  act(() => timer.setTaskLabel(words));
+  act(() => timer.toggleStartPause());
+};
+
+it.each(['off', 'on'])('keeps out of the workspace of the next person while that opens, with cloud sync %s', async (cloud) => {
+  turnCloud(cloud);
+  vi.setSystemTime(new Date(2026, 11, 23, 9));
+  await mount();
+  start('Paint the shed');
+  const kept = localStorage.getItem(STATE);
+  const theirs = {
+    durations: { focus: 50, short: 10, long: 30 }, currentMode: 'focus', remainingSeconds: 3000, isRunning: false,
+    endTime: null, completedFocusSessions: 7, soundEnabled: true, autoStart: false, taskLabel: 'Their words'
+  };
+  const theirMinutes = { '2026-12-23': { minutes: 50, sessions: 1 } };
+  setActiveUserScopeId('synthetic');
+  save(STATE, theirs);
+  save(HISTORY, theirMinutes);
+  await changed();
+  expect([timer.taskLabel, timer.isRunning, timer.todayFocusMinutes]).toEqual(['Paint the shed', true, 0]);
+  // Signing in is slow, and the round ends meanwhile.
+  await minutes(26);
+  act(() => timer.setTaskLabel('Paint the fence'));
+  expect(timer.completedFocusSessions).toBe(1);
+  expect(getLocalStorageJson(STATE, null)).toEqual(theirs);
+  expect(getLocalStorageJson(HISTORY, null)).toEqual(theirMinutes);
+
+  // Signing in did not work. The timer goes on where it was saved last, and saves again.
+  await act(async () => setActiveUserScopeId(null));
+  expect(localStorage.getItem(STATE)).toBe(kept);
+  act(() => timer.setTaskLabel('Paint the gate'));
+  expect(getLocalStorageJson(STATE, null)).toMatchObject({ taskLabel: 'Paint the gate' });
+});
+
+it('never mixes the minutes of two people when reading is slow', async () => {
+  const answers: (() => void)[] = [];
+  const answer = () => act(async () => answers.splice(0).forEach((send) => send()));
+  vi.spyOn(localStore, 'get').mockImplementation((key, fallback) => {
+    const found = getLocalStorageJson(key, fallback);
+    return new Promise((resolve) => answers.push(() => resolve(found)));
+  });
+  const theirMinutes = { '2026-12-01': { minutes: 50, sessions: 1 } };
+  await mount();
+  await answer();
+  start('Paint the shed');
+  await minutes(26);
+  // The minutes of this round are still being read when the next workspace opens.
+  setActiveUserScopeId('synthetic');
+  save(HISTORY, theirMinutes);
+  await answer();
+  expect(getLocalStorageJson(HISTORY, null)).toEqual(theirMinutes);
+  // The break and another round end in there, and then signing in does not work.
+  for (let i = 0; i < 2; i++) {
+    act(() => timer.toggleStartPause());
+    await minutes(26);
+  }
+  await act(async () => setActiveUserScopeId(null));
+  await answer();
+  expect(getLocalStorageJson(HISTORY, null)).toBeNull();
+});
+
+it('starts afresh when what it had saved is deleted, here or in another tab', async () => {
+  const deleted = [changed, () => act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: STATE, newValue: null })))];
+  const now = () => [timer.isRunning, timer.formattedTime, timer.taskLabel, timer.completedFocusSessions, timer.todayFocusMinutes, timer.lastCompletedSprint];
+  for (const tell of deleted) {
+    await mount();
+    start('Paint the shed');
+    // Another tab that saves something is no reason to stop.
+    await act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: STATE, newValue: '{}' })));
+    expect(timer.isRunning).toBe(true);
+    localStorage.clear();
+    await tell();
+    expect(now()).toEqual([false, '25:00', '', 0, 0, null]);
+
+    // After a round there is a question, and a number for today.
+    start('Paint the fence');
+    await minutes(26);
+    expect(now()).toEqual([false, '05:00', 'Paint the fence', 1, 25, { taskLabel: 'Paint the fence', minutes: 25 }]);
+    localStorage.clear();
+    await tell();
+    expect(now()).toEqual([false, '25:00', '', 0, 0, null]);
+    expect(localStorage).toHaveLength(0);
+    act(() => root.unmount());
+  }
+  await mount();
+});
+
+it('takes its message back when it goes, and shows the background sound that still plays', async () => {
+  const messages: { words: string; close: () => void }[] = [];
+  vi.stubGlobal('Notification', class {
+    static permission = 'granted';
+    close = vi.fn();
+    constructor(_title: string, { body }: { body: string }) {
+      messages.push({ words: body, close: this.close });
+    }
+  });
+  await mount();
+  act(() => timer.cycleAmbientMode());
+  start('Paint the shed');
+  await minutes(26);
+  expect(messages.map(({ words }) => words)).toEqual(['Finished: Paint the shed. Time for a break.']);
+  expect(messages[0].close).not.toHaveBeenCalled();
+  act(() => root.unmount());
+  expect(messages[0].close).toHaveBeenCalledOnce();
+  await mount();
+  expect(timer.ambientMode).toBe('rain');
+  act(() => timer.cycleAmbientMode());
+  act(() => timer.cycleAmbientMode());
+  expect([timer.ambientMode, sound.plays]).toEqual(['off', 'off']);
 });

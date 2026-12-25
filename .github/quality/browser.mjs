@@ -13,6 +13,7 @@ import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
+import { checkNextPerson } from './nextPerson.mjs';
 import { checkNotes } from './notes.mjs';
 import { checkOpenNote } from './openNote.mjs';
 import { checkReminders } from './reminders.mjs';
@@ -29,6 +30,7 @@ import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
+import { checkTurns } from './turns.mjs';
 import { checkTwoDevices } from './twoDevices.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
@@ -733,9 +735,9 @@ try {
     await checkSuggestions(browser, origin);
     await checkDoNow(browser, origin);
     await sideBySide([
-      checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
+      checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
       checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTwoDevices
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkTwoDevices
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

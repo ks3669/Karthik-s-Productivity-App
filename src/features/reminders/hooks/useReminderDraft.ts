@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { startNote } from '../../../core/bridge/playgroundBridge';
 import { useSpeechToText } from '../../../core/voice/useSpeechToText';
 import { parseSpokenReminder } from '../../../core/voice/voiceCleaner';
 import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
@@ -7,6 +8,7 @@ import { parseReminderDraft } from '../../../domain/reminders/parseReminder';
 import { updatedWords } from '../../../domain/reminders/saidWords';
 import { toIsoDate } from '../../../domain/reminders/schedule';
 import { addSpoken } from '../../../domain/reminders/spokenWords';
+import { isTooLong } from '../../../domain/reminders/title';
 import type {
   CategoryFeedbackAction,
   ReminderCategory,
@@ -50,6 +52,8 @@ interface DraftOptions {
   light: (ids: string[]) => void;
   changes: ReminderChanges;
   learnCategory: LearnCategory;
+  /** Goes to Notes, where a new note opens by itself. Without it nobody is sent there. */
+  openNotes?: () => void;
 }
 
 /** Tells the model on this device what became of a category, so that it guesses better. */
@@ -69,7 +73,10 @@ const OFFER_MS = 8000;
  * The reminder that is being written in the line on top of the page: its words, what they mean, and
  * what was chosen for it.
  */
-export function useReminderDraft(saved: SavedReminders, { say, light, changes, learnCategory }: DraftOptions) {
+export function useReminderDraft(
+  saved: SavedReminders,
+  { say, light, changes, learnCategory, openNotes }: DraftOptions
+) {
   const { reminders, addReminder } = saved;
   const [title, setTitle] = useState('');
   /**
@@ -101,6 +108,24 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   const lastSuggestedCategory = useRef<{ title: string; category: ReminderCategory } | null>(null);
   const categoryFeedback = useRef<ReminderItem['categoryFeedback']>(null);
 
+  /** Says so when these words are too long for a reminder. Nothing of them is cut, a note takes them all. */
+  const needsNote = (words: string): boolean => {
+    if (!isTooLong(words)) return false;
+    const start = async () => {
+      if (await startNote(words).catch(() => null)) openNotes?.();
+      else say('That was not saved');
+    };
+    say('That is too long for a reminder. A note has room for all of it', {
+      also: openNotes && { label: 'Start a note', run: () => void start() }
+    });
+    return true;
+  };
+
+  /** What somebody types or pastes into the line. */
+  const write = (words: string) => {
+    if (!needsNote(words)) setTitle(words);
+  };
+
   /** A whole reminder that was said into an empty line. */
   const takeSpoken = (spoken: string) => {
     const parsed = parseSpokenReminder(spoken);
@@ -125,13 +150,13 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   const microphone = useSpeechToText({
     continuous: false,
     onInterim: (interim) => {
-      setTitle(`${wordsBefore.current} ${interim}`.trim().slice(0, 140));
+      setTitle(`${wordsBefore.current} ${interim}`.trim());
     },
     onFinal: (spoken) => {
       const before = { title: wordsBefore.current, schedule };
       if (!before.title) return takeSpoken(spoken);
       const together = addSpoken(before, spoken, new Date());
-      setTitle(together.title.slice(0, 140));
+      setTitle(together.title);
       setSchedule(together.schedule);
       if (together.title === before.title) return;
       say('Added to your words', {
@@ -179,7 +204,8 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   const submit = (elsewhere?: string) => {
     const isInLine = elsewhere === undefined;
     const cleanTitle = (elsewhere ?? title).trim();
-    if (!cleanTitle) return;
+    // Something said into the microphone, or searched for, can be too long as well.
+    if (!cleanTitle || needsNote(cleanTitle)) return;
     const { tag, schedule, category, sourceNote } = isInLine ? chosen : NOTHING_CHOSEN;
     const parsed = !schedule ? parseReminderDraft(cleanTitle) : null;
     const finalTitle = parsed ? parsed.title : cleanTitle;
@@ -312,6 +338,7 @@ export function useReminderDraft(saved: SavedReminders, { say, light, changes, l
   return {
     title,
     setTitle,
+    write,
     tag: tag ?? meant?.tag ?? 'General',
     setTag,
     category,

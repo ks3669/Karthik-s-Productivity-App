@@ -125,9 +125,32 @@ describe('after several were moved together', () => {
     expect(movedTogetherWords([late('a'), everyMonday].map(toTomorrow), NOW)).toBe('Both moved');
   });
 
+  it('says when the rhythm comes back of which only the missed turn went there', () => {
+    const today = reminder(on('2026-12-23'));
+    const mondays = reminder(on('2026-12-28', '08:00', 'weekly', { weeklyDays: [1] }));
+    const birthday = reminder(on('2027-12-22', null, 'yearly'));
+    expect(movedTogetherWords([today], NOW, [mondays])).toBe('Moved to today, and it comes back on Monday');
+    expect(movedTogetherWords([today], NOW, [birthday])).toBe('Moved to today, and it comes back on December 22, 2027');
+    expect(movedTogetherWords([today, today], NOW, [mondays])).toBe('Both moved to today, just this once');
+    expect(movedTogetherWords([today, today, today, today], NOW, [mondays, birthday])).toBe('All 4 moved to today, just this once');
+  });
+
+  it('says of one that goes on with its next turn when that is, also when that is another day', () => {
+    const thursdays = reminder(on('2026-12-24', '08:00', 'weekly', { weeklyDays: [4] }));
+    expect(movedTogetherWords([thursdays], NOW)).toBe('It comes back tomorrow');
+    expect(movedTogetherWords([thursdays, toTomorrow(late('a'))], NOW)).toBe('Both moved to tomorrow');
+  });
+
   it('offers to take the other late ones along', () => {
     expect(moveOthersWords(1)).toBe('Move the other late one too');
     expect(moveOthersWords(4)).toBe('Move the other 4 late ones too');
+  });
+});
+
+describe('after a rhythm without any day was done', () => {
+  it('counts from the day it was made', () => {
+    const made = { createdAt: new Date(2026, 11, 7, 15).getTime() };
+    expect(comesBackWords(reminder(on(null, null, 'weekly'), made), NOW.getTime(), NOW)).toBe('on Monday');
   });
 });
 

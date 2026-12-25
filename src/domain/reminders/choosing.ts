@@ -62,7 +62,7 @@ export function weekdaysOf(schedule: Saved): number[] {
 }
 
 /** The same rhythm, beginning on a day it really comes on: "every Monday" cannot begin on a Friday. */
-function onItsFirstDay(schedule: ReminderSchedule): ReminderSchedule {
+export function onItsFirstDay(schedule: ReminderSchedule): ReminderSchedule {
   if (!schedule.date) return schedule;
   const start = parseIsoDate(schedule.date);
   const first = occursOnDate(schedule, start) ? start : nextOccurrenceAfter(schedule, start);

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { AccountNotice } from '../auth/AccountNotice';
 import { AS_TYPED } from '../auth/asTyped';
 import { useAuth } from '../auth/AuthContext';
@@ -31,7 +31,11 @@ export function VaultBoundary({ children }: { children: ReactNode }) {
   const loaded = useSyncExternalStore(subscribeAccountLoaded, isAccountLoaded);
   if (status === 'loading') return <Loading usuallyShort />;
   const locked = Boolean(user && isVaultLockedForUser(user.id));
-  if (!user || (!locked && (loaded || !isCloudSyncConfigured()))) return <>{children}</>;
+  if (!user || (!locked && (loaded || !isCloudSyncConfigured()))) {
+    // For another person everything below starts afresh. So nothing that a page only holds in memory
+    // can stay for the next one: a running timer, half-typed words, a question that waits.
+    return <Fragment key={user?.id ?? 'guest'}>{children}</Fragment>;
+  }
   if (locked && snapshot.userId === user.id && snapshot.status === 'locked') {
     return <VaultUnlockModal key={user.id} userId={user.id} />;
   }
