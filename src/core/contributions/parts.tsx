@@ -6,6 +6,8 @@ import './parts.css';
 const UNFOLDED_MS = 340;
 /** Nobody has read a question before that. So long a finger has to rest before it can answer. */
 const READ_MS = 600;
+/** A phone is not stuck for longer than that. A press that says so has another clock. */
+const STUCK_MS = 10_000;
 
 export interface Question {
   /** Where it stands: the row it is about. */
@@ -41,24 +43,32 @@ export function Ask({ asked, at, close, far }: AskProps) {
   const rest = () => {
     restsSince.current = performance.now();
   };
-  const isTooEarly = () => performance.now() - restsSince.current < READ_MS;
+  /** When it was made counts, not when a phone that was stuck gets to it. */
+  const isTooEarly = ({ timeStamp }: Event) => {
+    const now = performance.now();
+    const madeAt = Math.abs(now - timeStamp) < STUCK_MS ? timeStamp : now;
+    return madeAt - restsSince.current < READ_MS;
+  };
   /** What the last press since the question is there was made with. */
   const pressedWith = useRef<string>(undefined);
   useEffect(() => {
     if (!open) return;
-    rest();
+    // Nobody can read it before it is drawn, and a phone that is stuck takes its time for that.
+    restsSince.current = Infinity;
+    const drawing = requestAnimationFrame(rest);
     pressedWith.current = undefined;
     // On the whole window, because a finger may have gone down before its answer was there. One that taps on
     // and on does not get through: whatever comes too early begins the rest anew.
     const press = (event: PointerEvent) => {
       pressedWith.current = event.pointerType;
-      if (isTooEarly()) rest();
+      if (isTooEarly(event)) rest();
     };
     window.addEventListener('pointerdown', press, true);
     if (far) place.current?.querySelector('button')?.focus({ preventScroll: true });
     // At the end of the window it would open out of sight.
     const timer = setTimeout(() => place.current?.scrollIntoView?.({ block: 'nearest' }), UNFOLDED_MS);
     return () => {
+      cancelAnimationFrame(drawing);
       clearTimeout(timer);
       window.removeEventListener('pointerdown', press, true);
     };
@@ -79,7 +89,7 @@ export function Ask({ asked, at, close, far }: AskProps) {
             const { pointerType } = event.nativeEvent as PointerEvent;
             const madeWith = pressedWith.current || pointerType || (event.detail === 0 ? 'keyboard' : 'unknown');
             const isKnown = madeWith === 'mouse' || madeWith === 'keyboard';
-            if (event.detail < 2 && (isKnown || !isTooEarly())) return;
+            if (event.detail < 2 && (isKnown || !isTooEarly(event.nativeEvent))) return;
             event.stopPropagation();
             rest();
           }}

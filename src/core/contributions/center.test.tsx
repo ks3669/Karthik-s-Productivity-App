@@ -68,14 +68,18 @@ const open = async (...list: Share[]) => {
 const named = (label: string) => (one: Element) =>
   (one.getAttribute('aria-label') ?? one.textContent?.trim()) === label;
 const button = (label: string) => [...host.querySelectorAll('button')].find(named(label));
+/** Says what it is made with, or not, and when it was made. */
+const pointing = (type: string, pointerType?: string, detail = 1, timeStamp = performance.now()) =>
+  Object.defineProperties(new MouseEvent(type, { bubbles: true, cancelable: true, detail }), {
+    timeStamp: { value: timeStamp },
+    ...(pointerType !== undefined && { pointerType: { value: pointerType } })
+  });
 /** Presses with whatever says so: the press when it goes down, the click, both or none of them. */
-const pressWith = (label: string, down?: string, click?: string, detail = 1) => act(async () => {
+const pressWith = (label: string, down?: string, click?: string, detail = 1, madeAt?: number) => act(async () => {
   const one = button(label)!;
   one.focus();
-  const says = (type: string, pointerType?: string) =>
-    one.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, detail }), pointerType && { pointerType }));
-  if (down) says('pointerdown', down);
-  says('click', click);
+  if (down) one.dispatchEvent(pointing('pointerdown', down, detail, madeAt));
+  one.dispatchEvent(pointing('click', click, detail, madeAt));
 });
 const press = (label: string, detail = 1) => pressWith(label, 'mouse', 'mouse', detail);
 const escape = () => act(async () => {
@@ -504,9 +508,7 @@ it.each([
   }
   // One that goes beside the question is one of them too.
   await wait(500);
-  await act(async () => host.querySelector('h2')!.dispatchEvent(
-    Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' })
-  ));
+  await act(async () => host.querySelector('h2')!.dispatchEvent(pointing('pointerdown', 'touch')));
   await wait(200);
   await pressWith(yes, down);
   expect(asked()).toHaveLength(1);
@@ -515,6 +517,41 @@ it.each([
   await pressWith(yes, down);
   expect(sent()).toHaveLength(1);
 });
+
+it('takes nothing that was tapped while the phone was stuck, before the question was there or read', async () => {
+  vi.useFakeTimers();
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => frames.push(draw));
+  await open(share('ann', { access: 'read' }));
+  const now = performance.now();
+  await press('Allow @ann to edit');
+  await wait(1500);
+  // Nothing is drawn yet.
+  await pressWith('Allow editing', 'touch', 'touch', 1, now + 1000);
+  await act(async () => frames.splice(0).forEach((draw) => draw(0)));
+  await wait(1500);
+  // Drawn, and stuck again.
+  await pressWith('Allow editing', 'touch', 'touch', 1, now + 1900);
+  expect(sent()).toEqual([]);
+  await wait(700);
+  await pressWith('Allow editing', 'touch');
+  expect(sent()).toHaveLength(1);
+});
+
+it.each([['counts from 1970', () => Date.now()], ['always says 0', () => 0]])(
+  'takes the answer of a finger also from a browser that %s', async (_, clock) => {
+    vi.useFakeTimers();
+    await open(share('ann', { access: 'read' }));
+    await wait(60_000);
+    await press('Allow @ann to edit');
+    await wait(100);
+    await pressWith('Allow editing', 'touch', 'touch', 1, clock());
+    expect(sent()).toEqual([]);
+    await wait(700);
+    await pressWith('Allow editing', 'touch', 'touch', 1, clock());
+    expect(sent()).toHaveLength(1);
+  }
+);
 
 it.each([['a finger', 'touch'], ['something that does not say what it is', undefined]])(
   'begins anew for %s when another question of the same person takes the place', async (_, down) => {

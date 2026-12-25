@@ -391,8 +391,10 @@ async function tappedOn(browser, origin) {
       // The clock goes on only when it is told to, so a slow machine changes nothing.
       window.clock = performance.now();
       performance.now = () => window.clock;
+      Object.defineProperty(Event.prototype, 'timeStamp', { get: () => window.clock });
     });
-    const later = ms => mia.page.evaluate(more => { window.clock += more; }, ms);
+    // What was opened last is drawn before the clock goes on.
+    const later = ms => mia.page.evaluate(more => new Promise(done => requestAnimationFrame(() => done(window.clock += more))), ms);
     const answer = (words, yes) => mia.question(words).getByRole('button', { name: yes });
     const nothingDone = async (one, what) => {
       await mia.page.waitForTimeout(100);
@@ -401,10 +403,10 @@ async function tappedOn(browser, origin) {
     };
     await mia.press('Lentil soup', undefined, 'Delete shared copy');
     const gone = answer('Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.', 'Delete for everyone');
-    for (let taps = 1; taps < 6; taps += 1) {
-      await later(180);
+    for (const [taps, gap] of [200, 280, 350, 400, 200, 280, 350, 400].entries()) {
+      await later(gap);
       await gone.tap();
-      await nothingDone(gone, `Tap ${taps} on "Delete for everyone"`);
+      await nothingDone(gone, `Tap ${taps + 1} on "Delete for everyone"`);
     }
     // One question takes the place of another, and nobody has read that one yet.
     await mia.press('@ann', undefined, 'Stop sharing');
