@@ -231,8 +231,8 @@ describe('what the tab keeps', () => {
     expect(readPendingMail()).toBeNull();
   });
 
-  it.each(['', '{', 'null', '[]', '7', '{"at":1}', '{"email":5,"since":1}', '{"email":"maya@example.invalid"}'])('is nothing when it cannot be read: %s', (saved) => {
-    sessionStorage.setItem(KEY, saved);
+  it.each(['', '{', 'null', '[]', '7', '{"since":NOW}', '{"email":5,"since":NOW}', '{"email":"maya@example.invalid"}'])('is nothing when it cannot be read: %s', (saved) => {
+    sessionStorage.setItem(KEY, saved.replace('NOW', String(Date.now())));
     expect(readPendingMail()).toBeNull();
   });
 
