@@ -195,10 +195,14 @@ async function emptyPaper(browser, origin, screen) {
 
   // Whoever is quick presses "Edit" before the related notes are there.
   await page.evaluate(() => {
+    const opening = new MutationObserver(() => {
+      const edit = document.querySelector('[aria-label="Edit note"]');
+      if (!edit) return;
+      opening.disconnect();
+      edit.click();
+    });
+    opening.observe(document.body, { childList: true, subtree: true });
     [...document.querySelectorAll('.note-library-title')].find(({ textContent }) => textContent === 'Garden').click();
-    const edit = new MutationObserver(() => document.querySelector('[aria-label="Edit note"]')?.click());
-    edit.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => edit.disconnect(), 200);
   });
   await page.locator('.ProseMirror[contenteditable=true]').waitFor();
   await related.waitFor();

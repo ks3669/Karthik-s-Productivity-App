@@ -495,13 +495,12 @@
 
   /* While nothing stands below the text, all the empty paper there can be pressed to write on. It stays as
      large until "Done": what is found meanwhile comes below it, and never under the hand. */
-  .note-editor {
+  .note-editor[contenteditable='false'] {
     min-height: 0;
     transition: min-height 0.42s var(--soft);
   }
   .note-leaf.has-room .note-editor {
     min-height: 46dvh;
-    transition-duration: 0s;
   }
   @container stage (min-width: 1160px) {
     .note-leaf {
