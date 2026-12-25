@@ -1,5 +1,5 @@
 import { splitTextByMatchedTerms, type UniversalNoteHit, type UniversalReminderHit } from '../../core/search/searchEngine';
-import { heardSchedule, parseSpokenReminder } from '../../core/voice/voiceCleaner';
+import { heardSchedule, readReminder } from '../../domain/reminders/readReminder';
 import { titleFrom } from '../../domain/notes/title';
 import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
 import type { ReminderItem } from '../../domain/reminders/types';
@@ -122,7 +122,7 @@ export function foundLines(
 
   const offers: FoundLine[] = [];
   if (words.length > 1) {
-    const heard = parseSpokenReminder(words, now);
+    const heard = readReminder(words, now);
     offers.push(
       { id: 'add', kind: 'add', title: `Remind me: ${heard.title || words}`, side: scheduleWords(heardSchedule(heard, now), now) },
       { id: 'write', kind: 'write', title: `Start a note: ${titleFrom(words)}` }

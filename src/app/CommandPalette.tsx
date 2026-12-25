@@ -20,7 +20,7 @@ import {
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
-import { heardSchedule, parseSpokenReminder, saysWhen } from '../core/voice/voiceCleaner';
+import { heardSchedule, readReminder, saysWhen } from '../domain/reminders/readReminder';
 import { scheduleWords, whenFound } from '../domain/reminders/inWords';
 import './palette.css';
 
@@ -215,7 +215,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     });
 
     // Says before it is saved what was understood. One without a day counts for today.
-    const understood = parseSpokenReminder(trimmed, now);
+    const understood = readReminder(trimmed, now);
     const add: PaletteAction = {
       id: 'quick-rem',
       label: `Remind me: ${understood.title || trimmed}`,

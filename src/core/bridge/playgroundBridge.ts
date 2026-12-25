@@ -1,10 +1,11 @@
 import { titleFrom } from '../../domain/notes/title';
+import { readReminder } from '../../domain/reminders/readReminder';
+import { fitTitle } from '../../domain/reminders/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
 import { escapeHtml } from '../security/sanitizeHtml';
 import { STORAGE_KEYS } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { uid } from '../utils/uid';
-import { parseSpokenReminder } from '../voice/voiceCleaner';
 import { localBridgeFetch } from './localBridge';
 
 const NOTES_STORAGE_KEY = STORAGE_KEYS.NOTES;
@@ -73,7 +74,7 @@ export async function createScheduledRemindersBatch(
   const valid = items
     .map((item) => ({
       ...item,
-      cleanTitle: item.title.replace(/\s+/g, ' ').trim().slice(0, 140)
+      cleanTitle: fitTitle(item.title.replace(/\s+/g, ' ').trim())
     }))
     .filter((item) => Boolean(item.cleanTitle));
   if (valid.length === 0) return [];
@@ -135,10 +136,10 @@ export async function createReminderFromText(
 ): Promise<ReminderItem | undefined> {
   const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
   if (!cleanedRaw) return undefined;
-  const { title, tag, ...when } = parseSpokenReminder(cleanedRaw);
+  const { title, tag, ...when } = readReminder(cleanedRaw);
   const [made] = await createScheduledRemindersBatch([
     {
-      title: title || cleanedRaw.slice(0, 140),
+      title,
       ...when,
       tag: tag === 'General' ? 'Today' : tag,
       ...(sourceNote
@@ -168,7 +169,7 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
         const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
         if (text && !seen.has(text.toLowerCase())) {
           seen.add(text.toLowerCase());
-          tasks.push(text.slice(0, 140));
+          tasks.push(text);
         }
       });
       return tasks;
@@ -183,7 +184,7 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
     const text = match[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     if (text && !seen.has(text.toLowerCase())) {
       seen.add(text.toLowerCase());
-      tasks.push(text.slice(0, 140));
+      tasks.push(text);
     }
   }
   return tasks;
@@ -191,9 +192,9 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
 
 /** A line of a checklist as a reminder: its title is what the line says without the day and the time in it. */
 function taskOf(line: string) {
-  const { title, tag, ...when } = parseSpokenReminder(line);
+  const { title, tag, ...when } = readReminder(line);
   return {
-    title: (title || line).slice(0, 140).trim(),
+    title: fitTitle(title),
     ...when,
     tag: (tag === 'General' ? 'Today' : tag) as 'General' | 'Today' | 'Urgent'
   };
