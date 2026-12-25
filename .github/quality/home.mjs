@@ -579,6 +579,48 @@ async function theFoundWord(browser, origin) {
   return { context, errors, left };
 }
 
+/** What somebody types is what is saved, "Undo" gives it back, and what is too long for a reminder becomes a note. */
+async function theTypedWords(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  const titles = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title), REMINDERS);
+  const before = await titles();
+  const long = 'Ask the landlord about the heating, the window and the door. '.repeat(5).trim();
+  for (const [words, title = words] of [
+    ['7 eggs'], ['Read https://www.youtube.com/watch?v=abc123'], ['Ask the ER nurse: is it done?'], ['Sun cream for Mia'], [long],
+    ['2 tickets for Mia tomorrow at 3pm', '2 tickets for Mia']
+  ]) {
+    await field.fill(words);
+    await page.getByRole('button', { name: `Remind me: ${title}` }).waitFor();
+    await field.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.universal-search-input').value === '');
+    assert.deepEqual(await titles(), [title, ...before], `"${words}" is saved as it was typed`);
+    await page.locator('.said').getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.waitForFunction(typed => document.querySelector('.universal-search-input').value === typed, words);
+    assert.deepEqual(await titles(), before, '"Undo" takes it away again');
+  }
+  await field.fill(long.repeat(2));
+  const first = page.locator('.universal-result-btn').first();
+  assert.match(await first.innerText(), /^Start a note: Ask the landlord/);
+  assert.equal(await page.getByRole('button', { name: /^Remind me: / }).count(), 0, 'Only a note has room for all of it');
+  await field.press('Enter');
+  await writingIn(page, 'Ask the landlord about the heating, the window and the door. Ask the landlord…');
+  const [note] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), NOTES);
+  assert.equal(note.html, `<p>${long.repeat(2)}</p>`, 'Every letter is in the note');
+
+  // The field on the Reminders page takes nothing of a paste that is too long, and leads to the note as well.
+  await page.goto(origin + '/#reminder');
+  const line = page.getByRole('textbox', { name: 'New primary reminder', exact: true });
+  await line.fill('Read this');
+  await line.fill('Read this ' + long.repeat(2));
+  assert.equal(await line.inputValue(), 'Read this');
+  await shot(page, 'home-too-long');
+  await page.getByRole('button', { name: 'Start a note', exact: true }).click();
+  await writingIn(page, 'Read this Ask the landlord about the heating, the window and the door. Ask the…');
+  console.log('Home: typed words stay as they were typed, and nothing is cut, passed');
+  return { context, errors, left };
+}
+
 export async function checkHome(browser, origin) {
   const run = async (name, check) => {
     try {
@@ -599,4 +641,5 @@ export async function checkHome(browser, origin) {
   await run('the doors', () => theDoors(browser, origin));
   await run('a started note', () => aStartedNote(browser, origin));
   await run('the found word', () => theFoundWord(browser, origin));
+  await run('typed words', () => theTypedWords(browser, origin));
 }

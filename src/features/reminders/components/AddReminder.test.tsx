@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { consumeNoteToOpen } from '../../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { useReminderChanges } from '../hooks/useReminderChanges';
@@ -51,7 +52,7 @@ interface Said {
 }
 let said: Said[] = [];
 const show = vi.fn();
-const openNote = vi.fn();
+const openNotes = vi.fn();
 let reminders: ReminderItem[] = [];
 let draft: ReturnType<typeof useReminderDraft>;
 let root: Root;
@@ -62,7 +63,7 @@ function Page() {
   const say = (words: string, offers: Omit<Said, 'words'> = {}) => void said.push({ words, ...offers });
   const light = () => undefined;
   const { changes } = useReminderChanges(saved, { say, light, show });
-  draft = useReminderDraft(saved, { say, light, changes, learnCategory: async () => undefined, openNote });
+  draft = useReminderDraft(saved, { say, light, changes, learnCategory: async () => undefined, openNotes });
   reminders = saved.reminders;
   return <AddReminder draft={draft} now={NOW} />;
 }
@@ -102,7 +103,7 @@ beforeEach(() => {
   Microphone.now = null;
   said = [];
   show.mockClear();
-  openNote.mockClear();
+  openNotes.mockClear();
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -136,7 +137,9 @@ describe('long words', () => {
     await act(async () => last().also!.run());
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
     expect(notes()[0].html).toBe(`<p>${pasted.trim()}</p>`);
-    expect(openNote.mock.calls).toEqual([[notes()[0].id]]);
+    expect(openNotes).toHaveBeenCalledOnce();
+    // It opens there, ready to write in.
+    expect(consumeNoteToOpen(() => true)).toEqual({ id: notes()[0].id, isWriting: true });
     expect(reminders).toEqual([]);
   });
 
