@@ -70,6 +70,7 @@ it.each<[keyof typeof PRESSES, string, number, unknown, string, string?]>([
   ['Create account', 'somebody on the way gave up', 504, null, 'silent', MAY_EXIST],
   ['Create account', 'too many tries', 429, { error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }, 'service', TOO_OFTEN],
   ['Create account', 'the plan is used up', 402, { message: 'Restricted' }, 'service', NOT_REACHED],
+  ['Create account', 'the project is asleep', 540, null, 'service', NOT_REACHED],
   ['Sign in', 'the address is not confirmed', 400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' }, 'confirm'],
   ['Sign in', 'the password is wrong', 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 'wrong', 'Invalid email or password.'],
   ['Sign in', 'too many tries', 429, { error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }, 'service', TOO_OFTEN],

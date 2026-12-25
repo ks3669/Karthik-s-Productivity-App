@@ -11,4 +11,12 @@
     : said.has('access_token') && said.get('type') === 'signup' ? 'confirmed'
     : '';
   if (word) document.documentElement.setAttribute('data-mail-link', word);
+  // The link has opened a session as well. Nobody signs in with it, so our server ends it at once.
+  var key = said.get('access_token');
+  if (key) fetch('/api/auth', {
+    method: 'POST',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    body: '{"action":"end-link"}'
+  }).catch(function () {});
 })();
