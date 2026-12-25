@@ -1,4 +1,4 @@
-import { noteTitleFrom } from '../../domain/notes/title';
+import { beginningOf, noteTitleFrom } from '../../domain/notes/title';
 import { readReminder } from '../../domain/reminders/readReminder';
 import { fitTitle } from '../../domain/reminders/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
@@ -107,7 +107,7 @@ export async function createScheduledRemindersBatch(
     ...(item.sourceNoteId
       ? {
           sourceNoteId: item.sourceNoteId,
-          sourceNoteTitle: (item.sourceNoteTitle || 'Untitled Note').trim().slice(0, 120)
+          sourceNoteTitle: beginningOf((item.sourceNoteTitle || 'Untitled Note').trim(), 120)
         }
       : {})
   }));

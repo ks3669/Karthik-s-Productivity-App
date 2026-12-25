@@ -10,6 +10,10 @@ export function titleFrom(words: string): string {
   return isPlain ? capital + title.slice(1) : title;
 }
 
+/** The first letters of some words. An emoji counts as two, and half of one at the end goes: it shows as "�". */
+export const beginningOf = (words: string, letters: number): string =>
+  words.slice(0, letters).replace(/[\uD800-\uDBFF]$/, '');
+
 /** A title that is longer than this would be cut in a shared note. */
 const LONGEST_TITLE = 160;
 
@@ -20,7 +24,7 @@ const LONGEST_TITLE = 160;
 export function noteTitleFrom(words: string): { title: string; isLonger: boolean } {
   const title = titleFrom(words);
   if (title.length <= LONGEST_TITLE) return { title, isLonger: false };
-  const start = title.slice(0, 80);
+  const start = beginningOf(title, 80);
   // Not in the middle of a word, unless it is one very long one, a link for example.
   const end = start.lastIndexOf(' ');
   return { title: `${start.slice(0, end > 40 ? end : 80).replace(/[\s,;:.–—-]+$/, '')}…`, isLonger: true };

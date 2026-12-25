@@ -1,3 +1,5 @@
+import { beginningOf } from '../notes/title';
+
 /**
  * How long the title of a reminder can be, in every place that makes one. Nothing that keeps, syncs,
  * exports or shows a reminder needs a shorter one, and the device cuts its alerts by itself.
@@ -12,4 +14,4 @@ export const isTooLong = (words: string): boolean => words.trim().length > LONGE
  * it is added. It ends with "…", to show that there is more of it.
  */
 export const fitTitle = (words: string): string =>
-  words.length <= LONGEST_TITLE ? words : `${words.slice(0, LONGEST_TITLE - 1).trimEnd()}…`;
+  words.length <= LONGEST_TITLE ? words : `${beginningOf(words, LONGEST_TITLE - 1).trimEnd()}…`;
