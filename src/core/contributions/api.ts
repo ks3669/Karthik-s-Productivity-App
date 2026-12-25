@@ -1,4 +1,4 @@
-import { checkAccountStillExists } from '../auth/accountDeletion';
+import { checkAccountStillExists, readToken } from '../auth/accountDeletion';
 import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
 import { getCloudSyncConfig } from '../storage/cloudSyncAdapter';
 import { getActiveUserScopeId } from '../storage/scope';
@@ -104,25 +104,36 @@ const messages: Record<string, string> = {
   PGRST202: 'Note invitations have not been enabled on this server yet.',
 };
 
-export async function rpc<T>(uid: string, action: string, args: object = {}): Promise<T> {
+/** With `keepalive` a message gets there even if the page is closed before the answer comes. */
+export async function rpc<T>(uid: string, action: string, args: object = {}, { keepalive = false } = {}): Promise<T> {
   const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
   const token = await getValidSupabaseAccessToken();
-  if (!token || !supabaseAnonKey || !supabaseUrl || uid !== getActiveUserScopeId())
+  // The token is new when somebody else has signed in beside this page, which may not know that yet.
+  const { sub = uid } = readToken(token);
+  if (!token || !supabaseAnonKey || !supabaseUrl || uid !== getActiveUserScopeId() || sub !== uid)
     throw new Error('Sign in again to use invitations.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
+  const body = JSON.stringify({ action, args });
+  const send = (keepalive: boolean) => fetch(supabaseUrl + '/rest/v1/rpc/contribution', {
+    method: 'POST',
+    cache: 'no-store',
+    keepalive,
+    signal: controller.signal,
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body,
+  });
   try {
-    const response = await fetch(supabaseUrl + '/rest/v1/rpc/contribution', {
-      method: 'POST',
-      cache: 'no-store',
-      signal: controller.signal,
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ action, args }),
-    });
+    // Browsers allow 64 KB for this, together with everything else that is on its way like that.
+    const response = !keepalive || new Blob([body]).size > 60000 ? await send(false)
+      : await send(true).catch((error) => {
+          if (controller.signal.aborted) throw error;
+          return send(false);
+        });
     const data = await response.json();
     if (uid !== getActiveUserScopeId()) throw new Error('Account changed.');
     if (data?.message === 'verified_account_required') void checkAccountStillExists(uid);
