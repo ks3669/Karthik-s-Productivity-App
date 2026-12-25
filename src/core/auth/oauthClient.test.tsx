@@ -217,6 +217,16 @@ describe('oauthClient', () => {
     expect(sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
   });
 
+  it.each([
+    ['on the way to Google', () => startOAuthSignIn('google', { navigate: vi.fn() }), 'Could not start sign-in. Please try again.'],
+    ['on the way back', () => exchangeOAuthCode('code', 'state'), 'Sign-in could not be completed. Please try again.']
+  ])('shows only sentences, whoever refuses %s', async (_, ask, words) => {
+    for (const body of [{ error: { code: 'refused', message: 'Refused' } }, null, 'Refused']) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body, { status: 429 }));
+      await expect(ask()).rejects.toThrow(new Error(words));
+    }
+  });
+
   it('applies OAuth session strictly in memory and clears legacy localStorage tokens', () => {
     window.localStorage.setItem(
       SUPABASE_SESSION_KEY,

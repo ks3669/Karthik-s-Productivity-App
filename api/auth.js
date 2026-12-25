@@ -13,6 +13,20 @@ const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try
 const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
 const NO_MAIL = 'No mail can be sent right now, so your account is not ready. Please try again in an hour.';
 
+/** The sign-in service gives its reason in a sentence. */
+function reasonIn(data) {
+  const reason = data?.error_description || data?.msg;
+  return typeof reason === 'string' ? reason : '';
+}
+
+/**
+ * Whether the "no" says nothing about the person: the service has a problem, something in front of it refused
+ * without a reason, or our plan is used up (402).
+ */
+function hasTrouble(status, said) {
+  return status >= 500 || status === 402 || !said;
+}
+
 function parseCookieValue(req, name) {
   const raw = String(req?.headers?.cookie || '');
   if (!raw) return null;
@@ -119,11 +133,7 @@ export default async function handler(req, res) {
       });
       const data = await upstream.json().catch(() => ({}));
       if (!upstream.ok || !data?.access_token) {
-        if (upstream.ok || upstream.status >= 500) {
-          res.status(503).json({ error: NOT_REACHED });
-          return;
-        }
-        const said = String(data?.error_description || data?.msg || '');
+        const said = reasonIn(data);
         if (data?.error_code === 'email_not_confirmed' || /email not confirmed/i.test(said)) {
           res.status(upstream.status).json({
             error: 'Your address is not confirmed yet. Press the link in the mail first.',
@@ -131,7 +141,9 @@ export default async function handler(req, res) {
           });
         } else if (upstream.status === 429) {
           res.status(429).json({ error: TOO_OFTEN });
-        } else if (!said || /invalid login credentials/i.test(said)) {
+        } else if (hasTrouble(upstream.status, said)) {
+          res.status(503).json({ error: NOT_REACHED });
+        } else if (/invalid login credentials/i.test(said)) {
           res.status(upstream.status).json({ error: 'Invalid email or password.', code: 'wrong_password' });
         } else {
           res.status(upstream.status).json({ error: said });
@@ -164,7 +176,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({ email, password, data: { username } })
       });
       const data = await upstream.json().catch(() => ({}));
-      const said = String(data?.error_description || data?.msg || '');
+      const said = reasonIn(data);
       // Asked twice within a minute: the first mail is on its way, so the answer is the same.
       const justSent = upstream.status === 429 && /after \d+ seconds?/i.test(said);
       if (!upstream.ok && !justSent) {
@@ -183,10 +195,10 @@ export default async function handler(req, res) {
         } else if (upstream.status > 500) {
           // Somebody on the way gave up waiting, so nobody knows what became of the account.
           res.status(503).json({ error: NOT_REACHED, code: 'no_answer' });
-        } else if (upstream.status === 500) {
+        } else if (hasTrouble(upstream.status, said)) {
           res.status(503).json({ error: NOT_REACHED });
         } else {
-          res.status(upstream.status).json({ error: said || 'Sign up failed.' });
+          res.status(upstream.status).json({ error: said });
         }
         return;
       }

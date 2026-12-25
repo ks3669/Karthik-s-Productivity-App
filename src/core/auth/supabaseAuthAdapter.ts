@@ -8,6 +8,7 @@ import {
   type SignUpInput
 } from './AuthAdapter';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
+import { serverAnswer } from './serverAnswer';
 import { broadcastAuthEvent } from './sessionChannel';
 
 export const SUPABASE_SESSION_KEY = 'karthik_playground_supabase_session_v1';
@@ -147,6 +148,7 @@ async function callAuthBff(
 const PATIENCE_MS = 20_000;
 const NO_ANSWER = 'The sign-in service does not answer. Please try again in a moment.';
 const NOT_REACHED = 'The sign-in service cannot be reached right now. Please try again in a few minutes.';
+const TOO_OFTEN = 'Many tries in a short time. Please wait a few minutes.';
 
 /**
  * Asks our server after somebody pressed a button. The waiting has an end, and every "no" comes back as
@@ -160,11 +162,11 @@ async function askAuthBff<Answer extends object>(
   const timer = setTimeout(() => waiting.abort(), PATIENCE_MS);
   try {
     const res = await callAuthBff(body, accessToken, waiting.signal);
-    const data = (await res.json().catch(() => ({}))) as Partial<Answer> & { error?: string; code?: string };
+    const data = await serverAnswer<Answer>(res);
     if (waiting.signal.aborted) throw new AuthTrouble('silent', NO_ANSWER);
     if (res.ok) return data;
-    // Our own server always says why. Without words the answer came from somewhere on the way.
-    const words = data.error || NOT_REACHED;
+    // Our own server always says why. Without words the answer came from the host or from somewhere on the way.
+    const words = data.error || (res.status === 429 ? TOO_OFTEN : NOT_REACHED);
     if (data.code === 'no_answer' || (res.status >= 500 && !data.error)) throw new AuthTrouble('silent', words);
     if (data.code === 'address_not_confirmed') throw new AuthTrouble('confirm', words);
     if (data.code === 'username_taken') throw new AuthTrouble('taken', words);
