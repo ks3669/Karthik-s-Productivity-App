@@ -587,6 +587,16 @@
     transition: opacity 0.2s 0.06s var(--soft), overflow 0s 0.32s;
     transition-behavior: allow-discrete;
   }
+  /* With reduced motion it opens in one step. `base.css` leaves a tiny moment to every movement, and in that one
+     the part would still be hidden. What is hidden refuses the keyboard, and nobody asks a second time. */
+  @media (prefers-reduced-motion: reduce) {
+    .unfold,
+    .unfold > div,
+    .unfold.is-on > div,
+    .pill > .unfold:not(.is-on) {
+      transition-property: none;
+    }
+  }
 
   /* ---------- Choices made of words ---------- */
   .words {

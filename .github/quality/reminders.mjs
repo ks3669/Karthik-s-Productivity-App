@@ -59,8 +59,8 @@ function saveAsGuest([key, reminders]) {
 
 export async function checkReminders(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([longList, lineToAdd, twoPages, lateOnes, wordsToChange, typedSteps].map(walk => walk(browser, origin)));
-  console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, a late one says its time passed, and a typed step is never lost');
+  await Promise.all([longList, lineToAdd, twoPages, lateOnes, wordsToChange, keyboardGoesAlong, typedSteps].map(walk => walk(browser, origin)));
+  console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, a late one says its time passed, the keyboard goes along, and a typed step is never lost');
 }
 
 async function openGuest(browser, origin, screen, saved = SAVED) {
@@ -316,12 +316,47 @@ async function wordsToChange(browser, origin) {
   await done();
 }
 
+/**
+ * What opens in place gets the keyboard at once, also with reduced motion, and gives it back when it closes.
+ * Nobody comes into a closed part with it.
+ */
+async function keyboardGoesAlong(browser, origin) {
+  for (const reducedMotion of ['reduce', 'no-preference']) {
+    const { page, done } = await openGuest(browser, origin, { viewport: { width: 1280, height: 720 }, reducedMotion }, FEW);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const hasKeyboard = async (part, what) => {
+      const has = () => part.evaluate(one => one === document.activeElement);
+      for (let i = 0; i < 40 && !(await has()); i += 1) await page.waitForTimeout(50);
+      assert.ok(await has(), `${reducedMotion}: the keyboard is on ${what}`);
+    };
+    const closes = async (opener, what) => {
+      await page.keyboard.press('Escape');
+      await hasKeyboard(opener, `the button again after ${what}`);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.unfold:not(.is-on)'))), false,
+        `${reducedMotion}: the next key goes past ${what}`);
+    };
+
+    const category = button('Choose a category for: Finish the slides');
+    await category.press('Enter');
+    await hasKeyboard(page.getByRole('group', { name: 'Category for: Finish the slides' }).getByRole('button', { name: 'Work', exact: true }), 'its category');
+    await closes(category, 'the categories');
+
+    // "Choose a date" goes when it is pressed. Without the day the keyboard would be nowhere.
+    const when = button('Schedule reminder: Finish the slides');
+    await when.press('Enter');
+    await button('Choose a date').press('Enter');
+    await hasKeyboard(page.locator('.reminder-card [data-date][tabindex="0"]'), 'a day of the calendar');
+    await closes(when, 'the calendar');
+    await done();
+  }
+}
+
 /** Whatever takes somebody out of the field for a step, the words in it are added. Only Escape throws them away. */
 async function typedSteps(browser, origin) {
   for (const screen of [{ viewport: { width: 1280, height: 720 } }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]) {
     const width = screen.viewport.width;
-    // With reduced motion the keyboard does not go into the field by itself: `.unfold` still counts as hidden then.
-    const { page, field, press, row, done } = await openGuest(browser, origin, { ...screen, reducedMotion: 'no-preference' }, FEW);
+    const { page, field, press, row, done } = await openGuest(browser, origin, screen, FEW);
     const step = page.getByLabel('New step');
     const tool = async (title, name, short) => {
       if (screen.hasTouch) await press('More for: ' + title);
