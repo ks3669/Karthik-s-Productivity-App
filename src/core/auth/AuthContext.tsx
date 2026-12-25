@@ -32,6 +32,9 @@ import {
   requestAccountDeletion,
   takeDeletion
 } from './accountDeletion';
+import { takeMailLink, type MailLink } from './mailLink';
+import { movesTo, type GuestWork } from './guestWork';
+import { forgetPendingMail, keepPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
 import {
   consumeOAuthCallbackParams,
@@ -58,13 +61,15 @@ interface AuthContextValue {
   syncStatus: SyncStatusSnapshot;
   modalOpen: boolean;
   modalTab: 'signin' | 'signup';
+  /** What the link from the mail said that opened this page, as long as the window for signing in is about it. */
+  mailLink: MailLink | null;
   oauthError: string | null;
   clearOAuthError: () => void;
   openAuthModal: (tab?: 'signin' | 'signup') => void;
   closeAuthModal: () => void;
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
-  startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => Promise<void>;
+  startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: GuestWork }) => Promise<void>;
   completeUsernameSetup: (username: string) => Promise<void>;
   signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
@@ -84,6 +89,7 @@ const AUTO_RESYNC_THROTTLE_MS = 2500;
 const FOREGROUND_POLL_MS = 60000;
 const DELETED_ELSEWHERE = 'This account was deleted, so it was closed on this device.';
 const ACCOUNT_CHANGED = 'Your account changed in another tab. Please sign in again.';
+const OTHER_ADDRESS_CONFIRMED = 'The new address is confirmed. To use that account, sign out here first.';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -105,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatus());
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<'signin' | 'signup'>('signin');
+  const [mailLink, setMailLink] = useState<MailLink | null>(null);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [confirmedId, setConfirmedId] = useState<string | null>(null);
@@ -146,14 +153,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Loads a newly signed-in account. Returns false if a newer account change replaced it. */
   const openWorkspace = useCallback(
-    async (nextUser: AuthUser, migrateGuestData: boolean): Promise<boolean> => {
+    async (nextUser: AuthUser, guestWork: GuestWork): Promise<boolean> => {
       const isCurrent = claimSession();
       userIdRef.current = nextUser.id;
       setActiveUserScopeId(nextUser.id);
       try {
         await hydrateUserWorkspaceFromServer(nextUser.id, { forceDispatch: true, fullRefresh: true });
         if (!isCurrent()) return false;
-        if (migrateGuestData) {
+        if (movesTo(guestWork, nextUser.email)) {
           await migrateGuestWorkspaceToUser(nextUser.id, { mergeExisting: true }).catch(() => {
             throw new Error(
               'Could not copy your guest work into this account. It is still on this device. Please try again.'
@@ -451,23 +458,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [status, user?.id]);
 
+  // Now it is clear who is using this browser. For a guest the window opens by itself after a link from the
+  // mail, or when a reload interrupted the wait for it. Somebody who is signed in is not interrupted.
+  useEffect(() => {
+    if (status === 'loading') return;
+    const link = takeMailLink();
+    if (status === 'authenticated') {
+      forgetPendingMail();
+      setMailLink(null);
+      setModalOpen(false);
+      if (link === 'confirmed') setAccountNotice(OTHER_ADDRESS_CONFIRMED);
+      return;
+    }
+    const mail = readPendingMail();
+    if (!link && !mail?.open) return;
+    // The address stays for signing in, but nothing waits for a mail any more.
+    if (link === 'confirmed' && mail) keepPendingMail({ ...mail, open: false, confirmed: true });
+    setMailLink(link);
+    setModalOpen(true);
+  }, [status]);
+
   const clearOAuthError = useCallback(() => {
     setOauthError(null);
   }, []);
 
   const openAuthModal = useCallback((tab: 'signin' | 'signup' = 'signin') => {
     setOauthError(null);
+    setMailLink(null);
     setModalTab(tab);
     setModalOpen(true);
   }, []);
 
   const closeAuthModal = useCallback(() => {
     setOauthError(null);
+    setMailLink(null);
     setModalOpen(false);
   }, []);
 
   const startOAuth = useCallback(
-    async (provider: OAuthProviderId, options?: { migrateGuestData?: boolean }) => {
+    async (provider: OAuthProviderId, options?: { migrateGuestData?: GuestWork }) => {
       if (adapter.providerName !== 'supabase') {
         throw new Error('Social sign-in requires cloud authentication.');
       }
@@ -481,7 +510,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (input: SignUpInput) => {
       const created = await adapter.signUp(input);
-      if (!(await openWorkspace(created, Boolean(input.migrateGuestData)))) {
+      if (!(await openWorkspace(created, input.migrateGuestData ?? false))) {
         throw new Error(ACCOUNT_CHANGED);
       }
     },
@@ -491,7 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (input: SignInInput) => {
       const loggedIn = await adapter.signIn(input);
-      if (!(await openWorkspace(loggedIn, Boolean(input.migrateGuestData)))) {
+      if (!(await openWorkspace(loggedIn, input.migrateGuestData ?? false))) {
         throw new Error(ACCOUNT_CHANGED);
       }
     },
@@ -590,6 +619,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         syncStatus,
         modalOpen,
         modalTab,
+        mailLink,
         oauthError,
         clearOAuthError,
         openAuthModal,

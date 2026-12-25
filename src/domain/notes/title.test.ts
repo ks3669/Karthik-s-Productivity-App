@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { titleFrom } from './title';
+import { noteTitleFrom, titleFrom } from './title';
 
 it('begins a title with a capital letter, and leaves names and links as they are', () => {
   for (const [typed, title] of [
@@ -15,4 +15,12 @@ it('begins a title with a capital letter, and leaves names and links as they are
   ]) {
     expect(titleFrom(typed)).toBe(title);
   }
+});
+
+// An emoji counts as two letters. A cut in the middle of one leaves "�" at the end.
+it('does not cut an emoji in half', () => {
+  const upTo = 'A'.repeat(79);
+  expect(noteTitleFrom(`${upTo}🥛${'b'.repeat(100)}`)).toEqual({ title: `${upTo}…`, isLonger: true });
+  // It fits whole when it begins one letter earlier.
+  expect(noteTitleFrom(`${upTo.slice(1)}🥛${'b'.repeat(100)}`).title).toBe(`${upTo.slice(1)}🥛…`);
 });

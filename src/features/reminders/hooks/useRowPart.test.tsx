@@ -22,11 +22,12 @@ let root: Root;
 let box: HTMLElement;
 let list: ReminderItem[];
 const onScheduled = vi.fn();
+const onStep = vi.fn();
 
 function Page() {
   const rows = useHeldRows(list);
   const say = useSay();
-  const below = useRowPart(rows, onScheduled);
+  const below = useRowPart(rows, onScheduled, onStep);
   return (
     <>
       {list.map((one) => (

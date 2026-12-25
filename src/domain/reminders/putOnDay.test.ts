@@ -199,6 +199,17 @@ describe('a rhythm, taken by one of its turns', () => {
   });
 });
 
+describe('a rhythm that was saved without any day', () => {
+  it('counts from the day it was made, a Thursday', () => {
+    const item = taken(every('weekly', null), '2026-12-24');
+    const made = { ...item.reminder, createdAt: new Date(2026, 11, 3, 15).getTime() };
+    const onFriday = put(every('weekly', '2026-12-03'), '2026-12-24', '2026-12-25');
+    // The one of last Thursday was missed, so that one counts as Friday's now.
+    expect(onFriday).toMatchObject({ change: { schedule: { date: '2026-12-18', weeklyDays: [5] } } });
+    expect(putOnDay({ ...item, reminder: made }, '2026-12-25', NOW)).toEqual(onFriday);
+  });
+});
+
 describe('a rhythm that comes there anyway', () => {
   it.each([
     ['daily', every('daily', TODAY), '2026-12-24', '2026-12-28', 'It comes every day anyway'],

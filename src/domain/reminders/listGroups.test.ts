@@ -88,6 +88,23 @@ describe('groupByDay: today', () => {
     expect(titles(anyDay)).toEqual(['Some day']);
   });
 
+  it('knows where a rhythm stands that was saved without any day: it counts from the day it was made', () => {
+    const madeOn = (day: number) => ({ createdAt: new Date(2026, 11, day, 15).getTime() });
+    const { today, anyDay } = groupByDay(
+      [
+        reminder('Made on a Monday', repeating('weekly'), madeOn(7)),
+        reminder('Made on a Wednesday', repeating('weekly', { time: '18:00' }), madeOn(2)),
+        reminder('Made nobody knows when', repeating('weekly'))
+      ],
+      NOW
+    );
+    expect(today.map(({ reminder: { title }, day, late }) => [title, day, late])).toEqual([
+      ['Made on a Monday', '2026-12-21', true],
+      ['Made on a Wednesday', '2026-12-23', false]
+    ]);
+    expect(titles(anyDay)).toEqual(['Made nobody knows when']);
+  });
+
   it('keeps the order given by dragging where the clock has nothing to say', () => {
     const saved = [
       reminder('Milk', once('2026-12-23')),

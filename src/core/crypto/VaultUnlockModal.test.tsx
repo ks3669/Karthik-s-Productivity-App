@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { VaultBoundary } from './VaultUnlockModal';
@@ -93,6 +93,34 @@ it('shows the app only to a guest or when the account is there', async () => {
   expect((await shown({ locked: true, vault: { userId: 'ann', status: 'unknown' } }))[0]).toBe('Your vault needs a connection');
   expect((await shown({ locked: false, loaded: true }))[0]).toBe('The app');
   expect((await shown({ loaded: false }, { status: 'guest', user: null }))[0]).toBe('The app');
+});
+
+it('starts the app afresh for another person, and never for the same one', async () => {
+  let starts = 0;
+  const App = () => <>{`start ${useState(() => ++starts)[0]}`}</>;
+  const shown = async (auth: object, change: object = {}) => {
+    Object.assign(app, change);
+    app.auth = { ...app.auth, ...auth };
+    await act(async () => root.render(<VaultBoundary><App /></VaultBoundary>));
+    return host.textContent;
+  };
+  expect(await shown({ status: 'guest', user: null }, { locked: false })).toBe('start 1');
+  // The next account loads before anybody is signed in. The guest is still there meanwhile.
+  expect(await shown({}, { loaded: true })).toBe('start 1');
+  expect(await shown({ status: 'authenticated', user: { id: 'ann' } })).toBe('start 2');
+
+  // Still the same person: another name, no connection, and a vault that is turned on.
+  expect(await shown({ user: { id: 'ann', username: 'ann' } })).toBe('start 2');
+  expect(await shown({ syncStatus: { state: 'error' } })).toBe('start 2');
+  expect(await shown({}, { ring: null, vault: { userId: 'ann', status: 'off' } })).toBe('start 2');
+  expect(await shown({}, { ring: { kid: 'k' }, vault: { userId: 'ann', status: 'unlocked' } })).toBe('start 2');
+  // A locked vault takes the app away, as it always did. It comes back once, and stays.
+  expect(await shown({}, { locked: true, vault: { userId: 'ann', status: 'locked' } })).toContain('Unlock your private vault');
+  expect(await shown({}, { locked: false, vault: { userId: 'ann', status: 'unlocked' } })).toBe('start 3');
+  expect(await shown({ syncStatus: { state: 'synced' } })).toBe('start 3');
+
+  expect(await shown({ user: { id: 'ben' } })).toBe('start 4');
+  expect(await shown({ status: 'guest', user: null })).toBe('start 5');
 });
 
 it('opens the vault with the passphrase, or says why not', async () => {

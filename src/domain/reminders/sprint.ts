@@ -62,6 +62,13 @@ export function advanceSprint(state: SprintState, id: string, outcome: SprintOut
   return { ...state, index: at + 1, [outcome]: state[outcome] + 1 };
 }
 
+/**
+ * One that was ticked in the sprint is open again. The sprint goes on from where it is and only counts one less.
+ */
+export function takeBackDone(state: SprintState): SprintState {
+  return { ...state, done: Math.max(0, state.done - 1) };
+}
+
 /** Late, and set for a time of day: the sprint asks about it instead of starting the timer. */
 export function sprintStepKind(reminder: ReminderItem, now: Date = new Date()): SprintStepKind {
   const hasTime = parseTimeMinutes(reminder.schedule?.time) !== null;

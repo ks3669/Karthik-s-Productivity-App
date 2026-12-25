@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { pressable } from '../../../core/ui/pressable';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -24,13 +24,32 @@ interface AlertLineProps {
   onSeen: () => void;
   onView: () => void;
   onLater: (when: Later) => void;
+  /** It goes now, and this is how high it was. */
+  onGone: (height: number) => void;
 }
 
 /**
  * One reminder that is due, as one line: a circle, the words, when, and what can be done with it.
  * With little room, or a finger instead of a mouse, some of that waits behind ⋯ and opens in place.
  */
-export function AlertLine({ reminder, now, isOpen, isTicked, onOpen, onTick, onSeen, onView, onLater }: AlertLineProps) {
+export function AlertLine({
+  reminder,
+  now,
+  isOpen,
+  isTicked,
+  onOpen,
+  onTick,
+  onSeen,
+  onView,
+  onLater,
+  onGone
+}: AlertLineProps) {
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const line = card.current!;
+    // Right before it is taken off the page, so it still has its height.
+    return () => onGone(line.getBoundingClientRect().height);
+  }, []);
   const moreId = useId();
   const { title } = reminder;
   const place = inOneList(groupByDay([reminder], now))[0];
@@ -52,6 +71,7 @@ export function AlertLine({ reminder, now, isOpen, isTicked, onOpen, onTick, onS
 
   return (
     <div
+      ref={card}
       role="listitem"
       className={`row alert-toast-card${isOpen ? ' is-open' : ''}${isTicked ? ' is-ticking' : ''}`}
     >

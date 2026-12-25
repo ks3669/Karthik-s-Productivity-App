@@ -1,5 +1,5 @@
 import { isOpenReminder, planDay } from './dayPlan';
-import { occursOnDate } from './occurrence';
+import { occursOnDate, scheduleOf } from './occurrence';
 import { parseIsoDate, toIsoDate } from './schedule';
 import type { ReminderItem, ReminderSchedule } from './types';
 
@@ -49,7 +49,7 @@ export function loadOfDays(
     for (const { reminder } of [...plan.earlier, ...plan.today]) count(today, reminder);
   }
   for (const reminder of others) {
-    const { schedule } = reminder;
+    const schedule = scheduleOf(reminder);
     if (!schedule) continue;
     // One that comes once can only be on its own day. That saves most of the work in a long list.
     for (const day of schedule.repeat === 'none' ? [schedule.date ?? ''] : days) {
