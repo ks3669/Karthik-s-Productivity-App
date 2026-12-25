@@ -157,6 +157,24 @@ describe('the reminders on Home', () => {
     expect((await inStore()).map(({ title }) => title)).toEqual(['Task a']);
   });
 
+  it('takes back only its own one when another tab adds one in the same moment', async () => {
+    await open([reminder('a')]);
+    const change = localStore.change;
+    vi.spyOn(localStore, 'change').mockImplementationOnce(async (...mine) => {
+      await change(...mine);
+      const items = await inStore();
+      await change(STORAGE_KEYS.REMINDERS, { items }, { items: [reminder('theirs', '2026-12-26'), ...items] });
+    });
+    await act(async () => { await home.add('Buy stamps'); });
+    await wait();
+    const saved = async () => (await inStore()).map(({ title }) => title);
+    expect(await saved()).toEqual(['Task theirs', 'Buy stamps', 'Task a']);
+    expect(said()).toBe('Added for today');
+
+    await undo();
+    expect(await saved()).toEqual(['Task theirs', 'Task a']);
+  });
+
   it('says that words without a day count for today', async () => {
     await open([]);
     await act(async () => { await home.add('Buy stamps'); });

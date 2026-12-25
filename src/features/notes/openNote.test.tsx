@@ -222,6 +222,22 @@ describe('what belongs to a note', () => {
     expect(reminders()).toHaveLength(1);
   });
 
+  it('says it when the reminder of a line was not saved, and never that a line is missing', async () => {
+    await open([note('1', 'Garden', { html: '<p>Buy soil</p>' })]);
+    await press(row('Garden'));
+    await press(button('Edit note'));
+    await cursorBehind('Buy');
+    const change = vi.spyOn(localStore, 'change');
+    for (const fails of [() => change.mockRejectedValueOnce(new Error('no room')), () => change.mockResolvedValueOnce(undefined)]) {
+      fails();
+      await press(button('Remind'));
+      await wait();
+      expect(said()).toBe('That was not saved. Your words are still here');
+    }
+    expect(reminders()).toEqual([]);
+    change.mockRestore();
+  });
+
   it('shows related notes also while it is read, marks why, and opens one to read', async () => {
     await open([
       note('1', 'Garden plan', { html: '<p>Tomatoes and basil along the southern wall</p>' }),

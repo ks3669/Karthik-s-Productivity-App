@@ -541,6 +541,33 @@ async function aStartedNote(browser, origin) {
   return { context, errors, left };
 }
 
+/** One sees why something was found, also on a small phone and with large letters: the found word is in sight below the title. */
+async function theFoundWord(browser, origin) {
+  const trip = { id: 'trip', title: 'Weekend', createdAt: 1, updatedAt: 1, html:
+    '<p>We take the early train on Saturday. If the weather turns bad before noon we visit the museum with Anna, and the lake on Sunday.</p>' };
+  const plan = reminder('Plan the trip', null,
+    { subReminders: [{ id: 'ask', title: 'Ask Anna on the phone when she last went to the museum', completed: false }] });
+  const { context, page, errors, left } = await openWorkspace(browser, origin, [plan], at(9, 25), { [NOTES]: [trip] });
+  await page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true }).fill('museum');
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const size of [100, 200]) {
+      await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
+      const lines = await page.locator('.found-below').evaluateAll(all => all.map(line => {
+        const [word, box] = [line.querySelector('mark'), line].map(part => part.getBoundingClientRect());
+        // The "…" at the end of the last row takes the place of a letter or two.
+        const { fontSize, lineHeight } = getComputedStyle(line);
+        const dots = box.bottom - word.bottom < word.height / 2 ? parseFloat(fontSize) : 0;
+        return { words: line.innerText, isSeen: word.right <= box.right - dots && word.bottom <= box.bottom + 1, rows: Math.round(box.height / parseFloat(lineHeight)) };
+      }));
+      assert(lines.length === 2 && lines.every(({ isSeen, rows }) => isSeen && rows <= size / 100), `At ${width} and ${size} %: ${JSON.stringify(lines)}`);
+      await shot(page, `home-found-word-${width}-${size}`);
+    }
+  }
+  console.log('Home: the found word is in sight below the title passed');
+  return { context, errors, left };
+}
+
 export async function checkHome(browser, origin) {
   const run = async (name, check) => {
     try {
@@ -560,4 +587,5 @@ export async function checkHome(browser, origin) {
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
   await run('the doors', () => theDoors(browser, origin));
   await run('a started note', () => aStartedNote(browser, origin));
+  await run('the found word', () => theFoundWord(browser, origin));
 }

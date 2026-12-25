@@ -1,4 +1,4 @@
-import type { UniversalNoteHit, UniversalReminderHit } from '../../core/search/searchEngine';
+import { splitTextByMatchedTerms, type UniversalNoteHit, type UniversalReminderHit } from '../../core/search/searchEngine';
 import { heardSchedule, parseSpokenReminder } from '../../core/voice/voiceCleaner';
 import { titleFrom } from '../../domain/notes/title';
 import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
@@ -30,6 +30,22 @@ const RELATED = /^Related (by meaning|· )/;
 const relatedWords = (hit: { related?: boolean }, below = '') =>
   hit.related ? (below ? 'Related' : 'Related by meaning') : undefined;
 
+/** About three words. With no more than that before it, a found word is in sight on a small phone too. */
+const LEAD = 18;
+
+/** What stands below a title has a single line, so it begins shortly before the first found word. */
+function fromFoundWord(text: string, terms: string[]): string {
+  const [first, marked] = splitTextByMatchedTerms(text, terms);
+  if (first.matched) return text;
+  // A part of a longer word is found as well, but it is not marked.
+  const inside = terms.map((term) => text.toLowerCase().indexOf(term.toLowerCase())).filter((place) => place >= 0);
+  const at = marked ? first.text.length : Math.min(...inside, text.length);
+  if (at <= LEAD || at === text.length) return text;
+  // It begins with a whole word, unless a single one is longer than that.
+  const near = at - LEAD - 1;
+  return `…${text.slice(near + text.slice(near, at).search(/\s(\S|$)/) + 1)}`;
+}
+
 type Hit = UniversalReminderHit | UniversalNoteHit;
 /** An accent or a vowel sign belongs to its letter. */
 const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
@@ -50,7 +66,10 @@ function reminderLine(hit: UniversalReminderHit, now: Date, saved?: ReminderItem
   const noDay = hit.completed ? 'Done' : hit.tag === 'General' ? 'Any day' : 'Today';
   const when = (saved ? whenFound(saved, now) : hit.scheduleLabel.replaceAll(' · ', ', ')) || noDay;
   const tag = hit.tag === 'General' || when.startsWith(hit.tag) ? '' : hit.tag;
-  const below = hit.subMatch?.replace(RELATED, '').replace(/^Sub-task: /, 'Step: ');
+  const below = hit.subMatch
+    ?.replace(RELATED, '')
+    .replace(/^(Sub-task|From note): (.*)$/s, (_, from: string, words: string) =>
+      `${from === 'Sub-task' ? 'Step' : from}: ${fromFoundWord(words, hit.matchedTerms)}`);
   return {
     id: `reminder-${hit.id}`,
     kind: 'reminder',
@@ -64,7 +83,7 @@ function reminderLine(hit: UniversalReminderHit, now: Date, saved?: ReminderItem
 }
 
 function noteLine(hit: UniversalNoteHit): FoundLine {
-  const below = hit.excerpt.replace(RELATED, '');
+  const below = fromFoundWord(hit.excerpt.replace(RELATED, ''), hit.matchedTerms);
   return {
     id: `note-${hit.id}`,
     kind: 'note',
