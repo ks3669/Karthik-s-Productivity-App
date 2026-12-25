@@ -171,11 +171,18 @@ describe('creating an account', () => {
     expect(answer.body).toEqual({ error: 'Password should be at least 12 characters.' });
   });
 
-  it.each([500, 502, 503, 504, 520])('says that the service cannot be reached after a %s', async (status) => {
+  it('says that the service cannot be reached after a 500', async () => {
+    service.mockResolvedValue(new Response('<html>', { status: 500 }));
+    expect(await signUp()).toMatchObject({ status: 503, body: { error: NOT_REACHED } });
+    says(500, { code: 500, error_code: 'unexpected_failure', msg: 'Database error finding user' });
+    expect((await signUp()).body).toEqual({ error: NOT_REACHED });
+  });
+
+  it.each([502, 503, 504, 520, 524])('does not know what became of the account after a %s', async (status) => {
     service.mockResolvedValue(new Response('<html>', { status }));
     const answer = await signUp();
     expect(answer.status).toBe(503);
-    expect(answer.body).toEqual({ error: NOT_REACHED });
+    expect(answer.body).toEqual({ error: NOT_REACHED, code: 'no_answer' });
   });
 });
 

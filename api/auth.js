@@ -180,7 +180,10 @@ export default async function handler(req, res) {
           res.status(503).json({ error: NO_MAIL });
         } else if (upstream.status === 429) {
           res.status(429).json({ error: TOO_OFTEN });
-        } else if (upstream.status >= 500) {
+        } else if (upstream.status > 500) {
+          // Somebody on the way gave up waiting, so nobody knows what became of the account.
+          res.status(503).json({ error: NOT_REACHED, code: 'no_answer' });
+        } else if (upstream.status === 500) {
           res.status(503).json({ error: NOT_REACHED });
         } else {
           res.status(upstream.status).json({ error: said || 'Sign up failed.' });
