@@ -21,10 +21,12 @@ interface UniversalSearchBarProps {
   onNavigate: (view: AppView) => void;
   /** Saves what was typed as a reminder and says so. False when that did not work. */
   onAdd: (words: string) => Promise<boolean>;
+  /** Words that were added and taken back. They stand in the line again, to change them or to try once more. */
+  takenBack?: { words: string } | null;
 }
 
 /** The white line on Home: the one place to find something or to add it. What fits falls open below. */
-export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: UniversalSearchBarProps) {
+export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenBack }: UniversalSearchBarProps) {
   const [query, setQuery] = useState('');
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
@@ -53,6 +55,15 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
     setOpen(true);
     answered.current = false;
   };
+
+  useEffect(() => {
+    // Whoever is writing the next one already is not disturbed.
+    if (!takenBack || !field.current || field.current.value.trim()) return;
+    setQuery(takenBack.words);
+    answered.current = false;
+    // On a phone that would open the keyboard.
+    if (!isTouched()) field.current.focus();
+  }, [takenBack]);
 
   const empty = () => {
     type('');
@@ -93,11 +104,15 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd }: Univ
     if (line.kind === 'write') return startWriting();
     if (line.kind !== 'add') return openHit(line);
     const isSaved = await onAdd(words);
-    // Somebody may have typed on in the meantime.
-    if (isSaved && field.current?.value.trim() === words) {
+    const there = field.current?.value ?? '';
+    if (isSaved && there.trim() === words) {
       setQuery('');
-      if (isTouched()) field.current.blur();
-    } else answered.current = false;
+      if (isTouched()) field.current?.blur();
+      return;
+    }
+    answered.current = false;
+    // Somebody typed on while it was being saved. That is the beginning of the next one.
+    if (isSaved && there.startsWith(query)) setQuery(there.slice(query.length).trimStart());
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

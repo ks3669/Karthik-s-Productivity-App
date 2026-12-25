@@ -12,6 +12,7 @@ import {
 } from '../../../domain/reminders/inWords';
 import { looksImportant, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { hasActiveSchedule } from '../../../domain/reminders/schedule';
+import { LONGEST_TITLE } from '../../../domain/reminders/title';
 import {
   REMINDER_CATEGORY_LABELS,
   type ReminderCategory,
@@ -208,7 +209,7 @@ export function ReminderCard({
           <Rename
             words={title}
             label="Edit reminder title"
-            max={140}
+            max={LONGEST_TITLE}
             keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
             onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
             onEditing={setEditing}

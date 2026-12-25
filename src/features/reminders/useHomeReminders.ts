@@ -41,8 +41,14 @@ export function useHomeReminders() {
   const say = useSay();
   /** Said behind the next change, as in "Done: Call mom. All 3 done". */
   const andThen = useRef('');
+  /** What else to do when somebody takes the next change back. */
+  const afterUndo = useRef<(() => void) | null>(null);
   const sayAll = useCallback(
-    (words: string, options?: SayOptions) => say([words, andThen.current].filter(Boolean).join('. '), options),
+    (words: string, options?: SayOptions) => {
+      const [undo, after] = [options?.undo, afterUndo.current];
+      const undoAll = undo && after ? () => { undo(); after(); } : undo;
+      say([words, andThen.current].filter(Boolean).join('. '), options && { ...options, undo: undoAll });
+    },
     [say]
   );
   const saved = useReminders();
@@ -76,16 +82,22 @@ export function useHomeReminders() {
     [changes]
   );
 
+  /** The typed words of a reminder that was taken back. A new object each time, also for the same words. */
+  const [takenBack, setTakenBack] = useState<{ words: string } | null>(null);
+
   /** Saves the typed words as a reminder. False when that did not work, so that they can stay. */
   const add = useCallback(
     async (words: string): Promise<boolean> => {
       const added = await createReminderFromText(words).catch(() => undefined);
-      if (added) changes.added(added);
-      else say('That was not saved. Your words are still here');
+      if (added) {
+        afterUndo.current = () => setTakenBack({ words });
+        changes.added(added);
+        afterUndo.current = null;
+      } else say('That was not saved. Your words are still here');
       return Boolean(added);
     },
     [changes, say]
   );
 
-  return { now, all, isRead, order, tick: changes.tick, move, finish, add };
+  return { now, all, isRead, order, tick: changes.tick, move, finish, add, takenBack };
 }

@@ -43,7 +43,7 @@ function wordsOf(item: Node): string {
   item.forEach((part) => {
     if (!part.type.name.endsWith('List')) words += part.textContent;
   });
-  return words.replace(/\s+/g, ' ').trim().slice(0, 140);
+  return words.replace(/\s+/g, ' ').trim();
 }
 
 /** Where the words of the line at this position end, or null when it is not in a checklist. */

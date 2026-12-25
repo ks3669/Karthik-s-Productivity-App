@@ -235,6 +235,7 @@ export function App() {
                           setPendingHighlightTarget('notes', noteId);
                           navigateTo('notes');
                         }}
+                        onOpenNotes={() => navigateTo('notes')}
                       />
                     )}
                     {view === 'notes' && (
