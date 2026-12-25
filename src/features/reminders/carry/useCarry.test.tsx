@@ -132,6 +132,24 @@ describe('with a mouse', () => {
     expect(pressed).toHaveBeenCalledOnce();
   });
 
+  it('takes a new press at once, with the hand or a key, however quick it comes', async () => {
+    await lift();
+    hand('pointerup', 150);
+    hand('click', 150);
+    expect(pressed).not.toHaveBeenCalled();
+    // "Undo", pressed while the page is still busy with putting it down.
+    hand('pointerdown', 150);
+    hand('pointerup', 150);
+    hand('click', 150);
+    expect(pressed).toHaveBeenCalledOnce();
+
+    await lift();
+    hand('pointerup', 150);
+    key('Enter');
+    hand('click', 150);
+    expect(pressed).toHaveBeenCalledTimes(2);
+  });
+
   it('does not press either when the next one is picked up at once', async () => {
     await lift();
     hand('pointerup', 150);
