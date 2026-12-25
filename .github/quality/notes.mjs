@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { open, PASSPHRASE } from './account.mjs';
 
-// The list of notes: one white line starts a note, what a note can do shows without moving a word, a
-// deleted note comes back with one press, and a note that was looked for elsewhere is found in the
-// list, whatever is open there. The workspace is a guest with made-up notes.
+// The list of notes: one white line starts a note, and keeps its words when somebody leaves. What a note
+// can do shows without moving a word, a deleted note comes back with one press, and a note that was looked
+// for elsewhere is found in the list, whatever is open there. The workspace is a guest with made-up notes.
 
 const NOTES = 'karthik_playground_notes_v1';
 const lastWeek = Date.UTC(2026, 0, 5);
@@ -31,12 +32,17 @@ export async function checkNotes(browser, origin) {
   await Promise.all([
     starting(browser, origin, DESKTOP),
     starting(browser, origin, PHONE),
+    leaving(browser, origin, DESKTOP),
+    leaving(browser, origin, PHONE),
+    twoWindows(browser, origin),
+    leavingAnAccount(browser, origin),
+    lockedMeanwhile(browser, origin),
     looking(browser, origin),
     deleting(browser, origin),
     twoPages(browser, origin),
     onPhones(browser, origin)
   ]);
-  console.log('Notes: the white line, finding a note from elsewhere, deleting with Undo, two pages and phones passed');
+  console.log('Notes: the white line, leaving it, finding a note from elsewhere, deleting with Undo, two pages and phones passed');
 }
 
 /** Opens Notes for a guest, and gives the tools every walk uses. */
@@ -97,6 +103,197 @@ async function starting(browser, origin, screen) {
   await page.getByRole('button', { name: 'Back to Notes' }).click();
   await row('Ideas for spring').waitFor();
   assert.equal(await page.locator('.note-library-card').count(), 25);
+  // Enter leads from the title into the text, however quickly somebody types.
+  await page.getByRole('button', { name: 'New note' }).click();
+  await page.locator('[aria-label="Note title"]:focus').waitFor();
+  await page.keyboard.type('Seeds');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Peas and beans');
+  assert.equal(await page.getByLabel('Note title').inputValue(), 'Seeds');
+  assert.equal(await page.locator('.ProseMirror').innerText(), 'Peas and beans');
+  await done();
+}
+
+/** The words in the white line and the open note that they become. */
+function atTheLine(page) {
+  const line = page.getByRole('textbox', { name: 'Write a note' });
+  const title = page.getByLabel('Note title');
+  return {
+    line,
+    title,
+    /** Types with the keyboard, like a person. */
+    async write(words) {
+      await line.click();
+      await page.keyboard.type(words, { delay: 15 });
+    },
+    /** Whoever comes back does nothing but type: the cursor stands behind the last letter. */
+    async goOn(words, whole) {
+      await page.locator('[aria-label="Note title"]:focus').waitFor();
+      await page.keyboard.type(words, { delay: 15 });
+      assert.equal(await title.inputValue(), whole);
+    },
+    goTo: name => page.locator('.ws-sidebar, .ws-mobile-dock').getByRole('button', { name, exact: true }).last().click(),
+    back: () => page.getByRole('button', { name: 'Back to Notes' }).click(),
+    /**
+     * Another tab is in front, or this one again. A browser that is run by a program never says so itself.
+     * Gives back what a guest has saved in this very moment, because a phone may stop the page right after it.
+     */
+    look: isAway => page.evaluate(([isAway, key]) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (isAway ? 'hidden' : 'visible') });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => isAway });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return JSON.parse(localStorage.getItem(key) ?? '[]').map(({ title }) => title);
+    }, [isAway, NOTES])
+  };
+}
+
+/** Leaving words in the white line counts like Enter. Whoever comes back goes on in them, and there is one note. */
+async function leaving(browser, origin, screen) {
+  const { page, row, done } = await openGuest(browser, origin, screen);
+  const { line, title, write, goOn, goTo, back, look } = atTheLine(page);
+  const newest = many => page.locator('.note-library-title').evaluateAll((all, many) => all.slice(0, many).map(one => one.textContent), many);
+
+  // Another page of the app. Nothing opens there, and Home knows the note already.
+  await write('call the ');
+  await goTo('Home');
+  await page.locator('body[data-view="home"] .doors').getByText('Call the', { exact: true }).waitFor();
+  assert.equal(await title.count(), 0);
+  await goTo('Notes');
+  await goOn('landlord', 'Call the landlord');
+  await page.keyboard.press('Enter');
+  await page.locator('.ProseMirror[contenteditable=true]:focus').waitFor();
+  await page.keyboard.type('About the heating', { delay: 15 });
+  await back();
+  await row('Call the landlord').getByText('About the heating').waitFor();
+  assert.equal(await line.inputValue(), '', 'The white line is free again');
+
+  // Another tab, twice, and back.
+  await write('half a tho');
+  assert.deepEqual((await look(true)).slice(0, 2), ['Half a tho', 'Call the landlord'], 'It is saved in that moment');
+  await look(false);
+  await look(true);
+  await look(false);
+  await goOn('ught', 'Half a thought');
+  await back();
+  assert.deepEqual(await newest(3), ['Half a thought', 'Call the landlord', 'Chapter 0']);
+
+  // The page is loaded again, as after a new version.
+  await write('before loading again');
+  await page.reload();
+  await row('Before loading again').waitFor();
+  assert.equal(await line.inputValue(), '');
+  assert.equal(await title.count(), 0);
+
+  // In the middle of a word that is put together, as in Japanese or with the keyboard of most phones.
+  const keys = await page.context().newCDPSession(page);
+  const together = text => keys.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  await line.click();
+  await together('か');
+  await together('かばん');
+  await goTo('Home');
+  await goTo('Notes');
+  await goOn('!', 'かばん!');
+  await back();
+  assert.equal(await line.inputValue(), '');
+
+  // Escape throws them away, and only spaces are no note.
+  await write('not this');
+  await page.keyboard.press('Escape');
+  assert.equal(await line.inputValue(), '');
+  await write('   ');
+  await goTo('Home');
+  await goTo('Notes');
+  await row('Chapter 0').waitFor();
+  assert.equal(await title.count(), 0);
+  assert.deepEqual(await newest(5), ['かばん!', 'Before loading again', 'Half a thought', 'Call the landlord', 'Chapter 0']);
+  assert.equal(await page.locator('.note-library-card').count(), 28);
+  await done();
+}
+
+/** Two windows stand side by side with other words in each line. One is closed and one is hidden: one note for each. */
+async function twoWindows(browser, origin) {
+  const { page, row, done } = await openGuest(browser, origin, DESKTOP);
+  const other = await page.context().newPage();
+  await other.goto(origin + '/#notes');
+  const [here, there] = [page, other].map(atTheLine);
+  await here.write('from the first one');
+  await there.write('entered there');
+  await other.keyboard.press('Enter');
+  await row('Entered there').waitFor();
+  assert.equal(await here.line.inputValue(), 'from the first one', 'What another window saves leaves this line alone');
+  await there.back();
+  await there.write('from the second one');
+  await other.goto('about:blank');
+  await here.look(true);
+  await here.look(false);
+  await here.goOn('!', 'From the first one!');
+  await here.back();
+  await row('From the second one').waitFor();
+  await page.reload();
+  for (const title of ['From the first one!', 'From the second one', 'Entered there']) await row(title).waitFor();
+  assert.equal(await page.locator('.note-library-card').count(), 27);
+  await done();
+}
+
+/** What the server of a made-up account has, as titles. */
+const uploaded = server => server.rows.get(NOTES).map(({ title }) => title);
+
+/** The words belong to whoever typed them: they are in the account before it is left, and never with the next person. */
+async function leavingAnAccount(browser, origin) {
+  const { page, server, button, press, until, done } = await open(browser, origin, DESKTOP, true, '/#notes');
+  const { line, title, write, goTo } = atTheLine(page);
+  const inList = words => page.locator('.note-library-title').getByText(words, { exact: true });
+  // The page is closed while there is no connection. The words wait on this device, encrypted.
+  await inList('Cloud plan').waitFor();
+  server.offline = true;
+  await write('without a connection');
+  await page.reload();
+  await button('Retry sync').waitFor();
+  server.offline = false;
+  await press('Retry sync');
+  await inList('Without a connection').waitFor();
+  await until(() => uploaded(server).length === 2, 'the words reach the account');
+
+  // To sign out somebody goes to Settings, so the note is in the account before that.
+  await write('only for Ann');
+  await goTo('Settings');
+  await until(() => uploaded(server).length === 3, 'the words reach the account');
+  await press('Sign out here');
+  await page.getByText('Guest session', { exact: true }).waitFor();
+  await page.goto(origin + '/#notes');
+  await line.waitFor();
+  assert.deepEqual([await line.inputValue(), await title.count(), await inList('Only for Ann').count()], ['', 0, 0]);
+  assert.deepEqual(uploaded(server), ['Only for Ann', 'Without a connection', 'Cloud plan']);
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify({ ...localStorage })), /only for ann/i);
+  await done();
+}
+
+/** A vault that is locked in one window takes the page away in the other one. The words are in the vault by then. */
+async function lockedMeanwhile(browser, origin) {
+  const { page, server, button, press, done } = await open(browser, origin, DESKTOP, true);
+  await press('Turn on vault');
+  for (const name of ['New vault passphrase', 'Confirm vault passphrase']) await page.getByLabel(name).fill(PASSPHRASE);
+  await page.keyboard.press('Enter');
+  await page.getByText('I saved my recovery key somewhere safe.').click();
+  await press('Encrypt my workspace now');
+  await button('Lock vault').waitFor();
+
+  const other = await page.context().newPage();
+  const { write, goOn, back } = atTheLine(other);
+  const unlock = async tab => {
+    await tab.getByPlaceholder('Enter your vault passphrase').fill(PASSPHRASE);
+    await tab.getByRole('button', { name: 'Unlock vault', exact: true }).click();
+  };
+  await other.goto(origin + '/#notes');
+  await unlock(other);
+  await write('half a tho');
+  await press('Lock vault');
+  await other.getByText('Unlock your private vault').waitFor();
+  await unlock(other);
+  await goOn('ught', 'Half a thought');
+  await back();
+  assert.deepEqual(await other.locator('.note-library-title').allInnerTexts(), ['Half a thought', 'Cloud plan']);
+  assert(!JSON.stringify([...server.rows]).includes('Half a tho'), 'The server cannot read it');
   await done();
 }
 

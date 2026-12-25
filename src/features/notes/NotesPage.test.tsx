@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askToOpenNote, setPendingHighlightTarget, startNote } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
-import { all, button, field, note, noteTitle, open, press, row, said, setUp, stored, tearDown, titles, type, wait } from './testPage';
+import { setActiveUserScopeId } from '../../core/storage/scope';
+import {
+  all, button, field, goElsewhere, hidePage, note, noteTitle, open, press, row, said, setUp, showPage, stored, tearDown, titles, type, wait
+} from './testPage';
 
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
@@ -338,5 +341,253 @@ describe('a note that was started on Home', () => {
     await press(button('Back to Notes'));
     await press(button('Pin note: Trip'));
     expect(titles()).toEqual(['Trip', 'Call the plumber']);
+  });
+});
+
+describe('words in the white line, when somebody leaves', () => {
+  const line = () => field('Write a note');
+  const isOpen = () => Boolean(document.querySelector('.note-sheet'));
+  const closePage = () => void window.dispatchEvent(new Event('pagehide'));
+  /** Where the next letter goes. */
+  const cursor = () => {
+    const at = document.activeElement as HTMLTextAreaElement;
+    return { isInTitle: at === noteTitle(), before: at.value?.slice(0, at.selectionStart), after: at.value?.slice(at.selectionEnd) };
+  };
+  const everything = () => JSON.stringify({ ...localStorage });
+
+  it('are a note, and whoever comes back to Notes goes on where they were', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'call the ');
+    await goElsewhere();
+    expect(storedTitles()).toEqual(['Call the ', 'Trip']);
+
+    await open(stored());
+    expect(noteTitle()?.value).toBe('Call the ');
+    expect(cursor()).toEqual({ isInTitle: true, before: 'Call the ', after: '' });
+    await type(noteTitle()!, 'Call the landlord');
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Call the landlord', 'Trip']);
+    expect(line().value).toBe('');
+
+    // That was once. The next time there is the list.
+    await goElsewhere();
+    await open(stored());
+    expect(isOpen()).toBe(false);
+    expect(storedTitles()).toEqual(['Call the landlord', 'Trip']);
+  });
+
+  it.each([
+    ['another tab is in front', () => hidePage()],
+    ['the page is closed', () => closePage()],
+    ['a phone closes the page right after hiding it', () => { hidePage(); closePage(); }],
+    ['the page is hidden twice', () => { hidePage(); showPage(); hidePage(); }]
+  ])('are a note at once and only once when %s, and it is open', async (_, leave) => {
+    // The storage sends what is new in the same moment. It listens since the app has started.
+    const send = vi.fn(storedTitles);
+    document.addEventListener('visibilitychange', send, { once: true });
+    window.addEventListener('pagehide', send, { once: true });
+    await open([note('1', 'Trip'), note('2', 'Soup')]);
+    await type(field('Search notes'), 'trip');
+    await type(line(), 'half a tho');
+    await act(async () => {
+      leave();
+      // The browser may stop this page right after its goodbye.
+      expect(storedTitles()).toEqual(['Half a tho', 'Trip', 'Soup']);
+    });
+    expect(send).toHaveNthReturnedWith(1, ['Half a tho', 'Trip', 'Soup']);
+    await act(async () => showPage());
+    await wait();
+    expect(cursor()).toEqual({ isInTitle: true, before: 'Half a tho', after: '' });
+    await act(async () => hidePage());
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Half a tho', 'Trip', 'Soup']);
+    expect(line().value).toBe('');
+  });
+
+  it('are kept in the moment in which a vault locks, and are open after it was opened again', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await act(async () => {
+      window.dispatchEvent(new Event('playground:before-vault-lock'));
+      expect(storedTitles()).toEqual(['Half a tho', 'Trip']);
+      // In the same moment the page that asks for the passphrase takes its place.
+      void goElsewhere();
+    });
+    await open(stored());
+    expect(noteTitle()?.value).toBe('Half a tho');
+    expect(storedTitles()).toEqual(['Half a tho', 'Trip']);
+  });
+
+  it.each([
+    ['Enter comes first', (enter: () => void) => { enter(); hidePage(); }],
+    ['Enter comes second', (enter: () => void) => { hidePage(); enter(); }],
+    ['Enter is pressed twice', (enter: () => void) => { enter(); enter(); hidePage(); }]
+  ])('are one note when Enter and leaving are one moment and %s', async (_, both) => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await act(async () => both(() => line().form!.requestSubmit()));
+    await wait();
+    expect(noteTitle()?.value).toBe('Half a tho');
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Half a tho', 'Trip']);
+    expect(line().value).toBe('');
+  });
+
+  it('are not written once more by a keyboard that ends its word after that', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'かばん');
+    const old = line();
+    await act(async () => {
+      hidePage();
+      void type(old, 'かばんを');
+    });
+    await press(button('Back to Notes'));
+    expect(line().value).toBe('');
+    await goElsewhere();
+    expect(storedTitles()).toEqual(['かばん', 'Trip']);
+  });
+
+  it('stay in the line while somebody only presses beside it or looks at another window', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    line().focus();
+    await act(async () => {
+      line().blur();
+      window.dispatchEvent(new Event('blur'));
+      showPage();
+    });
+    expect(line().value).toBe('half a tho');
+    expect(storedTitles()).toEqual(['Trip']);
+  });
+
+  it('make no note when there are only spaces', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), '   ');
+    await act(async () => hidePage());
+    await goElsewhere();
+    await open(stored());
+    expect(isOpen()).toBe(false);
+    expect(storedTitles()).toEqual(['Trip']);
+  });
+
+  it('are thrown away by Escape, but not while it only closes the list of signs of a Japanese keyboard', async () => {
+    const escape = (how: KeyboardEventInit = {}) =>
+      act(async () => void line().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...how })));
+    await open([note('1', 'Trip')]);
+    await type(line(), 'かばん');
+    await escape({ isComposing: true });
+    // Safari ends the word first, and says with this number that the key was not meant for the page.
+    await escape({ keyCode: 229 });
+    expect(line().value).toBe('かばん');
+    await escape();
+    expect(line().value).toBe('');
+    await act(async () => hidePage());
+    await goElsewhere();
+    expect(storedTitles()).toEqual(['Trip']);
+  });
+
+  it('go into the list, and what is open stays open', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await press(row('Trip'));
+    await act(async () => hidePage());
+    await act(async () => showPage());
+    expect(document.querySelector('.note-title')?.textContent).toBe('Trip');
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['Half a tho', 'Trip']);
+    expect(line().value).toBe('');
+
+    await type(line(), 'more');
+    await press(document.querySelector('.bin-open-btn')!);
+    await act(async () => hidePage());
+    expect(isOpen()).toBe(false);
+    await press(button('Back to Notes'));
+    expect(titles()).toEqual(['More', 'Half a tho', 'Trip']);
+  });
+
+  it('do not take the keyboard away from a window in front', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true"><input aria-label="Password" /></div>');
+    field('Password').focus();
+    await act(async () => hidePage());
+    await wait();
+    expect(document.activeElement).toBe(field('Password'));
+    expect(titles()).toEqual(['Half a tho', 'Trip']);
+    expect(line().value).toBe('');
+  });
+
+  it.each([
+    ['a note that Home asks for', () => askToOpenNote('1'), () => document.querySelector('.note-title')?.textContent === 'Trip'],
+    ['a note that a search leads to', () => setPendingHighlightTarget('notes', '1'), () => row('Trip')?.classList.contains('just-found')]
+  ])('do not stand in the way of %s', async (_, ask, isShown) => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await goElsewhere();
+    ask();
+    await open(stored());
+    await wait(300);
+    expect(isShown()).toBe(true);
+    // And they open nothing later either.
+    if (isOpen()) await press(button('Back to Notes'));
+    await press(button('Pin note: Trip'));
+    expect(isOpen()).toBe(false);
+    expect(titles()).toEqual(['Trip', 'Half a tho']);
+  });
+
+  it('are gone on with where they end, also through the door on Home', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await goElsewhere();
+    askToOpenNote(stored()[0].id, true);
+    await open(stored());
+    expect(cursor()).toEqual({ isInTitle: true, before: 'Half a tho', after: '' });
+  });
+
+  it('go to whoever typed them, before an account is left', async () => {
+    setActiveUserScopeId('alice');
+    await open([]);
+    await type(line(), 'only for alice');
+    // Signing out is on the page Settings.
+    await goElsewhere();
+    expect(storedTitles()).toEqual(['Only for alice']);
+    setActiveUserScopeId(null);
+    expect(storedTitles()).toEqual([]);
+    await open([]);
+    expect(isOpen()).toBe(false);
+    expect(line().value).toBe('');
+  });
+
+  it('wait only for whoever typed them, also when the next account took over all notes of a guest', async () => {
+    await open([note('1', 'Trip')]);
+    await type(line(), 'half a tho');
+    await goElsewhere();
+    const work = stored();
+    setActiveUserScopeId('alice');
+    await localStore.set(STORAGE_KEYS.NOTES, work);
+    await open(work);
+    expect(titles()).toEqual(['Half a tho', 'Trip']);
+    expect(isOpen()).toBe(false);
+  });
+
+  it.each([
+    ['the page starts anew', goElsewhere],
+    ['the page is hidden', () => act(async () => hidePage())],
+    ['the page is closed', () => act(async () => closePage())]
+  ])('never go to the next person when %s after the account has changed', async (_, leave) => {
+    for (const [typedBy, next] of [['alice', null], [null, 'bob'], ['alice', 'bob']]) {
+      setActiveUserScopeId(typedBy);
+      await open([]);
+      await type(line(), 'only for me');
+      await act(async () => setActiveUserScopeId(next));
+      await leave();
+      await wait();
+      await goElsewhere();
+      expect(everything()).not.toMatch(/only for me/i);
+      await open([]);
+      expect(isOpen()).toBe(false);
+      expect(line().value).toBe('');
+      await goElsewhere();
+    }
   });
 });
