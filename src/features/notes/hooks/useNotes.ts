@@ -187,6 +187,16 @@ export function useNotes() {
     }));
   };
 
+  /** Only saves it, on top of the list. What is open stays open. */
+  const addNote = useCallback(
+    (title: string) => {
+      const created = { ...createBlankNoteItem(), title };
+      save(({ items }) => ({ items: [created, ...items] }));
+      return created.id;
+    },
+    [save]
+  );
+
   const createBlankNote = useCallback(() => {
     const blank = createBlankNoteItem();
     draftNoteRef.current = blank;
@@ -260,6 +270,7 @@ export function useNotes() {
     isDraftActive: Boolean(draftNote && activeNoteId === draftNote.id),
     linkShare,
     updateNote,
+    addNote,
     createBlankNote,
     importCreatedNote,
     discardDraft,

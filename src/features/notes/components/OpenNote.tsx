@@ -31,6 +31,8 @@ interface OpenNoteProps {
   /** Give it `key={note.id}`: another note is another sheet of paper. */
   note: NoteItem;
   isWriting: boolean;
+  /** Its title was begun in the white line, and whoever wrote it goes on there. */
+  isBegun?: boolean;
   /** Nothing is written yet, so there is nothing to pin, download or delete. */
   isDraft: boolean;
   savedLabel: string;
@@ -52,6 +54,7 @@ interface OpenNoteProps {
 export function OpenNote({
   note,
   isWriting,
+  isBegun,
   isDraft,
   savedLabel,
   searchIndex,
@@ -89,11 +92,13 @@ export function OpenNote({
   const words = useMemo(() => getNoteWordCount(text), [text]);
   const canFold = useMemo(() => hasNestedOutline(text), [text]);
 
-  // A new note starts with its title. In one that has a title, the text is what changes.
+  // A new note starts with its title. In one that has a whole title, the text is what changes.
   useEffect(() => {
     if (!editor || !isWriting) return;
-    if (note.title.trim()) startWriting(editor);
-    else titleField.current?.focus({ preventScroll: true });
+    if (note.title.trim() && !isBegun) return startWriting(editor);
+    const field = titleField.current;
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
   }, [editor, isWriting]);
 
   useEffect(() => {
@@ -204,6 +209,8 @@ export function OpenNote({
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 editor?.commands.focus('start');
+                // The library waits for the next picture of the screen, and a quick letter would land in the title.
+                editor?.view.focus();
               }}
               placeholder="Title"
               aria-label="Note title"

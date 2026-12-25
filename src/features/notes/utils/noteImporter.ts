@@ -1,11 +1,16 @@
 import { readArchive } from '../../../core/security/readArchive';
 import { escapeHtml, sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+
+/** The stars have to touch the words. "5 * 3 * 2" and "5*3*2" are sums, and keep theirs. */
+const BOLD = /(^|[^\w*])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/g;
+const SLANTED = /(^|[^\w*])\*([^\s*](?:[^*]*[^\s*])?)\*/g;
+
 function formatInlineMarkdown(raw: string): string {
   let s = escapeHtml(raw);
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  s = s.replace(BOLD, '$1<strong>$2</strong>');
+  s = s.replace(SLANTED, '$1<em>$2</em>');
   return s;
 }
 

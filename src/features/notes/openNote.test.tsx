@@ -107,6 +107,21 @@ describe('one open note', () => {
     expect(seen.filter((now, at) => now !== seen[at - 1])).toEqual(['Tea', 'Tea!']);
   });
 
+  it('goes from the title into the text at once with Enter, so the next letter stands there', async () => {
+    await open([note('1', 'Trip')]);
+    await press(button('New note'));
+    await type(noteTitle()!, 'Tea');
+    const enter = (how: KeyboardEventInit = {}) =>
+      noteTitle()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...how }));
+    // It only ends a word that is put together, as in Japanese.
+    await act(async () => void enter({ isComposing: true }));
+    expect(document.activeElement).toBe(noteTitle());
+    await act(async () => {
+      enter();
+      expect(document.activeElement).toBe(text());
+    });
+  });
+
   it('says that a note is empty, and lets somebody write in it at once', async () => {
     await open([note('1', ' ', { html: '' })]);
     await press(row('Untitled Note'));

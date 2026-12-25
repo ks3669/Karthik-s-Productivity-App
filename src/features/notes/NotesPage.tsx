@@ -17,6 +17,7 @@ import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { createOriginalFinder } from '../../domain/notes/shareLinks';
+import { titleFrom } from '../../domain/notes/title';
 import { NotesHeader } from './components/NotesHeader';
 import { NotesLibrary } from './components/NotesLibrary';
 import { NoteTrashPreview } from './components/NoteTrashPreview';
@@ -25,6 +26,7 @@ import { WriteNote } from './components/WriteNote';
 import { useNoteChanges } from './hooks/useNoteChanges';
 import { useNotes } from './hooks/useNotes';
 import { useTitleTravel } from './hooks/useTitleTravel';
+import { takeBegunNote, useWhiteLine } from './hooks/useWhiteLine';
 import { libraryRows, visibleRows } from './utils/libraryRows';
 import './notes.css';
 
@@ -54,6 +56,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     isDraftActive,
     linkShare,
     updateNote,
+    addNote,
     createBlankNote,
     importCreatedNote,
     discardDraft,
@@ -62,7 +65,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   } = saved;
 
   const workspace = useContext(SharedWorkspace);
-  const [opened, setOpened] = useState<{ id: string; isWriting: boolean } | null>(null);
+  const [opened, setOpened] = useState<{ id: string; isWriting: boolean; isBegun?: boolean } | null>(null);
   // A note can go away while it is open: deleted in another tab, or another account. Then the list
   // comes back, and never another note.
   const current = opened && activeNote?.id === opened.id ? activeNote : null;
@@ -73,9 +76,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   const sharedOnly = onlyShared && Boolean(workspace);
   const [importOpen, setImportOpen] = useState(false);
   // What is typed in the white line stays while a note is read, but never for the next account.
-  const account = workspace?.uid;
-  const typed = useRef({ account, words: '' });
-  if (typed.current.account !== account) typed.current = { account, words: '' };
+  const line = useWhiteLine(workspace?.uid, addNote);
 
   const listOpen = !workspace?.page && !binOpen && !current;
   const changes = useNoteChanges(saved, { isOpen: listOpen, show: showInList });
@@ -131,10 +132,10 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     document.title = binOpen ? 'Recycle Bin · Notes' : 'Notes · Productivity Hub';
   }, [binOpen]);
 
-  const show = (id: string, isWriting = false) => {
+  const show = (id: string, isWriting = false, isBegun = false) => {
     discardDraft();
     setActiveNoteId(id);
-    setOpened({ id, isWriting });
+    setOpened({ id, isWriting, isBegun });
   };
   const openNote = (id: string) => {
     travel.leave(id);
@@ -153,14 +154,21 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     setOpened(null);
   };
 
-  // A note that was asked for on Home, or started there, opens before the list is seen.
+  // A note that was asked for on Home, or started there, opens before the list is seen. The one that was begun
+  // here before somebody left does too, but it does not take the place of something else.
   useLayoutEffect(() => {
-    const asked = consumeNoteToOpen((id) => notes.some((note) => note.id === id));
-    if (!asked) return;
-    if (workspace?.page) workspace.openNote();
-    setBinOpen(false);
-    travel.comeIn();
-    show(asked.id, asked.isWriting);
+    const isThere = (id: string) => notes.some((note) => note.id === id);
+    const [asked, begun] = [consumeNoteToOpen(isThere), takeBegunNote(isThere)];
+    if (asked) {
+      if (workspace?.page) workspace.openNote();
+      setBinOpen(false);
+      travel.comeIn();
+      show(asked.id, asked.isWriting, asked.id === begun);
+    } else if (begun && listOpen) {
+      showAll();
+      travel.comeIn();
+      show(begun, true, true);
+    }
   }, [notes]);
 
   // Wait for the note itself: opening an unknown id would show nothing.
@@ -241,6 +249,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           key={current.id}
           note={current}
           isWriting={opened.isWriting}
+          isBegun={opened.isBegun}
           isDraft={isDraftActive}
           savedLabel={savedLabel}
           searchIndex={notesSearchIndex}
@@ -269,7 +278,15 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             onImport={() => setImportOpen(true)}
             bin={bin}
           />
-          <WriteNote key={account} typed={typed} onStart={newNote} />
+          <WriteNote
+            key={line.id}
+            typed={line.words}
+            onType={line.write}
+            onStart={() => {
+              const words = line.take();
+              if (words !== null) newNote(titleFrom(words));
+            }}
+          />
           <NotesLibrary
             rows={rows}
             sharing={sharing}
