@@ -463,33 +463,75 @@ it('counts a double click once, but two quick presses on two places as two', asy
   expect(sent()).toEqual([{ action: 'permission', args: { id: 'ben', access: 'read' } }]);
 });
 
-it.each<[string, string | undefined, string | undefined, number, number]>([
-  ['at once from a mouse', 'mouse', 'mouse', 1, 100],
-  ['at once from a mouse in an older Safari, whose click does not say it', 'mouse', undefined, 1, 100],
-  ['at once from the keyboard', undefined, '', 0, 100],
-  ['at once from the keyboard in an older Safari', undefined, undefined, 0, 100],
-  ['later from a finger', 'touch', 'touch', 1, 600],
-  ['later from a finger in an older Safari', 'touch', undefined, 1, 600],
-  ['later from a finger that was down before the question was there', undefined, 'touch', 1, 600],
-  ['later from a finger whose click looks like one of the keyboard', undefined, 'touch', 0, 600],
-  ['later from a pen', 'pen', 'pen', 1, 600],
-  ['later from something that does not say what it is', undefined, undefined, 1, 600]
-])('takes an answer %s', async (_, down, click, detail, after) => {
+/** What the press says when it goes down, what the click says, its count, and whether that answers at once. */
+const MADE_WITH: [string, string | undefined, string | undefined, number, boolean][] = [
+  ['a mouse', 'mouse', 'mouse', 1, true],
+  ['a mouse in an older Safari, whose click does not say it', 'mouse', undefined, 1, true],
+  ['the keyboard', undefined, '', 0, true],
+  ['the keyboard in an older Safari', undefined, undefined, 0, true],
+  ['a finger', 'touch', 'touch', 1, false],
+  ['a finger in an older Safari', 'touch', undefined, 1, false],
+  ['a finger that was down before the question was there', undefined, 'touch', 1, false],
+  ['a finger whose click looks like one of the keyboard', undefined, 'touch', 0, false],
+  ['a pen', 'pen', 'pen', 1, false],
+  ['something that does not say what it is', undefined, undefined, 1, false]
+];
+it.each(MADE_WITH.flatMap(([what, ...made]) => [200, 500, 700].map((ms) => [what, ms, ...made] as const)))(
+  'knows whether %s can have read a question after %i ms', async (_, ms, down, click, detail, isAtOnce) => {
+    vi.useFakeTimers();
+    await open(share('ann', { access: 'read' }));
+    // What an earlier question was answered with says nothing about this one.
+    await press('Allow @ann to edit');
+    await press('Keep view only');
+    await press('Allow @ann to edit');
+    await wait(ms);
+    await pressWith('Allow editing', down, click, detail);
+    expect(sent()).toHaveLength(isAtOnce || ms === 700 ? 1 : 0);
+  }
+);
+
+it.each([
+  ['Delete shared copy: Trip', 'Delete for everyone', 'touch'],
+  ['Allow @ann to edit', 'Allow editing', 'touch'],
+  ['Allow @ann to edit', 'Allow editing', undefined]
+])('"%s" is not done for somebody who taps "%s" on and on (%s)', async (sign, yes, down) => {
   vi.useFakeTimers();
   await open(share('ann', { access: 'read' }));
-  // What an earlier question was answered with says nothing about this one.
-  await press('Allow @ann to edit');
-  await press('Keep view only');
-  await press('Allow @ann to edit');
-  let ms = 0;
-  while (!sent().length && ms < 1000) {
-    await wait(100);
-    ms += 100;
-    await pressWith('Allow editing', down, click, detail);
+  await press(sign);
+  for (let taps = 0; taps < 10; taps += 1) {
+    await wait(180);
+    await pressWith(yes, down);
   }
-  expect(ms).toBe(after);
-  expect(sent()).toEqual([{ action: 'permission', args: { id: 'ann', access: 'write' } }]);
+  // One that goes beside the question is one of them too.
+  await wait(500);
+  await act(async () => host.querySelector('h2')!.dispatchEvent(
+    Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' })
+  ));
+  await wait(200);
+  await pressWith(yes, down);
+  expect(asked()).toHaveLength(1);
+  expect(sent()).toEqual([]);
+  await wait(700);
+  await pressWith(yes, down);
+  expect(sent()).toHaveLength(1);
 });
+
+it.each([['a finger', 'touch'], ['something that does not say what it is', undefined]])(
+  'begins anew for %s when another question of the same person takes the place', async (_, down) => {
+    vi.useFakeTimers();
+    await open(share('ann', { access: 'read' }));
+    await press('Stop sharing with @ann');
+    await wait(1000);
+    await press('Allow @ann to edit');
+    await wait(100);
+    await pressWith('Allow editing', down);
+    expect(asked()).toEqual(['Allow @ann to edit and delete shared lines?']);
+    expect(sent()).toEqual([]);
+    await wait(700);
+    await pressWith('Allow editing', down);
+    expect(sent()).toEqual([{ action: 'permission', args: { id: 'ann', access: 'write' } }]);
+  }
+);
 
 it('keeps the list and says so when something does not work', async () => {
   await open(share('ann'));

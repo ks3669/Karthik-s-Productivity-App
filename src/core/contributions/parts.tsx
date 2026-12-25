@@ -4,7 +4,7 @@ import './parts.css';
 
 /** A little longer than something takes to unfold. Before that its end is not where it will be. */
 const UNFOLDED_MS = 340;
-/** Nobody has read a question before that. */
+/** Nobody has read a question before that. So long a finger has to rest before it can answer. */
 const READ_MS = 600;
 
 export interface Question {
@@ -37,16 +37,22 @@ export function Ask({ asked, at, close, far }: AskProps) {
   if (open) last.current = asked;
   const question = last.current;
   const place = useRef<HTMLDivElement>(null);
-  const openedAt = useRef(0);
-  /** What the last press since then was made with. */
+  const restsSince = useRef(0);
+  const rest = () => {
+    restsSince.current = performance.now();
+  };
+  const isTooEarly = () => performance.now() - restsSince.current < READ_MS;
+  /** What the last press since the question is there was made with. */
   const pressedWith = useRef<string>(undefined);
   useEffect(() => {
     if (!open) return;
-    openedAt.current = performance.now();
+    rest();
     pressedWith.current = undefined;
-    // On the whole window, because a finger may have gone down before its answer was there.
+    // On the whole window, because a finger may have gone down before its answer was there. One that taps on
+    // and on does not get through: whatever comes too early begins the rest anew.
     const press = (event: PointerEvent) => {
       pressedWith.current = event.pointerType;
+      if (isTooEarly()) rest();
     };
     window.addEventListener('pointerdown', press, true);
     if (far) place.current?.querySelector('button')?.focus({ preventScroll: true });
@@ -56,7 +62,8 @@ export function Ask({ asked, at, close, far }: AskProps) {
       clearTimeout(timer);
       window.removeEventListener('pointerdown', press, true);
     };
-  }, [open, far]);
+    // Another question of the same row may take its place, and nobody has read that one yet.
+  }, [open && asked, far]);
   return (
     <Unfold open={open}>
       {question && (
@@ -72,8 +79,9 @@ export function Ask({ asked, at, close, far }: AskProps) {
             const { pointerType } = event.nativeEvent as PointerEvent;
             const madeWith = pressedWith.current || pointerType || (event.detail === 0 ? 'keyboard' : 'unknown');
             const isKnown = madeWith === 'mouse' || madeWith === 'keyboard';
-            const isTooEarly = !isKnown && performance.now() - openedAt.current < READ_MS;
-            if (event.detail > 1 || isTooEarly) event.stopPropagation();
+            if (event.detail < 2 && (isKnown || !isTooEarly())) return;
+            event.stopPropagation();
+            rest();
           }}
         >
           <span>{question.words}</span>

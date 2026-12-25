@@ -372,8 +372,8 @@ async function onPhones(browser, origin) {
   }
 }
 
-/** A question may open right under a finger that taps twice. That is no answer, also where the browser does not say it. */
-async function tappedTwice(browser, origin) {
+/** A question may open right under a finger that taps on and on. That is no answer, also where the browser does not say it. */
+async function tappedOn(browser, origin) {
   for (const width of [430, 768]) {
     const world = sharedWorld();
     const doc = world.addDoc('mia', 'Lentil soup', SOUP, { source: 'soup' });
@@ -388,24 +388,35 @@ async function tappedTwice(browser, origin) {
       };
       says(PointerEvent, 'pointerType', undefined);
       says(UIEvent, 'detail', 1);
-      // The clock stands still, so the second tap is never too late.
-      const now = performance.now();
-      performance.now = () => now;
+      // The clock goes on only when it is told to, so a slow machine changes nothing.
+      window.clock = performance.now();
+      performance.now = () => window.clock;
     });
-    for (const [text, word, words, yes] of [
-      ['Lentil soup', 'Delete shared copy', 'Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.', 'Delete for everyone'],
-      ['@ann', 'Allow editing', 'Allow @ann to edit and delete shared lines?', 'Allow editing']
-    ]) {
-      await mia.press(text, undefined, word);
-      const answer = mia.question(words).getByRole('button', { name: yes });
-      for (let taps = 0; taps < 2; taps += 1) await answer.tap();
-      assert(await answer.isVisible(), `"${word}" at ${width}px: the question is gone`);
-      assert.deepEqual(['delete_all', 'permission'].flatMap(world.only), [], `"${word}" was tapped twice at ${width}px`);
+    const later = ms => mia.page.evaluate(more => { window.clock += more; }, ms);
+    const answer = (words, yes) => mia.question(words).getByRole('button', { name: yes });
+    const nothingDone = async (one, what) => {
+      await mia.page.waitForTimeout(100);
+      assert.deepEqual(['delete_all', 'permission', 'revoke'].flatMap(world.only), [], `${what} at ${width}px was an answer`);
+      assert(await one.isVisible(), `${what} at ${width}px: the question is gone`);
+    };
+    await mia.press('Lentil soup', undefined, 'Delete shared copy');
+    const gone = answer('Permanently delete the shared copy and its earlier copies for everyone? Your original stays private.', 'Delete for everyone');
+    for (let taps = 1; taps < 6; taps += 1) {
+      await later(180);
+      await gone.tap();
+      await nothingDone(gone, `Tap ${taps} on "Delete for everyone"`);
     }
-    // Later it is an answer.
-    await mia.page.evaluate(() => delete performance.now);
-    await mia.page.waitForTimeout(700);
-    await mia.question('Allow @ann to edit and delete shared lines?').getByRole('button', { name: 'Allow editing' }).tap();
+    // One question takes the place of another, and nobody has read that one yet.
+    await mia.press('@ann', undefined, 'Stop sharing');
+    await answer('End access for @ann? Other people keep theirs.', 'Stop sharing').waitFor();
+    await later(1000);
+    await mia.press('@ann', undefined, 'Allow editing');
+    const allowed = answer('Allow @ann to edit and delete shared lines?', 'Allow editing');
+    await later(100);
+    await allowed.tap();
+    await nothingDone(allowed, 'A quick tap on "Allow editing"');
+    await later(700);
+    await allowed.tap();
     await mia.line('@ann · Accepted · Editor').waitFor();
     await mia.leave();
   }
@@ -413,5 +424,5 @@ async function tappedTwice(browser, origin) {
 
 /** Sharing notes, with a made-up server and made-up people. */
 export async function checkSharing(browser, origin) {
-  await Promise.all([inviting, connection, inTurn, accountsGone, onPhones, tappedTwice].map(walk => walk(browser, origin)));
+  await Promise.all([inviting, connection, inTurn, accountsGone, onPhones, tappedOn].map(walk => walk(browser, origin)));
 }
