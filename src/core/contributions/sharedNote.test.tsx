@@ -392,6 +392,99 @@ it('leaves the field alone until the word is finished, and then shows what other
   expect(isReview()).toBe(false);
 });
 
+it('saves at every turn, also when somebody else saves shortly before each of them', async () => {
+  saved.text = 'Sam:\n\nMe:';
+  await open();
+  await click('Edit');
+  for (const turn of ['one', 'two', 'three']) {
+    await type(field()!.value.replace(/Me:.*/, 'Me: ' + turn));
+    saveAsSam(saved.text.replace(/Sam:.*/, 'Sam: ' + turn));
+    await wait(6000);
+    expect(saved.text).toBe(`Sam: ${turn}\n\nMe: ${turn}`);
+    expect(field()!.value).toBe(saved.text);
+  }
+  expect(isReview()).toBe(false);
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+});
+
+/** Sam is faster than my next saves, this many times. */
+function samIsFaster(times: number) {
+  let count = 0;
+  onTheWay = ({ action }) => {
+    if (action === 'document' && count++ < times) saveAsSam(saved.text.replace(/Sam:.*/, 'Sam: ' + count));
+  };
+}
+
+it('tries again within moments when somebody else was faster, and says "Saving" until it is done', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  saved.text = 'Sam:\n\nMe:';
+  await open();
+  await click('Edit');
+  await type('Sam:\n\nMe: here');
+  samIsFaster(4);
+  await wait(6000);
+  expect(only('document')).toHaveLength(2);
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saving…');
+  await wait(1500);
+  expect(saved.text).toBe('Sam: 4\n\nMe: here');
+  expect(only('document')).toHaveLength(5);
+  expect(host.querySelector('[role="status"]')!.textContent).toBe('Saved');
+});
+
+it('takes a rest when somebody else is always faster, and goes on at the next turn', async () => {
+  saved.text = 'Sam:\n\nMe:';
+  await open();
+  await click('Edit');
+  await type('Sam:\n\nMe: here');
+  samIsFaster(100);
+  await wait(6000);
+  await wait(5900);
+  expect(only('document').length).toBeLessThan(9);
+  expect(only('document').length).toBeGreaterThan(4);
+  onTheWay = undefined;
+  await wait(6000);
+  expect(saved.text).toMatch(/Me: here$/);
+});
+
+it('closes after "Done" as soon as the words are saved, also when somebody else was faster', async () => {
+  saved.text = 'Sam:\n\nMe:';
+  await open();
+  await click('Edit');
+  await type('Sam:\n\nMe: here');
+  samIsFaster(2);
+  await click('Done');
+  await wait(1000);
+  expect(field()).toBeNull();
+  expect(saved.text).toBe('Sam: 2\n\nMe: here');
+  expect(host.querySelector('.paper-text')!.textContent).toBe('Sam: 2 Me: here');
+});
+
+it('does not let "Done" wait for a look at the server', async () => {
+  await open();
+  await click('Edit');
+  onTheWay = ({ action }) => action === 'open' && new Promise(() => {});
+  await wait(6000);
+  await type('Leave on Saturday');
+  await click('Done');
+  expect(saved.text).toBe('Leave on Saturday');
+  expect(field()).toBeNull();
+});
+
+it('looks for the connection every six seconds as long as words are not saved', async () => {
+  await open();
+  await click('Edit');
+  await type('Leave on Saturday');
+  isOnline = false;
+  await wait(90000);
+  isOnline = true;
+  await wait(6000);
+  expect(saved.text).toBe('Leave on Saturday');
+  // Without unsaved words an hour of rest costs little.
+  calls = [];
+  await wait(3600000);
+  expect(calls.length).toBeLessThan(135);
+});
+
 it('gives the words only to the person who typed them', async () => {
   await open();
   await click('Edit');

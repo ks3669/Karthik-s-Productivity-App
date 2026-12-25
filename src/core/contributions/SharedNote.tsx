@@ -61,6 +61,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
   const composing = useRef(false);
   const onItsWay = useRef<'look' | 'save' | undefined>(undefined);
   const sent = useRef<Sent[]>([]);
+  const nextTry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const closing = useRef(false);
   const sequence = useRef(0);
   const lastChange = useRef(Date.now());
   const { doc, draft, conflict } = session;
@@ -119,13 +121,15 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     if (doc && start !== undefined && !composing.current && onItsWay.current !== 'save') take(doc);
   }
 
-  async function sync(finish = false, tries = 0) {
-    const next = unsent();
+  async function sync(tries = 0) {
     // One save at a time. A look makes room for it, and comes only while somebody is looking.
-    if (onItsWay.current === 'save' || (!next && (onItsWay.current || document.hidden))) return;
+    if (onItsWay.current === 'save') return;
+    clearTimeout(nextTry.current);
+    const next = unsent();
+    if (!next && (onItsWay.current || document.hidden)) return setBusy(false);
     const { doc } = current.current;
     const ticket = ++sequence.current;
-    let isMore = false;
+    let isUrgent = false;
     onItsWay.current = next ? 'save' : 'look';
     if (next) {
       setBusy(true);
@@ -148,8 +152,10 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       } else {
         void removeSharedNoteCache(uid, share.id);
       }
-      if (finish && isSaved(current.current)) setEditing(false);
-      isMore = !!unsent();
+      if (closing.current && isSaved(current.current)) setEditing(false);
+      if (!unsent()) closing.current = false;
+      // Somebody else was faster, "Done" waits for it, or nobody is here for the next turn.
+      else isUrgent = !reply.saved || closing.current || document.hidden || !document.hasFocus();
     } catch (error) {
       // While nobody is looking there is nobody to tell. Coming back sends it again.
       if (ticket !== sequence.current || document.hidden) return;
@@ -167,16 +173,17 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       }
       warn(msg);
       // Revalidate access with a fresh snapshot before allowing any further save.
+      closing.current = false;
       composing.current = false;
       const { doc: last, draft, start = documentText(last?.lines ?? []), conflict } = current.current;
       update(draft === undefined ? {} : { draft, start, conflict });
     } finally {
       if (ticket === sequence.current) {
         onItsWay.current = undefined;
-        setBusy(false);
-        // Without `doc` the connection was gone.
-        const isUrgent = !doc || document.hidden || !document.hasFocus();
-        if (isMore && isUrgent && tries < 5) void sync(finish, tries + 1);
+        if (!isUrgent || tries > 5) setBusy(false);
+        else if (!tries || document.hidden) void sync(tries + 1);
+        // Others who write now are trying again as well, so not all in the same moment.
+        else nextTry.current = setTimeout(() => void sync(tries + 1), Math.random() * Math.min(2000, 150 * 2 ** tries));
       }
     }
   }
@@ -193,7 +200,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
       if (timer || isPaused()) return;
       timer = setInterval(() => {
         const now = Date.now();
-        if (isPaused() || (now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
+        const isWaiting = !current.current.conflict && !isSaved(current.current);
+        if (isPaused() || (!isWaiting && now - lastChange.current > 60000 && now - lastPoll < 30000)) return;
         lastPoll = now;
         void sync();
       }, 6000);
@@ -242,6 +250,7 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
     return () => {
       sequence.current++;
       onItsWay.current = undefined;
+      clearTimeout(nextTry.current);
       stopPolling();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', sendNow);
@@ -286,7 +295,8 @@ export function SharedNote({ uid, share: opened, back, original, onEnded }: Prop
               disabled={busy || conflict || !!plan?.error || !!connection}
               onClick={() => {
                 lastChange.current = Date.now();
-                if (edit && dirty) void sync(true);
+                closing.current = edit && dirty;
+                if (closing.current) void sync();
                 else setEditing(!editing);
               }}
             >
