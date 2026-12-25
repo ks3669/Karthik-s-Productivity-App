@@ -12,6 +12,7 @@ import {
   getEnergyMatches,
   getEnergyWindow
 } from './energyMatch';
+import { moveOpenTurn } from './overdue';
 import type { ReminderItem } from './types';
 
 function makeReminder(overrides: Partial<ReminderItem> & { id: string; title: string }): ReminderItem {
@@ -116,5 +117,17 @@ describe('Energy Matcher (energyMatch.ts)', () => {
     expect(am?.window).toBe('morning');
     expect(am?.topCategories).toEqual(['study']);
     expect(am?.matchedReminders.map((r) => r.id)).toEqual(['a1']);
+  });
+
+  it('names a missed turn that was moved, and not its rhythm as well, which only waits for the next one', () => {
+    const now = new Date(2026, 11, 23, 9, 40);
+    const history = Array.from({ length: MIN_ENERGY_SAMPLES }, (_, i) =>
+      makeReminder({ id: `h${i}`, title: `Water plant ${i}`, category: 'home', completed: true, completedAt: now.getTime() })
+    );
+    const mondays = { date: '2026-12-07', time: '08:00', repeat: 'weekly', weeklyDays: [1] } satisfies ReminderItem['schedule'];
+    const plants = makeReminder({ id: 'rhythm', title: 'Water the plants', category: 'home', createdAt: 1, schedule: mondays });
+    const ids = (reminders: ReminderItem[]) => getEnergyMatches([...history, ...reminders], now)?.matchedReminders.map(({ id }) => id);
+    expect(ids([plants])).toEqual(['rhythm']);
+    expect(ids(moveOpenTurn(plants, '2026-12-23', now, 'once'))).toEqual(['once']);
   });
 });

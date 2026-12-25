@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { localStore } from '../../../core/storage/localStore';
+import { localBridgeFetch } from '../../../core/bridge/localBridge';
 import { getLocalStorageJson, setActiveUserScopeId } from '../../../core/storage/scope';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useReminders } from './useReminders';
 
@@ -65,4 +67,20 @@ it('keeps a reminder that another tab added when something is ticked here', asyn
   expect(stored()).toEqual(['- From the other tab', 'x Water the plants', '- Pay rent']);
   await settle();
   expect(state(page.reminders)).toEqual(stored());
+});
+
+it('tells the helper on the Mac since when a rhythm counts that was saved without a day, and saves it as it is', async () => {
+  const weekly = { date: null, time: '09:00', repeat: 'weekly' } as const;
+  act(() => { page.addReminder('Call the club', 'General', weekly); });
+  await settle();
+  const [saved] = getLocalStorageJson<ReminderItem[]>(STORAGE_KEYS.REMINDERS, []);
+  expect(saved.schedule).toEqual(weekly);
+  const [address, sent] = vi.mocked(localBridgeFetch).mock.lastCall!;
+  expect(address).toBe('/api/reminders');
+  const { reminders } = JSON.parse(String(sent?.body)) as { reminders: ReminderItem[] };
+  expect(reminders.map(({ title, schedule }) => [title, schedule])).toEqual([
+    ['Call the club', { ...weekly, date: toIsoDate(new Date(saved.createdAt!)) }],
+    ['Water the plants', null],
+    ['Pay rent', null]
+  ]);
 });

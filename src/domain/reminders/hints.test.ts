@@ -158,6 +158,13 @@ describe('the first time of a day with nothing near it', () => {
     expect(free([open(on(tomorrow, '12:15')), open(daily('09:00')), open(on(tomorrow, '18:45'))])).toBe('21:00');
   });
 
+  it('knows on which day one comes that was saved without any', () => {
+    const made = { createdAt: new Date(2026, 11, 3, 15).getTime() };
+    const weekly = { date: null, time: '09:30', repeat: 'weekly' } as const;
+    expect(free([open(weekly, made)])).toBe('13:00');
+    expect(free([open(weekly, { createdAt: new Date(2026, 11, 4, 15).getTime() })])).toBeNull();
+  });
+
   it('says nothing when all of them are free, or none', () => {
     expect(free([])).toBeNull();
     expect(free([open(on(tomorrow)), open(on('2026-12-25', '09:00')), open(on(tomorrow, '09:00'), { completed: true })])).toBeNull();

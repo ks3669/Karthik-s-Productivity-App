@@ -1,6 +1,6 @@
 import type { ReminderItem } from './types';
-import { addDays, fallsOnSomeDay, lastOccurrenceBefore, occursOnDate, startOfDay } from './occurrence';
-import { isReminderOverdue, parseTimeMinutes } from './overdue';
+import { addDays, fallsOnSomeDay, occursOnDate, openTurn, scheduleOf, startOfDay } from './occurrence';
+import { parseTimeMinutes } from './overdue';
 import { toIsoDate } from './schedule';
 
 /** One open task placed on a day. */
@@ -57,11 +57,10 @@ function byDayThenTime(a: PlannedTask, b: PlannedTask): number {
  * - A reminder is due today when its schedule falls on today. One with no day of its own that
  *   is tagged Today or Urgent also counts as today's.
  * - A reminder due today is late once its time has passed. Without a time it is never late today.
- * - A reminder that is not due today is late from an earlier day when the Reminders page calls
- *   it overdue and its schedule really fell on a day before today. The day given is the most
- *   recent one: for a repeating reminder, the day it was last missed, not the day it began.
- * - The shared rule for which days a schedule falls on has the last word. A repeating reminder
- *   that has not come due even once is not late, whatever its saved start date says.
+ * - A reminder that is not due today is late from an earlier day when the turn that is open now
+ *   (`openTurn`) fell on a day before today. For a repeating reminder that is the day it was last
+ *   missed, not the day it began. One that has not come due even once is not late, whatever its
+ *   saved start date says.
  */
 export function planDay(reminders: unknown, now: Date): DayPlan {
   const today = startOfDay(now);
@@ -78,7 +77,7 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
   for (const reminder of Array.isArray(reminders) ? reminders : []) {
     if (!isOpenReminder(reminder)) continue;
     try {
-      const schedule = reminder.schedule;
+      const schedule = scheduleOf(reminder);
       const minutes = parseTimeMinutes(schedule?.time);
       const todays = (): PlannedTask => ({
         reminder,
@@ -87,17 +86,15 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
         late: minutes !== null && minutes < nowMinutes
       });
 
-      if (occursOnDate(schedule, today)) {
+      const open = openTurn(schedule, now);
+      const day = open && toIsoDate(open);
+      if (day === todayIso) {
         dueToday.push(todays());
-      } else {
-        const lastDue =
-          schedule && isReminderOverdue(reminder, now) ? lastOccurrenceBefore(schedule, today) : null;
-        if (lastDue) {
-          earlier.push({ reminder, day: toIsoDate(lastDue), minutes, late: true });
-        } else if (!fallsOnSomeDay(schedule)) {
-          if (reminder.tag === 'Today' || reminder.tag === 'Urgent') dueToday.push(todays());
-          else undatedCount += 1;
-        }
+      } else if (day) {
+        earlier.push({ reminder, day, minutes, late: true });
+      } else if (!fallsOnSomeDay(schedule)) {
+        if (reminder.tag === 'Today' || reminder.tag === 'Urgent') dueToday.push(todays());
+        else undatedCount += 1;
       }
 
       if (occursOnDate(schedule, tomorrow)) {

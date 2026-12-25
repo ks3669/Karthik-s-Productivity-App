@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  cameBefore,
+  comeOnSameDays,
   computeNextOccurrence,
   fallsOnSomeDay,
   keepMonthDay,
   lastOccurrenceBefore,
   nextOccurrenceAfter,
   occursOnDate,
+  openTurn,
+  scheduleOf,
   startOfDay
 } from './occurrence';
 import { applyPostponeToReminder } from './overdue';
@@ -1298,5 +1302,143 @@ describe('keepMonthDay', () => {
     expect(next).toStrictEqual({ date: '2027-02-28', time: '09:00', repeat: 'monthly' });
     expect(merged).not.toBe(next);
     expect(merged?.monthDay).not.toBe(previous.monthDay);
+  });
+});
+
+describe('openTurn', () => {
+  const now = at('2026-12-23', '09:40');
+  const open = (date: string | null, more: Partial<ReminderSchedule> = {}) =>
+    iso(openTurn({ date, time: null, repeat: 'none', ...more }, now));
+
+  it('is the turn of today, or else the last one before it', () => {
+    expect(open('2026-12-01', { repeat: 'daily' })).toBe('2026-12-23');
+    expect(open('2026-12-07', { repeat: 'weekly', weeklyDays: [1] })).toBe('2026-12-21');
+    expect(open('2026-12-07', { repeat: 'weekly', weeklyDays: [1, 3] })).toBe('2026-12-23');
+    expect(open('2020-12-24', { repeat: 'yearly' })).toBe('2025-12-24');
+    expect(open('2026-08-31', { repeat: 'monthly' })).toBe('2026-11-30');
+    expect(open('2026-12-22')).toBe('2026-12-22');
+    expect(open('2026-12-23')).toBe('2026-12-23');
+  });
+
+  it('is none before the first turn, and without a day', () => {
+    expect(open('2026-12-24')).toBeNull();
+    expect(open('2026-12-24', { repeat: 'daily' })).toBeNull();
+    // It counts from today, but its first Monday is still to come.
+    expect(open('2026-12-22', { repeat: 'weekly', weeklyDays: [1] })).toBeNull();
+    expect(open(null)).toBeNull();
+    for (const schedule of [null, undefined, 'garbage', 5, {}]) expect(openTurn(damaged(schedule), now)).toBeNull();
+  });
+
+  it('looks back only from a first day: without one nobody knows whether a turn was missed', () => {
+    expect(open(null, { repeat: 'weekly', weeklyDays: [1] })).toBeNull();
+    expect(open(null, { repeat: 'weekly', weeklyDays: [3] })).toBe('2026-12-23');
+    expect(open('garbage', { repeat: 'weekly', weeklyDays: [1] })).toBeNull();
+  });
+});
+
+describe('cameBefore', () => {
+  it('knows it from the first turn alone, and says the same as looking for the last one', () => {
+    const today = at('2026-12-23');
+    const kinds: Array<Partial<ReminderSchedule>> = [
+      { repeat: 'none' },
+      { repeat: 'daily' },
+      { repeat: 'weekdays' },
+      { repeat: 'weekly' },
+      { repeat: 'weekly', weeklyDays: [1] },
+      { repeat: 'weekly', weeklyDays: [3, 6] },
+      { repeat: 'monthly' },
+      { repeat: 'yearly' },
+      { repeat: 'custom', customEvery: 3, customUnit: 'weeks' }
+    ];
+    const different: string[] = [];
+    let came = 0;
+    for (const kind of kinds) {
+      for (let days = -400; days <= 8; days += 1) {
+        const schedule = { date: toIsoDate(addDays(today, days)), time: null, repeat: 'none', ...kind } as ReminderSchedule;
+        const says = cameBefore(schedule, at('2026-12-23', '09:40'));
+        if (says) came += 1;
+        if (says !== (lastOccurrenceBefore(schedule, today) !== null)) different.push(JSON.stringify(schedule));
+      }
+    }
+    expect(different).toEqual([]);
+    expect(came).toBeGreaterThan(3000);
+  });
+
+  it('is never so without a first day', () => {
+    const saved = [null, undefined, 'garbage', 5, {}, { date: null, repeat: 'daily' }, { date: 'garbage', repeat: 'weekly', weeklyDays: [1] }];
+    for (const schedule of saved) expect(cameBefore(damaged(schedule), at('2026-12-23')), JSON.stringify(schedule)).toBe(false);
+  });
+});
+
+describe('scheduleOf', () => {
+  /** Saved on Monday December 7, a quarter past three. */
+  const madeAt = at('2026-12-07', '15:15').getTime();
+  const read = (schedule: unknown, createdAt: unknown = madeAt) => scheduleOf({ schedule, createdAt } as ReminderItem);
+  const without = (repeat: ReminderSchedule['repeat'], more: Partial<ReminderSchedule> = {}): ReminderSchedule =>
+    ({ date: null, time: '09:00', repeat, ...more });
+
+  it('counts a rhythm that was saved without any day from the day it was made', () => {
+    const all = [
+      without('weekly'),
+      without('weekly', { weeklyDays: [] }),
+      without('yearly'),
+      without('custom', { customEvery: 2, customUnit: 'weeks' })
+    ];
+    for (const schedule of all) {
+      const before = structuredClone(schedule);
+      expect(fallsOnSomeDay(schedule)).toBe(false);
+      expect(read(schedule)).toEqual({ ...schedule, date: '2026-12-07' });
+      // It is only read like that. What is saved stays as it is.
+      expect(schedule).toEqual(before);
+    }
+    expect(iso(nextOccurrenceAfter(read(all[0]), at('2026-12-23')))).toBe('2026-12-28');
+  });
+
+  it('gives every other one back as it is saved', () => {
+    const all = [
+      null,
+      without('none'),
+      without('daily'),
+      without('weekdays'),
+      without('monthly'),
+      without('weekly', { weeklyDays: [1] }),
+      { ...without('weekly'), date: '2026-12-01' },
+      { ...without('weekly'), date: 'garbage' },
+      'garbage'
+    ];
+    for (const schedule of all) expect(read(schedule), JSON.stringify(schedule)).toBe(schedule);
+    expect(scheduleOf({})).toBeNull();
+    // Nobody knows when it was made. Then it stays without a day.
+    expect(scheduleOf({ schedule: without('weekly') })).toEqual(without('weekly'));
+    for (const madeAtAll of [null, Number.NaN, 'yesterday', {}]) expect(read(without('weekly'), madeAtAll)).toEqual(without('weekly'));
+  });
+});
+
+describe('comeOnSameDays', () => {
+  const today = at('2026-12-23');
+  const same = (a: Partial<ReminderSchedule>, b: Partial<ReminderSchedule>) => {
+    const [one, other] = [a, b].map((some): ReminderSchedule => ({ date: null, time: null, repeat: 'none', ...some }));
+    const answer = comeOnSameDays(one, other, today);
+    expect(comeOnSameDays(other, one, today)).toBe(answer);
+    return answer;
+  };
+
+  it('goes by the turns that are still to come, whenever the two began', () => {
+    expect(same({ repeat: 'daily', date: '2026-12-01' }, { repeat: 'daily', date: '2026-12-23' })).toBe(true);
+    expect(same({ repeat: 'daily', date: '2026-12-01' }, { repeat: 'daily' })).toBe(true);
+    expect(same({ repeat: 'weekly', weeklyDays: [1], date: '2026-12-07' }, { repeat: 'weekly', date: '2026-12-28' })).toBe(true);
+    expect(same({ repeat: 'monthly', date: '2026-11-05' }, { repeat: 'monthly', date: '2027-01-05' })).toBe(true);
+    expect(same({ repeat: 'custom', customEvery: 2, date: '2026-12-21' }, { repeat: 'custom', customEvery: 2, date: '2026-12-25' })).toBe(true);
+  });
+
+  it('sees every difference, also a small or a late one', () => {
+    expect(same({ repeat: 'weekly', weeklyDays: [1, 2, 3, 4, 5] }, { repeat: 'weekly', weeklyDays: [1, 2, 3, 4] })).toBe(false);
+    expect(same({ repeat: 'custom', customEvery: 2, date: '2026-12-21' }, { repeat: 'custom', customEvery: 2, date: '2026-12-24' })).toBe(false);
+    expect(same({ repeat: 'monthly', date: '2026-10-05' }, { repeat: 'monthly', date: '2026-10-06' })).toBe(false);
+    // Both come on the last day of February.
+    const january = { repeat: 'monthly', date: '2027-01-31' } as const;
+    expect(same(january, { repeat: 'monthly', date: '2027-01-30' })).toBe(false);
+    // One of them only begins in two weeks, so it leaves out what the other one still has.
+    expect(same({ repeat: 'daily', date: '2026-12-01' }, { repeat: 'daily', date: '2027-01-06' })).toBe(false);
   });
 });

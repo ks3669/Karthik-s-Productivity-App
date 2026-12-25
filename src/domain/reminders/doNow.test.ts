@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { suggestDoNow } from './doNow';
 import { planDay } from './dayPlan';
+import { moveOpenTurn } from './overdue';
 import { sprintStepKind } from './sprint';
 import type { ReminderItem, ReminderSchedule } from './types';
 
@@ -65,17 +66,25 @@ describe('what Home offers to do right now', () => {
     const reminders = [
       // Tagged Today, with a time and no day. Home counts it as today's, and by 10:15 as overdue.
       task('tagged', 'Morning pages', on(null, '08:00'), { tag: 'Today' }),
-      // Every day at 9:00, with its start day cleared.
-      task('daily', 'Stand-up', on(null, '09:00', 'daily')),
       task('plants', 'Water the plants', on('2026-12-22'))
     ];
-    expect(planDay(reminders, NOW).today.map((planned) => [planned.reminder.id, planned.late])).toEqual([
-      ['tagged', true],
-      ['daily', true]
-    ]);
+    expect(planDay(reminders, NOW).today.map((planned) => [planned.reminder.id, planned.late])).toEqual([['tagged', true]]);
     // Neither as an overdue task with "Start 2 minutes", nor a second time as the next task.
     expect(lines(reminders)).toEqual(['late | Water the plants | Overdue · yesterday']);
-    expect(suggestDoNow(reminders.slice(0, 2), NOW)).toEqual([]);
+    expect(suggestDoNow(reminders.slice(0, 1), NOW)).toEqual([]);
+  });
+
+  it('asks about one that comes every day once its time of today is over, also with its start day cleared', () => {
+    const standUp = task('daily', 'Stand-up', on(null, '09:00', 'daily'));
+    expect(lines([standUp])).toEqual(['late | Stand-up | Overdue · today at 9:00 AM']);
+    expect(sprintStepKind(standUp, NOW)).toBe('decide');
+    expect(suggestDoNow([standUp], NOW)[0].missed).toBe(true);
+  });
+
+  it('offers a missed turn that was moved to today once, and not together with its own rhythm', () => {
+    const moved = moveOpenTurn(task('grandma', 'Call grandma', on('2024-12-22', null, 'yearly')), '2026-12-23', NOW, 'once');
+    expect(moved).toHaveLength(2);
+    expect(lines(moved)).toEqual(['next | Call grandma | Due today']);
   });
 
   it('offers a task with a time but no day as the next task while its time is still to come', () => {
@@ -269,15 +278,17 @@ describe('what Home offers to do right now', () => {
     expect(lines(reminders)).toEqual(['next | Lunch with Sam | Next up today at 12:30 PM']);
   });
 
-  it('passes over a next task that a sprint would ask about instead of starting', () => {
-    // Every day at 3:00 PM, and yesterday's turn was never ticked. The Reminders page calls it
-    // overdue, so a sprint would ask "is it done, or should it move?" and start no timer.
-    const reminders = [
-      task('daily', 'Take the medicine', on('2026-12-22', '15:00', 'daily')),
-      task('later', 'Write the report', on('2026-12-23', '16:00'))
-    ];
+  it('offers one that repeats for its turn of today, also when the one of yesterday was never ticked', () => {
+    // Every day at 3:00 PM. Its time is still to come, so nothing is late and a sprint starts the timer.
+    const daily = task('daily', 'Take the medicine', on('2026-12-22', '15:00', 'daily'));
+    const reminders = [daily, task('later', 'Write the report', on('2026-12-23', '16:00'))];
     expect(planDay(reminders, NOW).nextUp?.reminder.id).toBe('daily');
-    expect(lines(reminders)).toEqual(['next | Write the report | Next up today at 4:00 PM']);
+    expect(sprintStepKind(daily, NOW)).toBe('timer');
+    expect(lines(reminders)).toEqual(['next | Take the medicine | Next up today at 3:00 PM']);
+    // A minute after it, "Done or move it?" is the right question.
+    const after = new Date(2026, 11, 23, 15, 1);
+    expect(sprintStepKind(daily, after)).toBe('decide');
+    expect(suggestDoNow([daily], after)).toMatchObject([{ kind: 'late', missed: true }]);
   });
 
   it('offers nothing when nothing is worth offering', () => {

@@ -1044,6 +1044,22 @@ describe('answering an alert card', () => {
     expect(savedList()).toEqual([doneThere]);
   });
 
+  it('comes for a rhythm that was saved without any day, on the weekday it was made', async () => {
+    const weekly = { date: null, time: '09:00', repeat: 'weekly' } as const;
+    const made = (day: number) => new Date(2026, 4, day, 15).getTime();
+    saveReminders([
+      makeReminder({ id: 'sunday', title: 'Call Mia', createdAt: made(3), schedule: weekly }),
+      makeReminder({ id: 'monday', title: 'Call Tom', createdAt: made(4), schedule: weekly })
+    ]);
+    await openApp();
+    expect(cardTitles()).toEqual(['Call Mia']);
+    expect(savedList()[0].schedule).toEqual(weekly);
+
+    await click(circle('Call Mia'));
+    await click(findButton('Bring it back on May 17'));
+    expect(savedList()[0]).toMatchObject({ completed: false, schedule: { ...weekly, date: '2026-05-17' } });
+  });
+
   it('offers no next day for one that comes only once', async () => {
     saveReminders([makeReminder()]);
     await openApp();
