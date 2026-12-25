@@ -32,11 +32,13 @@ const isSaved = page => page.waitForFunction(() => !localStorage.getItem('karthi
 const COMPUTER = { viewport: { width: 1440, height: 900 } };
 const TABLET = { viewport: { width: 834, height: 1112 }, hasTouch: true, isMobile: true };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const SMALL_PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
 
 export async function checkOpenNote(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
   await Promise.all([
     ...[COMPUTER, { viewport: { width: 1000, height: 700 } }, TABLET, PHONE].map(screen => oneSheet(browser, origin, screen)),
+    ...[{ viewport: { width: 1280, height: 900 } }, SMALL_PHONE].map(screen => emptyPaper(browser, origin, screen)),
     inTheTopLine(browser, origin),
     aboveTheKeyboard(browser, origin),
     withTheTools(browser, origin),
@@ -152,6 +154,75 @@ async function oneSheet(browser, origin, screen) {
   await press('Done');
   assert.equal(await scrolled(), 700);
   await back();
+  await done();
+}
+
+/** Runs in the page. Remembers how far the paper reached while somebody writes, and what can be pressed on it. */
+function watchThePaper() {
+  window.onThePaper = [];
+  let end = 0;
+  const look = () => {
+    const paper = document.querySelector('.ProseMirror[contenteditable=true]');
+    if (!paper) end = 0;
+    else {
+      end = Math.max(end, paper.getBoundingClientRect().bottom);
+      for (const part of document.querySelectorAll('.note-after :is(button, input, [role=button])')) {
+        const { top, height } = part.getBoundingClientRect();
+        if (height && top < end) window.onThePaper.push(`${part.textContent || part.ariaLabel}: ${Math.round(top)} of ${Math.round(end)}`);
+      }
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+/** What is found while somebody writes comes below the empty paper. Whoever presses there writes on, and opens no other note. */
+async function emptyPaper(browser, origin, screen) {
+  const { page, press, read, write, sheet, stored, done } = await openNotes(browser, origin, screen, [
+    note('Garden', '<p>Water the tomatoes</p>'),
+    note('Tomatoes', '<p>Water the tomatoes every evening, never at noon</p>'),
+    note('Alone', '<p>Something else</p>')
+  ]);
+  const width = screen.viewport.width;
+  const related = page.locator('.related-note').first();
+  const nothingOnIt = async when => assert.deepEqual(await page.evaluate(() => [...new Set(window.onThePaper)]), [], `${when} at ${width}`);
+  const pressThePaper = async () => {
+    const { x, y, height } = await sheet.boundingBox();
+    assert(height > screen.viewport.height * 0.4, `There is paper to press on at ${width}`);
+    await page.mouse.click(x + 120, y + height - 12);
+  };
+  await page.evaluate(watchThePaper);
+
+  // Whoever is quick presses "Edit" before the related notes are there.
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.note-library-title')].find(({ textContent }) => textContent === 'Garden').click();
+    const edit = new MutationObserver(() => document.querySelector('[aria-label="Edit note"]')?.click());
+    edit.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => edit.disconnect(), 200);
+  });
+  await page.locator('.ProseMirror[contenteditable=true]').waitFor();
+  await related.waitFor();
+  await nothingOnIt('Related notes that come right after "Edit"');
+  await pressThePaper();
+  await page.keyboard.type(' and more');
+  assert.match(await sheet.innerText(), /Water the tomatoes and more/);
+  // To read, it stands right below the words again.
+  await press('Done');
+  await page.waitForTimeout(500);
+  const [text, first] = await Promise.all([sheet.boundingBox(), related.boundingBox()]);
+  assert(first.y - text.y - text.height < 80, `No room is left empty at ${width}`);
+  await press('Back to Notes');
+
+  // They can also come in the middle of writing, and so can the offer below a checklist.
+  await read('Alone');
+  await write();
+  await press('Checklist');
+  await page.keyboard.type(' for the tomatoes', { delay: 30 });
+  await page.getByRole('button', { name: 'Make a reminder from the checklist' }).waitFor();
+  await related.waitFor();
+  await nothingOnIt('What is found while somebody writes');
+  await isSaved(page);
+  assert.match((await stored('Alone')).html, /Something else for the tomatoes/);
   await done();
 }
 

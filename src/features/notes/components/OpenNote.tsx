@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 import { UserPlus } from 'lucide-react';
 import { useAuth } from '../../../core/auth/AuthContext';
@@ -70,8 +70,10 @@ export function OpenNote({
   const { user, status } = useAuth();
   const say = useSay();
   const titleField = useRef<HTMLTextAreaElement>(null);
+  const after = useRef<HTMLDivElement>(null);
   const [isFolded, setFolded] = useState(false);
   const [diagramOpen, setDiagramOpen] = useState(false);
+  const [hasRoom, setRoom] = useState(false);
   const [related, setRelated] = useState<RelatedNoteHit[]>([]);
   const reminders = useSavedReminders();
   const title = noteName(note);
@@ -103,6 +105,12 @@ export function OpenNote({
     return () => window.clearTimeout(timer);
   }, [editor, text, note.id, note.title, searchIndex]);
 
+  // Paper that was empty while somebody writes keeps its room. What is found a moment later comes below it.
+  useLayoutEffect(() => {
+    const isEmpty = !after.current?.childElementCount;
+    setRoom((had) => isWriting && (had || isEmpty));
+  }, [isWriting, related, reminders, text]);
+
   const highlight = (terms: string[]) => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(LIVE_MATCH_PLUGIN_KEY, terms));
   };
@@ -131,7 +139,7 @@ export function OpenNote({
   };
 
   return (
-    <div className="note-leaf">
+    <div className={hasRoom ? 'note-leaf has-room' : 'note-leaf'}>
       <ScrollPlace name={note.id} />
       <PageHeader back={{ label: 'Notes', onClick: onBack }}>
         <DocToolbar
@@ -234,7 +242,7 @@ export function OpenNote({
         )}
       </article>
 
-      <div className="note-after fade-in">
+      <div ref={after} className="note-after fade-in">
         <LinkedReminders
           noteId={note.id}
           noteTitle={note.title || 'Untitled Note'}
