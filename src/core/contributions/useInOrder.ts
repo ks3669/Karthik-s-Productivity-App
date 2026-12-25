@@ -31,7 +31,7 @@ export const inSentences = (failed: Failure[]) =>
  * sent for another account: `rpc` refuses that, because the account was fixed with the press.
  */
 export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[]) => void) {
-  const changes = useRef<(Change & { isThrough?: boolean })[]>([]);
+  const changes = useRef<(Change & { isSent?: boolean; isThrough?: boolean; isOld?: boolean })[]>([]);
   const leaving = useRef<() => void>(undefined);
   const [onTheirWay, show] = useState<Change[]>([]);
   const [failed, setFailed] = useState<Failure[]>([]);
@@ -43,8 +43,10 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
 
   async function add(change: Change) {
     const isSame = ({ at, name }: Pick<Change, 'at' | 'name'>) => at === change.at && name === change.name;
-    // A second press on the same thing is no second wish. It is on its way until the list shows it.
-    if (changes.current.some(isSame)) return;
+    // The same press again is no second wish while the first one waits, or while the list is still the one
+    // from before it. On a newer list it is one: it may have been changed back, here or somewhere else.
+    const last = changes.current.filter(({ at }) => at === change.at).at(-1);
+    if (last && isSame(last) && !last.isOld) return;
     setFailed((all) => all.filter((one) => !isSame(one)));
     keep([...changes.current, { ...change }]);
     if (changes.current.length > 1) return;
@@ -59,6 +61,7 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
     while (changes.current.length) {
       for (let one = next(); one; one = next()) {
         const { at, name, send } = one;
+        one.isSent = true;
         try {
           await send();
           one.isThrough = true;
@@ -86,6 +89,8 @@ export function useInOrder(look: () => Promise<unknown>, onFail: (news: Failure[
 
   return {
     add,
+    /** A new list is there. Whether it shows what was sent before it came, nobody knows. */
+    hasNewList: () => changes.current.forEach((one) => { one.isOld = one.isSent; }),
     onTheirWay,
     failed,
     forgetFailed: () => setFailed([]),
