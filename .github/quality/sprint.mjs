@@ -298,32 +298,35 @@ async function nothingJumps(browser, origin, width) {
 }
 
 /**
- * One that comes every day is not back by itself tomorrow, so somebody who does it in a window has to hear
- * that it is done, with the way to bring it back. A sprint shows that in its next window, the two minutes on the page.
+ * One that repeats is not back by itself, so somebody who does it in a window has to hear that it is done, with
+ * the way to bring it back. A sprint shows that in its next window, the two minutes on the page. The first one
+ * comes on Tuesdays and Thursdays: its turn was yesterday, today it has none, and the next one is tomorrow.
  */
 async function repeatingOnes(browser, origin, screen) {
-  const daily = (id, title, time) => open(id, title, { date: '2026-12-23', time, repeat: 'daily' });
   const { page, step, finished, answer, stored, late, close } =
-    await openGuest(browser, origin, screen, [daily('sprint-pills', 'Take the pills', '08:00'), daily('sprint-page', 'Read a page', null)]);
+    await openGuest(browser, origin, screen, [
+      open('sprint-pills', 'Take the pills', { date: '2026-12-22', time: '08:00', repeat: 'weekly', weeklyDays: [2, 4] }),
+      open('sprint-page', 'Read a page', { date: '2026-12-23', time: null, repeat: 'daily' })
+    ]);
   const is = async (id, completed, date, what) => {
     const now = async () => { const { completed: isDone, schedule } = await stored(id); return [isDone, schedule.date]; };
     for (let i = 0; i < 40 && (await now()).join() !== [completed, date].join(); i += 1) await page.waitForTimeout(50);
     assert.deepEqual(await now(), [completed, date], `${screen.name}: ${what}`);
   };
-  const bringsBack = async (where, id, title) => {
+  const bringsBack = async (where, id, title, was) => {
     await where.getByText(`Done: ${title}`, { exact: true }).waitFor();
-    await is(id, true, '2026-12-23', `${title} is done`);
+    await is(id, true, was, `${title} is done`);
     await where.getByRole('button', { name: 'Bring it back tomorrow', exact: true }).click();
     await is(id, false, '2026-12-24', `${title} comes back tomorrow`);
     await where.getByRole('button', { name: 'Undo', exact: true }).click();
-    await is(id, true, '2026-12-23', `“Undo” takes that back for ${title}`);
+    await is(id, true, was, `“Undo” takes that back for ${title}`);
   };
 
   await late.getByRole('button', { name: '1 from earlier', exact: true }).click();
   await late.getByRole('button', { name: 'Do it now', exact: true }).click();
   await answer(step(1, 1, 'Take the pills'), 'Done');
   await finished.waitFor();
-  await bringsBack(finished, 'sprint-pills', 'Take the pills');
+  await bringsBack(finished, 'sprint-pills', 'Take the pills', '2026-12-22');
   await answer(finished, 'Close');
   await finished.waitFor({ state: 'detached' });
 
@@ -338,7 +341,7 @@ async function repeatingOnes(browser, origin, screen) {
   const two = page.getByRole('dialog');
   await answer(two, 'Done');
   await two.waitFor({ state: 'detached' });
-  await bringsBack(page.locator('.said'), 'sprint-page', 'Read a page');
+  await bringsBack(page.locator('.said'), 'sprint-page', 'Read a page', '2026-12-23');
   await close();
 }
 
