@@ -34,6 +34,18 @@ describe('On-device note import', () => {
     expect(html).toContain('&lt;script&gt;');
   });
 
+  it.each([
+    ['5 * 3 * 2 = 30', '5 * 3 * 2 = 30'],
+    ['5*3*2 = 30', '5*3*2 = 30'],
+    ['2 ** 3 ** 4 and 2**3**4', '2 ** 3 ** 4 and 2**3**4'],
+    ['Delete *.txt and *.doc', 'Delete *.txt and *.doc'],
+    ['*slanted*, **bold** and (*so*)', '<em>slanted</em>, <strong>bold</strong> and (<em>so</em>)'],
+    ['3 * 4 m, *really*', '3 * 4 m, <em>really</em>'],
+    ['これは**重要**です', 'これは<strong>重要</strong>です']
+  ])('reads the stars in "%s"', (text, html) => {
+    expect(markdownToTipTapHtml(text)).toBe(`<p>${html}</p>`);
+  });
+
   it('rejects oversized PDFs before extracting partial content and releases the worker', async () => {
     const destroy = vi.fn();
     const getPage = vi.fn();
