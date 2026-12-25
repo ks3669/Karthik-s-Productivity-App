@@ -163,7 +163,8 @@ describe('waiting for the mail', () => {
   it('signs in with one press, and the work of the guest comes along', async () => {
     await makeAccount();
     await press('Sign in');
-    expect(app.signIn).toHaveBeenCalledExactlyOnceWith({ identifier: 'ann@example.invalid', password: PASSWORD, migrateGuestData: true });
+    const sent = { identifier: 'ann@example.invalid', password: PASSWORD, migrateGuestData: 'ann@example.invalid' };
+    expect(app.signIn).toHaveBeenCalledExactlyOnceWith(sent);
     expect([title(), said()]).toEqual(['Check your mail', 'Not confirmed yet. Press the link in the mail first.']);
     app.signIn.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await press('Sign in');
@@ -172,7 +173,7 @@ describe('waiting for the mail', () => {
     app.signIn.mockResolvedValueOnce(undefined);
     await press('Sign in');
     expect(app.signIn).toHaveBeenCalledTimes(3);
-    expect(app.signIn).toHaveBeenLastCalledWith({ identifier: 'ann@example.invalid', password: PASSWORD, migrateGuestData: true });
+    expect(app.signIn).toHaveBeenLastCalledWith(sent);
   });
 
   it('leaves the keyboard on the button while signing in', async () => {
@@ -355,13 +356,112 @@ describe('waiting for the mail', () => {
     expect(button('Send it again').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('offers Google where the site has it, and takes the tick along', async () => {
+  it('offers Google where the site has it, and takes the tick along for this one address', async () => {
     vi.stubEnv('VITE_OAUTH_GOOGLE_ENABLED', 'true');
     await makeAccount();
-    app.startOAuth.mockRejectedValueOnce(new Error('Could not start sign-in. Please try again.'));
+    app.startOAuth.mockRejectedValue(new Error('Could not start sign-in. Please try again.'));
     await press('Continue with Google');
-    expect(app.startOAuth).toHaveBeenCalledExactlyOnceWith('google', { migrateGuestData: true });
+    expect(app.startOAuth).toHaveBeenCalledExactlyOnceWith('google', { migrateGuestData: 'ann@example.invalid' });
     expect([title(), said()]).toEqual(['Check your mail', 'Could not start sign-in. Please try again.']);
+
+    // From the form it is what can be seen there.
+    await press('Sign in instead');
+    await press('Continue with Google');
+    expect(app.startOAuth).toHaveBeenLastCalledWith('google', { migrateGuestData: 'ann@example.invalid' });
+    await type('Email', 'lee@example.invalid');
+    await press('Continue with Google');
+    expect(app.startOAuth).toHaveBeenLastCalledWith('google', { migrateGuestData: false });
+
+    // Without a form it is still the address of the mail, also when the page was loaded anew.
+    await reload();
+    await show('signup');
+    expect(title()).toBe('Check your mail');
+    await press('Continue with Google');
+    expect(app.startOAuth).toHaveBeenLastCalledWith('google', { migrateGuestData: 'ann@example.invalid' });
+  });
+
+  describe('the tick belongs to the address it was set for', () => {
+    const tick = () => field('Bring the notes').checked;
+    const comeBack = {
+      'at once': async () => {},
+      'after closing the window': async () => {
+        await press('Close');
+        await show('signin');
+      },
+      'after a reload': async () => {
+        await reload();
+        await show('signin');
+      }
+    };
+
+    it.each(
+      Object.keys(comeBack).flatMap((when) => [[when, 'Sign in instead'], [when, 'Use another address']])
+    )('and is off for another one, %s: %s', async (when, way) => {
+      await makeAccount();
+      await comeBack[when as keyof typeof comeBack]();
+      await press(way);
+      expect([field('Email').value, tick()]).toEqual(['ann@example.invalid', true]);
+      await type('Email', 'lee@example.invalid');
+      expect(tick()).toBe(false);
+      if (title() === 'Create your account') await type('Username', 'lee');
+      await type('Password', PASSWORD);
+      const send = title() === 'Create your account' ? app.signUp : app.signIn;
+      await press(send === app.signUp ? 'Create account' : 'Sign in');
+      expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ migrateGuestData: false }));
+      // The other address waits for its own mail now, without a tick.
+      expect([title(), readPendingMail()]).toMatchObject(['Check your mail', { email: 'lee@example.invalid', bring: false }]);
+      await press('Sign in');
+      expect(app.signIn).toHaveBeenLastCalledWith({ identifier: 'lee@example.invalid', password: PASSWORD, migrateGuestData: false });
+    });
+
+    it('and is off for another one that asks for a new link', async () => {
+      keepPendingMail({ email: 'ann@example.invalid', at: null, again: false, bring: true, open: false });
+      app.mailLink = 'old';
+      await show('signin');
+      expect(tick()).toBe(true);
+      await type('Email', 'lee@example.invalid');
+      expect(tick()).toBe(false);
+      await press('Send me a new link');
+      expect([title(), readPendingMail()]).toMatchObject(['Check your mail', { email: 'lee@example.invalid', bring: false }]);
+    });
+
+    it('and is there again when this address is typed once more', async () => {
+      await makeAccount();
+      await press('Sign in instead');
+      await type('Email', 'lee@example.invalid');
+      await type('Email', ' Ann@Example.invalid ');
+      expect(tick()).toBe(true);
+      await type('Password', PASSWORD);
+      await press('Sign in');
+      expect(app.signIn).toHaveBeenLastCalledWith(expect.objectContaining({ migrateGuestData: 'ann@example.invalid' }));
+      expect(readPendingMail()).toMatchObject({ email: 'ann@example.invalid', bring: true });
+    });
+
+    it('and can be taken away', async () => {
+      await makeAccount();
+      await press('Sign in instead');
+      await act(async () => field('Bring the notes').click());
+      expect(tick()).toBe(false);
+      await type('Password', PASSWORD);
+      await press('Sign in');
+      expect(app.signIn).toHaveBeenLastCalledWith(expect.objectContaining({ migrateGuestData: false }));
+      expect(readPendingMail()).toMatchObject({ email: 'ann@example.invalid', bring: false });
+      await press('Sign in instead');
+      expect(tick()).toBe(false);
+    });
+
+    it('but whoever sets it by hand sees it stay on, for every address', async () => {
+      await makeAccount();
+      await press('Sign in instead');
+      await type('Email', 'lee@example.invalid');
+      await act(async () => field('Bring the notes').click());
+      await type('Email', 'kim@example.invalid');
+      expect(tick()).toBe(true);
+      await type('Password', PASSWORD);
+      await press('Sign in');
+      expect(app.signIn).toHaveBeenLastCalledWith(expect.objectContaining({ migrateGuestData: true }));
+      expect(readPendingMail()).toMatchObject({ email: 'kim@example.invalid', bring: true });
+    });
   });
 
   it('steps aside when the way back from Google has something to say', async () => {

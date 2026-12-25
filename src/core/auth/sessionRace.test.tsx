@@ -7,7 +7,8 @@ import * as store from '../storage/localStore';
 import { getActiveUserScopeId, setActiveUserScopeId } from '../storage/scope';
 import type { AuthUser } from './AuthAdapter';
 import { AuthProvider, useAuth } from './AuthContext';
-import { OAUTH_MIGRATE_GUEST_STORAGE_KEY } from './oauthClient';
+import { startOAuthSignIn } from './oauthClient';
+import { keepPendingMail } from './pendingMail';
 import * as channel from './sessionChannel';
 import * as supabase from './supabaseAuthAdapter';
 
@@ -21,9 +22,9 @@ const { supabaseAuthAdapter: adapter } = supabase;
 const account = (id: string): AuthUser => ({
   id, email: id + '@example.invalid', username: id, createdAt: 1, provider: 'supabase'
 });
-const exchanged = () => Response.json({
+const exchanged = (email = 'first@example.invalid') => Response.json({
   access_token: 'temporary', expires_in: 3600,
-  user: { id: 'first', email: 'first@example.invalid', user_metadata: { username: 'first' } }
+  user: { id: 'first', email, user_metadata: { username: 'first' } }
 });
 
 function hold<T>() {
@@ -46,10 +47,11 @@ async function mount(path = '/') {
 
 const credentials = { identifier: 'first@example.invalid', password: 'synthetic' };
 const newAccount = { username: 'first', email: 'first@example.invalid', password: 'synthetic' };
-const flows: Record<string, (migrateGuestData: boolean) => Promise<void>> = {
-  async Google(migrateGuestData) {
-    if (migrateGuestData) sessionStorage.setItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY, '1');
-    request.mockResolvedValueOnce(exchanged());
+const flows: Record<string, (migrateGuestData: boolean | string, email?: string) => Promise<void>> = {
+  async Google(migrateGuestData, email) {
+    request.mockResolvedValueOnce(Response.json({ ok: true, authorizeUrl: 'https://mock.supabase.co/auth/v1/authorize' }));
+    await startOAuthSignIn('google', { migrateGuestData, navigate: () => {} });
+    request.mockResolvedValueOnce(exchanged(email));
     await mount('/auth/callback?code=example&oauth_state=state');
   },
   async 'email sign-in'(migrateGuestData) {
@@ -112,6 +114,21 @@ describe.each(Object.keys(flows))('%s', (name) => {
     expect(auth.modalOpen).toBe(false);
     expect(store.migrateGuestWorkspaceToUser).toHaveBeenCalledTimes(importGuest ? 1 : 0);
     expect(channel.broadcastAuthEvent).toHaveBeenCalledTimes(1);
+  });
+
+  // A tick that the tab has remembered belongs to one address.
+  it.each([
+    ['first@example.invalid', 'first@example.invalid', 1],
+    ['first@example.invalid', 'First@Example.invalid', 1],
+    ['maya@example.invalid', 'first@example.invalid', 0],
+    ['first@example.invalid.example', 'first@example.invalid', 0]
+  ])('imports guest work that is meant for %s into the account of %s: %i', async (only, email, times) => {
+    keepPendingMail({ email: only, at: null, again: false, bring: true, open: true });
+    for (const way of [adapter.signIn, adapter.signUp]) vi.mocked(way).mockResolvedValue({ ...account('first'), email });
+    await start(only, email);
+    expectAccount('first');
+    expect(failure).toBeNull();
+    expect(store.migrateGuestWorkspaceToUser).toHaveBeenCalledTimes(times);
   });
 
   it.each([

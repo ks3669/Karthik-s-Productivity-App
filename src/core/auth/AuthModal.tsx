@@ -7,6 +7,7 @@ import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
 import { CheckMail } from './CheckMail';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
+import { movesTo, type GuestWork } from './guestWork';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
 import { PasswordField } from './PasswordField';
 import { justSentTo, keepPendingMail, readPendingMail, type PendingMail } from './pendingMail';
@@ -116,7 +117,7 @@ export function AuthModal() {
   const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [migrateGuestData, setMigrateGuestData] = useState(false);
+  const [tick, setTick] = useState<GuestWork>(false);
   const [busy, setBusy] = useState<false | 'signin' | 'resend' | 'other'>(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -126,6 +127,8 @@ export function AuthModal() {
   /** Where the keyboard goes next, once it is there. */
   const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   const isSignUp = side === 'signup';
+  /** A remembered tick is on only as long as the window is about its address. */
+  const migrateGuestData = movesTo(tick, waiting?.email ?? (isSignUp ? email : identifier)) && tick;
   const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
 
   const startAnew = (next: 'signin' | 'signup') => {
@@ -133,7 +136,7 @@ export function AuthModal() {
     setWaiting(null);
     setAnswer(null);
     setPassword('');
-    setMigrateGuestData(false);
+    setTick(false);
     setOauthBusy(null);
   };
 
@@ -148,7 +151,7 @@ export function AuthModal() {
       const mail = readPendingMail();
       if (mail) {
         setIdentifier(mail.email);
-        setMigrateGuestData(mail.bring);
+        setTick(mail.bring && mail.email);
       }
       if (mailLink) {
         setAnswer(FROM_THE_MAIL[mailLink]);
@@ -171,10 +174,12 @@ export function AuthModal() {
     return () => window.clearTimeout(timer);
   }, [busy]);
 
-  const showMail = (mail: PendingMail) => {
+  const showMail = (sent: Pick<PendingMail, 'email' | 'at' | 'again'>) => {
+    const mail = { ...sent, bring: Boolean(migrateGuestData), open: true };
     keepPendingMail(mail);
     setWaiting(mail);
     setIdentifier(mail.email);
+    setTick(mail.bring && mail.email);
   };
 
   /** Goes from "Check your mail" back to a form. What was typed is still there. */
@@ -241,13 +246,7 @@ export function AuthModal() {
       const isNew = mail?.email === address;
       if (isTrouble(err, 'confirm')) {
         if (waiting) setAnswer({ tone: 'told', words: 'Not confirmed yet. Press the link in the mail first.' });
-        showMail({
-          email: address,
-          at: isNew ? mail.at : null,
-          again: isNew && mail.again,
-          bring: migrateGuestData,
-          open: true
-        });
+        showMail({ email: address, at: isNew ? mail.at : null, again: isNew && mail.again });
       } else {
         const isPassword = isTrouble(err, 'wrong');
         if (waiting && isPassword) leaveMail('signin');
@@ -268,13 +267,7 @@ export function AuthModal() {
     try {
       await resendConfirmation(address);
       const mail = readPendingMail();
-      showMail({
-        email: address,
-        at: justSent ?? Date.now(),
-        again: mail?.email === address && mail.again,
-        bring: migrateGuestData,
-        open: true
-      });
+      showMail({ email: address, at: justSent ?? Date.now(), again: mail?.email === address && mail.again });
       if (waiting) setAnswer({ tone: 'told', words: 'Sent again.' });
     } catch (err) {
       setAnswer(answerTo(err, 'The mail could not be sent. Please try again in a moment.'));
@@ -316,13 +309,7 @@ export function AuthModal() {
       await signUp({ username, email, password, migrateGuestData });
     } catch (err) {
       if (isTrouble(err, 'confirm')) {
-        showMail({
-          email: address,
-          at: justSent ?? Date.now(),
-          again: before?.email === address,
-          bring: migrateGuestData,
-          open: true
-        });
+        showMail({ email: address, at: justSent ?? Date.now(), again: before?.email === address });
       } else if (isTrouble(err, 'taken')) {
         const free = similarName(username);
         setAnswer({
@@ -486,8 +473,8 @@ export function AuthModal() {
                   <input
                     type="checkbox"
                     className="tick"
-                    checked={migrateGuestData}
-                    onChange={(e) => setMigrateGuestData(e.target.checked)}
+                    checked={Boolean(migrateGuestData)}
+                    onChange={(e) => setTick(e.target.checked)}
                   />
                   <span>
                     Bring the notes and reminders I made before signing in

@@ -18,7 +18,7 @@ const linkOf = kind => `/#access_token=made.up.key&expires_at=1&expires_in=3600&
 const OLD_LINK = '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=';
 
 export async function checkSigning(browser, origin) {
-  await Promise.all([[signIn, downloads, noWayIn], [signUp, chooseName, vault, phones], [newPerson, noMail, mailLinks]].map(async walks => {
+  await Promise.all([[signIn, downloads, noWayIn, phones], [signUp, chooseName, vault, oneAddress], [newPerson, noMail, mailLinks]].map(async walks => {
     for (const walk of walks) {
       await walk(browser, origin).catch(error => {
         error.message = `${walk.name}: ${error.message}`;
@@ -26,7 +26,7 @@ export async function checkSigning(browser, origin) {
       });
     }
   }));
-  console.log('Signing in and up, the way of a new person, links from the mail, the first name, a page that does not load, the vault, downloads and small pages passed');
+  console.log('Signing in and up, the way of a new person, a tick for one address, links from the mail, the first name, a page that does not load, the vault, downloads and small pages passed');
 }
 
 /** How far every field and button is below the title, also when the window was scrolled. */
@@ -293,13 +293,15 @@ async function newPerson(browser, origin) {
     await isCalm(page, screen, 'waiting for the mail');
     await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
 
-    // The mistake is seen. Everything is still there, only the password has to be typed again.
+    // The mistake is seen. Everything is still there except the password, and the tick belongs to the address.
     await choose('Use another address');
     await named('Create your account');
     await hasKeyboard(field('Email'));
     assert.deepEqual([await username.inputValue(), await field('Email').inputValue(), await field('Password').inputValue(), await dialog.getByRole('checkbox').isChecked()],
       ['maya', wrongAddress, '', true]);
     await field('Email').fill(address);
+    assert(!(await dialog.getByRole('checkbox').isChecked()), 'the tick is off for another address');
+    await dialog.getByRole('checkbox').check();
     await field('Password').fill(PASSWORD);
     server.auth.signup = [409, { error: 'This username is taken. Please choose another one.', code: 'username_taken' }];
     await choose('Create account');
@@ -401,6 +403,53 @@ async function noMail(browser, origin) {
     arrive();
     await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
     await page.getByRole('button', { name: 'Create a free account', includeHidden: true }).waitFor({ state: 'detached' });
+    await done();
+  }
+}
+
+/**
+ * The tick belongs to one address. Maya makes an account with it and waits for the mail. Then somebody signs
+ * in from the same tab. For Leo nothing comes along, whichever way he takes, and for Maya everything does.
+ */
+async function oneAddress(browser, origin) {
+  const maya = 'maya@example.invalid', leo = 'leo@example.invalid';
+  for (const screen of [PHONE, DESKTOP]) for (const [next, way] of [[leo, 'Sign in instead'], [leo, 'Continue with Google'], [maya, 'Continue with Google']]) {
+    const opened = await openWindow(browser, origin, screen, false, '/#about', { google: next });
+    const { page, server, button, press, dialog, field, named, choose, gone, stored, done } = opened;
+    server.auth.signup = SENT;
+    await createAccount(opened, 'maya', maya);
+    await named('Check your mail');
+    await choose('Close');
+    await gone();
+
+    await press('Create a free account');
+    await named('Check your mail');
+    await choose(way);
+    if (way === 'Sign in instead') {
+      const tick = dialog.getByRole('checkbox');
+      assert.deepEqual([await field('Email').inputValue(), await tick.isChecked()], [maya, true]);
+      await field('Email').fill(next);
+      assert(!(await tick.isChecked()), 'the tick is off for another address');
+      await isCalm(page, screen, 'another address');
+      await field('Password').fill(PASSWORD);
+      await page.keyboard.press('Enter');
+    }
+    await until(() => server.pulls.length, 'the account opens');
+    await gone();
+    await page.goto(`${origin}/#notes`);
+    await page.getByText('Cloud plan').first().waitFor();
+    const isSaved = () => ['Garden plan', 'Water the plants'].map(title => JSON.stringify([...server.rows]).includes(title));
+    if (next === maya) {
+      await page.getByText('Garden plan').first().waitFor();
+      await until(() => isSaved().every(Boolean), 'the work of the guest comes along');
+    } else {
+      assert.equal(await page.getByText('Garden plan').count(), 0, `nothing comes along to another address: ${way}`);
+      await page.goto(`${origin}/#settings`);
+      await button('Sign out here').click();
+      await page.getByText('Guest session', { exact: true }).waitFor();
+      assert.deepEqual([isSaved(), (await stored(NOTES)).map(one => one.title)], [[false, false], ['Garden plan']], 'it stays on this device');
+    }
+    assert(!(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes(maya), 'the address is forgotten');
     await done();
   }
 }

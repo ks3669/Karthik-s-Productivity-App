@@ -11,6 +11,7 @@ import {
   runSingleOAuthExchange,
   startOAuthSignIn
 } from './oauthClient';
+import { forgetPendingMail, keepPendingMail } from './pendingMail';
 import {
   SUPABASE_SESSION_KEY,
   applyInMemorySupabaseSession,
@@ -159,6 +160,26 @@ describe('oauthClient', () => {
       startOAuthSignIn('azure', { migrateGuestData: true, navigate })
     ).rejects.toThrow('Could not start sign-in');
     expect(window.sessionStorage.getItem(OAUTH_MIGRATE_GUEST_STORAGE_KEY)).toBeNull();
+  });
+
+  it('remembers on the way to Google for whom the guest work is meant, once', async () => {
+    const start = async (answer: Response) => {
+      keepPendingMail({ email: 'maya@example.invalid', at: null, again: false, bring: true, open: true });
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(answer);
+      await startOAuthSignIn('google', { migrateGuestData: 'maya@example.invalid', navigate: vi.fn() });
+    };
+    const isFine = () => Response.json({ ok: true, authorizeUrl: 'https://proj.supabase.co/auth/v1/authorize' });
+    await start(isFine());
+    expect([consumeOAuthGuestMigrationIntent(), consumeOAuthGuestMigrationIntent()]).toEqual(['maya@example.invalid', false]);
+
+    // Somebody turned around and signed in with the password. Then the address is nowhere in this tab.
+    await start(isFine());
+    forgetPendingMail();
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('maya');
+    expect(consumeOAuthGuestMigrationIntent()).toBe(false);
+
+    await expect(start(Response.json({ error: 'No' }, { status: 429 }))).rejects.toThrow('No');
+    expect(consumeOAuthGuestMigrationIntent()).toBe(false);
   });
 
   it('exchanges auth code once, strips unexpected tokens, and deduplicates StrictMode calls', async () => {
