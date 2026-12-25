@@ -33,7 +33,7 @@ import {
   takeDeletion
 } from './accountDeletion';
 import { takeMailLink, type MailLink } from './mailLink';
-import { forgetPendingMail, readPendingMail } from './pendingMail';
+import { forgetPendingMail, keepPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
 import {
   consumeOAuthCallbackParams,
@@ -467,10 +467,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMailLink(null);
       setModalOpen(false);
       if (link === 'confirmed') setAccountNotice(OTHER_ADDRESS_CONFIRMED);
-    } else if (link || readPendingMail()?.open) {
-      setMailLink(link);
-      setModalOpen(true);
+      return;
     }
+    const mail = readPendingMail();
+    if (!link && !mail?.open) return;
+    // The address stays for signing in, but nothing waits for a mail any more.
+    if (link === 'confirmed' && mail) keepPendingMail({ ...mail, open: false, confirmed: true });
+    setMailLink(link);
+    setModalOpen(true);
   }, [status]);
 
   const clearOAuthError = useCallback(() => {

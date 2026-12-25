@@ -139,6 +139,25 @@ describe('the app after that', () => {
     expect(seen()).toEqual(['guest', true, null, null]);
   });
 
+  it('waits for no mail any more when the link opens in the same tab', async () => {
+    keepPendingMail(MAIL);
+    arrive(`/#${KEYS}&type=signup`);
+    await start();
+    expect(seen()).toEqual(['guest', true, 'confirmed', null]);
+    expect(readPendingMail()).toEqual({ ...MAIL, open: false, confirmed: true });
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement('div'));
+    await start();
+    expect(seen()).toEqual(['guest', false, null, null]);
+  });
+
+  it('still waits after a link that is too old', async () => {
+    keepPendingMail(MAIL);
+    arrive(`/#${OLD}`);
+    await start();
+    expect([auth.mailLink, readPendingMail()]).toEqual(['old', MAIL]);
+  });
+
   it.each([
     ['confirmed', `/#${KEYS}&type=signup`, 'The new address is confirmed. To use that account, sign out here first.'],
     ['old', `/#${OLD}`, null],

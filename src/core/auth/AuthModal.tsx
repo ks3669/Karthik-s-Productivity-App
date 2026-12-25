@@ -69,6 +69,9 @@ const FROM_THE_MAIL = {
   failed: { tone: 'told', words: `This link did not work. ${TRY_SIGNING_IN}` }
 } as const;
 
+const STILL_LOADING = 'You are signed in, and your work is still loading. With a slow connection this can take a few minutes.';
+const LONG_WAIT_MS = 25_000;
+
 /** What the window says about the last try. */
 interface Answer {
   tone: 'wrong' | 'done' | 'told';
@@ -150,7 +153,7 @@ export function AuthModal() {
       if (mailLink) {
         setAnswer(FROM_THE_MAIL[mailLink]);
         setNextField(mail ? 'current-password' : 'email');
-      } else if (!oauthError) setWaiting(mail);
+      } else if (!oauthError && !mail?.confirmed) setWaiting(mail);
     }
   }
 
@@ -160,6 +163,13 @@ export function AuthModal() {
     form.current?.querySelector<HTMLInputElement>(`[autocomplete="${nextField}"]`)?.focus();
     setNextField(null);
   }, [nextField]);
+
+  // The password was right, because a question to the service ends sooner. Now the work itself is on its way.
+  useEffect(() => {
+    if (busy !== 'signin') return;
+    const timer = window.setTimeout(() => setAnswer({ tone: 'told', words: STILL_LOADING }), LONG_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
 
   const showMail = (mail: PendingMail) => {
     keepPendingMail(mail);

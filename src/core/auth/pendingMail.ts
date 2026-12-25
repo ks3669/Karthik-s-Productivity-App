@@ -11,6 +11,8 @@ export interface PendingMail {
   bring: boolean;
   /** Whether "Check your mail" is on the screen, so that it is there again after a reload. */
   open: boolean;
+  /** The link opened in this tab, so only signing in is left. */
+  confirmed?: boolean;
 }
 
 const KEY = 'karthik_pg_pending_mail_v1';
@@ -50,7 +52,8 @@ export function readPendingMail(): PendingMail | null {
       at: typeof saved.at === 'number' ? saved.at : null,
       again: saved.again === true,
       bring: saved.bring === true,
-      open: saved.open === true
+      open: saved.open === true,
+      ...(saved.confirmed === true && { confirmed: true })
     };
   } catch {
     return null;

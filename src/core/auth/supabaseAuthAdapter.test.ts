@@ -130,7 +130,8 @@ describe('an answer', () => {
     ['wrong', signIn, 400, { error: 'Invalid email or password.', code: 'wrong_password' }],
     ['service', signIn, 503, { error: 'In the words of our server.' }],
     ['service', signUp, 503, { error: 'In the words of our server.' }],
-    ['service', sendAgain, 500, { error: 'In the words of our server.' }]
+    ['service', sendAgain, 500, { error: 'In the words of our server.' }],
+    ['service', sendAgain, 429, { error: 'In the words of our server.' }]
   ])('says what kind of trouble it is: %s', async (kind, press, status, body) => {
     says(status, body);
     const err = await trouble(press);
@@ -143,8 +144,6 @@ describe('an answer', () => {
     const err = await trouble(signUp);
     expect(err).not.toBeInstanceOf(AuthTrouble);
     expect(err).toMatchObject({ message: 'Password should be at least 12 characters.' });
-    says(429, { error: 'Many tries in a short time.' });
-    expect(await trouble(sendAgain)).toMatchObject({ message: 'Many tries in a short time.' });
   });
 
   it.each([200, 403, 404, 429, 500, 502, 504])('that nobody can read (%s) is no wrong password', async (status) => {

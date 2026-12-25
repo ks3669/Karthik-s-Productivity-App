@@ -168,7 +168,8 @@ async function askAuthBff<Answer extends object>(
     if (data.code === 'address_not_confirmed') throw new AuthTrouble('confirm', words);
     if (data.code === 'username_taken') throw new AuthTrouble('taken', words);
     if (data.code === 'wrong_password') throw new AuthTrouble('wrong', words);
-    if (res.status >= 500 || !data.error) throw new AuthTrouble('service', words);
+    // Being asked to wait is nobody's mistake either.
+    if (res.status >= 500 || res.status === 429 || !data.error) throw new AuthTrouble('service', words);
     throw new Error(words);
   } catch (err) {
     throw waiting.signal.aborted ? new AuthTrouble('service', NO_ANSWER) : err;
