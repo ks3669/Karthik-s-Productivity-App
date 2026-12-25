@@ -175,6 +175,53 @@ describe('waiting for the mail', () => {
     expect(app.signIn).toHaveBeenLastCalledWith({ identifier: 'ann@example.invalid', password: PASSWORD, migrateGuestData: true });
   });
 
+  it('leaves the keyboard on the button while signing in', async () => {
+    await makeAccount();
+    let answer = (_: Error) => {};
+    app.signIn.mockReturnValueOnce(new Promise((_, reject) => (answer = reject)));
+    await press('Sign in');
+    // A button that is switched off loses the keyboard, and the next press on Enter would go nowhere.
+    expect([button('Signing in…').disabled, button('Signing in…').getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    await press('Signing in…');
+    expect(app.signIn).toHaveBeenCalledTimes(1);
+    await act(async () => answer(CONFIRM));
+    hasKeyboard('Sign in');
+    expect(button('Sign in').getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it.each([
+    ['with "Create account"', async () => {
+      await makeAccount();
+      return async () => {
+        await press('Use another address');
+        await type('Password', PASSWORD);
+        await press('Create account');
+      };
+    }],
+    ['after an old link', async () => {
+      app.mailLink = 'old';
+      await show('signin');
+      await type('Email', 'ann@example.invalid');
+      await press('Send me a new link');
+      return async () => {
+        await press('Sign in');
+        await press('Send me a new link');
+      };
+    }]
+  ])('names the first mail as long as no other one can follow it: %s', async (_, send) => {
+    vi.setSystemTime(new Date('2026-12-25T10:15:40'));
+    const askAgain = await send();
+    const first = time();
+    await later(40_000);
+    expect(time()).not.toBe(first);
+    await askAgain();
+    expect(mailText()).toContain(`link to ann@example.invalid at ${first}. `);
+    await later(20_100);
+    expect(button('Send it again').getAttribute('aria-disabled')).toBe('false');
+    await askAgain();
+    expect(mailText()).toContain(`link to ann@example.invalid at ${time()}. `);
+  });
+
   it('sends the mail again after a minute by our own clock', async () => {
     await makeAccount();
     const waits = () => button('Send it again').getAttribute('aria-disabled');
@@ -192,9 +239,11 @@ describe('waiting for the mail', () => {
     expect(app.sendAgain).toHaveBeenCalledExactlyOnceWith('ann@example.invalid');
     await press('Sending…');
     expect(app.sendAgain).toHaveBeenCalledTimes(1);
-    expect(button('Sign in').disabled).toBe(true);
+    const signInWaits = () => button('Sign in').getAttribute('aria-disabled');
+    await press('Sign in');
+    expect([signInWaits(), app.signIn.mock.calls.length]).toEqual(['true', 0]);
     await act(async () => answer());
-    expect([said(), waits(), button('Sign in').disabled]).toEqual(['Sent again.', 'true', false]);
+    expect([said(), waits(), signInWaits()]).toEqual(['Sent again.', 'true', 'false']);
     expect(mailText()).toContain(` at ${time()}. `);
     hasKeyboard('Send it again');
     await later(60_000);
@@ -217,18 +266,20 @@ describe('waiting for the mail', () => {
   });
 
   it('knows that the first password counts when the same address is tried twice', async () => {
+    vi.setSystemTime(new Date('2026-12-25T10:15:40'));
     await makeAccount();
     await press('Use another address');
     await type('Password', 'Another 2!');
     await press('Create account');
     expect(mailText()).toBe(`We sent a new link to ann@example.invalid at ${time()}. Press it, then sign in here. ` +
       'It can take a few minutes. Look into spam too. The password from your first try counts.');
-    // Somebody else's address has no first try.
+    // Another address has no first try, and its own time.
+    await later(30_000);
     await press('Use another address');
     await type('Email', 'lee@example.invalid');
     await type('Password', PASSWORD);
     await press('Create account');
-    expect(mailText()).toContain('We sent a link to lee@example.invalid');
+    expect(mailText()).toContain(`We sent a link to lee@example.invalid at ${time()}. `);
     expect(mailText()).not.toContain('first try');
   });
 
@@ -337,6 +388,7 @@ describe('a username that is taken', () => {
     hasKeyboard('Username');
     await press('ann47');
     expect([field('Username').value, field('Password').value]).toEqual(['ann47', PASSWORD]);
+    hasKeyboard('Create account');
     await press('Create account');
     expect(app.signUp).toHaveBeenLastCalledWith({ username: 'ann47', email: 'ann@example.invalid', password: PASSWORD, migrateGuestData: false });
   });
@@ -413,8 +465,20 @@ describe('a link from the mail', () => {
     await press('Send me a new link');
     expect(app.sendAgain).not.toHaveBeenCalled();
     await type('Email', ' Ann@Example.invalid');
+
+    // Trouble on the way. The keyboard keeps its place, and the next press is a new try.
+    let answer = (_: Error) => {};
+    app.sendAgain.mockReturnValueOnce(new Promise((_, reject) => (answer = reject)));
     await press('Send me a new link');
+    expect([button('Sending…').disabled, button('Sending…').getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    await press('Sending…');
     expect(app.sendAgain).toHaveBeenCalledExactlyOnceWith('ann@example.invalid');
+    const trouble = 'The sign-in service does not answer. Please try again in a moment.';
+    await act(async () => answer(new AuthTrouble('silent', trouble)));
+    expect([title(), words().textContent, words().className]).toEqual(['Almost done', trouble, 'is-told']);
+    await press('Send me a new link');
+    expect(app.sendAgain).toHaveBeenCalledTimes(2);
+    expect(app.sendAgain).toHaveBeenLastCalledWith('ann@example.invalid');
     expect([title(), said()]).toEqual(['Check your mail', 'You can send it again after a minute.']);
     expect(mailText()).toContain(`We sent a link to ann@example.invalid at ${time()}.`);
   });

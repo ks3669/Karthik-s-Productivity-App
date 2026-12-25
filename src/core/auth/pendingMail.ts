@@ -33,6 +33,12 @@ export function keepPendingMail(mail: PendingMail): void {
   }
 }
 
+/** When the last mail went to this address, as long as another one would be refused. */
+export function justSentTo(email: string): number | null {
+  const mail = readPendingMail();
+  return mail?.email === email && pauseLeft(mail.at) > 0 ? mail.at : null;
+}
+
 export function forgetPendingMail(): void {
   try {
     window.sessionStorage.removeItem(KEY);
