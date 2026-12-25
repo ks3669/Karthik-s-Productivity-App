@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Line, Person } from './api';
 
 interface Props {
@@ -29,6 +29,8 @@ export function DocumentEditor({ lines, people, patch, value, onChange, onCompos
     const adjust = (n: number) => n <= start ? n : n >= end ? n + delta : Math.min(n, end + delta);
     field.setSelectionRange(adjust(selection.current[0]), adjust(selection.current[1]));
   }, [value]);
+  // A field that goes in the middle of a word does not say that the word has ended.
+  useEffect(() => () => onCompose(false), []);
   return (
     <div className="paper-editor">
       <div className="paper-mirror" aria-hidden="true">
