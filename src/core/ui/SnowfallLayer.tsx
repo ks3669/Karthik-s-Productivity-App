@@ -1,10 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import {
-  useAppTheme,
-  type AppView,
-  type ThemeMode,
-  type ThemePalette
-} from '../theme/ThemeContext';
+import { useAppTheme, type ThemeMode, type ThemePalette } from '../theme/ThemeContext';
 
 export interface SnowThemeStyle {
   flakePrimary: string;
@@ -13,120 +8,29 @@ export interface SnowThemeStyle {
   isLightBackdrop: boolean;
 }
 
-export function getSnowThemeStyle(
-  palette: ThemePalette,
-  activeView: AppView,
-  activeMode: ThemeMode
-): SnowThemeStyle {
-  if (palette === 'monochrome') {
-    if (activeMode === 'light') {
-      return {
-        flakePrimary: 'rgba(255, 255, 255, 0.98)',
-        flakeSecondary: 'rgba(228, 228, 231, 0.92)',
-        flakeOutline: 'rgba(24, 24, 27, 0.34)',
-        isLightBackdrop: true
-      };
-    }
-    return {
-      flakePrimary: 'rgba(250, 250, 250, 0.94)',
-      flakeSecondary: 'rgba(212, 212, 216, 0.8)',
-      flakeOutline: null,
-      isLightBackdrop: false
-    };
-  }
+/** Second flake colour and, on a light page, the thin edge that keeps white snow visible. */
+const SNOW: Record<ThemePalette, { light: [string, string]; dark: string }> = {
+  velvet: { light: ['rgba(236, 232, 250, 0.92)', 'rgba(58, 46, 120, 0.3)'], dark: 'rgba(236, 206, 151, 0.8)' },
+  monochrome: { light: ['rgba(228, 228, 231, 0.92)', 'rgba(24, 24, 27, 0.34)'], dark: 'rgba(212, 212, 216, 0.8)' },
+  classic: { light: ['rgba(225, 239, 248, 0.92)', 'rgba(11, 82, 112, 0.32)'], dark: 'rgba(165, 222, 241, 0.8)' },
+  matcha: { light: ['rgba(232, 247, 238, 0.92)', 'rgba(37, 109, 71, 0.32)'], dark: 'rgba(168, 235, 192, 0.82)' },
+  sandstone: { light: ['rgba(250, 238, 224, 0.92)', 'rgba(155, 82, 48, 0.3)'], dark: 'rgba(252, 211, 162, 0.8)' },
+  lavender: { light: ['rgba(239, 236, 255, 0.92)', 'rgba(89, 66, 196, 0.3)'], dark: 'rgba(213, 200, 255, 0.82)' }
+};
 
-  if (palette === 'classic') {
-    const isLightBackdrop = activeView === 'pomodoro' && activeMode === 'light';
-    if (isLightBackdrop) {
-      return {
-        flakePrimary: 'rgba(255, 255, 255, 0.96)',
-        flakeSecondary: 'rgba(225, 239, 248, 0.92)',
-        flakeOutline: 'rgba(71, 98, 122, 0.34)',
-        isLightBackdrop: true
-      };
-    }
-
-    if (activeMode === 'dark' && activeView === 'pomodoro') {
-      return {
-        flakePrimary: 'rgba(255, 250, 244, 0.94)',
-        flakeSecondary: 'rgba(255, 224, 194, 0.78)',
-        flakeOutline: null,
-        isLightBackdrop: false
-      };
-    }
-
-    if (activeMode === 'dark' && activeView === 'reminder') {
-      return {
-        flakePrimary: 'rgba(255, 252, 242, 0.94)',
-        flakeSecondary: 'rgba(247, 229, 173, 0.8)',
-        flakeOutline: null,
-        isLightBackdrop: false
-      };
-    }
-
-    if (activeMode === 'dark' && activeView === 'notes') {
-      return {
-        flakePrimary: 'rgba(245, 250, 255, 0.94)',
-        flakeSecondary: 'rgba(189, 218, 255, 0.8)',
-        flakeOutline: null,
-        isLightBackdrop: false
-      };
-    }
-
-    return {
-      flakePrimary: 'rgba(255, 255, 255, 0.95)',
-      flakeSecondary: 'rgba(205, 239, 252, 0.84)',
-      flakeOutline: null,
-      isLightBackdrop: false
-    };
-  }
-
-  if (palette === 'matcha') {
-    if (activeMode === 'light') {
-      return {
-        flakePrimary: 'rgba(255, 255, 255, 0.98)',
-        flakeSecondary: 'rgba(232, 247, 238, 0.92)',
-        flakeOutline: 'rgba(37, 109, 71, 0.32)',
-        isLightBackdrop: true
-      };
-    }
-    return {
-      flakePrimary: 'rgba(244, 252, 247, 0.94)',
-      flakeSecondary: 'rgba(168, 235, 192, 0.82)',
-      flakeOutline: null,
-      isLightBackdrop: false
-    };
-  }
-
-  if (palette === 'sandstone') {
-    if (activeMode === 'light') {
-      return {
-        flakePrimary: 'rgba(255, 254, 250, 0.98)',
-        flakeSecondary: 'rgba(250, 238, 224, 0.92)',
-        flakeOutline: 'rgba(155, 82, 48, 0.3)',
-        isLightBackdrop: true
-      };
-    }
-    return {
-      flakePrimary: 'rgba(255, 249, 242, 0.94)',
-      flakeSecondary: 'rgba(252, 211, 162, 0.8)',
-      flakeOutline: null,
-      isLightBackdrop: false
-    };
-  }
-
-  // Lavender Dusk
-  if (activeMode === 'light') {
+export function getSnowThemeStyle(palette: ThemePalette, mode: ThemeMode): SnowThemeStyle {
+  const look = SNOW[palette];
+  if (mode === 'light') {
     return {
       flakePrimary: 'rgba(255, 255, 255, 0.98)',
-      flakeSecondary: 'rgba(239, 236, 255, 0.92)',
-      flakeOutline: 'rgba(89, 66, 196, 0.3)',
+      flakeSecondary: look.light[0],
+      flakeOutline: look.light[1],
       isLightBackdrop: true
     };
   }
   return {
-    flakePrimary: 'rgba(250, 247, 255, 0.94)',
-    flakeSecondary: 'rgba(213, 200, 255, 0.82)',
+    flakePrimary: 'rgba(250, 250, 250, 0.94)',
+    flakeSecondary: look.dark,
     flakeOutline: null,
     isLightBackdrop: false
   };
@@ -156,18 +60,13 @@ function createFlake(width: number, height: number, randomY: boolean): FallingFl
   };
 }
 
-export function SnowfallLayer({ activeView }: { activeView: AppView }) {
+export function SnowfallLayer() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { settings, effectivePalette, themes } = useAppTheme();
-
-  const activeMode: ThemeMode =
-    activeView === 'pomodoro' || activeView === 'reminder' || activeView === 'notes'
-      ? themes[activeView]
-      : settings.homeMode;
+  const { settings, effectivePalette, mode } = useAppTheme();
 
   const snowStyle = useMemo(
-    () => getSnowThemeStyle(effectivePalette, activeView, activeMode),
-    [effectivePalette, activeView, activeMode]
+    () => getSnowThemeStyle(effectivePalette, mode),
+    [effectivePalette, mode]
   );
 
   const styleRef = useRef<SnowThemeStyle>(snowStyle);
@@ -351,11 +250,8 @@ export function SnowfallLayer({ activeView }: { activeView: AppView }) {
   if (!settings.snowEffect) return null;
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0"
-      style={{ zIndex: -1, opacity: 0.32 }}
-    />
+    <div className="snow" aria-hidden="true">
+      <canvas ref={canvasRef} />
+    </div>
   );
 }

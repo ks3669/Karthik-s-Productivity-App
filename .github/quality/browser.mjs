@@ -4,21 +4,47 @@ import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
+import { checkCalendar } from './calendar.mjs';
+import { checkCalendarCarry } from './calendarCarry.mjs';
+import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkHome } from './home.mjs';
+import { checkLineBells } from './lineBells.mjs';
+import { checkLook } from './look.mjs';
 import { checkNextButton } from './nextButton.mjs';
+import { checkNotes } from './notes.mjs';
+import { checkOpenNote } from './openNote.mjs';
+import { checkReminders } from './reminders.mjs';
 import { checkRepeats } from './repeats.mjs';
+import { checkReview } from './review.mjs';
 import { checkSprint } from './sprint.mjs';
+import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
+import { checkSettings } from './settings.mjs';
+import { checkSharedNote } from './sharedNote.mjs';
+import { checkSharing } from './sharing.mjs';
+import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
+import { checkTimer } from './timer.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
+import { checkWhen } from './when.mjs';
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 const errors = [];
 let browser;
+/**
+ * Runs walks side by side, but only a few at once. Each one opens several pages of its own, and with
+ * all of them together a page on a small machine needs longer to load than a walk waits for it.
+ */
+async function sideBySide(walks, most = 3) {
+  const waiting = [...walks];
+  await Promise.all(Array.from({ length: most }, async () => {
+    while (waiting.length) await waiting.shift()(browser, origin);
+  }));
+}
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE });
   const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -156,16 +182,15 @@ try {
     async function verifyTrash(kind, title, back) {
       const remove = page.getByLabel(`Delete ${kind}: ${title}`, { exact: true });
       await remove.click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByText(title, { exact: true }).waitFor();
-      await page.keyboard.press('Escape');
-      await dialog.waitFor({ state: 'detached' });
-      await remove.click();
-      await dialog.getByRole('button', { name: 'Yes, I am sure!' }).click();
+      // It goes at once. The quiet line takes it back, and without that it waits in the bin.
       await remove.waitFor({ state: 'detached' });
-      await page.locator('.recycle-red-btn').click();
+      const quiet = page.getByRole('status').filter({ hasText: `Moved to the Recycle Bin: ${title}` });
+      await quiet.getByRole('button', { name: 'Undo' }).click();
+      await remove.click();
+      await remove.waitFor({ state: 'detached' });
+      await page.locator('.bin-open-btn').click();
       const row = page.locator('.recycle-item').filter({ hasText: title });
-      await row.getByText(/^Deleted /).waitFor();
+      await row.getByText(/^deleted today, \d/).waitFor();
       await row.getByRole('button', { name: 'Put it back' }).click();
       await row.waitFor({ state: 'detached' });
       await page.getByRole('button', { name: back }).click();
@@ -182,6 +207,7 @@ try {
       ['sample.docx', docx, 'Local Word text'],
       ['sample.pdf', pdf.output('arraybuffer'), 'Local PDF text']
     ]) {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.locator('.notes-library-import-btn').click();
       await page.locator('[role="dialog"] input[type=file]').setInputFiles({
         name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)
@@ -191,7 +217,7 @@ try {
       await page.getByLabel('Close import dialog').click();
     }
     console.log('Word and PDF import previews passed');
-    await page.getByRole('button', { name: 'New Blank Note' }).click();
+    await page.getByRole('button', { name: 'New note' }).click();
     await page.getByLabel('Note title').fill('Local release check');
     await page.locator('.ProseMirror[contenteditable=true]').fill('Keep this paragraph after reload');
     assert.equal(await page.getByRole('button', { name: 'Tidy', exact: true }).count(), 0);
@@ -202,22 +228,26 @@ try {
       assert(await page.locator('.diagram-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     }
     await page.getByRole('button', { name: 'Close diagram dialog' }).click();
-    await page.getByRole('button', { name: 'Save & Done' }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
     await page.getByText('Local release check', { exact: true }).first().waitFor();
     await page.reload();
     await page.getByText('Local release check', { exact: true }).first().click();
     await page.getByText('Keep this paragraph after reload', { exact: true }).first().waitFor();
     console.log('Notes: editor, save, reload and reader passed');
 
-    await open('notes');
+    await page.getByRole('button', { name: 'Back to Notes' }).click();
     await verifyTrash('note', 'Local release check', 'Back to Notes');
     await open('reminder');
     const input = page.getByLabel('New primary reminder');
-    const chip = page.locator('.smart-sched-row');
+    const chip = page.getByRole('status', { name: 'Suggestion' });
+    // The line to add says the day itself, so what is offered below it does not say it again.
+    const understood = page.locator('.reminder-composer .understood');
     await input.fill('Study for exam tomorrow at 5pm');
-    await chip.getByText(/Tomorrow.*5:00 PM/).waitFor();
+    await understood.getByText(/Tomorrow.*5:00 PM/).waitFor();
     await chip.getByRole('button', { name: /Enable smart categories/ }).waitFor();
+    assert.doesNotMatch(await chip.innerText(), /Tomorrow|5:00/);
     await input.fill('Buy');
+    assert.equal(await understood.innerText(), '');
     assert.equal(await chip.getByText('Apply').count(), 0);
     await input.clear();
     console.log('Reminder typing, opt-in, stale clear and explicit date passed');
@@ -226,6 +256,7 @@ try {
     await verifyTrash('reminder', 'Review release', 'Back to Reminders');
     const toggle = page.getByLabel('Toggle reminder: Review release');
     await toggle.click();
+    await page.getByRole('button', { name: /^Completed/ }).click();
     await page.locator('.completed-drawer').getByText('Review release', { exact: true }).waitFor();
     assert.equal(await page.locator('.completed-drawer [aria-label^="Focus on reminder"]').count(), 0);
     await page.locator('.completed-drawer').getByLabel('Toggle reminder: Review release').click();
@@ -261,7 +292,7 @@ try {
     await page.evaluate(() => { location.hash = 'home'; });
     const search = page.locator('.universal-search-input');
     const badge = page.locator('.universal-search-hint');
-    await badge.getByText('Smart Search', { exact: true }).waitFor();
+    await badge.getByText('Smart search', { exact: true }).waitFor();
     assert.match(await search.getAttribute('placeholder'), /by meaning/);
     await search.fill('launch plans');
     const related = page.locator('.universal-search-results');
@@ -302,7 +333,7 @@ try {
     await page.reload();
     await mockModel();
     await badge.click();
-    await badge.getByText('Smart Search', { exact: true }).waitFor();
+    await badge.getByText('Smart search', { exact: true }).waitFor();
     await search.fill('launch plans');
     await related.getByText('Related by meaning', { exact: true }).waitFor();
     // Reading is deliberately slower on small devices, including CI, but must finish.
@@ -367,7 +398,7 @@ try {
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       await open('settings');
-      await page.getByRole('heading', { name: 'Account Settings' }).waitFor();
+      await page.getByRole('heading', { name: 'Settings' }).waitFor();
       assert(await page.evaluate(() => {
         const body = document.querySelector('.ws-stage-body');
         return document.documentElement.scrollWidth <= innerWidth && body.scrollWidth <= body.clientWidth + 1;
@@ -431,9 +462,9 @@ try {
     }
     await device.locator('.ws-mobile-dock').getByText('Reminders', { exact: true }).waitFor();
     await device.setViewportSize({ width: 390, height: 844 });
-    assert(await device.locator('.ws-mobile-auth').getByRole('button', { name: 'Sign In' }).isVisible());
-    await device.locator('.ws-mobile-dock').getByRole('button', { name: 'Guest Settings' }).tap();
-    await device.getByText('Guest Session', { exact: true }).waitFor();
+    assert(await device.locator('.ws-mobile-auth').getByRole('button', { name: 'Sign in' }).isVisible());
+    await device.locator('.ws-mobile-dock').getByRole('button', { name: 'Guest settings' }).tap();
+    await device.getByText('Guest session', { exact: true }).waitFor();
     await touch.close();
     await open('home');
     for (const width of [1024, 1440, 1920]) {
@@ -456,30 +487,30 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('karthik_playground_supabase_session_v1')), null);
     // Previously bookmarked import links must resolve to the home page.
     await open('gmail');
-    await page.getByRole('button', { name: 'Refresh daily briefing' }).click();
-    await page.getByText('On device', { exact: true }).first().waitFor();
+    await page.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
+    await page.getByRole('link', { name: 'Why our own AI', exact: true }).waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');
     const wide = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    const account = page.locator('.ws-mobile-dock').getByRole('button', { name: 'Account Settings' });
+    const account = page.locator('.ws-mobile-dock').getByRole('button', { name: 'Account settings' });
     await account.locator('.has-avatar').waitFor();
     await checkDock(page, 'signed-in phone');
-    // Signing out lives in Account Settings, so no other view repeats it.
+    // Signing out lives in Settings, so no other view repeats it.
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.getByRole('button', { name: /sign (out|in|up)/i }).count(), 0, 'Account capsules at ' + width);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await account.click();
-    await page.getByRole('heading', { name: 'Account Settings' }).waitFor();
+    await page.getByRole('heading', { name: 'Settings' }).waitFor();
     assert.equal(await account.getAttribute('aria-current'), 'page');
     await page.setViewportSize(wide);
     console.log('Footer profile picture opens account settings');
     await open('notes');
     await page.getByText(shared.title, { exact: true }).click();
     const paper = page.getByRole('article', { name: 'Shared note' });
-    await paper.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = paper.getByRole('textbox', { name: 'Shared note text' });
     assert.equal(await editor.inputValue(), paragraphs.join('\n'));
     const text = ['First paragraph', 'Wrapped text for both authors. '.repeat(20), '', 'Last paragraph'].join('\n');
@@ -491,8 +522,8 @@ try {
       assert(await editor.evaluate(el => el.scrollHeight <= el.clientHeight + 2 &&
         el.scrollWidth <= el.clientWidth + 2 && el.clientWidth === el.previousElementSibling.clientWidth));
     }
-    await paper.getByRole('button', { name: 'Done' }).click();
-    await paper.getByRole('button', { name: 'Edit', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).waitFor();
     assert.equal(paragraphs.join('\n'), text);
     assert.equal(await paper.locator('.mine,.theirs,textarea').count(), 0);
     assert.equal(await paper.getByText(/original/i).count(), 0);
@@ -530,7 +561,7 @@ try {
     await only('penguin', 'Shared · @Pat');
     await results.click();
     await paper.getByText('Tomatoes and penguin').waitFor();
-    await paper.getByRole('button', { name: 'All notes' }).click();
+    await page.getByRole('button', { name: 'Back to Notes' }).click();
     await page.getByRole('searchbox', { name: 'Search notes' }).fill('penguin');
     await card.getByText('penguin').waitFor();
     // Separate copies become one, nothing is lost and the next person joins it.
@@ -555,10 +586,10 @@ try {
     await panel.getByRole('button', { name: 'Open note' }).click();
     await paper.getByText('Ben booked a train').waitFor();
     assert.equal(await paper.locator('.paper-people li').count(), 3);
-    await paper.getByText('Earlier copies (1)').click();
+    await paper.getByText('Earlier copies 1').click();
     await paper.getByText('Shared with @ann').click();
     await paper.getByText('Ann added snacks').waitFor();
-    await paper.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     assert.equal(await paper.locator('.paper-mirror .theirs.hue-2').textContent(), 'Ben booked a train');
     await page.setViewportSize({ width: 390, height: 850 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -603,7 +634,7 @@ try {
     await panel.getByRole('button', { name: 'Close notifications' }).click();
     await page.locator('.note-reader-body').getByText('Pack my private list').waitFor();
     assert.equal(await paper.count(), 0);
-    await page.getByRole('button', { name: 'All Notes' }).click();
+    await page.getByRole('button', { name: 'Back to Notes' }).click();
     await tripCard.filter({ hasText: '(shared version)' }).waitFor();
     assert.equal(await tripCard.count(), 2);
     assert.equal(await tripCard.locator('.shared-pair, .library-version').count(), 0);
@@ -624,24 +655,24 @@ try {
     vaultRows.set(noteKey, [{ id: 'test', title: 'Synced vault example', html: '<p>Only in the vault</p>',
       createdAt: 100, updatedAt: 100 }]);
     const phrase = 'Browser fixture only 123';
-    await page.getByText('Enable E2EE').click();
+    await page.getByRole('button', { name: 'Turn on vault' }).click();
     await page.getByLabel('New vault passphrase').fill(phrase);
     await page.getByLabel('Confirm vault passphrase').fill(phrase);
-    await page.getByText('Continue to Recovery Key').click();
-    await page.getByText('I saved my Recovery Key somewhere safe.').click();
-    await page.getByText('Encrypt My Workspace Now').click();
+    await page.getByText('Continue to recovery key').click();
+    await page.getByText('I saved my recovery key somewhere safe.').click();
+    await page.getByText('Encrypt my workspace now').click();
     const unlock = async tab => {
       await tab.getByPlaceholder('Enter your vault passphrase').fill(phrase);
-      await tab.getByRole('button', { name: 'Unlock Vault', exact: true }).click();
-      await tab.getByText('Lock Vault', { exact: true }).waitFor();
+      await tab.getByRole('button', { name: 'Unlock vault', exact: true }).click();
+      await tab.getByText('Lock vault', { exact: true }).waitFor();
     };
     await unlock(other);
     assert.equal(vaultRows.get(noteKey).__e2ee, 1);
     await other.evaluate(() => { window.location.hash = 'notes'; });
     await other.getByText('Synced vault example', { exact: true }).first().waitFor();
-    await page.getByText('Lock Vault', { exact: true }).click();
+    await page.getByText('Lock vault', { exact: true }).click();
     for (const tab of [page, other]) {
-      await tab.getByText('Unlock Encrypted Vault').waitFor();
+      await tab.getByText('Unlock your private vault').waitFor();
       assert.equal(await tab.locator('.ws-shell').count(), 0);
     }
     assert(await page.evaluate(async key => {
@@ -666,7 +697,7 @@ try {
     console.log('Vault activation, cross-tab lock and reload unlock passed');
     await page.getByRole('button', here).click();
     for (const tab of [page, other]) {
-      await tab.getByText('Guest Session', { exact: true }).waitFor();
+      await tab.getByText('Guest session', { exact: true }).waitFor();
     }
     assert.deepEqual(signouts, ['local']);
     // Sign out in one tab while Google sign-in is still loading the workspace in another.
@@ -680,27 +711,31 @@ try {
     await pulling;
     await other.evaluate(() => new BroadcastChannel('playground-auth-session-v2').postMessage({ type: 'signed-out' }));
     await page.evaluate(() => { location.hash = 'settings'; });
-    await page.getByText('Guest Session', { exact: true }).waitFor();
+    await page.getByText('Guest session', { exact: true }).waitFor();
     const settled = page.waitForResponse(response => response.url().includes('/playground_kv'));
     heldPull = null;
     release();
     await settled;
     await page.waitForTimeout(500);
     assert.equal(await page.getByRole('button', here).count(), 0);
-    assert.equal(await page.getByText('Guest Session', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('Guest session', { exact: true }).count(), 1);
     // Without interruption the same sign-in reaches this account's locked vault.
     await page.goto(callback);
-    await page.getByText('Unlock Encrypted Vault').waitFor();
+    await page.getByText('Unlock your private vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
     await checkStorage(browser, origin);
     await checkTwoTabs(browser, origin);
     await checkAlerts(browser, origin);
     await checkHome(browser, origin);
     await checkNextButton(browser, origin);
-    await checkRepeats(browser, origin);
     await checkSprint(browser, origin);
+    await checkSuggestions(browser, origin);
     await checkDoNow(browser, origin);
-    await Promise.all([checkDeletion(browser, origin), checkSearchIndex(browser, origin), checkServerSearch(browser, origin)]);
+    await sideBySide([
+      checkLook, checkTimer, checkSettings, checkSigning, checkCarry, checkCalendar, checkOpenNote, checkWhen,
+      checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry
+    ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');

@@ -4,7 +4,8 @@ import {
   detectDateAndTag,
   parseReminderDraft
 } from '../../domain/reminders/parseReminder';
-import type { RepeatFrequency } from '../../domain/reminders/types';
+import { toIsoDate } from '../../domain/reminders/schedule';
+import type { ReminderSchedule, RepeatFrequency } from '../../domain/reminders/types';
 
 export interface ParsedSpokenReminder {
   title: string;
@@ -16,6 +17,19 @@ export interface ParsedSpokenReminder {
   /** The weekdays it comes on, 0 (Sun) to 6 (Sat), when they were named. */
   weeklyDays?: number[];
 }
+
+/** When it will come, to say so before it is saved. Without a day or a rhythm it counts for today. */
+export function heardSchedule({ date, time, repeat, weeklyDays }: ParsedSpokenReminder, now: Date): ReminderSchedule {
+  return {
+    date: date ?? (repeat ? null : toIsoDate(now)),
+    time,
+    repeat: repeat ?? 'none',
+    ...(weeklyDays && { weeklyDays })
+  };
+}
+
+/** Whether the words also said when, so that they are more than a name. */
+export const saysWhen = ({ date, time, repeat }: ParsedSpokenReminder) => Boolean(date || time || repeat);
 
 function normalizeSpokenCommon(raw: string): string {
   return (

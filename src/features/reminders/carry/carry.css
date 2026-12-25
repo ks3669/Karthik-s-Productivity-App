@@ -1,0 +1,82 @@
+/* What lies in the hand, and how the page holds still meanwhile. */
+@layer components {
+  .carry {
+    position: fixed;
+    z-index: 80;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    background: var(--lifted);
+    box-shadow: var(--pal-float);
+    color: var(--pal-text);
+    white-space: nowrap;
+    pointer-events: none;
+    will-change: transform;
+    transition: width 0.2s var(--soft), height 0.2s var(--soft), padding 0.2s var(--soft), font-size 0.2s var(--soft),
+      background-color 0.2s var(--soft), box-shadow 0.2s var(--soft), opacity 0.2s var(--soft);
+  }
+  .carry > span {
+    overflow: hidden;
+    min-width: 0;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+  }
+  /* What it would become where it is let go. */
+  .carry > small {
+    flex: none;
+    margin-inline-start: 4px;
+    color: var(--pal-accent);
+    font-size: var(--text-ui);
+    font-weight: 500;
+  }
+  .carry > small:empty,
+  .carry.is-small > small {
+    display: none;
+  }
+  .carry.is-small {
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: var(--text-xs);
+  }
+  /* Nothing takes it here. */
+  .carry.is-no {
+    opacity: 0.55;
+  }
+  /* It turns back into plain words. */
+  .carry.is-down {
+    background: transparent;
+    box-shadow: none;
+  }
+  .carry.is-down > :is(.dot, small) {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .carry {
+      transition: none;
+    }
+  }
+}
+
+/* While something is in the hand, the page says nothing about what else could be pressed. These are in no
+   layer, so they win over all that the page says itself. */
+.is-carrying,
+.is-carrying * {
+  cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.is-carrying .hover-row::after,
+.is-carrying :is(.row-actions, .rem-drag-handle, .rem-cat-clear-btn) {
+  opacity: 0;
+}
+.is-carrying :is(.row-when, .tag > span) {
+  text-decoration-color: transparent;
+}

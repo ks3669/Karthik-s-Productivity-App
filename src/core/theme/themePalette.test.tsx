@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storage/keys';
 import { getLocalStorageJson, setActiveUserScopeId } from '../storage/scope';
@@ -17,7 +18,8 @@ function PaletteHarness() {
     effectivePalette,
     setPreviewPalette,
     setPalette,
-    setHomeMode,
+    setMode,
+    switchMode,
     updateAccountSettings
   } = useAppTheme();
   return (
@@ -33,8 +35,11 @@ function PaletteHarness() {
       <button type="button" onMouseEnter={() => setPreviewPalette('lavender')} onMouseLeave={() => setPreviewPalette(null)}>
         hover-lavender
       </button>
-      <button type="button" onClick={() => setHomeMode('dark')}>
+      <button type="button" onClick={() => setMode('dark')}>
         dark
+      </button>
+      <button type="button" onClick={switchMode}>
+        the other one
       </button>
       <button
         type="button"
@@ -51,7 +56,7 @@ function PaletteHarness() {
   );
 }
 
-describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
+describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.clear();
@@ -64,8 +69,9 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     document.body.innerHTML = '';
   });
 
-  it('defines 5 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
+  it('defines 6 distinct named palettes with zero duplicate color swatches across Light & Dark', () => {
     expect(THEME_PALETTE_OPTIONS.map((p) => p.id)).toEqual([
+      'velvet',
       'monochrome',
       'classic',
       'matcha',
@@ -87,6 +93,132 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     }
   });
 
+  it('shows the real colours in the little samples in Settings', () => {
+    const css = readFileSync('src/styles/tokens.css', 'utf8');
+    const colours = (selector: string) => {
+      const start = css.indexOf(`\n${selector} {`);
+      expect(start, selector).toBeGreaterThan(-1);
+      const block = css.slice(start, css.indexOf('}', start));
+      return ['bg', 'card-alt', 'accent'].map((name) => block.match(new RegExp(`--pal-${name}: (#\\w+);`))?.[1]);
+    };
+    for (const { id, lightSwatches, darkSwatches } of THEME_PALETTE_OPTIONS) {
+      const body = `body[data-theme-palette='${id}']`;
+      expect(colours(body), id).toEqual(lightSwatches);
+      expect(colours(`${body}[data-active-mode='dark']`), id).toEqual(darkSwatches);
+    }
+  });
+
+  describe('on a device that is light by day and dark by night', () => {
+    const device = Object.assign(new EventTarget(), { matches: true });
+    const turn = (dark: boolean) =>
+      act(async () => {
+        device.matches = dark;
+        device.dispatchEvent(new Event('change'));
+      });
+    const mode = () => document.body.getAttribute('data-active-mode');
+    let host: HTMLElement;
+    let root: Root;
+    const press = (name: string) =>
+      act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
+
+    beforeEach(async () => {
+      device.matches = true;
+      vi.stubGlobal('matchMedia', () => device);
+      host = document.createElement('div');
+      root = createRoot(host);
+      await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+    });
+    afterEach(async () => {
+      await act(async () => root.unmount());
+      vi.unstubAllGlobals();
+    });
+
+    it('follows the device until light or dark is chosen', async () => {
+      expect(mode()).toBe('dark');
+      await turn(false);
+      expect(mode()).toBe('light');
+
+      await press('dark');
+      await turn(false);
+      expect(mode()).toBe('dark');
+    });
+
+    it('shows the other one with one press, and with the next it follows the device again', async () => {
+      await turn(false);
+      await press('the other one');
+      expect(mode()).toBe('dark');
+      await turn(true);
+      await turn(false);
+      expect(mode()).toBe('dark');
+
+      await press('the other one');
+      expect(mode()).toBe('light');
+      await turn(true);
+      expect(mode()).toBe('dark');
+
+      // It also works while the device is dark.
+      await press('the other one');
+      expect(mode()).toBe('light');
+      await turn(false);
+      await turn(true);
+      expect(mode()).toBe('light');
+    });
+  });
+
+  // The script draws the page before the app has loaded. If the two disagreed, colours would jump.
+  it.each([
+    ['nothing saved', true, {}],
+    ['nothing saved, device in light', false, {}],
+    ['a guest who chose', true, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', homeMode: 'light' } }],
+    // Every setting is saved together with the look. So whoever changed only the voice before Velvet came
+    // has the look of that time saved like a choice, and keeps it.
+    ['a guest who changed the voice before Velvet', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'monochrome', homeMode: 'system', voiceLang: 'en-IN' } }],
+    ['settings without a look', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { voiceLang: 'en-IN' } }],
+    ['an account', false, { karthik_playground_look_v1: { palette: 'lavender', homeMode: 'dark' } }],
+    ['damaged settings', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'neon', homeMode: 7 } }]
+  ])('paints the first moment like the app does: %s', async (who, dark, saved) => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: dark }));
+    for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, JSON.stringify(value));
+    if (who === 'an account') {
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'mock');
+      setActiveUserScopeId('user_theme_2');
+    }
+    const look = () => ['data-theme-palette', 'data-active-mode'].map((name) => document.body.getAttribute(name));
+    new Function(readFileSync('public/theme-init.js', 'utf8'))();
+    const first = look();
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+    expect(look()).toEqual(first);
+    if (who === 'an account') expect(first).toEqual(['lavender', 'dark']);
+    if (who === 'a guest who chose') expect(first).toEqual(['matcha', 'light']);
+    if (who === 'a guest who changed the voice before Velvet') expect(first).toEqual(['monochrome', 'light']);
+    if (who === 'settings without a look') expect(first).toEqual(['velvet', 'light']);
+    if (who.startsWith('nothing saved')) expect(first).toEqual(['velvet', dark ? 'dark' : 'light']);
+    if (who === 'damaged settings') expect(first).toEqual(['velvet', 'light']);
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  // It stands in the head, so the browser cannot paint a page before it has run.
+  it('dresses the page the moment it appears, and stands before anything that can be painted', async () => {
+    const html = readFileSync('index.html', 'utf8');
+    expect(html.indexOf('<script src="/theme-init.js"></script>')).toBeGreaterThan(-1);
+    expect(html.indexOf('/theme-init.js')).toBeLessThan(html.indexOf('</head>'));
+    // What the page shows when the script does not arrive is what the app starts with.
+    expect(html).toContain('<body data-view="home" data-theme-palette="velvet" data-active-mode="light">');
+
+    localStorage.setItem(STORAGE_KEYS.ACCOUNT_SETTINGS, JSON.stringify({ palette: 'classic', homeMode: 'dark' }));
+    document.body.remove();
+    new Function(readFileSync('public/theme-init.js', 'utf8'))();
+    const body = document.createElement('body');
+    body.setAttribute('data-theme-palette', 'velvet');
+    body.setAttribute('data-active-mode', 'light');
+    document.documentElement.append(body);
+    await Promise.resolve();
+    expect([body.dataset.themePalette, body.dataset.activeMode, body.dataset.view]).toEqual(['classic', 'dark', 'home']);
+  });
+
   it.each(['off', 'on'])('applies palette & mode attributes on document.body and persists per-user settings with cloud sync %s', async (cloud) => {
     if (cloud === 'on') {
       vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
@@ -106,7 +238,7 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     });
 
     expect(document.body.getAttribute('data-view')).toBe('settings');
-    expect(document.body.getAttribute('data-theme-palette')).toBe('monochrome');
+    expect(document.body.getAttribute('data-theme-palette')).toBe('velvet');
 
     const buttons = Array.from(host.querySelectorAll('button'));
     await act(async () => {
@@ -134,18 +266,10 @@ describe('Account Settings & 5 Named Light/Dark Theme Palettes', () => {
     });
   });
 
-  it('adapts background snowfall colors across all themes and light/dark modes', () => {
-    const classicHome = getSnowThemeStyle('classic', 'home', 'light');
-    expect(classicHome.isLightBackdrop).toBe(false);
-    expect(classicHome.flakeOutline).toBeNull();
-
-    const classicPomoLight = getSnowThemeStyle('classic', 'pomodoro', 'light');
-    expect(classicPomoLight.isLightBackdrop).toBe(true);
-    expect(classicPomoLight.flakeOutline).toBeTruthy();
-
-    for (const palette of ['monochrome', 'matcha', 'sandstone', 'lavender'] as const) {
-      const lightSnow = getSnowThemeStyle(palette, 'home', 'light');
-      const darkSnow = getSnowThemeStyle(palette, 'home', 'dark');
+  it('gives the snow an edge on every light page and none on a dark one', () => {
+    for (const { id } of THEME_PALETTE_OPTIONS) {
+      const lightSnow = getSnowThemeStyle(id, 'light');
+      const darkSnow = getSnowThemeStyle(id, 'dark');
       expect(lightSnow.isLightBackdrop).toBe(true);
       expect(lightSnow.flakeOutline).toBeTruthy();
       expect(darkSnow.isLightBackdrop).toBe(false);

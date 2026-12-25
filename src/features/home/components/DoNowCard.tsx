@@ -1,33 +1,27 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Zap } from 'lucide-react';
-import { setPendingSprint } from '../../../core/bridge/playgroundBridge';
-import { getActiveUserScopeId } from '../../../core/storage/scope';
+import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { setPendingFocusTask } from '../../../core/bridge/playgroundBridge';
 import type { ServiceKey } from '../../../core/theme/ThemeContext';
-import type { DoNowSuggestion } from '../../../domain/reminders/doNow';
-import { notTodayFor, rememberNotToday, type OneDay } from './notToday';
-import './doNowCard.css';
-
-/**
- * A press this soon after the card changed was meant for what was there before. The card
- * changes right under the finger: "Pick another" swaps what it offers, and when the card comes
- * or goes, the rest of Home moves down or up.
- */
-const SETTLE_MS = 350;
-
-const sameDay = (a: OneDay | null, b: OneDay) => a !== null && a.day === b.day && a.scope === b.scope;
+import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
+import { suggestStarterStep } from '../../../domain/reminders/avoidance';
+import { daysToOffer } from '../../../domain/reminders/choosing';
+import { dayName, whenInFull } from '../../../domain/reminders/inWords';
+import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
+import type { ReminderItem } from '../../../domain/reminders/types';
+import type { HomeReminders } from '../reminders';
+import { restOrGoOn, secondsLeft, TWO_MINUTES, type StartRun } from '../startRun';
+import type { StartCard as CardState } from '../useStartCard';
+import { SoftSwap } from './SoftSwap';
+import { Urgent } from './Urgent';
+import { useSettled } from './useSettled';
 
 interface DoNowCardProps {
-  /** What to offer, the most pressing first. Empty when nothing is worth offering. */
-  suggestions: readonly DoNowSuggestion[];
+  /** What is on it and what can be done with that, from `useStartCard`. */
+  card: CardState;
+  reminders: Pick<HomeReminders, 'now' | 'tick' | 'move'>;
   /**
-   * Today as YYYY-MM-DD. "Not today" and "Pick another" hold until this changes. Empty for the
-   * moment Home has no summary, as when it reads its data again: that is not another day.
-   */
-  day: string;
-  /**
-   * The part of the page that moves when the card comes or goes: all of Home. Presses there are
-   * held back for a moment after a change. The bars around the page do not move and stay in reach.
+   * The part of the page that moves when the card comes or goes: all of Home. Presses there are held
+   * back for a moment after a change. The bars around the page do not move and stay in reach.
    */
   pageArea?: HTMLElement | null;
   prefetchService: (service: ServiceKey) => void;
@@ -35,141 +29,282 @@ interface DoNowCardProps {
 }
 
 /**
- * One thing to do right now, on Home: a late task first, then the best batch, then the next
- * task of today. The card only offers. The work itself happens on the Reminders page, which
- * starts a quick sprint through the tasks: the 2-minute timer, or for a missed meeting the
- * question "is it done, or should it move?". It hides when there is nothing to offer.
+ * One good thing to begin with, on Home: a late one first, then the best batch, then the next one of
+ * today, and if there is none of them, one that has no day. Two minutes of it run right in the card,
+ * and it empties slowly. One whose time has passed is never started: it is done, or it moves.
  */
-export function DoNowCard({ suggestions, day, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
-  const today: OneDay = { scope: getActiveUserScopeId(), day };
-  const [hiddenFor, setHiddenFor] = useState<OneDay | null>(notTodayFor);
-  /** The day "Not today" was pressed on while this card was up: a line then says where the card went. */
-  const [goneFor, setGoneFor] = useState<OneDay | null>(null);
-  /** Set by the press on "Not today" and by nothing else: the keyboard is moved to that line, once. */
-  const keyboardToNote = useRef(false);
-  const [picked, setPicked] = useState<(OneDay & { key: string }) | null>(null);
-  /** When the card last came, went or changed what it offers. Null once that moment has passed. */
-  const [heldSince, setHeldSince] = useState<number | null>(null);
-  const changedAt = useRef<number | null>(null);
-  const lastShown = useRef<string | null>(null);
-  const goneNote = useRef<HTMLParagraphElement | null>(null);
+export function DoNowCard({ card, reminders, pageArea, prefetchService, onOpenService }: DoNowCardProps) {
+  const { now, tick, move } = reminders;
+  const { offer, run, reminder: one } = card;
   const titleId = useId();
-
-  const hidden = sameDay(hiddenFor, today);
-  // What "Pick another" chose stays up for the day while it is still on offer. Otherwise the
-  // most pressing one is shown.
-  const pickedKey = sameDay(picked, today) ? picked?.key : undefined;
-  const shown = hidden ? null : suggestions.find((s) => s.key === pickedKey) ?? suggestions[0] ?? null;
-  const shownNow = shown?.key ?? null;
-  // The line stays for that account and day while the card is away. It also stays for the
-  // moment Home reads its data again and the day is not known: taken down and put back, it
-  // would leave a keyboard that is on it with nothing.
-  const goneNoteUp =
-    goneFor !== null && !shown && goneFor.scope === today.scope && (day === '' || goneFor.day === day);
-
-  // Whenever the card comes, goes or offers something else, by a press or by fresh data, every
-  // press is held back for a moment. That goes for all of Home: the buttons of the card, and
-  // whatever has just moved to where they were.
-  useLayoutEffect(() => {
-    if (lastShown.current === shownNow) return;
-    lastShown.current = shownNow;
-    changedAt.current = Date.now();
-    setHeldSince(changedAt.current);
-  }, [shownNow]);
-
-  // The cover over Home comes down a moment after the last change. Another change during the
-  // wait starts it again. The clock belongs to this effect alone, which also stops it, so it
-  // holds up when React runs effects twice, as it does in development.
-  useEffect(() => {
-    if (heldSince === null) return;
-    const timerId = window.setTimeout(() => setHeldSince(null), SETTLE_MS);
-    return () => window.clearTimeout(timerId);
-  }, [heldSince]);
-
-  // "Not today" takes away the button the keyboard was on. The keyboard goes to a line in the
-  // card's place that says where it went, so the next Tab carries on from there. Only the press
-  // itself does that, right as its change is drawn. A line that is drawn again later, because
-  // Home read its data again, must not pull the keyboard away from wherever it is by then.
-  useLayoutEffect(() => {
-    if (!keyboardToNote.current) return;
-    keyboardToNote.current = false;
-    goneNote.current?.focus();
-  });
-
-  const settled = () => {
-    if (changedAt.current === null) return true;
-    const since = Date.now() - changedAt.current;
-    // A device clock that was set back must not leave the buttons dead.
-    return since >= SETTLE_MS || since < 0;
+  const view = run ? `run:${run.id}` : offer?.key ?? null;
+  const { settled, cover } = useSettled(view, pageArea);
+  const press = (what: () => void) => () => {
+    if (settled()) what();
   };
 
-  const start = () => {
-    if (!shown || !settled()) return;
-    setPendingSprint(shown.ids);
-    onOpenService('reminder');
-  };
-
-  const pickAnother = () => {
-    if (!shown || !settled()) return;
-    const at = suggestions.findIndex((s) => s.key === shown.key);
-    setPicked({ ...today, key: suggestions[(at + 1) % suggestions.length].key });
-  };
-
-  const hideForToday = () => {
-    if (!shown || !settled()) return;
-    rememberNotToday(today);
-    setHiddenFor(today);
-    setGoneFor(today);
-    keyboardToNote.current = true;
-  };
-
-  const loadReminders = () => prefetchService('reminder');
-  const shield = heldSince !== null ? <div className="do-now-shield" aria-hidden="true" /> : null;
-
-  return (
-    <>
-      {pageArea ? createPortal(shield, pageArea) : shield}
-      {goneNoteUp && (
-        <p ref={goneNote} tabIndex={-1} className="sr-only">
-          “Do this now” is hidden for today.
-        </p>
-      )}
-      {shown && (
-        <section className="do-now-card" aria-label="Do this now">
-          <div className="do-now-head">
-            <Zap size={13} className="do-now-icon" aria-hidden="true" />
-            <span className="do-now-heading">Do this now</span>
-          </div>
-
-          <div aria-live="polite" aria-atomic="true">
-            <div id={titleId} className="do-now-title">
-              {shown.title}
-            </div>
-            <p className={shown.kind === 'late' ? 'do-now-detail is-late' : 'do-now-detail'}>{shown.detail}</p>
-          </div>
-
-          <div className="do-now-actions">
-            <button
-              type="button"
-              className="do-now-btn is-main"
-              aria-describedby={titleId}
-              onMouseEnter={loadReminders}
-              onFocus={loadReminders}
-              onClick={start}
-            >
-              {shown.missed ? 'Done or move it' : 'Start 2 minutes'}
-            </button>
-            {suggestions.length > 1 && (
-              <button type="button" className="do-now-btn" onClick={pickAnother}>
+  let shown: ReactNode = null;
+  if (run && one) {
+    shown = (
+      <RunningCard
+        key="card"
+        run={run}
+        reminder={one}
+        now={now}
+        titleId={titleId}
+        press={press}
+        onDone={() => card.goOn(run, 'done', () => tick(one))}
+        onMove={(to) => card.goOn(run, 'moved', () => move(one, to))}
+        onSkip={() => card.goOn(run, 'skipped')}
+        onRest={() => card.keepRun(restOrGoOn(run, Date.now()))}
+        onStop={() => card.keepRun(null)}
+        onKeepGoing={() => {
+          setPendingFocusTask(one.title);
+          card.keepRun(null);
+          onOpenService('pomodoro');
+        }}
+        onNearTimer={() => prefetchService('pomodoro')}
+      />
+    );
+  } else if (offer) {
+    const done = one && (() => tick(one));
+    shown = (
+      <StartCard
+        key="card"
+        titleId={titleId}
+        title={offer.title}
+        detail={offer.detail}
+        isLate={offer.kind === 'late'}
+        isUrgent={one?.tag === 'Urgent'}
+        isQuestion={offer.missed}
+        top={
+          <>
+            <span className="start-name">A good place to start</span>
+            {card.hasOthers && (
+              <button key="another" type="button" className="btn plain" onClick={press(card.pickAnother)}>
                 Pick another
               </button>
             )}
-            <button type="button" className="do-now-btn" onClick={hideForToday}>
-              Not today
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Hide until tomorrow"
+              title="Hide until tomorrow"
+              onClick={press(card.hideForToday)}
+            >
+              <X size={16} aria-hidden="true" />
             </button>
-          </div>
-        </section>
-      )}
+          </>
+        }
+      >
+        <button
+          key="main"
+          type="button"
+          className="btn btn-primary do-now-btn is-main"
+          data-first
+          aria-describedby={titleId}
+          onClick={press(offer.missed && done ? done : () => card.start(offer.ids))}
+        >
+          {offer.missed ? 'Done' : 'Start 2 minutes'}
+        </button>
+        {done && !offer.missed && (
+          <button type="button" className="btn plain is-strong" aria-describedby={titleId} onClick={press(done)}>
+            Already done
+          </button>
+        )}
+        {one && offer.kind === 'late' && (
+          <MoveTo reminder={one} now={now} titleId={titleId} onMove={(to) => press(() => move(one, to))()} />
+        )}
+      </StartCard>
+    );
+  }
+
+  return (
+    <>
+      {cover}
+      <SoftSwap view={view ?? ''}>
+        {card.wasHidden && (
+          <p tabIndex={-1} data-first className="sr-only">
+            “A good place to start” is hidden until tomorrow.
+          </p>
+        )}
+        {shown}
+      </SoftSwap>
     </>
+  );
+}
+
+interface StartCardProps {
+  titleId: string;
+  title: string;
+  detail: string;
+  isLate?: boolean;
+  isUrgent?: boolean;
+  /** Its time has passed: it is done, or it moves to another day. */
+  isQuestion?: boolean;
+  isRun?: boolean;
+  top: ReactNode;
+  /** What lies behind the words. */
+  light?: ReactNode;
+  children: ReactNode;
+}
+
+function StartCard({ titleId, title, detail, isLate, isUrgent, isQuestion, isRun, top, light, children }: StartCardProps) {
+  return (
+    <section
+      className={`start do-now-card${isQuestion ? ' is-question' : ''}`}
+      aria-label="A good place to start"
+      // Enter held down would press the button of the next one, and the next.
+      onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault()}
+    >
+      {light}
+      <div className="start-in">
+        <div className="start-top">{top}</div>
+        <div className="start-main">
+          <div className="start-words" aria-live="polite" aria-atomic="true" {...(isRun && { tabIndex: -1, 'data-first': true })}>
+            <h2 id={titleId} className="start-title do-now-title">
+              {title}
+            </h2>
+            <p className="start-detail do-now-detail">
+              <span className={isLate ? 'is-late' : undefined}>{detail}</span>
+              {isUrgent && <Urgent />}
+            </p>
+          </div>
+          <div className="start-acts">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface MoveToProps {
+  reminder: ReminderItem;
+  now: Date;
+  titleId: string;
+  onMove: (day: string) => void;
+}
+
+/** For a late one: the first three days it can go to. They are buttons, so one press is enough. */
+function MoveTo({ reminder, now, titleId, onMove }: MoveToProps) {
+  return (
+    <span className="start-move" role="group" aria-label="Move it to">
+      <span className="or">or move it to</span>
+      {daysToOffer(reminder.schedule, now).slice(0, 3).map((day) => (
+        <button key={day} type="button" className="btn plain is-strong" aria-describedby={titleId} onClick={() => onMove(day)}>
+          {dayName(day, now)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+interface RunningCardProps {
+  run: StartRun;
+  reminder: ReminderItem;
+  now: Date;
+  titleId: string;
+  press: (what: () => void) => () => void;
+  onDone: () => void;
+  onMove: (day: string) => void;
+  onSkip: () => void;
+  onRest: () => void;
+  onStop: () => void;
+  onKeepGoing: () => void;
+  onNearTimer: () => void;
+}
+
+/** The card while its two minutes run. */
+function RunningCard({ run, reminder, now, titleId, press, ...on }: RunningCardProps) {
+  const [left, setLeft] = useState(() => secondsLeft(run, Date.now()));
+  const isQuestion = run.kind === 'decide';
+  const isResting = run.endsAt === null;
+  useLayoutEffect(() => setLeft(secondsLeft(run, Date.now())), [run]);
+  const isOver = left === 0;
+  useEffect(() => {
+    if (isQuestion || isResting || isOver) return;
+    const timer = window.setInterval(() => setLeft(secondsLeft(run, Date.now())), 250);
+    return () => window.clearInterval(timer);
+  }, [run, isQuestion, isResting, isOver]);
+
+  const { ids, index } = run.sprint;
+  const place = ids.length > 1 ? ` · ${Math.max(index, ids.indexOf(run.id)) + 1} of ${ids.length}` : '';
+  const words = isQuestion
+    ? 'Is it done, or should it move?'
+    : isOver
+      ? 'Two minutes are over. Well started.'
+      : isResting
+        ? 'Paused'
+        : 'Just two minutes';
+  const step = reminder.subReminders?.find((one) => !one.completed)?.title ?? suggestStarterStep(reminder);
+  const [item] = useMemo(() => inOneList(groupByDay([reminder], now)), [reminder, now]);
+
+  return (
+    <StartCard
+      isRun
+      titleId={titleId}
+      title={reminder.title}
+      isLate={isQuestion}
+      isQuestion={isQuestion}
+      detail={
+        isQuestion
+          ? item ? whenInFull(item, now) : ''
+          : step === suggestStarterStep({}) ? 'Only start. You can stop whenever you like.' : `First tiny step: ${step}`
+      }
+      light={
+        !isQuestion && !isOver && (
+          // Not from `left`: when the next of several comes up, that is for a moment still the clock of the one before.
+          <TwoMinuteLight key={run.id} isResting={isResting} gone={TWO_MINUTES / 1000 - secondsLeft(run, Date.now())} />
+        )
+      }
+      top={
+        <>
+          <span role="status">{words + place}</span>
+          {ids.length > 1 && (
+            <button type="button" className="btn plain" onClick={press(on.onSkip)}>
+              Skip
+            </button>
+          )}
+          <button type="button" className="btn plain" onClick={press(on.onStop)}>
+            Stop
+          </button>
+        </>
+      }
+    >
+      {!isQuestion && !isOver && (
+        <span className="start-clock" role="timer" aria-live="off" aria-label="Time left">
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+        </span>
+      )}
+      <button
+        key="done"
+        type="button"
+        className="btn btn-primary do-now-btn is-main"
+        aria-describedby={titleId}
+        onClick={press(on.onDone)}
+      >
+        Done
+      </button>
+      {isQuestion ? (
+        <MoveTo reminder={reminder} now={now} titleId={titleId} onMove={(to) => press(() => on.onMove(to))()} />
+      ) : (
+        <>
+          {!isOver && (
+            <button type="button" className="btn plain is-strong" onClick={press(on.onRest)}>
+              {isResting ? 'Resume' : 'Pause'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn plain is-strong"
+            title="Goes on in the Focus Timer, for 25 minutes"
+            onMouseEnter={on.onNearTimer}
+            onFocus={on.onNearTimer}
+            onClick={press(on.onKeepGoing)}
+          >
+            Keep going
+          </button>
+        </>
+      )}
+    </StartCard>
   );
 }

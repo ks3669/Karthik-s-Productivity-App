@@ -1,0 +1,57 @@
+import { useEffect, useRef } from 'react';
+import { CloudRain, SlidersHorizontal, VolumeX, Waves } from 'lucide-react';
+import { MoreMenu } from '../../../core/ui/MoreMenu';
+import { PageHeader } from '../../../core/ui/PageHeader';
+import { useSay } from '../../../core/ui/useSay';
+import { usePomodoroContext } from '../PomodoroContext';
+import { ModeSwitch } from './ModeSwitch';
+import { TimerOptions } from './TimerOptions';
+
+const SOUNDS = { off: 'Off', rain: 'Rain', brown: 'Brown noise' } as const;
+
+/** The name of the page with the switch, the sound in the background and the few settings beside it. */
+export function TimerHeader() {
+  const { ambientMode, cycleAmbientMode, soundEnabled, setSoundEnabled } = usePomodoroContext();
+  const say = useSay();
+
+  // A finger gets no hint, and rain and brown noise are not easy to tell apart. So the name is said.
+  const heard = useRef(ambientMode);
+  useEffect(() => {
+    if (heard.current === ambientMode) return;
+    heard.current = ambientMode;
+    say(ambientMode === 'off' ? 'Background sound is off' : `In the background: ${SOUNDS[ambientMode].toLowerCase()}`);
+  }, [ambientMode, say]);
+
+  return (
+    <PageHeader title="Focus Timer">
+      <ModeSwitch className="timer-modes-above" />
+      <button
+        type="button"
+        className="icon-btn"
+        aria-pressed={ambientMode !== 'off'}
+        title={`Background sound: ${SOUNDS[ambientMode]}`}
+        aria-label="Toggle ambient focus soundscape"
+        onClick={cycleAmbientMode}
+      >
+        {ambientMode === 'brown' ? <Waves size={17} aria-hidden="true" /> : <CloudRain size={17} aria-hidden="true" />}
+      </button>
+      {!soundEnabled && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Turn the chime back on"
+          title="The chime at the end is off. Turn it back on"
+          onClick={() => {
+            setSoundEnabled(true);
+            say('The chime is back on');
+          }}
+        >
+          <VolumeX size={17} aria-hidden="true" />
+        </button>
+      )}
+      <MoreMenu label="Timer settings" icon={<SlidersHorizontal size={17} aria-hidden="true" />}>
+        {() => <TimerOptions />}
+      </MoreMenu>
+    </PageHeader>
+  );
+}

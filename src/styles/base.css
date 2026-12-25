@@ -1,0 +1,125 @@
+/* Plain elements. A class or a Tailwind utility always wins over these. */
+@layer base {
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--pal-text);
+    background: var(--pal-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  select,
+  summary,
+  label:has(input[type='checkbox'], input[type='radio']),
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: default;
+  }
+
+  ::placeholder {
+    color: var(--pal-text-muted);
+    opacity: 1;
+  }
+
+  /* Search fields have their own button to clear them, the same in every browser. */
+  ::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--pal-accent) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pal-accent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  /* Where the browser opens something itself, it has the arrow of our drawers and no black triangle.
+     One with a sign of its own keeps that. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(:has(svg))::before {
+    content: '';
+    display: inline-block;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    margin-inline: 3px 10px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    vertical-align: 1px;
+    transform: rotate(-45deg);
+    transition: transform 0.2s var(--soft);
+  }
+  details[open] > summary:not(:has(svg))::before {
+    transform: rotate(45deg);
+  }
+
+  /* The browser's own bold is a step heavier than any heading here. */
+  b,
+  strong {
+    font-weight: 600;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--pal-text) 20%, transparent) transparent;
+  }
+
+  #root {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+/* iPhones zoom the whole page in when a field with smaller letters is tapped. */
+@media (max-width: 640px) {
+  body {
+    touch-action: manipulation;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea:not(.note-title-edit > textarea),
+  .row-title.is-edited {
+    font-size: var(--text-base);
+  }
+}
+
+/* For the moment in which another look or the night comes. See ThemeContext. */
+.is-switching,
+.is-switching *,
+.is-switching *::before,
+.is-switching *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

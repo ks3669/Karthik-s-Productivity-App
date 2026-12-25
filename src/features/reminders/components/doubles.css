@@ -1,0 +1,49 @@
+/* A new reminder with the words of one in the list: the question opens right below the white line. */
+@layer components {
+  /* What can be chosen, and right behind it when that would be. The words line up with the question. */
+  .doubles-answer {
+    appearance: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    max-width: calc(100% + 24px);
+    margin-inline: -12px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 20px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  /* The ring of the keyboard does not touch the question. */
+  .doubles-answer:first-of-type {
+    margin-top: 5px;
+  }
+  .doubles-answer:is(:hover, :focus-visible) {
+    background: var(--pal-hover);
+  }
+  .doubles-answer > span {
+    font-weight: 500;
+  }
+  .doubles-answer > small {
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: var(--text-row--line-height);
+  }
+}
+/* A finger may land anywhere in the line. The first answer has the keyboard, so that a screen reader says
+   it. Here it is lit for that and not framed, because nobody has pressed a key. */
+@media (pointer: coarse) {
+  @layer components {
+    .doubles-answer {
+      width: calc(100% + 24px);
+      padding-block: 11px;
+    }
+    .doubles-answer:focus-visible {
+      outline: none;
+      background: color-mix(in srgb, var(--pal-accent) 16%, transparent);
+    }
+  }
+}

@@ -1,4 +1,4 @@
-export { SmartScheduleChip } from './SmartScheduleChip';
+export { SuggestionLine } from './SuggestionLine';
 export {
   findUncategorizedForSweep,
   getSweepStorageKey,
@@ -6,7 +6,6 @@ export {
   markCategorySweepCompleted,
   runLocalCategorySweep
 } from './categorySweep';
-export { DejaVuStrip } from './memory/DejaVuStrip';
 export { clearScopeDejaVuVectors, listDejaVuVectors } from '../../core/search/dejaVuStore';
 export {
   FEEDBACK_ACTION_WEIGHTS,

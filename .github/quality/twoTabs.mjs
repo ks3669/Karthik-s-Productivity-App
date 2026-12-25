@@ -78,8 +78,16 @@ async function checkReminders(browser, origin) {
   });
   const composer = tab => tab.getByLabel('New primary reminder');
   const box = (tab, title) => tab.getByLabel('Toggle reminder: ' + title, { exact: true });
-  // While a ticked card moves to the finished ones, it is there twice.
-  const ticked = (tab, title) => box(tab, title).evaluateAll(boxes => boxes.length === 1 && boxes[0].checked);
+  /** The finished ones wait behind "Completed", which is closed at first. */
+  const showDone = async tab => {
+    const closed = tab.getByRole('button', { name: /^Completed/, expanded: false });
+    if (await closed.count()) await closed.click();
+  };
+  // While a ticked line moves to the finished ones, it is there twice.
+  const ticked = async (tab, title) => {
+    await showDone(tab);
+    return box(tab, title).evaluateAll(boxes => boxes.length === 1 && boxes[0].checked);
+  };
   const add = async (tab, title) => {
     await composer(tab).fill(title);
     await composer(tab).press('Enter');
@@ -109,17 +117,20 @@ async function checkReminders(browser, origin) {
   }
 
   // The Recycle Bin: two tabs delete at the same moment, one puts back what the other deleted.
-  const sure = tab => tab.getByRole('button', { name: 'Yes, I am sure!' });
+  const openBin = async tab => {
+    await tab.getByRole('button', { name: 'More', exact: true }).click();
+    await tab.locator('.menu').getByRole('button', { name: /^Recycle Bin/ }).click();
+  };
   const inBin = (tab, title) => tab.locator('.recycle-item').filter({ hasText: title });
   await Promise.all([a.getByLabel('Delete reminder: Water the plants').click(), b.getByLabel('Delete reminder: Buy stamps').click()]);
-  await Promise.all([sure(a).click(), sure(b).click()]);
   const rest = ['Call the plumber', 'From the left', 'From the right', 'Pay rent', 'Renew library card', 'While the other one ticks'];
   await untilSaved(a, REMINDERS, rest, ['Buy stamps', 'Water the plants'], 'Both deleted reminders are in the bin');
-  await b.locator('.recycle-red-btn').click();
+  await openBin(b);
   await inBin(b, 'Water the plants').getByRole('button', { name: 'Put it back' }).click();
   await box(a, 'Water the plants').waitFor();
-  await a.locator('.recycle-red-btn').click();
-  await inBin(a, 'Buy stamps').getByRole('button', { name: 'Delete Permanently' }).click();
+  await openBin(a);
+  await inBin(a, 'Buy stamps').getByRole('button', { name: 'Delete permanently: Buy stamps' }).click();
+  await inBin(a, 'Buy stamps').getByRole('button', { name: 'Delete permanently', exact: true }).click();
   await inBin(b, 'Buy stamps').waitFor({ state: 'detached' });
   await untilSaved(a, REMINDERS, [...rest, 'Water the plants'], [], 'One is back in the list, the other one is gone for good');
 
@@ -132,6 +143,8 @@ async function checkReminders(browser, origin) {
   const all = [...rest, 'Water the plants', 'Added last', 'And one more'];
   await untilSaved(a, REMINDERS, all, [], 'A tab closed straight after a change loses nothing');
   await a.reload();
+  await box(a, 'Pay rent').waitFor();
+  await showDone(a);
   for (const title of all) await box(a, title).waitFor({ state: 'attached' });
   assert.deepEqual(problems, []);
   await context.close();
@@ -148,7 +161,7 @@ async function checkNotes(browser, origin) {
   const html = async (tab, title) => (await saved(tab, NOTES)).find(one => one.title === title)?.html;
   const write = async (tab, title) => {
     await card(tab, title).click();
-    await tab.getByRole('button', { name: 'Edit Note' }).first().click();
+    await tab.getByRole('button', { name: 'Edit note' }).click();
     await editor(tab).waitFor();
   };
   /** Clicks behind these words, or behind the last one. Keys that jump there differ between computers. */
@@ -168,7 +181,7 @@ async function checkNotes(browser, origin) {
   await card(a, 'Garden').waitFor();
   await card(b, 'Garden').waitFor();
 
-  await b.getByRole('button', { name: /^New (Blank )?Note$/ }).first().click();
+  await b.getByRole('button', { name: 'New note' }).click();
   await b.getByLabel('Note title').fill('Doctor questions');
   await editor(b).click();
   await b.keyboard.type('Ask about the results.');
@@ -178,7 +191,7 @@ async function checkNotes(browser, origin) {
   assert.deepEqual(await titles(a, NOTES), ['Books', 'Doctor questions', 'Garden', 'Recipes'],
     'A note written in one tab is still there after a pin in the other tab');
   await card(a, 'Doctor questions').waitFor();
-  await b.getByRole('button', { name: 'Save & Done' }).click();
+  await b.getByRole('button', { name: 'Back to Notes' }).click();
 
   // Somebody writes in the middle of a note while the other tab changes that note and others.
   // Setting the content of the editor again would move the cursor to the end or lose letters.

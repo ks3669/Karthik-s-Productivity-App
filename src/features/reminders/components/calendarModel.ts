@@ -1,126 +1,126 @@
+import { comesAlmostDaily } from '../../../domain/reminders/dayLoad';
+import { groupByDay, type ListedReminder } from '../../../domain/reminders/listGroups';
+import { addDays, fallsOnSomeDay, occursOnDate, startOfDay } from '../../../domain/reminders/occurrence';
+import { parseTimeMinutes } from '../../../domain/reminders/overdue';
+import { inOwnOrder, type OrderKey, type OwnOrder } from '../../../domain/reminders/ownOrder';
+import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
-import { occursOnDate } from '../../../domain/reminders/occurrence';
-import { hasActiveSchedule, toIsoDate } from '../../../domain/reminders/schedule';
 
-export interface CalendarDayBucket {
+/**
+ * Which days the calendar shows, and what stands on them. Nothing here reads the clock or changes a
+ * reminder: the same reminders at the same moment always give the same days.
+ */
+
+export type CalendarView = 'week' | 'month';
+
+export interface CalendarDay {
+  /** YYYY-MM-DD, as it is saved. */
   iso: string;
   date: Date;
-  dayNumber: number;
-  weekdayShort: string;
-  weekdayIndex: number; // 0 = Sun ... 6 = Sat
-  label: string;
-  sublabel: string;
   isToday: boolean;
-  inCurrentMonth: boolean;
-  items: ReminderItem[];
+  isOver: boolean;
+  /** By the clock, and last what has no time. What repeats stands on each of its days. */
+  items: ListedReminder[];
 }
 
-export interface MonthCalendarGrid {
-  monthLabel: string;
-  year: number;
-  monthIndex: number;
-  cells: CalendarDayBucket[];
-  unscheduled: ReminderItem[];
-}
+/** Stands for the place on top, where everything waits that has no day. */
+export const ANY_DAY = 'anyDay';
 
-export const CALENDAR_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+/** How many a day shows. A phone shows the month as dots, but as many. */
+export const MOST_ON_A_DAY: Record<CalendarView, number> = { week: 12, month: 3 };
 
-function addDays(base: Date, days: number): Date {
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
-}
+const MINUTES_IN_DAY = 24 * 60;
 
-function getOccurringReminders(reminders: readonly ReminderItem[], date: Date): ReminderItem[] {
-  return reminders
-    .filter((rem) => occursOnDate(rem.schedule, date))
-    .sort((a, b) => {
-      const tA = a.schedule?.time ?? '99:99';
-      const tB = b.schedule?.time ?? '99:99';
-      return tA.localeCompare(tB);
-    });
-}
-
-function makeDayBucket(
-  date: Date,
-  reminders: readonly ReminderItem[],
-  todayIso: string,
-  tomorrowIso: string,
-  inCurrentMonth: boolean
-): CalendarDayBucket {
-  const iso = toIsoDate(date);
-  const isToday = iso === todayIso;
-  const isTomorrow = iso === tomorrowIso;
-  const weekdayShort = date.toLocaleDateString(undefined, { weekday: 'short' });
-  const monthDay = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  return {
-    iso,
-    date,
-    dayNumber: date.getDate(),
-    weekdayShort,
-    weekdayIndex: date.getDay(),
-    label: isToday ? 'Today' : isTomorrow ? 'Tomorrow' : weekdayShort,
-    sublabel: isToday || isTomorrow ? `${weekdayShort} · ${monthDay}` : monthDay,
-    isToday,
-    inCurrentMonth,
-    items: getOccurringReminders(reminders, date)
-  };
+/** The first day of the month that is on show. */
+export function monthOnShow(offset: number, now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth() + offset, 1);
 }
 
 /**
- * Builds the Sun–Sat calendar week containing `refDate + weekOffset * 7` days,
- * so the entire current week is visible cleanly side-by-side by default.
+ * The days from Sunday to Saturday. 0 is the week or the month of today, 1 the next one. A month has
+ * whole weeks, so it begins and ends with days of the months around it.
  */
-export function buildCalendarWeekDays(
-  reminders: readonly ReminderItem[],
-  weekOffset: number,
-  refDate = new Date()
-): { days: CalendarDayBucket[]; unscheduled: ReminderItem[] } {
-  const anchor = addDays(refDate, weekOffset * 7);
-  const weekStart = addDays(anchor, -anchor.getDay()); // Sunday
-  const todayIso = toIsoDate(refDate);
-  const tomorrowIso = toIsoDate(addDays(refDate, 1));
-
-  const days: CalendarDayBucket[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    days.push(makeDayBucket(addDays(weekStart, i), reminders, todayIso, tomorrowIso, true));
-  }
-
-  const unscheduled = reminders.filter((rem) => !hasActiveSchedule(rem.schedule));
-  return { days, unscheduled };
+export function daysOnShow(view: CalendarView, offset: number, now: Date): Date[] {
+  const start = view === 'week' ? addDays(startOfDay(now), offset * 7) : monthOnShow(offset, now);
+  const daysInMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const count = view === 'week' ? 7 : Math.ceil((start.getDay() + daysInMonth) / 7) * 7;
+  return Array.from({ length: count }, (_, index) => addDays(start, index - start.getDay()));
 }
 
 /**
- * Builds a compact Sunday–Saturday month grid (35 or 42 cells) reusing
- * `occursOnDate` so recurring tasks count on every matching day.
+ * Every one of these days with all that falls on it. What has no time can stand in an order somebody gave
+ * it. The clock still counts for all others.
  */
-export function buildCalendarMonthGrid(
+export function fillDays(
+  dates: readonly Date[],
   reminders: readonly ReminderItem[],
-  monthOffset: number,
-  refDate = new Date()
-): MonthCalendarGrid {
-  const firstOfMonth = new Date(refDate.getFullYear(), refDate.getMonth() + monthOffset, 1);
-  const targetYear = firstOfMonth.getFullYear();
-  const targetMonth = firstOfMonth.getMonth();
-  const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-  const startOffset = firstOfMonth.getDay(); // 0 = Sun
-  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-  const gridStart = addDays(firstOfMonth, -startOffset);
+  now: Date,
+  own: OwnOrder = {}
+): CalendarDay[] {
+  const today = toIsoDate(now);
+  const days = dates.map((date): CalendarDay => {
+    const iso = toIsoDate(date);
+    return { iso, date, isToday: iso === today, isOver: iso < today, items: [] };
+  });
+  const byIso = new Map(days.map((day) => [day.iso, day]));
+  // Only one turn of a rhythm can be late, and the list knows which one.
+  const late = groupByDay(reminders, now).today.filter((item) => item.late);
+  const lateOn = new Map(late.map(({ reminder, day }) => [reminder.id, day]));
 
-  const todayIso = toIsoDate(refDate);
-  const tomorrowIso = toIsoDate(addDays(refDate, 1));
-
-  const cells: CalendarDayBucket[] = [];
-  for (let i = 0; i < totalCells; i += 1) {
-    const date = addDays(gridStart, i);
-    const inCurrentMonth = date.getMonth() === targetMonth && date.getFullYear() === targetYear;
-    cells.push(makeDayBucket(date, reminders, todayIso, tomorrowIso, inCurrentMonth));
+  for (const reminder of reminders) {
+    const { schedule } = reminder;
+    if (!schedule) continue;
+    const minutes = parseTimeMinutes(schedule.time);
+    // One that comes once can only be on its own day. That saves most of the work in a long list.
+    const itsDay = byIso.get(schedule.date ?? '');
+    for (const day of schedule.repeat !== 'none' ? days : itsDay ? [itsDay] : []) {
+      if (!occursOnDate(schedule, day.date)) continue;
+      const isLate = lateOn.get(reminder.id) === day.iso;
+      day.items.push({ reminder, group: day.isToday ? 'today' : 'later', day: day.iso, minutes, late: isLate });
+    }
   }
+  for (const day of days) {
+    day.items.sort((a, b) => (a.minutes ?? MINUTES_IN_DAY) - (b.minutes ?? MINUTES_IN_DAY));
+    const key: OrderKey = day.isToday ? 'today' : `day:${day.iso}`;
+    day.items = inOwnOrder(day.items, own[key], { clockCounts: true });
+  }
+  return days;
+}
 
-  const unscheduled = reminders.filter((rem) => !hasActiveSchedule(rem.schedule));
-  return {
-    monthLabel: firstOfMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
-    year: targetYear,
-    monthIndex: targetMonth,
-    cells,
-    unscheduled
-  };
+/** All that falls on no day at all, so that nothing is ever missing in the calendar. */
+export function withoutDay(reminders: readonly ReminderItem[], own: OwnOrder = {}): ListedReminder[] {
+  const items = reminders
+    .filter(({ schedule }) => !fallsOnSomeDay(schedule))
+    .map((reminder): ListedReminder => ({
+      reminder,
+      group: 'anyDay',
+      day: null,
+      minutes: parseTimeMinutes(reminder.schedule?.time),
+      late: false
+    }));
+  return inOwnOrder(items, own.anyDay);
+}
+
+/** One that repeats stands on several days. This is one of its turns, and it has the same name on every page. */
+export const turnOf = ({ reminder, day }: Pick<ListedReminder, 'reminder' | 'day'>) => `${reminder.id}@${day ?? ''}`;
+
+/** What comes every day anyway makes no day special. A month has little room, so there it stands last. */
+export function specialFirst(items: readonly ListedReminder[]): ListedReminder[] {
+  const isSpecial = ({ reminder }: ListedReminder) => !comesAlmostDaily(reminder.schedule);
+  return [...items.filter(isSpecial), ...items.filter((item) => !isSpecial(item))];
+}
+
+/**
+ * The first ones, and how many are left. A line with "1 more" would take as much room as the one. The one
+ * that `isKept` says yes to is always among them.
+ */
+export function firstOf<Item>(
+  items: readonly Item[],
+  most: number,
+  isKept: (item: Item) => boolean = () => false
+): { shown: readonly Item[]; more: number } {
+  if (items.length <= most) return { shown: items, more: 0 };
+  const hidden = items.slice(most - 1).find(isKept);
+  const shown = hidden ? [...items.slice(0, most - 2), hidden] : items.slice(0, most - 1);
+  return { shown, more: items.length - shown.length };
 }

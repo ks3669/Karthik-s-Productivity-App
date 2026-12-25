@@ -1,52 +1,39 @@
-const RADIUS = 112;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+import { timeInWords } from '../tasks';
 
 interface ProgressRingProps {
   totalSeconds: number;
   remainingSeconds: number;
   formattedTime: string;
   statusText: string;
+  isRunning: boolean;
 }
 
-export function ProgressRing({
-  totalSeconds,
-  remainingSeconds,
-  formattedTime,
-  statusText
-}: ProgressRingProps) {
-  const progress = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
-  const offset = CIRCUMFERENCE * (1 - progress);
+/** The dial: the clock, inside a ring that gets shorter as the time runs out. */
+export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, statusText, isRunning }: ProgressRingProps) {
+  // Somebody can choose a shorter length while the clock runs. Then more is left than a full ring.
+  const left = totalSeconds > 0 ? Math.min(1, remainingSeconds / totalSeconds) : 0;
 
   return (
-    <div className="relative w-[248px] h-[248px] mx-auto mb-6 flex items-center justify-center">
-      <svg
-        className="absolute inset-0 w-full h-full -rotate-90"
-        viewBox="0 0 248 248"
-        aria-hidden="true"
-      >
-        <circle className="ring-track" cx="124" cy="124" r={RADIUS} />
+    <div className="timer-dial">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle className="is-track" cx="50" cy="50" r="48" />
         <circle
-          className="ring-progress"
-          cx="124"
-          cy="124"
-          r={RADIUS}
-          strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
-          strokeDashoffset={offset}
+          className="is-left"
+          cx="50"
+          cy="50"
+          r="48"
+          pathLength={100}
+          strokeDasharray={100}
+          strokeDashoffset={100 * (1 - left)}
         />
       </svg>
-      <div className="relative z-10 text-center">
-        <div
-          id="timerDisplay"
-          aria-live="polite"
-          className="text-[3.5rem] font-bold tracking-tight tabular-nums leading-[1.05] text-[var(--text)]"
-        >
+      <div>
+        <div id="timerDisplay" role="timer" className="timer-clock">
           {formattedTime}
         </div>
-        <div
-          id="timerStatus"
-          className="mt-1.5 text-[0.8rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]"
-        >
+        <div id="timerStatus" role="status" className="timer-status">
           {statusText}
+          <span className="sr-only">, {timeInWords(remainingSeconds, { total: totalSeconds, isRunning })}</span>
         </div>
       </div>
     </div>

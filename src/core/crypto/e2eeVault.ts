@@ -1,7 +1,7 @@
 /**
  * Client-side End-to-End Encryption (E2EE) vault primitives using Web Crypto API.
  * Zero external dependencies. Keys are wrapped into two independent slots
- * (Vault Passphrase + Recovery Key) so both Google OAuth and password-reset flows
+ * (vault passphrase + recovery key) so both Google OAuth and password-reset flows
  * keep encrypted workspaces recoverable without exposing keys to the server.
  */
 
@@ -213,8 +213,8 @@ async function gzipDecompress(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /**
- * Generates a fresh 256-bit DEK and wraps it with both the user's Vault Passphrase
- * and a newly generated offline Recovery Key. Returns a non-extractable runtime DEK.
+ * Generates a fresh 256-bit DEK and wraps it with both the user's vault passphrase
+ * and a newly generated offline recovery key. Returns a non-extractable runtime DEK.
  */
 export async function createVaultKeyring(passphrase: string): Promise<{
   keyring: E2eeKeyring;
@@ -290,7 +290,7 @@ export async function unlockKeyringWithRecoveryKey(
 }
 
 /**
- * Replaces the passphrase slot using the offline Recovery Key without re-encrypting
+ * Replaces the passphrase slot using the offline recovery key without re-encrypting
  * any synced notes or reminders.
  */
 export async function resetPassphraseWithRecoveryKey(

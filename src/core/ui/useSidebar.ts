@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from 'react';
 // Large touch tablets need explicit navigation even in landscape orientation.
 const drawerQuery = '(max-width: 959px), (hover: none), (pointer: coarse)';
 const key = 'workspace.sidebar.mode';
+/** From this width the open sidebar leaves the page all the room it uses. */
+const ROOMY = 1280;
 type Mode = 'auto' | 'pinned' | 'hidden';
 export function useSidebar() {
   const [mode, setMode] = useState<Mode>(() => {
@@ -12,7 +14,7 @@ export function useSidebar() {
     } catch {
       /* Private browsing. */
     }
-    return 'auto';
+    return window.innerWidth >= ROOMY ? 'pinned' : 'auto';
   });
   const [opened, setOpen] = useState(false);
   const [compact, setCompact] = useState(
@@ -21,6 +23,11 @@ export function useSidebar() {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const pinned = !compact && mode === 'pinned';
+  /** Puts it away again. The keyboard goes back to the button that opened it. */
+  function close() {
+    setOpen(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   function choose(value: Mode) {
     setMode(value);
     setOpen(false);
@@ -45,13 +52,10 @@ export function useSidebar() {
     if (!opened) return;
     panel.current?.querySelector('button')?.focus();
     function keydown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
-        setOpen(false);
-        requestAnimationFrame(() => trigger.current?.focus());
-      }
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
     }
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
   }, [opened]);
-  return { mode, choose, opened, setOpen, compact, pinned, trigger, panel };
+  return { mode, choose, opened, setOpen, close, compact, pinned, trigger, panel };
 }

@@ -86,3 +86,17 @@ it('never saves an account\'s last words into the guest workspace', async () => 
   await settle();
   expect(localStorage.getItem(STORAGE_KEYS.NOTES) ?? '').not.toContain('Private words');
 });
+
+it('keeps the open note open, whatever arrives from elsewhere', async () => {
+  expect(page.activeNote).toBeUndefined();
+  act(() => page.setActiveNoteId('1'));
+  const arrives = async (notes: NoteItem[]) => {
+    await localStore.set(STORAGE_KEYS.NOTES, notes);
+    await act(async () => { window.dispatchEvent(new Event('playground:storage-scope-changed')); });
+  };
+  await arrives([note('3', 'Three', 9), note('2', 'Two', 1), note('1', 'One, changed elsewhere', 5)]);
+  expect(page.activeNote?.title).toBe('One, changed elsewhere');
+  // Deleted on another device: no other note may take its place under the cursor.
+  await arrives([note('3', 'Three', 9), note('2', 'Two', 1)]);
+  expect(page.activeNote).toBeUndefined();
+});

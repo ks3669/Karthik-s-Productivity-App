@@ -1,17 +1,20 @@
-import type { ServiceKey } from '../core/theme/ThemeContext';
+import type { AppView } from '../core/theme/ThemeContext';
 
-const prefetched = new Set<ServiceKey>();
+const prefetched = new Set<AppView>();
 
-export function prefetchService(service: ServiceKey): void {
-  if (prefetched.has(service)) return;
-  prefetched.add(service);
+/** Loads a page before it is asked for: when the mouse comes near, or a finger touches its button. */
+export function prefetchService(view: AppView): void {
+  if (prefetched.has(view)) return;
+  prefetched.add(view);
 
-  if (service === 'pomodoro') {
+  if (view === 'pomodoro') {
     void import('../features/pomodoro');
-  } else if (service === 'reminder') {
+  } else if (view === 'reminder') {
     void import('../features/reminders');
-  } else if (service === 'notes') {
+  } else if (view === 'notes') {
     void import('../features/notes');
+  } else if (view === 'settings') {
+    void import('../features/settings/AccountSettingsPage');
   }
 }
 

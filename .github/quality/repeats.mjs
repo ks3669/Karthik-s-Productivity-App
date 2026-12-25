@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 
-// "Every Monday" stays every Monday, whether it is said on the Reminders page or typed into Cmd+K.
+// "Every Monday" stays every Monday, whether it is said on the Reminders page or typed into Cmd+K or on Home.
 // It once became a single Monday, and the words for the rest were gone from the title as well.
+// What a line says before it is saved has to be what is saved then.
 // The workspace is a guest with nothing in it and its own clock.
 
 const REMINDERS = 'karthik_playground_reminders_v1';
@@ -51,6 +52,7 @@ export async function checkRepeats(browser, origin) {
   await page.clock.install({ time: new Date(Date.UTC(2026, 11, 23, 10, 15)) });
   await page.goto(origin + '/#reminder');
   const line = page.getByLabel('New primary reminder');
+  const understood = page.locator('.understood');
 
   /** Waits until this one is really saved, and gives back when it comes. */
   const savedAs = async title => {
@@ -67,29 +69,50 @@ export async function checkRepeats(browser, origin) {
     await page.waitForFunction(() => window.hear);
     await page.evaluate(said => window.hear(said), words);
   };
+  const isWritten = title => page.waitForFunction(words =>
+    document.querySelector('[aria-label="New primary reminder"]').value === words, title);
   await say('remind me to water the plants every Monday');
-  await page.waitForFunction(() => document.querySelector('.reminder-input').value === 'Water the plants');
+  await isWritten('Water the plants');
+  await understood.getByText('Monday, weekly', { exact: true }).waitFor();
   await line.press('Enter');
   assert.deepEqual(await savedAs('Water the plants'), { date: '2026-12-28', time: null, repeat: 'weekly', weeklyDays: [1] });
-  await card('Water the plants').getByText('Dec 28 · Weekly (Mon)', { exact: true }).waitFor();
+  await card('Water the plants').getByText('Monday, weekly', { exact: true }).waitFor();
 
   // One that does not come again is still a single day.
-  await page.getByRole('button', { name: 'Stop voice dictation' }).click();
   await say('pay the plumber on Monday');
-  await page.waitForFunction(() => document.querySelector('.reminder-input').value === 'Pay the plumber');
+  await isWritten('Pay the plumber');
+  await understood.getByText('Monday', { exact: true }).waitFor();
   await line.press('Enter');
   assert.deepEqual(await savedAs('Pay the plumber'), { date: '2026-12-28', time: null, repeat: 'none', weeklyDays: [] });
 
-  // Typed into Cmd+K.
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.getByRole('dialog', { name: 'Quick command palette' }).getByRole('textbox').fill('Take vitamins every day at 8pm');
-  await page.getByText('Add reminder: "Take vitamins every day at 8pm"').click();
+  // Typed into Cmd+K, which says first when it will come.
+  const palette = page.getByRole('dialog', { name: 'Quick command palette' });
+  const offer = async words => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await palette.getByRole('textbox').fill(words);
+    return palette.getByRole('button', { name: /^Remind me: / });
+  };
+  const vitamins = await offer('Take vitamins every day at 8pm');
+  await vitamins.getByText('Today, 8:00 PM, daily', { exact: true }).waitFor();
+  await vitamins.click();
   assert.deepEqual(await savedAs('Take vitamins'), { date: '2026-12-23', time: '20:00', repeat: 'daily', weeklyDays: [] });
+  // Cmd+K opens Reminders after saving. Wait for that, or the app takes the test back there from Home.
+  await palette.waitFor({ state: 'hidden' });
 
-  // Both are still there with it after the page is loaded again.
+  // Typed on Home. It is something to add, so Enter adds it.
+  await page.goto(origin + '/#home');
+  const search = page.getByRole('searchbox').or(page.getByLabel('Search notes and reminders, or add a reminder')).first();
+  await search.fill('Call the family every Sunday at 10am');
+  await page.getByRole('button', { name: /^Remind me: Call the family/ }).getByText('Sunday, 10:00 AM, weekly', { exact: true }).waitFor();
+  await search.press('Enter');
+  assert.deepEqual(await savedAs('Call the family'), { date: '2026-12-27', time: '10:00', repeat: 'weekly', weeklyDays: [0] });
+
+  // All of them are still there with it after the page is loaded again.
+  await page.goto(origin + '/#reminder');
   await page.reload();
-  await card('Take vitamins').getByText('Today · 8:00 PM · Daily', { exact: true }).waitFor();
-  await card('Water the plants').getByText('Dec 28 · Weekly (Mon)', { exact: true }).waitFor();
+  await card('Take vitamins').getByText('8:00 PM, daily', { exact: true }).waitFor();
+  await card('Water the plants').getByText('Monday, weekly', { exact: true }).waitFor();
+  await card('Call the family').getByText('Sunday, 10:00 AM, weekly', { exact: true }).waitFor();
 
   assert.deepEqual(left, [], 'Nothing is sent anywhere');
   assert.deepEqual(errors, []);

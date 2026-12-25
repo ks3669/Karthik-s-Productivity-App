@@ -1,0 +1,98 @@
+/* Deleted notes and reminders, as long as they wait in the bin. */
+@layer components {
+  /* No circles here, so the words begin on the first line, and so do the mild lines between them. */
+  .bin {
+    --step: 0px;
+    --row-pad: 11px;
+    outline: none;
+  }
+  /* The name, and behind it when it was deleted and what you can do. The rest is one quiet line below. */
+  .recycle-words {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    min-width: 0;
+    line-height: var(--text-row--line-height);
+  }
+  .recycle-words > .trash-meta {
+    gap: 0 12px;
+    max-width: 100%;
+  }
+  .recycle-words > .trash-meta:not(:has(> *)) {
+    display: block;
+    order: 2;
+    flex: 0 0 100%;
+    overflow: hidden;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recycle-words > .trash-steps {
+    order: 2;
+    flex: 0 0 100%;
+    margin-top: 2px;
+  }
+  .recycle-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-block: -4px;
+    margin-inline-start: -12px;
+  }
+  /* Deleting for good is there when the mouse or the keyboard is on the line. */
+  @media (hover: hover) {
+    .recycle-actions > .icon-btn {
+      width: 31px;
+      height: 31px;
+    }
+    .recycle-item:not(:hover, :focus-within) .recycle-actions > .icon-btn {
+      opacity: 0;
+    }
+  }
+  /* On a phone what you can do has a line of its own, after all that says what it was. */
+  @media (max-width: 700px) {
+    .recycle-actions {
+      order: 3;
+      flex: 0 0 100%;
+      margin-block: 0;
+    }
+  }
+  .recycle-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 12px;
+    font-size: var(--text-ui);
+  }
+  .recycle-ask > span {
+    margin-inline-end: 8px;
+  }
+
+  .trash-title {
+    font-size: var(--text-row);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .trash-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .trash-steps {
+    margin: 4px 0 0;
+    padding-inline-start: 18px;
+    list-style: disc;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .recycle-item .is-done {
+    color: var(--pal-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+}

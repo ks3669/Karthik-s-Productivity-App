@@ -1,14 +1,6 @@
 import { splitTextByMatchedTerms } from './searchEngine';
 
-export function HighlightedText({
-  text,
-  terms,
-  markClassName = 'note-match-mark'
-}: {
-  text: string;
-  terms?: string[];
-  markClassName?: string;
-}) {
+export function HighlightedText({ text, terms }: { text: string; terms?: string[] }) {
   if (!terms || terms.length === 0) {
     return <>{text}</>;
   }
@@ -17,7 +9,7 @@ export function HighlightedText({
     <>
       {parts.map((part, idx) =>
         part.matched ? (
-          <mark key={idx} className={markClassName}>
+          <mark key={idx} className="match">
             {part.text}
           </mark>
         ) : (

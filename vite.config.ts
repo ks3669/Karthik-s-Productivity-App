@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Productivity Hub',
         short_name: 'Productivity',
         description: 'Focus timer, smart reminders and structured notes.',
-        theme_color: '#073a53',
-        background_color: '#052b3f',
+        theme_color: '#f4f2f9',
+        background_color: '#f4f2f9',
         display: 'standalone',
         icons: [
           {

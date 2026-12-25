@@ -71,3 +71,29 @@ it('uses a drawer on wide touch screens and restores the desktop pin when input 
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  [1440, null, 'pinned'],
+  [1100, null, 'auto'],
+  [1440, 'auto', 'auto'],
+  [1100, 'pinned', 'pinned']
+])('at %i wide with %s saved it starts %s', async (width, saved, mode) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('innerWidth', width);
+  if (saved) localStorage.setItem('workspace.sidebar.mode', saved);
+  let state!: ReturnType<typeof useSidebar>;
+  function Shell() {
+    state = useSidebar();
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(<Shell />));
+    expect(state.mode).toBe(mode);
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('workspace.sidebar.mode');
+    vi.unstubAllGlobals();
+  }
+});

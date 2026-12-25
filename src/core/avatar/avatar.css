@@ -1,59 +1,83 @@
-.profile-picture {
-  width: 52px;
-  height: 52px;
-  align-self: center;
-  position: relative;
-  cursor: pointer;
-  border-radius: 50%;
-  flex: none;
+@layer components {
+  .profile-picture {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+  }
+  .profile-picture > :last-child {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    padding: 4px;
+    border-radius: 50%;
+    background: var(--pal-card);
+    color: var(--pal-text-muted);
+    box-shadow: 0 0 0 1px var(--pal-border);
+  }
+
+  /* A browser's own window, so it is already above everything else and keeps the keyboard. */
+  .picture-dialog {
+    margin: auto;
+  }
+  .picture-dialog[open] {
+    position: fixed;
+  }
+  .picture-dialog::backdrop {
+    background: var(--pal-scrim);
+  }
+  .picture-dialog > section {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-block: 16px 20px;
+  }
+  /* Two lines high, because an error is longer than the rule. */
+  .picture-dialog > section .hint {
+    min-height: 2.5rem;
+    margin: 6px 0 0;
+    text-wrap: pretty;
+  }
+  .picture-dialog > section .is-wrong {
+    color: var(--pal-danger);
+  }
+  /* The lower edge cuts through a row, so one sees that there are more below. */
+  .picture-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: 4px;
+    max-height: min(32dvh, 266px);
+    margin: 6px -4px 0;
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .picture-grid > button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+  }
+  .picture-grid > button:hover {
+    background: var(--pal-hover);
+  }
+  .picture-grid > button[aria-pressed='true'] {
+    background: var(--pal-accent);
+  }
+  @media (max-width: 640px) {
+    .picture-dialog {
+      margin: auto 0 0;
+      width: 100%;
+    }
+  }
 }
-.profile-picture > :last-child {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  background: #243549;
-  color: white;
-  padding: 3px;
-  border-radius: 50%;
-}
-dialog.picture-dialog.settings-card {
-  position: fixed;
-  margin: auto;
-  width: min(462px, 94vw);
-  max-height: 92dvh;
-  padding: clamp(14px, 4vw, 24px);
-  font-size: 14px;
-  overflow: auto;
-}
-.picture-dialog::backdrop { background: rgb(10 19 30 / 52%); }
-.picture-dialog :is(header, footer, section, button) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.picture-dialog h2 { font-size: 18px; font-weight: 650; }
-.picture-dialog section { margin: 20px 0; justify-content: start; gap: 16px; }
-.picture-dialog small { display: block; margin-top: 6px; opacity: .8; }
-.picture-dialog button {
-  border-radius: 10px;
-  cursor: pointer;
-  min-height: 40px;
-  padding: 0 10px;
-  font-weight: 550;
-}
-.picture-dialog section button { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
-.picture-dialog button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.picture-dialog button:disabled { opacity: .55; cursor: default; }
-.picture-dialog .picture-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  gap: 6px;
-  padding: 4px;
-  margin: 10px 0 18px;
-  max-height: min(32dvh, 248px);
-  overflow-y: auto;
-}
-.picture-grid button { padding: 0; border-radius: 50%; width: 44px; height: 44px; justify-content: center; justify-self: center; }
-.picture-grid button[aria-pressed=true] { outline: 2px solid currentColor; }
-.picture-dialog footer button:last-child { background: #254e61; color: white; padding: 0 16px; }

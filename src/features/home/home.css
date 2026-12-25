@@ -1,0 +1,238 @@
+/* Home: the date, one white line to find or add, one good thing to begin with, today and tomorrow, and
+   three ways in. Between the parts are margins and no gap, see `.spread`. */
+@layer components {
+  .home {
+    position: relative;
+  }
+  .hello {
+    padding-top: 4px;
+  }
+  .home-date {
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+  }
+  .home-greeting {
+    margin: 2px 0 20px;
+    font-family: var(--head);
+    font-size: var(--text-hero);
+    line-height: var(--text-hero--line-height);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .home > .cn-home {
+    margin-top: 12px;
+  }
+
+  /* ---------- The white line, and what falls open below it ---------- */
+  .home-search .universal-search-hint {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    margin-inline-end: 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+  .home-search button.universal-search-hint {
+    color: var(--ai);
+  }
+  .home-search .panel {
+    max-height: min(560px, calc(100dvh - 260px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
+  }
+  /* For a moment it still catches a second press, which would land on what lies below. */
+  .home-search .panel:not(.is-on) {
+    transition: opacity 0.18s var(--soft), transform 0.18s var(--soft), visibility 0s 0.35s;
+  }
+  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
+  .universal-result-btn:hover:not(.is-active) {
+    background: none;
+  }
+  .universal-result-btn > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .found-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0 12px;
+  }
+  .found-title,
+  .found-below {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A long title gives way first, so the time can be read. */
+  .found-line > small {
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .found-below {
+    display: block;
+    line-height: 1.25rem;
+  }
+  /* With large letters the few words before a found one fill a whole line on a phone, so it gets a second. */
+  @container stage (max-width: 16rem) {
+    .found-below {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+  }
+  /* The icon stands beside the title, also when something is below that. */
+  .universal-result-btn {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: center;
+  }
+  .universal-result-btn > svg {
+    margin-top: 3px;
+  }
+  .found-nothing {
+    margin: 0;
+    padding: 8px 12px 8px 39px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    overflow-wrap: anywhere;
+  }
+  /* What smart search has to say stands below the words, as quietly as the times. */
+  .home-search .smart-search-status {
+    padding: 10px 12px 6px 39px;
+    background: none;
+    color: var(--pal-text-muted);
+  }
+  .home-search .smart-search-status-btn {
+    color: inherit;
+  }
+  .home-search .smart-search-status > button:nth-of-type(1) {
+    color: var(--ai);
+  }
+
+  /* ---------- Foot ---------- */
+  .home-footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 26px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  /* The two links take the same width, so the creator stands in the middle, whatever they say. Their
+     words begin and end right beside it. */
+  .home-footer-links {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+  .home-footer-links > :first-child {
+    justify-content: flex-end;
+  }
+  .home-footer-row :is(a, button) {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 0;
+    border-radius: var(--round);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+  }
+  .home-footer-row :is(a, button):hover {
+    color: var(--pal-text);
+  }
+  .home-tip-btn .kbd {
+    margin-inline: -3px;
+  }
+  .home-about-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  /* Keyboard shortcuts only help on computers: a full-size window with a mouse or trackpad. */
+  @media not all and (min-width: 960px) and (hover: hover) and (pointer: fine) {
+    .home-footer-row > .home-tip-btn {
+      display: none;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .hello {
+      padding-top: 0;
+    }
+    .home-greeting {
+      margin-bottom: 16px;
+    }
+    /* No room next to the words. The panel offers the same. */
+    .home-search .universal-search-hint {
+      display: none;
+    }
+    .home-search .panel {
+      max-height: 52dvh;
+    }
+    /* Here the words somebody looks for stay whole. Without room behind them the time goes below, as in every list. */
+    .found-line {
+      flex-wrap: wrap;
+    }
+    .found-line > small {
+      max-width: 100%;
+    }
+  }
+
+  /* Too narrow for all three beside each other: the creator gets a line of its own. */
+  @media (max-width: 480px) {
+    .home-footer-links {
+      grid-template-columns: 1fr 1fr;
+    }
+    .home-footer-links > :first-child {
+      justify-content: center;
+    }
+    .home-footer-links > .home-about-btn {
+      grid-area: 2 / 1 / auto / -1;
+      justify-self: center;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .home-footer-row :is(a, button) {
+      min-height: 40px;
+    }
+  }
+
+  /* Two pages: on the left what to begin with and the ways in, on the right the two days. The links go
+     across, below the longer of the two. */
+  @container stage (min-width: 1560px) {
+    .home.spread {
+      --fold-top: 34px;
+      --fold-bottom: 92px;
+    }
+    .home.spread > .days {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: 30px;
+      margin-top: 2.125rem;
+    }
+    .home.spread > .days::after {
+      display: none;
+    }
+    .home.spread > .home-footer-row {
+      margin-top: 40px;
+    }
+    .home.spread > .do-now-shield {
+      grid-column: 1 / -1;
+    }
+  }
+}

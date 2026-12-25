@@ -1,0 +1,413 @@
+/* Choosing a date, a time and how often. It opens inside the line it belongs to, without a window. */
+@layer components {
+  /* ---------- The days in words ----------
+     Alone they begin right below what was pressed (--at), or as far that way as there is room for them.
+     With the calendar they begin where the words of the line begin (--from). */
+  .when-words {
+    margin-inline-start: calc(var(--from, 0px) - 11px);
+  }
+  .when-words.is-alone {
+    margin-inline-start: calc(max(var(--from, 0px), min(var(--at, 0px), 100% - var(--wide, 100%))) - 11px);
+  }
+  .when-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  /* What was counted for a day stands behind its word, in the same button. */
+  .when-room {
+    margin-inline-start: 5px;
+    color: var(--pal-text-muted);
+    font-weight: 400;
+  }
+  .when-words > .when-done {
+    margin-inline: auto -12px;
+  }
+
+  /* ---------- The calendar, and beside it the time and how often ---------- */
+  .when-parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 48px;
+    padding-inline-start: 10px;
+  }
+  .when-words ~ .unfold .when-parts {
+    padding: 8px 0 12px;
+  }
+  .when-cal {
+    flex: none;
+    width: 266px;
+  }
+  .when-top {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    margin-inline-end: -4px;
+  }
+  .when-top > .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .when-name {
+    appearance: none;
+    margin-inline-end: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--head);
+    font-size: var(--text-month);
+    font-weight: 600;
+    line-height: var(--text-month--line-height);
+    text-align: start;
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 5px;
+  }
+  .when-name:hover {
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  /* Six weeks. The numbers begin where the name of the month begins, so the grid reaches out a little. */
+  .when-body {
+    position: relative;
+  }
+  .when-grid {
+    margin-inline: -10px;
+  }
+  .when-body.is-away > .when-grid {
+    visibility: hidden;
+  }
+  .when-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .when-week > span {
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.625rem;
+    text-align: center;
+  }
+  .when-day {
+    appearance: none;
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .when-day > b {
+    display: grid;
+    place-items: center;
+    min-width: 30px;
+    height: 30px;
+    padding-inline: 4px;
+    border-radius: var(--round);
+    font-weight: 400;
+    white-space: nowrap;
+    transition: background-color 0.16s var(--soft), color 0.16s var(--soft), box-shadow 0.3s var(--soft);
+  }
+  /* A finger points at nothing, so no day stays lit where it has pressed. */
+  @media (hover: hover) {
+    .when-day:hover > b {
+      background: var(--pal-hover);
+      transition: none;
+    }
+  }
+  .when-day:focus-visible {
+    outline: none;
+  }
+  .when-day:focus-visible > b {
+    outline: 2px solid var(--pal-accent);
+    outline-offset: 1px;
+  }
+  .when-day.is-over {
+    color: var(--pal-text-muted);
+  }
+  .when-day.is-over:not([aria-selected='true']) > b {
+    opacity: 0.6;
+  }
+  .when-day[aria-current] > b {
+    color: var(--pal-accent);
+    font-weight: 600;
+  }
+  /* The other days of a rhythm. */
+  .when-day.comes-too > b {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-accent) 50%, transparent);
+  }
+  .when-day[aria-selected='true'] > b {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+    font-weight: 500;
+  }
+  /* This line gets longer the more there is on a day. So a full day shows before it is chosen. */
+  .when-day > i {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    width: calc(var(--n) * 4px);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--pal-text-muted);
+    opacity: 0.75;
+    transform: translateX(-50%);
+  }
+  .when-day[aria-selected='true'] > i {
+    background: var(--pal-accent-contrast);
+  }
+  /* A mild line where another month begins. */
+  .when-day.begins-month::before,
+  .when-day.under-month::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: color-mix(in srgb, var(--pal-text) 15%, transparent);
+  }
+  .when-day.begins-month::before {
+    bottom: 0;
+    width: 1px;
+  }
+  .when-day.under-month::after {
+    right: 0;
+    height: 1px;
+  }
+  .when-tell {
+    min-height: 1.25rem;
+    margin: 6px 0 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+
+  /* The months lie over the days, so nothing below them moves. */
+  .when-months {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: 6px;
+  }
+  .when-months > b {
+    font-weight: 500;
+  }
+  .when-months > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 2px;
+    margin: 8px -10px 0;
+  }
+  .when-months .word {
+    min-height: 38px;
+  }
+  .when-months .is-over {
+    color: var(--pal-text-muted);
+  }
+
+  .when-side {
+    container: side / inline-size;
+    display: grid;
+    flex: 1 1 250px;
+    align-content: start;
+    gap: 16px;
+    min-width: 0;
+    padding-top: 5px;
+  }
+  .when-side h3 {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0 0 3px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-weight: 500;
+    line-height: 1.375rem;
+  }
+  .when-asks {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .when-asks > h3 {
+    margin: 0;
+  }
+  .when-tip {
+    margin-block: -4px;
+    color: var(--pal-text-muted);
+    font-weight: 400;
+    animation: when-tip 0.28s var(--soft);
+  }
+  .when-tip:is(:hover, :focus-visible) {
+    color: var(--pal-text);
+  }
+  @keyframes when-tip {
+    from {
+      opacity: 0;
+    }
+  }
+  .when-own {
+    width: 150px;
+    height: 30px;
+    margin-inline-start: 4px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--round);
+    outline: none;
+    background: var(--tint);
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-ui);
+  }
+  .when-own::placeholder {
+    color: var(--pal-text-muted);
+    opacity: 1;
+  }
+  .when-own:focus {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-accent) 42%, transparent);
+  }
+  .when-own.is-set {
+    width: 92px;
+    background: var(--pal-accent-soft);
+    font-weight: 500;
+  }
+  .when-hint {
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+  }
+  .when-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .when-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 30px);
+    gap: 3px;
+    margin: 6px 0 0 -6px;
+  }
+  .when-weekdays > .word {
+    padding-inline: 0;
+    text-align: center;
+  }
+  .when-every {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2px;
+    margin-top: 6px;
+    font-size: var(--text-ui);
+  }
+  .when-every > input {
+    appearance: textfield;
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--round);
+    outline: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .when-every > input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .when-every > input:focus {
+    background: var(--tint);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-accent) 42%, transparent);
+  }
+  .when-every > [aria-disabled='true'] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .when-every > .words {
+    margin-inline-start: 4px;
+  }
+  /* Without room beside the number they get their own line, and begin where all other words begin. */
+  @container side (max-width: 400px) {
+    .when-every > .words {
+      flex-basis: 100%;
+      margin-inline-start: -11px;
+    }
+  }
+  .when-end {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  /* ---------- Phones: below each other, over the whole width ---------- */
+  @media (max-width: 700px) {
+    .when-parts {
+      gap: 18px;
+      padding-inline-start: 0;
+    }
+    .when-cal,
+    .when-side {
+      flex-basis: 100%;
+      width: 100%;
+    }
+    /* With smaller letters an iPhone would make the whole page bigger as soon as somebody types. */
+    .when-own,
+    .when-every > input {
+      font-size: var(--text-base);
+    }
+    .when-own {
+      width: 190px;
+    }
+    .when-every > input {
+      width: 34px;
+    }
+    .when-often > .word {
+      padding-inline: 8px;
+    }
+    .when-often {
+      margin-inline-start: -8px;
+    }
+  }
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  @layer components {
+    .when-day {
+      height: 44px;
+    }
+    .when-day > b {
+      min-width: 36px;
+      height: 36px;
+    }
+    .when-day > i {
+      bottom: 8px;
+    }
+    .when-top > .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .when-tip {
+      margin-block: -8px;
+    }
+    .when-own,
+    .when-every > input {
+      height: 38px;
+    }
+    .when-weekdays {
+      grid-template-columns: repeat(7, 38px);
+      gap: 6px;
+    }
+  }
+}

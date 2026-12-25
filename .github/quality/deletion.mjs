@@ -54,6 +54,7 @@ async function openDevice(browser, origin, server, signedInAs) {
       const { action, email, password } = request.postDataJSON();
       if (action === 'signout') { device.cookie = null; return json({ ok: true, confirmed: true }); }
       if (action === 'signin') {
+        if (server.mode === 'no-sign-in') return route.abort();
         const found = [...server.users].find(([, { name }]) => name + '@example.invalid' === email);
         if (!found || password !== 'synthetic-password') return json({ error: 'Invalid login credentials' }, 400);
         device.cookie = server.start(found[0]);
@@ -105,7 +106,7 @@ async function openDevice(browser, origin, server, signedInAs) {
   device.open = async view => {
     const page = await context.newPage();
     await page.goto(`${origin}/#${view}`);
-    await page.locator('.ws-shell, .auth-modal-card').first().waitFor();
+    await page.locator('.ws-shell, .vault-unlock-card, .gate [role=alert]').first().waitFor();
     return page;
   };
   return device;
@@ -130,8 +131,8 @@ async function deleteForever(page, name = 'ann') {
   await panel(page).getByLabel('To delete this account').fill(name);
   await press(page, 'Delete forever');
 }
-const profile = page => page.locator('.settings-card').first();
-const isGuest = page => page.getByText('Guest Session', { exact: true }).waitFor();
+const profile = page => page.locator('.settings-who');
+const isGuest = page => page.getByText('Guest session', { exact: true }).waitFor();
 const deleted = page => page.getByText('Your account was deleted, together with everything in it.').waitFor();
 const closedHere = page => page.getByText('This account was deleted, so it was closed on this device.').waitFor();
 async function nothingLeft(page) {
@@ -167,12 +168,17 @@ async function withPassword(browser, origin) {
   assert.equal(await panel(page).getByRole('button', { name: 'Delete forever' }).count(), 0);
   const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Download backup (.json)')]);
   assert.match(await readFile(await download.path(), 'utf8'), /Words of ann/);
+  await panel(page).getByText(`Downloaded ${download.suggestedFilename()}. Check that you can open it.`).waitFor();
   await shot(page, 'delete-1-desktop');
   await press(page, 'Continue');
   assert.equal(await panel(page).getByRole('button', { name: /Google|Microsoft/ }).count(), 0);
   await panel(page).getByLabel('Password for').fill('wrong');
   await press(page, 'Confirm it is me');
   await panel(page).getByText('Invalid login credentials').waitFor();
+  server.mode = 'no-sign-in';
+  await press(page, 'Confirm it is me');
+  await panel(page).getByText('Could not reach your account. Nothing was deleted. Check your connection and try again.').waitFor();
+  server.mode = 'normal';
   await press(page, 'Cancel');
   await profile(page).getByText('@ann').waitFor();
 
@@ -264,8 +270,21 @@ async function withGoogle(browser, origin) {
   device.cookie = server.start(ids.ann);
   server.chosen = 'ann';
   await page.reload();
-  await leave();
-  await panel(page).getByLabel('To delete this account').waitFor();
+  // Back from Google the last step is on the screen, far down a long page, and the next key goes into its field.
+  for (const [width, height] of [[375, 667], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await leave();
+    const field = panel(page).getByLabel('To delete this account');
+    await field.waitFor();
+    await profile(page).getByText('@ann').waitFor();
+    await page.waitForTimeout(400);
+    const place = await field.evaluate(one => {
+      const { left, width, top, height } = one.getBoundingClientRect();
+      return { top, hasKeyboard: document.activeElement === one, isSeen: document.elementFromPoint(left + width / 2, top + height / 2) === one };
+    });
+    assert(place.hasKeyboard && place.isSeen, `The last step at ${width} x ${height}: ${JSON.stringify(place)}`);
+    if (width === 375) await press(page, 'Cancel');
+  }
   assert.deepEqual(server.deletions, [], 'returning from Google deleted something');
   // Waiting too long after returning is explained, and signing in once more continues.
   server.sessions.forEach(session => { session.fresh = false; });
@@ -288,7 +307,7 @@ async function onOtherDevices(browser, origin) {
   const [page, idle, typing, closing] = await Promise.all(devices.map(device => device.open('settings')));
   // The last device is closed with an unsent change and opened again after the deletion.
   server.uploads = false;
-  await closing.getByRole('button', { name: /^Chime:/ }).click();
+  await closing.getByRole('switch', { name: 'Chime' }).click();
   await until(async () => (await closing.evaluate(readDevice)).includes('karthik_pg_sealed_v1::' + ids.ann), 'unsent work is saved');
   await closing.close();
   server.uploads = true;
@@ -299,7 +318,7 @@ async function onOtherDevices(browser, origin) {
   await idle.evaluate(() => window.dispatchEvent(new Event('focus')));
   // This one saves a setting instead, which the server can no longer accept.
   await typing.evaluate(() => { window.dispatchEvent(new Event('blur')); });
-  await typing.getByRole('button', { name: /^Chime:/ }).click();
+  await typing.getByRole('switch', { name: 'Chime' }).click();
   for (const [device, tab] of [[devices[1], idle], [devices[2], typing]]) {
     await closedHere(tab);
     await isGuest(tab);
@@ -325,7 +344,7 @@ async function withLockedVault(browser, origin) {
     value: { __e2ee_keyring: 1, kid: 'demo', createdAt: 1, passphrase: slot, recovery: slot } }]]);
   const device = await openDevice(browser, origin, server, 'ann');
   const page = await device.open('home');
-  await page.getByText('Unlock Encrypted Vault').waitFor();
+  await page.getByText('Unlock your private vault').waitFor();
   await page.setViewportSize({ width: 360, height: 740 });
   await press(page, 'Delete my account…');
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H2', 'the keyboard position was lost');
@@ -346,8 +365,11 @@ async function withLockedVault(browser, origin) {
   await press(page, 'Continue');
   server.chosen = null;
   await press(page, 'Continue with Google');
-  await page.getByText('Sign-in was canceled. Nothing was deleted.').waitFor();
-  await page.getByText('Unlock Encrypted Vault').waitFor();
+  const reason = page.getByText('Sign-in was canceled. Nothing was deleted.');
+  await reason.waitFor();
+  await page.getByText('Unlock your private vault').waitFor();
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await reason.waitFor({ state: 'detached' });
   await confirmWithPassword(page);
   await deleteForever(page);
   await deleted(page);

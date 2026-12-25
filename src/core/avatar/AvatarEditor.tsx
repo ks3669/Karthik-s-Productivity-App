@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, Upload, X } from 'lucide-react';
+import { Camera, X } from 'lucide-react';
 import { Avatar, saveAvatar, useAvatar } from './Avatar';
 import { defaultAvatar, options, resizePhoto, type AvatarValue } from './avatarModel';
 import './avatar.css';
@@ -44,17 +44,14 @@ export function AvatarEditor({ uid }: { uid: string }) {
           setError('');
           dialog.current?.showModal();
         }}>
-        <Avatar value={saved} size={52} />
+        <Avatar value={saved} size={48} />
         <Camera size={20} aria-hidden="true" />
       </button>
-      <dialog ref={dialog} className="picture-dialog settings-card" aria-label="Profile picture"
+      <dialog ref={dialog} className="dialog picture-dialog" aria-labelledby="pictureTitle"
         onCancel={event => { if (busy) event.preventDefault(); }}>
-        <header>
-          <h2>Profile picture</h2>
-          <button disabled={busy} aria-label="Close" onClick={() => dialog.current?.close()}><X size={18} /></button>
-        </header>
+        <h2 id="pictureTitle" className="dialog-title">Profile picture</h2>
         <section>
-          <Avatar value={draft} size={76} />
+          <Avatar value={draft} size={72} />
           <div>
             <input hidden type="file" ref={input} accept="image/jpeg,image/png,image/webp"
               onChange={event => {
@@ -62,24 +59,26 @@ export function AvatarEditor({ uid }: { uid: string }) {
                 event.target.value = '';
                 if (file) void upload(file);
               }} />
-            <button disabled={busy} onClick={() => input.current?.click()}><Upload size={15} /> Upload photo</button>
-            <small>JPG, PNG or WebP · Up to 10 MB</small>
+            <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>Upload photo</button>
+            {/* What went wrong takes the place of the rule, so the pictures below do not move. */}
+            {error ? <p key="wrong" role="alert" className="hint is-wrong">{error}</p>
+              : <p key="rule" className="hint">JPG, PNG or WebP, up to 10 MB</p>}
           </div>
         </section>
-        {error && <p role="alert">{error}</p>}
-        <strong>Landscapes · {options.length}</strong>
+        <h3 className="section-label">Or pick one of {options.length} landscapes</h3>
         <div className="picture-grid">
           {options.map(({ name, id }) => (
-            <button key={id} title={name} aria-label={name} aria-pressed={draft === id}
+            <button key={id} type="button" title={name} aria-label={name} aria-pressed={draft === id}
               disabled={busy} onClick={() => { setDraft(id); setError(''); }}>
               <Avatar value={id} size={36} />
             </button>
           ))}
         </div>
-        <footer>
-          <button disabled={busy} onClick={() => { setDraft(defaultAvatar(uid)); setError(''); }}>Use default</button>
-          <button disabled={busy || draft === saved} onClick={save}>Save changes</button>
+        <footer className="dialog-actions">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setDraft(defaultAvatar(uid)); setError(''); }}>Use default</button>
+          <button type="button" className="btn btn-primary" disabled={busy || draft === saved} onClick={save}>Save changes</button>
         </footer>
+        <button type="button" className="icon-btn dialog-close" disabled={busy} aria-label="Close" data-tooltip="Close" onClick={() => dialog.current?.close()}><X size={17} aria-hidden="true" /></button>
       </dialog>
     </>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { explain, names, roleLabel, rpc, type Person, type Share, type Snapshot } from './api';
 import { documentText, planDocument } from './document';
+import { More, Trouble } from './parts';
 
 interface Props {
   uid: string;
@@ -20,6 +21,8 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
   const [attempt, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
+  // Never pair one list of copies with the texts of another.
+  const texts = loaded?.copies === copies ? loaded.texts : undefined;
   useEffect(() => {
     let active = true;
     setLoaded(undefined);
@@ -31,11 +34,9 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
     return () => { active = false; };
   }, [uid, copies, attempt]);
 
-  // Never pair one list of copies with the texts of another.
-  const texts = loaded?.copies === copies ? loaded.texts : undefined;
-  if (!texts) return error ? (
-    <p role="alert">{error} <button onClick={() => { fail(''); reload((n) => n + 1); }}>Retry</button></p>
-  ) : <p role="status">Opening the copies…</p>;
+  if (!texts) return error
+    ? <Trouble retry={() => { fail(''); reload((n) => n + 1); }}>{error}</Trouble>
+    : <p role="status">Opening the copies…</p>;
 
   // By text, not position: the list can change after a failed attempt.
   const main = Math.max(texts.findIndex((text) => text.doc === pick), 0);
@@ -71,41 +72,48 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
   }
 
   return (
-    <div className="cn-combine">
-      {error && <p role="alert">{error}</p>}
+    <div className="cn-combine" aria-busy={busy}>
+      {error && <Trouble>{error}</Trouble>}
       <p>
         {same ? 'These copies have the same text.' : 'These copies are different. Choose the one everyone will use.'}{' '}
         The others are kept as earlier copies that can only be read.
       </p>
       <fieldset disabled={busy}>
-        <legend>Main copy</legend>
+        <legend className="section-label">Main copy</legend>
         {copies.map((group, index) => {
           const { lines } = texts[index];
           // Text entries are lines the main copy does not have.
           const patch = index === main ? undefined : planDocument(chosen.lines, documentText(lines)).patch;
           const extra = patch?.filter((entry) => typeof entry === 'string').length ?? 0;
           return (
-            <div key={texts[index].doc} className="cn-card">
-              <label>
-                <input type="radio" name="main-copy" checked={index === main} onChange={() => choose(texts[index].doc)} />
-                Copy with {names(group)}
+            <div key={texts[index].doc} className="cn-copy">
+              <label className="cn-pick">
+                <input
+                  type="radio"
+                  className="cn-dot"
+                  name="main-copy"
+                  checked={index === main}
+                  onChange={() => choose(texts[index].doc)}
+                />
+                <span>
+                  Copy with {names(group)}
+                  <small>{index === main ? 'Everyone will use this text.' : extra
+                    ? `${extra} ${extra === 1 ? 'line is' : 'lines are'} different from the main copy.`
+                    : 'Has nothing the main copy is missing.'}</small>
+                </span>
               </label>
-              <p>{index === main ? 'Everyone will use this text.' : extra
-                ? `${extra} ${extra === 1 ? 'line is' : 'lines are'} different from the main copy.`
-                : 'Has nothing the main copy is missing.'}</p>
-              <details open={!same}>
-                <summary>Read this copy</summary>
+              <More words="Read this copy" open={!same}>
                 <div className="cn-text">
                   {lines.map((line, at) => typeof patch?.[at] === 'string'
                     ? <mark key={line.id}>{line.body || ' '}</mark>
                     : <div key={line.id}>{line.body || ' '}</div>)}
                 </div>
-              </details>
+              </More>
             </div>
           );
         })}
       </fieldset>
-      <h3>Who will be on it</h3>
+      <h3 className="section-label">Who will be on it</h3>
       <ul>
         {[...people].map(([name, { role, state }]) => (
           <li key={name}>
@@ -117,9 +125,10 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
         They will all see the main copy and who last changed each line. Usernames and pictures of guests
         appear to other guests after they have been told.
       </p>
-      <footer className="cn-row">
-        <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        <button type="button" className="cn-primary" disabled={busy} onClick={() => void combine()}>
+      <footer className="dialog-actions">
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>Cancel</button>
+        {/* Not switched off while it works: the keyboard would lose its place. A second press does nothing. */}
+        <button type="button" className="btn btn-primary" onClick={() => void combine()}>
           {busy ? 'Combining…' : 'Combine copies'}
         </button>
       </footer>
