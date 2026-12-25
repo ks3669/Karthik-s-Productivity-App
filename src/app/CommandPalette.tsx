@@ -4,7 +4,8 @@ import { AnimatePresence, m } from 'motion/react';
 import {
   createReminderFromText,
   setPendingFocusTask,
-  setPendingHighlightTarget
+  setPendingHighlightTarget,
+  startNote
 } from '../core/bridge/playgroundBridge';
 import { useSavedReminders } from '../core/bridge/useSavedReminders';
 import { SharedWorkspace } from '../core/contributions/workspace';
@@ -20,8 +21,10 @@ import {
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
-import { heardSchedule, readReminder, saysWhen } from '../domain/reminders/readReminder';
+import { titleFrom } from '../domain/notes/title';
 import { scheduleWords, whenFound } from '../domain/reminders/inWords';
+import { heardSchedule, readReminder, saysWhen } from '../domain/reminders/readReminder';
+import { isTooLong } from '../domain/reminders/title';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -216,16 +219,28 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
 
     // Says before it is saved what was understood. One without a day counts for today.
     const understood = readReminder(trimmed, now);
-    const add: PaletteAction = {
-      id: 'quick-rem',
-      label: `Remind me: ${understood.title || trimmed}`,
-      hint: scheduleWords(heardSchedule(understood, now), now),
-      icon: Plus,
-      run: async () => {
-        await createReminderFromText(trimmed);
-        go('reminder')();
-      }
-    };
+    const add: PaletteAction = isTooLong(trimmed)
+      ? {
+          // Only a note has room for all of it.
+          id: 'quick-note',
+          label: `Start a note: ${titleFrom(trimmed)}`,
+          hint: '',
+          icon: WORKSPACE_SERVICE_ICONS.notes,
+          run: async () => {
+            await startNote(trimmed);
+            go('notes')();
+          }
+        }
+      : {
+          id: 'quick-rem',
+          label: `Remind me: ${understood.title}`,
+          hint: scheduleWords(heardSchedule(understood, now), now),
+          icon: Plus,
+          run: async () => {
+            await createReminderFromText(trimmed);
+            go('reminder')();
+          }
+        };
     const focus: PaletteAction = {
       id: 'quick-focus',
       label: `Start ${WORKSPACE_SERVICE_LABELS.pomodoro} for: ${trimmed}`,
