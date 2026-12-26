@@ -20,6 +20,11 @@ tab stays. `src/core/storage/mergeChange.ts` has the rules for two changes of th
 gets a list and its bin from `useSavedLists`, which also shows what other tabs save and leaves an
 item alone while somebody types in it.
 
+Another device can save the same list first. So every save names the version of the row it was made
+from (`cloudPush.ts`), and the server does not take it when there is a newer one. Then this tab
+downloads that one, puts it together with its own changes (`joinServer` in `mergeChange.ts`, texts in
+`joinText.ts`) and saves again. What the server had last is only in memory (`serverCopy.ts`).
+
 Several people can use one browser. `VaultBoundary` gives everything below it the id of its owner
 as a key, so the app starts afresh for another person and nothing stays that a page only holds in
 memory. The storage changes to the next account a little earlier. So whatever saves later, or when

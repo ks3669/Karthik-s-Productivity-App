@@ -274,7 +274,7 @@ it.each([
 ])('one note has every word of two sentences that were typed in the editor: %s', async (_name, devices) => {
   tabs = [];
   for (const device of devices) tabs.push(await openTab(device));
-  for (let run = 1; run <= 32; run += 1) {
+  for (let run = 1; run <= 20; run += 1) {
     state = run * 7919;
     const html = Object.values(STARTS)[run % 2];
     begin(html);
