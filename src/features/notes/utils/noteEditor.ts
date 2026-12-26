@@ -110,7 +110,7 @@ export function showText(editor: Editor, html: string) {
   const { doc, schema, selection, tr } = editor.state;
   let next = createDocument(html, schema);
   for (let lines = emptyLinesAtEnd(next); lines < emptyLinesAtEnd(doc); lines++) {
-    next = next.copy(next.content.addToEnd(schema.nodes.paragraph.create()));
+    next = next.copy(next.content.addToEnd(schema.node('paragraph')));
   }
   const from = doc.content.findDiffStart(next.content);
   const to = doc.content.findDiffEnd(next.content);

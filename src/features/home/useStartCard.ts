@@ -29,7 +29,7 @@ export function useStartCard(
   const [picked, setPicked] = useState<(OneDay & { key: string }) | null>(null);
   const [run, keepRun] = useStartRun();
 
-  const find = (id: string) => all.find((one) => one.id === id && !one.completed) ?? null;
+  const find = (id: string | undefined) => all.find((one) => one.id === id && !one.completed) ?? null;
   const running = run && find(run.id);
   // What "Pick another" chose stays up for the day while it is still on offer. Otherwise the most
   // pressing one is shown.
@@ -59,7 +59,8 @@ export function useStartCard(
 
     pickAnother() {
       const at = offers.findIndex((one) => one.key === offer?.key);
-      setPicked({ ...today, key: offers[(at + 1) % offers.length].key });
+      const next = offers[(at + 1) % offers.length];
+      if (next) setPicked({ ...today, key: next.key });
     },
     hideForToday() {
       hide(today);

@@ -26,18 +26,18 @@ interface Snapshot {
 export class SettlingList extends Component<SettlingListProps> {
   box = createRef<HTMLDivElement>();
 
-  getSnapshotBeforeUpdate(before: SettlingListProps): Snapshot | null {
+  override getSnapshotBeforeUpdate(before: SettlingListProps): Snapshot | null {
     if (before.order === this.props.order && before.inHand === this.props.inHand) return null;
     return { places: placesIn(this.box.current), focus: whereFocusIs(this.box.current) };
   }
 
-  componentDidUpdate(before: SettlingListProps, _state: unknown, snapshot: Snapshot | null) {
+  override componentDidUpdate(before: SettlingListProps, _state: unknown, snapshot: Snapshot | null) {
     if (!snapshot) return;
     settle(this.box.current, snapshot.places, { isCarrying: Boolean(before.inHand || this.props.inHand) });
     keepFocus(this.box.current, snapshot.focus);
   }
 
-  render() {
+  override render() {
     const { className = '', role, 'aria-label': label, much, children } = this.props;
     return (
       <div ref={this.box} className={`rows ${className}`} role={role} aria-label={label} data-much={much}>

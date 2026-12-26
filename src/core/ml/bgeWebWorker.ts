@@ -93,16 +93,15 @@ function getRuntime(onProgress: (pct: number) => void): Promise<LoadedRuntime> {
 
 function l2Normalize(vec: Float32Array): number[] {
   let sumSq = 0;
-  for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
+  for (const value of vec) sumSq += value * value;
   const inv = sumSq > 0 ? 1 / Math.sqrt(sumSq) : 1;
   const out = new Array<number>(vec.length);
-  for (let i = 0; i < vec.length; i++) out[i] = vec[i] * inv;
+  vec.forEach((value, i) => { out[i] = value * inv; });
   return out;
 }
 
 function toBigInt64Tensor(values: number[]): ort.Tensor {
-  const arr = new BigInt64Array(values.length);
-  for (let i = 0; i < values.length; i++) arr[i] = BigInt(values[i]);
+  const arr = BigInt64Array.from(values, BigInt);
   return new ort.Tensor('int64', arr, [1, values.length]);
 }
 
@@ -147,8 +146,9 @@ self.addEventListener('message', (event: MessageEvent) => {
           feeds.token_type_ids = toBigInt64Tensor(enc.token_type_ids);
         }
         const results = await session.run(feeds);
-        const outTensor =
-          results.last_hidden_state ?? results[session.outputNames[0]];
+        const [first] = session.outputNames;
+        const outTensor = results.last_hidden_state ?? (first === undefined ? undefined : results[first]);
+        if (!outTensor) throw new Error('Missing embedding output');
         const hiddenSize = outTensor.dims[outTensor.dims.length - 1];
         const clsVec = (outTensor.data as Float32Array).subarray(0, hiddenSize);
         self.postMessage({ id, type: 'embedding', embedding: l2Normalize(clsVec) });

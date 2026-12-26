@@ -38,7 +38,7 @@ export function dayName(day: string, now: Date): string {
   if (day === inDays(1)) return 'Tomorrow';
   if (day === inDays(-1)) return 'Yesterday';
   const date = parseIsoDate(day);
-  if (day > inDays(1) && day < inDays(7)) return WEEKDAYS[date.getDay()];
+  if (day > inDays(1) && day < inDays(7)) return WEEKDAYS[date.getDay()] ?? '';
   return formatShortDate(date, needsYear(date, now) ? now.getFullYear() : date.getFullYear());
 }
 
@@ -96,7 +96,7 @@ export function repeatWords(schedule: ReminderSchedule | null | undefined, dayIs
       const days = repeatDays(schedule);
       if (days.length === 7) return 'daily';
       if (days.length > 1) return `every ${days.map((weekday) => SHORT_WEEKDAYS[weekday]).join(', ')}`;
-      return dayIsSaid || days.length === 0 ? 'weekly' : `every ${WEEKDAYS[days[0]]}`;
+      return dayIsSaid || days[0] === undefined ? 'weekly' : `every ${WEEKDAYS[days[0]]}`;
     }
     case 'custom': {
       // What is missing counts as "every 1 day", as it does where the days are worked out.

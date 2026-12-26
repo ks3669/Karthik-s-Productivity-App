@@ -146,19 +146,7 @@ export function mergeConflictValue(
     remoteVal &&
     typeof remoteVal === 'object'
   ) {
-    const localMap = localVal as Record<string, { minutes?: number; sessions?: number }>;
-    const remoteMap = remoteVal as Record<string, { minutes?: number; sessions?: number }>;
-    const out: Record<string, { minutes: number; sessions: number }> = {};
-    const keys = new Set([...Object.keys(remoteMap), ...Object.keys(localMap)]);
-    for (const dayKey of keys) {
-      const l = localMap[dayKey];
-      const r = remoteMap[dayKey];
-      out[dayKey] = {
-        minutes: Math.max(Number(l?.minutes) || 0, Number(r?.minutes) || 0),
-        sessions: Math.max(Number(l?.sessions) || 0, Number(r?.sessions) || 0)
-      };
-    }
-    return out;
+    return mergeFocusHistory(localVal, remoteVal);
   }
 
   if (
@@ -174,4 +162,21 @@ export function mergeConflictValue(
   }
 
   return localVal !== undefined ? localVal : remoteVal;
+}
+
+/** Both devices may have counted the same session, so keep the larger count for each day. */
+function mergeFocusHistory(localVal: object, remoteVal: object) {
+  const localMap = localVal as Record<string, { minutes?: number; sessions?: number }>;
+  const remoteMap = remoteVal as Record<string, { minutes?: number; sessions?: number }>;
+  const out: Record<string, { minutes: number; sessions: number }> = {};
+  const keys = new Set([...Object.keys(remoteMap), ...Object.keys(localMap)]);
+  for (const dayKey of keys) {
+    const l = localMap[dayKey];
+    const r = remoteMap[dayKey];
+    out[dayKey] = {
+      minutes: Math.max(Number(l?.minutes) || 0, Number(r?.minutes) || 0),
+      sessions: Math.max(Number(l?.sessions) || 0, Number(r?.sessions) || 0)
+    };
+  }
+  return out;
 }

@@ -154,13 +154,14 @@ function putBack(names: ListNames, steps: Step[]): void {
 /** Work in localStorage that the database does not have, and that is not this tab's own. */
 function findLeftover(names: ListNames): Step[] {
   const all = readPendingIdbMap();
-  const marked = [names.items, names.bin].filter((name) => all[name] !== undefined && all[name] !== ownMarks.get(name));
-  if (!marked.length) return [];
-  const copyOf = (name: string) => (marked.includes(name) ? readCopy(name) : undefined);
-  return [{
-    leftover: { items: copyOf(names.items), bin: copyOf(names.bin) },
-    marks: Object.fromEntries(marked.map((name) => [name, all[name]]))
-  }];
+  const marks: Record<string, number> = {};
+  for (const name of [names.items, names.bin]) {
+    const mark = all[name];
+    if (mark !== undefined && mark !== ownMarks.get(name)) marks[name] = mark;
+  }
+  if (!Object.keys(marks).length) return [];
+  const copyOf = (name: string) => (marks[name] !== undefined ? readCopy(name) : undefined);
+  return [{ leftover: { items: copyOf(names.items), bin: copyOf(names.bin) }, marks }];
 }
 
 function namesOf(name: string): ListNames | undefined {
@@ -182,8 +183,10 @@ function addCopies(names: ListNames, stored: ListState): ListState {
   const missing = PARTS.filter((part) => !stored[part]);
   const copies: ListState = Object.fromEntries(missing.map((part) => [part, readCopy(names[part])]));
   const [part] = missing;
-  const isLater = missing.length === 1 && copies[part] && readPendingIdbMap()[names[part]] !== undefined;
-  return isLater ? addNewer({ ...stored, [part]: [] }, copies, 'other') : { ...stored, ...copies };
+  if (part && missing.length === 1 && copies[part] && readPendingIdbMap()[names[part]] !== undefined) {
+    return addNewer({ ...stored, [part]: [] }, copies, 'other');
+  }
+  return { ...stored, ...copies };
 }
 
 /**

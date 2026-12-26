@@ -150,6 +150,14 @@ export function resolvePersonalCategoryMatch(
     }
   }
 
+  return resolveVotes(votes, bestPosSim, options.candidateCategory);
+}
+
+function resolveVotes(
+  votes: ReadonlyMap<ReminderCategory, number>,
+  bestPosSim: ReadonlyMap<ReminderCategory, number>,
+  cand?: ReminderCategory | null
+): PersonalMemoryResolution {
   let bestCat: ReminderCategory | null = null;
   let bestScore = -Infinity;
   for (const [cat, score] of votes) {
@@ -167,7 +175,6 @@ export function resolvePersonalCategoryMatch(
     };
   }
 
-  const cand = options.candidateCategory;
   if (cand && (votes.get(cand) ?? 0) <= SUPPRESS_SCORE_THRESHOLD) {
     return { kind: 'suppress', score: Math.abs(votes.get(cand) ?? 0) };
   }
@@ -277,20 +284,11 @@ export async function recordPersonalCategoryFeedback(input: {
   }
 }
 
-/**
- * Hybrid cross-device hydration: rebuilds missing local vectors from the tiny
- * (~40-byte) `categoryFeedback` signals synced inside existing ReminderItem rows.
- * Zero vectors ever touch Supabase; strictly RAM-only while an E2EE vault is unlocked.
- */
-export async function syncPersonalMemoriesFromReminders(
+function missingMemories(
   reminders: readonly ReminderItem[],
-  scopeId?: string
-): Promise<number> {
-  if (!isBgeOptedIn()) return 0;
-  const activeScope = scopeId || getActiveUserScopeId() || 'guest';
-  if (!activeScope || isVaultLockedForUser(activeScope)) return 0;
-
-  const existing = await listPersonalMemories(activeScope);
+  activeScope: string,
+  existing: readonly StoredPersonalMemory[]
+) {
   const existingByKey = new Map(existing.map((e) => [e.key, e]));
 
   const pending: Array<{
@@ -321,6 +319,24 @@ export async function syncPersonalMemoriesFromReminders(
     });
     if (pending.length >= HYDRATE_BATCH_LIMIT) break;
   }
+  return pending;
+}
+
+/**
+ * Hybrid cross-device hydration: rebuilds missing local vectors from the tiny
+ * (~40-byte) `categoryFeedback` signals synced inside existing ReminderItem rows.
+ * Zero vectors ever touch Supabase; strictly RAM-only while an E2EE vault is unlocked.
+ */
+export async function syncPersonalMemoriesFromReminders(
+  reminders: readonly ReminderItem[],
+  scopeId?: string
+): Promise<number> {
+  if (!isBgeOptedIn()) return 0;
+  const activeScope = scopeId || getActiveUserScopeId() || 'guest';
+  if (!activeScope || isVaultLockedForUser(activeScope)) return 0;
+
+  const existing = await listPersonalMemories(activeScope);
+  const pending = missingMemories(reminders, activeScope, existing);
 
   let hydrated = 0;
   for (const item of pending) {

@@ -40,7 +40,7 @@ export function toIsoDate(date: Date): string {
 }
 
 export function parseIsoDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map((n) => parseInt(n, 10));
+  const [y = NaN, m, d] = iso.split('-').map((n) => parseInt(n, 10));
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
@@ -50,7 +50,7 @@ const TIME_24_RE = /^(\d{2}):(\d{2})$/;
 export function parseTimeMinutes(time24: string | null | undefined): number | null {
   if (!time24) return null;
   const match = TIME_24_RE.exec(time24);
-  if (!match) return null;
+  if (!match?.[1] || !match[2]) return null;
   const h = parseInt(match[1], 10);
   const m = parseInt(match[2], 10);
   if (h < 0 || h > 23 || m < 0 || m > 59) return null;
@@ -74,7 +74,7 @@ export function hasActiveSchedule(schedule?: ReminderSchedule | null): boolean {
 }
 
 export function formatTime12h(time24: string): string {
-  const [hStr, mStr] = time24.split(':');
+  const [hStr = '', mStr = ''] = time24.split(':');
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr, 10);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return time24;

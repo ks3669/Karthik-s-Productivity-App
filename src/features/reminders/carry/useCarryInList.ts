@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useMemo, type RefObject } from 'react';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import { parseTimeMinutes } from '../../../domain/reminders/overdue';
 import { putDown, type PlaceGroup, type PutDown } from '../../../domain/reminders/putDown';
@@ -72,7 +72,7 @@ export function useCarryInList(
     const heading = lines.slice(0, index).reduce((last, { group }, at) => (group ? at : last), -1);
     const group = lines[heading]?.group;
     if (!group) return null;
-    const above = lines[index - 1].id;
+    const above = lines[index - 1]?.id ?? null;
     const below = lines[index]?.id ?? null;
     const becomes = putDown(was, { group, above: get(above), below: get(below) }, now);
     if ('refuses' in becomes) return { key: group, group, above, below, becomes: null, refuses: becomes.refuses };
@@ -82,14 +82,14 @@ export function useCarryInList(
     // Here the clock decides, so wherever the hand is in this group, the gap is where its time puts it.
     const minutes = parseTimeMinutes(change.schedule?.time) ?? was.minutes ?? 0;
     const next = lines.findIndex(({ id }, at) => at > heading && !(id && (get(id)?.minutes ?? 0) <= minutes));
-    return { key: group, group, above: lines[(next < 0 ? lines.length : next) - 1].id, below: null, becomes, words };
+    return { key: group, group, above: lines[(next < 0 ? lines.length : next) - 1]?.id ?? null, below: null, becomes, words };
   };
 
   /** On two pages side by side only the lines of the one the hand is on, otherwise all of them. */
   const linesAt = (hand: Hand, carried: string) => {
     const all = lists();
     const [left, right] = all.map((list) => list.getBoundingClientRect());
-    const isSideBySide = right && right.left >= left.right;
+    const isSideBySide = left && right && right.left >= left.right;
     const isOn = (index: number) => !isSideBySide || (hand.x > (left.right + right.left) / 2 ? 1 : 0) === index;
     return all.flatMap((list, index) => (isOn(index) ? linesOf(list, carried) : []));
   };
@@ -138,8 +138,9 @@ export function useCarryInList(
   });
 
   const isCarrying = inHand !== null;
+  const lift = useEffectEvent(onLift);
   useEffect(() => {
-    if (isCarrying) onLift();
+    if (isCarrying) lift();
     // Only once each time, and not again when the page is drawn anew.
   }, [isCarrying]);
 

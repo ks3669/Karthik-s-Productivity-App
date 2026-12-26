@@ -76,12 +76,11 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   useFocusTrap(cardRef, open);
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      answered.current = false;
-      const id = window.setTimeout(() => inputRef.current?.focus(), 20);
-      return () => window.clearTimeout(id);
-    }
+    if (!open) return;
+    setQuery('');
+    answered.current = false;
+    const id = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(id);
   }, [open]);
 
   useEffect(() => {
@@ -300,7 +299,9 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const next = (current + (e.key === 'ArrowDown' ? 1 : -1) + actions.length) % actions.length;
-    setPicked(actions[next].id);
+    const action = actions[next];
+    if (!action) return;
+    setPicked(action.id);
     cardRef.current?.querySelectorAll('.cmd-item')[next]?.scrollIntoView({ block: 'nearest' });
   };
 

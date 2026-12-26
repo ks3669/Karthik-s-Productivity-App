@@ -17,6 +17,8 @@ export interface When {
   places: Place[];
 }
 
+type Run = [Phrase, ...Phrase[]];
+
 /** A phrase that says when, and what becomes of its words. */
 interface Counted extends Phrase {
   /** It belongs to other words: "the Friday report", "before Friday". Then it counts after the ones that do not. */
@@ -24,7 +26,7 @@ interface Counted extends Phrase {
   /** Its words leave the title, as long as the schedule says the same. */
   leaves: boolean;
   /** The ones it stands side by side with, and itself. */
-  run: Phrase[];
+  run: Run;
 }
 
 /** After one of these comes a thing: "the Friday report", "some sun", "my weekly planner". */
@@ -53,13 +55,15 @@ const SIDE_BY_SIDE = /^[\s,]*(?:[-–—][\s,]+)?$/;
 const isSameDay = (one: Phrase, other: Phrase) =>
   one.date === other.date || (!!other.isCalendar && one.weekday === parseIsoDate(other.date!).getDay());
 
+const lastIn = (run: Run) => run.at(-1) ?? run[0];
+
 /** Phrases that stand side by side. They make each other clear. With another day or a border something new begins. */
-function runsOf(phrases: Phrase[], words: string): Phrase[][] {
-  const runs: Phrase[][] = [];
+function runsOf(phrases: Phrase[], words: string): Run[] {
+  const runs: Run[] = [];
   let day: Phrase | undefined;
   for (const phrase of phrases) {
     const run = runs.at(-1);
-    const isBeside = run && SIDE_BY_SIDE.test(words.slice(run[run.length - 1].to, phrase.from));
+    const isBeside = run && SIDE_BY_SIDE.test(words.slice(lastIn(run).to, phrase.from));
     const isOtherDay = day && phrase.date && !isSameDay(day, phrase) && !isSameDay(phrase, day);
     if (isBeside && !isOtherDay && !IS_BORDER.test(words.slice(phrase.from, phrase.to))) {
       run.push(phrase);
@@ -74,9 +78,9 @@ function runsOf(phrases: Phrase[], words: string): Phrase[][] {
 }
 
 /** How some phrases side by side stand in the words. */
-function placeOf(run: Phrase[], words: string, end: number) {
+function placeOf(run: Run, words: string, end: number) {
   const { from } = run[0];
-  const { to } = run[run.length - 1];
+  const { to } = lastIn(run);
   const before = inFrontOf(words, from);
   const after = words.slice(to, Math.max(to, end));
   const own = words.slice(from, to);
@@ -190,7 +194,7 @@ export function findWhen(typed: string, now: Date): When {
     (!phrase.about || phrase.about < '12:00' === time! < '12:00') &&
     // "Weekly" says nothing more than "every Friday".
     (!phrase.repeat || (phrase.repeat === repeat && (!phrase.weeklyDays || String(phrase.weeklyDays) === String(weeklyDays))));
-  const goesOn = ({ run, to }: Counted) => to === run[run.length - 1].to && GOES_ON.test(words.slice(to));
+  const goesOn = ({ run, to }: Counted) => to === lastIn(run).to && GOES_ON.test(words.slice(to));
   const isMore = counted.some((phrase) => !phrase.belongs && (phrase.isList || !isSaid(phrase) || goesOn(phrase)));
 
   return {
@@ -217,7 +221,7 @@ export function urgentAt(words: string): Place | null {
 /** Where the signs in front of this letter begin. One by one, because a pattern is slow with a long divider. */
 function signsBefore(words: string, end: number): number {
   let from = end;
-  while (from > 0 && /[\s,;:([–—-]/.test(words[from - 1])) from -= 1;
+  while (from > 0 && /[\s,;:([–—-]/.test(words.charAt(from - 1))) from -= 1;
   return from;
 }
 

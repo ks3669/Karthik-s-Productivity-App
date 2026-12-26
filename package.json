@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 8765 --host",
     "start": "node local-notifier/server.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint src api local-notifier --max-warnings 0",
+    "quality": "node .github/quality/checks.mjs"
   },
   "dependencies": {
     "@huggingface/tokenizers": "^0.2.0",
@@ -30,14 +32,17 @@
     "motion": "^12.4.7",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@typescript-eslint/parser": "8.77.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "^27.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.1.0",

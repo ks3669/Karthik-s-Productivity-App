@@ -27,7 +27,8 @@ export interface Focus {
 export function whereFocusIs(box: HTMLElement | null): Focus | null {
   const parts = box ? partsOf(box) : [];
   const at = parts.findIndex((part) => part.contains(document.activeElement));
-  return at < 0 ? null : { part: parts[at], at };
+  const part = parts[at];
+  return part ? { part, at } : null;
 }
 
 /**
@@ -55,24 +56,24 @@ export function keepFocus(box: HTMLElement | null, was: Focus | null): void {
  */
 export function keptOrder<Part>(before: readonly Part[], after: readonly Part[]): Set<Part> {
   const oldPlace = new Map(before.map((part, index) => [part, index]));
-  const both = after.filter((part) => oldPlace.has(part));
-  // `ends[n]` is where the best row of n + 1 parts ends, `previous` leads back through it.
-  const ends: number[] = [];
-  const previous: number[] = [];
-  both.forEach((part, index) => {
-    const place = oldPlace.get(part)!;
+  // Each tail links to its predecessor, so rebuilding the order needs no parallel index arrays.
+  type Tail = { part: Part; place: number; previous?: Tail };
+  const ends: Tail[] = [];
+  for (const part of after) {
+    const place = oldPlace.get(part);
+    if (place === undefined) continue;
     let low = 0;
     let high = ends.length;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (oldPlace.get(both[ends[middle]])! < place) low = middle + 1;
+      const tail = ends[middle];
+      if (tail && tail.place < place) low = middle + 1;
       else high = middle;
     }
-    previous[index] = low > 0 ? ends[low - 1] : -1;
-    ends[low] = index;
-  });
+    ends[low] = { part, place, previous: ends[low - 1] };
+  }
   const kept = new Set<Part>();
-  for (let index = ends.at(-1) ?? -1; index >= 0; index = previous[index]) kept.add(both[index]);
+  for (let tail = ends.at(-1); tail; tail = tail.previous) kept.add(tail.part);
   return kept;
 }
 
@@ -126,7 +127,7 @@ export function settle(box: HTMLElement | null, before: Places | null, { isCarry
   const [duration, delay] = isCarrying ? [210, 0] : [280, 60];
   const slide = { id: 'settle', duration, delay, fill: 'backwards', easing: SOFT } as const;
   parts.forEach((part, index) => {
-    const way = ways[index];
+    const way = ways[index] ?? null;
     if (way === null) {
       const appear = { duration: 260, delay: isCarrying ? 0 : 130, easing: 'ease-out' };
       part.animate({ opacity: [0, 1] }, { id: 'settle', fill: 'backwards', ...appear });

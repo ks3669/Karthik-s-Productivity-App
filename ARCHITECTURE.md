@@ -63,6 +63,11 @@ cursor changes by itself, places too small for a finger, and a press that does m
 
 ## Verification
 
+`npm run quality` stops a function with more than 20 ways through it, an effect that keeps old values,
+and a place in a list that is read as if it could not be empty (`.github/quality/strict.mjs`). A callback
+that an effect only calls belongs in `useEffectEvent`, not in its dependencies: there it would start the
+effect again. What the Focus Timer had before these rules is listed by file and must not grow.
+
 Run npm test and npm run build. The architecture test checks relative imports, exports
 and literal dynamic imports in browser TypeScript, excluding tests and declarations.
 Use relative paths for local modules. Update the checker if introducing aliases or

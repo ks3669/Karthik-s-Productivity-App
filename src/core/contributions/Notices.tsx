@@ -45,8 +45,8 @@ export function Notices({ uid, notices, asked, ask, run, isOnItsWay }: Props) {
   const done = (ids: string[]) => rpc(uid, 'notice_done', { ids });
 
   const ready = notices.filter((notice) => !notice.last || reviews[notice.doc]);
-  const kept = groupCopies(ready.filter((notice) => notice.last && reviews[notice.doc].lines));
-  const simple = ready.filter((notice) => !notice.last || !reviews[notice.doc].lines);
+  const kept = groupCopies(ready.filter((notice) => notice.last && reviews[notice.doc]?.lines));
+  const simple = ready.filter((notice) => !notice.last || !reviews[notice.doc]?.lines);
 
   return (
     <section aria-label="People no longer on your notes">
@@ -77,7 +77,9 @@ export function Notices({ uid, notices, asked, ask, run, isOnItsWay }: Props) {
       )}
       {kept.map((group) => {
         const [{ doc, title, earlier }] = group;
-        const { own, lines } = reviews[doc];
+        const review = reviews[doc];
+        if (!review?.lines) return null;
+        const { own, lines } = review;
         const ids = group.map(({ id }) => id);
         const saved = own ? `${title.slice(0, 140)} (shared version)` : title;
         const at = `gone:${doc}`;
@@ -104,7 +106,7 @@ export function Notices({ uid, notices, asked, ask, run, isOnItsWay }: Props) {
               </Standing>
             </p>
             <More words="Read the shared version">
-              <div className="cn-text">{lines!.join('\n')}</div>
+              <div className="cn-text">{lines.join('\n')}</div>
             </More>
             <div className="cn-answers">
               <button
@@ -115,7 +117,7 @@ export function Notices({ uid, notices, asked, ask, run, isOnItsWay }: Props) {
                     at,
                     `Save as a note: ${title}`,
                     async () => {
-                      await saveAsNote(uid, doc, saved, lines!);
+                      await saveAsNote(uid, doc, saved, lines);
                       await done(ids);
                     },
                     `Saved to your notes as “${saved}”.`

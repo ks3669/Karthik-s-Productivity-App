@@ -8,7 +8,7 @@ import type { NoteSearchHit } from '../../../core/search/searchEngine';
 import { pressable } from '../../../core/ui/pressable';
 import { RowActions } from '../../../core/ui/RowActions';
 import type { NoteItem } from '../../../domain/notes/types';
-import type { LibraryRow } from '../utils/libraryRows';
+import type { LibraryRow, SharedLibraryRow } from '../utils/libraryRows';
 import {
   createdLabel,
   formatNoteUpdatedLabel,
@@ -76,7 +76,7 @@ function Found({ hit }: { hit: NoteSearchHit }) {
 }
 
 /** A note that somebody else shared with this account. */
-export function SharedRow({ row: { shares, found }, sharing }: { row: LibraryRow; sharing: Sharing }) {
+export function SharedRow({ row: { shares, found }, sharing }: { row: SharedLibraryRow; sharing: Sharing }) {
   const workspace = useContext(SharedWorkspace);
   const [item] = shares;
   return (
@@ -195,25 +195,7 @@ export function OwnRow({
             onCombine &&
             shares.every((share) => share.doc) &&
             version('Combine copies', () => onCombine(note.id))}
-          <RowActions
-            label={`More for: ${title}`}
-            actions={[
-              {
-                id: 'pin',
-                icon: note.pinned ? PinOff : Pin,
-                label: note.pinned ? 'Unpin' : 'Pin to top',
-                name: `${note.pinned ? 'Unpin' : 'Pin'} note: ${title}`,
-                run: () => onTogglePin(note.id)
-              },
-              {
-                icon: Trash2,
-                label: isShared ? 'Delete private original' : 'Delete',
-                name: `Delete ${isShared ? 'private original' : 'note'}: ${title}`,
-                run: () => onDelete(note.id),
-                danger: true
-              }
-            ]}
-          />
+          <NoteActions note={note} isShared={isShared} onTogglePin={onTogglePin} onDelete={onDelete} />
         </>
       }
     >
@@ -224,5 +206,31 @@ export function OwnRow({
         </span>
       </div>
     </Row>
+  );
+}
+
+function NoteActions({ note, isShared, onTogglePin, onDelete }:
+  Pick<OwnRowProps, 'note' | 'onTogglePin' | 'onDelete'> & { isShared: boolean }) {
+  const title = noteName(note);
+  return (
+    <RowActions
+      label={`More for: ${title}`}
+      actions={[
+        {
+          id: 'pin',
+          icon: note.pinned ? PinOff : Pin,
+          label: note.pinned ? 'Unpin' : 'Pin to top',
+          name: `${note.pinned ? 'Unpin' : 'Pin'} note: ${title}`,
+          run: () => onTogglePin(note.id)
+        },
+        {
+          icon: Trash2,
+          label: isShared ? 'Delete private original' : 'Delete',
+          name: `Delete ${isShared ? 'private original' : 'note'}: ${title}`,
+          run: () => onDelete(note.id),
+          danger: true
+        }
+      ]}
+    />
   );
 }

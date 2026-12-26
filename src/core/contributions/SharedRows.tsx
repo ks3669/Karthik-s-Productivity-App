@@ -1,6 +1,6 @@
 import { Check, Eye, LogOut, Pencil, Trash2, UserMinus, X } from 'lucide-react';
 import { RowActions, type RowAction } from '../ui/RowActions';
-import { groupCopies, isActive, roleLabel, type Share } from './api';
+import { groupCopies, isActive, roleLabel, type CopyGroup, type Share } from './api';
 import { Ask, Standing, type Question } from './parts';
 
 const labels = {
@@ -31,7 +31,8 @@ interface SharedRowsProps extends RowTools {
 /** One row for each shared note, with a line for each person on it. */
 export function SharedRows({ items, isWaiting, ...tools }: SharedRowsProps) {
   // Older servers have one copy for each person, and a guest has one place on a note.
-  const rows = groupCopies(items).flatMap((group) => (group[0].owner && group[0].doc ? [group] : group.map((item) => [item])));
+  const rows = groupCopies(items).flatMap((group) =>
+    group[0].owner && group[0].doc ? [group] : group.map((item): CopyGroup => [item]));
   return (
     <div className="rows" role="list" aria-label="Shared notes &amp; replies">
       {rows.map((group) => (
@@ -41,7 +42,7 @@ export function SharedRows({ items, isWaiting, ...tools }: SharedRowsProps) {
   );
 }
 
-function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: Share[]; isWaiting: boolean }) {
+function SharedNoteRow({ group, isWaiting, ...tools }: RowTools & { group: CopyGroup; isWaiting: boolean }) {
   const first = group.find((item) => item.state === 'accepted') ?? group[0];
   const { title, owner, doc } = first;
   const { asked, ask, run, isOnItsWay, open } = tools;
@@ -113,8 +114,17 @@ interface PersonLineProps extends Omit<RowTools, 'open'> {
   isEnding: boolean;
 }
 
-/** One person on a shared note: how it stands with them, and what can be done about it. */
-function PersonLine({ item, isAlone, isEnding, asked, ask, run, isOnItsWay }: PersonLineProps) {
+function endAccess({ state, doc, name }: Share) {
+  const accepted = state === 'accepted';
+  return {
+    by: 'end',
+    words: doc ? `End access for @${name}? Other people keep theirs.` : 'End access to this shared version?',
+    yes: accepted ? 'Stop sharing' : 'Cancel invite',
+    no: accepted ? 'Keep sharing' : 'Keep it'
+  };
+}
+
+function personActions({ item, isAlone, asked, ask, run }: PersonLineProps) {
   const { id, name, title, owner, access, state, doc, unread } = item;
   const isOn = state === 'accepted';
   /** Named like its button, for a screen reader and for the case that it does not work. */
@@ -156,12 +166,7 @@ function PersonLine({ item, isAlone, isEnding, asked, ask, run, isOnItsWay }: Pe
     actions.push({
       icon: UserMinus,
       label: isOn ? 'Stop sharing' : 'Cancel invite',
-      ...asks(does(isOn ? `Stop sharing with @${name}` : `Cancel invite to @${name}`, 'revoke'), {
-        by: 'end',
-        words: doc ? `End access for @${name}? Other people keep theirs.` : 'End access to this shared version?',
-        yes: isOn ? 'Stop sharing' : 'Cancel invite',
-        no: isOn ? 'Keep sharing' : 'Keep it'
-      })
+      ...asks(does(isOn ? `Stop sharing with @${name}` : `Cancel invite to @${name}`, 'revoke'), endAccess(item))
     });
   } else if (owner && doc && !isAlone) {
     actions.push({ icon: X, label: 'Remove from list', ...does(`Remove @${name} from this list`, 'delete') });
@@ -179,6 +184,14 @@ function PersonLine({ item, isAlone, isEnding, asked, ask, run, isOnItsWay }: Pe
     });
   }
 
+  return actions;
+}
+
+/** One person on a shared note: how it stands with them, and what can be done about it. */
+function PersonLine(props: PersonLineProps) {
+  const { item, isEnding, asked, ask, isOnItsWay } = props;
+  const { id, name, title, access, state, unread } = item;
+  const actions = personActions(props);
   return (
     <li>
       <div className="row-line hover-row">

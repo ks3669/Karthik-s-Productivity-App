@@ -29,6 +29,15 @@ describe('noteDiagram local builder', () => {
     expect(res!.root.children[0].label).toBe('Launch Checklist');
   });
 
+  it('reads nested lists once and excludes their words from the parent label', () => {
+    const html = '<ol><li>Start<ul><li data-type="taskItem" data-checked="true">Ready</li></ul></li>'
+      + '<li><ol><li>Step A</li><li>Step B</li></ol></li></ol>';
+    const result = buildLocalMermaidFromNote('Trip', html);
+    expect(result?.root.children.map((node) => node.label)).toEqual(['Start', '[x] Ready', 'Step A']);
+    expect(result?.root.children.at(-1)?.children.map((node) => node.label)).toEqual(['Step B']);
+    expect(result?.nodeCount).toBe(5);
+  });
+
   it('returns null when a note has no content blocks', () => {
     expect(buildLocalMermaidFromNote('Empty', '')).toBeNull();
   });

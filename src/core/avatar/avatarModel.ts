@@ -9,14 +9,14 @@ export const palettes = [
   ['Slate', '#d6d9dd', '#909aa3', '#343b48'],
   ['Lagoon', '#a6dfd8', '#359fa3', '#14475a'],
   ['Olive', '#ece5bc', '#aca76b', '#53573b']
-];
+] as const;
 export const scenes = [
   ['Summit', 'M0 41L17 13L48 48H0Z', 'M0 47L34 19L60 48H0Z'],
   ['Tide', 'M0 22Q16 33 48 18V48H0Z', 'M0 37Q12 24 48 32V48H0Z'],
   ['Mesa', 'M0 17H16L20 29H48V48H0Z', 'M0 36H25L31 23H48V48H0Z'],
   ['Valley', 'M0 32Q23 7 48 29V48H0Z', 'M0 24Q24 40 48 24V48H0Z'],
   ['Dune', 'M0 31Q16 8 48 38V48H0Z', 'M0 42Q37 35 48 12V48H0Z']
-];
+] as const;
 export const options = palettes.flatMap(([color], i) =>
   scenes.map(([scene], j) => ({ id: i * scenes.length + j, name: color + ' ' + scene }))
 );

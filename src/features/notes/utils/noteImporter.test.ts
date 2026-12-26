@@ -34,6 +34,14 @@ describe('On-device note import', () => {
     expect(html).toContain('&lt;script&gt;');
   });
 
+  it('keeps malformed headings as text and closes lists between kinds', () => {
+    const html = markdownToTipTapHtml('### Read\n1. First\n- Second\n☐ Third\n✔ Fourth\n#### Too deep\n#No gap');
+    expect(html).toContain('<h3>Read</h3><ol><li><p>First</p></li></ol><ul><li><p>Second</p></li></ul>');
+    expect(html).toContain('data-checked="false"><p>Third</p>');
+    expect(html).toContain('data-checked="true"><p>Fourth</p>');
+    expect(html).toContain('</ul><p>#### Too deep</p><p>#No gap</p>');
+  });
+
   it.each([
     ['5 * 3 * 2 = 30', '5 * 3 * 2 = 30'],
     ['5*3*2 = 30', '5*3*2 = 30'],
