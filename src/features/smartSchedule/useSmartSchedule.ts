@@ -6,6 +6,7 @@ import { listPersonalMemories, resolvePersonalCategoryMatch } from './memory/per
 import {
   enableLocalMl,
   isLocalMlEnabled,
+  loadActivePredictor,
   predictLocalSchedule,
   subscribeBgeState
 } from './registry';
@@ -24,6 +25,8 @@ export interface SmartScheduleState {
     | 'unsure'
     | 'model-error';
   suggestion: ScheduleSuggestion | null;
+  /** The model is still thinking about a category for exactly these words. */
+  isGuessing: boolean;
   downloadProgress: number;
   canEnable: boolean;
   enableModel: () => void;
@@ -39,6 +42,7 @@ export function useSmartSchedule(
   const [optInTick, setOptInTick] = useState(0);
   /** The words everything below is about. Right after a new letter it is still about the words before. */
   const [about, setAbout] = useState('');
+  const [guessedFor, setGuessedFor] = useState('');
 
   const reqSeqRef = useRef(0);
   const trimmed = title.trim();
@@ -47,6 +51,11 @@ export function useSmartSchedule(
   useEffect(() => {
     return subscribeBgeState(setModelState);
   }, []);
+
+  // The part that knows the categories is a file of its own. It is there before the first words are.
+  useEffect(() => {
+    if (isLocalMlEnabled()) loadActivePredictor().catch(() => {});
+  }, [optInTick]);
 
   useEffect(() => {
     const reqId = ++reqSeqRef.current;
@@ -106,6 +115,7 @@ export function useSmartSchedule(
             }
           }
 
+          setGuessedFor(trimmed);
           // Never guess a default date or time when the reminder is generic.
           if (!category && !explicit) {
             setStatus('unsure');
@@ -124,7 +134,9 @@ export function useSmartSchedule(
           setStatus('ready');
         })
         .catch(() => {
-          if (reqId === reqSeqRef.current && !explicit) setStatus('model-error');
+          if (reqId !== reqSeqRef.current) return;
+          setGuessedFor(trimmed);
+          if (!explicit) setStatus('model-error');
         });
     }, PREDICT_DEBOUNCE_MS);
 
@@ -156,6 +168,7 @@ export function useSmartSchedule(
   return {
     status: isStale ? 'idle' : effectiveStatus,
     suggestion: isStale ? null : suggestion,
+    isGuessing: enabled && trimmed.length >= MIN_TITLE_LENGTH && guessedFor !== trimmed && !loadFailed && isLocalMlEnabled(),
     downloadProgress,
     canEnable,
     enableModel
