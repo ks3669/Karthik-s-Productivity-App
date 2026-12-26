@@ -748,10 +748,20 @@ const WALKS = [
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion, checkSecretWord, checkRandomUse
 ];
+/**
+ * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
+ * Chromium has, like typing the way a phone does, or measure places to the pixel, where letters are wider or
+ * narrower elsewhere. Saving, several devices, reminders, sharing and a new version are the same in all three.
+ */
+const EVERYWHERE = [
+  checkNewVersion, checkTwoDevices, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
+  checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton
+];
 const wanted = process.argv.slice(2);
+const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;
 const byName = wanted.filter(name => name.startsWith('check'));
 const [part, parts] = byName.length ? [1, 1] : (wanted[0] ?? '1/1').split('/').map(Number);
-const waiting = WALKS.filter((walk, i) => (byName.length ? byName.includes(walk.name) : i % parts === part - 1));
+const waiting = byName.length ? WALKS.filter(walk => byName.includes(walk.name)) : all.filter((_, i) => i % parts === part - 1);
 assert.ok(waiting.length && waiting.length >= byName.length, `There is no ${wanted.join(' ')}`);
 const [mine, passed, failed] = [waiting.length, [], []];
 
@@ -782,7 +792,7 @@ try {
   }));
   assert.deepEqual(failed, []);
   assert.equal(passed.length, mine);
-  console.log(`Part ${byName.length ? 'by name' : `${part} of ${parts}`}: ${mine} of ${WALKS.length} walks passed. ${passed.join(', ')}`);
+  console.log(`Part ${byName.length ? 'by name' : `${part} of ${parts}`}: ${mine} of ${all.length} walks passed. ${passed.join(', ')}`);
 } finally {
   await site.close();
 }

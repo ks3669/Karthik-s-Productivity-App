@@ -96,9 +96,37 @@ jobs:
       - run: .github/quality/node_modules/.bin/playwright install --only-shell chromium
       - run: node .github/quality/browser.mjs ${{ matrix.part }}
 
+  others:
+    name: Safari's engine and Firefox (${{ matrix.browser }})
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build for isolated browser tests
+        env:
+          VITE_SUPABASE_URL: https://mock.supabase.co
+          VITE_SUPABASE_ANON_KEY: synthetic
+        run: npm run build
+      - run: npm ci --prefix .github/quality --ignore-scripts
+      - run: .github/quality/node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      - run: node .github/quality/browser.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
+
   test-and-build:
     if: always()
-    needs: [code, units, browser]
+    needs: [code, units, browser, others]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -108,7 +136,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "Results: $RESULTS"
-          [[ "$RESULTS" == "success success success" ]]
+          [[ "$RESULTS" == "success success success success" ]]
 
   production:
     needs: test-and-build
