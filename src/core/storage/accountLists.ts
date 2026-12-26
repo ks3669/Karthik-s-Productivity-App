@@ -121,7 +121,7 @@ export function joinServerLists(uid: string, key: ListKey, news: ListState, isDo
   for (const part of PARTS) {
     const name = nameOf(key, part);
     const list = lists[part] ?? mine[part];
-    const isNew = !sameJson(list, mine[part]);
+    const isNew = list !== undefined && !sameJson(list, mine[part]);
     if (isNew) {
       putAccountValue(uid, name, list);
       noteVersion(name, list);
