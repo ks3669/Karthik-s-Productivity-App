@@ -204,7 +204,8 @@ async function findsOnPhones(browser, origin) {
     await findsOf(page).getByRole('button', { name: 'Change it', exact: true }).tap();
     await findsOf(page).getByLabel('Title', { exact: true }).waitFor();
     await press('More for: Return the books');
-    await findsOf(page).getByRole('button', { name: 'Dismiss', exact: true }).waitFor();
+    // The one that was open before may still be closing, with a "Dismiss" of its own.
+    await findsOf(page).getByRole('group', { name: 'More for: Return the books' }).getByRole('button', { name: 'Dismiss', exact: true }).waitFor();
     await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(readable, '.finds'), [], `the finds can be read and pressed at ${width}`);
     await close();
