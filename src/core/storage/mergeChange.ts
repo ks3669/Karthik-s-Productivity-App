@@ -1,5 +1,5 @@
 import { hashEmbeddingText } from '../search/similarity';
-import { hasAllOf, joinText, joinUnknown, withoutTicks } from './joinText';
+import { hasAllOf, hasWordsOf, joinText, joinUnknown, withoutTicks } from './joinText';
 import { itemTimestamp, sameJson, type SyncIdItem } from './syncMerge';
 
 /** A list whose items have an id, with its Recycle Bin. A part that is left out did not change. */
@@ -216,10 +216,15 @@ export function withoutHalves(server: ListState): ListState {
  * closed before it could save, or this tab missed something. The newest version of every item
  * stays, in the list or the bin it was last in. A pin and the order have no time of their own.
  * `equal` says which copy counts for those.
+ *
+ * With `keepsBoth`, the older text of a note becomes a note of its own when it has words that the
+ * newer one does not have. Maybe somebody took them out, and then it is one note too many. But maybe
+ * whoever wrote the newer one never saw them.
  */
-export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'other'): ListState {
+export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'other', keepsBoth = false): ListState {
   const [there, here] = [placesOf(saved), placesOf(other)];
   const result = new Map(there);
+  const extras = new Map<string, string>();
   for (const [id, theirs] of here) {
     const ours = there.get(id);
     if (!ours) result.set(id, theirs);
@@ -228,9 +233,17 @@ export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'o
     const [later, earlier] = newer > 0 || (newer === 0 && equal === 'other') ? [theirs, ours] : [ours, theirs];
     result.set(id, { part: later.part, item: withNewerWords(later.item, earlier.item) });
   }
+  // Only now, because an extra note from the last time can be among them.
+  for (const id of keepsBoth ? here.keys() : []) {
+    const { item, part } = result.get(id)!;
+    const other = [there, here].map((places) => places.get(id)?.item).find((one) => one && hasMissingWords(one, item));
+    const extra = other && keepOtherText({ id }, item, other, true, result, part);
+    if (extra) extras.set(id, extra);
+  }
   return arrange(saved, saved, result, (part) => {
     const [ids, others] = [idsIn(there, part), idsIn(here, part)];
-    return equal === 'other' && changedOrder(ids, others) ? weave(others, ids) : weave(ids, others);
+    const order = equal === 'other' && changedOrder(ids, others) ? weave(others, ids) : weave(ids, others);
+    return order.flatMap((id) => [id, ...(extras.has(id) ? [extras.get(id)!] : [])]);
   });
 }
 
@@ -452,6 +465,12 @@ function keepOtherText(
   };
   result.set(id, { item: extra, part });
   return id;
+}
+
+/** Whether a version of a note has words that the one that stays does not have. Something that was deleted for good has no text. */
+function hasMissingWords(item: SyncIdItem, kept: SyncIdItem): boolean {
+  const [text, there] = [item, kept].map(textOf);
+  return !kept.purged && text !== undefined && there !== undefined && text !== there && !hasWordsOf(there, text);
 }
 
 /** Whether a version of a note has words that are neither in the other one nor in the one that both were made from. */

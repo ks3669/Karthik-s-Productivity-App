@@ -264,7 +264,8 @@ it('moves old readable copies: unsent work is uploaded, nothing is lost, nothing
   const tab = await openTab(ANN);
   await tab.flushPendingUserSync();
   const titles = (cloud.get(ANN)!.get(K.NOTES) as { title: string }[]).map(({ title }) => title).sort();
-  expect(titles).toEqual(['Edited here', 'Only here']);
+  // Nobody knows whether the old copy had seen the text from the cloud. So that one stays as well.
+  expect(titles).toEqual(['Cloud version (other version)', 'Edited here', 'Only here']);
   expect(await tab.localStore.get(K.REMINDERS, [])).toMatchObject([{ title: 'Newer in cloud' }]);
   // Never marked as unsent, but missing online, so it is uploaded instead of deleted.
   expect(cloud.get(ANN)!.get(K.AVATAR)).toBe(9);

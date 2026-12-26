@@ -116,7 +116,8 @@ export function joinServerLists(uid: string, key: ListKey, news: ListState, isDo
   const markers = server.bin?.filter(({ purged }) => purged).length ?? 0;
   const lists = was
     ? joinServer(was, mine, server, (item) => isMade(key, item), markers < MARKER_MAX_COUNT && heardLately(), !waitsForAnswer(key))
-    : addNewer(withoutHalves(server), mine, 'other');
+    // This tab was just opened. What is here was left behind by a page that was closed before it could send it.
+    : addNewer(withoutHalves(server), mine, 'other', true);
   let changed = false;
   for (const part of PARTS) {
     const name = nameOf(key, part);

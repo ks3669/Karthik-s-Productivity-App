@@ -444,4 +444,11 @@ export function hasAllOf(long: string | undefined, text: string): boolean {
   return false;
 }
 
+/** The same with more than one piece more: every word of `text` is in `long`, in the same order. A tick does not matter. */
+export function hasWordsOf(long: string, text: string): boolean {
+  if (hasAllOf(long, text)) return true;
+  const [pieces, wanted] = [long, text].map((html) => (html.replace(TAGS, ' ').match(PIECES) ?? []).filter((piece) => piece.trim()));
+  return hasPieces(pieces, wanted);
+}
+
 const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);

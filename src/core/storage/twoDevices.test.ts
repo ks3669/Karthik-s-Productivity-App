@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BIN_OF, STORAGE_KEYS as K } from './keys';
 import { ServerRows } from './pretendServer';
@@ -20,6 +21,10 @@ const saves = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(u
 const downloads = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url).includes('playground_kv') && !init?.method);
 const signOut: (() => void)[] = [];
 const held: { name: string }[] = [];
+/** Pages that are gone, with the device they were on. All devices share one storage here, but nobody finds what is on another one. */
+const closed: { name: string; device: string }[] = [];
+/** The device that is doing something. */
+const at = new AsyncLocalStorage<string>();
 const RealChannel = globalThis.BroadcastChannel;
 
 const note = (id: string, updatedAt = 1, more: Partial<Note> = {}): Note =>
@@ -28,11 +33,25 @@ const idsOf = (list: { id: string }[]) => list.map(({ id }) => id);
 
 /** Two of these with the same name are two tabs in one browser. */
 async function open(name: string) {
+  const device = await at.run(name, () => openPage(name));
+  const there = (work: unknown) => (typeof work === 'function' ? (...all: unknown[]) => at.run(name, () => work(...all)) : work);
+  return Object.fromEntries(Object.entries(device).map(([key, value]) => [key, there(value)])) as typeof device;
+}
+
+async function openPage(name: string) {
+  const channels: BroadcastChannel[] = [];
   vi.stubGlobal('BroadcastChannel', class extends RealChannel {
-    constructor(channel: string) { super(name + channel); }
+    constructor(channel: string) {
+      super(name + channel);
+      channels.push(this);
+    }
   });
+  const locks = held.length;
   vi.resetModules();
-  const [store, scope, trash] = await Promise.all([import('./localStore'), import('./scope'), import('./trashSync')]);
+  const [store, scope, trash, { isAccountLoaded }] = await Promise.all([
+    import('./localStore'), import('./scope'), import('./trashSync'), import('./accountStore')
+  ]);
+  const lock = held[locks];
   scope.setActiveUserScopeId(ANN);
   signOut.push(() => scope.setActiveUserScopeId(null));
   await store.syncUserWorkspaceNow(ANN, { fullRefresh: true });
@@ -40,14 +59,20 @@ async function open(name: string) {
     items: await store.localStore.get<Note[]>(K.NOTES, []), bin: await store.localStore.get<Note[]>(K.NOTES_TRASH, [])
   });
   return {
-    ...store, ...trash, lists,
+    ...store, ...trash, lists, isAccountLoaded,
     /** Somebody changes something. The app sends it a moment later. */
     async change(update: (shown: Lists) => Partial<Lists>) {
       const before = await lists();
       await store.localStore.change(K.NOTES, before, { ...before, ...update(before) });
     },
     send: () => store.flushPendingUserSync(),
-    look: () => store.syncUserWorkspaceNow(ANN)
+    look: () => store.syncUserWorkspaceNow(ANN),
+    /** The page is gone, for example because the phone needs the room. What it could not send is still in the browser. */
+    close() {
+      closed.push({ ...held.splice(held.indexOf(lock), 1)[0], device: name });
+      channels.forEach((channel) => channel.close());
+      scope.setActiveUserScopeId(null);
+    }
   };
 }
 
@@ -83,7 +108,7 @@ async function inTheEnd(...devices: Device[]): Promise<Lists> {
 
 beforeEach(() => {
   localStorage.clear();
-  held.length = 0;
+  held.length = closed.length = 0;
   server = new ServerRows();
   Object.assign(network, { isDown: false, losesAnswers: false, before: undefined });
   const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
@@ -92,7 +117,8 @@ beforeEach(() => {
   }));
   // Nobody takes the work of another open device for something that a closed tab left behind.
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: {
-    request: async (name: string) => { held.push({ name }); }, query: async () => ({ held })
+    request: async (name: string) => { held.push({ name }); },
+    query: async () => ({ held: [...held, ...closed.filter(({ device }) => device !== at.getStore())] })
   } }));
   vi.stubEnv('VITE_SUPABASE_URL', 'https://mock.supabase.co');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'mock');
@@ -604,7 +630,7 @@ describe('devices that do everything in any order', () => {
   const sentence = (word: string) => [word, ...['b', 'c', 'd', 'e', 'f'].map((letter) => word + letter)];
 
   /** Two or three devices, each with a clock of its own. Now and then there is no network. In every other run, answers get lost too. */
-  async function live(seed: number, steps: number) {
+  async function live(seed: number, steps: number, closesPages = false) {
     const roll = dice(seed);
     const begin = (word: string, at: number): [string, Story] =>
       [word, { words: new Map(sentence(word).map((one) => [one, at])), touched: at, purged: 0, isSure: true }];
@@ -650,8 +676,14 @@ describe('devices that do everything in any order', () => {
       now += 1 + roll(4000);
       Object.assign(network, { isDown: !roll(5), losesAnswers: losesAnswers && !roll(8) });
       const me = roll(devices.length);
+      if (closesPages && !roll(10)) {
+        devices[me].close();
+        devices[me] = await open(`device ${me}`);
+      }
       const [device, what] = [devices[me], roll(10)];
-      if (what < 6) await act(device, now + clocks[me]);
+      // Before its work is there, a page that was opened without a network shows nothing that somebody could change.
+      if (!device.isAccountLoaded()) await device.look();
+      else if (what < 6) await act(device, now + clocks[me]);
       else if (what < 8) await device.send();
       else if (what < 9) await device.look();
       else await Promise.all(devices.map((one) => one.send()));
@@ -679,6 +711,122 @@ describe('devices that do everything in any order', () => {
       const needed = [...words].filter(([, at]) => found && (!purged || (isExact && at > purged))).map(([word]) => word);
       expect(needed.filter((word) => !there.includes(word)), `${id} has everything`).toEqual([]);
     }
+  });
+
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('loses no word when pages are closed now and then, run %i', async (seed) => {
+    const { stories, isExact, lists: { items, bin } } = await live(seed, 40, true);
+    const all = [...items, ...bin];
+    expect(idsOf(all).filter((id) => !stories.has(id.split('-')[0])), 'nothing else came up').toEqual([]);
+    expect(new Set(idsOf(all)).size, 'each one is in one place').toBe(all.length);
+    for (const [id, { words, touched, purged }] of stories) {
+      const versions = all.filter((item) => item.id.split('-')[0] === id && !item.purged);
+      if (!versions.some((item) => item.id === id)) expect(purged, `${id} is gone`).toBeGreaterThan(isExact ? touched : 0);
+      const there = versions.flatMap(({ html }) => wordsIn(html));
+      const needed = [...words].filter(([, at]) => !purged || (isExact && at > purged)).map(([word]) => word);
+      expect(needed.filter((word) => !there.includes(word)), `${id} has everything`).toEqual([]);
+    }
+  });
+});
+
+describe('a page that was closed before it could send a note', () => {
+  const rows = (...words: string[]) => words.map((row) => `<p>${row}</p>`).join('');
+  const texts = (list: Note[]) => list.map(({ title, html }) => [title, html]);
+  const [START, WATER] = [rows('Train at nine', 'Bags'), rows('Train at nine', 'Bags', 'Bring water')];
+  const TICKETS = rows('Train at nine', 'Buy tickets', 'Bags');
+  const OTHER = ['Other', '<p>Other</p>'];
+  let phone: Device, computer: Device;
+  beforeEach(async () => {
+    server.set(K.NOTES, [note('Trip', 1, { html: START }), note('Other')]);
+    [phone, computer] = [await open('phone'), await open('computer')];
+  });
+  /** On the phone, somebody changes something without a network. Then the page is closed, and opened again later. */
+  const writeAndClose = async (update: (shown: Lists) => Partial<Lists>) => {
+    network.isDown = true;
+    await phone.change(update);
+    await phone.send();
+    phone.close();
+    network.isDown = false;
+  };
+  const onComputer = async (update: (shown: Lists) => Partial<Lists>) => {
+    await computer.change(update);
+    expect(await computer.send()).toBe(true);
+  };
+
+  it.each([
+    ['later', 90, TICKETS, WATER], ['earlier', 20, WATER, TICKETS]
+  ])('has the words of both when the computer wrote in the same note %s', async (_name, updatedAt, newer, older) => {
+    await writeAndClose(edit('Trip', { html: WATER, updatedAt: 50 }));
+    await onComputer(edit('Trip', { html: TICKETS, updatedAt }));
+    phone = await open('phone');
+    expect(texts((await inTheEnd(phone, computer)).items)).toEqual([['Trip', newer], ['Trip (other version)', older], OTHER]);
+  });
+
+  it('makes no other version when nobody else wrote in the note', async () => {
+    await writeAndClose(edit('Trip', { html: WATER.replace('Bags', 'Bags and shoes'), updatedAt: 50 }));
+    await onComputer(edit('Other', { html: '<p>Other things</p>', updatedAt: 90 }));
+    phone = await open('phone');
+    expect(texts((await inTheEnd(phone, computer)).items)).toEqual([
+      ['Trip', rows('Train at nine', 'Bags and shoes', 'Bring water')], ['Other', '<p>Other things</p>']
+    ]);
+  });
+
+  it('makes no other version when the last save got there, and the computer went on from it', async () => {
+    network.losesAnswers = true;
+    await phone.change(edit('Trip', { html: WATER, updatedAt: 50 }));
+    await phone.send();
+    phone.close();
+    network.losesAnswers = false;
+    await computer.look();
+    await onComputer(edit('Trip', { html: `${rows('Buy tickets')}${WATER}${rows('Call Ben')}`, updatedAt: 90 }));
+    phone = await open('phone');
+    expect(texts((await inTheEnd(phone, computer)).items)).toEqual([['Trip', rows('Buy tickets', 'Train at nine', 'Bags', 'Bring water', 'Call Ben')], OTHER]);
+  });
+
+  // This is one note too many. But the page does not know any more what it had from the server and what was changed in it.
+  it('keeps the text from before as well when somebody took words out, on the phone or on the computer', async () => {
+    await writeAndClose(edit('Trip', { html: rows('Train at ten'), updatedAt: 50 }));
+    await onComputer(edit('Other', { html: '<p>Something else</p>', updatedAt: 90 }));
+    phone = await open('phone');
+    expect(texts((await inTheEnd(phone, computer)).items)).toEqual([
+      ['Trip', rows('Train at ten')], ['Trip (other version)', START], ['Other', '<p>Something else</p>'], ['Other (other version)', '<p>Other</p>']
+    ]);
+  });
+
+  it('makes one other version, also when the page is closed again and again before it can save', async () => {
+    await writeAndClose(edit('Trip', { html: WATER, updatedAt: 50 }));
+    await onComputer(edit('Trip', { html: TICKETS, updatedAt: 20 }));
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method && String(url).includes('playground_kv')) throw new TypeError('offline');
+      return real(url, init);
+    });
+    for (let i = 0; i < 3; i += 1) {
+      phone = await open('phone');
+      expect(texts((await phone.lists()).items)).toEqual([['Trip', WATER], ['Trip (other version)', TICKETS], OTHER]);
+      phone.close();
+    }
+    vi.mocked(fetch).mockImplementation(real);
+    phone = await open('phone');
+    expect((await inTheEnd(phone, computer)).items).toHaveLength(3);
+  });
+
+  it('has the words of both in the bin when the computer wrote in the note and then deleted it', async () => {
+    await writeAndClose(edit('Trip', { html: WATER, updatedAt: 50 }));
+    await onComputer(edit('Trip', { html: TICKETS, updatedAt: 80 }));
+    await onComputer(discard('Trip', 90));
+    phone = await open('phone');
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect([texts(items), texts(bin)]).toEqual([[OTHER], [['Trip', TICKETS], ['Trip (other version)', WATER]]]);
+    expect(bin.every(({ deletedAt }) => deletedAt)).toBe(true);
+  });
+
+  it('brings nothing back of a note that was deleted for good later', async () => {
+    await writeAndClose(edit('Trip', { html: WATER, updatedAt: 50 }));
+    await onComputer(discard('Trip', 90));
+    expect(await computer.executeConfirmedPermanentDelete({ id: 'Trip', activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] })).toMatchObject({ status: 'ok' });
+    phone = await open('phone');
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect([texts(items), bin.map(({ purged, html }) => [purged, html])]).toEqual([[OTHER], [[true, undefined]]]);
   });
 });
 

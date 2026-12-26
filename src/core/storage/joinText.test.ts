@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { joinText, joinUnknown } from './joinText';
+import { hasWordsOf, joinText, joinUnknown } from './joinText';
 
 /**
  * Writes a text the way the editor stores it. Every line is a row: "- " is a box in a checklist, "x "
@@ -333,4 +333,17 @@ describe('two people who change a text at random places', () => {
       check(all.every((word) => known.has(word)), 'a word that nobody wrote', story);
     }
   });
+});
+
+describe('whether a text has every word of another one', () => {
+  it.each([
+    ['rows in front of it and behind it', html('Buy bread', 'Trip', 'Call Ben'), html('Trip'), true],
+    ['more words in several places', html('Trip to the lake', 'Train at nine, then the bus'), html('Trip', 'Train at nine'), true],
+    ['the rest of a word', html('Water and bread'), html('Water and br'), true],
+    ['a tick, another kind of line and a new one', html('x Tent', '- Mats', '- Lamp'), html('- Tent', '* Mats'), true],
+    ['something instead of blank rows', html('Trip'), html('', '', ''), true],
+    ['one word less', html('Take the train', 'Buy tickets'), html('Do not take the train'), false],
+    ['another number', html('Train at 10', 'Buy tickets'), html('Train at 9'), false],
+    ['the rows the other way round', html('Bags', 'Trip'), html('Trip', 'Bags'), false]
+  ])('%s', (_name, long, text, has) => expect(hasWordsOf(long, text)).toBe(has));
 });
