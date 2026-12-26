@@ -77,54 +77,87 @@ interface ReminderCardProps {
 }
 
 /** One reminder: a circle, its words, and right behind them all that belongs to it. Its steps are below. */
-export function ReminderCard({
-  reminder,
-  now,
-  place,
-  above,
-  isCategoryAlone = false,
-  isTicking = false,
-  isOnItsWay = false,
-  reminders,
-  isHighlighted = false,
-  onStopHighlight,
-  isSubComposerOpen,
-  isScheduleOpen,
-  isCategoryOpen = false,
-  canMove = false,
-  isInHand = false,
-  onTogglePrimary,
-  onEditPrimaryTitle,
-  onDeletePrimary,
-  onToggleSubComposer,
-  onCloseSubComposer,
-  newStep,
-  onToggleSchedule,
-  onCloseSchedule,
-  onUpdateSchedule,
-  onClearCategory,
-  onToggleCategory,
-  onChooseCategory,
-  onPressCategory,
-  onAdvanceRecurring,
-  onAddSub,
-  onEditSubTitle,
-  onToggleSub,
-  onDeleteSub,
-  onFocusTask,
-  onStartIgnition,
-  onOpenNote
-}: ReminderCardProps) {
+export function ReminderCard(props: ReminderCardProps) {
+  const {
+    reminder, isTicking = false, isOnItsWay = false, isHighlighted = false, onStopHighlight,
+    isSubComposerOpen, isScheduleOpen, isCategoryOpen = false, canMove = false,
+    onTogglePrimary, onEditPrimaryTitle
+  } = props;
   const [editing, setEditing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const isOpen = isScheduleOpen || isCategoryOpen || isSubComposerOpen;
   useSeenWhenOpen(row, isOpen);
 
-  const { id, completed, category, tag, title, schedule, postponeCount = 0 } = reminder;
-  const steps = reminder.subReminders;
-  const isRepeating = Boolean(schedule && schedule.repeat !== 'none');
+  const { id, completed, title } = reminder;
   const isMovable = canMove && !editing && !isOpen;
 
+  return (
+    <div
+      ref={row}
+      data-reminder-id={id}
+      inert={isOnItsWay}
+      onPointerEnter={() => {
+        if (isHighlighted) onStopHighlight?.();
+      }}
+      className={cardClass(props, isMovable)}
+    >
+      <div className="row-line hover-row">
+        {canMove && (
+          <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
+            <GripVertical size={14} />
+          </span>
+        )}
+        {isTicking && (
+          <span className="rem-way-back" aria-hidden="true">
+            <svg className="is-ring" viewBox="0 0 28 28">
+              <circle cx="14" cy="14" r="12.5" pathLength={100} />
+            </svg>
+            <Undo2 className="is-arrow" size={11} strokeWidth={2.5} />
+          </span>
+        )}
+        <input
+          type="checkbox"
+          className={`tick${isTicking ? ' just-done' : ''}`}
+          checked={completed}
+          aria-label={`Toggle reminder: ${title}`}
+          title={isTicking ? 'Press again to take it back' : undefined}
+          onChange={() => onTogglePrimary(id)}
+        />
+        <div className="row-words">
+          <Rename
+            words={title}
+            label="Edit reminder title"
+            max={LONGEST_TITLE}
+            keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+            onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
+            onEditing={setEditing}
+          />{' '}
+          <RowInfo {...props} />
+        </div>
+      </div>
+
+      <RowOptions {...props} isOpen={isOpen} />
+    </div>
+  );
+}
+
+function cardClass({ reminder, isTicking, isHighlighted, isInHand }: ReminderCardProps, isMovable: boolean) {
+  return [
+    'row reminder-card',
+    reminder.completed && !isTicking && 'is-done',
+    isTicking && 'is-ticking',
+    isHighlighted && 'just-found',
+    isMovable && 'is-movable',
+    isInHand && 'is-in-hand'
+  ].filter(Boolean).join(' ');
+}
+
+/** Keep the same order in the row and in its More menu. */
+function rowActions({
+  reminder, isScheduleOpen, isCategoryOpen = false, onToggleSchedule, onStartIgnition,
+  onFocusTask, onToggleSubComposer, onToggleCategory, onClearCategory, onDeletePrimary
+}: ReminderCardProps) {
+  const { completed, schedule, title, id, category } = reminder;
   const actions: RowAction[] = [];
   if (!completed) {
     actions.push({
@@ -183,122 +216,102 @@ export function ReminderCard({
     run: () => onDeletePrimary(id),
     danger: true
   });
+  return { actions, clearCategory };
+}
+
+function RowInfo(props: ReminderCardProps) {
+  const {
+    reminder, now, place, above, isTicking, isScheduleOpen, onToggleSchedule,
+    isCategoryAlone, onPressCategory, onOpenNote, onAdvanceRecurring
+  } = props;
+  const {
+    id, title, completed, tag, category, schedule, postponeCount = 0, sourceNoteId, subReminders: steps
+  } = reminder;
+  const isRepeating = Boolean(schedule && schedule.repeat !== 'none');
+  const { actions, clearCategory } = rowActions(props);
 
   return (
-    <div
-      ref={row}
-      data-reminder-id={id}
-      inert={isOnItsWay}
-      onPointerEnter={() => {
-        if (isHighlighted) onStopHighlight?.();
-      }}
-      className={`row reminder-card${completed && !isTicking ? ' is-done' : ''}${isTicking ? ' is-ticking' : ''}${
-        isHighlighted ? ' just-found' : ''
-      }${isMovable ? ' is-movable' : ''}${isInHand ? ' is-in-hand' : ''}`}
-    >
-      <div className="row-line hover-row">
-        {canMove && (
-          <span className="rem-drag-handle" title="Drag to reorder" aria-hidden="true">
-            <GripVertical size={14} />
-          </span>
-        )}
-        {isTicking && (
-          <span className="rem-way-back" aria-hidden="true">
-            <svg className="is-ring" viewBox="0 0 28 28">
-              <circle cx="14" cy="14" r="12.5" pathLength={100} />
-            </svg>
-            <Undo2 className="is-arrow" size={11} strokeWidth={2.5} />
-          </span>
-        )}
-        <input
-          type="checkbox"
-          className={`tick${isTicking ? ' just-done' : ''}`}
-          checked={completed}
-          aria-label={`Toggle reminder: ${title}`}
-          title={isTicking ? 'Press again to take it back' : undefined}
-          onChange={() => onTogglePrimary(id)}
-        />
-        <div className="row-words">
-          <Rename
-            words={title}
-            label="Edit reminder title"
-            max={LONGEST_TITLE}
-            keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-            onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
-            onEditing={setEditing}
-          />{' '}
-          <span className="row-info">
-            <When
-              // As long as it can be taken back the line says what it said, so it never gets longer.
-              reminder={isTicking ? { ...reminder, completed: false, completedAt: undefined } : reminder}
-              now={now}
-              place={place}
-              above={above === 'category' ? undefined : above}
-              postponeCount={postponeCount}
-              isOpen={isScheduleOpen}
-              onPress={() => onToggleSchedule(id)}
-            />
-            {tag && tag !== 'General' && (
-              <span className="tag">
-                <i className="dot" data-kind={tag} aria-hidden="true" />
-                {tag}
-              </span>
-            )}
-            {category && above !== 'category' && (
-              <span className="rem-tag">
-                <button
-                  type="button"
-                  className="tag"
-                  title={isCategoryAlone ? 'Show everything again' : `Show only ${REMINDER_CATEGORY_LABELS[category]}`}
-                  onClick={() => onPressCategory?.(id)}
-                >
-                  <i className="dot" data-kind={category} aria-hidden="true" />
-                  <span>{REMINDER_CATEGORY_LABELS[category]}</span>
-                </button>
-                {clearCategory && (
-                  <button
-                    type="button"
-                    className="rem-cat-clear-btn"
-                    aria-label={`Remove ${REMINDER_CATEGORY_LABELS[category]} category from ${title}`}
-                    title="Remove category"
-                    onClick={clearCategory}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                )}
-              </span>
-            )}
-            {steps.length > 0 && (
-              <span className="tag">
-                {steps.filter((step) => step.completed).length} of {steps.length} done
-              </span>
-            )}
-            {reminder.sourceNoteId && onOpenNote && (
-              <button
-                type="button"
-                onClick={() => onOpenNote(reminder.sourceNoteId!)}
-                title={`Open the note: ${reminder.sourceNoteTitle || 'Note'}`}
-                className="tag rem-note-link"
-              >
-                <FileText size={12} aria-hidden="true" />
-                <span className="truncate">{reminder.sourceNoteTitle || 'Linked note'}</span>
-              </button>
-            )}
-            {completed && isRepeating && (
-              <button
-                type="button"
-                className="btn plain is-strong"
-                title="Skip to next occurrence"
-                onClick={() => onAdvanceRecurring(id)}
-              >
-                Next
-              </button>
-            )}
-            <RowActions actions={actions} label={`More for: ${title}`} />
-          </span>
-        </div>
-      </div>
+    <span className="row-info">
+      <When
+        // As long as it can be taken back the line says what it said, so it never gets longer.
+        reminder={isTicking ? { ...reminder, completed: false, completedAt: undefined } : reminder}
+        now={now}
+        place={place}
+        above={above === 'category' ? undefined : above}
+        postponeCount={postponeCount}
+        isOpen={isScheduleOpen}
+        onPress={() => onToggleSchedule(id)}
+      />
+      {tag && tag !== 'General' && (
+        <span className="tag">
+          <i className="dot" data-kind={tag} aria-hidden="true" />
+          {tag}
+        </span>
+      )}
+      {category && above !== 'category' && (
+        <span className="rem-tag">
+          <button
+            type="button"
+            className="tag"
+            title={isCategoryAlone ? 'Show everything again' : `Show only ${REMINDER_CATEGORY_LABELS[category]}`}
+            onClick={() => onPressCategory?.(id)}
+          >
+            <i className="dot" data-kind={category} aria-hidden="true" />
+            <span>{REMINDER_CATEGORY_LABELS[category]}</span>
+          </button>
+          {clearCategory && (
+            <button
+              type="button"
+              className="rem-cat-clear-btn"
+              aria-label={`Remove ${REMINDER_CATEGORY_LABELS[category]} category from ${title}`}
+              title="Remove category"
+              onClick={clearCategory}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      )}
+      {steps.length > 0 && (
+        <span className="tag">
+          {steps.filter((step) => step.completed).length} of {steps.length} done
+        </span>
+      )}
+      {sourceNoteId && onOpenNote && (
+        <button
+          type="button"
+          onClick={() => onOpenNote(sourceNoteId)}
+          title={`Open the note: ${reminder.sourceNoteTitle || 'Note'}`}
+          className="tag rem-note-link"
+        >
+          <FileText size={12} aria-hidden="true" />
+          <span className="truncate">{reminder.sourceNoteTitle || 'Linked note'}</span>
+        </button>
+      )}
+      {completed && isRepeating && (
+        <button
+          type="button"
+          className="btn plain is-strong"
+          title="Skip to next occurrence"
+          onClick={() => onAdvanceRecurring(id)}
+        >
+          Next
+        </button>
+      )}
+      <RowActions actions={actions} label={`More for: ${title}`} />
+    </span>
+  );
+}
 
+/** The optional controls and steps below the row. */
+function RowOptions({
+  reminder, reminders, isOpen, isScheduleOpen, isCategoryOpen = false, isSubComposerOpen,
+  onUpdateSchedule, onCloseSchedule, onToggleCategory, onChooseCategory, onAddSub, onDeletePrimary,
+  onFocusTask, onToggleSub, onDeleteSub, newStep, onEditSubTitle, onCloseSubComposer
+}: ReminderCardProps & { isOpen: boolean }) {
+  const { id, title, schedule, category, completed, subReminders: steps } = reminder;
+  return (
+    <>
       <Unfold open={isScheduleOpen} className="rem-under is-wide">
         <SchedulePicker
           reminders={reminders}
@@ -342,7 +355,7 @@ export function ReminderCard({
         onFocusSub={onFocusTask ? (subTitle) => onFocusTask(`${title}: ${subTitle}`) : undefined}
         onCloseComposer={onCloseSubComposer}
       />
-    </div>
+    </>
   );
 }
 

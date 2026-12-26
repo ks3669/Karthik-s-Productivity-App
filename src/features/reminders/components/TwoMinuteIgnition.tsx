@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
@@ -42,10 +42,12 @@ export function TwoMinuteIgnition({
   const firstOpenSub = reminder.subReminders.find((s) => !s.completed);
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
   const finished = remaining <= 0;
+  // Read the clock once at the start or on resume. Ticking must not reset the deadline.
+  const deadline = useEffectEvent(() => Date.now() + remaining * 1000);
 
   useEffect(() => {
     if (!running || finished) return;
-    const endAt = Date.now() + remaining * 1000;
+    const endAt = deadline();
     const id = window.setInterval(() => {
       const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       setRemaining(left);
