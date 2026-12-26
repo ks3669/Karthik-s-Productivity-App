@@ -83,26 +83,28 @@ function levenshteinWithin(a: string, b: string, maxDist: number): boolean {
   if (Math.abs(la - lb) > maxDist) return false;
   if (Math.min(la, lb) <= 4 && a[0] !== b[0]) return false;
 
-  let prev = new Array<number>(lb + 1);
+  let prev = Array.from({ length: lb + 1 }, (_, j) => j);
   let curr = new Array<number>(lb + 1);
-  for (let j = 0; j <= lb; j += 1) prev[j] = j;
-
+  let distance = lb;
   for (let i = 1; i <= la; i += 1) {
     curr[0] = i;
-    let rowMin = curr[0];
+    let rowMin = i;
     const ca = a.charCodeAt(i - 1);
-    for (let j = 1; j <= lb; j += 1) {
+    // Carry the left and diagonal cells as we walk the row.
+    distance = i;
+    let diagonal = i - 1;
+    for (const [j, above] of prev.entries()) {
+      if (j === 0) continue;
       const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
-      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-      curr[j] = val;
-      if (val < rowMin) rowMin = val;
+      distance = Math.min(above + 1, distance + 1, diagonal + cost);
+      curr[j] = distance;
+      diagonal = above;
+      if (distance < rowMin) rowMin = distance;
     }
     if (rowMin > maxDist) return false;
-    const tmp = prev;
-    prev = curr;
-    curr = tmp;
+    [prev, curr] = [curr, prev];
   }
-  return prev[lb] <= maxDist;
+  return distance <= maxDist;
 }
 
 function areTokensFuzzyMatch(a: string, b: string): boolean {
@@ -124,6 +126,7 @@ function cosineSim(a: ArrayLike<number>, b: ArrayLike<number>): number {
   for (let i = 0; i < len; i += 1) {
     const x = a[i];
     const y = b[i];
+    if (x === undefined || y === undefined) return NaN;
     dot += x * y;
     normA += x * x;
     normB += y * y;
@@ -187,44 +190,49 @@ function buildFuzzyKeywordClusters(active: readonly ReminderItem[]): BatchCluste
   return clusters;
 }
 
+interface Embedded {
+  reminder: ReminderItem;
+  vector: ArrayLike<number>;
+  parent?: Embedded;
+}
+
+// Disjoint sets link close reminders, compressing the path when looking up a group.
+function rootOf(item: Embedded): Embedded {
+  while (item.parent) {
+    if (item.parent.parent) item.parent = item.parent.parent;
+    item = item.parent;
+  }
+  return item;
+}
+
 function buildSemanticClusters(
   active: readonly ReminderItem[],
   vectors: ReadonlyMap<string, ArrayLike<number>>,
   threshold: number
 ): BatchCluster[] {
-  const embedded = active.filter((rem) => vectors.has(rem.id));
+  const embedded: Embedded[] = [];
+  for (const reminder of active) {
+    const vector = vectors.get(reminder.id);
+    if (vector) embedded.push({ reminder, vector });
+  }
   if (embedded.length < 2) return [];
 
-  // Disjoint-set (union-find) merges reminders whose on-device Déjà Vu embeddings are close.
-  const parent = embedded.map((_, i) => i);
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  const union = (a: number, b: number) => {
-    const ra = find(a);
-    const rb = find(b);
-    if (ra !== rb) parent[rb] = ra;
-  };
-
-  for (let i = 0; i < embedded.length; i += 1) {
-    const vecA = vectors.get(embedded[i].id)!;
+  for (const [i, current] of embedded.entries()) {
     for (let j = i + 1; j < embedded.length; j += 1) {
-      const vecB = vectors.get(embedded[j].id)!;
-      if (cosineSim(vecA, vecB) >= threshold) {
-        union(i, j);
+      const other = embedded[j];
+      if (other && cosineSim(current.vector, other.vector) >= threshold) {
+        const a = rootOf(current);
+        const b = rootOf(other);
+        if (a !== b) b.parent = a;
       }
     }
   }
 
-  const groups = new Map<number, ReminderItem[]>();
-  for (let i = 0; i < embedded.length; i += 1) {
-    const root = find(i);
+  const groups = new Map<Embedded, ReminderItem[]>();
+  for (const item of embedded) {
+    const root = rootOf(item);
     const list = groups.get(root) ?? [];
-    list.push(embedded[i]);
+    list.push(item.reminder);
     groups.set(root, list);
   }
 
@@ -244,10 +252,8 @@ function buildSemanticClusters(
       .filter(([, n]) => n >= 2)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
 
-    const fallbackWords = items
-      .slice()
-      .sort((a, b) => a.title.length - b.title.length)[0]
-      .title.trim()
+    const shortest = items.reduce((a, b) => a.title.length <= b.title.length ? a : b);
+    const fallbackWords = shortest.title.trim()
       .split(/\s+/)
       .slice(0, 2)
       .join(' ');
@@ -332,6 +338,10 @@ export function getBatchClusters(
     );
   }
 
+  return distinctClusters(candidates);
+}
+
+function distinctClusters(candidates: BatchCluster[]): BatchCluster[] {
   candidates.sort((a, b) => {
     if (b.count !== a.count) return b.count - a.count;
     if (KIND_PRIORITY[a.kind] !== KIND_PRIORITY[b.kind]) {

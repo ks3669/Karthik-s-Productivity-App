@@ -38,7 +38,11 @@ export interface Refused {
 
 const DAY_PARTS: readonly DayPartId[] = ['morning', 'afternoon', 'evening', 'night'];
 
-const standing = (reminder: ReminderItem, now: Date) => inOneList(groupByDay([reminder], now))[0];
+function standing(reminder: ReminderItem, now: Date): ListedReminder {
+  const [item] = inOneList(groupByDay([reminder], now));
+  if (!item) throw new Error('Only open reminders can be moved');
+  return item;
+}
 
 /**
  * What becomes of a reminder that somebody carries into a group and puts down between `above` and
@@ -78,21 +82,24 @@ export function putDown(
     return isBesideItsDay ? stays(dayKey(was)) : goesTo(days[0] ?? toIsoDate(addDays(now, 1)));
   }
 
-  if (group === 'part:anyTime') {
-    if (was.group === 'today' && !(isToday && was.minutes !== null)) return stays('today');
-    const schedule = isToday ? reminder.schedule ?? createEmptySchedule() : withDay(reminder.schedule, today, now);
-    return becomes({ ...schedule, time: null }, today, 'any time');
-  }
-
   const part = DAY_PARTS.find((id) => group === `part:${id}`);
-  if (part) {
+  if (part || group === 'part:anyTime') return putAtTime(part);
+
+  function putAtTime(part: DayPartId | undefined): PutDown | Refused {
+    if (!part) {
+      if (was.group === 'today' && !(isToday && was.minutes !== null)) return stays('today');
+      const schedule = isToday ? reminder.schedule ?? createEmptySchedule() : withDay(reminder.schedule, today, now);
+      return becomes({ ...schedule, time: null }, today, 'any time');
+    }
+
     const itsPart = partsOfToday([was], now).parts.find(({ items }) => items.length > 0);
     if (itsPart?.id === part) return stays(null);
     const time = timeInPart(part, now);
     if (time === null) return { refuses: 'It is too late for that today' };
     // A rhythm that comes today anyway goes on as before, only at another time.
-    const isInRhythm = isToday && reminder.schedule && reminder.schedule.repeat !== 'none';
-    const schedule = isInRhythm ? reminder.schedule! : withDay(reminder.schedule, today, now);
+    const schedule = isToday && reminder.schedule && reminder.schedule.repeat !== 'none'
+      ? reminder.schedule
+      : withDay(reminder.schedule, today, now);
     const words = clockTime(parseTimeMinutes(time)!, { short: true });
     return { ...becomes({ ...schedule, time }, today, words), key: null };
   }

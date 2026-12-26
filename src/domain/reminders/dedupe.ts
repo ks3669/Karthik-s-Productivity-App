@@ -139,7 +139,7 @@ function evaluatePair(
   }
 
   // 2) One is unscheduled and the other has a schedule -> richer scheduled version wins.
-  if (!exSched && inSched) {
+  if (!exSched) {
     return {
       kind: 'auto-replace',
       existing,
@@ -147,7 +147,7 @@ function evaluatePair(
       reason: 'more-info'
     };
   }
-  if (exSched && !inSched) {
+  if (!inSched) {
     return {
       kind: 'auto-replace',
       existing,
@@ -156,29 +156,28 @@ function evaluatePair(
     };
   }
 
-  const ex = exSched!;
-  const inc = inSched!;
+  const ex = exSched;
+  const inc = inSched;
 
   // 3) A rhythm has no date that could be compared.
   if (repeats(ex) || repeats(inc)) return evaluateRhythm(existing, inc, today);
 
+  return compareOneTimeSchedules(existing, ex, inc, today);
+}
+
+function compareOneTimeSchedules(
+  existing: ReminderItem, ex: ReminderSchedule, inc: ReminderSchedule, today: Date
+): PairDecision {
   // 4) Date comparison (past vs today/future vs both future).
   const todayIso = toIsoDate(today);
   if (ex.date && inc.date && ex.date !== inc.date) {
-    const exPast = ex.date < todayIso;
-    const incPast = inc.date < todayIso;
-    if (exPast && !incPast) {
-      return { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'newer-date' };
+    if (ex.date >= todayIso && inc.date >= todayIso) {
+      return { kind: 'conflict', existing, reason: 'conflicting-future-dates' };
     }
-    if (!exPast && incPast) {
-      return { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
-    }
-    if (exPast && incPast) {
-      return inc.date > ex.date
-        ? { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'newer-date' }
-        : { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
-    }
-    return { kind: 'conflict', existing, reason: 'conflicting-future-dates' };
+    // With at least one date in the past, the later date wins.
+    return inc.date > ex.date
+      ? { kind: 'auto-replace', existing, nextSchedule: inc, reason: 'newer-date' }
+      : { kind: 'auto-replace', existing, nextSchedule: ex, reason: 'keep-existing-richer' };
   }
 
   // 5) One has a date and the other doesn't -> richer info wins.
@@ -226,10 +225,11 @@ export function evaluateDuplicateReminder(
   const matches = reminders.filter(
     (rem) => !rem.completed && normalizeReminderKey(rem.title) === key
   );
-  if (matches.length === 0) return { kind: 'none' };
-
   const inSched = normalizeSchedule(incoming.schedule);
   const decisions = matches.map((existing) => evaluatePair(existing, inSched, refDate));
+
+  const first = decisions[0];
+  if (!first) return { kind: 'none' };
 
   // Pass 1: exact same schedule anywhere in the list always wins (never duplicate!).
   const exact = decisions.find(
@@ -246,5 +246,5 @@ export function evaluateDuplicateReminder(
 
   // Pass 3: every matching card genuinely conflicts -> ask the user once, about the one that is most
   // like it. A rhythm and its missed turn have the same name (`moveOpenTurn`).
-  return decisions.find(({ existing }) => repeats(existing.schedule) === repeats(inSched)) ?? decisions[0];
+  return decisions.find(({ existing }) => repeats(existing.schedule) === repeats(inSched)) ?? first;
 }

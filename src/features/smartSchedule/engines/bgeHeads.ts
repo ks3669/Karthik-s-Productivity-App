@@ -70,31 +70,30 @@ export function validateBgeHeads(raw: unknown): asserts raw is BgeHeadsArtifact 
 
 function softmax(logits: number[]): number[] {
   let maxVal = -Infinity;
-  for (let i = 0; i < logits.length; i++) {
-    if (logits[i] > maxVal) maxVal = logits[i];
+  for (const value of logits) {
+    if (value > maxVal) maxVal = value;
   }
-  const exps = new Array<number>(logits.length);
-  let sum = 0;
-  for (let i = 0; i < logits.length; i++) {
-    const e = Math.exp(logits[i] - maxVal);
-    exps[i] = e;
-    sum += e;
-  }
-  for (let i = 0; i < exps.length; i++) {
-    exps[i] /= sum;
-  }
-  return exps;
+  const exps = logits.map(value => Math.exp(value - maxVal));
+  const sum = exps.reduce((total, value) => total + value, 0);
+  return exps.map(value => value / sum);
+}
+
+function coordinate(vec: ArrayLike<number>, index: number): number {
+  const value = vec[index];
+  if (value === undefined) throw new Error('Missing embedding coordinate.');
+  return value;
 }
 
 export function l2Normalize(vec: ArrayLike<number>): Float32Array {
-  const out = new Float32Array(vec.length);
   let sumSq = 0;
   for (let i = 0; i < vec.length; i++) {
-    sumSq += vec[i] * vec[i];
+    const value = coordinate(vec, i);
+    sumSq += value * value;
   }
   const inv = sumSq > 0 ? 1 / Math.sqrt(sumSq) : 1;
+  const out = new Float32Array(vec.length);
   for (let i = 0; i < vec.length; i++) {
-    out[i] = vec[i] * inv;
+    out[i] = coordinate(vec, i) * inv;
   }
   return out;
 }
@@ -103,31 +102,30 @@ function scoreDenseHead<C extends string>(
   head: DenseHeadArtifact<C>,
   embedding: ArrayLike<number>
 ): HeadPrediction<C> {
-  const logits = new Array<number>(head.classes.length);
-  for (let c = 0; c < head.classes.length; c++) {
-    const w = head.weights[c];
-    let acc = head.bias[c];
-    for (let i = 0; i < w.length; i++) {
-      acc += w[i] * embedding[i];
+  const logits = head.classes.map((_, index) => {
+    const weights = head.weights[index];
+    const bias = head.bias[index];
+    if (!weights || bias === undefined) throw new Error('Missing BGE class weights or bias.');
+    let acc = bias;
+    for (const [i, weight] of weights.entries()) {
+      acc += weight * coordinate(embedding, i);
     }
-    logits[c] = acc;
-  }
+    return acc;
+  });
   const probs = softmax(logits);
-  let bestIdx = 0;
-  for (let i = 1; i < probs.length; i++) {
-    if (probs[i] > probs[bestIdx]) bestIdx = i;
-  }
   const probabilities = {} as Record<C, number>;
-  for (let i = 0; i < head.classes.length; i++) {
-    probabilities[head.classes[i]] = probs[i];
+  let label: C | undefined;
+  let confidence = 0;
+  for (const [i, name] of head.classes.entries()) {
+    const value = coordinate(probs, i);
+    probabilities[name] = value;
+    if (label === undefined || value > confidence) {
+      label = name;
+      confidence = value;
+    }
   }
-  const confidence = probs[bestIdx];
-  return {
-    label: head.classes[bestIdx],
-    confidence,
-    probabilities,
-    confident: confidence >= head.threshold
-  };
+  if (label === undefined) throw new Error('No BGE classes to score.');
+  return { label, confidence, probabilities, confident: confidence >= head.threshold };
 }
 
 /** Matches Python's norm_text() used when training the BGE-small heads. */

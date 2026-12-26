@@ -61,17 +61,7 @@ export function buildWeeklyMirror(
     }
   }
 
-  let dangerWindowLabel: string | null = null;
-  if (totalWindowSamples >= 2) {
-    let topCount = 0;
-    for (const [label, count] of windowCounts) {
-      if (count > topCount) {
-        topCount = count;
-        dangerWindowLabel = label;
-      }
-    }
-  }
-
+  const dangerWindowLabel = mostCommonWindow(windowCounts, totalWindowSamples);
   const hasAnyData =
     completedFirstTry > 0 || completedAfterMoving > 0 || stuckActiveCount > 0 || dangerWindowLabel !== null;
 
@@ -83,4 +73,18 @@ export function buildWeeklyMirror(
     mostMoved,
     hasAnyData
   };
+}
+
+function mostCommonWindow(windowCounts: Map<string, number>, totalWindowSamples: number): string | null {
+  let dangerWindowLabel: string | null = null;
+  if (totalWindowSamples >= 2) {
+    let topCount = 0;
+    for (const [label, count] of windowCounts) {
+      if (count > topCount) {
+        topCount = count;
+        dangerWindowLabel = label;
+      }
+    }
+  }
+  return dangerWindowLabel;
 }

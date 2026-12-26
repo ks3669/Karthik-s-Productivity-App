@@ -7,10 +7,10 @@ const WORDS: Record<string, string> = { noon: '12:00', midday: '12:00', midnight
  */
 export function readTime(typed: string): string | null {
   const text = typed.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (Object.hasOwn(WORDS, text)) return WORDS[text];
+  if (Object.hasOwn(WORDS, text)) return WORDS[text] ?? null;
 
   const parts = /^(\d{1,2})(?:[:. ]?(\d\d))? ?(?:(am?|pm?)|([ap])\.m\.)?$/.exec(text);
-  if (!parts) return null;
+  if (!parts?.[1]) return null;
   const minutes = Number(parts[2] ?? 0);
   const half = (parts[3] ?? parts[4])?.[0];
   let hours = Number(parts[1]);

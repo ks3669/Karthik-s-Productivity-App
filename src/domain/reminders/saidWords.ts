@@ -49,10 +49,10 @@ function interval({ repeat, customEvery, customUnit }: ReminderSchedule): [numbe
 function comesOn(schedule: ReminderSchedule): string {
   const { date, monthDay, repeat } = schedule;
   const [, unit] = interval(schedule);
-  if (repeat === 'weekly') return listed(weekdaysOf(schedule).map((weekday) => WEEKDAY_NAMES[weekday]));
+  if (repeat === 'weekly') return listed(weekdaysOf(schedule).map((weekday) => WEEKDAY_NAMES[weekday] ?? ''));
   if (unit === 'days' || !date) return '';
   const start = parseIsoDate(date);
-  if (unit === 'weeks') return WEEKDAY_NAMES[start.getDay()];
+  if (unit === 'weeks') return WEEKDAY_NAMES[start.getDay()] ?? '';
   if (unit === 'years') return `${MONTH_NAMES[start.getMonth()]} ${start.getDate()}`;
   return `the ${nth(monthDay?.date === date ? monthDay.day : start.getDate())}`;
 }
@@ -86,6 +86,13 @@ function movedForGood(before: ReminderItem, after: ReminderItem, now: Date): str
   return `${words}${time} from ${start} on`;
 }
 
+function compareSchedules(was: ReminderSchedule | null, is: ReminderSchedule | null) {
+  const sameDay = (was?.date || null) === (is?.date || null);
+  const sameTime = (was?.time || null) === (is?.time || null);
+  const sameRhythm = rhythm(was) === rhythm(is);
+  return { sameDay, sameTime, sameRhythm };
+}
+
 /**
  * "Moved to tomorrow" when only the day is another one, "Set for Friday, 3:00 PM" for more than
  * that, "Every Thursday from now on" for a rhythm, or null when nothing about when is different.
@@ -93,19 +100,18 @@ function movedForGood(before: ReminderItem, after: ReminderItem, now: Date): str
 export function movedWords(before: ReminderItem, after: ReminderItem, now: Date): string | null {
   const was = before.schedule ?? null;
   const is = after.schedule ?? null;
-  const sameDay = (was?.date || null) === (is?.date || null);
-  const sameTime = (was?.time || null) === (is?.time || null);
-  const sameRhythm = rhythm(was) === rhythm(is);
+  const { sameDay, sameTime, sameRhythm } = compareSchedules(was, is);
   if (sameDay && sameTime && sameRhythm) return null;
   if (!hasActiveSchedule(is)) return 'Any day is fine now';
   const forGood = movedForGood(before, after, now);
   if (forGood) return forGood;
 
   const day = dayOf(after, now);
-  const isAnyTimeToday = is?.repeat === 'none' && !is.time && day === toIsoDate(now);
+  const noTimeToday = !is?.time && day === toIsoDate(now);
+  const isAnyTimeToday = is?.repeat === 'none' && noTimeToday;
   if (sameDay && sameRhythm && isAnyTimeToday) return 'Any time today is fine';
   // Moving to today drops a time that is over. That is still only another day.
-  const onlyTheDay = !sameDay && sameRhythm && (sameTime || (!is?.time && day === toIsoDate(now)));
+  const onlyTheDay = !sameDay && sameRhythm && (sameTime || noTimeToday);
   if (day && onlyTheDay) return `Moved to ${inSentence(dayName(day, now))}`;
   return `Set for ${inSentence(newPlace(after, now))}`;
 }

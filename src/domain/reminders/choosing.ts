@@ -44,7 +44,7 @@ export function quickDays(now: Date): string[] {
 /** Where it stands now: the day it is due, for a late one when it was due, for a rhythm its next day. */
 export function placeOf(schedule: Saved, now: Date): { day: string | null; late: boolean } {
   const alone = { id: '', title: '', tag: 'General', completed: false, subReminders: [], schedule };
-  const [{ day, late }] = inOneList(groupByDay([alone], now));
+  const { day, late } = inOneList(groupByDay([alone], now))[0] ?? { day: null, late: false };
   return { day, late };
 }
 
