@@ -404,6 +404,7 @@ export function useReminders() {
         if (fromIdx < 0 || toIdx < 0) return prev;
         const copy = [...prev];
         const [moved] = copy.splice(fromIdx, 1);
+        if (!moved) return prev;
         copy.splice(toIdx, 0, moved);
         return copy;
       });

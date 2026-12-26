@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import type { PutDown } from '../../../domain/reminders/putDown';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { turnOf } from '../components/calendarModel';
@@ -180,8 +180,9 @@ export function useCarryInCalendar(
   });
 
   const isCarrying = inHand !== null;
+  const lift = useEffectEvent(() => carrying?.onLift());
   useEffect(() => {
-    if (isCarrying) carrying?.onLift();
+    if (isCarrying) lift();
     else setSide(0);
     // Only once each time, and not again when the calendar is drawn anew.
   }, [isCarrying]);

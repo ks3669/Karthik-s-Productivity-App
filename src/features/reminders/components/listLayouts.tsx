@@ -167,18 +167,7 @@ export function byDay({
       <span>They come back on their day.</span>
     </div>,
     ...rowsOf('later', shown, list),
-    folded.length > 0 && (
-      <div className="row" key="folded">
-        <div className="row-line hover-row">
-          <span className="row-dash" aria-hidden="true" />
-          <div className="row-words">
-            <span className="row-title" {...pressable(onUnfold)}>
-              {folded.length} more, the next one {onDay(folded[0].day!, now)}
-            </span>
-          </div>
-        </div>
-      </div>
-    )
+    foldedRow(folded, now, onUnfold)
   ];
   return (
     <Pages
@@ -187,6 +176,23 @@ export function byDay({
       much={much}
       inHand={inHand}
     />
+  );
+}
+
+function foldedRow(folded: ListedReminder[], now: Date, onUnfold: () => void) {
+  const day = folded[0]?.day;
+  if (!day) return null;
+  return (
+    <div className="row" key="folded">
+      <div className="row-line hover-row">
+        <span className="row-dash" aria-hidden="true" />
+        <div className="row-words">
+          <span className="row-title" {...pressable(onUnfold)}>
+            {folded.length} more, the next one {onDay(day, now)}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
 

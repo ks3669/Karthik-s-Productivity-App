@@ -465,18 +465,7 @@ export function RemindersPage({
               onDoNow={() => setSprint(startSprint(late.map(({ id }) => id)))}
               onMoveAll={(target) => changes.moveTogether(late, target)}
             />
-            {sweepNotice && (
-              <Notice bare onClose={dismissSweepNotice}>
-                {sweepNotice.appliedCount > 0 ? (
-                  <Ai>
-                    Sorted {sweepNotice.appliedCount} reminder{sweepNotice.appliedCount === 1 ? '' : 's'} into categories
-                  </Ai>
-                ) : (
-                  'Category sweep finished'
-                )}
-                {sweepNotice.unsureIds.length > 0 && ` · ${sweepNotice.unsureIds.length} unsure`}
-              </Notice>
-            )}
+            {sweepNotice && <SweepNotice {...sweepNotice} onClose={dismissSweepNotice} />}
             {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
               <ImportReview
                 items={emailFinds.reviewState.items}
@@ -559,5 +548,24 @@ export function RemindersPage({
       />
       {renderFocusCard?.({ asked: focusOn, reminders: activeReminders, onDone: doneInFocus })}
     </section>
+  );
+}
+
+function SweepNotice({ appliedCount, unsureIds, onClose }: {
+  appliedCount: number;
+  unsureIds: string[];
+  onClose: () => void;
+}) {
+  return (
+    <Notice bare onClose={onClose}>
+      {appliedCount > 0 ? (
+        <Ai>
+          Sorted {appliedCount} reminder{appliedCount === 1 ? '' : 's'} into categories
+        </Ai>
+      ) : (
+        'Category sweep finished'
+      )}
+      {unsureIds.length > 0 && ` · ${unsureIds.length} unsure`}
+    </Notice>
   );
 }

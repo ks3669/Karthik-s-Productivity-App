@@ -29,13 +29,14 @@ function useAlertAnnouncement(activeAlerts: ActiveAlertItem[]): { id: number; te
   useEffect(() => {
     const fresh = activeAlerts.filter((a) => !seenRef.current.has(a.occurrenceKey));
     seenRef.current = new Set(activeAlerts.map((a) => a.occurrenceKey));
+    const [latest] = fresh;
     let text: string;
     if (activeAlerts.length === 0) {
       text = '';
-    } else if (fresh.length === 1) {
-      text = `Reminder due: ${fresh[0].reminder.title}`;
-    } else if (fresh.length > 1) {
-      text = `${fresh.length} reminders due. Latest: ${fresh[0].reminder.title}`;
+    } else if (latest) {
+      text = fresh.length === 1
+        ? `Reminder due: ${latest.reminder.title}`
+        : `${fresh.length} reminders due. Latest: ${latest.reminder.title}`;
     } else {
       return; // Nothing new arrived.
     }
@@ -145,8 +146,9 @@ export function AlertToastStack({ onOpenReminders }: { onOpenReminders: () => vo
 /** The place of a card that has gone while the mouse is on the box. It is just as high. */
 function EmptyPlace({ height }: { height: () => number }) {
   const place = useRef<HTMLDivElement>(null);
+  const initialHeight = useRef(height);
   useLayoutEffect(() => {
-    place.current!.style.height = `${height()}px`;
+    if (place.current) place.current.style.height = `${initialHeight.current()}px`;
   }, []);
   return <div ref={place} aria-hidden="true" />;
 }
