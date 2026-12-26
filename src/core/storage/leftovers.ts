@@ -83,7 +83,7 @@ let oldTabsEnded: Promise<void> | null = null;
 function endOldTabs(): Promise<void> {
   oldTabsEnded ??= (async () => {
     endOldVersionSessions();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise<void>((resolve) => { setTimeout(resolve, 150); });
   })();
   return oldTabsEnded;
 }
@@ -199,12 +199,16 @@ export async function tidyDevice(activeUid: string | null): Promise<void> {
       if (inDb) await (await getDb()).delete(STORE_NAME, slot);
     }
   }
-  // Another tab may have used an account while this was running.
-  const latest = readJson<Record<string, number>>(LAST_USED);
-  for (const uid of Object.keys(next)) next[uid] = Math.max(next[uid], Math.min(latest[uid] ?? 0, now));
-  writeJson(LAST_USED, next);
+  updateUsageTimes(next, now);
   window.localStorage.removeItem(OLD_CURSOR);
   await clearAccountVectors(activeUid);
+}
+
+function updateUsageTimes(next: Record<string, number>, now: number): void {
+  // Another tab may have used an account while this was running.
+  const latest = readJson<Record<string, number>>(LAST_USED);
+  for (const [uid, at] of Object.entries(next)) next[uid] = Math.max(at, Math.min(latest[uid] ?? 0, now));
+  writeJson(LAST_USED, next);
 }
 
 /**

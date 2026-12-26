@@ -112,6 +112,60 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('drops a late download after a switch to another account', async () => {
+  const tab = await openTab(ANN, { sync: false });
+  cloud.get(ANN)!.set(K.NOTES, [note('Only for Ann', 1)]);
+  duringPull = async () => {
+    tab.setActiveUserScopeId(BEN);
+    tab.putAccountValue(BEN, K.NOTES, [note('Only for Ben', 2)]);
+  };
+  expect(await tab.hydrateUserWorkspaceFromServer(ANN)).toBe(false);
+  expect(tab.getAccountValue(BEN, K.NOTES)).toEqual([note('Only for Ben', 2)]);
+  expect(tab.getPullCursor(ANN)).toBeNull();
+  expect(tab.isAccountLoaded()).toBe(false);
+});
+
+it('retries the workspace and its device key with the renewed session', async () => {
+  const tab = await openTab(ANN, { sync: false });
+  const auth = await import('../auth/supabaseAuthAdapter');
+  const refresh = vi.spyOn(auth, 'refreshSupabaseSession').mockResolvedValue('renewed');
+  const attempts: [string, string | null][] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const token = new Headers(init?.headers).get('Authorization');
+    const key = String(url).endsWith('/rpc/account_device_key');
+    attempts.push([key ? 'key' : 'workspace', token]);
+    if (token !== 'Bearer renewed') return new Response(null, { status: 401 });
+    return Response.json(key ? keys.get(ANN) : [{ key: K.NOTES, value: [note('From server', 2)] }]);
+  });
+
+  expect(await tab.hydrateUserWorkspaceFromServer(ANN)).toBe(true);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(attempts).toEqual([
+    ['key', 'Bearer synthetic'], ['workspace', 'Bearer synthetic'],
+    ['workspace', 'Bearer renewed'], ['key', 'Bearer renewed']
+  ]);
+  expect(tab.getAccountValue(ANN, K.NOTES)).toEqual([note('From server', 2)]);
+  expect(tab.getSyncStatus().state).toBe('synced');
+});
+
+it('keeps the pending edit if the upload is still unauthorized after one retry', async () => {
+  const tab = await openTab(ANN);
+  const auth = await import('../auth/supabaseAuthAdapter');
+  const refresh = vi.spyOn(auth, 'refreshSupabaseSession').mockResolvedValue('renewed');
+  const attempts: (string | null)[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    attempts.push(new Headers(init?.headers).get('Authorization'));
+    return new Response(null, { status: 401 });
+  });
+  await tab.localStore.set(K.NOTES, [note('Pending', 1)]);
+  expect(await tab.flushPendingUserSync()).toBe(false);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(attempts).toEqual(['Bearer synthetic', 'Bearer renewed']);
+  expect(tab.getUnsent(ANN)[K.NOTES]).toBeDefined();
+  expect(tab.getSyncStatus().lastError).toBe('Cloud push HTTP 401');
+  expect(deviceText()).not.toContain('Pending');
+});
+
 it('saves an edit encrypted before returning, then removes the copy once it is uploaded', async () => {
   const tab = await openTab(ANN);
   void tab.localStore.set(K.NOTES, [note('Secret plan', 10)]);

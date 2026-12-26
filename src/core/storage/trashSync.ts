@@ -161,6 +161,14 @@ export async function executeConfirmedRestore<
   return { status: 'ok' };
 }
 
+function wasRestored(item: ActiveLikeItem | undefined, trashedAt: number): boolean {
+  if (!item) return false;
+  return Math.max(
+    typeof item.updatedAt === 'number' ? item.updatedAt : 0,
+    typeof item.createdAt === 'number' ? item.createdAt : 0
+  ) >= trashedAt;
+}
+
 /**
  * Permanently deletes a trashed note/reminder ONLY once Supabase confirms the write,
  * and warns the user if another device just restored it ("Put it back").
@@ -223,14 +231,7 @@ export async function executeConfirmedPermanentDelete<
   }
 
   const trashedAt = targetTrash?.deletedAt ?? preTrashItem?.deletedAt ?? 0;
-  const restoredAt = remoteRestored
-    ? Math.max(
-        typeof remoteRestored.updatedAt === 'number' ? remoteRestored.updatedAt : 0,
-        typeof remoteRestored.createdAt === 'number' ? remoteRestored.createdAt : 0
-      )
-    : 0;
-
-  if (remoteRestored && restoredAt >= trashedAt && !forcePurge) {
+  if (wasRestored(remoteRestored, trashedAt) && !forcePurge) {
     notifyScopeUpdated(uid);
     return {
       status: 'conflict-restored',
