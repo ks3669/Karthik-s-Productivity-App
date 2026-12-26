@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { until } from './account.mjs';
 
 // From a reminder to its clock and back. "Focus" opens a small card over the page, a press starts two minutes,
 // and holding makes them more. The card never fills the screen by itself and never starts a second clock. The
@@ -35,6 +36,12 @@ export async function checkFocusCard(browser, origin) {
     while (waiting.length) await waiting.shift()(browser, origin);
   }));
   console.log('Focus card: hold to start, one clock, pause, break, done, the pill, the way back of a tick and the button to add passed');
+}
+
+/** What is saved as worked, for the only day there is. The card says that a round is over a moment before that is saved. */
+async function countedDay(stored) {
+  await until(() => stored(HISTORY), 'the minutes that were worked are saved');
+  return Object.values(await stored(HISTORY))[0];
 }
 
 async function openGuest(browser, origin, { name, ...screen }, look = {}, prepare) {
@@ -162,7 +169,7 @@ async function wholeRound(browser, origin) {
 
   await page.clock.fastForward(30 * 60_000);
   await says('30 minutes are done.');
-  const day = Object.values(await stored(HISTORY))[0];
+  const day = await countedDay(stored);
   assert.deepEqual(day, { minutes: 30, sessions: 1 }, 'The minutes that were really worked are counted');
   await press('Start break');
   await says('Break · 5 minutes');
@@ -198,7 +205,7 @@ async function keysAndSlips(browser, origin) {
 
   await page.clock.fastForward(5 * 60_000 + 1000);
   await says('Time is up. Well started.');
-  assert.deepEqual(Object.values(await stored(HISTORY))[0], { minutes: 5, sessions: 0 }, 'A short start is not a round');
+  assert.deepEqual(await countedDay(stored), { minutes: 5, sessions: 0 }, 'A short start is not a round');
   await press('Done');
   await closed();
   assert.equal((await saved(BILL)).completed, true);
