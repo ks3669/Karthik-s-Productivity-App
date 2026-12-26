@@ -28,7 +28,12 @@ const SAVED = [
 ];
 
 export async function checkFocusCard(browser, origin) {
-  await Promise.all([wholeRound, keysAndSlips, oneClock, wayBack, buttonToAdd, smallScreens, withoutCard, afterReload, twins, skippedBreak].map(walk => walk(browser, origin)));
+  // Two at once, because other walks run next to these. All together they made GitHub's small machine so slow
+  // that a page of the calendar was turned twice in the walk beside them.
+  const waiting = [wholeRound, keysAndSlips, oneClock, wayBack, buttonToAdd, smallScreens, withoutCard, afterReload, twins, skippedBreak];
+  await Promise.all([1, 2].map(async () => {
+    while (waiting.length) await waiting.shift()(browser, origin);
+  }));
   console.log('Focus card: hold to start, one clock, pause, break, done, the pill, the way back of a tick and the button to add passed');
 }
 
