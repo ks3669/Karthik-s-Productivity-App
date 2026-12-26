@@ -73,7 +73,8 @@ const pad = (part: number) => String(part).padStart(2, '0');
 const inDays = (now: Date, days: number) =>
   toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
 
-function clock(hours: string, minutes: string | undefined, half: string): string | null {
+function clock(hours: string | undefined, minutes: string | undefined, half: string | undefined): string | null {
+  if (!hours || !half) return null;
   const isAfternoon = half.toLowerCase() === 'p';
   let hour = Number(hours);
   if (isAfternoon && hour < 12) hour += 12;
@@ -115,6 +116,7 @@ function daysIn(list: string): number[] {
   const days = new Set<number>();
   let last = 0;
   for (const [, upTo, name] of list.matchAll(new RegExp(`([–—-]|\\b(?:to|thru|through)\\b)?\\s*(${DAY})`, 'gi'))) {
+    if (!name) continue;
     const day = weekdayOf(name);
     for (let between = last; upTo && between !== day; between = (between + 1) % 7) days.add(between);
     days.add(day);
@@ -144,13 +146,16 @@ const RHYTHMS: Record<string, RepeatFrequency> = {
 };
 
 /** What a phrase looks like, and what it means. It means nothing when there is no such day or time. */
-type Rule = [looksLike: string, means: (words: string[], now: Date, around: Around) => Meaning | null];
+// The whole phrase is always present. An optional group can be absent, even before later captures.
+type Captures = [phrase: string, ...parts: (string | undefined)[]];
+type Rule = [looksLike: string, means: (words: Captures, now: Date, around: Around) => Meaning | null];
 
 const RULES: Rule[] = [
   // Every Tuesday and Thursday morning, every Mon/Wed/Fri, every Monday to Friday
   [
     `(?:every|each)\\s+((?:${DAY})${OTHER_DAYS})(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?${NTH})`,
     ([, list, part], _, { behind }) => {
+      if (!list) return null;
       // Every Friday sun cream for Mia
       const isThing = !part && list.length > 3 && isOtherThing(list.slice(-3), behind);
       const days = daysIn(isThing ? list.slice(0, -3) : list);
@@ -160,7 +165,7 @@ const RULES: Rule[] = [
   [`(?:every|each)\\s+(${PART})`, ([, part]) => ({ repeat: 'daily', ...partOf(part), clarity: 'clear' })],
   [
     '(?:every|each)\\s+(weekday|day|week|month|year)',
-    ([, unit]) => ({ repeat: RHYTHMS[unit.toLowerCase()], clarity: 'clear' })
+    ([, unit]) => unit ? { repeat: RHYTHMS[unit.toLowerCase()], clarity: 'clear' } : null
   ],
   ['on\\s+weekdays', () => ({ repeat: 'weekdays', clarity: 'clear' })],
   ['weekdays', () => ({ repeat: 'weekdays', clarity: 'named' })],
@@ -173,7 +178,7 @@ const RULES: Rule[] = [
     'in\\s+(\\d{1,3})\\s*(min(?:ute)?s?|hr?s?|hours?|days?)',
     ([, amount, unit], now) => {
       const count = Number(amount);
-      if (!count) return null;
+      if (!count || !unit) return null;
       if (/^d/i.test(unit)) return { date: inDays(now, count), clarity: 'clear' };
       const then = new Date(now.getTime() + count * (/^h/i.test(unit) ? 3_600_000 : 60_000));
       return { date: toIsoDate(then), time: `${pad(then.getHours())}:${pad(then.getMinutes())}`, clarity: 'clear' };
@@ -183,7 +188,7 @@ const RULES: Rule[] = [
   [`(?:${DUE})?(?:the\\s+)?day\\s+after\\s+tomorrow`, (_, now) => ({ date: inDays(now, 2), clarity: 'clear' })],
   [
     `(?:${DUE})?(today|tomorrow|tmrw|tmw)(?:\\s+(${PART}))?`,
-    ([, day, part], now) => ({ date: inDays(now, /today/i.test(day) ? 0 : 1), ...partOf(part), clarity: 'clear' })
+    ([, day, part], now) => day ? { date: inDays(now, /today/i.test(day) ? 0 : 1), ...partOf(part), clarity: 'clear' } : null
   ],
   [`(?:${DUE})?tonight`, (_, now) => ({ date: inDays(now, 0), about: PARTS.night, clarity: 'clear' })],
   [
@@ -195,6 +200,7 @@ const RULES: Rule[] = [
   [
     `(${BY}?(?:(?:this|next)\\s+)?)(${DAY})${DOT}(${OTHER_DAYS})(?:\\s+(${PART}))?(?!\\s+(?:the\\s+)?${NTH})`,
     ([, before, name, others, part], now, { behind }) => {
+      if (!name) return null;
       const isAlone = !others && !part;
       if (isAlone && isOtherThing(name, behind)) return null;
       const isSun = isAlone && /^sun$/i.test(name);
@@ -213,6 +219,7 @@ const RULES: Rule[] = [
   [
     `${BY}?(${DAY})\\s+(?:the\\s+)?${NTH}(?:\\s+(?:of\\s+)?(${MONTH}))?`,
     ([, name, number, month], now) => {
+      if (!name) return null;
       const day = Number(number);
       const date = month ? calendarDay(now, monthOf(month), day) : nextNth(now, day);
       if (!date || parseIsoDate(date).getDay() !== weekdayOf(name)) return null;
@@ -230,6 +237,7 @@ const RULES: Rule[] = [
   [
     `(${BY})?(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(20\\d{2}))?`,
     ([, before, month, day, year], now) => {
+      if (!month) return null;
       const date = calendarDay(now, monthOf(month), Number(day), year ? Number(year) : undefined);
       return date ? { date, isCalendar: true, clarity: before ? 'clear' : 'named' } : null;
     }
@@ -269,7 +277,7 @@ const RULES: Rule[] = [
   [
     '((?:at|by|before|around|high)\\s+)?(noon|midday|midnight)',
     ([, before = '', part]) => {
-      if (/high/i.test(before)) return null;
+      if (!part || /high/i.test(before)) return null;
       const clarity = before ? 'clear' : /midnight/i.test(part) ? 'maybe' : 'named';
       return { time: PARTS[part.toLowerCase()], clarity };
     }
@@ -294,7 +302,7 @@ export function phrasesIn(words: string, now: Date): Phrase[] {
   const all: (Phrase & { isNone: boolean })[] = [];
   for (const { looksLike, means } of PATTERNS) {
     for (const found of words.matchAll(looksLike)) {
-      const [whole, sign, ...parts] = found;
+      const [whole, sign = '', ...parts] = found;
       const own = whole.slice(sign.length);
       const from = found.index + sign.length;
       const to = from + own.length;

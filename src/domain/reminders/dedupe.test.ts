@@ -104,6 +104,20 @@ describe('evaluateDuplicateReminder', () => {
     });
   });
 
+  it.each([
+    ['2026-12-19', '2026-12-20', 'newer-date'],
+    ['2026-12-20', '2026-12-19', 'keep-existing-richer'],
+    ['2026-12-22', '2026-12-19', 'keep-existing-richer']
+  ])('keeps the later of two dates when at least one has passed (%s and %s)', (date, incoming, reason) => {
+    const old = makeRem('a', 'Order tea', { date, time: null, repeat: 'none' });
+    const decision = evaluateDuplicateReminder([old], {
+      title: old.title, schedule: { date: incoming, time: null, repeat: 'none' }
+    }, ref);
+    expect(decision).toMatchObject({
+      kind: 'auto-replace', reason, nextSchedule: { date: date > incoming ? date : incoming }
+    });
+  });
+
   it('asks the user (conflict) on conflicting times on the same date', () => {
     const res = evaluateDuplicateReminder(
       [makeRem('1', 'Call dentist', { date: '2026-12-23', time: '14:00', repeat: 'none' })],
@@ -113,6 +127,20 @@ describe('evaluateDuplicateReminder', () => {
     expect(res).toMatchObject({ kind: 'conflict', reason: 'conflicting-time' });
   });
 
+  it.each([
+    ['2026-12-19', '2026-12-20', 'newer-date'],
+    ['2026-12-20', '2026-12-19', 'keep-existing-richer'],
+    ['2026-12-22', '2026-12-19', 'keep-existing-richer']
+  ])('keeps the later of two dates when at least one has passed (%s and %s)', (date, incoming, reason) => {
+    const old = makeRem('a', 'Order tea', { date, time: null, repeat: 'none' });
+    const decision = evaluateDuplicateReminder([old], {
+      title: old.title, schedule: { date: incoming, time: null, repeat: 'none' }
+    }, ref);
+    expect(decision).toMatchObject({
+      kind: 'auto-replace', reason, nextSchedule: { date: date > incoming ? date : incoming }
+    });
+  });
+
   it('asks the user (conflict) when both dates are today or in the future', () => {
     const res = evaluateDuplicateReminder(
       [makeRem('1', 'Call dentist', { date: '2026-12-23', time: '14:00', repeat: 'none' })],
@@ -120,6 +148,20 @@ describe('evaluateDuplicateReminder', () => {
       ref
     );
     expect(res).toMatchObject({ kind: 'conflict', reason: 'conflicting-future-dates' });
+  });
+
+  it.each([
+    ['2026-12-19', '2026-12-20', 'newer-date'],
+    ['2026-12-20', '2026-12-19', 'keep-existing-richer'],
+    ['2026-12-22', '2026-12-19', 'keep-existing-richer']
+  ])('keeps the later of two dates when at least one has passed (%s and %s)', (date, incoming, reason) => {
+    const old = makeRem('a', 'Order tea', { date, time: null, repeat: 'none' });
+    const decision = evaluateDuplicateReminder([old], {
+      title: old.title, schedule: { date: incoming, time: null, repeat: 'none' }
+    }, ref);
+    expect(decision).toMatchObject({
+      kind: 'auto-replace', reason, nextSchedule: { date: date > incoming ? date : incoming }
+    });
   });
 
   it('asks the user (conflict) when repeat rules differ', () => {
