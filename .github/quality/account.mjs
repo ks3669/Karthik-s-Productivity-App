@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerLikeVercel } from './liveSite.mjs';
 import { answerRows, serverRows } from './serverRows.mjs';
 
 // One made-up person with some work and a made-up server, for the checks of Settings and of signing in.
@@ -57,8 +58,8 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (url.origin === origin && !url.pathname.startsWith('/api/')) {
       if (!google || !url.pathname.endsWith('.js')) return route.continue();
-      const response = await route.fetch();
-      return route.fulfill({ response, body: (await response.text()).replace(/(\{BASE_URL:[^{}]*)\}/, '$1,VITE_OAUTH_GOOGLE_ENABLED:"true"}') });
+      const { body, headers } = await answerLikeVercel(url.pathname);
+      return route.fulfill({ headers, body: String(body).replace(/(\{BASE_URL:[^{}]*)\}/, '$1,VITE_OAUTH_GOOGLE_ENABLED:"true"}') });
     }
     if (google && url.pathname === '/api/auth-oauth') {
       if (request.postDataJSON().action === 'start') return json({ ok: true, authorizeUrl: `${origin}/auth/callback?code=x&oauth_state=y` });

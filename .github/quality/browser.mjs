@@ -3,7 +3,6 @@ import { readFileSync, statSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
-import { preview } from 'vite';
 import { checkAlerts } from './alerts.mjs';
 import { checkCalendar } from './calendar.mjs';
 import { checkCalendarCarry } from './calendarCarry.mjs';
@@ -13,17 +12,20 @@ import { checkDoNow } from './doNow.mjs';
 import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
+import { openLiveSite } from './liveSite.mjs';
 import { checkLook } from './look.mjs';
 import { checkNewVersion } from './newVersion.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNextPerson } from './nextPerson.mjs';
 import { checkNotes } from './notes.mjs';
 import { checkOpenNote } from './openNote.mjs';
+import { checkRandomUse } from './randomUse.mjs';
 import { checkReminders } from './reminders.mjs';
 import { checkRepeats } from './repeats.mjs';
 import { checkReview } from './review.mjs';
 import { checkSprint } from './sprint.mjs';
 import { checkSuggestions } from './suggestions.mjs';
+import { checkSecretWord } from './secretWord.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
 import { answerRows, serverRows } from './serverRows.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
@@ -47,22 +49,9 @@ for (const [, path] of initialScripts) {
   assert.ok(bytes <= 500_000, path + ' exceeds 500 kB at ' + bytes + ' bytes');
 }
 
-const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
-const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-const errors = [];
-let browser;
-/**
- * Runs walks side by side, but only a few at once. Each one opens several pages of its own, and with
- * all of them together a page on a small machine needs longer to load than a walk waits for it.
- */
-async function sideBySide(walks, most = 3) {
-  const waiting = [...walks];
-  await Promise.all(Array.from({ length: most }, async () => {
-    while (waiting.length) await waiting.shift()(browser, origin);
-  }));
-}
-try {
-  browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE });
+/** Google's return, imports, sharing, the vault and signing out, one after the other in the same browser. */
+async function checkMain(browser, origin) {
+  const errors = [];
   const context = await browser.newContext({ serviceWorkers: 'block' });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
@@ -739,19 +728,6 @@ try {
     await page.goto(callback);
     await page.getByText('Unlock your private vault').waitFor();
     console.log('Google sign-in and sign-out from another tab passed');
-    await checkStorage(browser, origin);
-    await checkTwoTabs(browser, origin);
-    await checkAlerts(browser, origin);
-    await checkHome(browser, origin);
-    await checkNextButton(browser, origin);
-    await checkSprint(browser, origin);
-    await checkSuggestions(browser, origin);
-    await checkDoNow(browser, origin);
-    await sideBySide([
-      checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-      checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion
-    ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
     console.log('Account settings, session storage and cross-tab logout passed');
@@ -759,7 +735,47 @@ try {
     console.error((await page.locator('body').innerText()).slice(0, 600), errors);
     throw error;
   }
+  await context.close();
+}
+
+/**
+ * All walks, the longest first. `node browser.mjs` takes all of them, and `node browser.mjs 1/2` every second
+ * one, so that two machines share them. Whatever is in this list runs in exactly one part.
+ */
+const WALKS = [
+  checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
+  checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
+  checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
+  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion, checkSecretWord, checkRandomUse
+];
+const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number);
+assert.ok(part >= 1 && part <= parts, `There is no part ${process.argv[2]}`);
+const waiting = WALKS.filter((_, i) => i % parts === part - 1);
+const [mine, passed, failed] = [waiting.length, [], []];
+
+const site = await openLiveSite();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, args: site.args });
+try {
+  // Each walk opens several pages of its own. With all of them together a page on a small machine needs
+  // longer to load than a walk waits for it, so only a few run side by side.
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (waiting.length) {
+      const walk = waiting.shift();
+      const start = Date.now();
+      // One that fails does not hold up the others, so that a run shows everything that is wrong.
+      await walk(browser, site.origin).then(
+        () => passed.push(`${walk.name} ${Math.round((Date.now() - start) / 1000)} s`),
+        error => {
+          failed.push(walk.name);
+          console.error(`FAILED ${walk.name}:`, error);
+        }
+      );
+    }
+  }));
+  assert.deepEqual(failed, []);
+  assert.equal(passed.length, mine);
+  console.log(`Part ${part} of ${parts}: ${mine} of ${WALKS.length} walks passed. ${passed.join(', ')}`);
 } finally {
-  await browser?.close();
-  server.httpServer.close();
+  await browser.close();
+  site.close();
 }
