@@ -289,3 +289,23 @@ describe.each([['signing in', signIn], ['creating an account', signUp]])('a refu
     expect(await press()).toMatchObject({ status: 429, body: { error: TOO_OFTEN } });
   });
 });
+
+describe('account action dispatch', () => {
+  it.each(['constructor', 'toString', '__proto__', 'unknown'])('rejects unsupported action %s', async action => {
+    expect(await ask({ action })).toMatchObject({ status: 400, body: { error: 'Unsupported auth action' } });
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it('rejects a username update without a bearer token even with a refresh cookie', async () => {
+    const answer = await ask({ action: 'set-username', username: 'maya' }, { cookie: 'pg_sb_rt=example' });
+    expect(answer).toMatchObject({ status: 401, body: { error: 'Authentication required.' } });
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it('converts a rejected username request into a service error without replacing a session', async () => {
+    service.mockRejectedValueOnce(new Error('offline'));
+    const answer = await ask({ action: 'set-username', username: 'maya' }, { authorization: 'Bearer sample' });
+    expect(answer).toMatchObject({ status: 500, body: { error: NOT_REACHED } });
+    expect(answer.headers['set-cookie']).toBeUndefined();
+  });
+});

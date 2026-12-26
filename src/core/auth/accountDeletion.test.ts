@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActiveUserScopeId } from '../storage/scope';
 import {
   ACCOUNT_DELETED_EVENT, checkAccountStillExists, DeletionError, forgetDeletion, getIdentityMethods,
-  rememberDeletion, requestAccountDeletion, takeDeletion
+  readToken, rememberDeletion, requestAccountDeletion, takeDeletion
 } from './accountDeletion';
 import { applyInMemorySupabaseSession, clearInMemorySupabaseSession } from './supabaseAuthAdapter';
 
@@ -36,6 +36,10 @@ afterEach(() => {
 });
 
 describe('ways to prove who is asking', () => {
+  it.each([null, '', 'missing', 'empty..payload', 'bad.%.payload'])('ignores incomplete session tokens (%j)', token => {
+    expect(readToken(token)).toEqual({});
+  });
+
   it.each([
     [{ providers: ['email'] }, ['password']],
     [{ providers: ['google'] }, ['google']],
