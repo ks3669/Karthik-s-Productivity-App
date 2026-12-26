@@ -17,8 +17,8 @@ interface Lists<Item, Binned> { items: Item[]; bin: Binned[] }
  */
 export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem>(key: ListKey, examples: Item[]) {
   type Shown = Lists<Item, Binned>;
-  const listsFrom = (items: unknown, bin: unknown): Shown =>
-    separate({ items: toList<Item>(items) ?? examples, bin: toList<Binned>(bin) ?? [] });
+  const listsFrom = useCallback((items: unknown, bin: unknown): Shown =>
+    separate({ items: toList<Item>(items) ?? examples, bin: toList<Binned>(bin) ?? [] }), [examples]);
   const [lists, setLists] = useState(() =>
     listsFrom(getLocalStorageJson(key, null), getLocalStorageJson(BIN_OF[key], null)));
   const [loaded, setLoaded] = useState(false);
@@ -108,7 +108,7 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
       window.removeEventListener('pageshow', onShow);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [key]);
+  }, [key, listsFrom]);
 
   return { ...lists, loaded, change };
 }
@@ -118,10 +118,11 @@ function leaveAlone<Item extends SyncIdItem, Binned extends SyncIdItem>(
   id: string, shown: Lists<Item, Binned>, saved: Lists<Item, Binned>
 ): Lists<Item, Binned> {
   const at = shown.items.findIndex((item) => item.id === id);
-  if (at < 0) return saved;
+  const typed = shown.items[at];
+  if (!typed) return saved;
   const place = saved.items.findIndex((item) => item.id === id);
   const items = saved.items.filter((item) => item.id !== id);
-  items.splice(place < 0 ? at : place, 0, shown.items[at]);
+  items.splice(place < 0 ? at : place, 0, typed);
   return { items, bin: saved.bin.filter((item) => item.id !== id) };
 }
 

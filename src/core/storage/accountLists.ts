@@ -14,11 +14,14 @@ const PARTS = ['bin', 'items'] as const;
 
 /** After this long, the tab that made a change has uploaded it. */
 const UPLOADED_AFTER_MS = 30_000;
-const changedHere = new Map<ListKey, number[]>();
-const changedElsewhere = new Map<ListKey, number[]>();
+type Clocks = [wall: number, elapsed: number];
+const changedHere = new Map<ListKey, Clocks>();
+const changedElsewhere = new Map<ListKey, Clocks>();
 // Somebody can set the first clock back, and the second one can stand still while the computer sleeps.
-const clocks = () => [Date.now(), performance.now()];
-const isRecent = (then?: number[]) => then !== undefined && clocks().every((now, index) => now - then[index] < UPLOADED_AFTER_MS);
+const clocks = (): Clocks => [Date.now(), performance.now()];
+const isRecent = (then?: Clocks) => then !== undefined &&
+  Date.now() - then[0] < UPLOADED_AFTER_MS && performance.now() - then[1] < UPLOADED_AFTER_MS;
+
 /**
  * Lists of which the server has an older version than this tab, because another device saved its old
  * list over what a tab here just changed. An item that moved is still in its old place there.
@@ -58,7 +61,9 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
 /** Takes over what another tab said about one list and its bin. Returns true if this tab's copy changed. */
 export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow>): boolean {
   const mine = readLists(uid, key);
-  const [before, after, told]: ListState[] = [{}, {}, {}];
+  const before: ListState = {};
+  const after: ListState = {};
+  const told: ListState = {};
   for (const part of PARTS) {
     const row = sent.get(nameOf(key, part));
     after[part] = toList(row?.value);
@@ -72,6 +77,13 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
   // The other tab does the same with the answer, so both end up with the same lists.
   const known = addNewer(told, before, 'other');
   const lists = mergeChange(known, mergeChange(told, mine, known), mergeChange(before, after, known));
+  return applyMergedList(uid, key, sent, { mine, after, known, lists });
+}
+
+function applyMergedList(
+  uid: string, key: ListKey, sent: Map<string, TabRow>,
+  { mine, after, known, lists }: { mine: ListState; after: ListState; known: ListState; lists: ListState }
+): boolean {
   const isAnswer = ![...sent.values()].some(({ was }) => was);
   let changed = false;
   let isUploading = false;
