@@ -49,22 +49,6 @@
   .pill > .icon-btn + .icon-btn {
     margin-inline-start: -12px;
   }
-  /* What the app read from the words: "Friday, 3:00 PM". It fades in with `is-on`. */
-  .understood {
-    flex: none;
-    margin-inline-end: 8px;
-    color: var(--pal-accent);
-    font-size: var(--text-ui);
-    font-weight: 500;
-    opacity: 0;
-    transition: opacity var(--in) var(--soft);
-  }
-  .understood.is-on {
-    opacity: 1;
-  }
-  .pill:has(> .understood.is-on) > input {
-    min-width: 40%;
-  }
   /* The button at the end. It is only there once there is something to send. */
   .pill > .go {
     display: none;
@@ -750,24 +734,6 @@
 
   /* ---------- Phones ---------- */
   @media (max-width: 700px) {
-    /* What was understood gets a line of its own inside the box, so the words keep theirs. */
-    .pill:has(> .understood) {
-      flex-wrap: wrap;
-      gap: 0 14px;
-    }
-    .pill > .understood {
-      order: 9;
-      flex: 0 0 100%;
-      max-height: 0;
-      margin: 0;
-      padding-inline-start: var(--step);
-      overflow: hidden;
-      transition: max-height var(--in) var(--soft), opacity var(--in) var(--soft);
-    }
-    .pill > .understood.is-on {
-      max-height: 28px;
-      padding-bottom: 7px;
-    }
     /* Finding is one icon until it is pressed. Then it takes the whole line. */
     .find:not(:focus-within, .has-words) {
       width: 34px;

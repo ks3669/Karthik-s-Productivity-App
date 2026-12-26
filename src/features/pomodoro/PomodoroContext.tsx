@@ -26,6 +26,10 @@ export const MODE_LABELS: Record<PomodoroMode, string> = {
 const POMODORO_STORAGE_KEY = STORAGE_KEYS.POMODORO_STATE;
 const POMODORO_HISTORY_KEY = STORAGE_KEYS.POMODORO_HISTORY;
 
+/** Less than this is a start, not a round: its minutes count, but it brings no break and no dot for a round. */
+const ROUND_FROM = 15;
+const LONGEST = 180;
+
 type DailyHistoryMap = Record<string, { minutes: number; sessions: number }>;
 
 function getTodayDateKey(): string {
@@ -43,6 +47,8 @@ interface PersistedPomodoroState {
   soundEnabled: boolean;
   autoStart: boolean;
   taskLabel: string;
+  /** How long only this one focus round is, in minutes. Without it the length from the settings counts. */
+  roundMinutes?: number | null;
 }
 
 const DEFAULT_PERSISTED: PersistedPomodoroState = {
@@ -83,6 +89,8 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
       typeof parsed.remainingSeconds === 'number'
         ? parsed.remainingSeconds
         : durations[currentMode] * 60;
+    const own = Number(parsed.roundMinutes);
+    let roundMinutes = currentMode === 'focus' && own >= 1 && own <= LONGEST ? own : null;
 
     if (isRunning && endTime !== null) {
       const leftMs = endTime - Date.now();
@@ -91,6 +99,7 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
       } else {
         isRunning = false;
         endTime = null;
+        roundMinutes = null;
         remainingSeconds = durations[currentMode] * 60;
       }
     }
@@ -104,7 +113,8 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
       completedFocusSessions: Number(parsed.completedFocusSessions) || 0,
       soundEnabled: parsed.soundEnabled !== false,
       autoStart: Boolean(parsed.autoStart),
-      taskLabel: typeof parsed.taskLabel === 'string' ? parsed.taskLabel : ''
+      taskLabel: typeof parsed.taskLabel === 'string' ? parsed.taskLabel : '',
+      roundMinutes
     };
   } catch {
     return DEFAULT_PERSISTED;
@@ -116,16 +126,18 @@ function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolea
   const essence = (state: PersistedPomodoroState) => JSON.stringify([
     state.durations.focus, state.durations.short, state.durations.long, state.currentMode, state.isRunning,
     state.isRunning ? state.endTime : state.remainingSeconds, state.completedFocusSessions,
-    state.soundEnabled, state.autoStart, state.taskLabel
+    state.soundEnabled, state.autoStart, state.taskLabel, state.roundMinutes ?? null
   ]);
   return essence(a) === essence(b);
 }
 
 /** Gives back the message of the browser, if there is one. */
-function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string): Notification | undefined {
+function notifySessionFinished(completedMode: PomodoroMode, taskLabel: string, isShort = false): Notification | undefined {
   const isFocus = completedMode === 'focus';
-  const title = isFocus ? '🍅 Focus sprint complete!' : '⏱ Break complete!';
-  const body = isFocus
+  const title = isShort ? '🍅 Well started!' : isFocus ? '🍅 Focus sprint complete!' : '⏱ Break complete!';
+  const body = isShort
+    ? `Time is up${taskLabel.trim() ? `: ${taskLabel.trim()}` : ''}. Keep going, or leave it there.`
+    : isFocus
     ? taskLabel.trim()
       ? `Finished: ${taskLabel.trim()}. Time for a break.`
       : 'Great focus session! Time for a short break.'
@@ -158,6 +170,8 @@ interface PomodoroContextValue {
   remainingSeconds: number;
   formattedTime: string;
   isRunning: boolean;
+  /** The moment the running clock ends. */
+  endsAt: number | null;
   completedFocusSessions: number;
   soundEnabled: boolean;
   setSoundEnabled: (v: boolean | ((prev: boolean) => boolean)) => void;
@@ -177,6 +191,10 @@ interface PomodoroContextValue {
   toggleStartPause: () => void;
   resetTimer: () => void;
   advanceSession: (completedNormally: boolean) => void;
+  /** Starts a focus round for this task at once. The length is only for this one, the settings stay. */
+  startRound: (task: string, minutes: number) => void;
+  /** Makes the focus round that is going on so much longer. */
+  addMinutes: (minutes: number) => void;
   updateDuration: (mode: PomodoroMode, rawValue: string, fallback: number) => void;
   applyPendingTaskIfAny: () => void;
 }
@@ -205,6 +223,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   });
   const [autoStart, setAutoStartState] = useState<boolean>(init.autoStart);
   const [taskLabel, setTaskLabelState] = useState<string>(init.taskLabel);
+  const [roundMinutes, setRoundMinutes] = useState<number | null>(init.roundMinutes ?? null);
   const [lastCompletedSprint, setLastCompletedSprint] = useState<{
     taskLabel: string;
     minutes: number;
@@ -231,7 +250,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   soundEnabledRef.current = soundEnabled;
   autoStartRef.current = autoStart;
 
-  const totalSeconds = durations[currentMode] * 60;
+  const totalSeconds = ((currentMode === 'focus' && roundMinutes) || durations[currentMode]) * 60;
 
   const showTimer = useCallback((next: PersistedPomodoroState) => {
     knownRef.current = next;
@@ -244,6 +263,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setSoundEnabledState(next.soundEnabled);
     setAutoStartState(next.autoStart);
     setTaskLabelState(next.taskLabel);
+    setRoundMinutes(next.roundMinutes ?? null);
   }, []);
 
   /** The account's timer, if another tab or device changed it since this tab last saw it. */
@@ -310,7 +330,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       completedFocusSessions,
       soundEnabled,
       autoStart,
-      taskLabel
+      taskLabel,
+      ...(roundMinutes !== null && { roundMinutes })
     };
     if (!isMine() || sameTimer(snapshot, knownRef.current)) return;
     knownRef.current = snapshot;
@@ -322,6 +343,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     durations,
     isMine,
     isRunning,
+    roundMinutes,
     stoppedSeconds,
     soundEnabled,
     taskLabel
@@ -355,6 +377,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     (mode: PomodoroMode) => {
       stopTimer();
       setCurrentMode(mode);
+      setRoundMinutes(null);
       setRemainingSeconds(durations[mode] * 60);
     },
     [durations, stopTimer]
@@ -363,20 +386,24 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const advanceSession = useCallback(
     (completedNormally: boolean) => {
       stopTimer();
+      const minutes = roundMinutes ?? durations.focus;
+      const isShort = currentMode === 'focus' && roundMinutes !== null && roundMinutes < ROUND_FROM;
+      setRoundMinutes(null);
       if (completedNormally) {
-        messageRef.current = notifySessionFinished(currentMode, taskLabel);
+        messageRef.current = notifySessionFinished(currentMode, taskLabel, isShort);
       }
 
       if (currentMode === 'focus') {
-        const nextCount = completedNormally ? completedFocusSessions + 1 : completedFocusSessions;
+        const rounds = completedNormally && !isShort ? 1 : 0;
+        const nextCount = completedFocusSessions + rounds;
         if (completedNormally) {
           setCompletedFocusSessions(nextCount);
-          setLastCompletedSprint({ taskLabel, minutes: durations.focus });
-          const addedMin = durations.focus;
+          setLastCompletedSprint({ taskLabel, minutes });
+          const addedMin = minutes;
           const dateKey = getTodayDateKey();
           setTodayHistory((prev) => ({
             minutes: prev.minutes + addedMin,
-            sessions: prev.sessions + 1
+            sessions: prev.sessions + rounds
           }));
           void withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
             const cur = map[dateKey] || { minutes: 0, sessions: 0 };
@@ -384,11 +411,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
               ...map,
               [dateKey]: {
                 minutes: cur.minutes + addedMin,
-                sessions: cur.sessions + 1
+                sessions: cur.sessions + rounds
               }
             };
             void localStore.set(POMODORO_HISTORY_KEY, updated);
           });
+        }
+        if (completedNormally && isShort) {
+          setRemainingSeconds(durations.focus * 60);
+          return;
         }
         const nextMode: PomodoroMode = nextCount > 0 && nextCount % 4 === 0 ? 'long' : 'short';
         setCurrentMode(nextMode);
@@ -406,8 +437,26 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [completedFocusSessions, currentMode, durations, stopTimer, taskLabel, withSaved]
+    [completedFocusSessions, currentMode, durations, roundMinutes, stopTimer, taskLabel, withSaved]
   );
+
+  const startRound = useCallback((task: string, minutes: number) => {
+    setTaskLabelState(task);
+    setCurrentMode('focus');
+    setRoundMinutes(minutes === durations.focus ? null : minutes);
+    setRemainingSeconds(minutes * 60);
+    endTimeRef.current = Date.now() + minutes * 60 * 1000;
+    setIsRunning(true);
+  }, [durations.focus]);
+
+  const addMinutes = useCallback((minutes: number) => {
+    const next = Math.min(LONGEST, (roundMinutes ?? durations.focus) + minutes);
+    const added = (next - (roundMinutes ?? durations.focus)) * 60;
+    if (currentMode !== 'focus' || added <= 0) return;
+    if (endTimeRef.current !== null) endTimeRef.current += added * 1000;
+    setRoundMinutes(next);
+    setRemainingSeconds((left) => left + added);
+  }, [currentMode, durations.focus, roundMinutes]);
 
   const startTimer = useCallback(() => {
     if (isRunning) return;
@@ -433,6 +482,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   const resetTimer = useCallback(() => {
     stopTimer();
+    setRoundMinutes(null);
     setRemainingSeconds(durations[currentMode] * 60);
   }, [currentMode, durations, stopTimer]);
 
@@ -442,6 +492,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       const clamped = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 90) : fallback;
       setDurations((prev) => ({ ...prev, [mode]: clamped }));
       if (currentMode === mode && !isRunning) {
+        setRoundMinutes(null);
         setRemainingSeconds(clamped * 60);
       }
     },
@@ -497,6 +548,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         remainingSeconds,
         formattedTime: formatTime(remainingSeconds),
         isRunning,
+        endsAt: isRunning ? endTimeRef.current : null,
         completedFocusSessions,
         soundEnabled,
         setSoundEnabled,
@@ -516,6 +568,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         toggleStartPause,
         resetTimer,
         advanceSession,
+        startRound,
+        addMinutes,
         updateDuration,
         applyPendingTaskIfAny
       }}

@@ -3,7 +3,7 @@ import { CalendarClock, Mic, Plus, Square, X } from 'lucide-react';
 import { Notice } from '../../../core/ui/Notice';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
-import { scheduleWords } from '../../../domain/reminders/inWords';
+import { addWhen, scheduleWords } from '../../../domain/reminders/inWords';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem } from '../../../domain/reminders/types';
 import { useNarrow } from '../hooks/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
@@ -16,8 +16,9 @@ import { KeptTag, TagDropdown } from './TagDropdown';
 const hasKeyboard = () => !window.matchMedia?.('(pointer: coarse)').matches;
 
 /**
- * The white line to add a reminder. While somebody types, it says quietly what it understood. The
- * calendar opens in the line itself, and what is suggested for the words stands right below it.
+ * The white line to add a reminder. While somebody types, its button says what was understood: "Add for
+ * tomorrow, 5 PM". So the last look before the press is the check as well, and there is nothing to confirm.
+ * The calendar opens in the line itself, and what is suggested for the words stands right below it.
  */
 export function AddReminder({
   draft,
@@ -37,6 +38,7 @@ export function AddReminder({
   const isNarrow = useNarrow();
   const hasWords = draft.title.trim() !== '';
   const when = scheduleWords(draft.when, now);
+  const addWords = ['Add', addWhen(draft.when, now)].filter(Boolean).join(' ');
 
   useCloseOutside(
     draft.scheduleOpen,
@@ -82,7 +84,8 @@ export function AddReminder({
           }
           aria-label="New primary reminder"
         />
-        <span className={`understood${when ? ' is-on' : ''}`} aria-live="polite">
+        {/* The button shows it. Whoever hears the page is told at once, and does not have to go there first. */}
+        <span className={`understood sr-only${when ? ' is-on' : ''}`} aria-live="polite">
           {when}
         </span>
 
@@ -125,8 +128,8 @@ export function AddReminder({
         >
           <CalendarClock size={17} aria-hidden="true" />
         </button>
-        <button type="submit" className="btn btn-primary go">
-          Add
+        <button type="submit" className="btn btn-primary go" title={when ? addWords : undefined}>
+          <span className="truncate">{addWords}</span>
         </button>
         <Unfold open={draft.scheduleOpen}>
           <SchedulePicker
