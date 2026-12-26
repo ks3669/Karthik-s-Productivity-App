@@ -319,6 +319,24 @@ it('sends nothing again when the vault was locked meanwhile, and the edit goes u
   expect(await cloudNotes()).toEqual(later);
 });
 
+it('sends nothing when the vault is locked while a note is being encrypted, and nothing is lost', async () => {
+  await enableAccountE2ee(uid, vault);
+  await localStore.set(K.NOTES, later);
+  vi.mocked(fetch).mockClear();
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, 'encrypt').mockImplementationOnce(async (...all) => {
+    const sealed = await encrypt(...all);
+    await lockVaultForUser(uid);
+    return sealed;
+  });
+  expect(await flushPendingUserSync()).toBe(false);
+  expect(vi.mocked(fetch).mock.calls.filter(([, init]) => ['POST', 'PATCH'].includes(init?.method ?? ''))).toEqual([]);
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  expect(await cloudNotes()).toEqual(later);
+});
+
 it('does not tell the next person about the vault of the one before', async () => {
   await enableAccountE2ee(uid, vault);
   const uploads = whileRenewing(async () => {

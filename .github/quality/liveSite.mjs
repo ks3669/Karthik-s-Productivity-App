@@ -55,7 +55,7 @@ export async function openLiveSite(kind = 'chromium') {
   if (kind !== 'chromium') await new Promise(resolve => way.listen(0, '127.0.0.1', resolve));
   const browser = await playwright[kind].launch(kind === 'chromium'
     ? { executablePath: process.env.CHROME_EXECUTABLE, args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1:${port}`, '--ignore-certificate-errors'] }
-    : { proxy: { server: `http://127.0.0.1:${way.address().port}` } });
+    : { proxy: { server: `http://127.0.0.1:${way.address().port}`, bypass: '127.0.0.1' } });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = (options = {}) => {
     const { isMobile, ...others } = options;

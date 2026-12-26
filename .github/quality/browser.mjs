@@ -740,6 +740,7 @@ async function checkMain(browser, origin) {
 /**
  * All walks, the longest first. `node browser.mjs` takes all of them, and `node browser.mjs 1/2` every second
  * one, so that two machines share them. Whatever is in this list runs in exactly one part.
+ * `node browser.mjs checkNotes checkTimer` takes only these.
  */
 const WALKS = [
   checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
@@ -747,12 +748,20 @@ const WALKS = [
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion, checkSecretWord, checkRandomUse
 ];
-const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number);
-assert.ok(part >= 1 && part <= parts, `There is no part ${process.argv[2]}`);
-const waiting = WALKS.filter((_, i) => i % parts === part - 1);
+const wanted = process.argv.slice(2);
+const byName = wanted.filter(name => name.startsWith('check'));
+const [part, parts] = byName.length ? [1, 1] : (wanted[0] ?? '1/1').split('/').map(Number);
+const waiting = WALKS.filter((walk, i) => (byName.length ? byName.includes(walk.name) : i % parts === part - 1));
+assert.ok(waiting.length && waiting.length >= byName.length, `There is no ${wanted.join(' ')}`);
 const [mine, passed, failed] = [waiting.length, [], []];
 
 const site = await openLiveSite(process.env.BROWSER);
+/** With `SHOTS`, pictures of all pages that are open when a walk fails. Best with one walk at a time. */
+async function showPages(name) {
+  if (!process.env.SHOTS) return;
+  const pages = site.browser.contexts().flatMap(context => context.pages());
+  await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.SHOTS}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
+}
 try {
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
@@ -763,16 +772,17 @@ try {
       // One that fails does not hold up the others, so that a run shows everything that is wrong.
       await walk(site.browser, site.origin).then(
         () => passed.push(`${walk.name} ${Math.round((Date.now() - start) / 1000)} s`),
-        error => {
+        async error => {
           failed.push(walk.name);
           console.error(`FAILED ${walk.name}:`, error);
+          await showPages(walk.name);
         }
       );
     }
   }));
   assert.deepEqual(failed, []);
   assert.equal(passed.length, mine);
-  console.log(`Part ${part} of ${parts}: ${mine} of ${WALKS.length} walks passed. ${passed.join(', ')}`);
+  console.log(`Part ${byName.length ? 'by name' : `${part} of ${parts}`}: ${mine} of ${WALKS.length} walks passed. ${passed.join(', ')}`);
 } finally {
   await site.close();
 }

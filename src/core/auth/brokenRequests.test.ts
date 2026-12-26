@@ -108,6 +108,16 @@ const bodies: Record<string, () => unknown> = {
   search: () => ({ texts: pick<unknown>([['words'], ['a', 'b'], ['x'.repeat(501)], [''], [5], Array(33).fill('a'), 'words', null, { length: 1 }, [], [nested(5)]]) })
 };
 
+it.each(['off', 'ask', 'vault', 'resting', 'closed'])('our model reads nothing when the database says "%s"', async (state) => {
+  read.texts.mockClear();
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(state));
+  const json = vi.fn();
+  const res = { setHeader: vi.fn(), status: () => res, json };
+  await (searchModel as Handler)({ method: 'POST', headers: { host: 'app.example', authorization: 'Bearer token' }, body: { texts: ['words'] } } as never, res as never);
+  expect(json).toHaveBeenCalledExactlyOnceWith({ state });
+  expect(read.texts).not.toHaveBeenCalled();
+});
+
 it.each([['auth', auth], ['oauth', oauth], ['search', searchModel]] as [string, Handler][])(
   'survives whatever is sent to %s', async (name, handler) => {
     seed = 7;
