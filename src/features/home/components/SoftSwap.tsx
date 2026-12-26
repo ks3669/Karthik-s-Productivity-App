@@ -17,6 +17,19 @@ interface Before {
 const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
 const cardIn = (place: Element | null) => place?.querySelector<HTMLElement>('.start') ?? null;
 
+function fadePrevious(ghost: HTMLElement, place: HTMLElement) {
+  // It is only paint: nobody can press it, hear it or find it by its name.
+  ghost.classList.add('ghost');
+  ghost.inert = true;
+  for (const part of [ghost, ...ghost.querySelectorAll('*')]) {
+    ['role', 'aria-live', 'aria-label', 'data-first'].forEach((name) => part.removeAttribute(name));
+    part.classList.remove(...[...part.classList].filter((name) => name.startsWith('do-now')));
+  }
+  ghost.querySelector('.start-title')?.removeAttribute('id');
+  place.append(ghost);
+  ghost.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' }).onfinish = () => ghost.remove();
+}
+
 /**
  * Lets the start card come, go and change its words softly: the old ones fade, the new ones come up,
  * and what is below makes room. The card itself stays the same one, so the keyboard keeps its button
@@ -26,7 +39,7 @@ const cardIn = (place: Element | null) => place?.querySelector<HTMLElement>('.st
 export class SoftSwap extends Component<SoftSwapProps> {
   box = createRef<HTMLDivElement>();
 
-  getSnapshotBeforeUpdate(before: SoftSwapProps): Before | null {
+  override getSnapshotBeforeUpdate(before: SoftSwapProps): Before | null {
     const box = this.box.current;
     if (before.view === this.props.view || !box) return null;
     const card = cardIn(box);
@@ -38,7 +51,7 @@ export class SoftSwap extends Component<SoftSwapProps> {
     };
   }
 
-  componentDidUpdate(_props: SoftSwapProps, _state: unknown, before: Before | null) {
+  override componentDidUpdate(_props: SoftSwapProps, _state: unknown, before: Before | null) {
     const box = this.box.current;
     if (!before || !box) return;
     // The button that was pressed may be gone. The keyboard goes on with what stands there now, and
@@ -52,16 +65,7 @@ export class SoftSwap extends Component<SoftSwapProps> {
     const isSwap = Boolean(card && before.card);
     const ghost = isSwap ? before.card?.querySelector('.start-in') : before.card;
     if (ghost instanceof HTMLElement) {
-      // It is only paint: nobody can press it, hear it or find it by its name.
-      ghost.classList.add('ghost');
-      ghost.inert = true;
-      for (const part of [ghost, ...ghost.querySelectorAll('*')]) {
-        ['role', 'aria-live', 'aria-label', 'data-first'].forEach((name) => part.removeAttribute(name));
-        part.classList.remove(...[...part.classList].filter((name) => name.startsWith('do-now')));
-      }
-      ghost.querySelector('.start-title')?.removeAttribute('id');
-      (card ?? box).append(ghost);
-      ghost.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' }).onfinish = () => ghost.remove();
+      fadePrevious(ghost, card ?? box);
     }
     const fresh = isSwap ? card?.querySelector('.start-in:not(.ghost)') : card;
     fresh?.animate({ opacity: [0, 1] }, { duration: 260, delay: 60, easing: 'ease-out', fill: 'backwards' });
@@ -72,7 +76,7 @@ export class SoftSwap extends Component<SoftSwapProps> {
     place.animate({ height, overflowY: ['clip', 'clip'] }, { duration: 260, easing: SOFT });
   }
 
-  render() {
+  override render() {
     return (
       <div ref={this.box} className="start-place" tabIndex={-1}>
         {this.props.children}

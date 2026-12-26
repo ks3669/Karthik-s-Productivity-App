@@ -129,7 +129,9 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenB
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     const next = (current + (event.key === 'ArrowDown' ? 1 : -1) + lines.length) % lines.length;
-    setPicked(lines[next].id);
+    const line = lines[next];
+    if (!line) return;
+    setPicked(line.id);
     event.currentTarget.querySelectorAll('.hit')[next]?.scrollIntoView?.({ block: 'nearest' });
   };
 
