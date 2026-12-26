@@ -575,3 +575,76 @@ describe.each([
     expect(textAndTitle(await saved(K.NOTES))).toEqual([[undefined, 'from the other tab'], [words, 'one'], rest]);
   });
 });
+
+/** The browser says which tabs are open. Each one holds a lock for as long as it is there. */
+describe('while the tab that something comes from is still open', () => {
+  const held: { name: string }[] = [];
+  beforeEach(() => {
+    held.length = 0;
+    vi.stubGlobal('navigator', { locks: { request: async (name: string) => { held.push({ name }); }, query: async () => ({ held: [...held] }) } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const body = (page: { shown: Lists }) => page.shown.items.find(({ id }) => id === 'one')!.html!;
+  const inDatabase = () => (disk.values.get(K.NOTES) as Item[]).map(({ id, html, pinned }) => ({ id, html, pinned: pinned ?? false }));
+  const start = async () => {
+    await (await openPage(K.NOTES)).change(() => ({ items: ['one', 'two', 'three'].map((id) => item(id, { html: '<p>Frost.</p>', updatedAt: 10 })) }));
+    held.length = 0;
+    return [await openPage(K.NOTES), await openPage(K.NOTES)] as const;
+  };
+
+  it('has every letter once when two tabs type in one note at the same time', async () => {
+    const wrong: string[] = [];
+    for (let run = 0; run < 15; run += 1) {
+      disk.values.clear();
+      localStorage.clear();
+      const pages = await start();
+      let time = 100;
+      const type = async (page: typeof pages[number], words: string, pause: (letter: number) => number) => {
+        for (const [i, letter] of [...words].entries()) {
+          void page.change(edit('one', { html: body(page).replace('</p>', `${letter}</p>`), updatedAt: time += 1 }));
+          await wait(pause(i));
+        }
+      };
+      // Faster than anybody types. Other pauses each time, and the same ones whenever this runs.
+      await Promise.all([type(pages[0], ' Ask Anna.', (i) => 8 + (i * 7 + run) % 4), type(pages[1], ' Buy soil.', (i) => 8 + (i * 5 + run * 3) % 4)]);
+      await wait();
+      const { html = '' } = inDatabase()[0]!;
+      if (!['<p>Frost. Ask Anna. Buy soil.</p>', '<p>Frost. Buy soil. Ask Anna.</p>'].includes(html)) wrong.push(html);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('does not lose a letter that the other tab has not seen yet', async () => {
+    const [a, b] = await start();
+    const type = (page: typeof a, words: string, updatedAt: number) =>
+      page.change(edit('one', { html: body(page).replace('</p>', `${words}</p>`), updatedAt }));
+    await type(a, ' Ask Ann', 20);
+    // A browser can tell a tab a moment late what another one has put into localStorage. So it goes on from this.
+    const seen = localStorage.getItem(K.NOTES)!;
+    await type(a, 'a', 21);
+    localStorage.setItem(K.NOTES, seen);
+    await Promise.all([type(b, ' Buy soil.', 22), type(a, '.', 23)]);
+    expect(['<p>Frost. Ask Anna. Buy soil.</p>', '<p>Frost. Buy soil. Ask Anna.</p>']).toContain(inDatabase()[0]!.html);
+    expect(localStorage.getItem(MARKS)).toBeNull();
+  });
+
+  it('keeps the work of a tab that is closed before it could save, although another one saves right then', async () => {
+    const [a, b] = await start();
+    disk.state.answers = false;
+    void b.change(edit('two', { pinned: true, updatedAt: 20 }));
+    await wait();
+    disk.state.answers = true;
+    await a.change(edit('one', { html: '<p>Frost. Ask Anna.</p>', updatedAt: 21 }));
+    expect(inDatabase().find(({ id }) => id === 'two')).toMatchObject({ pinned: false });
+    // It is closed now. What it left counts from here on, and the next change brings it into the database.
+    held.pop();
+    const c = await openPage(K.NOTES);
+    expect(c.shown.items.find(({ id }) => id === 'two')).toMatchObject({ pinned: true });
+    await c.change(edit('three', { title: 'Renamed', updatedAt: 30 }));
+    expect(inDatabase()).toEqual([
+      { id: 'one', html: '<p>Frost. Ask Anna.</p>', pinned: false }, { id: 'two', html: '<p>Frost.</p>', pinned: true }, { id: 'three', html: '<p>Frost.</p>', pinned: false }
+    ]);
+    expect(localStorage.getItem(MARKS)).toBeNull();
+  });
+});

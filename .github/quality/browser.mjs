@@ -758,13 +758,7 @@ const EVERYWHERE = [
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton
 ];
 const wanted = process.argv.slice(2);
-/**
- * A known gap: in Firefox a tab sees a moment late what another tab has put into localStorage. When two tabs
- * without an account type in the same note within the same few milliseconds, now and then a letter gets lost.
- * Nobody has two keyboards, so this does not hold up a release. `nightly.yml` runs the walk there instead.
- */
-const NIGHTLY = { firefox: [checkTwoTabs] }[process.env.BROWSER] ?? [];
-const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE.filter(walk => !NIGHTLY.includes(walk));
+const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;
 const byName = wanted.filter(name => name.startsWith('check'));
 const [part, parts] = byName.length ? [1, 1] : (wanted[0] ?? '1/1').split('/').map(Number);
 const waiting = byName.length ? WALKS.filter(walk => byName.includes(walk.name)) : all.filter((_, i) => i % parts === part - 1);

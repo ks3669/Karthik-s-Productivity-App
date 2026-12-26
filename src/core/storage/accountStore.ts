@@ -6,6 +6,7 @@ import { dropMemory, readMemory, writeMemory } from './accountMemory';
 import { jsonForDatabase } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
 import { PRIVATE_KEYS, STORAGE_KEYS } from './keys';
+import { openTabs, tab } from './openTabs';
 import { announceWorkspace, getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
 import { forgetServerCopy } from './serverCopy';
 import { mergeConflictValue, sameJson } from './syncMerge';
@@ -21,8 +22,6 @@ import { reportSyncError } from './syncStatus';
 export const SLOT_PREFIX = 'karthik_pg_sealed_v1::';
 /** Slot name for data that is never uploaded, such as text of shared notes used by search. */
 const DEVICE = 'device';
-const tab = crypto.randomUUID();
-const tabLock = 'playground-tab:';
 
 /** Everything the optional vault protects, including summaries derived from it. */
 export const VAULT_KEYS = new Set<string>([...PRIVATE_KEYS, STORAGE_KEYS.BRIEFING_CACHE]);
@@ -64,20 +63,6 @@ export const markAccountLoaded = () => {
 export function subscribeAccountLoaded(listener: () => void): () => void {
   loadListeners.add(listener);
   return () => { loadListeners.delete(listener); };
-}
-
-// The browser releases this lock when the tab closes or crashes. That is how another
-// tab knows that the unsent work left behind has no owner.
-if (typeof navigator !== 'undefined' && navigator.locks) {
-  void navigator.locks.request(tabLock + tab, () => new Promise<void>(() => {})).catch(() => {});
-}
-async function openTabs(): Promise<Set<string>> {
-  try {
-    const { held = [] } = await navigator.locks.query();
-    return new Set(held.map(({ name = '' }) => name.slice(tabLock.length)));
-  } catch {
-    return new Set();
-  }
 }
 
 const slotName = (uid: string, base: string, holder: string) => SLOT_PREFIX + [uid, base, holder].join('::');

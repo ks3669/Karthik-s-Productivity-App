@@ -1,7 +1,8 @@
 import { getDb, STORE_NAME } from './database';
-import { clearPendingIdbKey, markPendingIdbKey, readDevice, readPendingIdbMap, serializeWrite } from './deviceStore';
+import { clearPendingIdbKey, markPendingIdbKey, readDevice, readPendingIdbMap, serializeWrite, setPendingIdbKey, type Mark } from './deviceStore';
 import { BIN_OF, LIST_KEYS } from './keys';
-import { addNewer, mergeChange, sameVersions, type ListState } from './mergeChange';
+import { addNewer, mergeChange, sameVersions, textOf, type ListState } from './mergeChange';
+import { openTabs, tab } from './openTabs';
 import { itemTimestamp, sameJson, toList, type SyncIdItem } from './syncMerge';
 
 /**
@@ -11,7 +12,8 @@ import { itemTimestamp, sameJson, toList, type SyncIdItem } from './syncMerge';
  *
  * localStorage holds a second copy of the list. It is written at once, so a page that is closed
  * right after a change still has it, and it is all there is when the database fails. A mark
- * (`markPendingIdbKey`) says that the database does not have this copy yet. A list can be too
+ * (`markPendingIdbKey`) says that the database does not have this copy yet, and which tab is about
+ * to save it. Another tab only does that when this one was closed before it could. A list can be too
  * large for localStorage. Then the last copy that fitted stays there, without a mark.
  */
 interface ListNames { items: string; bin: string }
@@ -19,7 +21,8 @@ interface ListNames { items: string; bin: string }
 /** The bin goes first, because a deleted item must never be missing from both. */
 const PARTS = ['bin', 'items'] as const;
 
-type Step = { before: ListState; after: ListState } | { leftover: ListState; marks: Record<string, number> };
+interface Leftover { leftover: ListState; marks: Record<string, Mark> }
+type Step = { before: ListState; after: ListState } | Leftover;
 
 /** `changed`: other tabs have something new to show. `asShown`: this tab does not. */
 export interface SavedChange { changed: boolean; asShown: boolean }
@@ -27,7 +30,7 @@ export interface SavedChange { changed: boolean; asShown: boolean }
 /** What this tab still has to save, by the name of the list. */
 const waiting = new Map<string, Step[]>();
 /** The mark on a copy in localStorage that this tab wrote and has not saved yet. Any other mark is another tab's. */
-const ownMarks = new Map<string, number>();
+const ownMarks = new Map<string, Mark>();
 
 /** The copy in localStorage has a change of this tab already, but the database surely does not. */
 const applyTo = (isInDatabase: boolean) => (saved: ListState, step: Step): ListState =>
@@ -50,7 +53,7 @@ export function changeList(names: ListNames, before: ListState, after: ListState
     const isKept = part === 'items' || readCopy(names.bin) !== undefined;
     const list = next[part];
     if (isKept && list && list !== copies[part] && writeCopy(names[part], list)) {
-      ownMarks.set(names[part], markPendingIdbKey(names[part]));
+      ownMarks.set(names[part], markPendingIdbKey(names[part], tab));
     }
   }
   return serializeWrite(() => save(names));
@@ -91,10 +94,14 @@ async function save(names: ListNames): Promise<SavedChange> {
   if (!waiting.has(names.items)) return { changed: false, asShown: true };
   let steps: Step[] = [];
   try {
-    const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
+    const db = await getDb();
+    const open = await openTabs();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
     const stored = { items: toList(await tx.store.get(names.items)), bin: toList(await tx.store.get(names.bin)) };
     steps = take(names);
-    const next = steps.map(stillLeft(names, stored)).reduce(applyTo(stored.items !== undefined), addCopies(names, stored));
+    const ours = steps.filter((step) => !isFromOpenTab(step, open));
+    const awaited = steps.filter((step) => isFromOpenTab(step, open)).filter(({ leftover }) => !hasAll(stored, leftover)).at(-1);
+    const next = ours.map(stillLeft(names, stored)).reduce(applyTo(stored.items !== undefined), addCopies(names, stored));
     const writes = PARTS
       .filter((part) => next[part] && next[part] !== stored[part])
       .map((part) => tx.store.put(next[part], names[part]));
@@ -102,13 +109,15 @@ async function save(names: ListNames): Promise<SavedChange> {
     // with another tab's mark stays: it has a change that this tab does not know yet.
     const marks = readPendingIdbMap();
     const own = PARTS.map((part) => names[part]).filter((name) => marks[name] !== undefined && marks[name] === ownMarks.get(name));
-    if (next.items && (marks[names.items] === undefined || own.includes(names.items))) writeCopy(names.items, next.items);
+    if (!awaited && next.items && (marks[names.items] === undefined || own.includes(names.items))) writeCopy(names.items, next.items);
     await Promise.all([...writes, tx.done]);
     for (const name of own) {
-      clearPendingIdbKey(name, marks[name]);
+      // The copy also has what the other tab is about to save. If that one is closed first, it is still there.
+      if (awaited?.marks[name] !== undefined && readPendingIdbMap()[name] === marks[name]) setPendingIdbKey(name, awaited.marks[name]);
+      else clearPendingIdbKey(name, marks[name]);
       if (ownMarks.get(name) === marks[name]) ownMarks.delete(name);
     }
-    for (const step of steps) {
+    for (const step of ours) {
       if ('marks' in step) for (const [name, seen] of Object.entries(step.marks)) clearPendingIdbKey(name, seen);
     }
     // Bins can be large, so localStorage only holds them while the database fails.
@@ -156,9 +165,9 @@ function putBack(names: ListNames, steps: Step[]): void {
 }
 
 /** Work in localStorage that the database does not have, and that is not this tab's own. */
-function findLeftover(names: ListNames): Step[] {
+function findLeftover(names: ListNames): Leftover[] {
   const all = readPendingIdbMap();
-  const marks: Record<string, number> = {};
+  const marks: Record<string, Mark> = {};
   for (const name of [names.items, names.bin]) {
     const mark = all[name];
     if (mark !== undefined && mark !== ownMarks.get(name)) marks[name] = mark;
@@ -169,9 +178,30 @@ function findLeftover(names: ListNames): Step[] {
 }
 
 /**
- * A tab that is still open saves its work itself, sometimes between the moment this tab found its copy and
- * now. What localStorage and `stored` both have by now is not left over any more, and the copy from
- * before must not undo it. Without the database, `stored` is what localStorage has.
+ * An open tab saves its work itself, and it knows what it changed. Here is only its whole list, maybe from
+ * before the last words of this tab. To save that as well would take those out, or have the others twice.
+ */
+function isFromOpenTab(step: Step, open: Set<string>): step is Leftover {
+  return 'marks' in step && Object.values(step.marks).every((mark) => open.has(String(mark).split('/')[0]!));
+}
+
+/** Is all of this saved by now, maybe together with something newer? */
+function hasAll(stored: ListState, { items = [], bin = [] }: ListState): boolean {
+  const saved = new Map([...stored.items ?? [], ...stored.bin ?? []].map((item) => [item.id, item]));
+  return [...items, ...bin].every((item) => {
+    const same = saved.get(item.id);
+    if (!same) return false;
+    const newer = itemTimestamp(same) - itemTimestamp(item);
+    // New words always come with a new time, so whoever has the time has the words. A pin has no time.
+    return newer > 0 || (newer === 0 && textOf(same) !== textOf(item)) || sameJson(same, item);
+  });
+}
+
+/**
+ * Some browsers do not say which tabs are open, and the version before this one did not say whose copy it is.
+ * Such a tab may have saved its work between the moment this one found the copy and now. What localStorage and
+ * `stored` both have by now is not left over any more, and the copy from before must not undo it. Without the
+ * database, `stored` is what localStorage has.
  */
 function stillLeft(names: ListNames, stored: ListState): (step: Step) => Step {
   const saved = new Map(stored.items?.map((item) => [item.id, item]));
