@@ -125,6 +125,17 @@ describe('Batch Mode (batchMode.ts)', () => {
     expect(Array.from(sem?.matchedIds ?? []).sort()).toEqual(['1', '2']);
   });
 
+  it('links matches transitively and leaves incomplete vectors out', () => {
+    const semanticVectors = new Map([
+      ['a', [1, 0]], ['b', [1, 1]], ['c', [0, 1]], ['d', new Array<number>(2)]
+    ]);
+    const items = ['a', 'b', 'c', 'd'].map(id => makeRem({ id, title: id }));
+    const clusters = getBatchClusters(items, { semanticVectors, semanticThreshold: 0.7 });
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]?.matchedIds).toEqual(new Set(['a', 'b', 'c']));
+    expect(clusters[0]?.label).toBe('Similar: a');
+  });
+
   it('drops noisy fuzzy/semantic subsets already covered by a larger cluster', () => {
     const vectors = new Map<string, number[]>([
       ['1', [0.99, 0.1, 0]],

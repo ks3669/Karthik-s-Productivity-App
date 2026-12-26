@@ -11,7 +11,7 @@ import {
   type ReminderSchedule
 } from '../../domain/reminders/types';
 import { useDejaVuMatches } from './memory/useDejaVuMatches';
-import { useSmartSchedule } from './useSmartSchedule';
+import { useSmartSchedule, type SmartScheduleState } from './useSmartSchedule';
 
 /**
  * From here on a similar one goes before the category. In searchAccuracy.json four of five such
@@ -48,6 +48,95 @@ interface SuggestionLineProps {
   onAddAsStep?: (parentId: string, parentTitle: string) => void;
 }
 
+const answer = (label: ReactNode, onClick: () => void, isMain = true) => (
+  <button type="button" className={`btn plain${isMain ? ' is-strong' : ''}`} onClick={onClick}>
+    {label}
+  </button>
+);
+
+function modelSuggestion(
+  smart: SmartScheduleState,
+  category: ReminderCategory | null,
+  once: (run: () => void) => () => void
+): Suggestion {
+  const canTurnOn = smart.status === 'needs-opt-in' || (smart.status === 'ready' && smart.canEnable && !category);
+  const turningOn: Suggestion = { key: 'smart categories', words: null };
+  if (canTurnOn) {
+    turningOn.words = (
+      <>
+        <Ai>Smart categories</Ai> run privately on your device
+      </>
+    );
+    turningOn.answers = answer(
+      <span>
+        Enable<span className="sr-only"> smart categories</span> (26 MB)
+      </span>,
+      once(smart.enableModel)
+    );
+  } else if (smart.status === 'downloading') {
+    turningOn.words =
+      smart.downloadProgress >= 99 ? 'Almost ready…' : `Downloading smart categories… ${smart.downloadProgress}%`;
+  } else if (smart.status === 'model-error') {
+    turningOn.words = 'Smart categories couldn’t load.';
+    turningOn.answers = answer('Retry', once(smart.enableModel));
+  }
+  return turningOn;
+}
+
+function rankSuggestions(
+  matches: readonly DejaVuMatch[],
+  linkedNoteId: string | null | undefined,
+  similar: (match: DejaVuMatch) => Suggestion,
+  category: Suggestion | null,
+  turningOn: Suggestion,
+  closed: readonly string[]
+): Suggestion[] {
+  const alike = matches.filter((match) => match.kind !== 'note' || match.itemId !== linkedNoteId);
+  const isClose = (match: DejaVuMatch) => match.score >= CLOSE_MATCH && !match.meta?.completed;
+  return [
+    ...alike.filter(isClose).map(similar),
+    ...(category ? [category] : []),
+    ...alike.filter((match) => !isClose(match)).map(similar),
+    ...(turningOn.words ? [turningOn] : [])
+  ].filter(({ key }) => !closed.includes(key));
+}
+
+function useVisibleSuggestion(
+  words: string, suggestions: Suggestion[], waitingForMatches: boolean, answeredFor: string
+) {
+  const [isOpen, setOpen] = useState(false);
+  const [held, setHeld] = useState({ words: '', key: '' });
+  const [hasWaited, setHasWaited] = useState(false);
+  useEffect(() => {
+    setHasWaited(false);
+    const timerId = window.setTimeout(() => setHasWaited(true), WAIT_MS);
+    return () => window.clearTimeout(timerId);
+  }, [words]);
+
+  // What somebody is reading is not taken away for something better.
+  const isLooking = waitingForMatches && !hasWaited;
+  const reading = held.words === words ? suggestions.find(({ key }) => key === held.key) : undefined;
+  const shown = reading ?? (isLooking ? undefined : suggestions[0]);
+  if (shown && shown !== reading) setHeld({ words, key: shown.key });
+
+  // The place opens once and stays while somebody writes, or the page would go up and down with every
+  // pause. It closes after the last answer, and when the line is empty.
+  if (shown && !isOpen) setOpen(true);
+  if (!shown && isOpen && (!words || answeredFor === words)) setOpen(false);
+
+  // Nothing is known about new words for a moment. Until then the place stays as high as it was.
+  const place = useRef<HTMLDivElement>(null);
+  const lastHeight = useRef(0);
+  const isEmpty = !shown;
+  useLayoutEffect(() => {
+    if (!place.current) return;
+    place.current.style.minHeight = isEmpty ? `${lastHeight.current}px` : '';
+    if (!isEmpty) lastHeight.current = place.current.offsetHeight;
+  }, [isEmpty, held]);
+
+  return { shown, isOpen, place };
+}
+
 /**
  * One quiet line under the line to add, with what the models on this device make of the words: a
  * similar task or note, or a category. Only one thing at a time, the most helpful first, and the
@@ -71,17 +160,8 @@ export function SuggestionLine({
   const smart = useSmartSchedule(title, !hasActiveSchedule(schedule) || !category);
   const related = useDejaVuMatches(title, reminders);
   const [closed, setClosed] = useState<string[]>([]);
-  const [isOpen, setOpen] = useState(false);
-  const [held, setHeld] = useState({ words: '', key: '' });
   const [answeredFor, setAnsweredFor] = useState('');
   const answeredAt = useRef(0);
-
-  const [hasWaited, setHasWaited] = useState(false);
-  useEffect(() => {
-    setHasWaited(false);
-    const timerId = window.setTimeout(() => setHasWaited(true), WAIT_MS);
-    return () => window.clearTimeout(timerId);
-  }, [words]);
 
   /** Does nothing for the second half of a double click. */
   const once = (run: () => void) => () => {
@@ -94,12 +174,6 @@ export function SuggestionLine({
     setAnsweredFor(words);
     run();
   });
-  const answer = (label: ReactNode, onClick: () => void, isMain = true) => (
-    <button type="button" className={`btn plain${isMain ? ' is-strong' : ''}`} onClick={onClick}>
-      {label}
-    </button>
-  );
-
   const similar = (match: DejaVuMatch): Suggestion => {
     const { itemId, title: name } = match;
     const isNote = match.kind === 'note';
@@ -143,59 +217,16 @@ export function SuggestionLine({
     };
   };
 
-  const canTurnOn = smart.status === 'needs-opt-in' || (smart.status === 'ready' && smart.canEnable && !category);
-  const turningOn: Suggestion = { key: 'smart categories', words: null };
-  if (canTurnOn) {
-    turningOn.words = (
-      <>
-        <Ai>Smart categories</Ai> run privately on your device
-      </>
-    );
-    turningOn.answers = answer(
-      <span>
-        Enable<span className="sr-only"> smart categories</span> (26 MB)
-      </span>,
-      once(smart.enableModel)
-    );
-  } else if (smart.status === 'downloading') {
-    turningOn.words =
-      smart.downloadProgress >= 99 ? 'Almost ready…' : `Downloading smart categories… ${smart.downloadProgress}%`;
-  } else if (smart.status === 'model-error') {
-    turningOn.words = 'Smart categories couldn’t load.';
-    turningOn.answers = answer('Retry', once(smart.enableModel));
-  }
+  const turningOn = modelSuggestion(smart, category, once);
+  const suggestions = words
+    ? rankSuggestions(related.matches, linkedNoteId, similar, offered ? fitting(offered) : null, turningOn, closed)
+    : [];
 
-  const alike = related.matches.filter((match) => match.kind !== 'note' || match.itemId !== linkedNoteId);
-  const isClose = (match: DejaVuMatch) => match.score >= CLOSE_MATCH && !match.meta?.completed;
-  const suggestions = !words ? [] : [
-    ...alike.filter(isClose).map(similar),
-    ...(offered ? [fitting(offered)] : []),
-    ...alike.filter((match) => !isClose(match)).map(similar),
-    ...(turningOn.words ? [turningOn] : [])
-  ].filter(({ key }) => !closed.includes(key));
-
-  // What somebody is reading is not taken away for something better.
-  const isLooking = offered !== null && !related.answered && !hasWaited;
-  const reading = held.words === words ? suggestions.find(({ key }) => key === held.key) : undefined;
-  const shown = reading ?? (isLooking ? undefined : suggestions[0]);
-  if (shown && shown !== reading) setHeld({ words, key: shown.key });
-
-  // The place opens once and stays while somebody writes, or the page would go up and down with every
-  // pause. It closes after the last answer, and when the line is empty.
-  if (shown && !isOpen) setOpen(true);
-  if (!shown && isOpen && (!words || answeredFor === words)) setOpen(false);
+  const { shown, isOpen, place } = useVisibleSuggestion(
+    words, suggestions, offered !== null && !related.answered, answeredFor
+  );
   // What was closed stays closed until this reminder is added.
   if (!words && closed.length) setClosed([]);
-
-  // Nothing is known about new words for a moment. Until then the place stays as high as it was.
-  const place = useRef<HTMLDivElement>(null);
-  const lastHeight = useRef(0);
-  const isEmpty = !shown;
-  useLayoutEffect(() => {
-    if (!place.current) return;
-    place.current.style.minHeight = isEmpty ? `${lastHeight.current}px` : '';
-    if (!isEmpty) lastHeight.current = place.current.offsetHeight;
-  }, [isEmpty, held]);
 
   const visibleCategory = shown && shown.key === offered ? offered : null;
   useEffect(() => {

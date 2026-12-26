@@ -143,28 +143,31 @@ export function occursOnDate(schedule: ReminderSchedule | null | undefined, day:
       return start ? isDayOfMonth(day, wantedDayOfMonth(schedule, start)) : day.getDate() === 1;
     case 'yearly':
       return start ? day.getMonth() === start.getMonth() && day.getDate() === start.getDate() : false;
-    case 'custom': {
-      if (!start) return false;
-      const every = customInterval(schedule);
-      const unit = schedule.customUnit || 'days';
-      if (unit === 'days') return daysBetween(start, day) % every === 0;
-      if (unit === 'weeks') return daysBetween(start, day) % (every * 7) === 0;
-      if (unit === 'months') {
-        if (!isDayOfMonth(day, wantedDayOfMonth(schedule, start))) return false;
-        const months =
-          (day.getFullYear() - start.getFullYear()) * 12 + (day.getMonth() - start.getMonth());
-        return months >= 0 && months % every === 0;
-      }
-      if (unit === 'years') {
-        if (day.getMonth() !== start.getMonth() || day.getDate() !== start.getDate()) return false;
-        const years = day.getFullYear() - start.getFullYear();
-        return years >= 0 && years % every === 0;
-      }
-      return false;
-    }
+    case 'custom':
+      return occursAtInterval(schedule, day, start);
     default:
       return false;
   }
+}
+
+function occursAtInterval(schedule: ReminderSchedule, day: Date, start: Date | null): boolean {
+  if (!start) return false;
+  const every = customInterval(schedule);
+  const unit = schedule.customUnit || 'days';
+  if (unit === 'days') return daysBetween(start, day) % every === 0;
+  if (unit === 'weeks') return daysBetween(start, day) % (every * 7) === 0;
+  if (unit === 'months') {
+    if (!isDayOfMonth(day, wantedDayOfMonth(schedule, start))) return false;
+    const months =
+      (day.getFullYear() - start.getFullYear()) * 12 + (day.getMonth() - start.getMonth());
+    return months >= 0 && months % every === 0;
+  }
+  if (unit === 'years') {
+    if (day.getMonth() !== start.getMonth() || day.getDate() !== start.getDate()) return false;
+    const years = day.getFullYear() - start.getFullYear();
+    return years >= 0 && years % every === 0;
+  }
+  return false;
 }
 
 /**
