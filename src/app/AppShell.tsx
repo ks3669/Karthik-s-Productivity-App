@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -29,7 +29,6 @@ import { arriveOnPage, leavePage } from '../core/ui/glide';
 import { HeaderSlotProvider } from '../core/ui/PageHeader';
 import { Said } from '../core/ui/Said';
 import { SEARCH_KEYS } from '../core/ui/searchKeys';
-import { SnowfallLayer } from '../core/ui/SnowfallLayer';
 import { useSidebar } from '../core/ui/useSidebar';
 import { useEmailReview } from '../features/gmail/useEmailReview';
 import { usePomodoroContext } from '../features/pomodoro/provider';
@@ -37,6 +36,11 @@ import { MobileDock } from './MobileDock';
 import { prefetchService } from './prefetch';
 import { WaitingWork } from './WaitingWork';
 import './shell.css';
+
+/** Only decoration, and off for most people. So it loads when it is on, and without it nothing is missing. */
+const SnowfallLayer = lazy(() =>
+  import('../core/ui/SnowfallLayer').then((m) => ({ default: m.SnowfallLayer }), () => ({ default: () => null }))
+);
 
 interface AppShellProps {
   activeView: AppView;
@@ -295,6 +299,7 @@ export function AppShell({
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
   const syncIssue = isAuthenticated && syncStatus.state === 'error';
+  const { snowEffect } = useAppTheme().settings;
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
   const { compact, mode } = sidebar;
   const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;
@@ -327,7 +332,7 @@ export function AppShell({
           )}
 
           <div className="ws-stage" inert={sidebar.opened}>
-            <SnowfallLayer />
+            {snowEffect && <Suspense fallback={null}><SnowfallLayer /></Suspense>}
             <WorkspaceHeader
               sidebar={sidebar} activeView={activeView} scrolled={scrolled} setHeaderSlot={setHeaderSlot}
               canGoBack={canGoBack} canGoForward={canGoForward} onBack={onBack} onForward={onForward}

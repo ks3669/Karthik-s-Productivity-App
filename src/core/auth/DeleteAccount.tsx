@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { runExport } from '../export/runExport';
 import { AS_TYPED } from './asTyped';
 import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
@@ -8,6 +7,12 @@ import './auth.css';
 
 const PROVIDERS = { google: 'Google', azure: 'Microsoft' } as const;
 const plain = (name: string) => name.trim().replace(/^@/, '').toLowerCase();
+
+/** This screen can be the first one, for a vault that is locked. So only the button loads the export. */
+async function makeBackup(format: 'json' | 'md'): Promise<string> {
+  const { runExport } = await import('../export/runExport');
+  return (await runExport('all', format)).name;
+}
 
 /**
  * Explains what deletion does, checks who is asking, then deletes. `locked` is for a vault
@@ -71,7 +76,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
   }
 
   const download = (format: 'json' | 'md') => run(async () => {
-    const { name } = await runExport('all', format).catch(() => {
+    const name = await makeBackup(format).catch(() => {
       throw new Error('The backup could not be made. Nothing was deleted. Try again.');
     });
     setBackup(`Downloaded ${name}. Check that you can open it.`);
