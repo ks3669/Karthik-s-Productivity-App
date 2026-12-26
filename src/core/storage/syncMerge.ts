@@ -9,6 +9,10 @@ export interface SyncIdItem {
   purgedAt?: number;
 }
 
+/** What is left of something that was deleted for good. It stays this long, and only the newest so many of them. */
+export const MARKER_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+export const MARKER_MAX_COUNT = 100;
+
 function isIdItem(val: unknown): val is SyncIdItem {
   return Boolean(val && typeof val === 'object' && typeof (val as SyncIdItem).id === 'string');
 }
@@ -44,40 +48,6 @@ export function itemTimestamp(item: SyncIdItem): number {
 
 export function isVisibleTrashItem<T extends { purged?: boolean }>(item: T): boolean {
   return !item?.purged;
-}
-
-/**
- * Reconciles active items against trash tombstones (`purged: true`) using last-write-wins:
- * - A tombstone with `purgedAt >= activeTimestamp` suppresses that active item.
- * - A restore with `activeTimestamp > purgedAt` beats an older tombstone.
- */
-export function filterActiveByTombstones<T extends SyncIdItem>(
-  activeVal: unknown,
-  trashVal: unknown
-): T[] {
-  const activeArr = Array.isArray(activeVal) ? (activeVal.filter(isIdItem) as T[]) : [];
-  const trashArr = Array.isArray(trashVal) ? trashVal.filter(isIdItem) : [];
-  if (trashArr.length === 0) return activeArr;
-
-  const purgedMap = new Map<string, number>();
-  for (const t of trashArr) {
-    if (t.purged) {
-      const ts = typeof t.purgedAt === 'number' ? t.purgedAt : itemTimestamp(t);
-      const prev = purgedMap.get(t.id) ?? 0;
-      if (ts > prev) purgedMap.set(t.id, ts);
-    }
-  }
-  if (purgedMap.size === 0) return activeArr;
-
-  return activeArr.filter((item) => {
-    const purgedAt = purgedMap.get(item.id);
-    if (purgedAt === undefined) return true;
-    const activeTs = Math.max(
-      typeof item.updatedAt === 'number' ? item.updatedAt : 0,
-      typeof item.createdAt === 'number' ? item.createdAt : 0
-    );
-    return activeTs > purgedAt;
-  });
 }
 
 /**

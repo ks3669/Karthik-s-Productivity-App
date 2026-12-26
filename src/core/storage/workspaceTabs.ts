@@ -1,3 +1,4 @@
+import { each } from '../utils/each';
 import { getAccountValue } from './accountStore';
 import { getActiveUserScopeId, onAccountLeft } from './scope';
 import { sameJson, type SyncIdItem } from './syncMerge';
@@ -14,7 +15,18 @@ export interface TabRow {
   was?: (SyncIdItem | string)[];
 }
 
-interface Message { uid?: string; from?: string; rows?: TabRow[]; ask?: boolean; saved?: string }
+/** A row as the server has it, readable. */
+export interface ServerRow { key: string; value: unknown; version?: string }
+
+/**
+ * Versions of items that a tab is about to send to the server, by the names that `serverCopy.ts`
+ * gives them. With `isRefused`, the server did not take them.
+ */
+export interface MadeItems { key: string; names: string[]; isRefused?: boolean }
+
+interface Message {
+  uid?: string; from?: string; rows?: TabRow[]; server?: ServerRow[]; made?: MadeItems; ask?: boolean; saved?: string;
+}
 
 const CHANNEL = 'playground-workspace-v1';
 const SEND_AFTER_MS = 50;
@@ -22,13 +34,15 @@ const SEND_AFTER_MS = 50;
 const HEARD_AFTER_MS = 1000;
 const sender = crypto.randomUUID();
 const changed = new Map<string, Map<string, SyncIdItem | string> | undefined>();
-/** How each list was before what this tab sent last, the oldest first. */
-const justSent = new Map<string, { was: (SyncIdItem | string)[]; at: number }[]>();
+/** How each list was in the last second, the oldest first. `was` is there when this tab changed it: how it was before. */
+const lately = new Map<string, { now: SyncIdItem[]; was?: (SyncIdItem | string)[]; at: number }[]>();
 let timer: number | null = null;
 let channel: BroadcastChannel | null = null;
 
-export function connectTabs({ onRows, onAsked, onSaved }: {
+export function connectTabs({ onRows, onServer, onMade, onAsked, onSaved }: {
   onRows: (uid: string, from: string, rows: TabRow[]) => void;
+  onServer: (uid: string, rows: ServerRow[]) => void;
+  onMade: (made: MadeItems) => void;
   onAsked: (uid: string) => void;
   onSaved: (name: string) => void;
 }): void {
@@ -39,11 +53,13 @@ export function connectTabs({ onRows, onAsked, onSaved }: {
     const uid = getActiveUserScopeId();
     if (!uid || data?.uid !== uid) return;
     if (data.ask) onAsked(uid);
+    else if (Array.isArray(data.server)) onServer(uid, data.server);
+    else if (data.made) onMade(data.made);
     else if (Array.isArray(data.rows)) onRows(uid, String(data.from), data.rows);
   };
   onAccountLeft(() => {
     changed.clear();
-    justSent.clear();
+    lately.clear();
   });
 }
 
@@ -55,6 +71,16 @@ export function tellSaved(name: string): void {
 /** Asks the other tabs of this account for work that may not have reached the server yet. */
 export function askOtherTabs(uid: string): void {
   channel?.postMessage({ uid, ask: true });
+}
+
+/** Says what the server has now, after a download or an upload. Then the other tabs need not ask it. */
+export function tellServerRows(uid: string, rows: ServerRow[]): void {
+  if (rows.length) channel?.postMessage({ uid, server: rows });
+}
+
+/** Says what this tab sends to the server next. When it comes back from there, nobody takes it for the work of another device. */
+export function tellMade(uid: string, made: MadeItems): void {
+  if (made.names.length) channel?.postMessage({ uid, made });
 }
 
 /** Hands a value to the other tabs. For a list, `change` says what was changed in it. */
@@ -71,26 +97,45 @@ export function tellOtherTabs(base: string, change?: { before: SyncIdItem[]; aft
 
 /**
  * A list without what was changed here a moment ago, because another tab that says something now
- * may not have heard of it. `known` is how that tab had the list. If one of the last versions of an
- * item is the same there, that is the one it has heard of.
+ * may not have heard of it. `known` is how that tab had the list. If an item there is the same as in
+ * one of the last versions here, that tab has heard of everything up to this version.
  */
 export function asTold(base: string, list: SyncIdItem[], known: SyncIdItem[] = []): SyncIdItem[] {
-  // A bin that was empty before is a step as well.
   const notSent = changed.get(base);
-  const steps = [...recentlySent(base).map(({ was }) => was), ...(notSent ? [[...notSent.values()]] : [])];
-  if (!steps.length) return list;
-  const there = new Map(known.map((item) => [item.id, item]));
-  const heard = new Map<string, SyncIdItem>();
+  const versions = [...versionsOf(base), ...(notSent ? [{ was: [...notSent.values()], now: list }] : [])];
+  // A bin that was empty before is a change as well.
+  if (!versions.some(({ was }) => was)) return list;
+  const ids = new Set(versions.flatMap(({ was = [] }) => was.flatMap((old) => (typeof old === 'object' ? old.id : []))));
+  const [current, there] = each([list, known], byId);
+  const told = new Map<string, SyncIdItem>();
+  // How the list was before the next change of this tab. From the newest version to the oldest one.
+  let next = list;
   const compare = (version: SyncIdItem[]) => {
-    for (const item of version) if (!heard.has(item.id) && sameJson(item, there.get(item.id))) heard.set(item.id, item);
-    return version;
+    const [items, nextItems] = each([version, next], byId);
+    for (const id of ids) {
+      const item = items.get(id);
+      if (item && !told.has(id) && sameWords(item, there.get(id))) told.set(id, nextItems.get(id) ?? item);
+    }
   };
-  const oldest = steps.reduceRight<SyncIdItem[]>((version, was) => compare(beforeChange(version, was)), compare(list));
-  return oldest.map((item) => heard.get(item.id) ?? item);
+  for (const { was, now } of versions.reverse()) {
+    compare(now);
+    if (was) compare(next = beforeChange(now, was));
+  }
+  return next.map((item) => (ids.has(item.id) ? told : current).get(item.id) ?? item);
 }
 
+/** Every version counts, not only what this tab changed itself: another tab goes on from any of them. */
+export function noteVersion(base: string, now: SyncIdItem[], was?: (SyncIdItem | string)[]): void {
+  lately.set(base, [...versionsOf(base), { now, was, at: performance.now() }]);
+}
+
+const byId = (list: SyncIdItem[]) => new Map(list.map((item) => [item.id, item]));
+
+/** The same but for the time, which a tab may have made later. */
+const sameWords = (a: SyncIdItem, b: SyncIdItem | undefined) => sameJson({ ...a, updatedAt: 0 }, b && { ...b, updatedAt: 0 });
+
 // Not `Date.now()`, because somebody can set the clock. While the computer sleeps, no tab hears anything.
-const recentlySent = (base: string) => (justSent.get(base) ?? []).filter(({ at }) => performance.now() - at < HEARD_AFTER_MS);
+const versionsOf = (base: string) => (lately.get(base) ?? []).filter(({ at }) => performance.now() - at < HEARD_AFTER_MS);
 
 /** A list as it was before a change. */
 export function beforeChange(list: SyncIdItem[], was?: Iterable<SyncIdItem | string>): SyncIdItem[] {
@@ -114,6 +159,6 @@ export function sendNow(): void {
   const rows = uid ? [...changed].map(([key, was]) => ({ key, value: getAccountValue(uid, key), was: was && [...was.values()] })) : [];
   changed.clear();
   const present = rows.filter(({ value }) => value !== undefined);
-  for (const { key, was } of present) if (was) justSent.set(key, [...recentlySent(key), { was, at: performance.now() }]);
+  for (const { key, was, value } of present) if (was) noteVersion(key, value as SyncIdItem[], was);
   if (uid && present.length) channel?.postMessage({ uid, from: sender, rows: present });
 }

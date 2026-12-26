@@ -6,6 +6,7 @@ import type { NoteItem } from '../../domain/notes/types';
 import type { useNotes } from '../../features/notes/hooks/useNotes';
 import type { useReminders } from '../../features/reminders/hooks/useReminders';
 import { STORAGE_KEYS as K } from './keys';
+import { ServerRows } from './pretendServer';
 
 /**
  * One item is in the list and in the Recycle Bin at once. An older version of the app makes this
@@ -46,7 +47,7 @@ vi.mock('./database', () => ({ STORE_NAME: 'kv', getDb: disk.open }));
 vi.mock('../bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 
 const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
-const cloud = new Map<string, { value: unknown; at: string }>();
+const cloud = new ServerRows();
 const closers: (() => Promise<void>)[] = [];
 /** In small steps, so that a busy computer still delivers every message meanwhile. */
 const wait = () => act(async () => {
@@ -189,9 +190,8 @@ describe.each([['with the database', true], ['when the database does not work', 
 });
 
 describe('with an account', () => {
-  const online = (key: string) => (cloud.get(key)?.value ?? []) as NoteItem[];
-  const saveOnline = (lists: Record<string, unknown>) =>
-    Object.entries(lists).forEach(([key, value]) => cloud.set(key, { value, at: '2026-12-01T00:00:00.000Z' }));
+  const online = (key: string) => (cloud.get(key) ?? []) as NoteItem[];
+  const saveOnline = (lists: Record<string, unknown>) => Object.entries(lists).forEach(([key, value]) => cloud.set(key, value));
 
   beforeEach(() => {
     const accountKey = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
@@ -203,27 +203,33 @@ describe('with an account', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (String(url).endsWith('/rpc/account_device_key')) return Response.json(accountKey);
-      if (init?.method === 'POST') {
-        for (const { key, value, updated_at } of JSON.parse(String(init.body))) cloud.set(key, { value, at: updated_at });
-        return new Response(null, { status: 201 });
-      }
-      const since = decodeURIComponent(/updated_at=gt\.([^&]+)/.exec(String(url))?.[1] ?? '');
-      return Response.json([...cloud].filter(([, { at }]) => at > since).map(([key, { value, at }]) => ({ key, value, updated_at: at })));
+      return cloud.answer(String(url), init);
     });
   });
 
-  it('keeps the newest words after two devices put the note into both places', async () => {
-    saveOnline({ [K.NOTES]: [note('n1', OLD), other], [K.NOTES_TRASH]: [] });
+  it('keeps the newest words of a note that is in both places, when somebody pins it on a second device', async () => {
+    saveOnline({ [K.NOTES]: [listed, other], [K.NOTES_TRASH]: [binned] });
     const [phone, laptop] = [await open(ANN, 'phone'), await open(ANN, 'laptop')];
-    // Neither of them has heard of what the other one does.
-    await laptop.do(() => laptop.page.notes.updateNote('n1', { html: NEW }));
-    await phone.do(() => phone.page.notes.moveNoteToTrash('n1'));
-    await laptop.do(() => laptop.page.notes.updateNote('n2', { title: 'Renamed' }));
-    expect([online(K.NOTES), online(K.NOTES_TRASH)].map((list) => list.filter(({ id }) => id === 'n1').length)).toEqual([1, 1]);
-    await laptop.download();
+    await phone.do(() => phone.page.notes.updateNote('n2', { title: 'Renamed' }));
     await laptop.do(() => laptop.page.notes.togglePinNote('n1'));
     for (const list of [laptop.page.notes.notes, online(K.NOTES)]) expect(list.find(({ id }) => id === 'n1')).toMatchObject({ html: NEW, pinned: true });
     expect(online(K.NOTES_TRASH).map(({ html }) => html)).toEqual([OLD]);
+  });
+
+  it('never puts a note into both places when two devices do not know of each other, and keeps the newest words', async () => {
+    saveOnline({ [K.NOTES]: [note('n1', OLD), other], [K.NOTES_TRASH]: [] });
+    const [phone, laptop] = [await open(ANN, 'phone'), await open(ANN, 'laptop')];
+    const placesOnline = () => [online(K.NOTES), online(K.NOTES_TRASH)].map((list) => list.filter(({ id }) => id === 'n1').map(({ html }) => html));
+    // Neither of them has heard of what the other one does.
+    await laptop.do(() => laptop.page.notes.updateNote('n1', { html: NEW }));
+    await phone.do(() => phone.page.notes.moveNoteToTrash('n1'));
+    expect(placesOnline()).toEqual([[], [NEW]]);
+    await laptop.do(() => laptop.page.notes.updateNote('n2', { title: 'Renamed' }));
+    expect(placesOnline()).toEqual([[], [NEW]]);
+    expect(online(K.NOTES).map(({ title }) => title)).toEqual(['Renamed']);
+    await laptop.do(() => { void laptop.page.notes.restoreNoteFromTrash('n1'); });
+    expect(placesOnline()).toEqual([[NEW], []]);
+    expect(laptop.page.notes.notes.map(({ id }) => id).sort()).toEqual(['n1', 'n2']);
   });
 
   it('keeps them in both tabs when somebody only changes another note', async () => {

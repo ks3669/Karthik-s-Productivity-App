@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, PASSPHRASE, REMINDERS, note, open, until } from './account.mjs';
+import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
 
 // Several people use one browser. When one of them signs out or in, here or in another tab, nothing may be
@@ -73,7 +74,7 @@ async function start(browser, origin, screen, signedIn, address, saved) {
     },
     /** From now on the server knows Ben, with this work. */
     bensTurn(rows) {
-      server.rows = new Map(Object.entries(rows));
+      server.rows = serverRows(rows);
       const user = { id: BEN, email: 'ben@example.invalid', user_metadata: { username: 'ben' } };
       const answer = [{ ok: true, access_token: 'b', expires_at: Date.now() / 1000 + 3600, user }];
       server.auth = { signin: answer, refresh: answer };

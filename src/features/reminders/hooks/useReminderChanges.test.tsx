@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../core/storage/keys';
 import { hydrateUserWorkspaceFromServer, localStore, pushUserWorkspaceToServer } from '../../../core/storage/localStore';
+import { ServerRows } from '../../../core/storage/pretendServer';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import { groupByDay, inOneList } from '../../../domain/reminders/listGroups';
 import { getOverdueReminders } from '../../../domain/reminders/overdue';
@@ -628,14 +629,14 @@ describe('a change on the page', () => {
 
 describe('Undo after deleting, for somebody who is signed in', () => {
   /** A pretend server that keeps the lists. It can be slow, or not there at all. */
-  const server = { delay: 0, away: false, rows: new Map<string, { value: unknown; updated_at: string }>() };
-  const put = (key: string, value: unknown) => server.rows.set(key, { value, updated_at: new Date().toISOString() });
+  const server = { delay: 0, away: false, rows: new ServerRows() };
+  const put = (key: string, value: unknown) => server.rows.set(key, value);
   const json = (body: unknown) =>
     new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
   const signIn = async (userId: string, reminders: ReminderItem[]) => {
     vi.useRealTimers();
-    Object.assign(server, { delay: 0, away: false, rows: new Map() });
+    Object.assign(server, { delay: 0, away: false, rows: new ServerRows() });
     put(STORAGE_KEYS.REMINDERS, reminders);
     put(STORAGE_KEYS.REMINDERS_TRASH, []);
     vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co');
@@ -646,9 +647,7 @@ describe('Undo after deleting, for somebody who is signed in', () => {
       if (server.delay) await new Promise((done) => setTimeout(done, server.delay));
       if (server.away) throw new TypeError('Failed to fetch');
       if (!url.includes('playground_kv')) return json([]);
-      if (!url.includes('on_conflict')) return json([...server.rows].map(([key, row]) => ({ key, ...row })));
-      for (const row of JSON.parse(String(init?.body)) as Array<{ key: string; value: unknown }>) put(row.key, row.value);
-      return new Response(null, { status: 201 });
+      return server.rows.answer(url, init);
     });
     window.localStorage.setItem(
       'karthik_playground_supabase_session_v1',
@@ -712,7 +711,7 @@ describe('Undo after deleting, for somebody who is signed in', () => {
     await signIn(userId, [weekly]);
     act(() => page.changes.moveTogether([get('rent')], 'today'));
     await pushUserWorkspaceToServer(userId);
-    expect(server.rows.get(STORAGE_KEYS.REMINDERS)!.value).toHaveLength(2);
+    expect(server.rows.get(STORAGE_KEYS.REMINDERS)).toHaveLength(2);
     undo();
     // What it knows comes back before it has heard of that.
     await act(async () => { await hydrateUserWorkspaceFromServer(userId, { forceDispatch: true }); });
@@ -720,7 +719,7 @@ describe('Undo after deleting, for somebody who is signed in', () => {
     expect(page.saved.reminders).toEqual([{ ...weekly, updatedAt: expect.any(Number) }]);
     expect(page.saved.trashedReminders).toEqual([]);
     await pushUserWorkspaceToServer(userId);
-    expect(server.rows.get(STORAGE_KEYS.REMINDERS)!.value).toHaveLength(1);
+    expect(server.rows.get(STORAGE_KEYS.REMINDERS)).toHaveLength(1);
   });
 
   it('says so when it was deleted for good on another device meanwhile', async () => {

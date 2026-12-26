@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerRows, serverRows } from './serverRows.mjs';
 
 // Checks what an account really leaves in a browser, including IndexedDB and a crashed tab.
 const NOTES = 'karthik_playground_notes_v1';
@@ -36,12 +37,11 @@ export function readDevice() {
 export async function checkStorage(browser, origin) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   context.setDefaultTimeout(8000);
-  const accounts = { ann: { rows: new Map(), key: Buffer.alloc(32, 1) }, ben: { rows: new Map(), key: Buffer.alloc(32, 2) } };
+  const accounts = { ann: { rows: serverRows(), key: Buffer.alloc(32, 1) }, ben: { rows: serverRows(), key: Buffer.alloc(32, 2) } };
   let session = null;
   let online = true;
   let uploads = true;
   let slowUpload = null;
-  const stamp = () => new Date().toISOString();
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -60,15 +60,11 @@ export async function checkStorage(browser, origin) {
         : route.fulfill({ status: 400, json: { message: 'account_unavailable' } });
     }
     if (url.pathname.endsWith('/playground_kv')) {
-      if (request.method() === 'GET') {
-        const since = url.searchParams.get('updated_at')?.slice(3);
-        return route.fulfill({ json: [...account.rows].filter(([, row]) => !since || row.at > since)
-          .map(([key, row]) => ({ key, value: row.value, updated_at: row.at })) });
+      if (request.method() !== 'GET') {
+        if (!uploads) return route.abort();
+        await slowUpload;
       }
-      if (!uploads) return route.abort();
-      await slowUpload;
-      for (const { key, value } of request.postDataJSON()) account.rows.set(key, { value, at: stamp() });
-      return route.fulfill({ status: 201 });
+      return answerRows(route, account.rows);
     }
     if (url.hostname === 'mock.supabase.co') return route.fulfill({ json: { items: [], avatars: {} } });
     return route.fulfill({ json: { available: false } });
@@ -116,7 +112,7 @@ export async function checkStorage(browser, origin) {
       localStorage.setItem('karthik_playground_seed10_v1', 'done');
       localStorage.setItem('karthik_pg_dirty_keys_v1', JSON.stringify({ ann: { [NOTES]: 1 } }));
     }, [NOTES, REMINDERS, note.toString()]);
-    accounts.ann.rows.set(REMINDERS, { value: [], at: stamp() });
+    accounts.ann.rows.set(REMINDERS, []);
     session = 'ann';
     await openNotes(page);
     await page.getByText('Readable unsent words').first().waitFor();
@@ -183,7 +179,7 @@ export async function checkStorage(browser, origin) {
     await until(() => /fromfirsttab/.test(cloudText('ann')) && /fromsecondtab/.test(cloudText('ann')), 'both tabs upload');
 
     // Both write in this note at the same moment. One text stays in it, the other becomes a note of its own.
-    const onServer = key => accounts.ann.rows.get(key).value;
+    const onServer = key => accounts.ann.rows.get(key);
     const before = onServer(NOTES).length;
     await page.waitForTimeout(2200);
     await Promise.all([page.keyboard.type(' leftwords', { delay: 40 }), second.keyboard.type(' rightwords', { delay: 40 })]);

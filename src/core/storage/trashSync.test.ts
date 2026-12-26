@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteItem, TrashedNoteItem } from '../../domain/notes/types';
 import { STORAGE_KEYS } from './keys';
 import { localStore } from './localStore';
+import { separate } from './mergeChange';
+import { ServerRows } from './pretendServer';
 import { setActiveUserScopeId } from './scope';
-import { filterActiveByTombstones } from './syncMerge';
 import {
   executeConfirmedPermanentDelete,
   executeConfirmedRestore
@@ -49,39 +50,13 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     window.localStorage.setItem(`u_${USER_ID}::${STORAGE_KEYS.NOTES_TRASH}`, JSON.stringify(localTrash));
     window.localStorage.setItem(`u_${USER_ID}::${STORAGE_KEYS.NOTES}`, JSON.stringify([]));
 
-    let pushedRows: Array<{ key: string; value: unknown }> = [];
+    // Remote shows Mac already Put It Back (moved to NOTES and removed from NOTES_TRASH).
+    const server = new ServerRows();
+    server.set(STORAGE_KEYS.NOTES_TRASH, []);
+    server.set(STORAGE_KEYS.NOTES, [{ id: 'n1', title: 'Project Roadmap', html: '<p>Plan</p>', updatedAt: restoredAt }]);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(USER_ID)}`)) {
-        // Remote shows Mac already Put It Back (moved to NOTES and removed from NOTES_TRASH).
-        return new Response(
-          JSON.stringify([
-            {
-              key: STORAGE_KEYS.NOTES_TRASH,
-              value: [],
-              updated_at: '2026-12-15T09:00:02.000Z'
-            },
-            {
-              key: STORAGE_KEYS.NOTES,
-              value: [
-                {
-                  id: 'n1',
-                  title: 'Project Roadmap',
-                  html: '<p>Plan</p>',
-                  updatedAt: restoredAt
-                }
-              ],
-              updated_at: '2026-12-15T09:00:02.000Z'
-            }
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
-        pushedRows = JSON.parse(String(init?.body || '[]')) as Array<{ key: string; value: unknown }>;
-        return new Response(null, { status: 201 });
-      }
-      return new Response('Not found', { status: 404 });
+      return url.includes('/rest/v1/playground_kv') ? server.answer(url, init) : new Response('Not found', { status: 404 });
     });
 
     // First click catches conflict and does NOT erase Mac's restored note.
@@ -106,7 +81,7 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     expect(res2.status).toBe('ok');
     const activeAfterForce = await localStore.get<NoteItem[]>(STORAGE_KEYS.NOTES, []);
     expect(activeAfterForce).toEqual([]);
-    const pushedTrash = pushedRows.find((r) => r.key === STORAGE_KEYS.NOTES_TRASH)?.value as TrashedNoteItem[];
+    const pushedTrash = server.get(STORAGE_KEYS.NOTES_TRASH) as TrashedNoteItem[];
     expect(pushedTrash[0]?.purged).toBe(true);
   });
 
@@ -188,30 +163,19 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     let pushStarted = () => {};
     const pushing = new Promise<void>((resolve) => { pushStarted = resolve; });
     let answerPush = () => {};
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const answered = new Promise<void>((resolve) => { answerPush = resolve; });
+    const rows = new ServerRows();
+    rows.set(STORAGE_KEYS.NOTES_TRASH, [{ id: 'n4', title: 'Trip', html: '<p>x</p>', updatedAt: 500, deletedAt: 1000 }]);
+    rows.set(STORAGE_KEYS.NOTES, []);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes(`/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(USER_ID)}`)) {
-        const at = new Date().toISOString();
-        return new Response(
-          JSON.stringify([
-            {
-              key: STORAGE_KEYS.NOTES_TRASH,
-              value: [{ id: 'n4', title: 'Trip', html: '<p>x</p>', updatedAt: 500, deletedAt: 1000 }],
-              updated_at: at
-            },
-            { key: STORAGE_KEYS.NOTES, value: [], updated_at: at }
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url.includes('/rest/v1/playground_kv?on_conflict=user_id,key')) {
-        const answered = new Promise<void>((resolve) => { answerPush = resolve; });
+      if (!url.includes('/rest/v1/playground_kv')) return new Response('Not found', { status: 404 });
+      if (init?.method) {
         pushStarted();
         await answered;
         if (server === 'cannot be reached') throw new TypeError('Failed to fetch');
-        return new Response(null, { status: 201 });
       }
-      return new Response('Not found', { status: 404 });
+      return rows.answer(url, init);
     });
     // An open page reads its lists again when it hears of a change. What it holds is saved next.
     let onThePage: string[] = [];
@@ -227,7 +191,8 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
       toActiveItem: (t, ts) => ({ id: t.id, title: t.title, html: t.html, updatedAt: ts })
     });
     await pushing;
-    expect(onThePage).toEqual(['n4']);
+    // The server has not answered yet.
+    await vi.waitFor(() => expect(onThePage).toEqual(['n4']));
 
     answerPush();
     expect((await restoring).status).toBe(server === 'answers late' ? 'ok' : 'error');
@@ -239,8 +204,8 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
     setupSignedInSession();
     const old = { id: 'n4', title: 'Trip', html: '<p>x</p>', updatedAt: 500, deletedAt: 1000 };
     const open: NoteItem = { id: 'n5', title: 'Open note', html: '<p>y</p>', createdAt: 1, updatedAt: 600 };
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (!String(input).includes('on_conflict')) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (!init?.method || !String(input).includes('playground_kv')) {
         const updated_at = new Date().toISOString();
         return Response.json([
           { key: STORAGE_KEYS.NOTES_TRASH, value: [old], updated_at }, { key: STORAGE_KEYS.NOTES, value: [open], updated_at }
@@ -261,8 +226,8 @@ describe('Recycle Bin DB-confirmed delete & conflict detection (trashSync)', () 
   });
 
   it('reconciles active lists against tombstones by timestamp', () => {
-    const tombstones = [{ id: 'a', deletedAt: 100, purged: true, purgedAt: 500 }];
-    expect(filterActiveByTombstones([{ id: 'a', updatedAt: 400 }], tombstones)).toEqual([]);
-    expect(filterActiveByTombstones([{ id: 'a', updatedAt: 600 }], tombstones)).toHaveLength(1);
+    const bin = [{ id: 'a', deletedAt: 100, purged: true, purgedAt: 500 }];
+    expect(separate({ items: [{ id: 'a', updatedAt: 400 }], bin })).toEqual({ items: [], bin });
+    expect(separate({ items: [{ id: 'a', updatedAt: 600 }], bin })).toEqual({ items: [{ id: 'a', updatedAt: 600 }], bin: [] });
   });
 });

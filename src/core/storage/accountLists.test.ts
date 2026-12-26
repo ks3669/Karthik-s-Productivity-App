@@ -31,44 +31,60 @@ async function openTab(me: number) {
     getAccountValue: (_: string, key: string) => structuredClone(memory.get(key)),
     putAccountValue: (_: string, key: string, value: unknown) => void memory.set(key, value),
     changeAccountValue: (_: string, key: string, value: unknown) => Boolean(memory.set(key, value) && unsent.add(key)),
-    getUnsent: () => Object.fromEntries([...unsent].map((key) => [key, 1])), markUnsent: (_: string, key: string) => void unsent.add(key)
+    getUnsent: () => Object.fromEntries([...unsent].map((key) => [key, 1])), markUnsent: (_: string, key: string) => void unsent.add(key),
+    markUploaded: (_: string, stamps: Record<string, number>) => Object.keys(stamps).forEach((key) => unsent.delete(key))
   }));
   vi.stubGlobal('BroadcastChannel', class { constructor() { return channel; } });
-  const [lists, messages] = await Promise.all([import('./accountLists'), import('./workspaceTabs')]);
-  messages.connectTabs({
-    onRows: (uid, _from, rows) => void lists.mergeTabList(uid, K.NOTES, new Map(rows.map((row) => [row.key, row]))),
-    onAsked: () => {}, onSaved: () => {}
-  });
+  const [lists, messages, server] = await Promise.all([import('./accountLists'), import('./workspaceTabs'), import('./serverCopy')]);
   const saved = () => memory.get(K.NOTES) as Note[];
   let shown: Note[] = [];
   const current = () => ({ items: saved(), bin: memory.get(K.NOTES_TRASH) as Note[] });
+  /** Takes over what is in the cloud, as `localStore.ts` does it. */
+  const take = (cloud: Lists, isDownload: boolean) => {
+    const news = structuredClone(cloud);
+    // The server only sends what this tab has not seen, and a tab that hears it again does nothing.
+    if (!knows(news)) lists.joinServerLists('ann', K.NOTES, news, isDownload);
+    server.markHeard();
+  };
+  const knows = (cloud: Lists) => {
+    const { items = null, bin = null } = server.serverLists(K.NOTES) ?? {};
+    return JSON.stringify([items, bin]) === JSON.stringify([cloud.items, cloud.bin]);
+  };
+  messages.connectTabs({
+    onRows: (uid, _from, rows) => void lists.mergeTabList(uid, K.NOTES, new Map(rows.map((row) => [row.key, row]))),
+    onServer: (_uid, [{ value }]) => take(value as Lists, false),
+    onMade: server.hearMade, onAsked: () => {}, onSaved: () => {}
+  });
   return {
     inbox, saved, send: messages.sendNow, lists: current, tell: () => lists.tellLists(K.NOTES),
-    begin({ items, bin }: Lists = { items: start, bin: [] }) {
+    /** Opens the account. The lists are what the server has, so this tab has nothing to upload. */
+    begin(cloud: Lists = { items: start, bin: [] }) {
       forget.forEach((job) => job());
       unsent.clear();
-      memory.set(K.NOTES, structuredClone(items)).set(K.NOTES_TRASH, structuredClone(bin));
+      memory.clear();
+      take(cloud, true);
       shown = saved();
     },
     change(update: (now: Lists) => Partial<Lists>) {
       const before = current();
       lists.changeAccountList('ann', K.NOTES, before, { ...before, ...update(before) });
     },
-    /** What this tab makes of the lists it gets from the server. */
-    download: ({ items, bin }: Lists) => lists.keepRecentChanges('ann', [{ key: K.NOTES, value: items }, { key: K.NOTES_TRASH, value: bin }])[0].value as Note[],
-    /** Takes over what is in the cloud, as `localStore.ts` does it. */
-    look({ items, bin }: Lists) {
-      const rows = structuredClone([{ key: K.NOTES, value: items }, { key: K.NOTES_TRASH, value: bin }]);
-      lists.keepRecentChanges('ann', rows).forEach(({ key, value }) => memory.set(key, value));
-      lists.uploadTogether('ann', K.NOTES);
+    /** Takes over what is in the cloud, and tells the other tabs of it. */
+    look(cloud: Lists) {
+      take(cloud, true);
+      messages.tellServerRows('ann', [{ key: K.NOTES, value: cloud }]);
     },
-    /** Uploads the lists that this tab has to, over what is in the cloud. Returns how many. */
+    /** Uploads the lists that this tab has to. The cloud takes them only from a tab that has seen what is in it. Returns how many. */
     upload(cloud: Lists): number {
+      if (!unsent.size) return 0;
+      if (!knows(cloud)) this.look(cloud);
       const { items, bin } = structuredClone(current());
       const { size } = unsent;
       if (unsent.has(K.NOTES)) cloud.items = items;
       if (unsent.has(K.NOTES_TRASH)) cloud.bin = bin;
       unsent.clear();
+      server.setServerLists(K.NOTES, structuredClone(cloud), current());
+      messages.tellServerRows('ann', [{ key: K.NOTES, value: cloud }]);
       return size;
     },
     hear: (from: number) => { if (inbox[from].length) channel.onmessage({ data: inbox[from].shift() }); },
@@ -130,7 +146,8 @@ beforeEach(() => tabs.forEach(({ inbox }) => inbox.forEach((list) => list.splice
 
 /** These take about a second. A busy computer may need longer than the usual limit. */
 const BUSY = 60_000;
-const textsOf = (tab: Tab) => tab.saved().map(({ html }) => html.slice(3, -4)).sort();
+/** Every line of every note, because lines of two tabs can be in one note. */
+const linesOf = (notes: Note[]) => notes.flatMap(({ html }) => html.slice(3, -4).split('</p><p>')).sort();
 
 it.each([
   [2, 'write in the same note', false], [3, 'write in the same note', false],
@@ -141,10 +158,18 @@ it.each([
     writers.forEach((tab) => tab.begin());
     const texts = type(dice(seed), writers, deletes);
     if (!deletes) expect(texts).toEqual(WORDS.slice(0, count).map((word) => `Plan${word}`));
-    for (const tab of writers) {
-      expect(textsOf(tab), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
-      expect(textsOf(tab), `run ${seed}`).toEqual(textsOf(writers[0]));
+    for (const tab of writers) expect(linesOf(tab.saved()), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
+    // Two tabs tell each other everything. A third one can put together what the other two keep apart.
+    // Then all of them have the same as soon as each one has sent its work to the server.
+    if (count === 2) expect(linesOf(writers[1].saved()), `run ${seed}`).toEqual(linesOf(writers[0].saved()));
+    const cloud: Lists = structuredClone({ items: start, bin: [] });
+    for (let round = 0; round < 2; round += 1) {
+      writers.forEach((tab) => tab.upload(cloud));
+      hearEverything(writers);
     }
+    expect(linesOf(cloud.items), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
+    for (const tab of writers) expect(tab.lists(), `run ${seed}`).toEqual(cloud);
+    expect(writers.map((tab) => tab.upload(cloud)), `run ${seed}`).toEqual(writers.map(() => 0));
   }
 }, BUSY);
 
@@ -163,6 +188,36 @@ it('makes no extra note of a text that its own tab has replaced, although the ot
   writer.change(edit('n1', { html: '<p>Second</p>', updatedAt: 12 }));
   hearEverything([writer, other]);
   for (const tab of [writer, other]) expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([['Plan', '<p>Second</p>'], ['New name', '<p>Other</p>']]);
+});
+
+describe('two tabs that write in one note in turns, while there is news from a phone', () => {
+  const news = (html: string, updatedAt: number) => ({ items: [{ ...start[0], html, updatedAt }, start[1]], bin: [] });
+  const write = (tab: Tab, html: string, updatedAt: number) => {
+    tab.change(edit('n1', { html, updatedAt }));
+    tab.send();
+  };
+  it.each<[string, (one: Tab, two: Tab) => void, string]>([
+    ['the second tab has not heard any of it', (one, two) => {
+      write(two, '<p>Plan a b</p>', 20);
+      one.hear(1);
+      one.look(news('<p>Plan</p><p>From the phone</p>', 15));
+      write(two, '<p>Plan a b c</p>', 30);
+    }, '<p>Plan a b c</p><p>From the phone</p>'],
+    ['the second tab has only heard the first half of it', (one, two) => {
+      one.look(news('<p>Plan</p><p>From the phone</p>', 15));
+      two.hear(0);
+      one.look(news('<p>Plan</p><p>From the phone</p><p>And more</p>', 16));
+      write(two, '<p>Plan a b c</p><p>From the phone</p>', 30);
+    }, '<p>Plan a b c</p><p>From the phone</p><p>And more</p>']
+  ])('knows that nothing happened at the same moment, and makes no extra note: %s', (_name, act, html) => {
+    const [one, two] = tabs;
+    [one, two].forEach((tab) => tab.begin());
+    write(one, '<p>Plan a</p>', 10);
+    two.hear(0);
+    act(one, two);
+    one.hear(1);
+    expect(one.saved().map((note) => [note.title, note.html])).toEqual([['Plan', html], ['Other', '<p>Other</p>']]);
+  });
 });
 
 describe('a hidden tab that has not downloaded what a phone did', () => {
@@ -208,7 +263,7 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     }
   });
 
-  it('keeps both texts when somebody writes in the hidden tab', () => {
+  it('has the words of both in one note when somebody writes in the hidden tab', () => {
     const [front, hidden] = tabs;
     front.begin({ items: [newest, other], bin: [] });
     hidden.begin();
@@ -216,14 +271,23 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     hearEverything([front, hidden]);
     for (const tab of [front, hidden]) {
       expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([
-        ['Plan', '<p>Written in the hidden tab</p>'], ['Plan (other version)', newest.html], ['Other', other.html]
+        ['Plan', `${newest.html}<p>Written in the hidden tab</p>`], ['Other', other.html]
       ]);
     }
   });
 
+  it('has a new word of the hidden tab once, although both tabs put it together with the words from the phone', () => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    hidden.change(edit('n1', { html: '<p>Plan again</p>', updatedAt: 90 }));
+    hearEverything([front, hidden]);
+    for (const tab of [front, hidden]) expect(tab.saved()[0].html).toBe('<p>Plan again, and words from the phone</p>');
+  });
+
   it.each<[string, (now: Lists) => Partial<Lists>, string]>([
-    ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), '<p>Written in front</p>'],
-    ['writes in the hidden one and deletes the note in the other', discard, newest.html]
+    ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), 'Written in front'],
+    ['writes in the hidden one and deletes the note in the other', discard, 'Plan, and words from the phone']
   ])('shows the same in both tabs when somebody %s at the same moment', (_name, act, text) => {
     const [front, hidden] = tabs;
     front.begin({ items: [newest, other], bin: [] });
@@ -233,9 +297,9 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     hearEverything([front, hidden]);
     expect(front.lists()).toEqual(hidden.lists());
     const all = Object.values(front.lists()).flat();
-    const texts = all.map(({ html }) => html);
-    expect(texts).toEqual(expect.arrayContaining([text, '<p>Written in the hidden tab</p>', other.html]));
-    expect(new Set(texts).size, 'a text is there twice').toBe(texts.length);
+    const lines = linesOf(all);
+    expect(lines).toEqual(expect.arrayContaining([text, 'Written in the hidden tab', 'Other']));
+    expect(new Set(lines).size, 'a line is there twice').toBe(lines.length);
     expect(all.find(({ id }) => id === 'n1')).toMatchObject({ pinned: true, shareIds: ['s'] });
   });
 
@@ -314,13 +378,18 @@ describe('a phone that saves its old lists over a note that a tab just deleted',
     for (const saved of [cloud, one.lists(), two.lists()]) expect(placesIn(saved)).toEqual([['n2'], ['n1', 'n3']]);
   });
 
-  it('uploads nothing until somebody changes something, so two devices never go on forever', () => {
+  it('is put right once, and then nobody uploads anything, so two devices never go on forever', () => {
     [one, two, one, two].forEach((tab) => tab.look(cloud));
     // A tab can also say what it knows without a change, for one that was just opened.
     const [,, third] = tabs;
     third.inbox.forEach((list) => list.splice(0));
     third.begin(two.lists());
     third.tell();
+    hearEverything(tabs);
+    expect(tabs.map((tab) => tab.upload(cloud))).toEqual([2, 0, 0]);
+    expect(placesIn(cloud)).toEqual([['n2'], ['n1', 'n3']]);
+    hearEverything(tabs);
+    tabs.forEach((tab) => tab.look(cloud));
     hearEverything(tabs);
     expect(tabs.map((tab) => tab.upload(cloud))).toEqual([0, 0, 0]);
   });
@@ -374,7 +443,7 @@ describe('a note whose time is in the future, because a clock was wrong once', (
   });
 });
 
-describe('a pin from the phone, after a while', () => {
+describe('a pin from the phone', () => {
   let one: Tab, two: Tab;
   const HOUR = 3_600_000;
   const pass = (time: number, clockIsSetBack = 0) => {
@@ -391,19 +460,28 @@ describe('a pin from the phone, after a while', () => {
   afterEach(() => void vi.useRealTimers());
 
   it.each([
-    ['half a minute', () => pass(31_000)],
-    ['half a minute in which somebody set the clock back', () => pass(31_000, HOUR)],
+    ['at once', () => {}],
+    ['after half a minute', () => pass(31_000)],
+    ['after half a minute in which somebody set the clock back', () => pass(31_000, HOUR)],
     // While a Mac or a phone sleeps, `performance.now()` stands still.
-    ['a night in which the computer slept', () => vi.setSystemTime(Date.now() + 8 * HOUR)]
-  ])('counts when it comes from the server after %s, because the other tab must have uploaded its change', (_name, wait) => {
-    const pinned = { ...two.lists(), items: two.saved().map((item) => ({ ...item, pinned: true })) };
-    // For a moment, what the server has can be older than what the other tab just said.
-    expect(two.download(pinned)[0].pinned).toBeUndefined();
-    // Not for a tab that was just opened, and has not heard of any change.
-    tabs[2].begin(two.lists());
-    expect(tabs[2].download(pinned)[0].pinned).toBe(true);
+    ['after a night in which the computer slept', () => vi.setSystemTime(Date.now() + 8 * HOUR)]
+  ])('counts %s when it comes from the server', (_name, wait) => {
     wait();
-    expect(two.download(pinned)[0].pinned).toBe(true);
+    const pinned = { ...two.lists(), items: two.saved().map((item) => ({ ...item, pinned: true })) };
+    two.look(pinned);
+    // Also for a tab that was just opened, and has not heard of any change.
+    tabs[2].begin(pinned);
+    for (const tab of [two, tabs[2]]) expect(tab.saved().map(({ title, pinned: isPinned }) => [title, isPinned])).toEqual([['New name', true], ['Other', true]]);
+  });
+
+  it('does not come back when a tab has just taken it away, and the server does not know that yet', () => {
+    const pinned = { items: start.map((item) => ({ ...item, pinned: true })), bin: [] };
+    [one, two].forEach((tab) => tab.begin(pinned));
+    one.change(edit('n1', { pinned: undefined }));
+    hearEverything([one, two]);
+    two.look({ ...pinned, items: [pinned.items[0], { ...pinned.items[1], title: 'From the phone', updatedAt: 11 }] });
+    hearEverything([one, two]);
+    for (const tab of [one, two]) expect(tab.saved().map(({ title, pinned: isPinned }) => [title, isPinned])).toEqual([['Plan', undefined], ['From the phone', true]]);
   });
 
   it.each([['', 0], [', also when somebody set the clock back', HOUR]])(

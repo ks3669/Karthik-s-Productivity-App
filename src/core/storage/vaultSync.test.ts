@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
+import { buildKeyAad, createVaultKeyring, decryptPayload, encryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
 import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
 import * as auth from '../auth/supabaseAuthAdapter';
 import { forgetAccountKey, loadAccountKey } from './accountKey';
 import { openText } from '../crypto/sealedBox';
 import { hasUnprotectedWork, listSlots, putAccountValue } from './accountStore';
+import { ServerRows } from './pretendServer';
 import { getScopedStorageKey, setActiveUserScopeId } from './scope';
 import {
   enableAccountE2ee, flushPendingUserSync, getPullCursor, getSyncStatus,
@@ -18,7 +19,7 @@ let vault: Awaited<ReturnType<typeof createVaultKeyring>>;
 let duringCommit: (() => Promise<void>) | undefined;
 let offline: boolean;
 let rejectSetup: boolean;
-const cloud = new Map<string, unknown>();
+const cloud = new ServerRows();
 const notes = [{ id: '1', title: 'Before', html: 'text', updatedAt: 10 }];
 const later = [{ ...notes[0], title: 'Later', updatedAt: 20 }];
 const seed = (key: string, value: unknown) => putAccountValue(uid, key, value);
@@ -51,12 +52,8 @@ beforeEach(async () => {
       return new Response(null, { status: 204 });
     }
     if (String(url).endsWith('/rpc/account_device_key')) return Response.json(deviceKey);
-    if (init?.method === 'POST') {
-      for (const row of JSON.parse(String(init.body))) cloud.set(row.key, row.value);
-      return new Response(null, { status: 201 });
-    }
-    if (offline) return new Response(null, { status: 503 });
-    return Response.json([...cloud].map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+    if (offline && !init?.method) return new Response(null, { status: 503 });
+    return cloud.answer(String(url), init);
   });
   // The app always has this key before anyone can open the vault settings.
   expect(await loadAccountKey(uid, 'https://mock.supabase.co', {})).toBe(true);
@@ -124,8 +121,9 @@ it('retains edits made after the setup request was sent', async () => {
 });
 
 it('leaves avatars usable during setup and subsequent profile updates', async () => {
+  cloud.set(K.NOTES, notes);
   cloud.set(K.AVATAR, 12);
-  seed(K.AVATAR, 12);
+  await hydrateUserWorkspaceFromServer(uid);
   await enableAccountE2ee(uid, vault);
   expect(cloud.get(K.AVATAR)).toBe(12);
   await localStore.set(K.AVATAR, 13);
@@ -156,6 +154,32 @@ it('hides local data on lock and restores a fresh device with recovery', async (
   expect(await localStore.get(K.NOTES, [])).toEqual(notes);
   setActiveUserScopeId('different');
   expect(await localStore.get(K.NOTES, [])).toEqual([]);
+});
+
+it.each([true, false])('locks and keeps its words when another device has turned the vault on meanwhile (this one sends first: %s)', async (sendsFirst) => {
+  cloud.set(K.NOTES, notes);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  cloud.set(E2EE_KEYRING_KEY, vault.keyring);
+  cloud.set(K.NOTES, await encryptPayload(vault.dek, notes, { aad: buildKeyAad(uid, K.NOTES), kid: vault.keyring.kid }));
+  const sealed = structuredClone(cloud.get(K.NOTES));
+  await localStore.set(K.NOTES, later);
+  const readable = () => vi.mocked(fetch).mock.calls.filter(([, init]) => String(init?.body).includes('Later')).length;
+  if (sendsFirst) expect(await flushPendingUserSync()).toBe(false);
+  else await syncUserWorkspaceNow(uid);
+  expect(isVaultLockedForUser(uid)).toBe(true);
+  // The save that finds out about the vault is refused. After that, nothing readable leaves this device.
+  expect(readable()).toBe(sendsFirst ? 1 : 0);
+  await localStore.set(K.NOTES, [{ ...later[0], title: 'Later still' }]);
+  await flushPendingUserSync();
+  await syncUserWorkspaceNow(uid);
+  expect(readable()).toBe(sendsFirst ? 1 : 0);
+  expect(cloud.get(K.NOTES)).toEqual(sealed);
+  expect(await localStore.get(K.NOTES, [])).toEqual([]);
+  expect(onDevice()).not.toContain('Later');
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  expect(await cloudNotes()).toEqual(later);
 });
 
 it('rejects partial pulls without advancing the cursor or allowing a push', async () => {
@@ -226,6 +250,26 @@ it('keeps an edit that could not be stored when the vault locks, and returns it 
   expect(await localStore.get(K.NOTES, [])).toEqual(later);
 });
 
+it.each([
+  ['wrote something else', '<p>Train at nine. Buy tickets.</p>', ['<p>Train at nine. Bring water.</p>', '<p>Train at nine. Buy tickets.</p>']],
+  ['only ticked or changed nothing', '<p>Train at nine.</p>', ['<p>Train at nine. Bring water.</p>']]
+])('keeps the words of a locked device when another one %s', async (_, theirs, expected) => {
+  const saying = (html: string, updatedAt: number) => [{ ...notes[0], html, updatedAt }];
+  cloud.set(K.NOTES, saying('<p>Train at nine.</p>', 10));
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await enableAccountE2ee(uid, vault);
+  // Written here, and locked before it could be sent. What this device knew of the server is forgotten then.
+  await localStore.set(K.NOTES, saying('<p>Train at nine. Bring water.</p>', 20));
+  await lockVaultForUser(uid);
+  cloud.set(K.NOTES, await encryptPayload(vault.dek, saying(theirs, 15), { aad: buildKeyAad(uid, K.NOTES), kid: vault.keyring.kid }));
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  const kept = await localStore.get<Array<{ html: string }>>(K.NOTES, []);
+  expect(kept.map(({ html }) => html)).toEqual(expected);
+  expect(await cloudNotes()).toEqual(kept);
+});
+
 it('asks whether the account was deleted when its vault is gone after unlocking', async () => {
   await enableAccountE2ee(uid, vault);
   await lockVaultForUser(uid);
@@ -254,8 +298,9 @@ function whileRenewing(event: () => Promise<void>) {
   const server = vi.mocked(fetch).getMockImplementation()!;
   const uploads: string[] = [];
   vi.mocked(fetch).mockImplementation(async (url, init) => {
-    if (init?.method !== 'POST' || !String(url).includes('playground_kv')) return server(url, init);
-    uploads.push(String(init.body));
+    // A new row is a POST, and a change to one that is there already is a PATCH.
+    if (!['POST', 'PATCH'].includes(init?.method ?? 'GET') || !String(url).includes('playground_kv')) return server(url, init);
+    uploads.push(String(init?.body));
     return uploads.length === 1 ? new Response(null, { status: 401 }) : server(url, init);
   });
   return uploads;
