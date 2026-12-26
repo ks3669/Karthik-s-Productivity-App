@@ -57,14 +57,16 @@ interface OpenReminder {
   subReminders?: readonly { title: string }[];
 }
 
-/** Finds what a clock is for by its words alone: after the page was loaded again nothing else is left. */
+/**
+ * Finds what a clock is for by its words alone: after the page was loaded again nothing else is left. When two
+ * have the same words it does not guess, because "Done" could tick the wrong one.
+ */
 export function taskOf(label: string, reminders: readonly OpenReminder[]): FocusTask | null {
   const words = label.trim();
   if (!words) return null;
-  for (const { id, title, subReminders = [] } of reminders) {
-    if (title === words) return { id, title };
-    const step = subReminders.find((one) => `${title}: ${one.title}` === words);
-    if (step) return { id, title: words, step: step.title };
-  }
-  return null;
+  const found = reminders.flatMap(({ id, title, subReminders = [] }): FocusTask[] => [
+    ...(title === words ? [{ id, title }] : []),
+    ...subReminders.filter((one) => `${title}: ${one.title}` === words).map((one) => ({ id, title: words, step: one.title }))
+  ]);
+  return found.length === 1 ? found[0] : null;
 }
