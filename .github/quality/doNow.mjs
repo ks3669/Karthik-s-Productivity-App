@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { opened } from './account.mjs';
+import { opened, until } from './account.mjs';
 
 // The start card on Home. It offers one thing at a time: a late task first, then the best batch,
 // then the next task of today, then the other late tasks, and what has no day only when none of
@@ -134,22 +134,31 @@ async function openGuest(browser, origin, screen, reminders) {
     await page.waitForTimeout(450);
     await card.getByRole('button', { name, exact: true }).click();
   };
+  /** Where a button of the card is, once nothing holds back a press any more and the card has stopped moving. */
+  const atRest = async name => {
+    await card.waitFor();
+    await page.waitForTimeout(450);
+    await page.locator('.do-now-shield').waitFor({ state: 'detached' });
+    const button = card.getByRole('button', { name, exact: true });
+    let box, last;
+    await until(async () => {
+      last = JSON.stringify(box);
+      box = await button.boundingBox();
+      return box && JSON.stringify(box) === last;
+    }, `${name} stands still`);
+    return box;
+  };
   /**
    * A real double tap on a button of the card, a little above or below its middle. Where the
    * second tap lands depends on what is under it by then, which is the point of the check.
    */
   const doubleTap = async (name, height) => {
-    await card.waitFor();
-    await page.waitForTimeout(450);
-    const button = card.getByRole('button', { name, exact: true });
-    const box = await button.boundingBox();
-    await button.dblclick({ position: { x: box.width / 2, y: box.height * height } });
+    const box = await atRest(name);
+    await card.getByRole('button', { name, exact: true }).dblclick({ position: { x: box.width / 2, y: box.height * height } });
   };
   /** Two taps on the same spot of the screen, a set time apart, whatever is there by then. */
   const tapTwice = async (name, gap) => {
-    await card.waitFor();
-    await page.waitForTimeout(450);
-    const box = await card.getByRole('button', { name, exact: true }).boundingBox();
+    const box = await atRest(name);
     const spot = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.click(...spot);
     await page.waitForTimeout(gap);

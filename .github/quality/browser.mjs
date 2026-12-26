@@ -766,11 +766,11 @@ assert.ok(waiting.length && waiting.length >= byName.length, `There is no ${want
 const [mine, passed, failed] = [waiting.length, [], []];
 
 const site = await openLiveSite(process.env.BROWSER);
-/** With `SHOTS`, pictures of all pages that are open when a walk fails. Best with one walk at a time. */
+/** With `PICTURES`, a folder, pictures of all pages that are open when a walk fails, also those of its neighbours. */
 async function showPages(name) {
-  if (!process.env.SHOTS) return;
+  if (!process.env.PICTURES) return;
   const pages = site.browser.contexts().flatMap(context => context.pages());
-  await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.SHOTS}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
+  await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs

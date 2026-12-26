@@ -94,7 +94,17 @@ jobs:
         run: npm run build
       - run: npm ci --prefix .github/quality --ignore-scripts
       - run: .github/quality/node_modules/.bin/playwright install --only-shell chromium
-      - run: node .github/quality/browser.mjs ${{ matrix.part }}
+      - run: mkdir "$PICTURES" && node .github/quality/browser.mjs ${{ matrix.part }}
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+      # Made-up people and work only, so everybody may see them.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ strategy.job-index }}-chromium
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
 
   others:
     name: Safari's engine and Firefox (${{ matrix.browser }})
@@ -120,9 +130,18 @@ jobs:
         run: npm run build
       - run: npm ci --prefix .github/quality --ignore-scripts
       - run: .github/quality/node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
-      - run: node .github/quality/browser.mjs
+      - run: mkdir "$PICTURES" && node .github/quality/browser.mjs
         env:
           BROWSER: ${{ matrix.browser }}
+          PICTURES: ${{ runner.temp }}/pictures
+      # Made-up people and work only, so everybody may see them.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ strategy.job-index }}-${{ matrix.browser }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
 
   test-and-build:
     if: always()
