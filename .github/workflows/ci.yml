@@ -9,8 +9,11 @@ on:
 permissions:
   contents: read
 
+# The tests run side by side on several machines. `test-and-build` at the end is the one that has to be green
+# before anything is merged or released, and it is only green when every part really ran and passed.
 jobs:
-  test-and-build:
+  code:
+    name: Code, database and release script
     permissions:
       contents: read
       pull-requests: read
@@ -30,7 +33,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node .github/quality/checks.mjs
-      - run: npm test
       - name: Test permissions and concurrent edits in disposable PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"
@@ -50,17 +52,63 @@ jobs:
           v14.18 98de1c0be7787aea5f5e11a25f303ea0077634d6fc1000b687bfa825fd27d299
           v16.8 b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac
           EOF
+      - run: bash .github/scripts/test-release.sh
+
+  units:
+    name: Unit tests
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  browser:
+    name: Browser ${{ matrix.part }}
+    timeout-minutes: 15
+    strategy:
+      # A part that fails does not stop the others, so that one run shows everything that is wrong.
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Build for isolated browser tests
         env:
           VITE_SUPABASE_URL: https://mock.supabase.co
           VITE_SUPABASE_ANON_KEY: synthetic
         run: npm run build
-      - name: Run Playwright against the local build
+      - run: npm ci --prefix .github/quality --ignore-scripts
+      - run: .github/quality/node_modules/.bin/playwright install --only-shell chromium
+      - run: node .github/quality/browser.mjs ${{ matrix.part }}
+
+  test-and-build:
+    if: always()
+    needs: [code, units, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Skipped and cancelled are not passed.
+      - name: Every part has passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          npm ci --prefix .github/quality --ignore-scripts
-          .github/quality/node_modules/.bin/playwright install --only-shell chromium
-          node .github/quality/browser.mjs
-      - run: bash .github/scripts/test-release.sh
+          echo "Results: $RESULTS"
+          [[ "$RESULTS" == "success success success" ]]
 
   production:
     needs: test-and-build
