@@ -143,7 +143,8 @@ describe('a text that was changed somewhere else', () => {
     ['another word that begins the same', 'Nine Th', 'Nine The bread. Th', 'Nine The bread. Thx'],
     ['another word that ends the same, in front of the same word', 'Two a|Milk', 'Two a We meet at the staMilk', 'Two ax We meet at the staMilk'],
     ['the same word in another sentence', 'Take|Milk', 'Take a photo. TakeMilk', 'Take a photo. TakexMilk'],
-    ['words that end in front of the same word', 'Take |Milk', 'Take  We meet Milk', 'Take x We meet Milk']
+    ['words that end in front of the same word', 'Take |Milk', 'Take  We meet Milk', 'Take x We meet Milk'],
+    ['new words in front of the first one of the row', '|Milk', 'Tea, Milk', 'Tea, xMilk']
   ])('does not take %s for the place where somebody is writing', (_name, before, after, written) => {
     const [words, rest = ''] = before.split('|');
     const editor = write(`<p>${words}${rest}</p>`);

@@ -318,6 +318,16 @@ describe('what two devices do to the things they both have', () => {
     expect([idsOf(items), idsOf(bin)]).toEqual([['old', 'two', 'three'], ['one']]);
   });
 
+  it('does not bring back the words of a note that was deleted for good, when only the bin has got there', async () => {
+    await phone.look();
+    const words = { html: '<p>Written last</p>', updatedAt: 9 };
+    server.set(K.NOTES, onServer().items.map((item) => (item.id === 'one' ? { ...item, ...words } : item)));
+    server.set(K.NOTES_TRASH, [{ id: 'one', title: 'one', deletedAt: 20, purged: true, purgedAt: 30 }, ...onServer().bin]);
+    const { items, bin } = await inTheEnd(phone, computer);
+    expect(items.map(({ id }) => id)).toEqual(['two', 'three']);
+    expect(bin.map(({ id, html, purged }) => [id, html, purged])).toEqual([['one', undefined, true], ['old', '<p>old</p>', undefined]]);
+  });
+
   it('says that something is gone for good only when the server has that', async () => {
     const forGood = { id: 'old', activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] } as const;
     // The computer is quicker each time, so the phone has to try again.
@@ -426,6 +436,56 @@ describe('one note that is open on two devices', () => {
     });
     await computer.send();
     expect(wordsOf(await inTheEnd(phone, computer))).toEqual(['Mats', 'Tent', 'and', 'lamp', 'the', 'the']);
+  });
+
+  it('has a short word twice too when it is from a second tab, and the server did not take what the first one sent', async () => {
+    const second = await open('computer');
+    await computer.change(edit('Other', { title: 'New title', updatedAt: 10 }));
+    network.before = async () => {
+      await phone.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 20 }));
+      await phone.send();
+      await second.change(edit('Trip', { html: list(box('Tent the'), box('Mats')), updatedAt: 30 }));
+    };
+    await computer.send();
+    await pause();
+    expect(wordsOf(await second.lists())).toEqual(['Mats', 'Tent', 'and', 'lamp', 'the', 'the']);
+    expect(wordsOf(await inTheEnd(phone, computer, second))).toEqual(['Mats', 'Tent', 'and', 'lamp', 'the', 'the']);
+  });
+
+  it('has the words of the first tab once when its answer was lost, the phone went on with them, and the second tab looks', async () => {
+    const second = await open('computer');
+    await computer.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 20 }));
+    network.losesAnswers = true;
+    expect(await computer.send()).toBe(false);
+    network.losesAnswers = false;
+    await pause();
+    await phone.look();
+    await phone.change(edit('Trip', { html: list(box('Tent and the lamp, please'), box('Mats')), updatedAt: 30 }));
+    await phone.send();
+    await second.look();
+    expect(texts(await second.lists())[0]).toEqual(['Trip', list(box('Tent and the lamp, please'), box('Mats'))]);
+    expect(texts(await inTheEnd(phone, computer, second))[0]).toEqual(['Trip', list(box('Tent and the lamp, please'), box('Mats'))]);
+  });
+
+  it('has the words of the phone once when a tab is just opening and hears them from the other tab first', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let isFirst = true;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (!isFirst || !String(url).includes('playground_kv')) return answer(url, init);
+      isFirst = false;
+      const old = await answer(url, init);
+      await phone.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 20 }));
+      await phone.send();
+      await computer.look();
+      await computer.change(edit('Trip', { html: list(box('Tent and the lamp, please'), box('Mats')), updatedAt: 30 }));
+      await pause();
+      return old;
+    });
+    const second = await open('computer');
+    await pause();
+    expect(texts(await second.lists())).toEqual([['Trip', list(box('Tent and the lamp, please'), box('Mats'))], ['Other', '<p>Other</p>']]);
+    await Promise.all([computer.send(), second.send()]);
+    expect(texts(await inTheEnd(phone, computer, second))).toEqual([['Trip', list(box('Tent and the lamp, please'), box('Mats'))], ['Other', '<p>Other</p>']]);
   });
 
   it('has the words of the phone once when its answer was lost and the computer went on with them', async () => {
@@ -600,7 +660,9 @@ describe('devices that do everything in any order', () => {
     return { stories, isExact, losesAnswers, lists: await inTheEnd(...devices) };
   }
 
-  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('has every word once, and nothing twice, run %i', async (seed) => {
+  // The last ones are rare: the server has no bin yet, a note is in both lists for a moment and a third
+  // device knows both, or a device knows of something before it has it.
+  it.each([...Array.from({ length: 12 }, (_, i) => i + 1), 1004, 1103, 1725, 2173, 2792])('has every word once, and nothing twice, run %i', async (seed) => {
     const { stories, isExact, losesAnswers, lists: { items, bin } } = await live(seed, 40);
     const all = [...items, ...bin];
     // Words that nobody knew of who deleted a note for good stay in the bin, as another version of it.

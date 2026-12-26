@@ -149,7 +149,8 @@ function applyTabRows(uid: string): void {
   const server = [...fromServer.values()].filter(({ key }) => !locked || !VAULT_KEYS.has(key));
   fromTabs.clear();
   fromServer.clear();
-  let changed = false;
+  // What a tab says can have the news from the server already. So the news comes first, or it would be there twice.
+  let changed = takeServerRows(uid, server, false);
   for (const sent of senders) {
     if (locked) VAULT_KEYS.forEach((key) => sent.delete(key));
     for (const key of LIST_KEYS) {
@@ -161,7 +162,6 @@ function applyTabRows(uid: string): void {
       if (isCloudSyncableKey(key) && value !== undefined && value !== null && mergeTabValue(uid, key, value)) changed = true;
     }
   }
-  if (takeServerRows(uid, server, false)) changed = true;
   if (changed) announceWorkspace(uid);
   if (hasPendingDirtyKeys(uid)) scheduleSync(uid);
 }

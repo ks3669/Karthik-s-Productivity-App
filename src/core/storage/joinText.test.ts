@@ -135,11 +135,20 @@ describe('two people who write at the same place of one row', () => {
     ['a letter between two spaces, and whole words there', 'Take  Milk', 'Take t Milk', 'Take  We meet  Milk', 'Take t We meet  Milk', 'Take  We meet t Milk'],
     ['a space behind a word that is in both sentences', 'TakeMilk', 'Take Milk', 'Take a photo. TakeMilk', 'Take a photo. Take Milk'],
     ['only a space so far, and a sentence', 'Tent', 'Tent ', 'Tent Lamp', 'Tent  Lamp'],
+    ['the same first letter, because both are just beginning', 'Plan', 'Plan t', 'Big Plan t', 'Big Plan t t'],
+    ['another end of one word each', 'Mat', 'Mats', 'Mate', 'Mats</p><p>Mate', 'Mate</p><p>Mats'],
     ['another word instead of one, and words in front of it', 'Buy milk', 'Buy bread', 'Buy fresh milk', 'Buy bread</p><p>Buy fresh milk', 'Buy fresh milk</p><p>Buy bread']
   ])('has %s', (_name, base, one, two, both, otherWay = both) => {
     const text = (row: string) => `<p>${row}</p>`;
     expect(joinText(text(base), text(one), text(two), true)).toBe(text(both));
     expect(joinText(text(base), text(two), text(one), true)).toBe(text(otherWay));
+  });
+
+  it.each<[string, string, string, string, string]>([
+    ['bold words', 'Tea <strong>Mats</strong> big', 'Tea and<strong> Mats too</strong> big', 'Tea  then<strong> Mats</strong> big', 'Tea and then<strong> Mats too</strong> big'],
+    ['a row of spaces', '<strong>Tent</strong> big', '<strong>Tent</strong>s   big too', '<strong>Tent</strong>  new big ', '<strong>Tent</strong>s  new   big too']
+  ])('keeps their words apart beside %s when it may have arrived before', (_name, base, one, two, both) => {
+    expect(joinText(`<p>${base}</p>`, `<p>${one}</p>`, `<p>${two}</p>`)).toBe(`<p>${both}</p>`);
   });
 
   it('has a change only once when it may have arrived before', () => {
@@ -290,7 +299,10 @@ describe('two people who change a text at random places', () => {
 
   // What the other one wrote arrives while somebody is typing. From then on every key is a change of its own.
   // On this page it is sure what both were made from. Another tab hears of every key, and cannot be sure.
-  it.each([[7, true], [8, true], [9, true], [10, true], [7, false], [8, false], [9, false], [10, false]])('puts together whole words while somebody is typing (%i, %s)', (seed, isSure) => {
+  // The last two have rows that one of them cuts in pieces while the other one is writing there.
+  it.each([
+    [7, true], [8, true], [9, true], [10, true], [7, false], [8, false], [9, false], [10, false], [1216, true], [1211, false]
+  ])('puts together whole words while somebody is typing (%i, %s)', (seed, isSure) => {
     const roll = dice(seed);
     for (let round = 0; round < 400; round += 1) {
       const rows = someRows(roll);

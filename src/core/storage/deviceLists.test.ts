@@ -192,6 +192,12 @@ describe.each([['with the database', true], ['when the database does not work', 
     await a.change(edit('one', { html: '<p>Tent and the lamp</p>', updatedAt: 11 }));
     await b.change(edit('one', { html: '<p>Tent the</p>', updatedAt: 12 }));
     expect((await saved(K.NOTES)).items[0].html).toBe('<p>Tent the and the lamp</p>');
+    // The same when a change comes while the page is reading.
+    const read = b.localStore.get<Item[]>(K.NOTES, []);
+    const change = b.change(edit('one', { html: '<p>Tent the lamp</p>', updatedAt: 13 }));
+    expect((await read)[0].html).toBe('<p>Tent the lamp and the lamp</p>');
+    await change;
+    expect((await saved(K.NOTES)).items[0].html).toBe('<p>Tent the lamp and the lamp</p>');
   });
 
   it('keeps a change when its tab is closed before the database has it', async () => {

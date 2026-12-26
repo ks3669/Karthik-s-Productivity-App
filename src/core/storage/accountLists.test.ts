@@ -276,6 +276,15 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     }
   });
 
+  it('has a new word of the hidden tab once, although both tabs put it together with the words from the phone', () => {
+    const [front, hidden] = tabs;
+    front.begin({ items: [newest, other], bin: [] });
+    hidden.begin();
+    hidden.change(edit('n1', { html: '<p>Plan again</p>', updatedAt: 90 }));
+    hearEverything([front, hidden]);
+    for (const tab of [front, hidden]) expect(tab.saved()[0].html).toBe('<p>Plan again, and words from the phone</p>');
+  });
+
   it.each<[string, (now: Lists) => Partial<Lists>, string]>([
     ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), 'Written in front'],
     ['writes in the hidden one and deletes the note in the other', discard, 'Plan, and words from the phone']
