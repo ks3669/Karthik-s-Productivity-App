@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createServer as createProxy } from 'node:http';
 import { createServer } from 'node:https';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import * as playwright from 'playwright';
 
 // The built app as visitors get it: over https, under a real name, with the headers and addresses of `vercel.json`.
 // On "localhost" the app talks to a helper program on the Mac, and without the headers nobody would notice that the
@@ -24,8 +27,11 @@ export async function answerLikeVercel(path) {
   return { file, body, headers };
 }
 
-/** Starts it. The browser needs `args` to find a name that only exists here, and to trust the made-up certificate. */
-export async function openLiveSite() {
+/**
+ * Starts the site and a browser that finds it under its made-up name and trusts its made-up certificate.
+ * `kind` is `chromium`, `firefox` or `webkit`, the engine of Safari.
+ */
+export async function openLiveSite(kind = 'chromium') {
   const folder = mkdtempSync(join(tmpdir(), 'live-site-'));
   const [key, cert] = ['key.pem', 'cert.pem'].map(name => join(folder, name));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${NAME}`, '-keyout', key, '-out', cert],
@@ -36,9 +42,34 @@ export async function openLiveSite() {
   }).listen(0, '127.0.0.1');
   rmSync(folder, { recursive: true });
   await new Promise(resolve => server.once('listening', resolve));
+  const { port } = server.address();
+  // Only Chromium can be told where a name is. The others get everything from here, whatever name they ask for.
+  const way = createProxy((_, answer) => answer.writeHead(502).end());
+  way.on('connect', (_, socket) => {
+    const there = connect(port, '127.0.0.1', () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      there.pipe(socket).pipe(there);
+    });
+    for (const [one, other] of [[there, socket], [socket, there]]) one.on('error', () => other.destroy());
+  });
+  if (kind !== 'chromium') await new Promise(resolve => way.listen(0, '127.0.0.1', resolve));
+  const browser = await playwright[kind].launch(kind === 'chromium'
+    ? { executablePath: process.env.CHROME_EXECUTABLE, args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1:${port}`, '--ignore-certificate-errors'] }
+    : { proxy: { server: `http://127.0.0.1:${way.address().port}` } });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = (options = {}) => {
+    const { isMobile, ...others } = options;
+    // Firefox has no phone to pretend. It still gets the small window and the finger.
+    return newContext({ ignoreHTTPSErrors: true, ...others, ...(kind !== 'firefox' && isMobile !== undefined && { isMobile }) });
+  };
   return {
-    origin: `https://${NAME}`,
-    args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1:${server.address().port}`, '--ignore-certificate-errors'],
-    close: () => { server.closeAllConnections(); server.close(); }
+    origin: `https://${NAME}`, browser,
+    async close() {
+      await browser.close();
+      for (const one of [server, way]) {
+        one.closeAllConnections();
+        one.close();
+      }
+    }
   };
 }

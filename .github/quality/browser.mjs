@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 import { jsPDF } from 'jspdf';
-import { chromium } from 'playwright';
 import { checkAlerts } from './alerts.mjs';
 import { checkCalendar } from './calendar.mjs';
 import { checkCalendarCarry } from './calendarCarry.mjs';
@@ -753,8 +752,7 @@ assert.ok(part >= 1 && part <= parts, `There is no part ${process.argv[2]}`);
 const waiting = WALKS.filter((_, i) => i % parts === part - 1);
 const [mine, passed, failed] = [waiting.length, [], []];
 
-const site = await openLiveSite();
-const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, args: site.args });
+const site = await openLiveSite(process.env.BROWSER);
 try {
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
@@ -763,7 +761,7 @@ try {
       const walk = waiting.shift();
       const start = Date.now();
       // One that fails does not hold up the others, so that a run shows everything that is wrong.
-      await walk(browser, site.origin).then(
+      await walk(site.browser, site.origin).then(
         () => passed.push(`${walk.name} ${Math.round((Date.now() - start) / 1000)} s`),
         error => {
           failed.push(walk.name);
@@ -776,6 +774,5 @@ try {
   assert.equal(passed.length, mine);
   console.log(`Part ${part} of ${parts}: ${mine} of ${WALKS.length} walks passed. ${passed.join(', ')}`);
 } finally {
-  await browser.close();
-  site.close();
+  await site.close();
 }
