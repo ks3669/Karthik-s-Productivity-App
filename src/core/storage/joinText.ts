@@ -23,15 +23,16 @@ export function joinText(base: string, first: string, second: string): string | 
 
 /**
  * For two versions of which nobody knows for sure what they were made from. It has all of both, and
- * what they share only once. `guess` helps when both still have all words of it.
+ * what they share only once. `guess` helps when both still have all words of it, and share no more.
  */
-export function joinUnknown(first: string, second: string, guess?: string): string | null {
-  const [words, more, guessed] = [first, second, guess ?? ''].map((text) => text.replace(TAGS, ' ').match(PIECES) ?? []);
-  if (guess && [words, more].every((pieces) => hasPieces(pieces, guessed))) return joinText(guess, first, second);
+export function joinUnknown(first: string, second: string, guess = ''): string | null {
   const [rows, others] = [first, second].map(rowsOf);
   if (!rows || !others) return null;
   const { rows: found } = compare(rows, others, true);
-  return joinText(rows.map((row, i) => (found[i] === undefined ? '' : inBoth(row, found[i]))).join(''), first, second);
+  const shared = rows.map((row, i) => (found[i] === undefined ? '' : inBoth(row, found[i]))).join('');
+  const [words, more, guessed] = [first, second, guess].map((text) => text.replace(TAGS, ' ').match(PIECES) ?? []);
+  const isBetter = wordsOf(guess).length > wordsOf(shared).length && [words, more].every((pieces) => hasPieces(pieces, guessed));
+  return joinText(isBetter ? guess : shared, first, second);
 }
 
 /** What two versions of one row have in common. */
@@ -197,9 +198,12 @@ function sameWords(a: string, b: string): number {
 /** Every kind of list is the same here, because somebody can turn one into another. */
 const kindOf = (tag: string) => (/^<\/?[uo]l/.test(tag) ? tag[1] === '/' : tag.slice(0, 3));
 
-/** Whether `above` and `below` are what became of the two halves of a row. The space between them does not count. */
+/** Whether `above` and `below` are the two halves of a row. Then both together have at least half of what one alone does not have. */
 function isCut(row: string, above: string, below = ''): boolean {
-  return ![row, above, below].some((name) => name.startsWith('<')) && likeness(row, `${above} ${below}`) > Math.max(likeness(row, above), likeness(row, below)) + 1;
+  const one = Math.max(likeness(row, above), likeness(row, below));
+  const more = likeness(row, `${above} ${below}`) - one;
+  // One letter is only the space between them.
+  return ![row, above, below].some((name) => name.startsWith('<')) && more > 1 && 2 * more >= row.length - one;
 }
 
 /** Rows that both added at one place. */

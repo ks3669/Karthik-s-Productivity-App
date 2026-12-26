@@ -391,11 +391,14 @@ type Note = SyncIdItem & { title?: string; html?: string; shareIds?: string[] };
 const textOf = (item: SyncIdItem) => (item as Note).html;
 const OTHER_VERSION = ' (other version)';
 
-/** The text of a note, with what both wrote. Null when it is not a note, or when the two do not fit together. */
+/**
+ * The text of a note, with what both wrote. Null when it is not a note, or when the two do not fit
+ * together. Something that was deleted for good has no text any more, so then nobody knows the old one.
+ */
 function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolean): string | null {
-  const [here, there] = [mine, theirs].map(textOf);
+  const [old, here, there] = [was, mine, theirs].map(textOf);
   if (here === undefined || there === undefined) return null;
-  const text = joinText(textOf(was) ?? '', here, there);
+  const text = old === undefined ? joinUnknown(here, there) : joinText(old, here, there);
   return text === here || text === there || mayMakeNew() ? text : null;
 }
 

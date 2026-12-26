@@ -84,6 +84,8 @@ describe.each<[string, string[], string[], string[], string[]]>([
   ['a row cut in two here, words added at its end there', ['Tent and mats'], ['Tent', 'and mats'], ['Tent and mats and a lamp'], ['Tent', 'and mats and a lamp']],
   ['a box cut in two here with new words, ticked and changed there', ['- Tent and mats', '- Food'], ['- Tent, old', '- and mats', '- Food'],
     ['x Big Tent and mats', '- Food'], ['x Big Tent, old', '- and mats', '- Food']],
+  ['words in front here, the first word taken out there, below a new row that begins with the same letter', ['Bring milk and bread'],
+    ['Please Bring milk and bread'], ['Butter', 'milk and bread'], ['Butter', 'Please Bring milk and bread']],
   ['two rows put together here, a new one between them there', ['One', 'Two'], ['One Two'], ['One', 'Between', 'Two'], ['One Two', 'Between']],
   ['a heading here, more words there', ['Plan', 'Text'], ['# Plan', 'Text'], ['Plan for May', 'Text'], ['# Plan for May', 'Text']],
   ['a list made of rows here, more words there', ['Milk', 'Eggs'], ['- Milk', '- Eggs'], ['Milk', 'Eggs, ten'], ['- Milk', '- Eggs, ten']],
@@ -136,6 +138,12 @@ describe('two versions of which nobody knows what they were made from', () => {
     const [one, two] = [html('Milk today', 'Tent'), html('Fresh Milk', 'Tent')];
     expect(joinUnknown(one, two, html('Milk', 'Tent'))).toBe(html('Fresh Milk today', 'Tent'));
     expect(joinUnknown(one, html('Tent'), html('Milk', 'Tent'))).toBe(one);
+  });
+
+  it('have what they share only once, also when that is more than the guess', () => {
+    const [one, two] = [html('Bread and cold milk for all'), html('Fruit and cold milk for all')];
+    expect(joinUnknown(one, two, html('milk for all'))).toBe(joinUnknown(one, two));
+    expect(joinUnknown(one, two, html('milk for all'))?.match(/cold/g)).toHaveLength(1);
   });
 });
 
