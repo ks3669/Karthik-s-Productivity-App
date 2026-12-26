@@ -640,6 +640,57 @@ describe('what an older version of the app or an import has left behind', () => 
   });
 });
 
+describe('a server that is not quite as this app expects', () => {
+  it('takes everything from two devices, also when it does not know its own versions again', async () => {
+    server.set(K.NOTES, [note('start')]);
+    server.knowsItsVersions = false;
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    const all = Array.from({ length: 6 }, (_, i) => `thing ${i}`);
+    // Each one adds a note, and a line to the note that both have.
+    for (const [i, name] of all.entries()) {
+      const device = [phone, computer][i % 2];
+      await device.change(add(name, 100 + i));
+      const { html } = (await device.lists()).items.find(({ id }) => id === 'start')!;
+      await device.change(edit('start', { html: `${html}<p>${name}</p>`, updatedAt: 200 + i }));
+      expect(await device.send()).toBe(true);
+    }
+    const { items } = await inTheEnd(phone, computer);
+    expect(idsOf(items).sort()).toEqual(['start', ...all]);
+    const { html } = items.find(({ id }) => id === 'start')!;
+    expect(html.slice(3, -4).split('</p><p>').sort()).toEqual(['start', ...all]);
+  });
+
+  it('is asked for newer rows when it cannot leave out what a device knows already', async () => {
+    server.set(K.NOTES, [note('start')]);
+    server.canLeaveOut = false;
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    await phone.change(add('new', 20));
+    expect(await phone.send()).toBe(true);
+    const count = downloads().length;
+    for (let i = 0; i < 3; i += 1) await computer.look();
+    expect(idsOf((await computer.lists()).items)).toEqual(['new', 'start']);
+    // The first time it has to ask twice.
+    expect(downloads().slice(count).map(([url]) => /updated_at=(gt|not\.in)/.exec(String(url))?.[1])).toEqual(['not.in', 'gt', 'gt', 'gt']);
+  });
+
+  it('is asked for everything once, when a row was not among the newer ones and it does not take a save of that', async () => {
+    server.set(K.NOTES, [note('start')]);
+    server.canLeaveOut = false;
+    const [phone, computer] = [await open('phone'), await open('computer')];
+    await phone.change(add('phone', 20));
+    expect(await phone.send()).toBe(true);
+    server.set(K.REMINDERS, []);
+    server.unseen.add(K.NOTES);
+    await computer.look();
+    server.unseen.clear();
+    await computer.look();
+    expect(idsOf((await computer.lists()).items)).toEqual(['start']);
+    await computer.change(add('computer', 30));
+    expect(await computer.send()).toBe(true);
+    expect(idsOf((await inTheEnd(phone, computer)).items).sort()).toEqual(['computer', 'phone', 'start']);
+  });
+});
+
 describe('what it costs', () => {
   it('sends one change with one request, and never downloads its own work again', async () => {
     server.set(K.NOTES, [note('one')]);

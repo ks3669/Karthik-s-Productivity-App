@@ -48,7 +48,7 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { addMade, isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
+import { addMade, canCompareVersions, hasForgotten, isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
 import { mergeConflictValue, toList } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
 import {
@@ -69,6 +69,8 @@ const pendingImports = new Set<string>();
 const fromTabs = new Map<string, Map<string, TabRow>>();
 /** What another tab said about the server, by key, until it can be applied. */
 const fromServer = new Map<string, ServerRow>();
+/** Whether the server can leave out the rows that this tab knows already. */
+let leavesOutKnown = true;
 
 // With cloud sync, an account lives in memory. Without it (the local development server),
 // it uses plain browser storage like guest work.
@@ -175,6 +177,7 @@ export async function pushUserWorkspaceToServer(
   options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] } = {}
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  if (!canCompareVersions()) await hydrateUserWorkspaceFromServer(userId);
   for (let round = 1; ; round += 1) {
     const outcome = await pushInTurn(userId, options);
     if (outcome !== 'refused') return outcome === 'saved';
@@ -308,15 +311,19 @@ async function pullWorkspace(
       ? null : getPullCursor(userId);
     // Every row of which this tab has another version, or none. What it uploaded itself does not come back.
     // Only use a delta after this session has verified the complete workspace.
-    const known = cursor ? knownVersions().map((version) => encodeURIComponent(`"${version}"`)) : [];
-    const deltaFilter = known.length ? `&updated_at=not.in.(${known.join(',')})` : '';
+    const findFilter = (): string => {
+      const known = knownVersions();
+      if (!cursor || !known.length) return '';
+      if (leavesOutKnown) return `&updated_at=not.in.(${known.map((version) => encodeURIComponent(`"${version}"`)).join(',')})`;
+      return hasForgotten() ? '' : `&updated_at=gt.${encodeURIComponent(cursor)}`;
+    };
     // Keep server AI caches out of both full and incremental workspace downloads.
     const keys = [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY]
       .map((key) => encodeURIComponent(key))
       .join(',');
     const sendPull = async (bearer: string) =>
       fetch(
-        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&key=in.(${keys})&select=key,value,updated_at`,
+        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${findFilter()}&key=in.(${keys})&select=key,value,updated_at`,
         {
           headers: {
             apikey: supabaseAnonKey,
@@ -333,6 +340,13 @@ async function pullWorkspace(
           token = refreshed;
           res = await sendPull(token);
         }
+      }
+      if (res.status === 400 && leavesOutKnown && findFilter()) {
+        // It asks for newer rows instead. That can miss one that was saved in the same moment as
+        // another. The server does not take a save of that one, and then all rows come once.
+        leavesOutKnown = false;
+        console.warn('[Playground Sync] The server cannot leave out known rows. From now on, downloads ask for newer ones.');
+        res = await sendPull(token);
       }
       if (!res.ok) {
         const errText = await res.text().catch(() => '');

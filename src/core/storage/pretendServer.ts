@@ -4,12 +4,18 @@
  * only if that is still the one it has. `set` is what a device does that does not ask for it.
  */
 export class ServerRows extends Map<string, unknown> {
+  /** Two things that every device counts on. A test can take them away. */
+  knowsItsVersions = true;
+  canLeaveOut = true;
+  /** Rows with a new time that nobody else can see yet, because the database is not done with them. */
+  readonly unseen = new Set<string>();
   private readonly versions = new Map<string, string>();
   private static changes = 0;
 
   override set(key: string, value: unknown): this {
     ServerRows.changes += 1;
-    this.versions.set(key, `2026-12-25T07:00:00.${String(ServerRows.changes).padStart(6, '0')}+00:00`);
+    // One millisecond after another, written the way the database does it.
+    this.versions.set(key, new Date(Date.UTC(2026, 11, 25, 7) + ServerRows.changes).toISOString().replace('Z', '000+00:00'));
     // What a test does with its own copy of the value later must not change the server's.
     return super.set(key, structuredClone(value));
   }
@@ -26,9 +32,9 @@ export class ServerRows extends Map<string, unknown> {
     if (method === 'GET') {
       const keys = searchParams.get('key')?.slice('in.('.length, -1).split(',');
       const isWanted = readFilter(searchParams.get('updated_at'));
-      if (!isWanted) return Response.json({ code: 'PGRST100', message: 'failed to parse filter' }, { status: 400 });
+      if (!isWanted || (!this.canLeaveOut && searchParams.get('updated_at')?.startsWith('not.'))) return Response.json({ code: 'PGRST100', message: 'failed to parse filter' }, { status: 400 });
       return Response.json([...this]
-        .filter(([key]) => (!keys || keys.includes(key)) && isWanted(this.versionOf(key)!))
+        .filter(([key]) => (!keys || keys.includes(key)) && !this.unseen.has(key) && isWanted(this.versionOf(key)!))
         .map(([key, value]) => ({ key, value, updated_at: this.versionOf(key) })));
     }
     const changed = (keys: string[], status: number) => prefer.includes('return=representation')
@@ -41,7 +47,7 @@ export class ServerRows extends Map<string, unknown> {
     }
     if (method === 'PATCH') {
       const [key, version] = ['key', 'updated_at'].map((name) => searchParams.get(name)?.replace(/^eq\./, ''));
-      if (!key || !this.has(key) || (version && version !== this.versionOf(key))) return changed([], 200);
+      if (!key || !this.has(key) || (version && !(this.knowsItsVersions && version === this.versionOf(key)))) return changed([], 200);
       this.set(key, (JSON.parse(body) as { value: unknown }).value);
       return changed([key], 200);
     }

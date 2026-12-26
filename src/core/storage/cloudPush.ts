@@ -10,7 +10,7 @@ import { BIN_OF, LIST_KEYS, PRIVATE_KEYS, type ListKey } from './keys';
 import { finishMoving } from './leftovers';
 import type { ListState } from './mergeChange';
 import { getActiveUserScopeId } from './scope';
-import { forgetVersion, isNewVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
+import { canCompareVersions, forgetVersion, isNewVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
 import { sameJson } from './syncMerge';
 import { getSyncStatus, reportSyncError, updateSyncStatus } from './syncStatus';
 import { sendNow, tellMade, tellServerRows } from './workspaceTabs';
@@ -84,8 +84,9 @@ export async function pushToCloud(
     const size = new Blob([body]).size;
     const isLast = size <= room;
     if (isLast) room -= size;
+    const over = version && canCompareVersions() ? `&updated_at=eq.${encodeURIComponent(version)}` : '';
     const send = (bearer: string) => fetch(version
-      ? `${table}?user_id=eq.${encodeURIComponent(uid)}&key=eq.${encodeURIComponent(key)}&updated_at=eq.${encodeURIComponent(version)}&select=key,updated_at`
+      ? `${table}?user_id=eq.${encodeURIComponent(uid)}&key=eq.${encodeURIComponent(key)}${over}&select=key,updated_at`
       : `${table}?on_conflict=user_id,key&select=key,updated_at`, {
       method: version ? 'PATCH' : 'POST',
       keepalive: isLast,

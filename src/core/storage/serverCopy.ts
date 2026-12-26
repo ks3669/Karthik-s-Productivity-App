@@ -15,6 +15,9 @@ const lists = new Map<ListKey, ListState>();
 /** The versions of items that this browser made and that the server may have by now. */
 const made = new Map<ListKey, Set<string>>();
 let heardAt = 0;
+/** The version of each row that the server did not take a save for, and how often. */
+const refusals = new Map<string, { version?: string; count: number }>();
+let comparesVersions = true;
 
 export const versionOf = (key: string) => versions.get(key);
 export const knownVersions = () => [...versions.values()];
@@ -32,10 +35,26 @@ export function takeVersion(key: string, version: string | undefined): void {
   else versions.delete(key);
 }
 
-/** Another device saved this row, so the next download has to bring it. */
+/**
+ * The server did not take a save over this version. So another device saved this row, and the next
+ * download has to bring it. When that is the very same version again and again, nobody was quicker:
+ * then this server cannot compare versions.
+ */
 export function forgetVersion(key: string, version: string | undefined): void {
   if (versions.get(key) === version) versions.delete(key);
+  const last = refusals.get(key);
+  const count = version && last?.version === version ? last.count + 1 : 1;
+  refusals.set(key, { version, count });
+  if (count < 3) return;
+  comparesVersions = false;
+  console.warn('[Playground Sync] The server does not compare versions. Each save looks at what is there first.');
 }
+
+/** False means that a save goes over whatever is there. Then this device has to download first, every time. */
+export const canCompareVersions = () => comparesVersions;
+
+/** Whether there is a row that the server did not take a save for, and that no download has brought since. */
+export const hasForgotten = () => [...refusals.keys()].some((key) => !versions.has(key));
 
 /** For the lists as this tab has them after hearing from the server: what is different in `mine` was made here. */
 export function setServerLists(key: ListKey, server: ListState, mine: ListState): void {
@@ -78,5 +97,6 @@ export function forgetServerCopy(keys: Iterable<string> = [...versions.keys()]):
   for (const key of keys) versions.delete(key);
   lists.clear();
   made.clear();
+  refusals.clear();
 }
 onAccountLeft(() => forgetServerCopy());
