@@ -81,7 +81,7 @@ export function resolveSuggestedDate(
     return dayType === 'weekend' ? isWeekend : !isWeekend;
   };
 
-  const slotHour = timeOfDay ? parseInt(SLOT_TO_TIME_24[timeOfDay].split(':')[0], 10) : 23;
+  const slotHour = timeOfDay ? parseInt(SLOT_TO_TIME_24[timeOfDay].slice(0, 2), 10) : 23;
   const stillAheadToday = now.getHours() < slotHour;
   if (!matchesDayType(target) || !stillAheadToday) {
     target.setDate(target.getDate() + 1);
@@ -95,7 +95,7 @@ export function resolveSuggestedDate(
   const tomorrowIso = toIsoDate(tmr);
   const iso = toIsoDate(target);
 
-  let label = SHORT_WEEKDAYS[target.getDay()];
+  let label = SHORT_WEEKDAYS[target.getDay()] ?? iso;
   if (iso === todayIso) label = 'Today';
   else if (iso === tomorrowIso) label = 'Tomorrow';
 

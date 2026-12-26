@@ -69,7 +69,7 @@ export function placeOnDay(
     own = moved.own;
     if (moved.savedTarget) then = putWhere(then, id, moved.savedTarget);
   }
-  const items = day === null ? withoutDay(then, own) : fillDays([parseIsoDate(day)], then, now, own)[0].items;
+  const items = day === null ? withoutDay(then, own) : fillDays([parseIsoDate(day)], then, now, own)[0]?.items ?? [];
   return { key: `${name}: ${items.map(({ reminder }) => reminder.id).join()}`, id, day, items, becomes, ...beside };
 }
 

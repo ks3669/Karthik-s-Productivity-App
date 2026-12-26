@@ -90,10 +90,13 @@ function draw(doc: Node, lines: Line[], ends: number[]): DecorationSet {
   const own = { stopEvent: () => true, ignoreSelection: true };
   return DecorationSet.create(
     doc,
-    lines.flatMap(({ key, behind, below }, i) => [
-      Decoration.widget(ends[i], behind, { ...own, key: `behind ${key}`, side: 1 }),
-      ...(below ? [Decoration.widget(ends[i] + 1, below, { ...own, key: `below ${key}`, side: -1 })] : [])
-    ])
+    lines.flatMap(({ key, behind, below }, i) => {
+      const end = ends[i];
+      if (end === undefined) return [];
+      const widgets = [Decoration.widget(end, behind, { ...own, key: `behind ${key}`, side: 1 })];
+      if (below) widgets.push(Decoration.widget(end + 1, below, { ...own, key: `below ${key}`, side: -1 }));
+      return widgets;
+    })
   );
 }
 
@@ -105,7 +108,12 @@ function follow(was: Places, change: Transaction): Places {
   const known = new Map<number, Line>();
   const lost: Line[] = [];
   was.now.lines.forEach((line, i) => {
-    const end = change.docChanged ? endOfLine(change.doc, change.mapping.map(was.ends[i], -1)) : was.ends[i];
+    const before = was.ends[i];
+    if (before === undefined) {
+      lost.push(line);
+      return;
+    }
+    const end = change.docChanged ? endOfLine(change.doc, change.mapping.map(before, -1)) : before;
     if (end === null || known.has(end)) lost.push(line);
     else known.set(end, line);
   });
@@ -177,7 +185,8 @@ export const linesIn = (state: EditorState): Lines => PLACES.getState(state)?.no
 export function wordsNow(state: EditorState, key: number): string {
   const places = PLACES.getState(state);
   const i = places?.now.lines.findIndex((line) => line.key === key) ?? -1;
-  return places && i >= 0 ? wordsOf(state.doc.resolve(places.ends[i]).node(-1)) : '';
+  const end = places?.ends[i];
+  return end === undefined ? '' : wordsOf(state.doc.resolve(end).node(-1));
 }
 
 /** Makes room below a line to ask something there, one line at a time. With null the question is over. */

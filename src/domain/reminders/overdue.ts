@@ -186,7 +186,7 @@ export function takeBackMoves(
   const moveOf = new Map(moves.map((move) => [move.id, move]));
   // When its rhythm was deleted meanwhile, this is the last one there is. Then it stays.
   const goesBack = new Set(
-    moves.flatMap(({ id, becomes = [] }) => (becomes.length > 1 && list.has(id) ? becomes[0].id : []))
+    moves.flatMap(({ id, becomes: [once, rhythm] = [] }) => (once && rhythm && list.has(id) ? once.id : []))
   );
 
   return reminders.flatMap((reminder) => {
@@ -194,7 +194,7 @@ export function takeBackMoves(
     if (!move) return goesBack.has(reminder.id) ? [] : reminder;
     const { schedule, postponeCount, lastPostponedAt, becomes: [once, rhythm] = [] } = move;
     const back = { ...reminder, schedule, postponeCount, lastPostponedAt, updatedAt: at };
-    if (!rhythm) return back;
+    if (!once || !rhythm) return back;
 
     const is = list.get(once.id) ?? once;
     const changed = Object.entries(is).filter(

@@ -90,12 +90,14 @@ export function ReminderResults({
   const much = openCount <= 6 ? 'few' : openCount > 24 ? 'many' : undefined;
 
   // While something is carried only the gap moves. The rows are still the same, so they are not drawn again.
-  const drawn = useMemo(() => new WeakMap<ListedReminder, ReactNode>(), [renderRow]);
-  const rowOnce: RenderRow = (reminder, mode, place, above, isInHand) => {
-    if (!place || isInHand) return renderRow(reminder, mode, place, above, isInHand);
-    if (!drawn.has(place)) drawn.set(place, renderRow(reminder, mode, place, above));
-    return drawn.get(place);
-  };
+  const rowOnce = useMemo<RenderRow>(() => {
+    const drawn = new WeakMap<ListedReminder, ReactNode>();
+    return (reminder, mode, place, above, isInHand) => {
+      if (!place || isInHand) return renderRow(reminder, mode, place, above, isInHand);
+      if (!drawn.has(place)) drawn.set(place, renderRow(reminder, mode, place, above));
+      return drawn.get(place);
+    };
+  }, [renderRow]);
   const list = { now, much, inHand, renderRow: rowOnce } as const;
   const words = query.trim();
   // What comes much later is folded away again once the list is put together in another way.
@@ -128,11 +130,7 @@ export function ReminderResults({
           words: !(words && completed.length > 0) && (
             <div className="empty rem-empty" key="nothing">
               <p>
-                {!words
-                  ? 'Nothing here. Enjoy the quiet.'
-                  : isElsewhere
-                    ? `“${words}” is not in this part of your list.`
-                    : `No reminder with “${words}” yet.`}
+                {emptyMessage(words, isElsewhere)}
               </p>
               {words && (
                 <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
@@ -173,4 +171,9 @@ export function ReminderResults({
       )}
     </>
   );
+}
+
+function emptyMessage(words: string, isElsewhere: boolean) {
+  if (!words) return 'Nothing here. Enjoy the quiet.';
+  return isElsewhere ? `“${words}” is not in this part of your list.` : `No reminder with “${words}” yet.`;
 }

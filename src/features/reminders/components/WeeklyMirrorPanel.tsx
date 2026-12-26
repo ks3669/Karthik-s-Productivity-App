@@ -82,7 +82,7 @@ function Numbers({
         <li className="row">
           <div className="row-line">
             <Clock3 className="row-sign" size={16} aria-hidden="true" />
-            <div className="row-words">{when[0].toUpperCase() + when.slice(1)} are when you move things most</div>
+            <div className="row-words">{when.charAt(0).toUpperCase() + when.slice(1)} are when you move things most</div>
           </div>
         </li>
       )}

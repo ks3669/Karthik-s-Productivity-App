@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 import { jsPDF } from 'jspdf';
 import { chromium } from 'playwright';
@@ -33,6 +34,15 @@ import { checkTimer } from './timer.mjs';
 import { checkTurns } from './turns.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
+
+// Keep the entry and its preloaded dependencies within Vite's default chunk budget.
+const html = readFileSync('dist/index.html', 'utf8');
+const initialScripts = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)];
+assert.ok(initialScripts.length, 'No initial scripts in the built page');
+for (const [, path] of initialScripts) {
+  const bytes = statSync('dist' + path).size;
+  assert.ok(bytes <= 500_000, path + ' exceeds 500 kB at ' + bytes + ' bytes');
+}
 
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;

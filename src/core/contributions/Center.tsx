@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, RefreshCw, X } from 'lucide-react';
 import { getActiveUserScopeId } from '../storage/scope';
 import { Said } from '../ui/Said';
 import { useSay } from '../ui/useSay';
-import { explain, groupCopies, isActive, names, rpc, type Inbox, type Invitation, type Share } from './api';
+import { explain, groupCopies, isActive, names, rpc, type CopyGroup, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
 import { Invite } from './Invite';
 import { Invited, type Decision } from './Invited';
@@ -50,27 +50,27 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   const [asked, ask] = useState<Question>();
 
   // Separate shared copies of the note being shared. Loaded before inviting.
-  const [copies, setCopies] = useState<Share[][]>();
+  const [copies, setCopies] = useState<CopyGroup[]>();
   // Copies that everyone has left. Their text may be long out of date.
-  const [unused, setUnused] = useState<Share[][]>([]);
+  const [unused, setUnused] = useState<CopyGroup[]>([]);
   const [fresh, setFresh] = useState(false);
-  const [chosen, choose] = useState<Share[]>();
+  const [chosen, choose] = useState<CopyGroup>();
   const [combining, setCombining] = useState(!!invitation?.combine);
 
   const [decision, decide] = useState<{ item: Share; action: Decision }>();
   const [seconds, setSeconds] = useState(5);
   // Nothing is sent while the question stands whether to close the window. After it the seconds begin again.
   const isHeld = asked?.at === CLOSING;
+  const submitResponse = useEffectEvent((item: Share, action: Decision) => {
+    decide(undefined);
+    run(item.id, nameOf(action, item), () =>
+      rpc(uid, action, { id: item.id, ...(action === 'accept' ? { names: true } : {}) }));
+  });
   useEffect(() => {
     if (!decision || isHeld) return;
     setSeconds(5);
     const tick = setInterval(() => setSeconds((s) => Math.max(1, s - 1)), 1000);
-    const timer = setTimeout(() => {
-      const { item, action } = decision;
-      decide(undefined);
-      run(item.id, nameOf(action, item), () =>
-        rpc(uid, action, { id: item.id, ...(action === 'accept' ? { names: true } : {}) }));
-    }, 5000);
+    const timer = setTimeout(() => submitResponse(decision.item, decision.action), 5000);
     return () => {
       clearTimeout(timer);
       clearInterval(tick);
@@ -78,6 +78,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   }, [decision, isHeld]);
 
   async function findCopies() {
+    if (!invitation?.copiesOf) return;
     const ticket = ++currentRequest.current;
     fail('');
     setLoading(true);
@@ -85,8 +86,8 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       const { items, notices } = await rpc<Inbox>(uid, 'inbox', { notices: true });
       if (ticket !== currentRequest.current) return;
       // Older servers have no shared documents, so each invitation stays separate.
-      const all = groupCopies(invitation!.copiesOf!(items).filter((item) => item.owner && item.doc));
-      const found = all.map((group) => group.filter(isActive)).filter((group) => group.length);
+      const all = groupCopies(invitation.copiesOf(items).filter((item) => item.owner && item.doc));
+      const found = all.map((group) => group.filter(isActive)).filter((group): group is CopyGroup => group.length > 0);
       setUnused(all.filter((group) => !group.some(isActive)));
       if (combining && found.length < 2) {
         // Another device got there first, or the copies are gone.
@@ -113,7 +114,7 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
   }
 
   /** The list as it is now. Only the newest request counts. */
-  async function load() {
+  async function load(): Promise<Share[] | undefined> {
     const ticket = ++currentRequest.current;
     setLoading(true);
     fail('');
@@ -126,25 +127,34 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
       return result.items;
     } catch (e) {
       if (ticket === currentRequest.current) fail(explain(e));
+      return undefined;
     } finally {
       if (ticket === currentRequest.current) setLoading(false);
     }
   }
 
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
+  // Opening a dialog reads its initial list once. Refreshes are explicit.
+  const initialLoad = useEffectEvent(() => {
     if (!invitation) void load();
     else if (invitation.copiesOf) void findCopies();
+  });
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    initialLoad();
     return () => element.close();
   }, []);
 
   // What had the keyboard may be gone after an answer of the server. Then its row has it, wherever that
   // stands now, or the next one, or the name of the window.
   const pressed = useRef<{ row: string; next?: string }>(undefined);
-  useLayoutEffect(() => {
+  const checkQuestion = useEffectEvent(() => {
     // A question goes with the row it was about.
     if (asked && !dialog.current?.querySelector('.unfold.is-on > div > .cn-ask')) ask(undefined);
+  });
+  useLayoutEffect(() => {
+    checkQuestion();
     const at = document.activeElement;
     if (at && at !== document.body && at !== dialog.current) return;
     const { row, next } = pressed.current ?? {};

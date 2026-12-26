@@ -25,7 +25,7 @@ interface NotesLibraryProps {
   onDeleteNote: (id: string) => void;
 }
 
-const keyOf = ({ note, shares }: LibraryRow) => note?.id ?? `share:${shares[0].id}`;
+const keyOf = (row: LibraryRow) => row.note ? row.note.id : `share:${row.shares[0].id}`;
 
 /** The notes as quiet lines, one's own and the shared ones, or what there is to say when there are none. */
 export function NotesLibrary({

@@ -112,6 +112,15 @@ describe('bgeHeads validator & scorer', () => {
     expect(category.confident).toBe(score >= 0.7);
   });
 
+  it('keeps the first class on a tie and rejects incomplete input vectors', () => {
+    const tied = structuredClone(heads);
+    tied.heads.day.bias.fill(0);
+    const { day } = scoreEmbedding(tied, new Float32Array(heads.dim));
+    expect(day.label).toBe('weekday');
+    expect(day.confidence).toBe(0.5);
+    expect(() => scoreEmbedding(tied, new Array<number>(heads.dim))).toThrow(/missing embedding coordinate/i);
+  });
+
   it('normalizes text identically to Python training', () => {
     expect(normalizeForBge('Pay 2 bills https://example.com!')).toBe('pay num bills');
   });

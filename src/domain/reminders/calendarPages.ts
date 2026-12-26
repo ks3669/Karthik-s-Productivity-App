@@ -16,7 +16,7 @@ const DAYS_ON_A_PAGE = 42;
 
 const later = (day: string, count: number) => toIsoDate(addDays(parseIsoDate(day), count));
 const monthOf = (day: string) => day.slice(0, 7);
-const nameOf = (month: string) => MONTH_NAMES[Number(month.slice(5)) - 1];
+const nameOf = (month: string) => MONTH_NAMES[Number(month.slice(5)) - 1] ?? month;
 
 /** The month `count` months after `month`, both as YYYY-MM. */
 function monthAfter(month: string, count: number): string {

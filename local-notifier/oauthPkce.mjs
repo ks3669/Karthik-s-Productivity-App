@@ -137,7 +137,10 @@ export function resolveAllowedRedirectTo(req, requestedRedirectTo) {
   if (!requestedRedirectTo) return defaultCallback;
   if (typeof requestedRedirectTo !== 'string') return null;
 
-  const trimmed = requestedRedirectTo.trim();
+  return validateCallback(requestedRedirectTo.trim(), allowedOrigins);
+}
+
+function validateCallback(trimmed, allowedOrigins) {
   if (!trimmed || trimmed.startsWith('//')) return null;
 
   try {
@@ -174,18 +177,20 @@ export function isVerifiedOAuthUser(user, provider) {
   if (!user || typeof user !== 'object' || !user.id || !user.email) return false;
   if (!user.email_confirmed_at && !user.confirmed_at) return false;
 
-  if (provider === 'azure') {
-    const meta = user.user_metadata || {};
-    const appMeta = user.app_metadata || {};
-    if (meta.email_verified === false || appMeta.email_verified === false) return false;
-    if (meta.xms_edov === false || meta.xms_edov === '0' || meta.xms_edov === 0) return false;
-    if (Array.isArray(user.identities)) {
-      const azureId = user.identities.find((id) => id?.provider === 'azure');
-      const idData = azureId?.identity_data || {};
-      if (idData.email_verified === false) return false;
-      if (idData.xms_edov === false || idData.xms_edov === '0' || idData.xms_edov === 0) {
-        return false;
-      }
+  return provider !== 'azure' || isVerifiedAzureUser(user);
+}
+
+function isVerifiedAzureUser(user) {
+  const meta = user.user_metadata || {};
+  const appMeta = user.app_metadata || {};
+  if (meta.email_verified === false || appMeta.email_verified === false) return false;
+  if (meta.xms_edov === false || meta.xms_edov === '0' || meta.xms_edov === 0) return false;
+  if (Array.isArray(user.identities)) {
+    const azureId = user.identities.find((id) => id?.provider === 'azure');
+    const idData = azureId?.identity_data || {};
+    if (idData.email_verified === false) return false;
+    if (idData.xms_edov === false || idData.xms_edov === '0' || idData.xms_edov === 0) {
+      return false;
     }
   }
   return true;

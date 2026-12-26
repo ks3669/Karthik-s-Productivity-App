@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 import { UserPlus } from 'lucide-react';
 import { useAuth } from '../../../core/auth/AuthContext';
@@ -50,6 +50,22 @@ interface OpenNoteProps {
   onOpenReminders: () => void;
 }
 
+function VoiceStatus({ voice }: { voice: ReturnType<typeof useDictation> }) {
+  if (!voice.listening && !voice.error) return null;
+  return (
+    <div className="note-voice">
+      <Notice onClose={voice.error ? voice.clearError : undefined}>
+        {voice.error ||
+          (voice.interimText ? (
+            <span className="note-heard">{voice.interimText}</span>
+          ) : (
+            'Listening… say “new line” or “bullet point” to start one'
+          ))}
+      </Notice>
+    </div>
+  );
+}
+
 /** One note, to read and to write. Both are the same sheet, so pressing "Edit" moves no word. */
 export function OpenNote({
   note,
@@ -80,25 +96,30 @@ export function OpenNote({
   const [related, setRelated] = useState<RelatedNoteHit[]>([]);
   const reminders = useSavedReminders();
   const title = noteName(note);
+  const noteTitle = note.title || 'Untitled Note';
+  const html = note.html || '';
 
-  const editor = useNoteEditor({ html: note.html || '', isWriting, onChange: (html) => onChange({ html }) });
+  const editor = useNoteEditor({ html, isWriting, onChange: (html) => onChange({ html }) });
   const voice = useDictation(editor, isWriting);
   useAboveKeyboard(isWriting, () => {
     if (editor?.view.hasFocus()) editor.commands.scrollIntoView();
   });
 
   // Counting and looking through a long note may come a moment after the letter that was typed.
-  const text = useDeferredValue(note.html || '');
+  const text = useDeferredValue(html);
   const words = useMemo(() => getNoteWordCount(text), [text]);
   const canFold = useMemo(() => hasNestedOutline(text), [text]);
 
   // A new note starts with its title. In one that has a whole title, the text is what changes.
-  useEffect(() => {
-    if (!editor || !isWriting) return;
-    if (note.title.trim() && !isBegun) return startWriting(editor);
+  // Read the latest title on entry, without moving the cursor on every title edit.
+  const beginWriting = useEffectEvent((ready: NonNullable<typeof editor>) => {
+    if (note.title.trim() && !isBegun) return startWriting(ready);
     const field = titleField.current;
     field?.focus({ preventScroll: true });
     field?.setSelectionRange(field.value.length, field.value.length);
+  });
+  useEffect(() => {
+    if (editor && isWriting) beginWriting(editor);
   }, [editor, isWriting]);
 
   useEffect(() => {
@@ -124,15 +145,17 @@ export function OpenNote({
   // all of them are marked while somebody writes. Like every mark here, they are only drawn and never saved.
   const cannotPoint = window.matchMedia?.('(hover: none)').matches;
   const always = cannotPoint && isWriting ? related.flatMap((hit) => hit.matchedTerms) : [];
+  const applyMarks = useEffectEvent(() => highlight(always));
+  const markedTerms = always.join();
   useEffect(() => {
-    if (cannotPoint) highlight(always);
-  }, [editor, always.join()]);
+    if (cannotPoint) applyMarks();
+  }, [editor, cannotPoint, markedTerms]);
 
   const remind = async () => {
     if (!editor) return;
     const words = selectedWordsOrLine(editor);
     if (!words) return say('Put the cursor on a line first');
-    const from = { noteId: note.id, noteTitle: note.title || 'Untitled Note' };
+    const from = { noteId: note.id, noteTitle };
     if (await createReminderFromText(words, from).catch(() => undefined)) {
       say('Added to Reminders', { also: { label: 'Open', run: onOpenReminders } });
     } else {
@@ -141,21 +164,20 @@ export function OpenNote({
   };
 
   const invite = () => {
-    const html = normalizeLegacyNoteHtml(note.html || '');
+    const normalized = normalizeLegacyNoteHtml(html);
     const detail: Invitation = {
       onSent: onShared,
       source: note.id,
       copiesOf,
       title: title.slice(0, 160),
-      summary: noteExcerpt(html),
-      lines: sharedText(html)
+      summary: noteExcerpt(normalized),
+      lines: sharedText(normalized)
     };
     window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
   };
 
-  return (
-    <div className={hasRoom ? 'note-leaf has-room' : 'note-leaf'}>
-      <ScrollPlace name={note.id} />
+  function header() {
+    return (
       <PageHeader back={{ label: 'Notes', onClick: onBack }}>
         <DocToolbar
           editor={editor}
@@ -196,6 +218,13 @@ export function OpenNote({
           />
         )}
       </PageHeader>
+    );
+  }
+
+  return (
+    <div className={hasRoom ? 'note-leaf has-room' : 'note-leaf'}>
+      <ScrollPlace name={note.id} />
+      {header()}
 
       <article className={isWriting ? 'note-sheet' : 'note-sheet note-reader-body'}>
         {isWriting ? (
@@ -243,28 +272,17 @@ export function OpenNote({
             editor={editor}
             isWriting={isWriting}
             noteId={note.id}
-            noteTitle={note.title || 'Untitled Note'}
+            noteTitle={noteTitle}
             reminders={reminders}
           />
         )}
-        {(voice.listening || voice.error) && (
-          <div className="note-voice">
-            <Notice onClose={voice.error ? voice.clearError : undefined}>
-              {voice.error ||
-                (voice.interimText ? (
-                  <span className="note-heard">{voice.interimText}</span>
-                ) : (
-                  'Listening… say “new line” or “bullet point” to start one'
-                ))}
-            </Notice>
-          </div>
-        )}
+        <VoiceStatus voice={voice} />
       </article>
 
       <div ref={after} className="note-after fade-in">
         <LinkedReminders
           noteId={note.id}
-          noteTitle={note.title || 'Untitled Note'}
+          noteTitle={noteTitle}
           noteHtml={text}
           reminders={reminders}
           onOpenReminders={onOpenReminders}

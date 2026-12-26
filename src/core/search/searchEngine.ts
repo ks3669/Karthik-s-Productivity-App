@@ -38,7 +38,7 @@ export function extractNotePlainSections(html: string): {
   const headingRegex = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
   let match: RegExpExecArray | null;
   while ((match = headingRegex.exec(html)) !== null) {
-    const clean = decodeEntities(match[1].replace(/<[^>]+>/g, ' '))
+    const clean = decodeEntities((match[1] ?? '').replace(/<[^>]+>/g, ' '))
       .replace(/\s+/g, ' ')
       .trim();
     if (clean) headings.push(clean);
@@ -219,7 +219,7 @@ export function isOneSlipAway(typed: string, word: string): boolean {
   }
   const was = typed.slice(start, typedEnd);
   const meant = word.slice(start, wordEnd);
-  return (was.length < 2 && meant.length < 2) || (meant.length === 2 && was === meant[1] + meant[0]);
+  return (was.length < 2 && meant.length < 2) || (meant.length === 2 && was === meant.charAt(1) + meant.charAt(0));
 }
 
 function wordFit(result: SearchResult, partial: boolean, unreadFields: string[]): WordFit {

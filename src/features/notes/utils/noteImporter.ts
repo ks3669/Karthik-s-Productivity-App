@@ -42,40 +42,23 @@ export function markdownToTipTapHtml(rawInput: string): string {
       continue;
     }
 
-    const h3 = trimmed.match(/^###\s+(.+)$/);
-    if (h3) {
+    const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (heading?.[1] && heading[2]) {
       closeList();
-      out.push(`<h3>${formatInlineMarkdown(h3[1].trim())}</h3>`);
-      continue;
-    }
-
-    const h2 = trimmed.match(/^##\s+(.+)$/);
-    if (h2) {
-      closeList();
-      out.push(`<h2>${formatInlineMarkdown(h2[1].trim())}</h2>`);
-      continue;
-    }
-
-    const h1 = trimmed.match(/^#\s+(.+)$/);
-    if (h1) {
-      closeList();
-      out.push(`<h1>${formatInlineMarkdown(h1[1].trim())}</h1>`);
+      const level = heading[1].length;
+      out.push(`<h${level}>${formatInlineMarkdown(heading[2].trim())}</h${level}>`);
       continue;
     }
 
     const taskMatch = trimmed.match(/^(?:[-*+]\s*)?\[([ xX])\]\s+(.+)$/) ||
       trimmed.match(/^([☐☑✓✔])\s+(.+)$/);
-    if (taskMatch) {
+    if (taskMatch?.[1] && taskMatch[2]) {
       if (activeList !== 'task') {
         closeList();
         out.push('<ul data-type="taskList">');
         activeList = 'task';
       }
-      const checked =
-        taskMatch[1].toLowerCase() === 'x' ||
-        taskMatch[1] === '☑' ||
-        taskMatch[1] === '✓' ||
-        taskMatch[1] === '✔';
+      const checked = ['x', '☑', '✓', '✔'].includes(taskMatch[1].toLowerCase());
       out.push(
         `<li data-type="taskItem" data-checked="${checked ? 'true' : 'false'}"><p>${formatInlineMarkdown(taskMatch[2].trim())}</p></li>`
       );
@@ -83,7 +66,7 @@ export function markdownToTipTapHtml(rawInput: string): string {
     }
 
     const olMatch = trimmed.match(/^\d+(?:\.\d+)*[.)]\s+(.+)$/);
-    if (olMatch) {
+    if (olMatch?.[1]) {
       if (activeList !== 'ol') {
         closeList();
         out.push('<ol>');
@@ -94,7 +77,7 @@ export function markdownToTipTapHtml(rawInput: string): string {
     }
 
     const ulMatch = trimmed.match(/^[-*+•]\s+(.+)$/);
-    if (ulMatch) {
+    if (ulMatch?.[1]) {
       if (activeList !== 'ul') {
         closeList();
         out.push('<ul>');

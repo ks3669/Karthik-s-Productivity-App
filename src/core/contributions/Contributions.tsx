@@ -54,7 +54,8 @@ export function Contributions({
 }) {
   const [page, setPage] = useState<{ uid: string; note: Share }>();
   const [original, setOriginal] = useState<{ uid: string; id: string }>();
-  const photos = useMemo<PhotoCache>(() => new Map(), [uid]);
+  // Each account starts with its own empty peer cache. Guests never request pictures.
+  const photos = useMemo<PhotoCache | undefined>(() => uid ? new Map() : undefined, [uid]);
   const [refresh, bump] = useState(0);
   useEffect(() => {
     if (inNotes) return;

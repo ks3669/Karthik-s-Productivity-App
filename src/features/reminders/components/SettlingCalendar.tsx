@@ -36,30 +36,33 @@ function look(calendar: HTMLElement) {
   return { heights, places };
 }
 
+/** Cancel at the measured positions so a new motion can continue from there. */
+function stopMovement(parts: Iterable<HTMLElement>, isTurned: boolean) {
+  for (const part of parts) {
+    for (const movement of part.getAnimations?.({ subtree: true }) ?? []) {
+      if (movement.id === 'settle' || (isTurned && movement.id === 'turn')) movement.cancel();
+    }
+  }
+}
+
 /**
  * The days of the calendar, which never jump. Other days come from the side they are on, the entries make
  * room for each other, and what is below glides to its new place. It is a class because only a class is
  * asked right before the page changes, and that is when the old places can be read.
  */
 export class SettlingCalendar extends Component<SettlingCalendarProps> {
-  getSnapshotBeforeUpdate(before: SettlingCalendarProps): ReturnType<typeof look> | null {
+  override getSnapshotBeforeUpdate(before: SettlingCalendarProps): ReturnType<typeof look> | null {
     const calendar = this.props.calendar.current;
     const isOther = (['view', 'offset', 'days', 'anyDay', 'inHand'] as const).some((key) => before[key] !== this.props[key]);
     return isOther && calendar && !isStill() ? look(calendar) : null;
   }
 
-  componentDidUpdate(before: SettlingCalendarProps, _state: unknown, was: ReturnType<typeof look> | null) {
+  override componentDidUpdate(before: SettlingCalendarProps, _state: unknown, was: ReturnType<typeof look> | null) {
     const { view, offset, calendar: { current: calendar } } = this.props;
     if (!was || !calendar) return;
     const isSameView = before.view === view;
     const isTurned = !isSameView || before.offset !== offset;
-    // Moved again on the way, it goes on from where it is.
-    for (const part of was.heights.keys()) {
-      for (const movement of part.getAnimations?.({ subtree: true }) ?? []) {
-        if (movement.id === 'settle' || (isTurned && movement.id === 'turn')) movement.cancel();
-      }
-    }
-
+    stopMovement(was.heights.keys(), isTurned);
     const now = look(calendar);
     const soft = { id: 'settle', duration: isTurned ? 260 : 210, easing };
     for (const [part, height] of now.heights) {
@@ -82,7 +85,7 @@ export class SettlingCalendar extends Component<SettlingCalendarProps> {
     }
   }
 
-  render() {
+  override render() {
     return this.props.children;
   }
 }

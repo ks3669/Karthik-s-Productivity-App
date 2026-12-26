@@ -33,7 +33,8 @@ interface AskProps {
 
 /** A question right below what was pressed. Opening it only asks: nothing happens before its answer. */
 export function Ask({ asked, at, close, far }: AskProps) {
-  const open = asked?.at === at;
+  const active = asked?.at === at ? asked : undefined;
+  const open = !!active;
   const last = useRef(asked);
   // It keeps its words while it closes.
   if (open) last.current = asked;
@@ -52,7 +53,7 @@ export function Ask({ asked, at, close, far }: AskProps) {
   /** What the last press since the question is there was made with. */
   const pressedWith = useRef<string>(undefined);
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     // Nobody can read it before it is drawn, and a phone that is stuck takes its time for that.
     restsSince.current = Infinity;
     const drawing = requestAnimationFrame(rest);
@@ -73,7 +74,7 @@ export function Ask({ asked, at, close, far }: AskProps) {
       window.removeEventListener('pointerdown', press, true);
     };
     // Another question of the same row may take its place, and nobody has read that one yet.
-  }, [open && asked, far]);
+  }, [active, far]);
   return (
     <Unfold open={open}>
       {question && (

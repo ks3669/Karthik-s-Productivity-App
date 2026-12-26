@@ -81,7 +81,7 @@ export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGrid
     [reminders, reminderId, weeks, now]
   );
   // The keyboard comes in at one day and goes on from there with the arrows.
-  const entry = [reached, chosen, today].find((day) => day && isOnPage(day, page, now)) ?? weeks[0][0];
+  const entry = [reached, chosen, today].find((day) => day && isOnPage(day, page, now)) ?? weeks[0]?.[0];
   const told = pointed ?? chosen;
   /** A day with its year is written short, or it would not fit below the calendar. */
   const inOneLine = (day: string) => dayTitle(day, now, { short: dayTitle(day, now).endsWith(day.slice(0, 4)) });

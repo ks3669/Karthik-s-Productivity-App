@@ -244,6 +244,27 @@ it('leaves an open shared note as soon as the last person is gone', async () => 
   expect(await openThenLose([notice()], [])).toHaveBeenCalled();
 });
 
+it('tells the page as it is now, also when it changed while the answer was on its way', async () => {
+  vi.useFakeTimers();
+  const page = async (onEnded: () => void) =>
+    act(async () => root.render(<SharedNote uid={uid} share={share} onEnded={onEnded} />));
+  const [first, second, newest] = [vi.fn(), vi.fn(), vi.fn()];
+  answer = () => text;
+  await page(first);
+  await page(second);
+  let end = () => {};
+  const waits = new Promise<void>((done) => { end = done; });
+  answer = async ({ action }) => {
+    if (action === 'inbox') return { items: [], notices: [notice()] };
+    await waits;
+    return fails('unavailable');
+  };
+  await act(async () => vi.advanceTimersByTimeAsync(6100));
+  await page(newest);
+  await act(async () => { end(); await vi.advanceTimersByTimeAsync(10); });
+  expect([first, second, newest].map((told) => told.mock.calls.length)).toEqual([0, 0, 1]);
+});
+
 it('stays on the note while someone else is on it', async () => {
   const onEnded = await openThenLose([notice({ others: 1, last: false })], [{ ...share, id: 's2', name: 'ben' }]);
   expect(onEnded).not.toHaveBeenCalled();

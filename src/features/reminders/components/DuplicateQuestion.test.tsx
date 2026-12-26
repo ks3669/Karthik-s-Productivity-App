@@ -155,3 +155,27 @@ it('can still be read while it closes, but not answered any more', () => {
   expect(box.querySelector('p')!.textContent).toContain('Call mom');
   expect(box.querySelector('.doubles')!.hasAttribute('inert')).toBe(true);
 });
+
+it('keeps the selected answer focused and uses the latest cancellation when the page rerenders', () => {
+  const firstAsk = vi.fn();
+  const nextAsk = vi.fn();
+  const firstCancel = vi.fn();
+  const nextCancel = vi.fn();
+  const render = (line: string, onAsk: () => void, onCancel: () => void) => act(() => root.render(
+    <DuplicateQuestion
+      {...did} conflict={TIMES} line={line} reminders={[TIMES.existing]} now={NOW}
+      onAsk={onAsk} onCancel={onCancel}
+    />
+  ));
+  render('Call mom', firstAsk, firstCancel);
+  const both = button('Keep both');
+  both.focus();
+  render('Call mom', nextAsk, nextCancel);
+  expect(document.activeElement).toBe(both);
+  expect(firstAsk).toHaveBeenCalledOnce();
+  expect(nextAsk).not.toHaveBeenCalled();
+  expect(nextCancel).not.toHaveBeenCalled();
+  render('Call mom later', nextAsk, nextCancel);
+  expect(firstCancel).not.toHaveBeenCalled();
+  expect(nextCancel).toHaveBeenCalledOnce();
+});

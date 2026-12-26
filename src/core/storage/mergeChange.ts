@@ -10,7 +10,8 @@ export interface ListState {
 const PARTS = ['items', 'bin'] as const;
 type Part = (typeof PARTS)[number];
 /** Every item is in one place, in the list or in the bin. */
-type Places = Map<string, { item: SyncIdItem; part: Part }>;
+type Place = { item: SyncIdItem; part: Part };
+type Places = Map<string, Place>;
 type Fields = Record<string, unknown>;
 
 /** Only items in the Recycle Bin have these. */
@@ -42,48 +43,62 @@ export function mergeChange(
   if (before.items === after.items && before.bin === after.bin) return saved;
   // Nothing saved yet means that this tab shows the examples everybody starts with.
   const start = { items: saved.items ?? before.items, bin: saved.bin ?? before.bin };
-  const [was, now, there] = [
-    { items: before.items ?? after.items, bin: before.bin ?? after.bin },
-    { items: after.items ?? before.items, bin: after.bin ?? before.bin }, start
-  ].map(placesOf);
+  const was = placesOf({ items: before.items ?? after.items, bin: before.bin ?? after.bin });
+  const now = placesOf({ items: after.items ?? before.items, bin: after.bin ?? before.bin });
+  const there = placesOf(start);
   const result = new Map(there);
   const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
 
   for (const id of new Set([...was.keys(), ...now.keys()])) {
-    const [old, mine, theirs] = [was, now, there].map((places) => places.get(id));
+    const old = was.get(id);
+    const mine = now.get(id);
+    const theirs = there.get(id);
     if (old?.part === mine?.part && sameJson(old?.item, mine?.item)) continue;
-    // Nobody else changed it, so what this tab shows counts. Undoing something may even bring back an older version.
-    const untouched = old && old.part === theirs?.part && sameContent(old.item, theirs.item);
     if (!mine) {
-      // Removed here. It stays if another tab changed it meanwhile.
-      if (untouched || (old?.part === theirs?.part && !isNewer(theirs?.item, old?.item))) result.delete(id);
-      continue;
-    }
-    if (!theirs) {
+      if (canRemove(old, theirs)) result.delete(id);
+    } else if (!theirs) {
       result.set(id, mine);
-      continue;
+    } else {
+      mergeBoth(old, mine, theirs, afterIsLater, result, order);
     }
-    const mineIsLater = untouched || afterIsLater || isLater(mine.item, theirs.item);
-    const later = mineIsLater ? mine : theirs;
-    // Added here and somewhere else too, like a sample note: the newest one counts.
-    if (!old) {
-      result.set(id, later);
-      continue;
-    }
-    // What is saved can be older than what this tab had. Then this tab just knows more.
-    const base = (theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item;
-    result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater) });
-    const extra = keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
-    const ids = order[later.part];
-    if (!extra || ids.includes(extra)) continue;
-    if (!ids.includes(id)) ids.push(id);
-    ids.splice(ids.indexOf(id) + 1, 0, extra);
   }
 
   return arrange(saved, start, result, (part) => {
     const ids = idsIn(there, part);
     return changedOrder(idsIn(was, part), order[part]) ? weave(order[part], ids) : weave(ids, order[part]);
   });
+}
+
+/** Undoing something may bring back an older version if nobody else changed it. */
+function unchanged(old: Place | undefined, theirs: Place | undefined): boolean {
+  return !!old && old.part === theirs?.part && sameContent(old.item, theirs.item);
+}
+
+/** Removed here. It stays if another tab changed it meanwhile. */
+function canRemove(old: Place | undefined, theirs: Place | undefined): boolean {
+  return unchanged(old, theirs) || (old?.part === theirs?.part && !isNewer(theirs?.item, old?.item));
+}
+
+function mergeBoth(
+  old: Place | undefined, mine: Place, theirs: Place,
+  afterIsLater: boolean, result: Places, order: Record<Part, string[]>
+): void {
+  const id = mine.item.id;
+  const mineIsLater = unchanged(old, theirs) || afterIsLater || isLater(mine.item, theirs.item);
+  const later = mineIsLater ? mine : theirs;
+  // Added here and somewhere else too, like a sample note: the newest one counts.
+  if (!old) {
+    result.set(id, later);
+    return;
+  }
+  // What is saved can be older than what this tab had. Then this tab just knows more.
+  const base = (theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item;
+  result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater) });
+  const extra = keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
+  const ids = order[later.part];
+  if (!extra || ids.includes(extra)) return;
+  if (!ids.includes(id)) ids.push(id);
+  ids.splice(ids.indexOf(id) + 1, 0, extra);
 }
 
 /**
@@ -147,7 +162,10 @@ export function sameVersions(shown: ListState, saved: ListState): boolean {
   return PARTS.every((part) => {
     const [left, right] = [shown[part], saved[part] ?? []];
     return !left || (left.length === right.length &&
-      left.every((item, i) => item.id === right[i].id && item.updatedAt === right[i].updatedAt));
+      left.every((item, i) => {
+        const other = right[i];
+        return other && item.id === other.id && item.updatedAt === other.updatedAt;
+      }));
   });
 }
 
@@ -183,9 +201,9 @@ function sameContent(a: SyncIdItem, b: SyncIdItem): boolean {
  * the same here, or one saves the list without the item and another one the bin without it.
  */
 function newerBy(a: SyncIdItem | undefined, b: SyncIdItem | undefined): number {
-  const [time, other] = [a, b].map((item) => (item ? itemTimestamp(item) : 0));
-  const [place, otherPlace] = [a, b].map((item) => (!item || item.purged ? 0 : item.deletedAt ? 2 : 1));
-  return time - other || place - otherPlace;
+  const time = (item?: SyncIdItem) => item ? itemTimestamp(item) : 0;
+  const place = (item?: SyncIdItem) => !item || item.purged ? 0 : item.deletedAt ? 2 : 1;
+  return time(a) - time(b) || place(a) - place(b);
 }
 
 const isNewer = (a: SyncIdItem | undefined, b: SyncIdItem | undefined) => newerBy(a, b) > 0;
@@ -238,7 +256,9 @@ function isNewest(item: SyncIdItem, other: SyncIdItem): boolean {
 }
 
 function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): SyncIdItem {
-  const [old, top, merged] = [was, later, { ...earlier }] as unknown as Fields[];
+  const old: Fields = { ...was };
+  const top: Fields = { ...later };
+  const merged: Fields & SyncIdItem = { ...earlier };
   for (const field of new Set([...Object.keys(old), ...Object.keys(top), ...BIN_FIELDS])) {
     if (!BIN_FIELDS.includes(field) && sameJson(old[field], top[field])) continue;
     if (top[field] === undefined) delete merged[field];
@@ -248,7 +268,7 @@ function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): S
       merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }, true).items;
     } else merged[field] = top[field];
   }
-  return merged as unknown as SyncIdItem;
+  return merged;
 }
 
 /** The steps inside a reminder are a list of their own. */

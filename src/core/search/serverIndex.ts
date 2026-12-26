@@ -20,6 +20,16 @@ const MAX_LETTERS = 3000;
 const SAVE_EVERY = 4;
 const SAVE_ITEMS = 50;
 
+function nextBatch(queue: [string, string][]) {
+  let size = 0, letters = 0;
+  for (const [, text] of queue) {
+    if (size >= MAX_TEXTS || letters + text.length > MAX_LETTERS) break;
+    letters += text.length;
+    size++;
+  }
+  return queue.splice(0, size);
+}
+
 /**
  * Cuts a note into parts, best at the end of a line, else of a sentence, else of a word.
  * The words that follow decide which of several places it takes. So a new sentence at the top
@@ -33,7 +43,7 @@ export function* noteParts(html: string): Generator<string> {
     const lines: number[] = [], sentences: number[] = [], words: number[] = [];
     for (let at = start + SHORTEST; at <= start + LONGEST; at++) {
       if (text[at] === '\n') lines.push(at);
-      else if (text[at] === ' ') ('.!?'.includes(text[at - 1]) ? sentences : words).push(at);
+      else if (text[at] === ' ') ('.!?'.includes(text.charAt(at - 1)) ? sentences : words).push(at);
     }
     const places = [lines, sentences, words].find((list) => list.length) ?? [start + LONGEST];
     const end = places.reduce((best, at) => (next(at) < next(best) ? at : best));
@@ -88,7 +98,10 @@ export async function buildServerIndex(
   }
 
   const remember = ({ prints, vector }: ItemCodes) =>
-    splitCodes(vector).forEach((code, i) => codes.set(prints[i], code));
+    splitCodes(vector).forEach((code, i) => {
+      const print = prints[i];
+      if (print !== undefined) codes.set(print, code);
+    });
   const show = () => publish(parts.flatMap(({ print, kind, itemId, title, snippet, meta }) => {
     const vector = codes.get(print);
     return vector ? [{ kind, itemId, title, snippet, meta, vector }] : [];
@@ -113,6 +126,28 @@ export async function buildServerIndex(
         [kind, itemId, prints, toBase64(new Uint8Array(vector.buffer))]);
       await askDatabase(uid, 'save', { reader: SERVER_MODEL, items: list }).catch(() => { databaseWorks = false; });
     }
+  };
+
+  const readRemaining = async () => {
+    const queue = [...new Map(parts.filter(({ print }) => !codes.has(print)).map(({ print, text }) => [print, text]))];
+    try {
+      for (let request = 1; queue.length; request++) {
+        const batch = nextBatch(queue);
+        if (!batch.length) return false;
+        const vectors = active() && await readOnServer(uid, batch.map(([, text]) => text), signal);
+        if (!vectors) return false;
+        for (const [i, [print]] of batch.entries()) {
+          const vector = vectors[i];
+          if (!vector) return false;
+          codes.set(print, vector);
+        }
+        if (!signal.aborted) show();
+        if (request % SAVE_EVERY === 0) await save();
+      }
+    } finally {
+      await save();
+    }
+    return active();
   };
 
   const read = async () => {
@@ -145,22 +180,7 @@ export async function buildServerIndex(
       if (rows.length) show();
     }
 
-    const queue = [...new Map(parts.filter(({ print }) => !codes.has(print)).map(({ print, text }) => [print, text]))];
-    try {
-      for (let request = 1; queue.length; request++) {
-        let size = 0, letters = 0;
-        while (size < Math.min(MAX_TEXTS, queue.length) && (letters += queue[size][1].length) <= MAX_LETTERS) size++;
-        const batch = queue.splice(0, size);
-        const vectors = active() && await readOnServer(uid, batch.map(([, text]) => text), signal);
-        if (!vectors) return false;
-        batch.forEach(([print], i) => codes.set(print, vectors[i]));
-        if (!signal.aborted) show();
-        if (request % SAVE_EVERY === 0) await save();
-      }
-    } finally {
-      await save();
-    }
-    return active();
+    return readRemaining();
   };
   // Tabs take turns, so that two of them never have the same text read at the same time.
   return navigator.locks ? navigator.locks.request(`search-codes:${uid}`, { signal }, read) : read();
