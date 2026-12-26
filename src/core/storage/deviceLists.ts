@@ -29,8 +29,9 @@ const waiting = new Map<string, Step[]>();
 /** The mark on a copy in localStorage that this tab wrote and has not saved yet. Any other mark is another tab's. */
 const ownMarks = new Map<string, number>();
 
-const apply = (saved: ListState, step: Step): ListState =>
-  'leftover' in step ? addNewer(saved, step.leftover, 'other') : mergeChange(step.before, step.after, saved);
+/** The copy in localStorage has a change of this tab already, but the database surely does not. */
+const applyTo = (isInDatabase: boolean) => (saved: ListState, step: Step): ListState =>
+  'leftover' in step ? addNewer(saved, step.leftover, 'other') : mergeChange(step.before, step.after, saved, { isSure: isInDatabase });
 
 /** Saves a change. Everything until the change is in localStorage happens at once. */
 export function changeList(names: ListNames, before: ListState, after: ListState): Promise<SavedChange> {
@@ -41,7 +42,7 @@ export function changeList(names: ListNames, before: ListState, after: ListState
   else steps.push({ before, after });
   waiting.set(names.items, steps);
   const copies = readCopies(names, before);
-  const next = mergeChange(before, after, copies);
+  const next = mergeChange(before, after, copies, { isSure: true });
   for (const part of PARTS) {
     // While the database fails the bin has a copy there as well, and the two always belong together.
     // The version before this one left that copy without a mark. Beside a new list, an old bin
@@ -65,16 +66,19 @@ export async function readSaved(name: string, shown: ListState = {}): Promise<un
   const [wanted, other] = name === names.items ? ['items', 'bin'] as const : ['bin', 'items'] as const;
   const unsaved = () => [...findLeftover(names), ...waiting.get(names.items) ?? []];
   let lists: ListState;
+  let isInDatabase = false;
   try {
     const db = await getDb();
     const read = async (part: keyof ListState) => toList(await db.get(STORE_NAME, names[part]));
     const found = await read(wanted);
     if (!unsaved().length) return found ?? readCopy(names[wanted]);
-    lists = addCopies(names, { [wanted]: found, [other]: await read(other) });
+    const stored: ListState = { [wanted]: found, [other]: await read(other) };
+    lists = addCopies(names, stored);
+    isInDatabase = stored.items !== undefined;
   } catch {
     lists = readCopies(names, shown);
   }
-  return unsaved().reduce(apply, lists)[wanted];
+  return unsaved().reduce(applyTo(isInDatabase), lists)[wanted];
 }
 
 /** Before a list is removed: work that could not be saved must not bring it back. */
@@ -90,7 +94,7 @@ async function save(names: ListNames): Promise<SavedChange> {
     const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
     const stored = { items: toList(await tx.store.get(names.items)), bin: toList(await tx.store.get(names.bin)) };
     steps = take(names);
-    const next = steps.reduce(apply, addCopies(names, stored));
+    const next = steps.reduce(applyTo(stored.items !== undefined), addCopies(names, stored));
     const writes = PARTS
       .filter((part) => next[part] && next[part] !== stored[part])
       .map((part) => tx.store.put(next[part], names[part]));
@@ -121,7 +125,7 @@ function saveWithoutDatabase(names: ListNames): SavedChange {
   const steps = take(names);
   const last = steps.at(-1);
   const copies = readCopies(names, last && 'before' in last ? last.before : {});
-  const next = steps.reduce(apply, copies);
+  const next = steps.reduce(applyTo(false), copies);
   // Some of it was copied when the change was made.
   const parts = PARTS.filter((part) => next[part] !== copies[part] || ownMarks.has(names[part]));
   if (!parts.every((part) => writeCopy(names[part], next[part] ?? []))) {

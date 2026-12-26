@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS as K } from './keys';
+import { ServerRows } from './pretendServer';
 
 const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BEN = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -8,7 +9,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const note = (title: string, updatedAt: number, id = 'n1') => ({ id, title, html: `<p>${title}</p>`, updatedAt });
 
 // The mock server. Browser storage is the only thing that survives opening a new tab.
-const cloud = new Map<string, Map<string, unknown>>();
+const cloud = new Map<string, ServerRows>();
 const keys = new Map<string, string>();
 let pushFails: boolean;
 let pullFails = false;
@@ -56,7 +57,7 @@ beforeEach(() => {
   cloud.clear();
   keys.clear();
   for (const uid of [ANN, BEN]) {
-    cloud.set(uid, new Map());
+    cloud.set(uid, new ServerRows());
     keys.set(uid, newKey());
   }
   pushFails = keyFails = false;
@@ -83,22 +84,18 @@ beforeEach(() => {
       const key = keys.get(signedIn);
       return key ? Response.json(key) : Response.json({ message: 'account_unavailable' }, { status: 400 });
     }
-    if (init?.method === 'POST') {
+    if (init?.method) {
       if (pushFails) throw new TypeError('offline');
-      // Like the real database, it only takes whole characters.
-      if (/\\u(0000|d[89a-f])/.test(String(init.body).replaceAll('\\\\', ''))) {
-        return Response.json({ code: '22P02', message: 'invalid input syntax for type json' }, { status: 400 });
-      }
-      const rows = JSON.parse(String(init.body));
+      const { user_id: added } = JSON.parse(String(init.body)) as { user_id?: string };
       duringPush?.();
       await slowPush;
-      for (const row of rows) cloud.get(row.user_id)!.set(row.key, row.value);
-      return new Response(null, { status: 201 });
+      const owner = added ?? new URL(String(url)).searchParams.get('user_id')!.slice('eq.'.length);
+      return cloud.get(owner)!.answer(String(url), init);
     }
     if (pullFails) return new Response(null, { status: 503 });
-    const rows = [...cloud.get(signedIn)!];
+    const answer = cloud.get(signedIn)!.answer(String(url));
     await duringPull?.();
-    return Response.json(rows.map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() })));
+    return answer;
   });
 });
 
@@ -368,7 +365,8 @@ it('moves old readable copies: unsent work is uploaded, nothing is lost, nothing
   const tab = await openTab(ANN);
   await tab.flushPendingUserSync();
   const titles = (cloud.get(ANN)!.get(K.NOTES) as { title: string }[]).map(({ title }) => title).sort();
-  expect(titles).toEqual(['Edited here', 'Only here']);
+  // Nobody knows whether the old copy had seen the text from the cloud. So that one stays as well.
+  expect(titles).toEqual(['Cloud version (other version)', 'Edited here', 'Only here']);
   expect(await tab.localStore.get(K.REMINDERS, [])).toMatchObject([{ title: 'Newer in cloud' }]);
   // Never marked as unsent, but missing online, so it is uploaded instead of deleted.
   expect(cloud.get(ANN)!.get(K.AVATAR)).toBe(9);
@@ -831,7 +829,7 @@ it('keeps what was typed just before another tab answers with a newer text of th
   // An answer does not say what was changed, and the other tab has not heard of these words yet.
   const other = new BroadcastChannel('playground-workspace-v1');
   other.postMessage({ uid: ANN, from: 'other', rows: [{ key: K.NOTES, value: [{ ...note('Plan', 20, 'n1'), html: '<p>From there</p>' }] }] });
-  expect((await finalNotes(tab)).items.map(({ html }) => html)).toEqual(['<p>From there</p>', '<p>Words from here</p>']);
+  expect((await finalNotes(tab)).items.map(({ html }) => html)).toEqual(['<p>Words from here</p><p>From there</p>']);
 });
 
 it('reports work lost when the account is closed from elsewhere, and only once', async () => {

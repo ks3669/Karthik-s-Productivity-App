@@ -107,6 +107,62 @@ describe('a text that was changed somewhere else', () => {
     expect(editor.state.selection.$from.index(0)).toBe(3);
   });
 
+  it.each([
+    ['behind them', '<p>Tent. Mats</p><p>End</p>', '<p>Tent. Mats and a lamp</p><p>End</p>', '<p>Tent. Matsx and a lamp</p><p>End</p>'],
+    ['in the next line', '<p>Mats</p>', '<p>Mats</p><p>Lamp</p>', '<p>Matsx</p><p>Lamp</p>'],
+    ['in the next line of a list', '<ul><li><p>Mats</p></li></ul>', '<ul><li><p>Mats</p></li><li><p>Mats two</p></li></ul>',
+      '<ul><li><p>Matsx</p></li><li><p>Mats two</p></li></ul>'],
+    ['before them', '<p>Tent. Mats</p>', '<p>Tent. A lamp. Mats</p>', '<p>Tent. A lamp. Matsx</p>'],
+    ['before them and behind them', '<p>Tent. Mats</p>', '<p>A lamp, tent. Mats two</p>', '<p>A lamp, tent. Matsx two</p>'],
+    ['before them and in the next line', '<p>Tent Mats</p><p>End</p>', '<p>Lamp Tent Mats</p><p>End today</p>', '<p>Lamp Tent Matsx</p><p>End today</p>'],
+    ['on both sides of them in front of a word', '<p>MatsMilk</p>', '<p>Ask Tom, Mats forMilk</p>', '<p>Ask Tom, Matsx forMilk</p>']
+  ])('leaves the cursor at the word somebody is writing when something is added right %s', (_where, before, after, written) => {
+    const editor = write(before);
+    putCursor(editor, 'Mats');
+    showText(editor, after);
+    editor.commands.insertContent('x');
+    expect(storedHtml(editor)).toBe(written);
+  });
+
+  it.each([
+    ['in the next line', '<p>Tent </p><p>End</p>', '<p>Tent </p><p>End today</p>', '<p>Tent x</p><p>End today</p>'],
+    ['in the line before', '<p>Start</p><p>Tent </p>', '<p>Start today</p><p>Tent </p>', '<p>Start today</p><p>Tent x</p>'],
+    ['in both, and the space is gone there', '<p>Start</p><p>Tent </p><p>End</p>', '<p>Start today</p><p>Tent</p><p>End today</p>',
+      '<p>Start today</p><p>Tent x</p><p>End today</p>'],
+    ['right behind the word, and the space is gone there', '<p>Tent </p>', '<p>Tent, please</p>', '<p>Tent x, please</p>']
+  ])('keeps the space for the next word when something is added %s', (_where, before, after, written) => {
+    const editor = write(before.replace(' <', '<'));
+    putCursor(editor, 'Tent');
+    editor.view.dispatch(editor.state.tr.insertText(' '));
+    showText(editor, after);
+    editor.view.dispatch(editor.state.tr.insertText('x'));
+    expect(storedHtml(editor)).toBe(written);
+  });
+
+  it.each([
+    ['another word that begins the same', 'Nine Th', 'Nine The bread. Th', 'Nine The bread. Thx'],
+    ['another word that ends the same, in front of the same word', 'Two a|Milk', 'Two a We meet at the staMilk', 'Two ax We meet at the staMilk'],
+    ['the same word in another sentence', 'Take|Milk', 'Take a photo. TakeMilk', 'Take a photo. TakexMilk'],
+    ['words that end in front of the same word', 'Take |Milk', 'Take  We meet Milk', 'Take x We meet Milk'],
+    ['new words in front of the first one of the row', '|Milk', 'Tea, Milk', 'Tea, xMilk']
+  ])('does not take %s for the place where somebody is writing', (_name, before, after, written) => {
+    const [words, rest = ''] = before.split('|');
+    const editor = write(`<p>${words}${rest}</p>`);
+    editor.commands.setTextSelection(1 + words.length);
+    showText(editor, `<p>${after}</p>`);
+    editor.view.dispatch(editor.state.tr.insertText('x'));
+    expect(storedHtml(editor)).toBe(`<p>${written}</p>`);
+  });
+
+  it('leaves the cursor in its new line when somebody else adds one there too', () => {
+    const editor = write('<ul><li><p>Tent</p></li></ul>');
+    putCursor(editor, 'Tent');
+    editor.commands.splitListItem('listItem');
+    showText(editor, '<ul><li><p>Tent</p></li><li><p>Lamp</p></li><li><p></p></li></ul>');
+    editor.commands.insertContent('Mats');
+    expect(storedHtml(editor)).toBe('<ul><li><p>Tent</p></li><li><p>Lamp</p></li><li><p>Mats</p></li></ul>');
+  });
+
   it('is no change of this note, and Undo takes back only what was written here', () => {
     const onUpdate = vi.fn();
     const editor = write('<p>First</p><p>Second</p>', onUpdate);

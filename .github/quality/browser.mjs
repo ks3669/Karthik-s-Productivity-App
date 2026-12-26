@@ -24,6 +24,7 @@ import { checkReview } from './review.mjs';
 import { checkSprint } from './sprint.mjs';
 import { checkSuggestions } from './suggestions.mjs';
 import { checkSearchIndex } from './searchIndex.mjs';
+import { answerRows, serverRows } from './serverRows.mjs';
 import { checkServerSearch } from './serverSearch.mjs';
 import { checkSettings } from './settings.mjs';
 import { checkSharedNote } from './sharedNote.mjs';
@@ -32,6 +33,7 @@ import { checkSigning } from './signing.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
 import { checkTurns } from './turns.mjs';
+import { checkTwoDevices } from './twoDevices.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 
@@ -86,7 +88,7 @@ try {
   let invited;
   let paragraphs = ['First paragraph', 'Last paragraph'];
   let revision = 1;
-  const vaultRows = new Map();
+  const vaultRows = serverRows();
   let cookieSessionActive = false;
   let heldPull = null;
   // Keep all traffic in this browser or on the local static server.
@@ -131,10 +133,9 @@ try {
         return route.fulfill({ json: Buffer.alloc(32, 7).toString('base64') });
       // A database without smart search, so that search works as it did before. serverSearch.mjs has it.
       if (url.pathname.includes('/rpc/smart_search_')) return route.fulfill({ status: 404, json: {} });
-      if (url.pathname.endsWith('/playground_kv') && route.request().method() === 'GET') {
-        if (heldPull) await heldPull();
-        return route.fulfill({ json: [...vaultRows].map(([key, value]) =>
-          ({ key, value, updated_at: '2026-01-01T12:00:00+00:00' })) });
+      if (url.pathname.endsWith('/playground_kv')) {
+        if (heldPull && route.request().method() === 'GET') await heldPull();
+        return answerRows(route, vaultRows);
       }
       const rpc = url.pathname.includes('/rpc/contribution');
       if (rpc) {
@@ -748,7 +749,7 @@ try {
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
       checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerRows, serverRows } from './serverRows.mjs';
 
 /** A signed-in account's search index is reused after a reload, and nothing in it is readable. */
 export async function checkSearchIndex(browser, origin) {
@@ -6,8 +7,7 @@ export async function checkSearchIndex(browser, origin) {
   context.setDefaultTimeout(12000);
   try {
     const note = (id, title, words) => ({ id, title, html: `<p>private ${words} words</p>`, createdAt: 1, updatedAt: 2 });
-    const rows = [{ key: 'karthik_playground_notes_v1', updated_at: new Date().toISOString(),
-      value: [note('n-rocket', 'Rocket plans', 'rocket'), note('n-garden', 'Garden', 'garden')] }];
+    const rows = serverRows({ karthik_playground_notes_v1: [note('n-rocket', 'Rocket plans', 'rocket'), note('n-garden', 'Garden', 'garden')] });
     await context.route('**/*', route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -17,8 +17,7 @@ export async function checkSearchIndex(browser, origin) {
       if (url.pathname.endsWith('/rpc/account_device_key')) return route.fulfill({ json: Buffer.alloc(32, 1).toString('base64') });
       // Ann said no to our server, so the model on this device does the work.
       if (url.pathname.endsWith('/rpc/smart_search_state')) return route.fulfill({ json: 'off' });
-      if (url.pathname.endsWith('/playground_kv'))
-        return request.method() === 'GET' ? route.fulfill({ json: rows }) : route.fulfill({ status: 201 });
+      if (url.pathname.endsWith('/playground_kv')) return answerRows(route, rows);
       return url.hostname === 'mock.supabase.co' ? route.fulfill({ json: { items: [], avatars: {} } }) : route.abort();
     });
     // Stands in for the language model and records which texts it was asked to read.
