@@ -41,6 +41,7 @@ if ! deployment=$(vercel api "$query" --token "$VERCEL_TOKEN" |
   echo "::error::Could not verify exactly one ready deployment for this project, commit and run. No promotion attempted."
   exit 1
 fi
+bash .github/scripts/last-look.sh "$deployment"
 require_current_main
 echo "Promoting verified deployment $deployment"
 vercel promote "$deployment" --yes --token "$VERCEL_TOKEN"
