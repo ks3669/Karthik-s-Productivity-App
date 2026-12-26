@@ -45,6 +45,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: FIRST_RUN=$((${{ github.run_number }} * 1000)) RUNS=600 npx vitest run src/core/storage/twoDevices.test.ts -t "run "
+      - run: FIRST_RUN=$((${{ github.run_number }} * 1000)) RUNS=600 npx vitest run src/core/storage/deviceLists.test.ts -t "story "
 
   random:
     name: Press and type whatever there is

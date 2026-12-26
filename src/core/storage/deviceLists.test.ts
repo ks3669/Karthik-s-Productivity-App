@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BIN_OF, STORAGE_KEYS as K, type ListKey } from './keys';
 
@@ -37,7 +38,7 @@ const disk = vi.hoisted(() => {
   };
   return { values, state, open };
 });
-vi.mock('./database', () => ({ STORE_NAME: 'kv', getDb: disk.open }));
+vi.mock('./database', () => ({ STORE_NAME: 'kv', getDb: () => disk.open() }));
 
 interface Item { id: string; title: string; html?: string; completed?: boolean; pinned?: boolean; updatedAt?: number; deletedAt?: number }
 interface Lists { items: Item[]; bin: Item[] }
@@ -576,6 +577,9 @@ describe.each([
   });
 });
 
+/** The tab that is doing something, for the tests that close one in the middle of it. */
+const at = new AsyncLocalStorage<string>();
+
 /** The browser says which tabs are open. Each one holds a lock for as long as it is there. */
 describe('while the tab that something comes from is still open', () => {
   const held: { name: string }[] = [];
@@ -646,5 +650,91 @@ describe('while the tab that something comes from is still open', () => {
       { id: 'one', html: '<p>Frost. Ask Anna.</p>', pinned: false }, { id: 'two', html: '<p>Frost.</p>', pinned: true }, { id: 'three', html: '<p>Frost.</p>', pinned: false }
     ]);
     expect(localStorage.getItem(MARKS)).toBeNull();
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 8, 12])('keeps what a tab could never save while another one goes on, a key every %i ms', async (pause) => {
+    const [a, b] = await start();
+    disk.state.answers = false;
+    void b.change(edit('two', { html: '<p>Frost. Call Ben.</p>', updatedAt: 20 }));
+    await wait(1);
+    disk.state.answers = true;
+    const saves: Promise<void>[] = [];
+    for (const [i, words] of [' Ask', ' Ask Anna', ' Ask Anna.'].entries()) {
+      saves.push(a.change(edit('one', { html: `<p>Frost.${words}</p>`, updatedAt: 21 + i })));
+      await wait(pause);
+    }
+    await Promise.all(saves);
+    held.pop();
+    await a.change(edit('three', { title: 'Renamed', updatedAt: 30 }));
+    expect(inDatabase().map(({ html }) => html)).toEqual(['<p>Frost. Ask Anna.</p>', '<p>Frost. Call Ben.</p>', '<p>Frost.</p>']);
+    expect(localStorage.getItem(MARKS)).toBeNull();
+  });
+
+  /**
+   * People type words into one note in two or three tabs, and tabs are closed right after a key. From then on
+   * nothing of that tab gets any further. Every story can be told again by its number: `FIRST_RUN` and `RUNS`.
+   * In about one of a hundred a word is there twice: nobody can say any more what the closed tab began with,
+   * so both texts stay. A word that is missing is never right.
+   */
+  describe.each([2, 3])('stories with %i tabs that are closed right after a key', (count) => {
+    const RUNS = Array.from({ length: Number(process.env.RUNS) || 10 }, (_, i) => (Number(process.env.FIRST_RUN) || 1) + i);
+    it.each(RUNS)('has every word, story %i', async (seed) => {
+      let state = seed * 7919 + count;
+      const chance = () => (state = (state * 48271) % 2147483647) / 2147483647;
+      await start();
+      const gone = new Set<string>();
+      const real = disk.open;
+      disk.open = async () => {
+        const who = at.getStore() ?? '';
+        const stop = async () => { if (gone.has(who)) await new Promise(() => {}); };
+        await stop();
+        const db = await real();
+        return { ...db, transaction: () => {
+          const tx = db.transaction();
+          const [{ get, put }, over] = [tx.store, () => { if (gone.has(who)) void tx.done; }];
+          return {
+            store: {
+              get: async (name: string) => { const value = await get(name); over(); await stop(); return value; },
+              put: async (value: unknown, name: string) => { if (gone.has(who)) { over(); await stop(); } await put(value, name); over(); await stop(); }
+            },
+            get done() { return tx.done.then(stop); }
+          };
+        } } as unknown as Awaited<ReturnType<typeof real>>;
+      };
+      try {
+        const written: string[] = [];
+        let time = 100;
+        // Loading the app's code takes long, so that is done before anybody types.
+        const pages: { who: string; page: Awaited<ReturnType<typeof openPage>>; lock: { name: string } }[] = [];
+        for (let i = 0; i < count * 3; i += 1) {
+          const [who, locks] = [`tab ${i}`, held.length];
+          const page = await at.run(who, () => openPage(K.NOTES));
+          pages.push({ who, page, lock: held[locks]! });
+        }
+        const type = async (tab: number) => {
+          for (let visit = 0; visit < 3; visit += 1) {
+            const { who, page, lock } = pages[tab * 3 + visit]!;
+            await at.run(who, () => page.read());
+            for (let i = 0; i < 4; i += 1) {
+              const word = `w${tab}${visit}${i}`;
+              written.push(word);
+              void at.run(who, () => page.change(edit('one', { html: body(page).replace('</p>', ` ${word}</p>`), updatedAt: time += 1 })));
+              if (i < 3) await wait(chance() * 9);
+            }
+            gone.add(who);
+            held.splice(held.indexOf(lock), 1);
+            await wait(chance() * 9);
+          }
+        };
+        await Promise.all(Array.from({ length: count }, (_, tab) => type(tab)));
+        await wait();
+        const last = await at.run('last', () => openPage(K.NOTES));
+        await at.run('last', () => last.change(edit('two', { title: 'Renamed', updatedAt: 999 })));
+        const texts = inDatabase().map(({ html }) => html).join(' ');
+        expect(written.filter((word) => !texts.includes(word))).toEqual([]);
+      } finally {
+        disk.open = real;
+      }
+    });
   });
 });

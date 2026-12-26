@@ -87,7 +87,7 @@ export function serializeWrite<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** Tells one save from the next. With the name of a tab in front, that tab is about to save it. */
+/** Tells one save from the next. `deviceLists` has others, with the names of the tabs that are about to save. */
 export type Mark = number | string;
 
 /** Names whose value in localStorage is newer than the one in the database. */
@@ -114,12 +114,7 @@ function writePendingIdbMap(map: Record<string, Mark>): void {
   }
 }
 
-export function markPendingIdbKey(scopedKey: string, tab?: string): Mark {
-  dirtyWriteCounter += 1;
-  return setPendingIdbKey(scopedKey, tab ? `${tab}/${dirtyWriteCounter}` : dirtyWriteCounter);
-}
-
-export function setPendingIdbKey(scopedKey: string, mark: Mark): Mark {
+export function markPendingIdbKey(scopedKey: string, mark: Mark = dirtyWriteCounter += 1): Mark {
   writePendingIdbMap({ ...readPendingIdbMap(), [scopedKey]: mark });
   return mark;
 }
