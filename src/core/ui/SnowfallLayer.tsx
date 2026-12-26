@@ -122,8 +122,7 @@ export function SnowfallLayer() {
       ctx.clearRect(0, 0, width, height);
 
       // Update and draw background snowflakes (avoid per-flake save/restore overhead)
-      for (let i = 0; i < flakes.length; i += 1) {
-        const f = flakes[i];
+      for (const [i, f] of flakes.entries()) {
         const sway = Math.sin(elapsed * 1.15 + f.phase) * 14;
         f.x += (f.vxDrift + sway) * dt;
         f.y += f.vy * dt;

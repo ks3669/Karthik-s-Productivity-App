@@ -42,25 +42,28 @@ const SHORT_MONTH_NAMES = [
 ];
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+function formatClock(value: string): string {
+  const [hours = '', minutes = ''] = value.split(':');
+  const h = parseInt(hours, 10);
+  const m = parseInt(minutes, 10);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
 function formatScheduleText(schedule?: RawSchedule | null): string {
   if (!schedule) return '';
   if (!schedule.date && !schedule.time && schedule.repeat === 'none') return '';
   const parts: string[] = [];
   if (schedule.date) {
-    const [y, m, d] = schedule.date.split('-').map((n) => parseInt(n, 10));
+    const [y = NaN, m, d] = schedule.date.split('-').map((n) => parseInt(n, 10));
     const dt = new Date(y, (m || 1) - 1, d || 1);
     const base = `${SHORT_MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
     parts.push(dt.getFullYear() !== new Date().getFullYear() ? `${base}, ${dt.getFullYear()}` : base);
   }
   if (schedule.time) {
-    const [hStr, mStr] = schedule.time.split(':');
-    const h = parseInt(hStr, 10);
-    const m = parseInt(mStr, 10);
-    if (Number.isFinite(h) && Number.isFinite(m)) {
-      const period = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 === 0 ? 12 : h % 12;
-      parts.push(`${h12}:${String(m).padStart(2, '0')} ${period}`);
-    }
+    const time = formatClock(schedule.time);
+    if (time) parts.push(time);
   }
   if (schedule.repeat && schedule.repeat !== 'none') {
     if (schedule.repeat === 'weekly' && schedule.weeklyDays && schedule.weeklyDays.length > 0) {
@@ -138,6 +141,23 @@ export function parseNoteHtmlToLines(html: string): ExportNoteLine[] {
     });
   }
 
+  function walkCheck(el: HTMLElement) {
+    const cb = el.querySelector('input[type="checkbox"]');
+    const checked = Boolean(cb?.hasAttribute('checked'));
+    const txt = (el.querySelector('.note-check-text')?.textContent || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (txt) {
+      lines.push({
+        kind: 'check',
+        indent: 0,
+        prefix: checked ? '[x]' : '[ ]',
+        text: txt,
+        checked
+      });
+    }
+  }
+
   function walkBlock(node: Node) {
     if (node.nodeType === Node.TEXT_NODE) {
       const txt = (node.textContent || '').replace(/\s+/g, ' ').trim();
@@ -151,20 +171,7 @@ export function parseNoteHtmlToLines(html: string): ExportNoteLine[] {
     const tag = el.tagName;
 
     if (el.classList.contains('note-check-row')) {
-      const cb = el.querySelector('input[type="checkbox"]');
-      const checked = Boolean(cb?.hasAttribute('checked'));
-      const txt = (el.querySelector('.note-check-text')?.textContent || '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (txt) {
-        lines.push({
-          kind: 'check',
-          indent: 0,
-          prefix: checked ? '[x]' : '[ ]',
-          text: txt,
-          checked
-        });
-      }
+      walkCheck(el);
       return;
     }
 
