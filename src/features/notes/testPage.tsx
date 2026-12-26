@@ -22,7 +22,7 @@ export const row = (title: string) => all('.note-library-card').find((el) => el.
 export const button = (name: string) =>
   all('button').find((el) => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === name)!;
 export const press = (el: Element | undefined) => act(async () => (el as HTMLElement).click());
-export const wait = (ms = 20) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
+export const wait = (ms = 20) => act(async () => { await new Promise<void>((done) => { setTimeout(done, ms); }); });
 export const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
 export const noteTitle = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Note title"]');
 export const type = (input: HTMLInputElement | HTMLTextAreaElement, value: string) =>

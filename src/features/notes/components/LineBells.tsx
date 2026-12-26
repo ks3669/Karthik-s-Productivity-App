@@ -1,5 +1,5 @@
 import {
-  Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties
+  Fragment, memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
@@ -108,13 +108,15 @@ export const LineBells = memo(function LineBells({ editor, isWriting, noteId, no
     () => askBelow(editor, null)
   );
   // It goes by itself, but not while the mouse or the keyboard is there.
+  const closeIfIdle = useEffectEvent((key: number) => {
+    const line = lines.find((one) => one.key === key);
+    if (!line || asked !== key) return;
+    const isInUse = [line.behind, line.below].some((place) => place?.contains(document.activeElement));
+    if (!isInUse && !line.below?.matches(':hover')) askBelow(editor, null);
+  });
   useEffect(() => {
-    const line = lines.find(({ key }) => key === asked);
-    if (!line) return;
-    const timer = window.setInterval(() => {
-      const isInUse = [line.behind, line.below].some((place) => place?.contains(document.activeElement));
-      if (!isInUse && !line.below?.matches(':hover')) askBelow(editor, null);
-    }, ASKING_MS);
+    if (asked === null) return;
+    const timer = window.setInterval(() => closeIfIdle(asked), ASKING_MS);
     return () => window.clearInterval(timer);
   }, [asked, editor]);
 

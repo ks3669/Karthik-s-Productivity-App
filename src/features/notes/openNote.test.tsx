@@ -107,6 +107,17 @@ describe('one open note', () => {
     expect(seen.filter((now, at) => now !== seen[at - 1])).toEqual(['Tea', 'Tea!']);
   });
 
+  it('keeps the keyboard in the title when an existing note is renamed while editing', async () => {
+    await open([note('1', 'Trip')]);
+    await press(row('Trip'));
+    await press(button('Edit note'));
+    const title = noteTitle()!;
+    await act(async () => title.focus());
+    await type(title, 'Family trip');
+    expect(document.activeElement).toBe(title);
+    expect(stored()[0]?.title).toBe('Family trip');
+  });
+
   it('goes from the title into the text at once with Enter, so the next letter stands there', async () => {
     await open([note('1', 'Trip')]);
     await press(button('New note'));
