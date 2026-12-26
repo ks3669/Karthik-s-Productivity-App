@@ -114,9 +114,10 @@ function namesOf(rows: string[]): string[] {
 
 /** For every old row the new one that it became, if there is one. Both stay in their order. */
 function findRewritten(old: string[], fresh: string[]): (number | undefined)[] {
-  // Too many to compare. Then the old ones are gone, and the others are new.
+  // Too many to compare. Then the old ones are gone, and the others are new. One row can be as long as it wants.
   const [letters, freshLetters] = [old, fresh].map((rows) => rows.join('').length);
-  if (old.length * fresh.length > 10_000 || letters * freshLetters > 1e8) return old.map(() => undefined);
+  const pairs = old.length * fresh.length;
+  if (pairs > 10_000 || (pairs > 4 && letters * freshLetters > 1e8)) return old.map(() => undefined);
   const alike = old.map((row) => fresh.map((one) => likeness(row, one)));
   const best = Array.from({ length: old.length + 1 }, () => new Array<number>(fresh.length + 1).fill(0));
   for (let i = old.length - 1; i >= 0; i -= 1) {

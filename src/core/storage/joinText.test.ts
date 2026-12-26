@@ -124,6 +124,11 @@ it('has the rows of both when both wrote a long text anew', () => {
   expect(joinText(html(...many('a')), html(...many('b')), html(...many('c')))).toBe(html(...many('b'), ...many('c')));
 });
 
+it('has one row with both changes, also when that row is a whole speech', () => {
+  const speech = Array.from({ length: 5000 }, (_, i) => `word${(i * 7919) % 5003}`).join(' ');
+  expect(joinText(html(speech), html(`${speech} at the end`), html(`At the start ${speech}`))).toBe(html(`At the start ${speech} at the end`));
+});
+
 it('has nothing to do when only one of them changed the text', () => {
   const next = html('Something else');
   expect(joinText(start, next, start)).toBe(next);
