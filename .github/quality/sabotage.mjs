@@ -26,6 +26,8 @@ const GUARDS = [
     ['migrationUser !== userId;', 'const current = () => '], STORAGE],
   ['Something changed elsewhere is not deleted', 'src/core/storage/mergeChange.ts',
     'return unchanged(old, theirs) || (old?.part === theirs?.part && !isNewer(theirs?.item, old?.item));', 'return true;', STORAGE],
+  ['A vault locked in one tab is locked in all', 'src/core/crypto/e2eeSession.ts',
+    'if (event.key !== lockSignal && event.key !== marker + uid) return;', 'if (event.key !== marker + uid) return;', ['src/core/crypto']],
   ['Our model reads only after a yes', 'src/core/search/serverSearch.ts', "getServerSearchState(uid) === 'on'", 'true', SEARCH],
   ['Our model never reads with a vault', 'src/core/search/serverSearch.ts',
     "(vault.status === 'locked' || vault.status === 'unlocked')", "vault.status === 'locked'", SEARCH],
@@ -85,9 +87,18 @@ import own from './vitest.config';
 export default (at) => mergeConfig(own(at), { server: { fs: { strict: false } } });`);
   return folder;
 }
-/** Whether these tests pass in this copy. */
+/**
+ * Whether these tests pass in this copy. A broken line can also make a loop that never ends. Nothing inside the test
+ * program can stop that one, so everything it has started is stopped from here, and it counts as noticed.
+ */
+const LONGEST = 3 * 60_000;
 const pass = (folder, tests, stdio = 'ignore') => new Promise(done => {
-  spawn('npx', ['vitest', 'run', '--config', 'sabotage.config.ts', ...tests, '--bail', '1', '--maxWorkers=2'], { cwd: folder, stdio }).on('exit', code => done(code === 0));
+  const run = spawn('npx', ['vitest', 'run', '--config', 'sabotage.config.ts', ...tests, '--bail', '1', '--maxWorkers=2'], { cwd: folder, stdio, detached: true });
+  const stop = setTimeout(() => process.kill(-run.pid, 'SIGKILL'), LONGEST);
+  run.on('exit', code => {
+    clearTimeout(stop);
+    done(code === 0);
+  });
 });
 
 const escaped = [];
