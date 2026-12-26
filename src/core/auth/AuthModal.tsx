@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Dialog } from '../ui/Dialog';
-import { AS_TYPED } from './asTyped';
+import { AuthForm, AuthFooter, useAuthFields, type Busy } from './AuthForm';
 import { AuthTrouble } from './AuthAdapter';
 import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
 import { CheckMail } from './CheckMail';
-import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
-import { movesTo, type GuestWork } from './guestWork';
+import { validateEmail, validateUsername } from './crypto';
+import type { MailLink } from './mailLink';
 import { getEnabledOAuthProviders, type OAuthProviderId } from './oauthClient';
-import { PasswordField } from './PasswordField';
 import { justSentTo, keepPendingMail, readPendingMail, type PendingMail } from './pendingMail';
 import { reasonOf } from './reasonOf';
 import { resendConfirmation } from './supabaseAuthAdapter';
@@ -50,14 +49,6 @@ function MicrosoftMark() {
   );
 }
 
-const PASSWORD_RULES = [
-  ['minLength', '8 characters'],
-  ['hasUpper', 'a capital letter'],
-  ['hasLower', 'a small letter'],
-  ['hasNumber', 'a number'],
-  ['hasSymbol', 'a symbol like ! or #']
-] as const;
-
 const PROVIDER_BUTTONS: Array<{ id: OAuthProviderId; label: string; Mark: () => React.ReactNode }> = [
   { id: 'google', label: 'Continue with Google', Mark: GoogleMark },
   { id: 'azure', label: 'Continue with Microsoft', Mark: MicrosoftMark }
@@ -86,8 +77,44 @@ const answerTo = (err: unknown, otherwise: string): Answer => ({
 });
 const isTrouble = (err: unknown, kind: AuthTrouble['kind']) => err instanceof AuthTrouble && err.kind === kind;
 
+function answerText(answer: Answer | null, oauthError: string | null) {
+  return {
+    wrong: answer?.tone === 'wrong' ? String(answer.words) : oauthError,
+    done: answer?.tone === 'done' ? String(answer.words) : null,
+    told: answer?.tone === 'told' ? answer.words : null
+  };
+}
+
 /** Most likely nobody has this one. If somebody does, the next try offers another. */
 const similarName = (name: string) => `${name.trim().slice(0, 22)}${10 + Math.floor(Math.random() * 90)}`;
+
+function providerButtons(
+  isCloud: boolean, busy: Busy, oauthBusy: OAuthProviderId | null, handleOAuthClick: (id: OAuthProviderId) => void
+) {
+  const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
+  return enabledOAuthProviders.length > 0 && (
+    <div className="auth-providers">
+      {PROVIDER_BUTTONS.filter(({ id }) => enabledOAuthProviders.includes(id)).map(({ id, label, Mark }) => (
+        <button
+          key={id}
+          type="button"
+          className="btn btn-lg"
+          disabled={Boolean(busy) || oauthBusy !== null}
+          onClick={() => void handleOAuthClick(id)}
+        >
+          <Mark />
+          {oauthBusy === id ? 'Redirecting…' : label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function dialogTitle(waiting: PendingMail | null, isSignUp: boolean, mailLink: MailLink | null) {
+  if (waiting) return 'Check your mail';
+  if (isSignUp) return 'Create your account';
+  return mailLink ? 'Almost done' : 'Welcome back';
+}
 
 export function AuthModal() {
   const {
@@ -112,13 +139,8 @@ export function AuthModal() {
   const isDialogOpen = modalOpen || needsUsernameSetup;
   const isCloud = providerName === 'supabase';
 
-  const [username, setUsername] = useState('');
   const [onboardingUsername, setOnboardingUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [tick, setTick] = useState<GuestWork>(false);
-  const [busy, setBusy] = useState<false | 'signin' | 'resend' | 'other'>(false);
+  const [busy, setBusy] = useState<Busy>(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [side, setSide] = useState<'signin' | 'signup'>('signin');
@@ -127,9 +149,9 @@ export function AuthModal() {
   /** Where the keyboard goes next, once it is there. */
   const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   const isSignUp = side === 'signup';
-  /** A remembered tick is on only as long as the window is about its address. */
-  const migrateGuestData = movesTo(tick, waiting?.email ?? (isSignUp ? email : identifier)) && tick;
-  const enabledOAuthProviders = isCloud ? getEnabledOAuthProviders() : [];
+  const fields = useAuthFields(isSignUp, waiting?.email);
+  const { username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
+    setTick, migrateGuestData, validPassword, missing } = fields;
 
   const startAnew = (next: 'signin' | 'signup') => {
     setSide(next);
@@ -143,21 +165,22 @@ export function AuthModal() {
   // Every opening starts anew, before anything of the last time can be seen.
   const opening = needsUsernameSetup ? 'username' : modalOpen ? modalTab : null;
   const [opened, setOpened] = useState<typeof opening>(null);
+  function prepareOpening() {
+    startAnew(opening === 'signup' && !mailLink ? 'signup' : 'signin');
+    setOnboardingUsername('');
+    const mail = readPendingMail();
+    if (mail) {
+      setIdentifier(mail.email);
+      setTick(mail.bring && mail.email);
+    }
+    if (mailLink) {
+      setAnswer(FROM_THE_MAIL[mailLink]);
+      setNextField(mail ? 'current-password' : 'email');
+    } else if (!oauthError && !mail?.confirmed) setWaiting(mail);
+  }
   if (opening !== opened) {
     setOpened(opening);
-    if (opening) {
-      startAnew(opening === 'signup' && !mailLink ? 'signup' : 'signin');
-      setOnboardingUsername('');
-      const mail = readPendingMail();
-      if (mail) {
-        setIdentifier(mail.email);
-        setTick(mail.bring && mail.email);
-      }
-      if (mailLink) {
-        setAnswer(FROM_THE_MAIL[mailLink]);
-        setNextField(mail ? 'current-password' : 'email');
-      } else if (!oauthError && !mail?.confirmed) setWaiting(mail);
-    }
+    if (opening) prepareOpening();
   }
 
   const form = useRef<HTMLFormElement>(null);
@@ -217,9 +240,6 @@ export function AuthModal() {
       setBusy(false);
     }
   };
-
-  const strength = evaluatePasswordStrength(password);
-  const missing = PASSWORD_RULES.filter(([rule]) => !strength.rules[rule]).map(([, words]) => words);
 
   const handleOAuthClick = async (provider: OAuthProviderId) => {
     setAnswer(null);
@@ -297,7 +317,7 @@ export function AuthModal() {
     e.preventDefault();
     setAnswer(null);
     clearOAuthError();
-    if (!strength.valid) {
+    if (!validPassword) {
       setAnswer({ tone: 'wrong', words: `Your password still needs ${missing.join(', ')}.` });
       return;
     }
@@ -342,28 +362,9 @@ export function AuthModal() {
     }
   };
 
-  const providers = enabledOAuthProviders.length > 0 && (
-    <div className="auth-providers">
-      {PROVIDER_BUTTONS.filter(({ id }) => enabledOAuthProviders.includes(id)).map(({ id, label, Mark }) => (
-        <button
-          key={id}
-          type="button"
-          className="btn btn-lg"
-          disabled={Boolean(busy) || oauthBusy !== null}
-          onClick={() => void handleOAuthClick(id)}
-        >
-          <Mark />
-          {oauthBusy === id ? 'Redirecting…' : label}
-        </button>
-      ))}
-    </div>
-  );
+  const providers = providerButtons(isCloud, busy, oauthBusy, handleOAuthClick);
   const isWrong = answer?.tone === 'wrong';
-  const answers = {
-    wrong: isWrong ? String(answer.words) : oauthError,
-    done: answer?.tone === 'done' ? String(answer.words) : null,
-    told: answer?.tone === 'told' ? answer.words : null
-  };
+  const answers = answerText(answer, oauthError);
 
   return (
     <AnimatePresence>
@@ -391,7 +392,7 @@ export function AuthModal() {
       ) : (
         <Dialog
           key="sign-in"
-          title={waiting ? 'Check your mail' : isSignUp ? 'Create your account' : mailLink ? 'Almost done' : 'Welcome back'}
+          title={dialogTitle(waiting, isSignUp, mailLink)}
           titleId="authModalHeading"
           onClose={close}
           closeLabel="Close"
@@ -421,105 +422,27 @@ export function AuthModal() {
                 </>
               )}
 
-              <form ref={form} key={isSignUp ? 'up' : 'in'} onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit} className="auth-form">
-                {isSignUp ? (
-                  <>
-                    <UsernameField value={username} onChange={setUsername} wrong={isWrong && !validateUsername(username).valid} />
-                    <label className="field-label">
-                      Email
-                      <input
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        aria-invalid={isWrong && !validateEmail(email).valid}
-                        className="field"
-                      />
-                    </label>
-                  </>
-                ) : (
-                  <label className="field-label">
-                    {isCloud ? 'Email' : 'Username or email'}
-                    <input
-                      type={isCloud ? 'email' : 'text'}
-                      {...AS_TYPED}
-                      required
-                      autoComplete={isCloud ? 'email' : 'username'}
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      className="field"
-                    />
-                  </label>
-                )}
+              <AuthForm
+                form={form}
+                isSignUp={isSignUp}
+                isCloud={isCloud}
+                busy={busy}
+                isWrong={isWrong}
+                fields={fields}
+                onSubmit={isSignUp ? handleSignUpSubmit : handleSignInSubmit}
+              />
 
-                <div>
-                  <PasswordField
-                    label="Password"
-                    isNew={isSignUp}
-                    value={password}
-                    onChange={setPassword}
-                    describedBy={isSignUp ? 'passwordRules' : undefined}
-                  />
-                  {/* Shorter with every rule that is met, instead of a list with check marks. */}
-                  {isSignUp && (
-                    <p id="passwordRules" className="hint auth-rules" aria-live="polite">
-                      {strength.valid ? 'That is a strong password.' : `${password ? 'Still needs' : 'Needs'} ${missing.join(', ')}.`}
-                    </p>
-                  )}
-                </div>
-
-                <label className="auth-check">
-                  <input
-                    type="checkbox"
-                    className="tick"
-                    checked={Boolean(migrateGuestData)}
-                    onChange={(e) => setTick(e.target.checked)}
-                  />
-                  <span>
-                    Bring the notes and reminders I made before signing in
-                    <span className="hint block">Leave this off to see only what is in your account.</span>
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={Boolean(busy) || (isSignUp && !strength.valid)}
-                  className="btn btn-primary btn-lg"
-                >
-                  {isSignUp ? (busy ? 'Creating your account…' : 'Create account') : busy === 'signin' ? 'Signing in…' : 'Sign in'}
-                </button>
-              </form>
-
-              {!isSignUp && mailLink && mailLink !== 'confirmed' && (
-                <div className="auth-ways">
-                  <button type="button" aria-disabled={Boolean(busy)} onClick={sendNewLink} className="btn btn-ghost">
-                    {busy === 'resend' ? 'Sending…' : 'Send me a new link'}
-                  </button>
-                </div>
-              )}
-
-              <p className="auth-foot hint">
-                {isSignUp ? 'Already have an account?' : 'New here?'}{' '}
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    clearOAuthError();
-                    startAnew(isSignUp ? 'signin' : 'signup');
-                  }}
-                >
-                  {isSignUp ? 'Sign in' : 'Create an account'}
-                </button>
-              </p>
-              <p className="auth-foot hint">
-                {isCloud
-                  ? 'Your work is saved online so it can sync. It is not end-to-end encrypted unless you turn that on in Settings.'
-                  : 'This account is kept on this computer, encrypted with your password.'}{' '}
-                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link-btn">
-                  Privacy Policy
-                </a>
-              </p>
+              <AuthFooter
+                isCloud={isCloud}
+                isSignUp={isSignUp}
+                busy={busy}
+                mailLink={mailLink}
+                sendNewLink={sendNewLink}
+                onSwitch={() => {
+                  clearOAuthError();
+                  startAnew(isSignUp ? 'signin' : 'signup');
+                }}
+              />
             </>
           )}
         </Dialog>

@@ -11,7 +11,9 @@ interface TokenDetails { sub?: string; app_metadata?: { provider?: unknown; prov
 /** Reads what the server wrote in the session token. The server still checks everything itself. */
 export function readToken(token: string | null): TokenDetails {
   try {
-    const part = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = token?.split('.')[1];
+    if (!payload) return {};
+    const part = payload.replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(part), (char) => char.charCodeAt(0));
     return (JSON.parse(new TextDecoder().decode(bytes)) ?? {}) as TokenDetails;
   } catch {

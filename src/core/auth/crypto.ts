@@ -4,9 +4,7 @@ const textDecoder = new TextDecoder();
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
+  for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 
@@ -23,7 +21,8 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) {
-    diff |= a[i] ^ b[i];
+    // The loop bound and the equal lengths above guarantee both bytes exist.
+    diff |= a[i]! ^ b[i]!;
   }
   return diff === 0;
 }

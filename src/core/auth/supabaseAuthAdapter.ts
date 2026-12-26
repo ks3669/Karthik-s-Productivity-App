@@ -181,6 +181,16 @@ async function askAuthBff<Answer extends object>(
   }
 }
 
+function expireSession(legacy: SupabaseTokenPayload | null) {
+  const hadSession = Boolean(memorySession?.access_token || legacy?.refresh_token);
+  const expiredUserId = memorySession?.user?.id ?? legacy?.user?.id ?? null;
+  memorySession = null;
+  if (hadSession && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
+    broadcastAuthEvent({ type: 'session-expired', userId: expiredUserId });
+  }
+}
+
 /**
  * Exchanges the server-managed HttpOnly refresh cookie (or migrates a legacy
  * pre-update localStorage refresh token once) for a fresh in-memory JWT access token.
@@ -252,13 +262,7 @@ export async function refreshSupabaseSession(): Promise<string | null> {
       if (sessionEpoch !== epochAtStart) return null;
       if (!refreshRes.ok) {
         if (refreshRes.status === 400 || refreshRes.status === 401) {
-          const hadSession = Boolean(memorySession?.access_token || legacyRefreshToken);
-          const expiredUserId = memorySession?.user?.id ?? legacy?.user?.id ?? null;
-          memorySession = null;
-          if (hadSession && typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('playground:auth-session-expired'));
-            broadcastAuthEvent({ type: 'session-expired', userId: expiredUserId });
-          }
+          expireSession(legacy);
         }
         return null;
       }
@@ -310,7 +314,7 @@ function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
   return {
     id: raw.id,
     email: raw.email,
-    username: hasValidUsername ? rawUsername : raw.email.split('@')[0],
+    username: hasValidUsername ? rawUsername : raw.email.split('@')[0] ?? raw.email,
     createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
     provider: 'supabase',
     ...(hasValidUsername ? {} : { needsUsername: true })
