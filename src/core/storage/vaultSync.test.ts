@@ -249,6 +249,26 @@ it('keeps an edit that could not be stored when the vault locks, and returns it 
   expect(await localStore.get(K.NOTES, [])).toEqual(later);
 });
 
+it.each([
+  ['wrote something else', '<p>Train at nine. Buy tickets.</p>', ['<p>Train at nine. Bring water.</p>', '<p>Train at nine. Buy tickets.</p>']],
+  ['only ticked or changed nothing', '<p>Train at nine.</p>', ['<p>Train at nine. Bring water.</p>']]
+])('keeps the words of a locked device when another one %s', async (_, theirs, expected) => {
+  const saying = (html: string, updatedAt: number) => [{ ...notes[0], html, updatedAt }];
+  cloud.set(K.NOTES, saying('<p>Train at nine.</p>', 10));
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await enableAccountE2ee(uid, vault);
+  // Written here, and locked before it could be sent. What this device knew of the server is forgotten then.
+  await localStore.set(K.NOTES, saying('<p>Train at nine. Bring water.</p>', 20));
+  await lockVaultForUser(uid);
+  cloud.set(K.NOTES, await encryptPayload(vault.dek, saying(theirs, 15), { aad: buildKeyAad(uid, K.NOTES), kid: vault.keyring.kid }));
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  const kept = await localStore.get<Array<{ html: string }>>(K.NOTES, []);
+  expect(kept.map(({ html }) => html)).toEqual(expected);
+  expect(await cloudNotes()).toEqual(kept);
+});
+
 it('asks whether the account was deleted when its vault is gone after unlocking', async () => {
   await enableAccountE2ee(uid, vault);
   await lockVaultForUser(uid);
