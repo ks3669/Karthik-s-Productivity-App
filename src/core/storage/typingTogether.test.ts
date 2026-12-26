@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showText } from '../../features/notes/utils/noteEditor';
 import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../../features/notes/utils/tiptapConfig';
 import { STORAGE_KEYS as K } from './keys';
@@ -269,12 +269,13 @@ function sitDown(editor: Editor, place: number, sentence: string): string {
   return [` ${sentence}`, ` ${sentence}`, sentence, `${sentence} `][place];
 }
 
-it.each([
+// In parts, so that a slow computer gets through each of them in time.
+describe.each([1, 9, 17, 25])('one note has every word of two sentences that were typed in the editor, from run %i', (from) => it.each([
   ['a laptop and a phone', ['laptop', 'phone']], ['a laptop with a second tab, and a phone', ['laptop', 'laptop', 'phone']]
-])('one note has every word of two sentences that were typed in the editor: %s', async (_name, devices) => {
+])('%s', async (_name, devices) => {
   tabs = [];
   for (const device of devices) tabs.push(await openTab(device));
-  for (let run = 1; run <= 20; run += 1) {
+  for (let run = from; run < from + 8; run += 1) {
     state = run * 7919;
     const html = Object.values(STARTS)[run % 2];
     begin(html);
@@ -308,4 +309,4 @@ it.each([
     expect(wordsIn(cloud.items[0].html), story).toEqual(wordsIn([html, ...people.map(({ sentence }) => sentence)].join(' ')));
     checkAllSame(story);
   }
-}, 60_000);
+}, 60_000));
