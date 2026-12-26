@@ -33,16 +33,19 @@ export function HoldToStart({ lengths, holding, onHolding, onStart }: HoldToStar
   const button = useRef<HTMLButtonElement>(null);
   const since = useRef<number | null>(null);
   const [isDown, setIsDown] = useState(false);
-  const latest = useRef({ holding, onHolding });
-  latest.current = { holding, onHolding };
+  const isOff = useRef(false);
+  const latest = useRef(onHolding);
+  latest.current = onHolding;
 
   useEffect(() => {
     if (!isDown) return;
     let frame = 0;
     const grow = () => {
-      const ms = Date.now() - (since.current ?? Date.now());
-      const { holding: was, onHolding: tell } = latest.current;
-      tell({ ...was, isHeld: true, index: heldFor(ms), part: Math.min(1, ms / LONGEST) });
+      // Let go between two frames. A frame that comes after it must not say that it is still held.
+      if (since.current === null) return;
+      const ms = Date.now() - since.current;
+      // The finger is asked for in the ref: a frame can come before the page was drawn with what it did last.
+      latest.current({ isHeld: true, isOff: isOff.current, index: heldFor(ms), part: Math.min(1, ms / LONGEST) });
       frame = requestAnimationFrame(grow);
     };
     frame = requestAnimationFrame(grow);
@@ -64,20 +67,19 @@ export function HoldToStart({ lengths, holding, onHolding, onStart }: HoldToStar
     // Without this the finger could leave the button and nobody would hear of it.
     event.currentTarget.setPointerCapture?.(event.pointerId);
     since.current = Date.now();
+    isOff.current = false;
     onHolding({ ...NOT_HELD, isHeld: true });
     setIsDown(true);
   };
   const onPointerMove = (event: PointerEvent) => {
-    if (since.current === null) return;
-    const isOff = isBeside(event);
-    if (isOff !== latest.current.holding.isOff) onHolding({ ...latest.current.holding, isOff });
+    if (since.current !== null) isOff.current = isBeside(event);
   };
   const onPointerUp = (event: PointerEvent) => {
     if (since.current === null) return;
     const minutes = lengths[heldFor(Date.now() - since.current)];
-    const isOff = isBeside(event);
+    const isBesideIt = isBeside(event);
     letGo();
-    if (!isOff) onStart(minutes);
+    if (!isBesideIt) onStart(minutes);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     // Enter is still down from "Focus" on the page. That was not meant for this button.

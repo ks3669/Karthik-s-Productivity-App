@@ -133,7 +133,10 @@ async function wholeRound(browser, origin) {
   await page.waitForFunction(() => window.isTapped);
   await says('Until 10:05 AM, then a 5-minute break');
   await says('Focus · round 1 of 4');
-  assert.equal(await reads(), '25:00');
+  // The clock runs already, so a slow machine may read it some seconds later. What is saved is exact.
+  const { durations, roundMinutes = durations.focus } = await stored(TIMER);
+  assert.equal(roundMinutes, 25);
+  assert.match(await reads(), /^(25:00|24:5\d)$/);
 
   assert.equal((await saved(BANK)).completed, false, 'A double tap does not finish the task');
 
