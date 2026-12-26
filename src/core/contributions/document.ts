@@ -6,6 +6,23 @@ interface Change {
   insert: string[];
 }
 
+// Each cell counts how many parts of these two suffixes can be kept in order.
+// The extra row and column are the empty suffixes, with length zero.
+function commonLengths(base: string[], next: string[], start: number, a: number, b: number) {
+  const width = b - start + 1;
+  const lengths = new Uint16Array((a - start + 1) * width);
+  const offset = (i: number, j: number) => (i - start) * width + j - start;
+  for (let i = a - 1; i >= start; i--) {
+    for (let j = b - 1; j >= start; j--) {
+      const k = offset(i, j);
+      lengths[k] = base[i] === next[j]
+        ? 1 + (lengths[k + width + 1] ?? 0)
+        : Math.max(lengths[k + width] ?? 0, lengths[k + 1] ?? 0);
+    }
+  }
+  return (i: number, j: number) => lengths[offset(i, j)] ?? 0;
+}
+
 // Match unchanged paragraphs, even when Enter or Backspace shifts later lines.
 // Trim both ends first so a typical single-line edit needs just a tiny table.
 function changes(base: string[], next: string[]): Change[] {
@@ -15,23 +32,16 @@ function changes(base: string[], next: string[]): Change[] {
   while (start < a && base[start] === next[start]) start++;
   while (a > start && b > start && base[a - 1] === next[b - 1]) { a--; b--; }
   if (start === a && start === b) return [];
-  const lengths = Array.from({ length: a - start + 1 }, () => new Uint16Array(b - start + 1));
-  for (let i = a - 1; i >= start; i--) {
-    for (let j = b - 1; j >= start; j--) {
-      const row = lengths[i - start];
-      const below = lengths[i - start + 1];
-      const k = j - start;
-      row[k] = base[i] === next[j] ? 1 + below[k + 1] : Math.max(below[k], row[k + 1]);
-    }
-  }
+  const length = commonLengths(base, next, start, a, b);
+  const same = (i: number, j: number) => i < a && j < b && base[i] === next[j];
   const result: Change[] = [];
   let i = start, j = start;
   while (i < a || j < b) {
-    if (i < a && j < b && base[i] === next[j]) { i++; j++; continue; }
+    if (same(i, j)) { i++; j++; continue; }
     const from = i, at = j;
     while (i < a || j < b) {
-      if (i < a && j < b && base[i] === next[j]) break;
-      if (j === b || (i < a && lengths[i - start + 1][j - start] >= lengths[i - start][j - start + 1])) i++;
+      if (same(i, j)) break;
+      if (j === b || (i < a && length(i + 1, j) >= length(i, j + 1))) i++;
       else j++;
     }
     result.push({ start: from, end: i, insert: next.slice(at, j) });
@@ -79,8 +89,10 @@ function moveInChange(before: string, after: string, at: number) {
 function moveInParts(before: string[], after: string[], at: number, isLine: boolean): number {
   let part = 0, offset = at;
   // Between two words it stays with the one before it, but after a line break it belongs to the new line.
-  while (part < before.length - 1 && (isLine ? offset >= before[part].length : offset > before[part].length)) {
-    offset -= before[part++].length;
+  for (const text of before) {
+    if (part === before.length - 1 || (isLine ? offset < text.length : offset <= text.length)) break;
+    offset -= text.length;
+    part++;
   }
   let shift = 0;
   for (const { start, end, insert } of changes(before, after)) {
@@ -97,7 +109,8 @@ function moveInParts(before: string[], after: string[], at: number, isLine: bool
 }
 
 function moveInWords(before: string, after: string, at: number) {
-  const [old, next] = [before, after].map((text) => text.match(/\s+|\S+/g) ?? []);
+  const words = (text: string) => text.match(/\s+|\S+/g) ?? [];
+  const old = words(before), next = words(after);
   // Enough for the longest line there can be. A table for much more would take too long.
   return at && old.length * next.length < 8e6 ? moveInParts(old, next, at, false) : moveInChange(before, after, at);
 }
@@ -105,8 +118,8 @@ function moveInWords(before: string, after: string, at: number) {
 /** Where a cursor from `before` belongs in `after`: beside the same words, no matter how many places changed. */
 export function moveCursor(before: string, after: string, at: number): number {
   // Every line has a line break behind it, so the last one stays the same when another one follows.
-  const [old, next] = [before, after].map((text) => (text + '\n').match(/[^\n]*\n/g)!);
-  return Math.min(moveInParts(old, next, at, true), after.length);
+  const lines = (text: string) => text.split('\n').map((line) => line + '\n');
+  return Math.min(moveInParts(lines(before), lines(after), at, true), after.length);
 }
 
 // Inside a paragraph, only combine clearly separated changes. Use Unicode
@@ -123,7 +136,8 @@ function mergeLine(base: string, left: string, right: string) {
     }
     return { start, end, insert: next.slice(start, tail) };
   }
-  const [first, last] = [span(left), span(right)].sort((a, b) => a.start - b.start);
+  const a = span(left), b = span(right);
+  const [first, last] = a.start <= b.start ? [a, b] : [b, a];
   if (first.end >= last.start) return null;
   original.splice(last.start, last.end - last.start, ...last.insert);
   original.splice(first.start, first.end - first.start, ...first.insert);
@@ -145,6 +159,13 @@ export function hasChanges(before: string, mine: string, later: string): boolean
   });
 }
 
+function mergeSingleChange(original: string[], left: Change, right: Change) {
+  const base = original[right.start], mine = left.insert[0], theirs = right.insert[0];
+  if (right.end !== right.start + 1 || left.insert.length !== 1 || right.insert.length !== 1) return null;
+  if (base === undefined || mine === undefined || theirs === undefined) return null;
+  return mergeLine(base, mine, theirs);
+}
+
 // Three-way merge. Never choose a winner for overlapping edits.
 export function mergeDraft(base: string, local: string, remote: string): string | null {
   if (local === remote || base === local) return remote;
@@ -163,9 +184,7 @@ export function mergeDraft(base: string, local: string, remote: string): string 
     }
     if (overlap.start !== change.start || overlap.end !== change.end) return null;
     if (JSON.stringify(overlap.insert) === JSON.stringify(change.insert)) continue;
-    if (change.end !== change.start + 1 || overlap.insert.length !== 1 ||
-        change.insert.length !== 1) return null;
-    const merged = mergeLine(original[change.start], overlap.insert[0], change.insert[0]);
+    const merged = mergeSingleChange(original, overlap, change);
     if (merged === null) return null;
     overlap.insert = [merged];
   }

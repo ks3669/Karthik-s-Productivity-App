@@ -11,7 +11,7 @@ export function sharedText(html: string) {
   // Finish child paragraphs first so list wrappers do not add duplicate newlines.
   const blocks = root.querySelectorAll('p,h1,h2,h3,pre,li,div,blockquote');
   for (let i = blocks.length - 1; i >= 0; i--) {
-    const node = blocks[i];
+    const node = blocks.item(i);
     if (!node.textContent?.endsWith('\n')) node.append('\n');
   }
   return (root.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
