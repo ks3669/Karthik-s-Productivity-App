@@ -173,7 +173,13 @@ async function checkNotes(browser, origin) {
     await editor.or(edit).first().waitFor();
     if (await edit.isVisible()) await edit.click();
     await editor.click();
-    await page.keyboard.press('ControlOrMeta+End');
+    // Right behind the last word. The End key goes somewhere else on another system: on Linux it left the list.
+    await editor.evaluate(all => {
+      const texts = document.createTreeWalker(all, NodeFilter.SHOW_TEXT);
+      let last = texts.nextNode();
+      for (let one = last; one; one = texts.nextNode()) if (one.data.trim()) last = one;
+      getSelection().collapse(last, last.length);
+    });
     await page.keyboard.type(words);
   };
   // Two notes in one list: each device writes in another one, and does not know of the other.
