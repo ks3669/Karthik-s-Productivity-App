@@ -495,6 +495,99 @@ describe('a device that still runs the version before this one', () => {
   });
 });
 
+describe('devices that do everything in any order', () => {
+  /** The same numbers every time, so that a failure can be repeated. */
+  const dice = (seed: number) => {
+    let state = seed * 7919;
+    return (sides: number) => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return Math.floor((state / 2 ** 32) * sides);
+    };
+  };
+  const wordsIn = (html: string) => html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/);
+  /** What was written in one note, and when somebody last did something with it, or deleted it for good. All by the clock of that device. */
+  interface Story { words: Map<string, number>; touched: number; purged: number; isSure: boolean }
+
+  /** A new note begins with a whole sentence. */
+  const sentence = (word: string) => [word, ...['b', 'c', 'd', 'e', 'f'].map((letter) => word + letter)];
+
+  /** Two or three devices, each with a clock of its own. Now and then there is no network. In every other run, answers get lost too. */
+  async function live(seed: number, steps: number) {
+    const roll = dice(seed);
+    const begin = (word: string, at: number): [string, Story] =>
+      [word, { words: new Map(sentence(word).map((one) => [one, at])), touched: at, purged: 0, isSure: true }];
+    const fresh = (word: string, at: number) => note(word, at, { html: `<p>${sentence(word).join(' ')}</p>` });
+    const stories = new Map([begin('A', 1), begin('B', 1)]);
+    server.set(K.NOTES, [fresh('A', 1), fresh('B', 1)]);
+    // Always the same day, so that a failure can be repeated.
+    let now = Date.UTC(2027, 0, 1);
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    const session = JSON.parse(localStorage.getItem('karthik_playground_supabase_session_v1')!);
+    localStorage.setItem('karthik_playground_supabase_session_v1', JSON.stringify({ ...session, expires_at: now / 1000 + 3600 }));
+    const devices: Device[] = [];
+    for (let i = 0; i < 2 + roll(2); i += 1) devices.push(await open(`device ${i}`));
+    const [isExact, losesAnswers] = [!roll(2), !roll(2)];
+    const clocks = devices.map(() => (isExact ? 0 : [0, 90_000, -90_000][roll(3)]));
+    const act = async (device: Device, at: number) => {
+      vi.setSystemTime(at);
+      const { items, bin } = await device.lists();
+      const [item, gone] = [items, bin.filter(({ purged }) => !purged)].map((list) => list[roll(list.length)]);
+      const [what, word] = [roll(12), `w${now - Date.UTC(2027, 0, 1)}`];
+      const story = stories.get((what < 7 ? item : gone)?.id);
+      if (what < 2) {
+        stories.set(...begin(word, at));
+        return device.change(({ items: shown }) => ({ items: [fresh(word, at), ...shown] }));
+      }
+      if (!story) return;
+      if (what < 6) {
+        const [first, ...rest] = item.html.split('</p>');
+        const html = [`${item.html}<p>${word}</p>`, `<p>${word}</p>${item.html}`, [`${first} ${word}`, ...rest].join('</p>'), item.html.replace('<p>', `<p>${word} `)][roll(4)];
+        story.words.set(word, at);
+        await device.change(edit(item.id, { html, updatedAt: at }));
+      } else if (what < 7) await device.change(discard(item.id, at));
+      else if (what < 9) await device.change(putBack(gone.id, at));
+      else if (what < 10) {
+        const { status } = await device.executeConfirmedPermanentDelete({ id: gone.id, activeKey: K.NOTES, trashKey: BIN_OF[K.NOTES] });
+        // Without an answer, nobody knows whether the server has it.
+        if ((status === 'ok' || status === 'error') && at > story.purged) Object.assign(story, { purged: at, isSure: status === 'ok' });
+        return;
+      } else return;
+      story.touched = Math.max(story.touched, at);
+    };
+    for (let step = 0; step < steps; step += 1) {
+      now += 1 + roll(4000);
+      Object.assign(network, { isDown: !roll(5), losesAnswers: losesAnswers && !roll(8) });
+      const me = roll(devices.length);
+      const [device, what] = [devices[me], roll(10)];
+      if (what < 6) await act(device, now + clocks[me]);
+      else if (what < 8) await device.send();
+      else if (what < 9) await device.look();
+      else await Promise.all(devices.map((one) => one.send()));
+    }
+    Object.assign(network, { isDown: false, losesAnswers: false });
+    return { stories, isExact, losesAnswers, lists: await inTheEnd(...devices) };
+  }
+
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('has every word once, and nothing twice, run %i', async (seed) => {
+    const { stories, isExact, losesAnswers, lists: { items, bin } } = await live(seed, 40);
+    const all = [...items, ...bin];
+    // Words that nobody knew of who deleted a note for good stay in the bin, as another version of it.
+    expect(idsOf(all).filter((id) => !stories.has(id) && !stories.get(id.split('-')[0])?.purged), 'nothing else came up').toEqual([]);
+    expect(new Set(idsOf(all)).size, 'each one is in one place').toBe(all.length);
+    for (const [id, { words, touched, purged, isSure }] of stories) {
+      const found = all.find((item) => item.id === id && !item.purged);
+      // With clocks that agree, what somebody did last says whether it is gone for good.
+      if (!found) expect(purged, `${id} is gone`).toBeGreaterThan(isExact ? touched : 0);
+      else if (isExact && isSure) expect(purged, `${id} is there`).toBeLessThan(touched);
+      const there = found ? wordsIn(found.html) : [];
+      // When only the answer was lost, a row can be there as it was saved and as somebody went on with it.
+      expect(there.filter((word, i) => !words.has(word) || (there.indexOf(word) !== i && !losesAnswers)), `${id} has something twice`).toEqual([]);
+      const needed = [...words].filter(([, at]) => found && (!purged || (isExact && at > purged))).map(([word]) => word);
+      expect(needed.filter((word) => !there.includes(word)), `${id} has everything`).toEqual([]);
+    }
+  });
+});
+
 describe('something that is gone from the server without a marker', () => {
   const marker = (id: string) => ({ id, title: id, deletedAt: 5, purged: true, purgedAt: 50 }) as Note;
 

@@ -21,6 +21,31 @@ export function joinText(base: string, first: string, second: string): string | 
   return joinRows(base, first, second, true) ?? joinRows(base, first, second, false);
 }
 
+/**
+ * For two versions of which nobody knows for sure what they were made from. It has all of both, and
+ * what they share only once. `guess` helps when both still have all words of it.
+ */
+export function joinUnknown(first: string, second: string, guess?: string): string | null {
+  const [words, more, guessed] = [first, second, guess ?? ''].map((text) => text.replace(TAGS, ' ').match(PIECES) ?? []);
+  if (guess && [words, more].every((pieces) => hasPieces(pieces, guessed))) return joinText(guess, first, second);
+  const [rows, others] = [first, second].map(rowsOf);
+  if (!rows || !others) return null;
+  const { rows: found } = compare(rows, others, true);
+  return joinText(rows.map((row, i) => (found[i] === undefined ? '' : inBoth(row, found[i]))).join(''), first, second);
+}
+
+/** What two versions of one row have in common. */
+function inBoth(row: string, other: string): string {
+  const isTicked = [row, other].every((one) => /data-checked="true"/.test(one));
+  const [one, two] = [row, other].map((text) => tick(text, isTicked));
+  // Somebody went on writing in one of them.
+  if (hasAllOf(two, one)) return one;
+  if (hasAllOf(one, two)) return two;
+  const pieces = one.match(PIECES) ?? [];
+  for (const { start, end } of changes(pieces, two.match(PIECES) ?? []).reverse()) pieces.splice(start, end - start);
+  return pieces.join('');
+}
+
 /** With `findsRewritten`, a row that became another one is still the same row. Now and then the two only fit together without that. */
 function joinRows(base: string, first: string, second: string, findsRewritten: boolean): string | null {
   const [old, rows, others] = [base, first, second].map(rowsOf);
@@ -239,16 +264,26 @@ function joinWords(base: string, first: string, second: string, isWide = true): 
     if (near.some(({ insert }) => insert.some(isWord)) && cutsSpace(change)) continue;
     const space = change.insert.some(isWord) ? near.find(cutsSpace) : undefined;
     if (space) [near, all].forEach((list) => list.splice(list.indexOf(space), 1));
-    const [rival, ...more] = near.filter(({ start, end }) =>
-      (start < change.end && change.start < end) || (start === change.start && end === change.end));
+    /** Both changes, each as if it had been made to all the pieces that one of them touches. */
+    const together = (one: Change) => {
+      const [start, end] = [Math.min(one.start, change.start), Math.max(one.end, change.end)];
+      const [left, right] = [one, change].map((some) => [...old.slice(start, some.start), ...some.insert, ...old.slice(some.end, end)]);
+      return { start, end, left, right };
+    };
+    /** The new words of one of them are all in the other one, which has more around them. */
+    const isInOther = (one: Change) => {
+      const { left, right } = together(one);
+      return [one, change].every(({ insert }) => insert.some(isWord)) && (hasPieces(left, right) || hasPieces(right, left));
+    };
+    const [rival, ...more] = near.filter((one) => (one.start < change.end && change.start < one.end) ||
+      (one.start === change.start && one.end === change.end) || isInOther(one));
     const isBeside = (word: Change, other: Change) => replaces(word) && other.insert.some(isWord);
     if (more.length || (!rival && near.some((other) => isBeside(other, change) || isBeside(change, other)))) return null;
     if (!rival) {
       all.push(change);
       continue;
     }
-    const [start, end] = [Math.min(rival.start, change.start), Math.max(rival.end, change.end)];
-    const [left, right] = [rival, change].map((one) => [...old.slice(start, one.start), ...one.insert, ...old.slice(one.end, end)]);
+    const { start, end, left, right } = together(rival);
     const insert = joinPieces(left, right, old.slice(start, end));
     if (!insert) return null;
     Object.assign(rival, { start, end, insert });

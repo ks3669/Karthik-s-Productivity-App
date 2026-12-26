@@ -1,5 +1,5 @@
 import { hashEmbeddingText } from '../search/similarity';
-import { hasAllOf, joinText, withoutTicks } from './joinText';
+import { hasAllOf, joinText, joinUnknown, withoutTicks } from './joinText';
 import { itemTimestamp, sameJson, type SyncIdItem } from './syncMerge';
 
 /** A list whose items have an id, with its Recycle Bin. A part that is left out did not change. */
@@ -26,6 +26,8 @@ interface Rules {
   crossed?: Set<string>;
   /** How this tab had everything in order, if that is not how it was before the change. */
   shownOrder?: Places;
+  /** Something new can be known to others already, because only the answer of the server got lost. */
+  joinsNew?: boolean;
 }
 
 /** Only items in the Recycle Bin have these. */
@@ -66,7 +68,7 @@ export function mergeChange(before: ListState, after: ListState, saved: ListStat
 
 /** `was` is what this tab had before its change, `now` is what it has. */
 function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState, rules: Rules): ListState {
-  const { afterIsLater = false, crossed, shownOrder = was } = rules;
+  const { afterIsLater = false, crossed, shownOrder = was, joinsNew = false } = rules;
   const there = placesOf(start);
   const result = new Map(there);
   const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
@@ -88,13 +90,15 @@ function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState
     const mineIsLater = untouched || afterIsLater || isLater(mine.item, theirs.item);
     const later = mineIsLater ? mine : theirs;
     // Added here and somewhere else too, like a sample note: the newest one counts.
-    if (!old) {
+    if (!old && !joinsNew) {
       result.set(id, later);
       continue;
     }
     // What is saved can be older than what this tab had. Then this tab just knows more.
-    const base = (theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item;
-    const text = joinTexts(base, mine.item, theirs.item, () => !crossed?.has(id) && !isApart(id, base, there));
+    const from = old && ((theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item);
+    const text = from ? joinTexts(from, mine.item, theirs.item, () => !crossed?.has(id) && !isApart(id, from, there))
+      : joinHalves(mine.item, theirs.item);
+    const base = from ?? { id };
     result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater, text) });
     const extra = text === null && keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
     const ids = order[later.part];
@@ -119,7 +123,7 @@ export function joinServer(
   was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean
 ): ListState {
   const known = placesOf(inOnePlace(was));
-  const now = withKnownWords(inOnePlace(server, known), known);
+  const now = withKnownWords(inOnePlace(server, was, mine), known);
   const [there, here] = [now, mine].map(placesOf);
   const before = new Map(known);
   for (const [id, place] of there) {
@@ -135,25 +139,41 @@ export function joinServer(
     // new. What was in the bin stays away, because somebody wanted it gone.
     if (knowsAllDeleted && part === 'items' && !there.has(id) && here.has(id)) before.delete(id);
   }
-  return joinPlaces(before, here, now, now, { shownOrder: known });
+  return joinPlaces(before, here, now, now, { shownOrder: known, joinsNew: true });
 }
 
 /**
  * Something that moves between the list and the bin is on the server in both for a moment, so that
- * it is never in neither. The device that moves it is not done yet. Until then the later place
- * counts, with the newest words. But an older version of the app can also leave two versions of one
- * note behind, each with words of its own. Then the one in the bin becomes a note of its own.
+ * it is never in neither. The device that moves it is not done yet, and another one can write in the
+ * half that is about to go. An older version of the app can leave two versions behind as well. The
+ * later place counts, and it has the words of both. `was` is what the server had before.
+ *
+ * The device that moves it knows what both halves were made from. For all others, a word that is only
+ * in one half was not taken out by the other: the list and the bin are saved one by one, so whoever
+ * moved it may not have seen the newest half.
  */
-function inOnePlace(server: ListState, known?: Places): ListState {
-  const listed = new Map(server.items?.map((item) => [item.id, item]));
+function inOnePlace(server: ListState, was: ListState = {}, mine: ListState = {}): ListState {
+  const [listed, listedBefore, binnedBefore] = [server.items, was.items, was.bin].map((list) => new Map(list?.map((item) => [item.id, item])));
   if (!server.bin?.some(({ id }) => listed.has(id))) return server;
-  const bin = server.bin.map((item) => {
+  const left = new Set<SyncIdItem>();
+  const joined = new Map<SyncIdItem, SyncIdItem>();
+  for (const item of server.bin) {
     const other = listed.get(item.id);
-    if (!other || other.purged || item.purged) return item;
-    const [older, newer] = (item.updatedAt ?? 0) < (other.updatedAt ?? 0) ? [item, other] : [other, item];
-    return hasOwnWords(older, newer, known?.get(item.id)?.item) ? withOwnId(item) : item;
-  });
-  return addNewer({ items: server.items, bin: [] }, { items: [], bin }, 'other');
+    if (!other) continue;
+    const [earlier, later] = newerBy(item, other) < 0 ? [item, other] : [other, item];
+    const [before, moved] = [listedBefore, binnedBefore].flatMap((list) => list.get(item.id) ?? []).sort(newerBy);
+    const isMovedHere = moved && [...mine.items ?? [], ...mine.bin ?? []].some((one) => one.id === item.id && sameJson(one, moved));
+    const text = isMovedHere ? joinTexts(before, later, earlier, () => true) : joinHalves(later, earlier, before);
+    // Two texts that do not fit together stay two notes. Something that was deleted for good has no text.
+    if (text === null && !item.purged && !other.purged && hasOwnWords(earlier, later, before)) {
+      joined.set(item, withOwnId(item));
+      continue;
+    }
+    left.add(earlier);
+    joined.set(later, isMovedHere ? mergeItem(before, later, earlier, true, text) : withNewerWords(later, earlier, text));
+  }
+  const [items, bin] = [server.items, server.bin].map((list) => list?.flatMap((item) => (left.has(item) ? [] : joined.get(item) ?? item)));
+  return { items, bin };
 }
 
 /** Somebody deleted an item with an older version of the app, and did not know its newest words. */
@@ -211,10 +231,12 @@ export function addNewer(saved: ListState, other: ListState, equal: 'saved' | 'o
   });
 }
 
-/** Somebody deleted an item, and did not know that it was changed before. It takes that along into the bin. */
-function withNewerWords(later: SyncIdItem, earlier: SyncIdItem): SyncIdItem {
-  if (later.purged || (later.updatedAt ?? 0) >= (earlier.updatedAt ?? 0)) return later;
-  return { ...earlier, deletedAt: later.deletedAt, updatedAt: itemTimestamp(later) + 1 };
+/** Somebody deleted an item, and did not know that it was changed before. It takes that along into the bin. `text` is what both wrote. */
+function withNewerWords(later: SyncIdItem, earlier: SyncIdItem, text: string | null = null): SyncIdItem {
+  const isNews = text !== null && text !== textOf(later);
+  if (later.purged || (!isNews && (later.updatedAt ?? 0) >= (earlier.updatedAt ?? 0))) return later;
+  const newest = (later.updatedAt ?? 0) >= (earlier.updatedAt ?? 0) ? later : earlier;
+  return { ...newest, ...(isNews && { html: text }), deletedAt: later.deletedAt, updatedAt: itemTimestamp(later) + 1 };
 }
 
 /**
@@ -375,6 +397,12 @@ function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolea
   if (here === undefined || there === undefined) return null;
   const text = joinText(textOf(was) ?? '', here, there);
   return text === here || text === there || mayMakeNew() ? text : null;
+}
+
+/** The same when nobody knows for sure what the two were made from. */
+function joinHalves(one: Note, other: Note, was?: Note): string | null {
+  const [first, second] = [one, other].map(textOf);
+  return first === undefined || second === undefined ? null : joinUnknown(first, second, was && textOf(was));
 }
 
 const versionsOf = (id: string, places: Places): Note[] =>

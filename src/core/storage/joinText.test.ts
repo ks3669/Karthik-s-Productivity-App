@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { joinText } from './joinText';
+import { joinText, joinUnknown } from './joinText';
 
 /**
  * Writes a text the way the editor stores it. Every line is a row: "- " is a box in a checklist, "x "
@@ -94,6 +94,7 @@ describe.each<[string, string[], string[], string[], string[]]>([
   ['a new row below the last one here, a list made of that one there', ['Tent'], ['Tent', 'Bring food'], ['- Tent'], ['- Tent', 'Bring food']],
   ['a row gone here that looks like a new line of a list, and another list there', ['Milk'], ['Shop', '- Mint'], ['Milk', 'Later', '- Tea'],
     ['Shop', '- Mint', 'Later', '- Tea']],
+  ['words in front of a short row here, and the same and more around it there', ['Milk'], ['Fresh Milk'], ['Fresh cold Milk today'], ['Fresh cold Milk today']],
   ['a new list on each side, and the row above it made shorter here', ['Plan 1'], ['Plan', '- Tent 1'], ['Plan 1', '- Lamp'], ['Plan', '- Tent 1', '- Lamp']],
   ['a word taken out here that is bold there', ['Buy fresh milk'], ['Buy milk'], ['Buy <strong>fresh</strong> milk'], ['Buy <strong>fresh</strong> milk']],
   ['a word made bold here that is taken out there', ['Buy fresh milk'], ['Buy <strong>fresh</strong> milk'], ['Buy milk'], ['Buy <strong>fresh</strong> milk']],
@@ -117,6 +118,25 @@ it.each<[string, string, string, string]>([
   ['a list was taken away here, and one added to it there', html('Trip', '- Tent'), html('Trip'), html('Trip', '- Tent', '- Mats')]
 ])('gives up when %s', (_name, base, first, second) => {
   expect(joinText(base, first, second)).toBeNull();
+});
+
+describe('two versions of which nobody knows what they were made from', () => {
+  it.each<[string, string[], string[], string[]]>([
+    ['the same', ['Trip', '- Tent'], ['Trip', '- Tent'], ['Trip', '- Tent']],
+    ['one that somebody went on with', ['Buy mi'], ['Buy milk and bread', 'Call Anna'], ['Buy milk and bread', 'Call Anna']],
+    ['words of their own in one row', ['Take the big tent along'], ['Take the tent and mats along'], ['Take the big tent and mats along']],
+    ['rows of their own', ['Trip', 'Tent'], ['Trip', 'Mats'], ['Trip', 'Tent', 'Mats']],
+    ['a box ticked in one, and a row more in the other one', ['x Tent', '- Mats'], ['- Tent', '- Mats', '- Lamp'], ['x Tent', '- Mats', '- Lamp']],
+    ['nothing in common', ['One'], ['Two'], ['One', 'Two']]
+  ])('%s', (_name, one, two, both) => {
+    expect(joinUnknown(html(...one), html(...two))).toBe(html(...both));
+  });
+
+  it('are put together better with a guess, but not when a word of that is missing', () => {
+    const [one, two] = [html('Milk today', 'Tent'), html('Fresh Milk', 'Tent')];
+    expect(joinUnknown(one, two, html('Milk', 'Tent'))).toBe(html('Fresh Milk today', 'Tent'));
+    expect(joinUnknown(one, html('Tent'), html('Milk', 'Tent'))).toBe(one);
+  });
 });
 
 it('has the rows of both when both wrote a long text anew', () => {
