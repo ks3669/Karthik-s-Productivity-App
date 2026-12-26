@@ -141,6 +141,25 @@ it('has everything once when a change arrives again, for example from a tab that
   for (const change of changes) expect((mergeChange({ items: notes }, change, all).items![0] as Any).html).toBe('<p>Start three one</p><p>two</p>');
 });
 
+it.each([
+  // Only when two tabs get the same letters at the very same moment. One person with one keyboard cannot do that.
+  ['at the very same moment: what is the same is there once', 0, ' Written on the right. left.'],
+  ['one word later: both sentences are whole', 9, ' Written on the right. Written on the left.']
+])('has every word when two tabs type sentences that begin alike, %s', (_name, lag, both) => {
+  const typed = (words: string, updatedAt: number) => ({ items: [note('n', `<p>Frost.${words}</p>`, { updatedAt })] });
+  const sentences = [' Written on the left.', ' Written on the right.'];
+  let saved: ListState = typed('', 1);
+  for (let key = 0; key < 40; key += 1) {
+    for (const [tab, words] of sentences.entries()) {
+      const at = key - tab * lag;
+      if (at < 0 || at >= words.length) continue;
+      const time = (one: number) => (one ? 10 * (one + tab * lag) + tab : 1);
+      saved = mergeChange(typed(words.slice(0, at), time(at)), typed(words.slice(0, at + 1), time(at + 1)), saved, { isSure: true });
+    }
+  }
+  expect((saved.items as Any[]).map(({ html }) => html)).toEqual([`<p>Frost.${both}</p>`]);
+});
+
 it('keeps both texts when they do not fit together', () => {
   const notes = [note('n', LIST, { title: 'Plan', shareIds: ['s'] }), note('m', '<p>Other</p>')];
   const change = [
