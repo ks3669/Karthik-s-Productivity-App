@@ -11,7 +11,7 @@ interface ErrorBoundaryState {
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false, message: '' };
+  override state: ErrorBoundaryState = { hasError: false, message: '' };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
@@ -20,11 +20,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
+  override componentDidCatch(_error: Error, _info: ErrorInfo) {
     // Handled gracefully in UI.
   }
 
-  render() {
+  override render() {
     if (this.state.hasError) {
       return (
         <div className="page px-4 pb-10 text-center text-muted" style={{ paddingTop: '20dvh' }}>

@@ -182,7 +182,7 @@ export function extractUncheckedChecklistTasks(noteHtml: string): string[] {
   const re = /<li[^>]*data-type="taskItem"[^>]*data-checked="false"[^>]*>([\s\S]*?)<\/li>/gi;
   let match: RegExpExecArray | null;
   while ((match = re.exec(noteHtml)) !== null) {
-    const text = match[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const text = (match[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     if (text && !seen.has(text.toLowerCase())) {
       seen.add(text.toLowerCase());
       tasks.push(text);
@@ -360,8 +360,8 @@ export async function appendFocusLogToNotes(taskLabel: string, minutes: number):
   );
 
   let targetId: string;
-  if (existingIdx >= 0) {
-    const note = list[existingIdx];
+  const note = list[existingIdx];
+  if (note) {
     targetId = note.id;
     const hasUl = note.html.includes('</ul>');
     const nextHtml = hasUl

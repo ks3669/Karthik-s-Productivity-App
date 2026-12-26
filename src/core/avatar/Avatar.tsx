@@ -43,8 +43,8 @@ export function AccountAvatar({ uid, size = 22 }: { uid: string; size?: number }
 export function Avatar({ value, size }: { value: AvatarValue; size: number }) {
   const style = { borderRadius: '50%', flexShrink: 0, width: size, height: size };
   if (typeof value === 'string') return <img src={value} alt="" style={style} />;
-  const [, sky, middle, front] = palettes[Math.floor(value / scenes.length)];
-  const [, far, near] = scenes[value % scenes.length];
+  const [, sky, middle, front] = palettes[Math.floor(value / scenes.length)] ?? palettes[0];
+  const [, far, near] = scenes[value % scenes.length] ?? scenes[0];
   return (
     <svg aria-hidden="true" viewBox="0 0 48 48" style={style}>
       <rect width="48" height="48" fill={sky} />

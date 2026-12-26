@@ -40,8 +40,8 @@ export interface E2eeKeyring {
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
   return btoa(binary);
 }
@@ -104,8 +104,8 @@ export function generateRecoveryKey(): string {
   let bits = 0;
   let bitCount = 0;
   let chars = '';
-  for (let i = 0; i < raw.length; i += 1) {
-    bits = (bits << 8) | raw[i];
+  for (const byte of raw) {
+    bits = (bits << 8) | byte;
     bitCount += 8;
     while (bitCount >= 5) {
       bitCount -= 5;

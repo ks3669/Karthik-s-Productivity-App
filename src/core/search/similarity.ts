@@ -36,6 +36,7 @@ export function cosineSimilarity(a: ArrayLike<number>, b: ArrayLike<number>): nu
   for (let i = 0; i < len; i += 1) {
     const x = a[i];
     const y = b[i];
+    if (x === undefined || y === undefined) return 0;
     dot += x * y;
     normA += x * x;
     normB += y * y;

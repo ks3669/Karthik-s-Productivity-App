@@ -129,11 +129,17 @@ export async function buildSemanticIndex(
   if (total) publish(rows.slice(), total, whole);
   if (existing.some(row => !valid.has(row.key))) await pruneDejaVuVectors(scope, valid);
 
+  return embedQueue(scope, queue, rows, compact, active, () => publish(rows.slice(), total, whole));
+}
+
+async function embedQueue(
+  scope: string, queue: (Passage & { textHash: string })[], rows: DejaVuCandidate[],
+  compact: boolean, active: () => boolean, publish: () => void
+) {
   const batchSize = compact ? 3 : 8;
-  for (let i = 0; i < queue.length; i++) {
+  for (const [i, { text, ...row }] of queue.entries()) {
     await idle();
     if (!active()) return false;
-    const { text, ...row } = queue[i];
     const vector = await embedLocalText(text);
     if (!active()) return false;
     if (vector) {
@@ -144,8 +150,8 @@ export async function buildSemanticIndex(
     }
     if (!active()) return false;
     if (i === 0 || (i + 1) % batchSize === 0 || i === queue.length - 1) {
-      publish(rows.slice(), total, whole);
-      if (i < queue.length - 1) await new Promise(resolve => setTimeout(resolve, compact ? 400 : 100));
+      publish();
+      if (i < queue.length - 1) await new Promise(resolve => { setTimeout(resolve, compact ? 400 : 100); });
     }
   }
   return true;
