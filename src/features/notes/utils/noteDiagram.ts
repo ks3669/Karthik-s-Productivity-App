@@ -29,19 +29,39 @@ function escapeMermaidText(raw: string): string {
   return raw.replace(/"/g, "'");
 }
 
-function extractBlocksFromHtml(html: string): Array<
+type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'step'; text: string; groupStart: boolean }
   | { kind: 'bullet'; text: string }
-  | { kind: 'para'; text: string }
-> {
+  | { kind: 'para'; text: string };
+
+function readList(list: Element, blocks: Block[]) {
+  const ordered = list.tagName.toLowerCase() === 'ol';
+  let first = true;
+  for (const child of list.children) {
+    if (child.tagName.toLowerCase() !== 'li') continue;
+    // A nested list supplies its own nodes, so leave it out of the parent label.
+    const clone = child.cloneNode(true) as Element;
+    clone.querySelectorAll('ul, ol').forEach((nested) => nested.remove());
+    const text = sanitizeLabel(clone.textContent || '');
+    if (text && ordered) {
+      blocks.push({ kind: 'step', text, groupStart: first });
+      first = false;
+    } else if (text) {
+      const task = child.getAttribute('data-type') === 'taskItem';
+      const done = child.getAttribute('data-checked') === 'true';
+      blocks.push({ kind: 'bullet', text: task ? (done ? '[x] ' : '[ ] ') + text : text });
+    }
+    for (const nested of child.children) {
+      const tag = nested.tagName.toLowerCase();
+      if (tag === 'ul' || tag === 'ol') readList(nested, blocks);
+    }
+  }
+}
+
+function extractBlocksFromHtml(html: string): Block[] {
   if (!html || !html.trim()) return [];
-  const blocks: Array<
-    | { kind: 'heading'; level: number; text: string }
-    | { kind: 'step'; text: string; groupStart: boolean }
-    | { kind: 'bullet'; text: string }
-    | { kind: 'para'; text: string }
-  > = [];
+  const blocks: Block[] = [];
 
   if (typeof DOMParser !== 'undefined') {
     try {
@@ -53,45 +73,7 @@ function extractBlocksFromHtml(html: string): Array<
           if (text) blocks.push({ kind: 'heading', level: Number(tag[1]), text });
           return;
         }
-        if (tag === 'ol') {
-          let first = true;
-          for (const child of Array.from(el.children)) {
-            if (child.tagName.toLowerCase() !== 'li') continue;
-            const clone = child.cloneNode(true) as Element;
-            clone.querySelectorAll('ul, ol').forEach((nested) => nested.remove());
-            const text = sanitizeLabel(clone.textContent || '');
-            if (text) {
-              blocks.push({ kind: 'step', text, groupStart: first });
-              first = false;
-            }
-            for (const nested of Array.from(child.children)) {
-              const nt = nested.tagName.toLowerCase();
-              if (nt === 'ul' || nt === 'ol') walk(nested);
-            }
-          }
-          return;
-        }
-        if (tag === 'ul') {
-          for (const child of Array.from(el.children)) {
-            if (child.tagName.toLowerCase() !== 'li') continue;
-            const isTask = child.getAttribute('data-type') === 'taskItem';
-            const done = child.getAttribute('data-checked') === 'true';
-            const clone = child.cloneNode(true) as Element;
-            clone.querySelectorAll('ul, ol').forEach((nested) => nested.remove());
-            const text = sanitizeLabel(clone.textContent || '');
-            if (text) {
-              blocks.push({
-                kind: 'bullet',
-                text: isTask ? `${done ? '[x] ' : '[ ] '}${text}` : text
-              });
-            }
-            for (const nested of Array.from(child.children)) {
-              const nt = nested.tagName.toLowerCase();
-              if (nt === 'ul' || nt === 'ol') walk(nested);
-            }
-          }
-          return;
-        }
+        if (tag === 'ol' || tag === 'ul') return readList(el, blocks);
         if (tag === 'p' || tag === 'blockquote') {
           const text = sanitizeLabel(el.textContent || '');
           if (text) blocks.push({ kind: 'para', text });
@@ -150,7 +132,7 @@ export function buildLocalMermaidFromNote(title: string, html: string): NoteDiag
   let currentSectionId = rootId;
   let currentSubSectionId = rootId;
   let lastStepId: string | null = null;
-  let hasHeadings = blocks.some((b) => b.kind === 'heading');
+  const hasHeadings = blocks.some((b) => b.kind === 'heading');
   let prevParaId = rootId;
 
   for (const block of blocks) {
