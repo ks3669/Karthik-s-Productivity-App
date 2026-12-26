@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -33,6 +33,7 @@ import { useSidebar } from '../core/ui/useSidebar';
 import { useEmailReview } from '../features/gmail/useEmailReview';
 import { usePomodoroContext } from '../features/pomodoro/provider';
 import { MobileDock } from './MobileDock';
+import { holdNewVersion } from './newVersion';
 import { prefetchService } from './prefetch';
 import { WaitingWork } from './WaitingWork';
 import './shell.css';
@@ -300,6 +301,7 @@ export function AppShell({
   const isAuthenticated = status === 'authenticated' && Boolean(user);
   const syncIssue = isAuthenticated && syncStatus.state === 'error';
   const { snowEffect } = useAppTheme().settings;
+  useEffect(() => holdNewVersion('timer', pomo.isRunning), [pomo.isRunning]);
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
   const { compact, mode } = sidebar;
   const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;

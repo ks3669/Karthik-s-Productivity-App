@@ -70,6 +70,11 @@ cursor changes by itself, places too small for a finger, and a press that does m
 
 ## Verification
 
+A new version of the app never loads an open page again while somebody would lose something. It waits
+(`public/sw-wait.js`) until the page says that nothing half-typed or open is left and nobody looks
+(`src/app/newVersion.ts`). Something new that would end when the page loads again, like a sound, calls
+`holdNewVersion`. `.github/quality/newVersion.mjs` plays a release in a real browser.
+
 `npm run quality` stops a function with more than 20 ways through it, an effect that keeps old values,
 and a place in a list that is read as if it could not be empty (`.github/quality/strict.mjs`). A callback
 that an effect only calls belongs in `useEffectEvent`, not in its dependencies: there it would start the

@@ -3,14 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import './styles/index.css';
 import { App } from './App';
+import { keepUpToDate } from './app/newVersion';
 import { replaceOldEngine } from './core/ml/engineCache';
 
-const updateSW = registerSW({
-  immediate: true,
-  onNeedRefresh() {
-    void updateSW(true);
-  }
-});
+keepUpToDate(registerSW);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

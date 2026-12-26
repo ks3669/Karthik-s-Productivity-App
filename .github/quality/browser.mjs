@@ -14,6 +14,7 @@ import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
+import { checkNewVersion } from './newVersion.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNextPerson } from './nextPerson.mjs';
 import { checkNotes } from './notes.mjs';
@@ -749,7 +750,7 @@ try {
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
       checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
