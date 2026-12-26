@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useRef } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { pressable } from '../../../core/ui/pressable';
 import { Unfold } from '../../../core/ui/Unfold';
@@ -45,10 +45,11 @@ export function AlertLine({
   onGone
 }: AlertLineProps) {
   const card = useRef<HTMLDivElement>(null);
+  const reportHeight = useEffectEvent(onGone);
   useLayoutEffect(() => {
     const line = card.current!;
     // Right before it is taken off the page, so it still has its height.
-    return () => onGone(line.getBoundingClientRect().height);
+    return () => reportHeight(line.getBoundingClientRect().height);
   }, []);
   const moreId = useId();
   const { title } = reminder;

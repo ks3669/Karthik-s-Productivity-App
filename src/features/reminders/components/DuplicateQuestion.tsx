@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { Copy } from 'lucide-react';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
@@ -46,6 +46,9 @@ const REASONS: Record<DuplicateConflictReason, string> = {
  */
 export function DuplicateQuestion({ conflict, line, reminders, now, onAsk, onCancel, ...answers }: DuplicateQuestionProps) {
   const isAsking = conflict !== null;
+  // A new callback from the page should not reopen the question or steal focus.
+  const ask = useEffectEvent(onAsk);
+  const cancel = useEffectEvent(onCancel);
   const box = useRef<HTMLDivElement>(null);
   // It can still be read while it closes.
   const last = useRef(conflict);
@@ -53,7 +56,7 @@ export function DuplicateQuestion({ conflict, line, reminders, now, onAsk, onCan
 
   useEffect(() => {
     if (!isAsking) return;
-    onAsk();
+    ask();
     box.current?.querySelector('button')?.focus({ preventScroll: true });
   }, [isAsking]);
 
@@ -61,13 +64,13 @@ export function DuplicateQuestion({ conflict, line, reminders, now, onAsk, onCan
   const askedFor = useRef(line);
   useEffect(() => {
     if (!isAsking) askedFor.current = line;
-    else if (line !== askedFor.current) onCancel();
+    else if (line !== askedFor.current) cancel();
   }, [isAsking, line]);
 
   // "Undo" or another device can take away the one it is about. With an answer the new words would be lost then.
   const isTrue = !conflict || reminders.some((reminder) => isAsItWas(reminder, conflict.existing));
   useEffect(() => {
-    if (!isTrue) onCancel();
+    if (!isTrue) cancel();
   }, [isTrue]);
 
   // Another press on "Add" asks the same question again, so it stays.

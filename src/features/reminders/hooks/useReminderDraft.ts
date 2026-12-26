@@ -197,6 +197,16 @@ export function useReminderDraft(
     [title, schedule]
   );
 
+  const submissionFeedback = (cleanTitle: string, finalTitle: string) => {
+    const feedback = categoryFeedback.current ?? null;
+    const suggested = lastSuggestedCategory.current;
+    // The offer only counts if it was visible for these exact words.
+    if (feedback || category || !suggested || suggested.title !== cleanTitle) return feedback;
+    const t = Date.now();
+    void learnCategory({ title: finalTitle, category: suggested.category, action: 'ignored', updatedAt: t });
+    return { s: 'ignored', c: suggested.category, t } as const;
+  };
+
   /**
    * Adds what is in the line. Words from somewhere else, for example the ones nothing was found for,
    * get nothing of what is chosen in the line, and the line stays as it is.
@@ -206,24 +216,9 @@ export function useReminderDraft(
     const cleanTitle = (elsewhere ?? title).trim();
     // Something said into the microphone, or searched for, can be too long as well.
     if (!cleanTitle || needsNote(cleanTitle)) return;
-    const { tag, schedule, category, sourceNote } = isInLine ? chosen : NOTHING_CHOSEN;
-    const parsed = !schedule ? parseReminderDraft(cleanTitle) : null;
-    const finalTitle = parsed ? parsed.title : cleanTitle;
-    const finalSchedule = schedule ?? parsed?.schedule ?? null;
-    const finalTag = tag ?? parsed?.tag ?? 'General';
-    let feedback = isInLine ? categoryFeedback.current ?? null : null;
-    const suggested = isInLine ? lastSuggestedCategory.current : null;
-    // Record soft `ignored` signal when a category suggestion was visible
-    // for this exact title and the user submitted without clicking Apply or Dismiss.
-    if (!feedback && !category && suggested && suggested.title === cleanTitle) {
-      feedback = { s: 'ignored', c: suggested.category, t: Date.now() };
-      void learnCategory({
-        title: finalTitle,
-        category: suggested.category,
-        action: 'ignored',
-        updatedAt: feedback.t
-      });
-    }
+    const { category, sourceNote, tag: finalTag, title: finalTitle, schedule: finalSchedule, parsed } =
+      prepareReminder(cleanTitle, isInLine ? chosen : NOTHING_CHOSEN);
+    const feedback = isInLine ? submissionFeedback(cleanTitle, finalTitle) : null;
     const decision = evaluateDuplicateReminder(reminders, {
       title: finalTitle,
       schedule: finalSchedule
@@ -361,5 +356,16 @@ export function useReminderDraft(
     answerDuplicate,
     offersAlerts,
     dismissAlertsOffer: () => setOffersAlerts(false)
+  };
+}
+
+/** An explicit schedule wins over one found in the words. */
+function prepareReminder(cleanTitle: string, { schedule, tag, category, sourceNote }: Chosen) {
+  const parsed = schedule ? null : parseReminderDraft(cleanTitle);
+  return {
+    title: parsed?.title ?? cleanTitle,
+    schedule: schedule ?? parsed?.schedule ?? null,
+    tag: tag ?? parsed?.tag ?? 'General',
+    parsed, category, sourceNote
   };
 }
