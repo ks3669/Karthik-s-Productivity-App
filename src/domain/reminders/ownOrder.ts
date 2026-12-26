@@ -59,7 +59,7 @@ export function inOwnOrder<Item extends { reminder: { id: string }; minutes: num
 
   const timed = items.filter((item) => item.minutes !== null);
   let next = 0;
-  return ordered.map((item) => (item.minutes === null ? item : timed[next++]));
+  return ordered.map((item) => (item.minutes === null ? item : timed[next++] ?? item));
 }
 
 /** The groups by day as somebody put them in order. What comes later still goes day by day. */
@@ -129,7 +129,9 @@ export function afterMove(
   const standing = inOwnOrder(membersOf(groupByDay(reminders, now), key), own[key]);
   const moved = standing.find((item) => idOf(item) === id);
   const wanted = standing.filter((item) => item !== moved);
-  const [behind, before] = [above, below].map((beside) => wanted.findIndex((item) => idOf(item) === beside));
+  const position = (beside: string | null) => wanted.findIndex((item) => idOf(item) === beside);
+  const behind = position(above);
+  const before = position(below);
   // Between two that are not here it stands where the clock has put it.
   if (!moved || (behind < 0 && before < 0)) return { own, savedTarget: null };
 
@@ -137,7 +139,7 @@ export function afterMove(
   wanted.splice(place, 0, moved);
   const level = wanted.filter((item) => isLevel(item, moved)).map(idOf);
   const itsLevel = level.indexOf(id);
-  const savedTarget = [idOf(standing[place]), level[itsLevel - 1], level[itsLevel + 1]].find(
+  const savedTarget = [standing[place]?.reminder.id, level[itsLevel - 1], level[itsLevel + 1]].find(
     (target) =>
       target !== undefined &&
       putWhere(reminders, id, target)
@@ -171,7 +173,9 @@ export function placeAmong(id: string, before: readonly string[], others: readon
   const places = new Map(others.map((other, index) => [other, index]));
   const was = before.indexOf(id);
   for (let i = was - 1; i >= 0; i -= 1) {
-    const above = places.get(before[i]);
+    const previous = before[i];
+    if (previous === undefined) continue;
+    const above = places.get(previous);
     if (above !== undefined) return above + 1;
   }
   for (const next of before.slice(was + 1)) {
@@ -188,5 +192,5 @@ export function placeAmong(id: string, before: readonly string[], others: readon
 export function wayBack(id: string, before: readonly string[], now: readonly string[]): string | null {
   if (!now.includes(id) || !before.includes(id)) return null;
   const target = now[placeAmong(id, before, now.filter((other) => other !== id))];
-  return target === id ? null : target;
+  return target === id ? null : target ?? null;
 }
