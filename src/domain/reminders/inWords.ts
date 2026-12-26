@@ -38,7 +38,7 @@ export function dayName(day: string, now: Date): string {
   if (day === inDays(1)) return 'Tomorrow';
   if (day === inDays(-1)) return 'Yesterday';
   const date = parseIsoDate(day);
-  if (day > inDays(1) && day < inDays(7)) return WEEKDAYS[date.getDay()] ?? day;
+  if (day > inDays(1) && day < inDays(7)) return WEEKDAYS[date.getDay()] ?? '';
   return formatShortDate(date, needsYear(date, now) ? now.getFullYear() : date.getFullYear());
 }
 
