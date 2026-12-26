@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { allowed, checkBoundaries, imports } from './boundaries.mjs';
 import { overlap, report } from './overlap.mjs';
+import { checkStrict, tooMany } from './strict.mjs';
 import { checkStyle, classClashes, codeProblems, contrast, cssProblems, faintWords, unknownNames } from './style.mjs';
 
 assert.deepEqual(imports("import x from './x'; export * from './y'; import('./z'); // import('./fake')"), ['./x', './y', './z']);
@@ -41,4 +42,6 @@ const redder = controls.replace('var(--pal-danger) 8%', 'var(--pal-danger) 14%')
 assert(redder !== controls && faintWords(tokens, redder).some(problem => problem.startsWith('classic light: pal-danger')), 'faint words under the mouse are found');
 assert.equal(unknownNames([['a.css', '.a { --here: 1px; top: var(--here); left: var(--gone); right: var(--gone, 0); width: var(--set) }']], ["style={{ '--set': 1 }}"]).length, 1);
 checkStyle();
+assert.deepEqual(tooMany([{ file: 'a' }, { file: 'b' }, { file: 'b' }], { a: 1, b: 1 }).map(({ file }) => file), ['b', 'b']);
+await checkStrict();
 if (process.env.PR_NUMBER) report();
