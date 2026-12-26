@@ -122,7 +122,9 @@ async function checkReminders(browser, origin) {
     await tab.locator('.menu').getByRole('button', { name: /^Recycle Bin/ }).click();
   };
   const inBin = (tab, title) => tab.locator('.recycle-item').filter({ hasText: title });
-  await Promise.all([a.getByLabel('Delete reminder: Water the plants').click(), b.getByLabel('Delete reminder: Buy stamps').click()]);
+  // Not with the mouse: the row slides up while the other tab deletes, and then the press ends on another row.
+  await Promise.all([[a, 'Water the plants'], [b, 'Buy stamps']].map(([tab, title]) =>
+    tab.getByLabel(`Delete reminder: ${title}`).evaluate(button => button.click())));
   const rest = ['Call the plumber', 'From the left', 'From the right', 'Pay rent', 'Renew library card', 'While the other one ticks'];
   await untilSaved(a, REMINDERS, rest, ['Buy stamps', 'Water the plants'], 'Both deleted reminders are in the bin');
   await openBin(b);
