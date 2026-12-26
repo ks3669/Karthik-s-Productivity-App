@@ -245,3 +245,50 @@ it('takes its message back when it goes, and shows the background sound that sti
   act(() => timer.cycleAmbientMode());
   expect([timer.ambientMode, sound.plays]).toEqual(['off', 'off']);
 });
+
+const today = () => Object.values(getLocalStorageJson<Record<string, unknown>>(STORAGE_KEYS.POMODORO_HISTORY, {}))[0];
+
+it('gives one round a length of its own, and the length from the settings stays', async () => {
+  await mount();
+  act(() => timer.startRound('Tax papers', 15));
+  expect(timer).toMatchObject({ isRunning: true, currentMode: 'focus', taskLabel: 'Tax papers', totalSeconds: 900, remainingSeconds: 900 });
+  act(() => { vi.advanceTimersByTime(60_000); });
+  act(() => root.unmount());
+  await mount();
+  expect(timer).toMatchObject({ isRunning: true, totalSeconds: 900, remainingSeconds: 840 });
+  act(() => timer.addMinutes(5));
+  expect(timer).toMatchObject({ totalSeconds: 1200, remainingSeconds: 1140 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1140_000); });
+  expect(timer).toMatchObject({ isRunning: false, currentMode: 'short', completedFocusSessions: 1 });
+  expect(timer.lastCompletedSprint).toEqual({ taskLabel: 'Tax papers', minutes: 20 });
+  expect(today()).toEqual({ minutes: 20, sessions: 1 });
+  act(() => timer.switchMode('focus'));
+  expect(timer.totalSeconds).toBe(1500);
+});
+
+it('counts the minutes of a short start, but neither a round nor a break', async () => {
+  await mount();
+  act(() => timer.startRound('Tax papers', 2));
+  await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+  expect(timer).toMatchObject({ isRunning: false, currentMode: 'focus', completedFocusSessions: 0, totalSeconds: 1500, remainingSeconds: 1500 });
+  expect(today()).toEqual({ minutes: 2, sessions: 0 });
+});
+
+it('makes a paused round longer and lets a reset forget its length', async () => {
+  await mount();
+  act(() => timer.startRound('Tax papers', 5));
+  act(() => { vi.advanceTimersByTime(60_000); });
+  act(() => timer.toggleStartPause());
+  act(() => timer.addMinutes(5));
+  expect(timer).toMatchObject({ isRunning: false, remainingSeconds: 540, totalSeconds: 600 });
+  act(() => timer.resetTimer());
+  expect(timer).toMatchObject({ remainingSeconds: 1500, totalSeconds: 1500 });
+});
+
+it('ignores a damaged length', async () => {
+  localStorage.setItem(getScopedStorageKey(STORAGE_KEYS.POMODORO_STATE), JSON.stringify({
+    durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 1500, roundMinutes: -4
+  }));
+  await mount();
+  expect(timer.totalSeconds).toBe(1500);
+});

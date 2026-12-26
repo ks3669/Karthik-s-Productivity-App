@@ -90,6 +90,11 @@
     background: none;
     box-shadow: none;
   }
+  /* It says what was understood. The words that somebody types keep the bigger part of the line. */
+  .reminder-composer > .go {
+    flex: none;
+    max-width: 48%;
+  }
   /* What was chosen for it, right below the words. */
   .rem-picked {
     display: flex;
@@ -186,6 +191,56 @@
      one there, or it would run under the ⋯. */
   .reminders .row-when {
     white-space: normal;
+  }
+  /* The circle that was just ticked is its own way back. The tick is seen first, then an arrow takes its
+     place, and a thin ring around it runs out as long as it can be pressed again. */
+  .rem-way-back {
+    position: absolute;
+    z-index: 1;
+    top: calc(var(--row-pad) + (var(--text-row--line-height) - 28px) / 2);
+    left: -5px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--pal-accent-contrast);
+    pointer-events: none;
+  }
+  .rem-way-back > * {
+    grid-area: 1 / 1;
+  }
+  .rem-way-back > .is-ring {
+    width: 28px;
+    height: 28px;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: var(--pal-accent);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    opacity: 0.7;
+    animation: rem-runs-out var(--way-back) linear both;
+  }
+  .rem-way-back > .is-arrow {
+    animation: rem-arrow 0.3s 0.75s var(--soft) both;
+  }
+  .rem-way-back + .tick::after {
+    animation: rem-tick-goes 0.2s 0.65s var(--soft) both;
+  }
+  @keyframes rem-runs-out {
+    to {
+      stroke-dashoffset: 100;
+    }
+  }
+  @keyframes rem-arrow {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rem-tick-goes {
+    to {
+      opacity: 0;
+    }
   }
   /* Something that seems to matter has no day yet. */
   .reminders .row-when.is-ask {
@@ -393,8 +448,11 @@
   /* ---------- Phones ---------- */
   @media (max-width: 700px) {
     /* The first line never changes: the words, the microphone, the calendar. So nothing jumps away
-       from a finger while somebody types or speaks. How important it is, what was understood and Add
-       come below it. */
+       from a finger while somebody types or speaks. How important it is and Add come below it. */
+    .reminder-composer {
+      flex-wrap: wrap;
+      gap: 0 14px;
+    }
     .reminder-composer::after {
       content: '';
       order: 7;
@@ -404,14 +462,11 @@
       order: 8;
       margin-inline-start: calc(var(--step) - 10px);
     }
-    .reminder-composer.has-words > .understood {
-      flex: 1 1 0;
-      min-width: 0;
-      max-height: 40px;
-      padding: 0;
-    }
+    /* It says the day and the time, so it gets all the room next to the first sign. */
     .reminder-composer > .go {
       order: 10;
+      max-width: calc(100% - 78px);
+      margin-inline-start: auto;
     }
 
     /* The calendar needs the whole width. */

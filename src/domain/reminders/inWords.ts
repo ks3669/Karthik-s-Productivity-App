@@ -145,6 +145,15 @@ export function scheduleWords(schedule: ReminderSchedule | null | undefined, now
 }
 
 /**
+ * What the button to add says behind "Add": "for tomorrow, 5 PM", "every Monday, 9 AM". Nothing when no day
+ * and no time was understood. Every letter counts on a button, so a full hour is said without its minutes.
+ */
+export function addWhen(schedule: ReminderSchedule | null | undefined, now: Date): string {
+  const words = inSentence(scheduleWords(schedule, now)).replace(/:00(?= [AP]M)/, '');
+  return words && (schedule?.date || /^\d/.test(words)) ? `for ${words}` : words;
+}
+
+/**
  * One that a search found, done or not: "Yesterday, 5:00 PM". One that repeats has the day it is due,
  * and not the one on which it began.
  */

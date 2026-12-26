@@ -392,7 +392,7 @@ async function addWithCalendar(browser, origin, screen) {
   await press(day('2026-12-28'));
   await press('Done');
   await page.waitForFunction(() => !document.querySelector('.sched'));
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Add for Monday', exact: true }).click();
   await page.locator('.reminder-card').filter({ hasText: 'Buy a gift' }).getByText('Monday', { exact: true }).waitFor();
 
   // What was said about it would lie over the times of the next one, so it goes when that calendar opens.

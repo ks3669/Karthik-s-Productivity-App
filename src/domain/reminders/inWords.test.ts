@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addWhen,
   clockTime,
   dayName,
   dayTitle,
@@ -212,5 +213,21 @@ describe('doneWords', () => {
     expect(done(new Date(2026, 11, 19, 20).getTime())).toBe('done Dec 19');
     expect(done(null)).toBe('');
     expect(done()).toBe('');
+  });
+});
+
+describe('addWhen', () => {
+  it('goes on behind "Add" and says a full hour without its minutes', () => {
+    expect(addWhen(once('2026-12-24', '17:00'), NOW)).toBe('for tomorrow, 5 PM');
+    expect(addWhen(once('2026-12-25', '17:30'), NOW)).toBe('for Friday, 5:30 PM');
+    expect(addWhen(once('2026-12-23'), NOW)).toBe('for today');
+    expect(addWhen(once(null, '09:00'), NOW)).toBe('for 9 AM');
+    expect(addWhen(weekly('2026-12-28', [1], '09:00'), NOW)).toBe('for Monday, 9 AM, weekly');
+    expect(addWhen(weekly(null, [1], '10:00'), NOW)).toBe('every Monday, 10 AM');
+  });
+
+  it('says nothing when nothing was understood', () => {
+    expect(addWhen(null, NOW)).toBe('');
+    expect(addWhen(once(null), NOW)).toBe('');
   });
 });

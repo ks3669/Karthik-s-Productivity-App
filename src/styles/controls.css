@@ -545,6 +545,37 @@
     }
   }
 
+  /* A small card in the middle, on phones too, with the page out of focus behind it. It can hold a menu that
+     is longer than itself, so nothing of it is cut off. */
+  .dialog.is-island {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+    max-height: none;
+  }
+  .dialog-backdrop:has(> .is-island) {
+    backdrop-filter: blur(7px);
+  }
+  @media (max-width: 640px) {
+    .dialog-backdrop:has(> .is-island) {
+      justify-content: center;
+      padding: 16px;
+    }
+    .dialog.is-island {
+      border-radius: var(--box);
+    }
+    .dialog-backdrop:has(> .is-island) > .said-place {
+      position: absolute;
+      inset: auto 0 22px;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .dialog-backdrop:has(> .is-island) {
+      background: var(--pal-bg);
+      backdrop-filter: none;
+    }
+  }
+
   /* ---------- The three areas ----------
      Reminders, Notes and the timer each have one colour, the same in the menu, on Home and on phones.
      What carries the class draws its sign with --area, on --tile. */
