@@ -205,6 +205,161 @@ function serveStatic(reqPath, res) {
   fs.createReadStream(filePath).pipe(res);
 }
 
+function session(req, res) {
+  const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
+  const user = authVault.getSession(token);
+  return sendJson(res, 200, { ok: true, user });
+}
+
+async function authenticate(req, res, creatingAccount) {
+  const body = await parseBody(req);
+  try {
+    const { user, sessionToken } = creatingAccount ? await authVault.signUp(body) : await authVault.signIn(body);
+    return sendJson(res, creatingAccount ? 201 : 200, { ok: true, user }, {
+      'Set-Cookie': makeSessionSetCookie(sessionToken)
+    });
+  } catch (err) {
+    return sendJson(res, err?.statusCode || (creatingAccount ? 400 : 401), {
+      error: err?.message || (creatingAccount ? 'Sign up failed.' : 'Sign in failed.')
+    });
+  }
+}
+
+function signOut(req, res) {
+  const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
+  authVault.signOut(token);
+  return sendJson(res, 200, { ok: true }, { 'Set-Cookie': makeSessionClearCookie() });
+}
+
+function readWorkspace(req, res) {
+  const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
+  const user = authVault.getSession(token);
+  if (!user) {
+    return sendJson(res, 401, { error: 'Not authenticated' });
+  }
+  const kv = authVault.readUserWorkspace(user.id);
+  return sendJson(res, 200, { ok: true, kv });
+}
+
+async function writeWorkspace(req, res) {
+  const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
+  const user = authVault.getSession(token);
+  if (!user) {
+    return sendJson(res, 401, { error: 'Not authenticated' });
+  }
+  const body = await parseBody(req);
+  if (!body || typeof body.kv !== 'object') {
+    return sendJson(res, 400, { error: 'kv object required' });
+  }
+  authVault.writeUserWorkspace(user.id, body.kv);
+  return sendJson(res, 200, { ok: true });
+}
+
+function health(_req, res) {
+  return sendJson(res, 200, {
+    ok: true,
+    platform: process.platform,
+    remindersCount: readReminders().length,
+    alertsEnabled: readSettings().alertsEnabled
+  });
+}
+
+function getReminders(_req, res) {
+  return sendJson(res, 200, {
+    reminders: readReminders(),
+    notifiedKeys: readNotifiedKeys(),
+    alertsEnabled: readSettings().alertsEnabled
+  });
+}
+
+async function saveReminders(req, res) {
+  const body = await parseBody(req);
+  if (Array.isArray(body.reminders)) {
+    writeJson(REMINDERS_FILE, body.reminders);
+    const fired = await checkDueReminders();
+    return sendJson(res, 200, { ok: true, fired });
+  }
+  return sendJson(res, 400, { error: 'reminders array required' });
+}
+
+function getNotes(_req, res) {
+  const notes = readJson(NOTES_FILE, []);
+  return sendJson(res, 200, { notes: Array.isArray(notes) ? notes : [] });
+}
+
+async function saveNotes(req, res) {
+  const body = await parseBody(req);
+  if (Array.isArray(body.notes)) {
+    writeJson(NOTES_FILE, body.notes);
+    return sendJson(res, 200, { ok: true });
+  }
+  return sendJson(res, 400, { error: 'notes array required' });
+}
+
+async function notifyFocus(req, res) {
+  const body = await parseBody(req);
+  const title = typeof body.title === 'string' ? body.title : '🍅 Focus sprint complete!';
+  const bodyText = typeof body.body === 'string' ? body.body : 'Time for a break.';
+  const result = await sendMacNotification({
+    title,
+    subtitle: 'Focus Timer',
+    body: bodyText
+  });
+  return sendJson(res, 200, { ok: true, ...result });
+}
+
+async function saveAlertSettings(req, res) {
+  const body = await parseBody(req);
+  const next = { alertsEnabled: Boolean(body.alertsEnabled) };
+  writeJson(SETTINGS_FILE, next);
+  if (next.alertsEnabled) {
+    await checkDueReminders();
+  }
+  return sendJson(res, 200, { ok: true, ...next });
+}
+
+async function acknowledgeAlert(req, res) {
+  const body = await parseBody(req);
+  if (typeof body.occurrenceKey === 'string' && body.occurrenceKey) {
+    addNotifiedKeys([body.occurrenceKey]);
+  }
+  return sendJson(res, 200, { ok: true });
+}
+
+async function testAlert(req, res) {
+  const body = await parseBody(req);
+  const sample = body.reminder || {
+    id: 'test_mac',
+    title: 'Test Reminder from Mac Notifier',
+    tag: 'Today',
+    schedule: { date: null, time: '18:00', repeat: 'daily' },
+    subReminders: [
+      { id: '1', title: 'Works even when browser is closed', completed: false }
+    ]
+  };
+  const content = buildNotificationContent(sample);
+  const result = await sendMacNotification(content);
+  return sendJson(res, 200, { ok: true, ...content, ...result });
+}
+
+const routes = new Map([
+  ['GET /api/auth/session', session],
+  ['POST /api/auth/signup', (req, res) => authenticate(req, res, true)],
+  ['POST /api/auth/signin', (req, res) => authenticate(req, res, false)],
+  ['POST /api/auth/signout', signOut],
+  ['GET /api/workspace', readWorkspace],
+  ['PUT /api/workspace', writeWorkspace],
+  ['GET /api/health', health],
+  ['GET /api/reminders', getReminders],
+  ['PUT /api/reminders', saveReminders],
+  ['GET /api/notes', getNotes],
+  ['PUT /api/notes', saveNotes],
+  ['POST /api/pomodoro/notify', notifyFocus],
+  ['PUT /api/alerts/settings', saveAlertSettings],
+  ['POST /api/alerts/ack', acknowledgeAlert],
+  ['POST /api/alerts/test', testAlert]
+]);
+
 const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
@@ -213,163 +368,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    if (req.method === 'GET' && urlPath === '/api/auth/session') {
-      const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
-      const user = authVault.getSession(token);
-      return sendJson(res, 200, { ok: true, user });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/auth/signup') {
-      const body = await parseBody(req);
-      try {
-        const { user, sessionToken } = await authVault.signUp(body);
-        return sendJson(
-          res,
-          201,
-          { ok: true, user },
-          { 'Set-Cookie': makeSessionSetCookie(sessionToken) }
-        );
-      } catch (err) {
-        return sendJson(res, err?.statusCode || 400, {
-          error: err?.message || 'Sign up failed.'
-        });
-      }
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/auth/signin') {
-      const body = await parseBody(req);
-      try {
-        const { user, sessionToken } = await authVault.signIn(body);
-        return sendJson(
-          res,
-          200,
-          { ok: true, user },
-          { 'Set-Cookie': makeSessionSetCookie(sessionToken) }
-        );
-      } catch (err) {
-        return sendJson(res, err?.statusCode || 401, {
-          error: err?.message || 'Sign in failed.'
-        });
-      }
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/auth/signout') {
-      const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
-      authVault.signOut(token);
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': makeSessionClearCookie() });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/workspace') {
-      const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
-      const user = authVault.getSession(token);
-      if (!user) {
-        return sendJson(res, 401, { error: 'Not authenticated' });
-      }
-      const kv = authVault.readUserWorkspace(user.id);
-      return sendJson(res, 200, { ok: true, kv });
-    }
-
-    if (req.method === 'PUT' && urlPath === '/api/workspace') {
-      const token = parseCookieHeader(req, SESSION_COOKIE_NAME);
-      const user = authVault.getSession(token);
-      if (!user) {
-        return sendJson(res, 401, { error: 'Not authenticated' });
-      }
-      const body = await parseBody(req);
-      if (!body || typeof body.kv !== 'object') {
-        return sendJson(res, 400, { error: 'kv object required' });
-      }
-      authVault.writeUserWorkspace(user.id, body.kv);
-      return sendJson(res, 200, { ok: true });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/health') {
-      return sendJson(res, 200, {
-        ok: true,
-        platform: process.platform,
-        remindersCount: readReminders().length,
-        alertsEnabled: readSettings().alertsEnabled
-      });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/reminders') {
-      return sendJson(res, 200, {
-        reminders: readReminders(),
-        notifiedKeys: readNotifiedKeys(),
-        alertsEnabled: readSettings().alertsEnabled
-      });
-    }
-
-    if (req.method === 'PUT' && urlPath === '/api/reminders') {
-      const body = await parseBody(req);
-      if (Array.isArray(body.reminders)) {
-        writeJson(REMINDERS_FILE, body.reminders);
-        const fired = await checkDueReminders();
-        return sendJson(res, 200, { ok: true, fired });
-      }
-      return sendJson(res, 400, { error: 'reminders array required' });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/notes') {
-      const notes = readJson(NOTES_FILE, []);
-      return sendJson(res, 200, { notes: Array.isArray(notes) ? notes : [] });
-    }
-
-    if (req.method === 'PUT' && urlPath === '/api/notes') {
-      const body = await parseBody(req);
-      if (Array.isArray(body.notes)) {
-        writeJson(NOTES_FILE, body.notes);
-        return sendJson(res, 200, { ok: true });
-      }
-      return sendJson(res, 400, { error: 'notes array required' });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/pomodoro/notify') {
-      const body = await parseBody(req);
-      const title = typeof body.title === 'string' ? body.title : '🍅 Focus sprint complete!';
-      const bodyText = typeof body.body === 'string' ? body.body : 'Time for a break.';
-      const result = await sendMacNotification({
-        title,
-        subtitle: 'Focus Timer',
-        body: bodyText
-      });
-      return sendJson(res, 200, { ok: true, ...result });
-    }
-
-    if (req.method === 'PUT' && urlPath === '/api/alerts/settings') {
-      const body = await parseBody(req);
-      const next = { alertsEnabled: Boolean(body.alertsEnabled) };
-      writeJson(SETTINGS_FILE, next);
-      if (next.alertsEnabled) {
-        await checkDueReminders();
-      }
-      return sendJson(res, 200, { ok: true, ...next });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/alerts/ack') {
-      const body = await parseBody(req);
-      if (typeof body.occurrenceKey === 'string' && body.occurrenceKey) {
-        addNotifiedKeys([body.occurrenceKey]);
-      }
-      return sendJson(res, 200, { ok: true });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/alerts/test') {
-      const body = await parseBody(req);
-      const sample = body.reminder || {
-        id: 'test_mac',
-        title: 'Test Reminder from Mac Notifier',
-        tag: 'Today',
-        schedule: { date: null, time: '18:00', repeat: 'daily' },
-        subReminders: [
-          { id: '1', title: 'Works even when browser is closed', completed: false }
-        ]
-      };
-      const content = buildNotificationContent(sample);
-      const result = await sendMacNotification(content);
-      return sendJson(res, 200, { ok: true, ...content, ...result });
-    }
-
+    const route = routes.get(`${req.method} ${urlPath}`);
+    // Await the result here so body parsing failures still use the same error response.
+    if (route) return await route(req, res);
     return serveStatic(req.url || '/', res);
   } catch {
     return sendJson(res, 500, { error: 'Internal server error' });

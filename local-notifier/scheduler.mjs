@@ -128,29 +128,32 @@ export function doesScheduleOccurOnDate(schedule, targetDate) {
       targetDate.getDate() === anchorDate.getDate()
     );
   }
-  if (schedule.repeat === 'custom') {
-    if (!anchorDate) return false;
-    const every = Math.max(1, schedule.customEvery || 1);
-    const unit = schedule.customUnit || 'days';
-    if (unit === 'days') return diffDays(targetDate, anchorDate) % every === 0;
-    if (unit === 'weeks') return diffDays(targetDate, anchorDate) % (every * 7) === 0;
-    if (unit === 'months') {
-      if (!isDayOfMonth(targetDate, wantedDayOfMonth(schedule, anchorDate))) return false;
-      const monthDiff =
-        (targetDate.getFullYear() - anchorDate.getFullYear()) * 12 +
-        (targetDate.getMonth() - anchorDate.getMonth());
-      return monthDiff >= 0 && monthDiff % every === 0;
+  if (schedule.repeat === 'custom') return occursAtInterval(schedule, targetDate, anchorDate);
+  return false;
+}
+
+function occursAtInterval(schedule, targetDate, anchorDate) {
+  if (!anchorDate) return false;
+  const every = Math.max(1, schedule.customEvery || 1);
+  const unit = schedule.customUnit || 'days';
+  if (unit === 'days') return diffDays(targetDate, anchorDate) % every === 0;
+  if (unit === 'weeks') return diffDays(targetDate, anchorDate) % (every * 7) === 0;
+  if (unit === 'months') {
+    if (!isDayOfMonth(targetDate, wantedDayOfMonth(schedule, anchorDate))) return false;
+    const monthDiff =
+      (targetDate.getFullYear() - anchorDate.getFullYear()) * 12 +
+      (targetDate.getMonth() - anchorDate.getMonth());
+    return monthDiff >= 0 && monthDiff % every === 0;
+  }
+  if (unit === 'years') {
+    if (
+      targetDate.getMonth() !== anchorDate.getMonth() ||
+      targetDate.getDate() !== anchorDate.getDate()
+    ) {
+      return false;
     }
-    if (unit === 'years') {
-      if (
-        targetDate.getMonth() !== anchorDate.getMonth() ||
-        targetDate.getDate() !== anchorDate.getDate()
-      ) {
-        return false;
-      }
-      const yearDiff = targetDate.getFullYear() - anchorDate.getFullYear();
-      return yearDiff >= 0 && yearDiff % every === 0;
-    }
+    const yearDiff = targetDate.getFullYear() - anchorDate.getFullYear();
+    return yearDiff >= 0 && yearDiff % every === 0;
   }
   return false;
 }
