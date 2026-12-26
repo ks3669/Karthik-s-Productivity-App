@@ -1,28 +1,10 @@
-import { checkAccountStillExists } from '../auth/accountDeletion';
+import { getValidSupabaseAccessToken } from '../auth/supabaseAuthAdapter';
+import { getCloudSyncConfig, isCloudSyncConfigured } from './cloudSyncAdapter';
+import { downloadRows, encodeRows, uploadRows, type Download } from './workspaceTransfer';
 import {
-  getValidSupabaseAccessToken,
-  refreshSupabaseSession
-} from '../auth/supabaseAuthAdapter';
-import { getCloudSyncConfig, isCloudSyncConfigured, jsonForDatabase } from './cloudSyncAdapter';
-import {
-  clearE2eeSession,
-  vaultKnown,
-  getCachedKeyring,
-  getActiveDek,
-  isVaultLockedForUser,
-  markUserUnencrypted,
-  registerServerKeyring,
-  storeUnlockedDek
+  clearE2eeSession, vaultKnown, getCachedKeyring, getActiveDek, isVaultLockedForUser, storeUnlockedDek
 } from '../crypto/e2eeSession';
-import {
-  buildKeyAad,
-  decryptPayload,
-  encryptPayload,
-  isE2eeEnvelope,
-  isE2eeKeyring,
-  type E2eeKeyring
-} from '../crypto/e2eeVault';
-import { loadAccountKey } from './accountKey';
+import type { E2eeKeyring } from '../crypto/e2eeVault';
 import {
   accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
   markAccountLoaded, markUnsent, markUploaded, mergeCloudValue, mergeTabValue, protectAgain, putAccountValue,
@@ -36,7 +18,7 @@ import {
   clearPushedKeysIfUnchanged, deviceSettled, getDirtySeqMapForUser, isCloudSyncableKey,
   markKeyDirty, removeDevice, saveDevice, writeDevice
 } from './deviceStore';
-import { BIN_OF, PRIVATE_KEYS, E2EE_KEYRING_KEY, LIST_KEYS, STORAGE_KEYS, type ListKey } from './keys';
+import { BIN_OF, E2EE_KEYRING_KEY, LIST_KEYS, STORAGE_KEYS, type ListKey } from './keys';
 import { finishMoving, moveOldWorkspace, noteAccountUsed } from './leftovers';
 import { sameVersions, type ListState } from './mergeChange';
 import type { StorageAdapter } from './StorageAdapter';
@@ -151,154 +133,99 @@ function applyTabRows(uid: string): void {
 const CLOUD_FAST_DEBOUNCE_MS = 50;
 const CLOUD_NOTES_DEBOUNCE_MS = 1500;
 
-function formatSupabaseHttpError(prefix: string, status: number, bodyText: string): string {
-  try {
-    const parsed = JSON.parse(bodyText) as { message?: string; hint?: string };
-    const detail = parsed.message || parsed.hint;
-    if (detail) return `${prefix} HTTP ${status}: ${detail}`;
-  } catch {
-    // Plain text fallback.
-  }
-  return `${prefix} HTTP ${status}`;
+interface PushOptions { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] }
+interface PushSnapshot { kv: Record<string, unknown>; pushedSeqs: Record<string, number> }
+
+function targetKeys(options: PushOptions, dirtySnapshot: Record<string, number>): string[] {
+  if (options.onlyKeys) return options.onlyKeys.filter(isCloudSyncableKey);
+  const dirty = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
+  return options.onlyDirty || dirty.length ? dirty : listCloudSyncBaseKeys();
 }
 
-export async function pushUserWorkspaceToServer(
-  userId: string,
-  options: { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] } = {}
-): Promise<boolean> {
+async function runPush(userId: string, options: PushOptions): Promise<boolean> {
+  if (isCloudSyncConfigured() && (getActiveUserScopeId() !== userId || migrationUser === userId ||
+      blocked.has(userId) || !vaultKnown(userId))) return false;
+  if (isVaultLockedForUser(userId)) {
+    reportSyncError('Vault locked. Unlock to resume encrypted sync.');
+    return false;
+  }
+
+  const dirtySnapshot = unsentKeys(userId);
+  const keys = targetKeys(options, dirtySnapshot);
+  if (!keys.length) return true;
+  const pushedSeqs: Record<string, number> = {};
+  const kv: Record<string, unknown> = {};
+  for (const key of keys) {
+    const seq = dirtySnapshot[key];
+    if (seq !== undefined) pushedSeqs[key] = seq;
+    const value = await readAccount(userId, key);
+    if (value !== undefined && value !== null) kv[key] = value;
+  }
+  const snapshot = { pushedSeqs, kv };
+  return isCloudSyncConfigured()
+    ? pushCloud(userId, snapshot, Boolean(options.keepalive))
+    : pushDevelopmentWorkspace(userId, snapshot, Boolean(options.keepalive));
+}
+
+async function pushCloud(userId: string, { kv, pushedSeqs }: PushSnapshot, keepalive: boolean): Promise<boolean> {
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  const token = await getValidSupabaseAccessToken();
+  if (!supabaseUrl || !supabaseAnonKey || !token) {
+    reportSyncError('Session expired. Please sign in again to sync.');
+    return false;
+  }
+  const activeDek = getActiveDek(userId);
+  const canUpload = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && !blocked.has(userId);
+  if (!vaultKnown(userId) || !canUpload()) return false;
+  let rows;
+  try {
+    rows = await encodeRows(userId, kv, activeDek);
+  } catch (err) {
+    console.warn('[Playground Sync] Encryption failed, push aborted:', err);
+    reportSyncError('Encryption failed. Changes kept locally only.');
+    return false;
+  }
+  // Encrypting takes a moment. Stop if the account, vault or lock changed meanwhile.
+  if (!canUpload() || getActiveDek(userId)?.kid !== activeDek?.kid) return false;
+  if (!rows.length) {
+    markUploaded(userId, pushedSeqs);
+    return true;
+  }
+
+  updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
+  try {
+    if (!await uploadRows(userId, { supabaseUrl, supabaseAnonKey, token }, rows, keepalive)) return false;
+    markUploaded(userId, pushedSeqs);
+    await finishMoving(userId, Object.keys(pushedSeqs));
+    updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+    return true;
+  } catch (err) {
+    console.warn('[Playground Sync] Cloud push network error:', err);
+    reportSyncError('Offline. Changes queued locally.');
+    return false;
+  }
+}
+
+async function pushDevelopmentWorkspace(userId: string, { kv, pushedSeqs }: PushSnapshot, keepalive: boolean): Promise<boolean> {
+  try {
+    const res = await fetch('/api/workspace', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      keepalive,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kv })
+    });
+    if (res.ok) {
+      clearPushedKeysIfUnchanged(userId, pushedSeqs);
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function pushUserWorkspaceToServer(userId: string, options: PushOptions = {}): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-
-  const runPush = async (): Promise<boolean> => {
-    if (isCloudSyncConfigured() && (getActiveUserScopeId() !== userId || migrationUser === userId ||
-        blocked.has(userId) || !vaultKnown(userId))) return false;
-    if (isVaultLockedForUser(userId)) {
-      reportSyncError('Vault locked. Unlock to resume encrypted sync.');
-      return false;
-    }
-
-    const dirtySnapshot = unsentKeys(userId);
-    let targetKeys: string[];
-    if (options.onlyKeys) {
-      targetKeys = options.onlyKeys.filter(isCloudSyncableKey);
-    } else if (options.onlyDirty) {
-      targetKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
-    } else {
-      const dirtyKeys = Object.keys(dirtySnapshot).filter(isCloudSyncableKey);
-      targetKeys = dirtyKeys.length > 0 ? dirtyKeys : listCloudSyncBaseKeys();
-    }
-
-    if (targetKeys.length === 0) {
-      return true;
-    }
-
-    const pushedSeqs: Record<string, number> = {};
-    const kv: Record<string, unknown> = {};
-    for (const baseKey of targetKeys) {
-      if (dirtySnapshot[baseKey] !== undefined) {
-        pushedSeqs[baseKey] = dirtySnapshot[baseKey];
-      }
-      const val = await readAccount(userId, baseKey);
-      if (val !== undefined && val !== null) {
-        kv[baseKey] = val;
-      }
-    }
-
-    if (isCloudSyncConfigured()) {
-      const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-      let token = await getValidSupabaseAccessToken();
-      if (!supabaseUrl || !supabaseAnonKey || !token) {
-        reportSyncError('Session expired. Please sign in again to sync.');
-        return false;
-      }
-      const activeDek = getActiveDek(userId);
-      if (getActiveUserScopeId() !== userId || !vaultKnown(userId) ||
-          isVaultLockedForUser(userId) || blocked.has(userId)) return false;
-      const rows: Array<{ user_id: string; key: string; value: unknown; updated_at: string }> = [];
-      const updatedAtIso = new Date().toISOString();
-      try {
-        for (const [key, value] of Object.entries(kv)) {
-          if (isE2eeEnvelope(value)) throw new Error('Unexpected encrypted record');
-          rows.push({
-            user_id: userId,
-            key,
-            value: PRIVATE_KEYS.has(key) && activeDek
-              ? await encryptPayload(activeDek.dek, value, { aad: buildKeyAad(userId, key), kid: activeDek.kid })
-              : value,
-            updated_at: updatedAtIso
-          });
-        }
-      } catch (err) {
-        console.warn('[Playground Sync] Encryption failed, push aborted:', err);
-        reportSyncError('Encryption failed. Changes kept locally only.');
-        return false;
-      }
-      // Encrypting takes a moment. Stop if the account, vault or lock changed meanwhile.
-      if (getActiveUserScopeId() !== userId || isVaultLockedForUser(userId) || blocked.has(userId) ||
-          getActiveDek(userId)?.kid !== activeDek?.kid) return false;
-      if (rows.length === 0) {
-        markUploaded(userId, pushedSeqs);
-        return true;
-      }
-
-      updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
-
-      const sendPush = async (bearer: string) =>
-        fetch(`${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`, {
-          method: 'POST',
-          keepalive: Boolean(options.keepalive),
-          headers: {
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates,return=minimal',
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${bearer}`
-          },
-          body: jsonForDatabase(rows)
-        });
-
-      try {
-        let res = await sendPush(token);
-        if (res.status === 401) {
-          const refreshed = await refreshSupabaseSession();
-          if (refreshed) {
-            token = refreshed;
-            res = await sendPush(token);
-          }
-        }
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          console.warn('[Playground Sync] Cloud push failed:', res.status);
-          if (res.status < 500 && res.status !== 401) void checkAccountStillExists(userId);
-          reportSyncError(formatSupabaseHttpError('Cloud push', res.status, errText));
-          return false;
-        }
-        markUploaded(userId, pushedSeqs);
-        await finishMoving(userId, Object.keys(pushedSeqs));
-        updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
-        return true;
-      } catch (err) {
-        console.warn('[Playground Sync] Cloud push network error:', err);
-        reportSyncError('Offline. Changes queued locally.');
-        return false;
-      }
-    }
-
-    try {
-      const res = await fetch('/api/workspace', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        keepalive: Boolean(options.keepalive),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kv })
-      });
-      if (res.ok) {
-        clearPushedKeysIfUnchanged(userId, pushedSeqs);
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
-  };
-
   if (inflightPushPromise) {
     await inflightPushPromise;
     // If another write came in while waiting, run once more for remaining dirty keys.
@@ -307,7 +234,7 @@ export async function pushUserWorkspaceToServer(
     }
   }
 
-  const p = runPush().finally(() => {
+  const p = runPush(userId, options).finally(() => {
     if (inflightPushPromise === p) {
       inflightPushPromise = null;
     }
@@ -325,9 +252,8 @@ function applyRows(uid: string, rows: TabRow[], merge = mergeCloudValue): boolea
     if (value !== undefined && value !== null && merge(uid, key, value)) changed = true;
   }
   // Drop active items that another device deleted permanently.
-  for (const [active, trash] of [
-    [STORAGE_KEYS.NOTES, STORAGE_KEYS.NOTES_TRASH], [STORAGE_KEYS.REMINDERS, STORAGE_KEYS.REMINDERS_TRASH]
-  ]) {
+  for (const active of LIST_KEYS) {
+    const trash = BIN_OF[active];
     const items = getAccountValue(uid, active);
     const trashed = getAccountValue(uid, trash);
     if (!Array.isArray(items) || !Array.isArray(trashed)) continue;
@@ -340,14 +266,11 @@ function applyRows(uid: string, rows: TabRow[], merge = mergeCloudValue): boolea
   return changed;
 }
 
-function newestUpdate(rows: Array<{ updated_at?: string }>): string | null {
-  return rows.reduce<string | null>((newest, { updated_at: at }) =>
-    at && Number.isFinite(Date.parse(at)) && (!newest || Date.parse(at) > Date.parse(newest)) ? at : newest, null);
-}
+interface PullOptions { forceDispatch?: boolean; fullRefresh?: boolean }
 
 export async function hydrateUserWorkspaceFromServer(
   userId: string,
-  options: { forceDispatch?: boolean; fullRefresh?: boolean } = {}
+  options: PullOptions = {}
 ): Promise<boolean> {
   pulling += 1;
   try {
@@ -358,144 +281,66 @@ export async function hydrateUserWorkspaceFromServer(
   }
 }
 
-async function pullWorkspace(
-  userId: string,
-  options: { forceDispatch?: boolean; fullRefresh?: boolean }
-): Promise<boolean> {
+async function pullWorkspace(userId: string, options: PullOptions): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  if (inflightPushPromise) await inflightPushPromise;
+  if (!isCloudSyncConfigured()) return pullDevelopmentWorkspace(userId, options);
 
-  if (inflightPushPromise) {
-    await inflightPushPromise;
+  const canRead = () => migrationUser !== userId && getActiveUserScopeId() === userId;
+  if (!canRead()) return false;
+  if (isVaultLockedForUser(userId) && getCachedKeyring(userId) && !options.fullRefresh) return false;
+  blocked.add(userId);
+  noteAccountUsed(userId);
+  const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
+  const token = await getValidSupabaseAccessToken();
+  if (!supabaseUrl || !supabaseAnonKey || !token) {
+    reportSyncError('Could not reach your account. Check your connection and retry.');
+    return false;
   }
-
-  if (isCloudSyncConfigured()) {
-    if (migrationUser === userId || getActiveUserScopeId() !== userId) return false;
-    if (isVaultLockedForUser(userId) && getCachedKeyring(userId) && !options.fullRefresh) return false;
-    blocked.add(userId);
-    noteAccountUsed(userId);
-    const { supabaseUrl, supabaseAnonKey } = getCloudSyncConfig();
-    let token = await getValidSupabaseAccessToken();
-    if (!supabaseUrl || !supabaseAnonKey || !token) {
-      reportSyncError('Could not reach your account. Check your connection and retry.');
-      return false;
-    }
-    ensureLifecycleFlushHooks();
-    if (!isAccountLoaded()) updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
-    const requestKey = (bearer: string) => loadAccountKey(userId, supabaseUrl, {
-      apikey: supabaseAnonKey, Authorization: `Bearer ${bearer}`
-    });
-    const firstToken = token;
-    const keyRequest = requestKey(firstToken);
-
-    const cursor = options.fullRefresh || !isAccountLoaded() || !vaultKnown(userId) || isVaultLockedForUser(userId)
-      ? null : getPullCursor(userId);
-    const deltaFilter = cursor ? `&updated_at=gt.${encodeURIComponent(cursor)}` : '';
-    // Keep server AI caches out of both full and incremental workspace downloads.
-    // Only use a delta after this session has verified the complete workspace.
-    const keys = [...listCloudSyncBaseKeys(), E2EE_KEYRING_KEY]
-      .map((key) => encodeURIComponent(key))
-      .join(',');
-    const sendPull = async (bearer: string) =>
-      fetch(
-        `${supabaseUrl}/rest/v1/playground_kv?user_id=eq.${encodeURIComponent(userId)}${deltaFilter}&key=in.(${keys})&select=key,value,updated_at`,
-        {
-          headers: {
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${bearer}`
-          }
-        }
-      );
-
-    try {
-      let res = await sendPull(token);
-      if (res.status === 401) {
-        const refreshed = await refreshSupabaseSession();
-        if (refreshed) {
-          token = refreshed;
-          res = await sendPull(token);
-        }
-      }
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.warn('[Playground Sync] Cloud pull failed:', res.status);
-        reportSyncError(formatSupabaseHttpError('Cloud pull', res.status, errText));
-        return false;
-      }
-
-      const rows = (await res.json()) as Array<{
-        key?: string;
-        value?: unknown;
-        updated_at?: string;
-      }>;
-
-      if (getActiveUserScopeId() !== userId || migrationUser === userId) return false;
-      if (!Array.isArray(rows)) throw new Error('Invalid cloud response');
-      const keyringRow = rows.find((r) => r.key === E2EE_KEYRING_KEY);
-      const dataRows = rows.filter((r) => r.key !== E2EE_KEYRING_KEY);
-      const hasEnvelope = dataRows.some((r) => isE2eeEnvelope(r.value));
-
-      let activeDek = getActiveDek(userId);
-      if (keyringRow && !isE2eeKeyring(keyringRow.value)) throw new Error('Invalid vault');
-      if (keyringRow && isE2eeKeyring(keyringRow.value)) {
-        const reg = await registerServerKeyring(userId, keyringRow.value);
-        if (!reg.unlocked || !reg.dek) {
-          reportSyncError('Vault locked. Enter your passphrase or recovery key.');
-          return false;
-        }
-        activeDek = { kid: keyringRow.value.kid, dek: reg.dek };
-      } else if (isVaultLockedForUser(userId) || (hasEnvelope && !activeDek)) {
-        reportSyncError('Vault locked. Enter your passphrase or recovery key.');
-        return false;
-      } else if (!cursor && activeDek) {
-        // An account deleted on another device looks like this too.
-        void checkAccountStillExists(userId);
-        throw new Error('Missing vault');
-      } else if (!cursor && !keyringRow && !hasEnvelope && !activeDek) {
-        markUserUnencrypted(userId);
-      }
-
-      const decodedRows: TabRow[] = [];
-      for (const row of dataRows) {
-        if (!row.key) continue;
-        if (activeDek && PRIVATE_KEYS.has(row.key)) {
-          if (!isE2eeEnvelope(row.value) || row.value.kid !== activeDek.kid) throw new Error('Invalid encrypted row');
-          const value = await decryptPayload(activeDek.dek, row.value, { aad: buildKeyAad(userId, row.key) });
-          decodedRows.push({ key: row.key, value });
-        } else {
-          if (isE2eeEnvelope(row.value)) throw new Error('Unexpected encrypted record');
-          decodedRows.push({ key: row.key, value: row.value });
-        }
-      }
-      const keyReady = await keyRequest || (token !== firstToken && await requestKey(token));
-      const current = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && migrationUser !== userId;
-      if (!current()) return false;
-      // Put back work this device had not uploaded, then combine it with the cloud copy.
-      if (keyReady && hasUnprotectedWork()) protectAgain(userId);
-      await restoreSaved(userId);
-      if (!cursor) await moveOldWorkspace(userId, new Set(decodedRows.map(({ key }) => key)));
-      if (!current()) return false;
-      const restored = takeRestored();
-      const changed = applyRows(userId, keepRecentChanges(userId, decodedRows)) || restored;
-      LIST_KEYS.forEach((key) => uploadTogether(userId, key));
-      blocked.delete(userId);
-      markAccountLoaded();
-      if (!cursor) askOtherTabs(userId);
-      if (restored) LIST_KEYS.forEach(tellLists);
-      if (keyReady) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
-      else reportSyncError('Connected, but this browser cannot protect unsent changes yet. Keep this page open until they are saved.');
-      if (pendingImports.delete(userId)) await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
-      const newest = newestUpdate(rows);
-      if (newest && getActiveUserScopeId() === userId) updatePullCursor(userId, newest);
-      if (hasPendingDirtyKeys(userId)) scheduleSync(userId);
-      if ((changed || options.forceDispatch) && getActiveUserScopeId() === userId) announceWorkspace(userId);
-      return changed;
-    } catch {
-      clearPullCursor(userId);
-      reportSyncError('Could not verify or read your workspace. Sync paused. Reconnect and retry.');
-      return false;
-    }
+  ensureLifecycleFlushHooks();
+  if (!isAccountLoaded()) updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
+  // Only use a delta after this session has verified the complete workspace.
+  const cursor = options.fullRefresh || !isAccountLoaded() || !vaultKnown(userId) || isVaultLockedForUser(userId)
+    ? null : getPullCursor(userId);
+  try {
+    const received = await downloadRows(userId, { supabaseUrl, supabaseAnonKey, token }, cursor, canRead);
+    if (!received) return false;
+    return await applyDownload(userId, received, !cursor, options);
+  } catch {
+    clearPullCursor(userId);
+    reportSyncError('Could not verify or read your workspace. Sync paused. Reconnect and retry.');
+    return false;
   }
+}
 
+async function applyDownload(
+  userId: string, { decoded, keyReady, newest }: Download,
+  full: boolean, options: PullOptions
+): Promise<boolean> {
+  const current = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && migrationUser !== userId;
+  if (!current()) return false;
+  // Put back work this device had not uploaded, then combine it with the cloud copy.
+  if (keyReady && hasUnprotectedWork()) protectAgain(userId);
+  await restoreSaved(userId);
+  if (full) await moveOldWorkspace(userId, new Set(decoded.map(({ key }) => key)));
+  if (!current()) return false;
+  const restored = takeRestored();
+  const changed = applyRows(userId, keepRecentChanges(userId, decoded)) || restored;
+  LIST_KEYS.forEach((key) => uploadTogether(userId, key));
+  blocked.delete(userId);
+  markAccountLoaded();
+  if (full) askOtherTabs(userId);
+  if (restored) LIST_KEYS.forEach(tellLists);
+  if (keyReady) updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });
+  else reportSyncError('Connected, but this browser cannot protect unsent changes yet. Keep this page open until they are saved.');
+  if (pendingImports.delete(userId)) await migrateGuestWorkspaceToUser(userId, { mergeExisting: true });
+  if (newest && getActiveUserScopeId() === userId) updatePullCursor(userId, newest);
+  if (hasPendingDirtyKeys(userId)) scheduleSync(userId);
+  if ((changed || options.forceDispatch) && getActiveUserScopeId() === userId) announceWorkspace(userId);
+  return changed;
+}
+
+async function pullDevelopmentWorkspace(userId: string, options: PullOptions): Promise<boolean> {
   try {
     const res = await fetch('/api/workspace', { credentials: 'same-origin' });
     if (!res.ok) return false;
