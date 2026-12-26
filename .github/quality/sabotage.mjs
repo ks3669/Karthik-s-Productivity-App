@@ -27,6 +27,7 @@ const GUARDS = [
   ['Nobody reads what the person before had in memory', 'src/core/storage/accountMemory.ts',
     'return uid === owner ? values.get(base) : undefined;', 'return values.get(base);', STORAGE],
   ['The memory is emptied for the next person', 'src/core/storage/accountMemory.ts', 'if (uid !== owner) values.clear();', '', STORAGE],
+  ['A slower tab does not undo what another one has saved', 'src/core/storage/deviceLists.ts', 'steps.map(stillLeft(names, stored)).reduce(', 'steps.reduce(', STORAGE],
   ['Something changed elsewhere is not deleted', 'src/core/storage/mergeChange.ts',
     'return unchanged(old, theirs) || (old?.part === theirs?.part && !isNewer(theirs?.item, old?.item));', 'return true;', STORAGE],
   ['A vault locked in one tab is locked in all', 'src/core/crypto/e2eeSession.ts',

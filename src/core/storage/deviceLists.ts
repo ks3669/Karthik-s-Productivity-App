@@ -2,7 +2,7 @@ import { getDb, STORE_NAME } from './database';
 import { clearPendingIdbKey, markPendingIdbKey, readDevice, readPendingIdbMap, serializeWrite } from './deviceStore';
 import { BIN_OF, LIST_KEYS } from './keys';
 import { addNewer, mergeChange, sameVersions, type ListState } from './mergeChange';
-import { itemTimestamp, toList, type SyncIdItem } from './syncMerge';
+import { itemTimestamp, sameJson, toList, type SyncIdItem } from './syncMerge';
 
 /**
  * Lists with a Recycle Bin in this browser's storage. All open tabs share them, so a tab never
@@ -94,7 +94,7 @@ async function save(names: ListNames): Promise<SavedChange> {
     const tx = (await getDb()).transaction(STORE_NAME, 'readwrite');
     const stored = { items: toList(await tx.store.get(names.items)), bin: toList(await tx.store.get(names.bin)) };
     steps = take(names);
-    const next = steps.reduce(applyTo(stored.items !== undefined), addCopies(names, stored));
+    const next = steps.map(stillLeft(names, stored)).reduce(applyTo(stored.items !== undefined), addCopies(names, stored));
     const writes = PARTS
       .filter((part) => next[part] && next[part] !== stored[part])
       .map((part) => tx.store.put(next[part], names[part]));
@@ -125,7 +125,7 @@ function saveWithoutDatabase(names: ListNames): SavedChange {
   const steps = take(names);
   const last = steps.at(-1);
   const copies = readCopies(names, last && 'before' in last ? last.before : {});
-  const next = steps.reduce(applyTo(false), copies);
+  const next = steps.map(stillLeft(names, copies)).reduce(applyTo(false), copies);
   // Some of it was copied when the change was made.
   const parts = PARTS.filter((part) => next[part] !== copies[part] || ownMarks.has(names[part]));
   if (!parts.every((part) => writeCopy(names[part], next[part] ?? []))) {
@@ -166,6 +166,18 @@ function findLeftover(names: ListNames): Step[] {
   if (!Object.keys(marks).length) return [];
   const copyOf = (name: string) => (marks[name] !== undefined ? readCopy(name) : undefined);
   return [{ leftover: { items: copyOf(names.items), bin: copyOf(names.bin) }, marks }];
+}
+
+/**
+ * A tab that is still open saves its work itself, sometimes between the moment this tab found its copy and
+ * now. What localStorage and `stored` both have by now is not left over any more, and the copy from
+ * before must not undo it. Without the database, `stored` is what localStorage has.
+ */
+function stillLeft(names: ListNames, stored: ListState): (step: Step) => Step {
+  const saved = new Map(stored.items?.map((item) => [item.id, item]));
+  const done = new Set(readCopy(names.items)?.filter((item) => sameJson(item, saved.get(item.id))).map(({ id }) => id));
+  const rest = (list?: SyncIdItem[]) => list?.filter(({ id }) => !done.has(id));
+  return (step) => ('leftover' in step ? { ...step, leftover: { items: rest(step.leftover.items), bin: rest(step.leftover.bin) } } : step);
 }
 
 function namesOf(name: string): ListNames | undefined {

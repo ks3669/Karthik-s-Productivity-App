@@ -175,6 +175,23 @@ describe.each([['with the database', true], ['when the database does not work', 
     expect(bin).toEqual([]);
   });
 
+  it('does not undo what the other tab has saved since this one found its copy', async () => {
+    const [a, b] = [await openPage(), await openPage()];
+    const changes = [
+      b.change(edit('three', { title: 'Renamed', updatedAt: 11 })),
+      a.change(edit('one', { title: 'O', updatedAt: 12 })),
+      b.change(edit('three', { title: 'Renamed again', updatedAt: 13 })),
+      // This tab finds the copy of the other one now, and saves only after the pin is in the database.
+      a.change(edit('one', { title: 'On', updatedAt: 14 })),
+      b.change(edit('two', { pinned: true }))
+    ];
+    await Promise.all(changes);
+    const { items } = await saved();
+    expect(items.find(({ id }) => id === 'two')).toMatchObject({ pinned: true });
+    expect(items.find(({ id }) => id === 'one')).toMatchObject({ title: 'On' });
+    expect(items.find(({ id }) => id === 'three')).toMatchObject({ title: 'Renamed again' });
+  });
+
   it('keeps both texts of one note, the later one in the note', async () => {
     const [a, b] = [await openPage(K.NOTES), await openPage(K.NOTES)];
     await a.change(edit('one', { html: 'Later words', updatedAt: 12 }));
