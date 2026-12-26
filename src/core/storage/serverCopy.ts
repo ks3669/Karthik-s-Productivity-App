@@ -48,7 +48,8 @@ export function forgetVersion(key: string, version: string | undefined): void {
   const last = refusals.get(key);
   const count = version && last?.version === version ? last.count + 1 : 1;
   refusals.set(key, { version, count });
-  if (count < 3) return;
+  if (count < 3 || !comparesVersions) return;
+  // Until this page is loaded again.
   comparesVersions = false;
   console.warn('[Playground Sync] The server does not compare versions. Each save looks at what is there first.');
 }

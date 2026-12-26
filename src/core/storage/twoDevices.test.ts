@@ -976,23 +976,39 @@ describe('what an older version of the app or an import has left behind', () => 
 });
 
 describe('a server that is not quite as this app expects', () => {
+  /** How often the console says this, word for word. Somebody can look for it, and it has nothing of anybody's work. */
+  const warned = (line: string) => vi.mocked(console.warn).mock.calls.filter((said) => said.length === 1 && said[0] === line).length;
+
   it('takes everything from two devices, also when it does not know its own versions again', async () => {
     server.set(K.NOTES, [note('start')]);
+    server.set(K.REMINDERS, [note('first')]);
     server.knowsItsVersions = false;
     const [phone, computer] = [await open('phone'), await open('computer')];
     const all = Array.from({ length: 6 }, (_, i) => `thing ${i}`);
-    // Each one adds a note, and a line to the note that both have.
+    // Each one adds a note, a line to the note that both have, and a reminder. The two lists go to the server at the same time.
     for (const [i, name] of all.entries()) {
       const device = [phone, computer][i % 2];
       await device.change(add(name, 100 + i));
       const { html } = (await device.lists()).items.find(({ id }) => id === 'start')!;
       await device.change(edit('start', { html: `${html}<p>${name}</p>`, updatedAt: 200 + i }));
+      const reminders = await device.localStore.get<Note[]>(K.REMINDERS, []);
+      await device.localStore.change(K.REMINDERS, { items: reminders, bin: [] }, { items: [...reminders, note(name, 100 + i)] });
       expect(await device.send()).toBe(true);
     }
+    expect(idsOf(server.get(K.REMINDERS) as Note[]).sort()).toEqual(['first', ...all]);
     const { items } = await inTheEnd(phone, computer);
     expect(idsOf(items).sort()).toEqual(['start', ...all]);
     const { html } = items.find(({ id }) => id === 'start')!;
     expect(html.slice(3, -4).split('</p><p>').sort()).toEqual(['start', ...all]);
+    // Each page says so once. The next one tries again.
+    expect(warned('[Playground Sync] The server does not compare versions. Each save looks at what is there first.')).toBe(2);
+    server.knowsItsVersions = true;
+    phone.close();
+    const next = await open('phone');
+    await next.change(add('later', 300));
+    expect(await next.send()).toBe(true);
+    expect(String(saves().at(-1)![0])).toContain('updated_at=eq.');
+    expect((await inTheEnd(next, computer)).items).toHaveLength(8);
   });
 
   it('is asked for newer rows when it cannot leave out what a device knows already', async () => {
@@ -1005,7 +1021,15 @@ describe('a server that is not quite as this app expects', () => {
     for (let i = 0; i < 3; i += 1) await computer.look();
     expect(idsOf((await computer.lists()).items)).toEqual(['new', 'start']);
     // The first time it has to ask twice.
-    expect(downloads().slice(count).map(([url]) => /updated_at=(gt|not\.in)/.exec(String(url))?.[1])).toEqual(['not.in', 'gt', 'gt', 'gt']);
+    const asked = () => downloads().slice(count).map(([url]) => /updated_at=(gt|not\.in)/.exec(String(url))?.[1]);
+    expect(asked()).toEqual(['not.in', 'gt', 'gt', 'gt']);
+    // The page says so once. The next one tries again.
+    expect(warned('[Playground Sync] The server cannot leave out known rows. From now on, downloads ask for newer ones.')).toBe(1);
+    server.canLeaveOut = true;
+    computer.close();
+    const next = await open('computer');
+    await next.look();
+    expect(asked().slice(4)).toEqual([undefined, 'not.in']);
   });
 
   it('is asked for everything once, when a row was not among the newer ones and it does not take a save of that', async () => {
