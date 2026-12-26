@@ -119,8 +119,11 @@ export function showText(editor: Editor, html: string) {
   const twice = Math.max(0, from - Math.min(to.a, to.b));
   let change = tr.replace(from, to.a + twice, next.slice(from, to.b + twice));
   if (!change.doc.eq(next)) change = editor.state.tr.replaceWith(0, doc.content.size, next.content);
-  // In the middle of what is replaced the cursor would lose its place.
-  if (change.mapping.mapResult(selection.head).deleted) {
+  // In the middle of what is replaced the cursor would lose its place. And it would jump behind words that
+  // are added right where it stands, away from the word somebody is writing.
+  const { deleted, pos } = change.mapping.mapResult(selection.head);
+  const jumps = selection.empty && selection.$head.parentOffset > 0 && pos !== change.mapping.map(selection.head, -1);
+  if (deleted || jumps) {
     const place = behindSameWords(change.doc, selection.$head) ?? Math.min(selection.head, change.doc.content.size);
     change.setSelection(Selection.near(change.doc.resolve(place)));
   }
