@@ -102,6 +102,174 @@ function ModeButton({ placement }: { placement: 'sidebar' | 'header' }) {
   );
 }
 
+type Sidebar = ReturnType<typeof useSidebar>;
+
+function WorkspaceMenu({
+  sidebar, activeView, onNavigate, onSearch, auth, pendingGmailCount, timeLeft, syncIssue, chooseMenu
+}: Pick<AppShellProps, 'activeView' | 'onNavigate' | 'onSearch'> & {
+  sidebar: Sidebar;
+  auth: ReturnType<typeof useAuth>;
+  pendingGmailCount: number;
+  timeLeft?: string;
+  syncIssue: boolean;
+  chooseMenu: Sidebar['choose'];
+}) {
+  const { status, user, openAuthModal } = auth;
+  const { pinned, mode } = sidebar;
+  const hidden = mode === 'hidden';
+  return (
+    <aside
+      id="workspace-navigation"
+      ref={sidebar.panel}
+      className="ws-sidebar"
+      aria-label="Workspace navigation"
+      onClick={(event) => {
+        if ((event.target as Element).closest('.ws-nav-item:not(.ws-mode), .ws-brand')) sidebar.setOpen(false);
+      }}
+    >
+      <div className="ws-brand-row">
+        <button type="button" onClick={() => onNavigate('home')} className="ws-brand" aria-label="Home">
+          <BrandMark />
+          <span className="ws-nav-text">Productivity Hub</span>
+        </button>
+        <button
+          type="button"
+          className="icon-btn ws-side-btn"
+          title={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
+          aria-label={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
+          onClick={() => chooseMenu(pinned ? 'auto' : 'pinned')}
+        >
+          {pinned ? <PanelLeftClose size={16} aria-hidden="true" /> : <PanelLeft size={16} aria-hidden="true" />}
+        </button>
+        {!pinned && (
+          <button
+            type="button"
+            className="icon-btn ws-side-btn"
+            title={hidden ? 'Close' : 'Hide sidebar'}
+            aria-label={hidden ? 'Close sidebar' : 'Hide sidebar'}
+            onClick={() => (hidden ? sidebar.close() : chooseMenu('hidden'))}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
+        <Search size={16} aria-hidden="true" />
+        <span className="ws-nav-text">Search</span>
+        <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
+      </button>
+
+      <nav className="ws-nav" aria-label="Core tools">
+        {WORKSPACE_NAV.map((item) => {
+          const Icon = item.icon;
+          const active = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
+              onMouseEnter={() => prefetchService(item.id)}
+              onClick={() => onNavigate(item.id)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span className="ws-nav-text">{item.label}</span>
+              {item.id === 'pomodoro' && timeLeft !== undefined && (
+                <span className="ws-nav-end tabular-nums">{timeLeft}</span>
+              )}
+              {item.id === 'reminder' && pendingGmailCount > 0 && (
+                <span className="ws-nav-end tabular-nums">{pendingGmailCount}</span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="ws-sidebar-footer">
+        <NotificationButton placement="sidebar" />
+        {status === 'guest' && (
+          <button type="button" className="ws-nav-item auth-signin-btn" onClick={() => openAuthModal('signin')}>
+            <LogIn size={16} aria-hidden="true" />
+            <span className="ws-nav-text">Sign in or sign up</span>
+          </button>
+        )}
+        <ModeButton placement="sidebar" />
+        <button
+          type="button"
+          onMouseEnter={() => prefetchService('settings')}
+          onClick={() => onNavigate('settings')}
+          aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
+          aria-current={activeView === 'settings' ? 'page' : undefined}
+          className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
+        >
+          {status === 'authenticated' && user ? (
+            <AccountAvatar uid={user.id} size={18} />
+          ) : (
+            <Settings size={16} aria-hidden="true" />
+          )}
+          <span className="ws-nav-text">Settings</span>
+          {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function WorkspaceHeader({
+  sidebar, activeView, scrolled, setHeaderSlot, canGoBack, canGoForward, onBack, onForward
+}: Pick<AppShellProps, 'activeView' | 'canGoBack' | 'canGoForward' | 'onBack' | 'onForward'> & {
+  sidebar: Sidebar;
+  scrolled: boolean;
+  setHeaderSlot: (node: HTMLElement | null) => void;
+}) {
+  const { compact, mode } = sidebar;
+  const hidden = !compact && mode === 'hidden';
+  return (
+    <header className="ws-bar" data-scrolled={scrolled}>
+      <div className="ws-bar-start">
+        {hidden && (
+          <button
+            type="button"
+            ref={sidebar.trigger}
+            className="icon-btn"
+            aria-controls="workspace-navigation"
+            aria-expanded={sidebar.opened}
+            aria-label="Open sidebar"
+            title="Open sidebar"
+            onClick={() => sidebar.setOpen(true)}
+          >
+            <PanelLeft size={17} aria-hidden="true" />
+          </button>
+        )}
+        {!compact && (
+          <div className="ws-history" role="group" aria-label="Navigation history">
+            <button type="button" disabled={!canGoBack} onClick={onBack} aria-label="Go back" title="Go back" className="icon-btn">
+              <ChevronLeft size={17} aria-hidden="true" />
+            </button>
+            <button type="button" disabled={!canGoForward} onClick={onForward} aria-label="Go forward" title="Go forward" className="icon-btn">
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {compact && activeView === 'home' && (
+          <span className="ws-brand">
+            <BrandMark />
+            <span>Productivity Hub</span>
+          </span>
+        )}
+      </div>
+      <div className="ws-bar-page" ref={setHeaderSlot} />
+      <div className="ws-bar-end">
+        {hidden && <ModeButton placement="header" />}
+        {(compact || hidden) && <NotificationButton placement="header" />}
+        {compact && activeView === 'home' && <AuthBadge className="ws-mobile-auth" />}
+      </div>
+    </header>
+  );
+}
+
 /**
  * The frame around every page: the sidebar on computers, the bar with five buttons on phones and
  * tablets, and one bar at the top that each page fills with its own name and actions.
@@ -117,7 +285,8 @@ export function AppShell({
   children
 }: AppShellProps) {
   const sidebar = useSidebar();
-  const { status, user, syncStatus, openAuthModal } = useAuth();
+  const auth = useAuth();
+  const { status, user, syncStatus } = auth;
   const { reviewState } = useEmailReview();
   const pomo = usePomodoroContext();
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -127,8 +296,8 @@ export function AppShell({
   const isAuthenticated = status === 'authenticated' && Boolean(user);
   const syncIssue = isAuthenticated && syncStatus.state === 'error';
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
-  const { compact, pinned, mode } = sidebar;
-  const hidden = !compact && mode === 'hidden';
+  const { compact, mode } = sidebar;
+  const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;
 
   /** Closing the menu gives its room to the page, and the page moves there as softly as to another one. */
   const chooseMenu = (choice: typeof mode) => {
@@ -150,146 +319,19 @@ export function AppShell({
           )}
 
           {!compact && (
-            <aside
-              id="workspace-navigation"
-              ref={sidebar.panel}
-              className="ws-sidebar"
-              aria-label="Workspace navigation"
-              onClick={(event) => {
-                if ((event.target as Element).closest('.ws-nav-item:not(.ws-mode), .ws-brand')) sidebar.setOpen(false);
-              }}
-            >
-              <div className="ws-brand-row">
-                <button type="button" onClick={() => onNavigate('home')} className="ws-brand" aria-label="Home">
-                  <BrandMark />
-                  <span className="ws-nav-text">Productivity Hub</span>
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn ws-side-btn"
-                  title={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
-                  aria-label={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
-                  onClick={() => chooseMenu(pinned ? 'auto' : 'pinned')}
-                >
-                  {pinned ? <PanelLeftClose size={16} aria-hidden="true" /> : <PanelLeft size={16} aria-hidden="true" />}
-                </button>
-                {!pinned && (
-                  <button
-                    type="button"
-                    className="icon-btn ws-side-btn"
-                    title={hidden ? 'Close' : 'Hide sidebar'}
-                    aria-label={hidden ? 'Close sidebar' : 'Hide sidebar'}
-                    onClick={() => (hidden ? sidebar.close() : chooseMenu('hidden'))}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
-                <Search size={16} aria-hidden="true" />
-                <span className="ws-nav-text">Search</span>
-                <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
-              </button>
-
-              <nav className="ws-nav" aria-label="Core tools">
-                {WORKSPACE_NAV.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={item.label}
-                      aria-current={active ? 'page' : undefined}
-                      className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
-                      onMouseEnter={() => prefetchService(item.id)}
-                      onClick={() => onNavigate(item.id)}
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                      <span className="ws-nav-text">{item.label}</span>
-                      {item.id === 'pomodoro' && pomo.isRunning && (
-                        <span className="ws-nav-end tabular-nums">{pomo.formattedTime}</span>
-                      )}
-                      {item.id === 'reminder' && pendingGmailCount > 0 && (
-                        <span className="ws-nav-end tabular-nums">{pendingGmailCount}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="ws-sidebar-footer">
-                <NotificationButton placement="sidebar" />
-                {status === 'guest' && (
-                  <button type="button" className="ws-nav-item auth-signin-btn" onClick={() => openAuthModal('signin')}>
-                    <LogIn size={16} aria-hidden="true" />
-                    <span className="ws-nav-text">Sign in or sign up</span>
-                  </button>
-                )}
-                <ModeButton placement="sidebar" />
-                <button
-                  type="button"
-                  onMouseEnter={() => prefetchService('settings')}
-                  onClick={() => onNavigate('settings')}
-                  aria-label={syncIssue ? 'Settings, sync issue' : 'Settings'}
-                  aria-current={activeView === 'settings' ? 'page' : undefined}
-                  className={`ws-nav-item${activeView === 'settings' ? ' is-active' : ''}`}
-                >
-                  {isAuthenticated && user ? (
-                    <AccountAvatar uid={user.id} size={18} />
-                  ) : (
-                    <Settings size={16} aria-hidden="true" />
-                  )}
-                  <span className="ws-nav-text">Settings</span>
-                  {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
-                </button>
-              </div>
-            </aside>
+            <WorkspaceMenu
+              sidebar={sidebar} activeView={activeView} onNavigate={onNavigate} onSearch={onSearch}
+              auth={auth} pendingGmailCount={pendingGmailCount} timeLeft={timeLeft}
+              syncIssue={syncIssue} chooseMenu={chooseMenu}
+            />
           )}
 
           <div className="ws-stage" inert={sidebar.opened}>
             <SnowfallLayer />
-            <header className="ws-bar" data-scrolled={scrolled}>
-              <div className="ws-bar-start">
-                {hidden && (
-                  <button
-                    type="button"
-                    ref={sidebar.trigger}
-                    className="icon-btn"
-                    aria-controls="workspace-navigation"
-                    aria-expanded={sidebar.opened}
-                    aria-label="Open sidebar"
-                    title="Open sidebar"
-                    onClick={() => sidebar.setOpen(true)}
-                  >
-                    <PanelLeft size={17} aria-hidden="true" />
-                  </button>
-                )}
-                {!compact && (
-                  <div className="ws-history" role="group" aria-label="Navigation history">
-                    <button type="button" disabled={!canGoBack} onClick={onBack} aria-label="Go back" title="Go back" className="icon-btn">
-                      <ChevronLeft size={17} aria-hidden="true" />
-                    </button>
-                    <button type="button" disabled={!canGoForward} onClick={onForward} aria-label="Go forward" title="Go forward" className="icon-btn">
-                      <ChevronRight size={17} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-                {compact && activeView === 'home' && (
-                  <span className="ws-brand">
-                    <BrandMark />
-                    <span>Productivity Hub</span>
-                  </span>
-                )}
-              </div>
-              <div className="ws-bar-page" ref={setHeaderSlot} />
-              <div className="ws-bar-end">
-                {hidden && <ModeButton placement="header" />}
-                {(compact || hidden) && <NotificationButton placement="header" />}
-                {compact && activeView === 'home' && <AuthBadge className="ws-mobile-auth" />}
-              </div>
-            </header>
+            <WorkspaceHeader
+              sidebar={sidebar} activeView={activeView} scrolled={scrolled} setHeaderSlot={setHeaderSlot}
+              canGoBack={canGoBack} canGoForward={canGoForward} onBack={onBack} onForward={onForward}
+            />
 
             <div
               ref={body}
@@ -312,7 +354,7 @@ export function AppShell({
               accountId={isAuthenticated ? user?.id : undefined}
               settingsLabel={isAuthenticated ? 'Account settings' : 'Guest settings'}
               syncIssue={syncIssue}
-              timeLeft={pomo.isRunning ? pomo.formattedTime : undefined}
+              timeLeft={timeLeft}
               onNavigate={onNavigate}
             />
           )}
