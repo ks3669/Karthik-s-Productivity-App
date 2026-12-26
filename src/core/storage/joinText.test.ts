@@ -92,6 +92,8 @@ describe.each<[string, string[], string[], string[], string[]]>([
     ['* Tent', '* Lamp', '* Mats']],
   ['a list made of the last row here, a new row below it there', ['Tent'], ['- Tent'], ['Tent', 'Bring food'], ['- Tent', 'Bring food']],
   ['a new row below the last one here, a list made of that one there', ['Tent'], ['Tent', 'Bring food'], ['- Tent'], ['- Tent', 'Bring food']],
+  ['a row gone here that looks like a new line of a list, and another list there', ['Milk'], ['Shop', '- Mint'], ['Milk', 'Later', '- Tea'],
+    ['Shop', '- Mint', 'Later', '- Tea']],
   ['a new list on each side, and the row above it made shorter here', ['Plan 1'], ['Plan', '- Tent 1'], ['Plan 1', '- Lamp'], ['Plan', '- Tent 1', '- Lamp']],
   ['a word taken out here that is bold there', ['Buy fresh milk'], ['Buy milk'], ['Buy <strong>fresh</strong> milk'], ['Buy <strong>fresh</strong> milk']],
   ['a word made bold here that is taken out there', ['Buy fresh milk'], ['Buy <strong>fresh</strong> milk'], ['Buy milk'], ['Buy <strong>fresh</strong> milk']],

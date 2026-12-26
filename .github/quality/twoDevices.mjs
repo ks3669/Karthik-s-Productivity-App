@@ -147,11 +147,17 @@ async function checkReminders(browser, origin) {
 }
 
 async function checkNotes(browser, origin) {
-  const world = await openDevices(browser, origin, 'notes', { [NOTES]: [note('trip', 'Trip plan', 'Train at nine.'), note('list', 'Packing', 'Tent.')] });
+  const toBuy = ['Milk', 'Bread'].map(words => '<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>' +
+    `<div><p>${words}</p></div></li>`).join('');
+  const world = await openDevices(browser, origin, 'notes', { [NOTES]: [note('trip', 'Trip plan', 'Train at nine.'), note('list', 'Packing', 'Tent.'),
+    { ...note('shop', 'Shopping', ''), html: `<ul data-type="taskList">${toBuy}</ul>` }] });
   const { computer, phone, look } = world;
   const text = title => world.rows.get(NOTES).filter(item => item.title.startsWith(title)).map(({ html }) => html.replace(/<[^>]+>/g, '')).join(' | ');
-  const write = async ({ page }, title, words) => {
-    await page.locator('.note-library-title').getByText(title, { exact: true }).first().click();
+  const open = ({ page }, title) => page.locator('.note-library-title').getByText(title, { exact: true }).first().click();
+  const back = ({ page }) => page.getByRole('button', { name: /^(Back to Notes|All Notes)$/ }).filter({ visible: true }).first().click();
+  const write = async (device, title, words) => {
+    const { page } = device;
+    await open(device, title);
     const editor = page.locator('.ProseMirror[contenteditable=true]');
     const edit = page.getByRole('button', { name: 'Edit Note' }).first();
     await editor.or(edit).first().waitFor();
@@ -166,23 +172,41 @@ async function checkNotes(browser, origin) {
   await until(() => text('Trip plan').includes('tickets') && text('Packing').includes('mats') || [text('Trip plan'), text('Packing')],
     'What was written in two notes on two devices is all there');
   await world.untilQuiet('Nobody sends the notes again and again');
-  assert.equal(world.rows.get(NOTES).length, 2);
+  assert.equal(world.rows.get(NOTES).length, 3);
 
-  // Both write in the same note. All words stay, whatever note they are in.
+  // Both write in the same note. It has the words of both, and nobody gets an extra note.
   await look(phone);
   for (const { network } of [computer, phone]) network.isOn = false;
   await computer.page.keyboard.type(' From the computer.');
   await phone.page.keyboard.type(' And a lamp.');
-  await phone.page.getByRole('button', { name: /^(Back to Notes|All Notes)$/ }).filter({ visible: true }).first().click();
+  await back(phone);
   await write(phone, 'Trip plan', ' From the phone.');
   await phone.page.waitForTimeout(300);
   for (const { network } of [computer, phone]) network.isOn = true;
   await Promise.all([look(computer), look(phone)]);
   await until(() => ['tickets', 'From the computer.', 'From the phone.'].every(words => text('Trip plan').includes(words)) &&
     text('Packing').includes('lamp') || [text('Trip plan'), text('Packing')], 'Both texts of one note are there');
-  await world.untilQuiet('Two texts of one note come to rest');
+
+  // On the computer a list is only open to read. A tick there comes before it has heard of what the phone wrote in the list.
+  await back(computer);
+  await open(computer, 'Shopping');
+  const boxes = computer.page.locator('.note-reader-body input[type=checkbox]');
+  await boxes.first().waitFor();
+  await back(phone);
+  await write(phone, 'Shopping', ' and rolls');
+  await until(() => text('Shopping').includes('Bread and rolls') || text('Shopping'), 'What the phone wrote in the list is saved');
+  await boxes.first().click();
+  await until(() => {
+    const { html } = world.rows.get(NOTES).find(({ id }) => id === 'shop');
+    return (html.includes('data-checked="true"') && html.includes('Bread and rolls')) || html;
+  }, 'The list has the tick and the new words');
+  await world.untilQuiet('Notes that two devices wrote in come to rest');
+  assert.deepEqual(world.titles(NOTES), ['Packing', 'Shopping', 'Trip plan']);
+  await computer.page.locator('.note-reader-body').getByText('Bread and rolls').waitFor();
+  assert.equal(await boxes.first().isChecked(), true);
+  assert.equal(await phone.page.locator('.ProseMirror input[type=checkbox]').first().isChecked(), true);
   await world.close();
-  console.log('Notes written on two devices at the same time keep all their words');
+  console.log('Notes written on two devices at the same time keep all their words, and a tick goes together with them');
 }
 
 export async function checkTwoDevices(browser, origin) {

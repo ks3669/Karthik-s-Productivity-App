@@ -338,6 +338,100 @@ describe('what two devices do to the things they both have', () => {
   });
 });
 
+describe('one note that is open on two devices', () => {
+  const box = (words: string, checked = false) => `<li data-checked="${checked}" data-type="taskItem"><label>` +
+    `<input type="checkbox"${checked ? ' checked="checked"' : ''}><span></span></label><div><p>${words}</p></div></li>`;
+  const list = (...lines: string[]) => `<ul data-type="taskList">${lines.join('')}</ul>`;
+  const texts = ({ items }: Lists) => items.map(({ title, html }) => [title, html]);
+  let phone: Device, computer: Device;
+  beforeEach(async () => {
+    server.set(K.NOTES, [note('Trip', 1, { html: list(box('Tent'), box('Mats')) }), note('Other')]);
+    [phone, computer] = [await open('phone'), await open('computer')];
+  });
+  /** Somebody writes letter by letter. What comes in meanwhile does not change the text under their fingers. */
+  const typeOn = async (device: Device, letters: string, page: (typed: string) => string, updatedAt: number, onKey: (count: number) => Promise<unknown>) => {
+    let shown = await device.lists();
+    for (let count = 1; count <= letters.length; count += 1) {
+      const next = { ...shown, ...edit('Trip', { html: page(letters.slice(0, count)), updatedAt: updatedAt + count })(shown) };
+      await device.localStore.change(K.NOTES, shown, next);
+      shown = next;
+      await onKey(count);
+    }
+  };
+
+  it('has what the phone wrote when the computer types before it has heard of that', async () => {
+    await phone.change(edit('Trip', { html: list(box('Tent'), box('Mats'), box('Lamp')), updatedAt: 20 }));
+    await phone.send();
+    await computer.change(edit('Trip', { html: list(box('Tent for two'), box('Mats')), updatedAt: 30 }));
+    await computer.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Tent for two'), box('Mats'), box('Lamp'))], ['Other', '<p>Other</p>']]);
+  });
+
+  it('has what the phone wrote when the computer only ticks a box, and makes no other version', async () => {
+    await phone.change(edit('Trip', { html: `${list(box('Tent for two'), box('Mats'))}<p>Leave at nine</p>`, title: 'Trip in May', updatedAt: 20 }));
+    await phone.send();
+    await computer.change(edit('Trip', { html: list(box('Tent', true), box('Mats')), updatedAt: 30 }));
+    await computer.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip in May', `${list(box('Tent for two', true), box('Mats'))}<p>Leave at nine</p>`], ['Other', '<p>Other</p>']]);
+  });
+
+  it.each([0, 500])('has the words of both when they come back from a time without a network, the second one %i ms later', async (ms) => {
+    network.isDown = true;
+    await phone.change(edit('Trip', { html: list(box('Tent'), box('Mats'), box('Lamp')), updatedAt: 20 }));
+    await computer.change(edit('Trip', { html: list(box('Tent'), box('Two mats')), updatedAt: 30 }));
+    expect(await Promise.all([phone.send(), computer.send()])).toEqual([false, false]);
+    network.isDown = false;
+    await Promise.all([phone.send(), pause(ms).then(() => computer.send())]);
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Tent'), box('Two mats'), box('Lamp'))], ['Other', '<p>Other</p>']]);
+  });
+
+  it('has both lines, one below the other, when both wrote the same one anew', async () => {
+    await phone.change(edit('Trip', { html: list(box('Tent at ten'), box('Mats')), updatedAt: 20 }));
+    await phone.send();
+    await computer.look();
+    await Promise.all([
+      phone.change(edit('Trip', { html: list(box('Tent at six'), box('Mats')), updatedAt: 40 })),
+      computer.change(edit('Trip', { html: list(box('Tent at noon'), box('Mats')), updatedAt: 30 }))
+    ]);
+    await phone.send();
+    await computer.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Tent at noon'), box('Tent at six'), box('Mats'))], ['Other', '<p>Other</p>']]);
+  });
+
+  it('has whole words when the phone writes while the computer is typing', async () => {
+    await typeOn(computer, ' and a lamp', (typed) => list(box(`Tent${typed}`), box('Mats')), 100, async (count) => {
+      if (count === 3) await phone.change(edit('Trip', { html: list(box('Big Tent'), box('Mats, two')), updatedAt: 50 })).then(() => phone.send());
+      if (count === 5) await computer.send();
+    });
+    await computer.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Big Tent and a lamp'), box('Mats, two'))], ['Other', '<p>Other</p>']]);
+  });
+
+  it.each([['right', 50], ['an hour ahead', 3_600_000]])(
+    'makes at most two other versions, not one for every key, when the two texts do not fit together and the clock of the phone is %s', async (_name, updatedAt) => {
+      await typeOn(computer, 'Lamp, rope', (typed) => list(box('Tent'), box('Mats'), box(typed)), 100, async (count) => {
+        if (count === 3) await phone.change(edit('Trip', { html: '<p>Mats, but no list</p>', updatedAt })).then(() => phone.send());
+        if (count > 3) await computer.send();
+      });
+      const { items } = await inTheEnd(phone, computer);
+      expect(items.length).toBeLessThanOrEqual(4);
+      expect(items.map(({ html }) => html)).toEqual(expect.arrayContaining([list(box('Tent'), box('Mats'), box('Lamp, rope')), '<p>Mats, but no list</p>']));
+    });
+
+  it('has every word when the answer to the phone was lost and both go on', async () => {
+    await phone.change(edit('Trip', { html: list(box('Tent'), box('Mats'), box('Lamp')), updatedAt: 20 }));
+    network.losesAnswers = true;
+    expect(await phone.send()).toBe(false);
+    network.losesAnswers = false;
+    await computer.look();
+    await computer.change(edit('Trip', { html: list(box('Tent'), box('Two mats'), box('Lamp')), updatedAt: 30 }));
+    await computer.send();
+    await phone.change(edit('Trip', { html: list(box('Tent'), box('Mats'), box('Lamp'), box('Rope')), updatedAt: 40 }));
+    await phone.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Tent'), box('Two mats'), box('Lamp'), box('Rope'))], ['Other', '<p>Other</p>']]);
+  });
+});
+
 describe('a device that still runs the version before this one', () => {
   /** It sends its whole list, over whatever is there. */
   const older = () => {
@@ -480,6 +574,21 @@ describe('two tabs in one browser, and a phone', () => {
     await phone.send();
     const { items } = await inTheEnd(behind, front, phone);
     expect(items.map(({ html }) => html)).toEqual(['<p>Written anew on the phone</p>']);
+  });
+
+  it('hears what the other one changed before it hears what that one made of it with news from the phone', async () => {
+    server.set(K.NOTES, [note('start')]);
+    const [phone, tab] = [await open('phone'), await open('laptop')];
+    const heard: { rows?: { value: Note[] }[] }[] = [];
+    const listener = new RealChannel('laptop' + 'playground-workspace-v1');
+    listener.onmessage = ({ data }) => heard.push(data);
+    await phone.change(add('from the phone', 20));
+    await phone.send();
+    await tab.change(add('from here', 30));
+    await tab.look();
+    await pause();
+    listener.close();
+    expect(heard.flatMap(({ rows = [] }) => rows.map(({ value }) => idsOf(value)))[0]).toEqual(['from here', 'start']);
   });
 
   it('does not ask again for what the other tab has just sent or downloaded', async () => {

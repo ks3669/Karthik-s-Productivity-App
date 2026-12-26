@@ -217,18 +217,16 @@ async function checkNotes(browser, origin) {
   await a.keyboard.type(', soon,');
   await editor(b).getByText('from the shop, soon, before').waitFor();
 
-  // Both write in it at the same moment. One text stays in the note, the other becomes a note of its own.
-  // Nothing is ever taken away again automatically, so there can be more than one of those.
+  // Both write in it at the same moment. The note has the words of both.
   await b.waitForTimeout(2200);
   await clickBehind(a);
   await clickBehind(b);
   await Promise.all([a.keyboard.type(' Written on the left.', { delay: 20 }), b.keyboard.type(' Written on the right.', { delay: 20 })]);
   await until(async () => {
-    const all = (await saved(a, NOTES)).filter(({ title }) => title.startsWith('Garden'));
-    const found = side => all.some(one => one.html.includes(`Written on the ${side}.`));
-    return (found('left') && found('right')) || all;
+    const { html } = (await saved(a, NOTES)).find(({ title }) => title === 'Garden');
+    return ['left', 'right'].every(side => html.includes(`Written on the ${side}.`)) || html;
   }, 'Both texts are saved');
-  assert.deepEqual([...new Set(await titles(a, NOTES))], ['Books', 'Doctor questions', 'Garden', 'Garden (other version)', 'Recipes']);
+  assert.deepEqual(await titles(a, NOTES), ['Books', 'Doctor questions', 'Garden', 'Recipes']);
   assert.deepEqual(problems, []);
   await context.close();
 }

@@ -190,6 +190,36 @@ it('makes no extra note of a text that its own tab has replaced, although the ot
   for (const tab of [writer, other]) expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([['Plan', '<p>Second</p>'], ['New name', '<p>Other</p>']]);
 });
 
+describe('two tabs that write in one note in turns, while there is news from a phone', () => {
+  const news = (html: string, updatedAt: number) => ({ items: [{ ...start[0], html, updatedAt }, start[1]], bin: [] });
+  const write = (tab: Tab, html: string, updatedAt: number) => {
+    tab.change(edit('n1', { html, updatedAt }));
+    tab.send();
+  };
+  it.each<[string, (one: Tab, two: Tab) => void, string]>([
+    ['the second tab has not heard any of it', (one, two) => {
+      write(two, '<p>Plan a b</p>', 20);
+      one.hear(1);
+      one.look(news('<p>Plan</p><p>From the phone</p>', 15));
+      write(two, '<p>Plan a b c</p>', 30);
+    }, '<p>Plan a b c</p><p>From the phone</p>'],
+    ['the second tab has only heard the first half of it', (one, two) => {
+      one.look(news('<p>Plan</p><p>From the phone</p>', 15));
+      two.hear(0);
+      one.look(news('<p>Plan</p><p>From the phone</p><p>And more</p>', 16));
+      write(two, '<p>Plan a b c</p><p>From the phone</p>', 30);
+    }, '<p>Plan a b c</p><p>From the phone</p><p>And more</p>']
+  ])('knows that nothing happened at the same moment, and makes no extra note: %s', (_name, act, html) => {
+    const [one, two] = tabs;
+    [one, two].forEach((tab) => tab.begin());
+    write(one, '<p>Plan a</p>', 10);
+    two.hear(0);
+    act(one, two);
+    one.hear(1);
+    expect(one.saved().map((note) => [note.title, note.html])).toEqual([['Plan', html], ['Other', '<p>Other</p>']]);
+  });
+});
+
 describe('a hidden tab that has not downloaded what a phone did', () => {
   const [plan, other] = start;
   const newest = { ...plan, html: '<p>Plan, and words from the phone</p>', updatedAt: 50, pinned: true, shareIds: ['s'] };
