@@ -80,6 +80,8 @@ export function HoldToStart({ lengths, holding, onHolding, onStart }: HoldToStar
     if (!isOff) onStart(minutes);
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    // Enter is still down from "Focus" on the page. That was not meant for this button.
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (!step) return;
     event.preventDefault();

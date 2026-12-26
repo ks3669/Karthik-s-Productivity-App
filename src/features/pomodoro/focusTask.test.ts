@@ -18,3 +18,10 @@ it('knows by its words what a clock is for', () => {
   expect(taskOf('Something else', reminders)).toBeNull();
   expect(taskOf('', reminders)).toBeNull();
 });
+
+it('does not guess between two with the same words', () => {
+  const step = { title: 'Call the landlord' };
+  const twins = [{ id: 'a', title: 'Call Sam' }, { id: 'b', title: 'Call Sam' }, { id: 'c', title: 'Move flat', subReminders: [step, step] }];
+  expect(taskOf('Call Sam', twins)).toBeNull();
+  expect(taskOf('Move flat: Call the landlord', twins)).toBeNull();
+});

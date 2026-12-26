@@ -40,6 +40,12 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
   const room = useFocusRoom();
   const say = useSay();
   const [holding, setHolding] = useState<Holding>(NOT_HELD);
+  // A card that fades out may still be held. It counts no more, and letting go of it starts nothing.
+  const isOpen = useRef(false);
+  isOpen.current = room.isOpen;
+  const hold = (now: Holding) => {
+    if (isOpen.current) setHolding(now);
+  };
 
   const isBreak = pomo.currentMode !== 'focus';
   const isGoing = pomo.isRunning || (pomo.remainingSeconds > 0 && pomo.remainingSeconds < pomo.totalSeconds);
@@ -48,6 +54,11 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
   // The words can be changed on the page of the timer. Then the clock is for something else by now.
   const task = isFocusing && room.task?.title !== label ? taskOf(label, reminders) : room.task;
   const last = pomo.lastCompletedSprint;
+  // Found again by its words, it is remembered, or nobody would know at the end what the time was for.
+  const isFound = task !== null && task !== room.task;
+  useEffect(() => {
+    if (isFound) setRoom({ task });
+  });
   const isOver = !isGoing && last !== null && last !== room.seen && last.taskLabel === task?.title;
   const view: View = room.asks ? 'ask' : isOver ? 'over' : !isGoing ? 'idle' : isBreak ? 'rest' : 'focus';
 
@@ -62,7 +73,7 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
 
   const { startRound, switchMode, setTaskLabel } = pomo;
   const start = (minutes: number) => {
-    if (!task) return;
+    if (!task || !isOpen.current) return;
     setHolding(NOT_HELD);
     setRoom({ task, seen: last });
     startRound(task.title, minutes);
@@ -168,7 +179,7 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
           say: 'Look away from the screen for a bit.',
           acts: [
             { words: pause.words, run: pause.run },
-            { words: 'Skip break', run: () => switchMode('focus') }
+            { words: 'Skip break', run: () => { setRoom({ task, seen: last }); switchMode('focus'); } }
           ],
           menu: [list, stop]
         };
@@ -203,7 +214,7 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
             : holding.isHeld
               ? `Let go: ${lengths[holding.index]} minutes`
               : 'One thing. Everything else can wait.',
-          main: <HoldToStart lengths={lengths} holding={holding} onHolding={setHolding} onStart={start} />,
+          main: <HoldToStart lengths={lengths} holding={holding} onHolding={hold} onStart={start} />,
           acts: [{ words: 'Not now', run: close }],
           menu: lengths.slice(1).map((minutes) => ({ words: `Start ${minutes} minutes`, run: () => start(minutes) }))
         };

@@ -28,7 +28,7 @@ const SAVED = [
 ];
 
 export async function checkFocusCard(browser, origin) {
-  await Promise.all([wholeRound, keysAndSlips, oneClock, wayBack, buttonToAdd, smallScreens, withoutCard].map(walk => walk(browser, origin)));
+  await Promise.all([wholeRound, keysAndSlips, oneClock, wayBack, buttonToAdd, smallScreens, withoutCard, afterReload, twins, skippedBreak].map(walk => walk(browser, origin)));
   console.log('Focus card: hold to start, one clock, pause, break, done, the pill, the way back of a tick and the button to add passed');
 }
 
@@ -346,4 +346,82 @@ async function withoutCard(browser, origin) {
   await page.waitForFunction(() => location.hash === '#pomodoro');
   assert.equal(await card.count(), 0);
   await done(/Failed to fetch dynamically imported module/);
+}
+
+/** After a reload the card still knows what the time was for. */
+async function afterReload(browser, origin) {
+  const { page, pill, hold, press, focus, says, saved, stored, closed, done } = await openGuest(browser, origin, DESKTOP);
+  // Enter that is still down from the page starts nothing. Letting go after Escape does not either.
+  await focus(BILL);
+  await hold.focus();
+  assert.equal(await hold.evaluate(one => one.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }))), false, 'Enter that is held does not press the button');
+  await holdFor(page, hold, 700);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await closed();
+  assert.equal(Boolean((await stored(TIMER))?.isRunning), false, 'Letting go after Escape starts nothing');
+
+  await focus(BILL);
+  await says('One thing. Everything else can wait.');
+  await hold.click();
+  await says('Focus · 2 minutes');
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.reload();
+  await pill.getByText(BILL).waitFor();
+  await page.clock.fastForward(121_000);
+  await pill.getByText('Time is up').waitFor();
+  await pill.click();
+  await press('Done');
+  await closed();
+  assert.equal((await saved(BILL)).completed, true);
+  await done();
+}
+
+/** With breaks that start by themselves, skipping one leads to the button to start, not to the round before. */
+async function skippedBreak(browser, origin) {
+  const { page, hold, press, focus, says, done } = await openGuest(browser, origin, DESKTOP, {
+    [TIMER]: JSON.stringify({ durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 1500, autoStart: true, soundEnabled: false })
+  });
+  await focus(BANK);
+  await hold.focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await says('Focus · round 1 of 4');
+  await page.clock.fastForward(25 * 60_000);
+  await says('Break · 5 minutes');
+  await press('Skip break');
+  await hold.waitFor();
+  await done();
+}
+
+/** Two with the same words: after a reload nobody knows which one it was, so nothing offers to tick one. */
+async function twins(browser, origin) {
+  const bank = SAVED.find(one => one.title === BANK);
+  const { page, card, pill, hold, press, says, stored, closed, done } = await openGuest(browser, origin, DESKTOP, {
+    [REMINDERS]: JSON.stringify([...SAVED, { ...bank, id: 'twin' }])
+  });
+  const second = async () => {
+    await page.locator('.reminder-card').filter({ hasText: BANK }).nth(1).hover();
+    await page.getByRole('button', { name: `Focus on reminder: ${BANK}` }).nth(1).click();
+    await card.waitFor();
+  };
+  await second();
+  await hold.click();
+  await says('Focus · 2 minutes');
+  await page.keyboard.press('Escape');
+  await closed();
+  await pill.waitFor();
+  await page.reload();
+  await page.locator('.reminder-card').filter({ hasText: BANK }).nth(1).waitFor();
+  assert.equal((await stored(TIMER)).isRunning, true, 'The clock goes on');
+  assert.equal(await pill.count(), 0, 'Nothing guesses which of the two it is');
+  // "Focus" says which one it is, and only that one is ticked.
+  const pressed = await page.locator('.reminder-card').filter({ hasText: BANK }).nth(1).getAttribute('data-reminder-id');
+  await second();
+  await press('Done');
+  const ticked = (await stored(REMINDERS)).filter(one => one.title === BANK && one.completed);
+  assert.equal(ticked.length, 1, 'One of the two is ticked');
+  assert.equal(ticked[0].id, pressed);
+  await done();
 }
