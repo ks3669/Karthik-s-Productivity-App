@@ -202,7 +202,7 @@ async function checkNotes(browser, origin) {
   }, 'The list has the tick and the new words');
   await world.untilQuiet('Notes that two devices wrote in come to rest');
   assert.deepEqual(world.titles(NOTES), ['Packing', 'Shopping', 'Trip plan']);
-  await computer.page.locator('.note-reader-body').getByText('Bread and rolls').waitFor();
+  await computer.page.locator('.note-reader-body').getByText('Bread and rolls', { exact: true }).waitFor();
   assert.equal(await boxes.first().isChecked(), true);
   assert.equal(await phone.page.locator('.ProseMirror input[type=checkbox]').first().isChecked(), true);
   await world.close();

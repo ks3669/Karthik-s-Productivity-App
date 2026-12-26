@@ -217,14 +217,15 @@ async function checkNotes(browser, origin) {
   await a.keyboard.type(', soon,');
   await editor(b).getByText('from the shop, soon, before').waitFor();
 
-  // Both write in it at the same moment. The note has the words of both.
+  // Both write in it at the same moment, and in the same place. The note has the words of both.
   await b.waitForTimeout(2200);
   await clickBehind(a);
   await clickBehind(b);
-  await Promise.all([a.keyboard.type(' Written on the left.', { delay: 20 }), b.keyboard.type(' Written on the right.', { delay: 20 })]);
+  const both = [' Ask Anna first.', ' Buy compost too.'];
+  await Promise.all([a.keyboard.type(both[0], { delay: 20 }), b.keyboard.type(both[1], { delay: 20 })]);
   await until(async () => {
     const { html } = (await saved(a, NOTES)).find(({ title }) => title === 'Garden');
-    return ['left', 'right'].every(side => html.includes(`Written on the ${side}.`)) || html;
+    return both.every(words => html.includes(words)) || html;
   }, 'Both texts are saved');
   assert.deepEqual(await titles(a, NOTES), ['Books', 'Doctor questions', 'Garden', 'Recipes']);
   assert.deepEqual(problems, []);
