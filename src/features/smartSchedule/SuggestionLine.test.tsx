@@ -32,6 +32,7 @@ const say = (matches: DejaVuMatch[], category: ReminderCategory | null = null, m
   vi.mocked(useSmartSchedule).mockReturnValue({
     status: category ? 'ready' : 'unsure',
     suggestion: category && { source: 'local-ml', schedule: null, displayLabel: null, category, dayType: null, confidence: 0.9 },
+    isGuessing: false,
     downloadProgress: 0,
     canEnable: false,
     enableModel: vi.fn(),
@@ -171,6 +172,29 @@ it('waits a moment for the similar ones, but not forever', () => {
   say([TAXES], 'finance');
   show();
   expect(words()).toBe('Finance might fit');
+});
+
+it('waits a moment for the category as well, before it shows something less helpful', () => {
+  say([DONE], null, { isGuessing: true });
+  show();
+  expect(words()).toBe('');
+  say([DONE], 'finance');
+  show();
+  expect(words()).toBe('Finance might fit');
+  look();
+  press('Dismiss suggestion');
+  expect(words()).toBe('Done before: Old tax return');
+
+  // A close one comes first anyway, so nobody waits for that.
+  say([TAXES], null, { isGuessing: true });
+  show({ title: 'Download the other form' });
+  expect(words()).toBe('Similar task: File taxes');
+
+  say([DONE], null, { isGuessing: true });
+  show({ title: 'Download a third form' });
+  expect(words()).toBe('');
+  act(() => { vi.advanceTimersByTime(800); });
+  expect(words()).toBe('Done before: Old tax return');
 });
 
 it('tells which category can be seen, so that nothing is learned from one that never was', () => {

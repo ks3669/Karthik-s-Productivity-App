@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
+import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { Dialog } from '../../../core/ui/Dialog';
 import { extractTextFromImportedFile, inferTitleFromContent, markdownToTipTapHtml } from '../utils/noteImporter';
 
@@ -19,11 +20,16 @@ export function ImportNoteModal({ onClose, onImported }: ImportNoteModalProps) {
 
   useEffect(() => () => reading.current?.abort(), []);
 
-  // Someone else signed in: this text must not end up in their notes.
+  // Someone else signed in: this text must not end up in their notes. The same event also says that
+  // another device saved something, and then the text stays.
+  const [owner] = useState(getActiveUserScopeId);
   useEffect(() => {
-    window.addEventListener('playground:storage-scope-changed', onClose);
-    return () => window.removeEventListener('playground:storage-scope-changed', onClose);
-  }, [onClose]);
+    const onChanged = () => {
+      if (getActiveUserScopeId() !== owner) onClose();
+    };
+    window.addEventListener('playground:storage-scope-changed', onChanged);
+    return () => window.removeEventListener('playground:storage-scope-changed', onChanged);
+  }, [onClose, owner]);
 
   const read = async (file: File | undefined) => {
     if (!file || busy) return;

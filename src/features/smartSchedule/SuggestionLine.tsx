@@ -30,6 +30,8 @@ interface Suggestion {
   words: ReactNode;
   answers?: ReactNode;
   onClose?: () => void;
+  /** A category would be more helpful than this one. */
+  isLesser?: boolean;
 }
 
 interface SuggestionLineProps {
@@ -96,13 +98,13 @@ function rankSuggestions(
   return [
     ...alike.filter(isClose).map(similar),
     ...(category ? [category] : []),
-    ...alike.filter((match) => !isClose(match)).map(similar),
+    ...alike.filter((match) => !isClose(match)).map((match) => ({ ...similar(match), isLesser: true })),
     ...(turningOn.words ? [turningOn] : [])
   ].filter(({ key }) => !closed.includes(key));
 }
 
 function useVisibleSuggestion(
-  words: string, suggestions: Suggestion[], waitingForMatches: boolean, answeredFor: string
+  words: string, suggestions: Suggestion[], isBetterOnItsWay: boolean, answeredFor: string
 ) {
   const [isOpen, setOpen] = useState(false);
   const [held, setHeld] = useState({ words: '', key: '' });
@@ -114,7 +116,7 @@ function useVisibleSuggestion(
   }, [words]);
 
   // What somebody is reading is not taken away for something better.
-  const isLooking = waitingForMatches && !hasWaited;
+  const isLooking = isBetterOnItsWay && !hasWaited;
   const reading = held.words === words ? suggestions.find(({ key }) => key === held.key) : undefined;
   const shown = reading ?? (isLooking ? undefined : suggestions[0]);
   if (shown && shown !== reading) setHeld({ words, key: shown.key });
@@ -222,9 +224,9 @@ export function SuggestionLine({
     ? rankSuggestions(related.matches, linkedNoteId, similar, offered ? fitting(offered) : null, turningOn, closed)
     : [];
 
-  const { shown, isOpen, place } = useVisibleSuggestion(
-    words, suggestions, offered !== null && !related.answered, answeredFor
-  );
+  // Both models are asked at once. Whichever answers first must not take the place of something better.
+  const isBetterOnItsWay = offered ? !related.answered : smart.isGuessing && Boolean(suggestions[0]?.isLesser);
+  const { shown, isOpen, place } = useVisibleSuggestion(words, suggestions, isBetterOnItsWay, answeredFor);
   // What was closed stays closed until this reminder is added.
   if (!words && closed.length) setClosed([]);
 

@@ -87,22 +87,22 @@ export function serializeWrite<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/**
- * Names whose value in localStorage is newer than the one in the database. The number tells one
- * save from the next.
- */
-export function readPendingIdbMap(): Record<string, number> {
+/** Tells one save from the next. With the name of a tab in front, that tab is about to save it. */
+export type Mark = number | string;
+
+/** Names whose value in localStorage is newer than the one in the database. */
+export function readPendingIdbMap(): Record<string, Mark> {
   try {
     const raw = window.localStorage.getItem(PENDING_IDB_KEYS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, Mark>) : {};
   } catch {
     return {};
   }
 }
 
-function writePendingIdbMap(map: Record<string, number>): void {
+function writePendingIdbMap(map: Record<string, Mark>): void {
   try {
     if (Object.keys(map).length === 0) {
       window.localStorage.removeItem(PENDING_IDB_KEYS_KEY);
@@ -114,15 +114,17 @@ function writePendingIdbMap(map: Record<string, number>): void {
   }
 }
 
-export function markPendingIdbKey(scopedKey: string): number {
+export function markPendingIdbKey(scopedKey: string, tab?: string): Mark {
   dirtyWriteCounter += 1;
-  const map = readPendingIdbMap();
-  map[scopedKey] = dirtyWriteCounter;
-  writePendingIdbMap(map);
-  return dirtyWriteCounter;
+  return setPendingIdbKey(scopedKey, tab ? `${tab}/${dirtyWriteCounter}` : dirtyWriteCounter);
 }
 
-export function clearPendingIdbKey(scopedKey: string, expectedSeq?: number): void {
+export function setPendingIdbKey(scopedKey: string, mark: Mark): Mark {
+  writePendingIdbMap({ ...readPendingIdbMap(), [scopedKey]: mark });
+  return mark;
+}
+
+export function clearPendingIdbKey(scopedKey: string, expectedSeq?: Mark): void {
   const map = readPendingIdbMap();
   if (map[scopedKey] === undefined) return;
   if (expectedSeq !== undefined && map[scopedKey] !== expectedSeq) return;
@@ -199,8 +201,8 @@ export async function saveDevice(
 ): Promise<void> {
   // Mirror synchronously to localStorage and mark dirty immediately so an instant page
   // refresh (0ms after clicking Undo / Keep original) never loses the edit.
-  let pendingSeq: number | undefined;
-  let olderSeq: number | undefined;
+  let pendingSeq: Mark | undefined;
+  let olderSeq: Mark | undefined;
   if (typeof window !== 'undefined' && !isIdbOnlyScopedKey(scoped)) {
     try {
       window.localStorage.setItem(scoped, JSON.stringify(value));

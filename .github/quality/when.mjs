@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { opened } from './account.mjs';
 
 // Choosing when, right below the line it is for. The days in words are the whole answer: one press
 // saves and closes, the row goes to its new place, and one quiet line says so with an "Undo". The
@@ -106,7 +107,11 @@ async function openGuest(browser, origin, { name, ...screen }) {
     /** Which month or months the calendar shows. */
     shows: text => picker.locator('.when-name').getByText(text, { exact: true }).waitFor(),
     /** Every day that is offered now. None when nothing is open. */
-    words: () => page.locator('.unfold.is-on .when-words > button').allInnerTexts(),
+    words: async () => {
+      const all = page.locator('.unfold.is-on .when-words > button');
+      await opened(all);
+      return all.allInnerTexts();
+    },
     closed: () => page.waitForFunction(() => !document.querySelector('.when-words')),
     says: words => page.locator('.said-words').getByText(words, { exact: true }).waitFor(),
     undo: () => page.getByRole('button', { name: 'Undo', exact: true }).click(),

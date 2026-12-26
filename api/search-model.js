@@ -8,6 +8,19 @@ const MAX_LETTERS = 500;
 // Signs, emoji and other scripts take the model about four times as long as Latin letters.
 const effort = (text) => Math.min(1000, text.length + 3 * (text.match(/[^ a-z0-9]/gi)?.length ?? 0));
 
+/** The texts of a request, or null if anything about them is not as the app sends it. */
+function textsIn(body) {
+  let texts;
+  try {
+    texts = (typeof body === 'string' ? JSON.parse(body) : body)?.texts;
+  } catch {
+    return null;
+  }
+  const isFine = Array.isArray(texts) && texts.length <= MAX_TEXTS &&
+    texts.every((text) => typeof text === 'string' && text.trim() && text.length <= MAX_LETTERS);
+  return isFine ? texts : null;
+}
+
 /**
  * Turns texts into codes for smart search. It runs on our own server, saves nothing, logs
  * nothing and passes nothing on. An empty list only wakes the model up.
@@ -26,16 +39,8 @@ export default async function handler(req, res) {
   const authorization = String(req.headers?.authorization || '');
   if (!/^Bearer \S+$/.test(authorization)) return refuse(401, 'Authentication required');
 
-  let texts;
-  try {
-    texts = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body)?.texts;
-  } catch {
-    // Handled below, like any other body without texts.
-  }
-  if (!Array.isArray(texts) || texts.length > MAX_TEXTS ||
-    texts.some((text) => typeof text !== 'string' || !text.trim() || text.length > MAX_LETTERS)) {
-    return refuse(400, 'Invalid texts');
-  }
+  const texts = textsIn(req.body);
+  if (!texts) return refuse(400, 'Invalid texts');
 
   try {
     const answer = await fetch(`${supabaseUrl}/rest/v1/rpc/smart_search_spend`, {
@@ -49,6 +54,7 @@ export default async function handler(req, res) {
     if (answer.status === 401 || answer.status === 403) return refuse(401, 'Authentication required');
     if (!answer.ok) return refuse(503, 'Smart search unavailable');
     const state = await answer.json();
+    if (typeof state !== 'string') return refuse(503, 'Smart search unavailable');
     if (state !== 'on') {
       res.status(200).json({ state });
       return;

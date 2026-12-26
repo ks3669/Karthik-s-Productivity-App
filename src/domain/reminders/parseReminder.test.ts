@@ -71,3 +71,9 @@ it('never strips a reminder down to an empty title', () => {
     repeat: 'none'
   });
 });
+
+it('keeps the day of the week when something comes every week', () => {
+  expect(readReminder('Water the plants every Monday', new Date(2026, 11, 26, 9))).toMatchObject({
+    title: 'Water the plants', repeat: 'weekly', weeklyDays: [1]
+  });
+});

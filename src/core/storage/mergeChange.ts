@@ -424,7 +424,7 @@ function isList(value: unknown): value is SyncIdItem[] {
 }
 
 type Note = SyncIdItem & { title?: string; html?: string; shareIds?: string[] };
-const textOf = (item: SyncIdItem) => (item as Note).html;
+export const textOf = (item: SyncIdItem) => (item as Note).html;
 const OTHER_VERSION = ' (other version)';
 
 /**

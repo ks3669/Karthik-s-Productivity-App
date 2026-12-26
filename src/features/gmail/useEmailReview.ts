@@ -21,6 +21,7 @@ async function persistReviewState(next: EmailReviewState): Promise<void> {
 }
 
 export function useEmailReview() {
+  const [firstOwner] = useState(getActiveUserScopeId);
   const [state, setState] = useState<EmailReviewState>(() => {
     const cached = getLocalStorageJson<EmailReviewState | null>(EMAIL_REVIEW_KEY, null);
     return cached && typeof cached === 'object' ? cached : EMPTY_EMAIL_REVIEW_STATE;
@@ -29,9 +30,12 @@ export function useEmailReview() {
   useEffect(() => {
     let mounted = true;
     let generation = 0;
+    let owner = firstOwner;
     const load = () => {
       const expected = ++generation;
-      setState(EMPTY_EMAIL_REVIEW_STATE);
+      // Only what belongs to somebody else goes at once. The rest stays until it is read again, or it would blink.
+      if (owner !== getActiveUserScopeId()) setState(EMPTY_EMAIL_REVIEW_STATE);
+      owner = getActiveUserScopeId();
       localStore
         .get<EmailReviewState>(EMAIL_REVIEW_KEY, EMPTY_EMAIL_REVIEW_STATE)
         .then((loaded) => {
@@ -58,7 +62,7 @@ export function useEmailReview() {
       window.removeEventListener(REVIEW_EVENT, onLocalUpdate);
       window.removeEventListener('playground:storage-scope-changed', load);
     };
-  }, []);
+  }, [firstOwner]);
 
   const approveCandidate = useCallback(
     async (id: string) => {

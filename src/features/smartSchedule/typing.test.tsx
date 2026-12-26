@@ -10,6 +10,7 @@ import type { useDejaVuMatches } from './memory/useDejaVuMatches';
 import type { LocalSchedulePrediction } from './types';
 
 vi.mock('./registry', () => ({
+  loadActivePredictor: vi.fn(async () => {}),
   enableLocalMl: vi.fn(),
   isLocalMlEnabled: () => true,
   subscribeBgeState: () => () => {},

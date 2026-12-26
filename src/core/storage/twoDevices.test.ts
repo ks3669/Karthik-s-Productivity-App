@@ -626,6 +626,8 @@ describe('devices that do everything in any order', () => {
   /** What was written in one note, and when somebody last did something with it, or deleted it for good. All by the clock of that device. */
   interface Story { words: Map<string, number>; touched: number; purged: number; isSure: boolean }
 
+  /** Every night takes many other ones: `FIRST_RUN` and `RUNS`. */
+  const RUNS = Array.from({ length: Number(process.env.RUNS) || 12 }, (_, i) => (Number(process.env.FIRST_RUN) || 1) + i);
   /** A new note begins with a whole sentence. */
   const sentence = (word: string) => [word, ...['b', 'c', 'd', 'e', 'f'].map((letter) => word + letter)];
 
@@ -694,7 +696,7 @@ describe('devices that do everything in any order', () => {
 
   // The last ones are rare: the server has no bin yet, a note is in both lists for a moment and a third
   // device knows both, or a device knows of something before it has it.
-  it.each([...Array.from({ length: 12 }, (_, i) => i + 1), 1004, 1103, 1725, 2173, 2792])('has every word once, and nothing twice, run %i', async (seed) => {
+  it.each([...RUNS, 1004, 1103, 1725, 2173, 2792])('has every word once, and nothing twice, run %i', async (seed) => {
     const { stories, isExact, losesAnswers, lists: { items, bin } } = await live(seed, 40);
     const all = [...items, ...bin];
     // Words that nobody knew of who deleted a note for good stay in the bin, as another version of it.
@@ -713,7 +715,7 @@ describe('devices that do everything in any order', () => {
     }
   });
 
-  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('loses no word when pages are closed now and then, run %i', async (seed) => {
+  it.each(RUNS)('loses no word when pages are closed now and then, run %i', async (seed) => {
     const { stories, isExact, lists: { items, bin } } = await live(seed, 40, true);
     const all = [...items, ...bin];
     expect(idsOf(all).filter((id) => !stories.has(id.split('-')[0])), 'nothing else came up').toEqual([]);

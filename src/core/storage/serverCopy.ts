@@ -41,12 +41,14 @@ export function takeVersion(key: string, version: string | undefined): void {
 /**
  * The server did not take a save over this version. So another device saved this row, and the next
  * download has to bring it. When that is the very same version again and again, nobody was quicker:
- * then this server cannot compare versions.
+ * then this server cannot compare versions. A save without a version says nothing about that, and two
+ * saves of this tab can take turns.
  */
 export function forgetVersion(key: string, version: string | undefined): void {
   if (versions.get(key) === version) versions.delete(key);
   const last = refusals.get(key);
-  const count = version && last?.version === version ? last.count + 1 : 1;
+  if (last && !version) return;
+  const count = last && last.version === version ? last.count + 1 : 1;
   refusals.set(key, { version, count });
   if (count < 3 || !comparesVersions) return;
   // Until this page is loaded again.

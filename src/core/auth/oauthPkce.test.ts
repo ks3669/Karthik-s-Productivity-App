@@ -307,53 +307,45 @@ describe('api/auth-oauth handler', () => {
     expect(String(expiredRes.headers['set-cookie'])).toContain('Max-Age=0');
   });
 
-  it('exchanges PKCE code server-side, strips provider & refresh tokens, and sets HttpOnly pg_sb_rt', async () => {
+  /** Goes to the provider and comes back as this person. */
+  async function comeBackFrom(provider: string, user: Record<string, unknown>) {
     stubEnv();
+    const headers = { host: 'app.example', 'x-forwarded-proto': 'https', 'x-real-ip': '10.0.0.5' };
     const startRes = makeMockRes();
-    await oauthHandler(
-      {
-        method: 'POST',
-        headers: { host: 'app.example', 'x-forwarded-proto': 'https', 'x-real-ip': '10.0.0.5' },
-        body: { action: 'start', provider: 'azure' }
-      },
-      startRes.res
-    );
+    await oauthHandler({ method: 'POST', headers, body: { action: 'start', provider } }, startRes.res);
     const authUrl = new URL(String(startRes.body.authorizeUrl));
     const redirectBack = new URL(String(authUrl.searchParams.get('redirect_to')));
     const state = String(redirectBack.searchParams.get('oauth_state'));
-    const pkceCookie = cookiePair(startRes.headers['set-cookie'], PKCE_COOKIE_NAME);
+    const cookie = cookiePair(startRes.headers['set-cookie'], PKCE_COOKIE_NAME);
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      Response.json({
-        access_token: 'sb-access-123',
-        refresh_token: 'sb-refresh-secret',
-        provider_token: 'ms-provider-secret',
-        provider_refresh_token: 'ms-provider-refresh-secret',
-        expires_in: 3600,
-        user: {
-          id: 'user-1',
-          email: 'karthik@example.com',
-          email_confirmed_at: '2026-01-01T00:00:00Z',
-          user_metadata: { full_name: 'Karthik' },
-          identities: [{ provider: 'azure', identity_data: { xms_edov: true } }]
-        }
-      })
-    );
-
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      access_token: 'sb-access-123',
+      refresh_token: 'sb-refresh-secret',
+      provider_token: 'ms-provider-secret',
+      provider_refresh_token: 'ms-provider-refresh-secret',
+      expires_in: 3600,
+      user: { id: 'user-1', email: 'ann@example.invalid', email_confirmed_at: '2026-01-01T00:00:00Z', ...user }
+    }));
     const exRes = makeMockRes();
-    await oauthHandler(
-      {
-        method: 'POST',
-        headers: {
-          host: 'app.example',
-          'x-forwarded-proto': 'https',
-          cookie: pkceCookie,
-          'x-real-ip': '10.0.0.5'
-        },
-        body: { action: 'exchange', code: 'auth-code-999', state }
-      },
-      exRes.res
-    );
+    await oauthHandler({ method: 'POST', headers: { ...headers, cookie }, body: { action: 'exchange', code: 'auth-code-999', state } }, exRes.res);
+    return exRes;
+  }
+
+  it.each<[string, string, Record<string, unknown>]>([
+    ['an address that Google has not confirmed', 'google', { email_confirmed_at: null }],
+    ['no address', 'google', { email: '' }],
+    ['a Microsoft address that anybody could have typed', 'azure', { identities: [{ provider: 'azure', identity_data: { xms_edov: false } }] }]
+  ])('lets nobody in with %s', async (_, provider, user) => {
+    const { statusCode, body, headers } = await comeBackFrom(provider, user);
+    expect(statusCode).toBe(403);
+    expect(JSON.stringify([body, headers])).not.toMatch(/sb-access|sb-refresh|ms-provider/);
+    expect(extractSetCookies(headers['set-cookie']).every((cookie) => cookie.includes('Max-Age=0'))).toBe(true);
+  });
+
+  it('exchanges PKCE code server-side, strips provider & refresh tokens, and sets HttpOnly pg_sb_rt', async () => {
+    const exRes = await comeBackFrom('azure', {
+      user_metadata: { full_name: 'Ann' }, identities: [{ provider: 'azure', identity_data: { xms_edov: true } }]
+    });
     expect(exRes.statusCode).toBe(200);
     expect(exRes.body.access_token).toBe('sb-access-123');
     expect(exRes.body.refresh_token).toBeUndefined();

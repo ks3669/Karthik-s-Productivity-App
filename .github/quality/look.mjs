@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { untilSettled } from './notes.mjs';
 
@@ -103,7 +104,7 @@ async function noFlash(browser, origin, errors) {
   assert.equal(seen.size, 4, 'Four different looks were compared');
 
   // An installed app shows these two before there is a page.
-  const app = await (await fetch(origin + '/manifest.webmanifest')).json();
+  const app = JSON.parse(await readFile('dist/manifest.webmanifest', 'utf8'));
   const [firstLook] = seen;
   for (const name of ['theme_color', 'background_color']) {
     const colour = `rgb(${app[name].match(/[0-9a-f]{2}/gi).map(part => parseInt(part, 16)).join(', ')})`;

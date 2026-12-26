@@ -1,0 +1,83 @@
+# Slow and searching tests, every night on the newest main. Nothing here can release anything, and there are no
+# secrets. When one fails, GitHub writes a mail. Public repositories pay nothing for these minutes.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 9 * * *' # 02:17 in Denver, 03:17 in summer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  sabotage:
+    name: Break lines on purpose
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Other lines every night.
+      - run: FIRST_RUN=${{ github.run_number }} node .github/quality/sabotage.mjs 60
+
+  stories:
+    name: Thousands of stories of several devices
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: FIRST_RUN=$((${{ github.run_number }} * 1000)) RUNS=600 npx vitest run src/core/storage/twoDevices.test.ts -t "run "
+
+  random:
+    name: Press and type whatever there is
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://mock.supabase.co
+          VITE_SUPABASE_ANON_KEY: synthetic
+      - run: npm ci --prefix .github/quality --ignore-scripts
+      - run: .github/quality/node_modules/.bin/playwright install --only-shell chromium
+      - run: FIRST_RUN=$((${{ github.run_number }} * 1000)) RUNS=300 node .github/quality/browser.mjs checkRandomUse
+
+  packages:
+    name: Known holes in packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      # What visitors and our server get. A hole in a tool that only builds the app is no danger for them.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --omit=dev --audit-level=high --prefix local-notifier/search

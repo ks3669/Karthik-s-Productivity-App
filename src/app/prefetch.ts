@@ -1,21 +1,20 @@
 import type { AppView } from '../core/theme/ThemeContext';
 
 const prefetched = new Set<AppView>();
+const PAGES: Partial<Record<AppView, () => Promise<unknown>>> = {
+  pomodoro: () => import('../features/pomodoro'),
+  reminder: () => import('../features/reminders'),
+  notes: () => import('../features/notes'),
+  settings: () => import('../features/settings/AccountSettingsPage')
+};
 
 /** Loads a page before it is asked for: when the mouse comes near, or a finger touches its button. */
 export function prefetchService(view: AppView): void {
   if (prefetched.has(view)) return;
   prefetched.add(view);
 
-  if (view === 'pomodoro') {
-    void import('../features/pomodoro');
-  } else if (view === 'reminder') {
-    void import('../features/reminders');
-  } else if (view === 'notes') {
-    void import('../features/notes');
-  } else if (view === 'settings') {
-    void import('../features/settings/AccountSettingsPage');
-  }
+  // Nobody has asked for the page yet, so nothing is wrong when it does not arrive. The next chance counts again.
+  PAGES[view]?.().catch(() => prefetched.delete(view));
 }
 
 export function prefetchAllIdle(): () => void {
