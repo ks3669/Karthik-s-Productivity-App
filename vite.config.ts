@@ -10,7 +10,8 @@ export default defineConfig({
     tailwindcss(),
     zippedModel(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version waits until nobody would lose anything: src/app/newVersion.ts and public/sw-wait.js.
+      registerType: 'prompt',
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'Productivity Hub',
@@ -40,6 +41,7 @@ export default defineConfig({
         globIgnores: [
           'google1911293dd4534264.html',
           'karthik-creator.*',
+          'sw-wait.js',
           'assets/pdf-*.js',
           'assets/bgeWebWorker-*.js',
           'assets/bge-small-heads-*.js',
@@ -48,7 +50,7 @@ export default defineConfig({
           'assets/html2canvas.esm-*.js',
           'assets/index.es-*.js'
         ],
-        skipWaiting: true,
+        importScripts: ['sw-wait.js'],
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         // Only public assets. Never cache uploaded content, session data or API calls.
