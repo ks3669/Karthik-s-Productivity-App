@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { ModeSwitch } from './components/ModeSwitch';
 import { ProgressRing } from './components/ProgressRing';
+import { SailingScene } from './components/SailingScene';
 import { RoundDone } from './components/RoundDone';
 import { TaskLine } from './components/TaskLine';
 import { TimerHeader } from './components/TimerHeader';
@@ -72,6 +73,13 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [pomo]);
 
+  const clock = {
+    totalSeconds: pomo.totalSeconds,
+    remainingSeconds: pomo.remainingSeconds,
+    formattedTime: pomo.formattedTime,
+    statusText: pomo.statusText,
+    isRunning: pomo.isRunning
+  };
   const done = pomo.completedFocusSessions % ROUNDS;
   const doneInWords = `${done} of ${ROUNDS} rounds before a long break`;
 
@@ -80,6 +88,7 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
       className="page timer spread"
       data-mode={pomo.currentMode}
       data-running={pomo.isRunning}
+      data-view={pomo.view}
       aria-label="Focus Timer"
     >
       <TimerHeader />
@@ -95,13 +104,7 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
           }}
           className={`timer-place${isFound ? ' just-found' : ''}`}
         >
-          <ProgressRing
-            totalSeconds={pomo.totalSeconds}
-            remainingSeconds={pomo.remainingSeconds}
-            formattedTime={pomo.formattedTime}
-            statusText={pomo.statusText}
-            isRunning={pomo.isRunning}
-          />
+          {pomo.view === 'scene' ? <SailingScene mode={pomo.currentMode} {...clock} /> : <ProgressRing {...clock} />}
         </div>
 
         <div className="timer-side">

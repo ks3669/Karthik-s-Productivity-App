@@ -1,0 +1,217 @@
+/* The Focus Timer as a picture: a boat between two islands. The clock, the buttons and everything else
+   stand where they stand in the plain view, so changing the view moves nothing.
+
+   It stays light. The islands, the hills and the water are drawn once. What moves are the boat and the
+   dots, and only by `transform`, which the graphics chip does without drawing anything again. Without a
+   running clock they stand still, and for people who asked for less motion too (base.css). */
+@layer components {
+  .scene {
+    width: var(--dial);
+    height: var(--dial);
+  }
+  .scene > .timer-words {
+    position: relative;
+    text-align: center;
+  }
+
+  /* It takes the whole width of the page. Its height goes from the white line, where it is only a hint,
+     to the rounds below the buttons, where the water becomes the page again. */
+  .scene-view {
+    --isle: clamp(104px, 27cqw, 290px);
+    /* From the top of the clock to the water. */
+    --shore: calc(var(--dial) * 0.8);
+    --above-clock: 60px;
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: calc(var(--dial) + var(--above-clock) + 190px);
+    margin-top: calc(-1 * var(--above-clock));
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .scene-view > * {
+    position: absolute;
+  }
+  .scene-sky {
+    top: 0;
+    width: 100%;
+    height: calc(var(--shore) + var(--above-clock) + 1px);
+    background: linear-gradient(transparent 10%, color-mix(in srgb, var(--sea-sky) 12%, transparent) 45%, color-mix(in srgb, var(--sea-sky) 85%, transparent));
+  }
+  .scene-moon {
+    top: 44px;
+    left: 71%;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--sea-light);
+    box-shadow: 0 0 36px 6px color-mix(in srgb, var(--sea-lamp) 30%, transparent);
+  }
+  .scene-water {
+    top: calc(var(--shore) + var(--above-clock));
+    bottom: 0;
+    width: 100%;
+    background: linear-gradient(var(--sea-water), color-mix(in srgb, var(--sea-water) 45%, transparent) 45%, transparent);
+  }
+  /* In both islands the water is at 170 of 240. */
+  .scene-start,
+  .scene-far {
+    top: calc(var(--shore) + var(--above-clock) - var(--isle) * 0.68);
+    width: var(--isle);
+    aspect-ratio: 1;
+    overflow: visible;
+  }
+  .scene-start {
+    left: calc(var(--isle) * -0.16);
+  }
+  /* Far away it is pale, as if in the mist. It gets its colours while the boat comes nearer. */
+  .scene-far {
+    right: 0;
+    opacity: calc(0.6 + 0.4 * var(--awake));
+    filter: saturate(calc(0.4 + 0.6 * var(--awake)));
+    transition: opacity 1s linear;
+  }
+  .scene-mirror {
+    opacity: 0.4;
+  }
+
+  .scene-way {
+    --boat: calc(var(--isle) * 0.3);
+    top: calc(var(--shore) + var(--above-clock) + var(--isle) * 0.05);
+    right: calc(var(--isle) * 0.96);
+    left: calc(var(--isle) * 0.86);
+  }
+  /* As wide as its way is long. So a shift by its own width brings the boat to the other island. */
+  .scene-boat,
+  .scene-trail {
+    position: absolute;
+    left: 0;
+    width: calc(100% - var(--boat));
+  }
+  .scene-boat {
+    transform: translateX(calc(var(--sailed) * 100%));
+    transition: transform 0.9s linear;
+  }
+  .scene-boat > svg {
+    position: absolute;
+    bottom: calc(var(--boat) * -0.18);
+    width: var(--boat);
+    transform-origin: 50% 90%;
+    animation: scene-rock 6s ease-in-out infinite;
+  }
+  .scene-trail {
+    display: flex;
+    justify-content: space-between;
+  }
+  .scene-trail > i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--pal-accent);
+    opacity: 0;
+    transition: opacity var(--out) var(--soft);
+    animation: scene-hop 4.8s linear calc(var(--at) * 0.11s) infinite;
+  }
+  .scene-trail > .is-on {
+    opacity: 0.7;
+  }
+  .scene[data-running='false'] :is(.scene-boat > svg, .scene-trail > i) {
+    animation-play-state: paused;
+  }
+  @keyframes scene-hop {
+    0%, 14%, 100% {
+      transform: none;
+    }
+    7% {
+      transform: translateY(-6px);
+    }
+  }
+  @keyframes scene-rock {
+    0%, 100% {
+      transform: rotate(-0.8deg);
+    }
+    50% {
+      transform: translateY(1.5px) rotate(0.8deg);
+    }
+  }
+  @container stage (max-width: 700px) {
+    .scene-trail > i:nth-child(even) {
+      display: none;
+    }
+    .scene-moon {
+      top: calc(var(--above-clock) + 14px);
+      left: 84%;
+      width: 24px;
+      height: 24px;
+      box-shadow: 0 0 28px 4px color-mix(in srgb, var(--sea-lamp) 22%, transparent);
+    }
+  }
+
+  /* Where the clock and the buttons stand side by side the picture stays with the clock. */
+  @media (max-height: 560px) and (min-width: 600px) {
+    .scene {
+      position: relative;
+      width: min(44cqw, 24rem);
+    }
+    .scene-view {
+      --isle: 104px;
+      --above-clock: 0px;
+      inset: 0;
+      height: auto;
+      margin: 0;
+      border-radius: var(--box);
+      background: var(--pal-card);
+    }
+    .scene > .timer-words {
+      padding-top: 8px;
+    }
+    .scene-moon,
+    .scene-trail > i:not(:nth-child(3n + 1)) {
+      display: none;
+    }
+  }
+
+  /* One look has no colours at all. */
+  body[data-theme-palette='monochrome'] :is(.scene-sky, .scene-moon, .scene-water, .scene-start, .scene-boat > svg) {
+    filter: grayscale(1);
+  }
+  body[data-theme-palette='monochrome'] .scene-far {
+    filter: grayscale(1);
+  }
+
+  .sea-star { fill: var(--sea-star); }
+  .sea-far { fill: var(--sea-far); }
+  .sea-near { fill: var(--sea-near); }
+  .sea-lamp { fill: var(--sea-lamp); }
+  .sea-stone { fill: var(--sea-stone); }
+  .sea-stone-dark { fill: var(--sea-stone-dark); }
+  .sea-stone-deep { fill: var(--sea-stone-deep); }
+  .sea-hull { fill: var(--sea-hull); }
+  .sea-sail { fill: var(--sea-sail); }
+  .sea-sail-shade { fill: var(--sea-sail-shade); }
+  .sea-leaf { fill: var(--sea-leaf); }
+  .sea-leaf-dark { fill: var(--sea-leaf-dark); }
+  .sea-leaf-deep { fill: var(--sea-leaf-deep); }
+  .sea-sand { fill: var(--sea-sand); }
+  .sea-tower { fill: var(--sea-tower); }
+  .sea-brick { fill: var(--sea-brick); }
+  .sea-clay { fill: var(--sea-clay); }
+  .sea-ochre { fill: var(--sea-ochre); }
+  .sea-blue { fill: var(--sea-blue); }
+  .sea-rose { fill: var(--sea-rose); }
+  .sea-roof { fill: var(--sea-roof); }
+  .sea-shade { fill: var(--sea-shade); }
+  .sea-line {
+    fill: none;
+    stroke: var(--sea-stone-deep);
+    stroke-width: 4;
+  }
+  .sea-beam-start {
+    stop-color: var(--sea-beam);
+    stop-opacity: 0.22;
+  }
+  .sea-beam-end {
+    stop-color: var(--sea-beam);
+    stop-opacity: 0;
+  }
+}

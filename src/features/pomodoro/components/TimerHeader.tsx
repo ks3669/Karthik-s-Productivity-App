@@ -6,6 +6,7 @@ import { useSay } from '../../../core/ui/useSay';
 import { usePomodoroContext } from '../PomodoroContext';
 import { ModeSwitch } from './ModeSwitch';
 import { TimerOptions } from './TimerOptions';
+import { ViewMenu } from './ViewMenu';
 
 const SOUNDS = { off: 'Off', rain: 'Rain', brown: 'Brown noise' } as const;
 
@@ -25,6 +26,7 @@ export function TimerHeader() {
   return (
     <PageHeader title="Focus Timer">
       <ModeSwitch className="timer-modes-above" />
+      <ViewMenu />
       <button
         type="button"
         className="icon-btn"

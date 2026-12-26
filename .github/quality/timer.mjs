@@ -31,10 +31,10 @@ const SAVED = [
 
 export async function checkTimer(browser, origin) {
   // Two at a time. More open pages would only make each other slow.
-  await Promise.all([[smallScreens], [theClock, theRounds, theLine, calmMotion]].map(async walks => {
+  await Promise.all([[smallScreens, theScene], [theClock, theRounds, theLine, calmMotion]].map(async walks => {
     for (const walk of walks) await walk(browser, origin);
   }));
-  console.log('Focus Timer: the clock, its keys, breaks, own lengths, sounds, rounds, focus log and reminders passed');
+  console.log('Focus Timer: the clock, its keys, breaks, own lengths, sounds, rounds, focus log, reminders and the scene passed');
 }
 
 /** Asks again until the answer is yes. The clock of the page stands still, so it cannot do the waiting. */
@@ -326,6 +326,76 @@ async function theLine(browser, origin) {
 
 /** Small screens, also a phone in the browser with its bars, one on its side, and a window at 200 percent. */
 const SMALL = [[320, 568], [375, 553], [390, 664], [844, 390], [720, 450]];
+
+/** The other view. The plain one is what everybody gets, and the scene must not be in the way of anything. */
+async function theScene(browser, origin) {
+  const { page, button, press, kind, later, opens, stored, done } = await openGuest(browser, origin, { ...DESKTOP, reducedMotion: 'no-preference' });
+  const scene = page.locator('.scene');
+  const main = page.locator('#startPauseBtn');
+  const choose = async (from, to) => {
+    await press(`View: ${from}`);
+    await page.locator('.menu').getByRole('button', { name: to }).click();
+    await button(`View: ${to}`).waitFor();
+  };
+  const boat = async () => (await page.locator('.scene-boat > svg').boundingBox()).x;
+  const moving = () => page.evaluate(() => document.getAnimations().filter(one =>
+    one.playState === 'running' && String(one.animationName).startsWith('scene-')).length);
+  /** The boat glides for a moment. */
+  const settle = () => page.waitForTimeout(1100);
+
+  assert.equal(await scene.count(), 0, 'Without a choice there is only the clock');
+  const before = await main.boundingBox();
+  await choose('Plain', 'Scene');
+  assert.deepEqual(await main.boundingBox(), before, 'The other view does not move the button');
+  assert.equal((await stored(TIMER)).view, 'scene');
+  assert.equal(await moving(), 0, 'Nothing moves before the clock runs');
+
+  const from = await boat();
+  await press('Start');
+  await later(12 * MINUTE);
+  await settle();
+  const half = await boat();
+  assert(half > from + 100, 'The boat is on its way');
+  assert(await moving() > 10, 'The dots and the boat move while the clock runs');
+  assert.equal(await page.locator('#timerDisplay').textContent(), '13:00');
+  await press('Pause');
+  assert.equal(await moving(), 0, 'They stand still in a pause');
+  await kind('Short break');
+  await settle();
+  const there = await boat();
+  assert(there > half + 100, 'In a break the boat rests at the other island');
+  await kind('Focus');
+  await settle();
+  assert(Math.abs(await boat() - from) < 2, 'The next round begins at the quiet island');
+
+  await page.reload();
+  await opens(scene);
+  await button('View: Scene').waitFor();
+  await choose('Scene', 'Plain');
+  assert.equal(await scene.count(), 0);
+  assert.equal((await stored(TIMER)).view, undefined, 'Plain needs nothing written down');
+  await done();
+
+  for (const [width, height] of [...SMALL, [1280, 800], [1720, 950]]) {
+    const at = `${width} × ${height}`;
+    const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 700, view: 'scene', soundEnabled: false };
+    const small = await openGuest(browser, origin, { viewport: { width, height }, ...(width < 700 && TOUCH) }, { timer });
+    for (const name of ['Resume', 'Reset', 'Skip', 'View: Scene', 'Timer settings']) {
+      assert(await small.button(name).evaluate(one => {
+        const { left, right, top, bottom } = one.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && one.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      }), `${at}: "${name}" is in reach in the scene`);
+    }
+    assert(await small.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll`);
+    assert(await small.page.locator('.page-title').evaluate(one => one.scrollWidth <= one.clientWidth), `${at}: the name of the page is not cut off`);
+    // For somebody who asked for less motion nothing in the picture moves.
+    await small.press('Resume');
+    await small.page.waitForTimeout(100);
+    assert.equal(await small.page.evaluate(() => document.getAnimations().filter(one =>
+      one.playState === 'running' && String(one.animationName).startsWith('scene-')).length), 0, `${at}: calm motion`);
+    await small.done();
+  }
+}
 
 async function smallScreens(browser, origin) {
   const due = ['Water the plants', 'Buy milk', 'Call Mia'].map(title => reminder(title, '2026-12-23', '09:41'));

@@ -178,6 +178,35 @@ body {
   --hue-blue: #4f86b8;
   --hue-purple: #8b70bd;
   --hue-pink: #c06a97;
+
+  /* The picture of the Focus Timer, a boat between two islands: a pale morning by day. The quiet island
+     is stone, the one ahead has all the colours. Never used for words. */
+  --sea-sky: #f3d9c6;
+  --sea-water: #a9c3d6;
+  --sea-far: #cdc6dc;
+  --sea-near: #b3b1cd;
+  --sea-star: transparent;
+  --sea-light: #fff6e2;
+  --sea-lamp: #ffe2a0;
+  --sea-beam: transparent;
+  --sea-stone: #a3a7b8;
+  --sea-stone-dark: #7f8498;
+  --sea-stone-deep: #636980;
+  --sea-hull: #3b3450;
+  --sea-sail: #fffaf0;
+  --sea-sail-shade: #e4d6c4;
+  --sea-leaf: #5f9a78;
+  --sea-leaf-dark: #3d7a72;
+  --sea-leaf-deep: #6c6aa0;
+  --sea-sand: #e3bf94;
+  --sea-tower: #fff4e4;
+  --sea-brick: #c4614f;
+  --sea-clay: #d9825f;
+  --sea-ochre: #e0ad55;
+  --sea-blue: #5f8fb8;
+  --sea-rose: #cf7f9c;
+  --sea-roof: #7c4458;
+  --sea-shade: rgb(40 24 60 / 0.16);
 }
 
 body[data-active-mode='dark'] {
@@ -205,6 +234,33 @@ body[data-active-mode='dark'] {
   --hue-blue: #6b9fd0;
   --hue-purple: #a48bd3;
   --hue-pink: #d381ab;
+
+  --sea-sky: #55446a;
+  --sea-water: #35315a;
+  --sea-far: #3a3358;
+  --sea-near: #2a2645;
+  --sea-star: #ffffff;
+  --sea-light: #fff1d2;
+  --sea-lamp: #ffdf9c;
+  --sea-beam: #ffe0a0;
+  --sea-stone: #565c73;
+  --sea-stone-dark: #3a4056;
+  --sea-stone-deep: #282c3e;
+  --sea-hull: #0d0b16;
+  --sea-sail: #f1e4ca;
+  --sea-sail-shade: #c8b594;
+  --sea-leaf: #3f7a5c;
+  --sea-leaf-dark: #28605f;
+  --sea-leaf-deep: #493a70;
+  --sea-sand: #b98c66;
+  --sea-tower: #eadcc6;
+  --sea-brick: #b9574a;
+  --sea-clay: #c96f52;
+  --sea-ochre: #cf9d4c;
+  --sea-blue: #4f7fae;
+  --sea-rose: #bd6a8b;
+  --sea-roof: #5b2f47;
+  --sea-shade: rgb(16 8 32 / 0.3);
 }
 
 /* At night a window or a menu is a step lighter than the page, and the quiet fill would nearly vanish
