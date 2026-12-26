@@ -357,31 +357,35 @@ export async function listSlots(uid?: string): Promise<Slot[]> {
   return found.sort((a, b) => trashFirst(a.base, b.base) || b.stamp - a.stamp);
 }
 
+// Open everything first. Applying it then happens in one step, so the screen never shows half.
+async function openSavedCopies(uid: string) {
+  const kept: Array<[base: string, content: Sealed, json: string]> = [];
+  for (const [base, content] of setAside) {
+    if (isVaultLockedForUser(uid)) break;
+    const json = await openContent(uid, base, content).catch(() => undefined);
+    if (json !== undefined) kept.push([base, content, json]);
+  }
+  const opened: Array<[Slot, string]> = [];
+  const slots = getAccountKey(uid) ? await listSlots(uid) : [];
+  const others = slots.length ? await openTabs() : new Set<string>();
+  others.delete(tab);
+  for (const saved of slots) {
+    if (others.has(saved.holder)) continue;
+    try {
+      const json = await openValue(uid, saved.base, saved.box);
+      if (json !== undefined) opened.push([saved, json]);
+    } catch {
+      // Damaged, or saved with a key that no longer exists. It expires on its own.
+    }
+  }
+  return { kept, opened };
+}
+
 /** Loads work that a closed or crashed tab could not upload, and work set aside by a vault lock. */
 export function restoreSaved(uid: string): Promise<unknown> {
   restoring = restoring.then(async () => {
     if (getActiveUserScopeId() !== uid) return;
-    // Open everything first. Applying it then happens in one step, so the screen never shows half.
-    const kept: Array<[base: string, content: Sealed, json: string]> = [];
-    for (const [base, content] of setAside) {
-      if (isVaultLockedForUser(uid)) break;
-      const json = await openContent(uid, base, content).catch(() => undefined);
-      if (json !== undefined) kept.push([base, content, json]);
-    }
-    const opened: Array<[Slot, string]> = [];
-    const slots = getAccountKey(uid) ? await listSlots(uid) : [];
-    const others = slots.length ? await openTabs() : new Set<string>();
-    others.delete(tab);
-    for (const saved of slots) {
-      if (others.has(saved.holder)) continue;
-      try {
-        const json = await openValue(uid, saved.base, saved.box);
-        if (json !== undefined) opened.push([saved, json]);
-      } catch {
-        // Damaged, or saved with a key that no longer exists. It expires on its own.
-      }
-    }
-
+    const { kept, opened } = await openSavedCopies(uid);
     if (getActiveUserScopeId() !== uid) return;
     const locked = isVaultLockedForUser(uid);
     for (const [base, content, json] of kept) {
