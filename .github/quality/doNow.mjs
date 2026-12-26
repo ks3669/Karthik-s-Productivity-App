@@ -156,13 +156,18 @@ async function openGuest(browser, origin, screen, reminders) {
     const box = await atRest(name);
     await card.getByRole('button', { name, exact: true }).dblclick({ position: { x: box.width / 2, y: box.height * height } });
   };
-  /** Two taps on the same spot of the screen, a set time apart, whatever is there by then. */
+  /**
+   * Two taps on the same spot of the screen, a set time apart, whatever is there by then. The clock of the page
+   * stands still for them. On a slow machine the second tap would else come so late that the card rightly takes it.
+   */
   const tapTwice = async (name, gap) => {
     const box = await atRest(name);
     const spot = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
     await page.mouse.click(...spot);
-    await page.waitForTimeout(gap);
+    await page.clock.runFor(gap);
     await page.mouse.click(...spot);
+    await page.clock.resume();
   };
   /** The card while it is on task `position` of `total` of a batch. */
   const step = (position, total, title) => card
@@ -260,7 +265,7 @@ async function offersAndStarts(browser, origin, screen) {
   // the card shows by then, for example on "Done".
   await press('Pick another');
   assert.equal((await shows()).title, '3 Quick Calls');
-  await tapTwice('Start 2 minutes', 220);
+  await tapTwice('Start 2 minutes', 340);
   await step(1, 3, 'Call the dentist').waitFor();
   assert.equal(await pageOpen(), 'home', `${screen.name}: "Start 2 minutes" runs right in the card`);
   await page.waitForTimeout(700);
