@@ -35,8 +35,8 @@ const signOutTabs: (() => void)[] = [];
 async function openTab(uid: string | null, { sync = true, keepOthers = false } = {}) {
   if (!keepOthers) closeTabs();
   vi.resetModules();
-  const [store, scope, account, leftovers] = await Promise.all([
-    import('./localStore'), import('./scope'), import('./accountStore'), import('./leftovers')
+  const [store, scope, account, leftovers, status] = await Promise.all([
+    import('./localStore'), import('./scope'), import('./accountStore'), import('./leftovers'), import('./syncStatus')
   ]);
   if (uid) {
     signedIn = uid;
@@ -48,7 +48,7 @@ async function openTab(uid: string | null, { sync = true, keepOthers = false } =
   signOutTabs.push(() => scope.setActiveUserScopeId(null));
   scope.setActiveUserScopeId(uid);
   if (uid && sync) await store.syncUserWorkspaceNow(uid, { fullRefresh: true });
-  return { ...store, ...scope, ...account, ...leftovers };
+  return { ...store, ...scope, ...account, ...leftovers, ...status };
 }
 
 beforeEach(() => {
@@ -148,6 +148,24 @@ it('retries the workspace and its device key with the renewed session', async ()
   expect(tab.getSyncStatus().state).toBe('synced');
 });
 
+it('asks for nothing more once somebody else has signed in while a download waited for a new session', async () => {
+  const tab = await openTab(ANN, { sync: false });
+  const auth = await import('../auth/supabaseAuthAdapter');
+  vi.spyOn(auth, 'refreshSupabaseSession').mockImplementation(async () => {
+    tab.setActiveUserScopeId(BEN);
+    tab.updateSyncStatus({ state: 'synced', lastSyncedAt: 5 });
+    return 'renewed';
+  });
+  const downloads: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    if (!String(url).endsWith('/rpc/account_device_key')) downloads.push(String(url));
+    return new Response(null, { status: 401 });
+  });
+  expect(await tab.hydrateUserWorkspaceFromServer(ANN)).toBe(false);
+  expect(downloads).toHaveLength(1);
+  expect(tab.getSyncStatus()).toEqual({ state: 'synced', lastSyncedAt: 5 });
+});
+
 it('keeps the pending edit if the upload is still unauthorized after one retry', async () => {
   const tab = await openTab(ANN);
   const auth = await import('../auth/supabaseAuthAdapter');
@@ -164,6 +182,35 @@ it('keeps the pending edit if the upload is still unauthorized after one retry',
   expect(tab.getUnsent(ANN)[K.NOTES]).toBeDefined();
   expect(tab.getSyncStatus().lastError).toBe('Cloud push HTTP 401');
   expect(deviceText()).not.toContain('Pending');
+});
+
+it.each(['renewed', null])('sends nothing again once somebody else has signed in (new session: %s)', async (session) => {
+  const tab = await openTab(ANN);
+  const auth = await import('../auth/supabaseAuthAdapter');
+  vi.spyOn(auth, 'refreshSupabaseSession').mockImplementation(async () => {
+    tab.setActiveUserScopeId(BEN);
+    tab.updateSyncStatus({ state: 'synced', lastSyncedAt: 5 });
+    return session;
+  });
+  const server = vi.mocked(fetch).getMockImplementation()!;
+  const sent: (string | null)[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST') return server(url, init);
+    sent.push(new Headers(init.headers).get('Authorization'));
+    return new Response(null, { status: sent.length === 1 ? 401 : 403 });
+  });
+  await tab.localStore.set(K.NOTES, [note('Only for Ann', 1)]);
+  expect(await tab.flushPendingUserSync()).toBe(false);
+  expect(sent).toEqual(['Bearer synthetic']);
+  // What went wrong for Ann is not told to Ben.
+  expect(tab.getSyncStatus()).toEqual({ state: 'synced', lastSyncedAt: 5 });
+
+  vi.mocked(auth.refreshSupabaseSession).mockRestore();
+  vi.mocked(fetch).mockImplementation(server);
+  const back = await openTab(ANN);
+  await back.flushPendingUserSync();
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Only for Ann' }]);
+  expect(cloud.get(BEN)!.size).toBe(0);
 });
 
 it('saves an edit encrypted before returning, then removes the copy once it is uploaded', async () => {

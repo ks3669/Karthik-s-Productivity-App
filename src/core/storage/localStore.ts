@@ -133,6 +133,8 @@ function applyTabRows(uid: string): void {
 const CLOUD_FAST_DEBOUNCE_MS = 50;
 const CLOUD_NOTES_DEBOUNCE_MS = 1500;
 
+const VAULT_LOCKED = 'Vault locked. Unlock to resume encrypted sync.';
+
 interface PushOptions { keepalive?: boolean; onlyDirty?: boolean; onlyKeys?: string[] }
 interface PushSnapshot { kv: Record<string, unknown>; pushedSeqs: Record<string, number> }
 
@@ -146,7 +148,7 @@ async function runPush(userId: string, options: PushOptions): Promise<boolean> {
   if (isCloudSyncConfigured() && (getActiveUserScopeId() !== userId || migrationUser === userId ||
       blocked.has(userId) || !vaultKnown(userId))) return false;
   if (isVaultLockedForUser(userId)) {
-    reportSyncError('Vault locked. Unlock to resume encrypted sync.');
+    reportSyncError(VAULT_LOCKED);
     return false;
   }
 
@@ -175,7 +177,8 @@ async function pushCloud(userId: string, { kv, pushedSeqs }: PushSnapshot, keepa
     return false;
   }
   const activeDek = getActiveDek(userId);
-  const canUpload = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && !blocked.has(userId);
+  const canUpload = () => getActiveUserScopeId() === userId && !isVaultLockedForUser(userId) && !blocked.has(userId) &&
+    getActiveDek(userId)?.kid === activeDek?.kid;
   if (!vaultKnown(userId) || !canUpload()) return false;
   let rows;
   try {
@@ -186,7 +189,7 @@ async function pushCloud(userId: string, { kv, pushedSeqs }: PushSnapshot, keepa
     return false;
   }
   // Encrypting takes a moment. Stop if the account, vault or lock changed meanwhile.
-  if (!canUpload() || getActiveDek(userId)?.kid !== activeDek?.kid) return false;
+  if (!canUpload()) return false;
   if (!rows.length) {
     markUploaded(userId, pushedSeqs);
     return true;
@@ -194,7 +197,10 @@ async function pushCloud(userId: string, { kv, pushedSeqs }: PushSnapshot, keepa
 
   updateSyncStatus({ state: 'syncing', lastSyncedAt: getSyncStatus().lastSyncedAt });
   try {
-    if (!await uploadRows(userId, { supabaseUrl, supabaseAnonKey, token }, rows, keepalive)) return false;
+    if (!await uploadRows(userId, { supabaseUrl, supabaseAnonKey, token }, rows, keepalive, canUpload)) {
+      if (getActiveUserScopeId() === userId && isVaultLockedForUser(userId)) reportSyncError(VAULT_LOCKED);
+      return false;
+    }
     markUploaded(userId, pushedSeqs);
     await finishMoving(userId, Object.keys(pushedSeqs));
     updateSyncStatus({ state: 'synced', lastSyncedAt: Date.now() });

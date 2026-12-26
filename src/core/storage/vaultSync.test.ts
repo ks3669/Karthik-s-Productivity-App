@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildKeyAad, createVaultKeyring, decryptPayload, isE2eeEnvelope, unlockKeyringWithRecoveryKey } from '../crypto/e2eeVault';
 import { clearE2eeSession, isVaultLockedForUser, lockVaultForUser, storeUnlockedDek } from '../crypto/e2eeSession';
 import { E2EE_KEYRING_KEY, STORAGE_KEYS as K } from './keys';
+import * as auth from '../auth/supabaseAuthAdapter';
 import { forgetAccountKey, loadAccountKey } from './accountKey';
 import { openText } from '../crypto/sealedBox';
 import { hasUnprotectedWork, listSlots, putAccountValue } from './accountStore';
@@ -242,4 +243,53 @@ it('asks whether the account was deleted when its vault is gone after unlocking'
   await syncUserWorkspaceNow(uid, { forceDispatch: true, fullRefresh: true });
   await vi.waitFor(() => expect(deleted).toHaveBeenCalledTimes(1));
   window.removeEventListener('playground:account-deleted', deleted);
+});
+
+/** The first upload finds that the session has ended. This happens while a new one is asked for. */
+function whileRenewing(event: () => Promise<void>) {
+  vi.spyOn(auth, 'refreshSupabaseSession').mockImplementationOnce(async () => {
+    await event();
+    return 'renewed';
+  });
+  const server = vi.mocked(fetch).getMockImplementation()!;
+  const uploads: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST' || !String(url).includes('playground_kv')) return server(url, init);
+    uploads.push(String(init.body));
+    return uploads.length === 1 ? new Response(null, { status: 401 }) : server(url, init);
+  });
+  return uploads;
+}
+
+it('sends nothing again when the vault was locked meanwhile, and the edit goes up after unlocking', async () => {
+  await enableAccountE2ee(uid, vault);
+  const uploads = whileRenewing(() => lockVaultForUser(uid));
+  await localStore.set(K.NOTES, later);
+  expect(await flushPendingUserSync()).toBe(false);
+  expect(uploads).toHaveLength(1);
+  expect(getSyncStatus().lastError).toBe('Vault locked. Unlock to resume encrypted sync.');
+  await storeUnlockedDek(uid, vault.keyring, vault.dek);
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  await flushPendingUserSync();
+  expect(await cloudNotes()).toEqual(later);
+});
+
+it('does not tell the next person about the vault of the one before', async () => {
+  await enableAccountE2ee(uid, vault);
+  const uploads = whileRenewing(async () => {
+    setActiveUserScopeId(crypto.randomUUID());
+    await clearE2eeSession(uid);
+  });
+  await localStore.set(K.NOTES, later);
+  expect(await flushPendingUserSync()).toBe(false);
+  expect(uploads).toHaveLength(1);
+  expect(getSyncStatus().state).not.toBe('error');
+});
+
+it('never sends readable words again when the account got a vault meanwhile', async () => {
+  await syncUserWorkspaceNow(uid, { fullRefresh: true });
+  const uploads = whileRenewing(() => storeUnlockedDek(uid, vault.keyring, vault.dek));
+  await localStore.set(K.NOTES, later);
+  expect(await flushPendingUserSync()).toBe(false);
+  expect(uploads).toHaveLength(1);
 });
