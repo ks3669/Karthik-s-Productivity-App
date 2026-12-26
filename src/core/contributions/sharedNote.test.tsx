@@ -550,6 +550,26 @@ it('closes after "Done" as soon as the words are saved, also when somebody else 
   expect(host.querySelector('.paper-text')!.textContent).toBe('Sam: 2 Me: here');
 });
 
+it('keeps the same poll deadline through edits and ignores a late failed poll after Done', async () => {
+  await open();
+  await click('Edit');
+  let failPoll!: () => void;
+  onTheWay = ({ action }) => action === 'open' && new Promise((_, reject) => {
+    failPoll = () => reject(new Error('Late poll failure'));
+  });
+  await wait(5900);
+  await open();
+  await wait(100);
+  expect(only('open')).toHaveLength(2);
+  await type('Leave on Saturday');
+  await click('Done');
+  await act(async () => failPoll());
+  expect(only('document')).toHaveLength(1);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector('.paper-line')?.textContent).toBe('Leave on Saturday');
+  expect(button('Edit')).toBeDefined();
+});
+
 it('does not let "Done" wait for a look at the server', async () => {
   await open();
   await click('Edit');

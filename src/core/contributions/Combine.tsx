@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { explain, names, roleLabel, rpc, type Person, type Share, type Snapshot } from './api';
+import { copyChanged, explain, names, roleLabel, rpc, type CopyGroup, type Person, type Snapshot } from './api';
 import { documentText, planDocument } from './document';
 import { More, Trouble } from './parts';
 
 interface Props {
   uid: string;
-  copies: Share[][];
+  copies: CopyGroup[];
   source?: string;
   /** Called with the text everyone now shares. */
   done: (doc: string) => void;
@@ -14,9 +14,18 @@ interface Props {
   cancel: () => void;
 }
 
+type OpenCopy = Snapshot & { group: CopyGroup; doc: string };
+
+async function openCopy(uid: string, group: CopyGroup): Promise<OpenCopy> {
+  // Pictures are not shown here, so tell the server they are not needed.
+  const snapshot = await rpc<Snapshot>(uid, 'open', { id: group[0].id, known: group.map(({ id }) => id) });
+  if (!snapshot.doc) throw new Error(copyChanged);
+  return { ...snapshot, doc: snapshot.doc, group };
+}
+
 /** The owner reviews separate copies of one note and turns them into one. */
 export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
-  const [loaded, setLoaded] = useState<{ copies: Share[][]; texts: Snapshot[] }>();
+  const [loaded, setLoaded] = useState<{ copies: CopyGroup[]; texts: OpenCopy[] }>();
   const [pick, choose] = useState<string>();
   const [attempt, reload] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -26,9 +35,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
   useEffect(() => {
     let active = true;
     setLoaded(undefined);
-    // Pictures are not shown here, so tell the server they are not needed.
-    Promise.all(copies.map((group) =>
-      rpc<Snapshot>(uid, 'open', { id: group[0].id, known: group.map(({ id }) => id) }))).then(
+    Promise.all(copies.map((group) => openCopy(uid, group))).then(
       (texts) => { if (active) setLoaded({ copies, texts }); },
       (e) => { if (active) fail(explain(e)); });
     return () => { active = false; };
@@ -41,6 +48,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
   // By text, not position: the list can change after a failed attempt.
   const main = Math.max(texts.findIndex((text) => text.doc === pick), 0);
   const chosen = texts[main];
+  if (!chosen) return null;
   const same = texts.every((text) => documentText(text.lines) === documentText(chosen.lines));
   // One place per person, with the lower access. The server applies the same rule.
   const people = new Map<string, Pick<Person, 'role' | 'state'>>();
@@ -53,7 +61,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
     });
   }
 
-  async function combine() {
+  async function combine(chosen: OpenCopy) {
     if (!texts || busy) return;
     setBusy(true);
     fail('');
@@ -62,7 +70,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
         document: chosen.doc, revision: chosen.revision, source,
         others: Object.fromEntries(texts.filter((text) => text !== chosen).map((text) => [text.doc, text.revision]))
       });
-      done(chosen.doc!);
+      done(chosen.doc);
     } catch (e) {
       // Always review the latest text again. The request may even have succeeded.
       fail(explain(e));
@@ -80,20 +88,19 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
       </p>
       <fieldset disabled={busy}>
         <legend className="section-label">Main copy</legend>
-        {copies.map((group, index) => {
-          const { lines } = texts[index];
+        {texts.map(({ group, lines, doc }, index) => {
           // Text entries are lines the main copy does not have.
           const patch = index === main ? undefined : planDocument(chosen.lines, documentText(lines)).patch;
           const extra = patch?.filter((entry) => typeof entry === 'string').length ?? 0;
           return (
-            <div key={texts[index].doc} className="cn-copy">
+            <div key={doc} className="cn-copy">
               <label className="cn-pick">
                 <input
                   type="radio"
                   className="cn-dot"
                   name="main-copy"
                   checked={index === main}
-                  onChange={() => choose(texts[index].doc)}
+                  onChange={() => choose(doc)}
                 />
                 <span>
                   Copy with {names(group)}
@@ -128,7 +135,7 @@ export function Combine({ uid, copies, source, done, recheck, cancel }: Props) {
       <footer className="dialog-actions">
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>Cancel</button>
         {/* Not switched off while it works: the keyboard would lose its place. A second press does nothing. */}
-        <button type="button" className="btn btn-primary" onClick={() => void combine()}>
+        <button type="button" className="btn btn-primary" onClick={() => void combine(chosen)}>
           {busy ? 'Combining…' : 'Combine copies'}
         </button>
       </footer>

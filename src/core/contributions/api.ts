@@ -84,6 +84,7 @@ export interface Snapshot extends Pick<Share, 'state' | 'access'> {
   earlier?: number;
 }
 export const inviteEvent = 'playground:invite';
+export const copyChanged = 'One of the copies just changed. Check the latest versions, then combine again.';
 const messages: Record<string, string> = {
   verified_account_required: 'Verify your email before sharing.',
   invalid_invite: 'This account changed. Search again before sending.',
@@ -94,7 +95,7 @@ const messages: Record<string, string> = {
   already_shared: 'This note was just shared from another device. Close this and choose Invite again.',
   already_invited: 'This person is already on this note.',
   people_limit: 'A shared note can have up to 20 people, including you.',
-  changed_copy: 'One of the copies just changed. Check the latest versions, then combine again.',
+  changed_copy: copyChanged,
   too_large: 'Keep the note under 96 KB and 400 lines.',
   stale_line: 'This line changed. Compare your draft with the latest version below.',
   unavailable: 'This contribution is no longer available.',
@@ -168,9 +169,11 @@ export function mergeSnapshot(old: Snapshot | undefined, next: Snapshot): Snapsh
   return { ...next, avatar: old.avatar, lines: Array.from(lines.values()) };
 }
 
+export type CopyGroup<T = Share> = [T, ...T[]];
+
 /** Groups shares by the text they open. People on one shared copy form one group. */
-export function groupCopies<T extends Pick<Share, 'id' | 'doc'>>(items: T[]): T[][] {
-  const groups = new Map<string, T[]>();
+export function groupCopies<T extends Pick<Share, 'id' | 'doc'>>(items: T[]): CopyGroup<T>[] {
+  const groups = new Map<string, CopyGroup<T>>();
   for (const item of items) {
     const key = item.doc ?? item.id;
     const group = groups.get(key);
