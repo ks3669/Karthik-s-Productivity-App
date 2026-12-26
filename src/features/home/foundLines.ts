@@ -37,7 +37,7 @@ const LEAD = 18;
 /** What stands below a title has a single line, so it begins shortly before the first found word. */
 function fromFoundWord(text: string, terms: string[]): string {
   const [first, marked] = splitTextByMatchedTerms(text, terms);
-  if (first.matched) return text;
+  if (!first || first.matched) return text;
   // A part of a longer word is found as well, but it is not marked.
   const inside = terms.map((term) => text.toLowerCase().indexOf(term.toLowerCase())).filter((place) => place >= 0);
   const at = marked ? first.text.length : Math.min(...inside, text.length);

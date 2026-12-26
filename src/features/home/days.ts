@@ -126,9 +126,10 @@ export function homeDays(
       const isDone = Array.isArray(reminders) && reminders.some((reminder) => wasDoneToday(reminder, now));
       return isDone ? 'Everything for today is done.' : 'Nothing planned for today.';
     }
-    if (lines.length === 0) return 'Nothing else for today.';
+    const [first] = lines;
+    if (!first) return 'Nothing else for today.';
     if (!next) return 'Nothing else coming up.';
-    if (isElsewhere(next) || next.reminder === lines[0].reminder) return null;
+    if (isElsewhere(next) || next.reminder === first.reminder) return null;
     // The time stands first: a long title is cut at its end.
     return `${next.minutes === null ? 'Any time today' : `Next at ${clockTime(next.minutes)}`}: ${titleOf(next)}`;
   };

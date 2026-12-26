@@ -158,7 +158,9 @@ export function App() {
     setNavHistory((prev) => {
       if (prev.index <= 0) return prev;
       const nextIndex = prev.index - 1;
-      syncUrlHash(prev.stack[nextIndex], true);
+      const next = prev.stack[nextIndex];
+      if (!next) return prev;
+      syncUrlHash(next, true);
       return { ...prev, index: nextIndex };
     });
   }, [syncUrlHash]);
@@ -169,7 +171,9 @@ export function App() {
     setNavHistory((prev) => {
       if (prev.index >= prev.stack.length - 1) return prev;
       const nextIndex = prev.index + 1;
-      syncUrlHash(prev.stack[nextIndex], true);
+      const next = prev.stack[nextIndex];
+      if (!next) return prev;
+      syncUrlHash(next, true);
       return { ...prev, index: nextIndex };
     });
   }, [syncUrlHash]);
