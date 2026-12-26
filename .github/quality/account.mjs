@@ -34,6 +34,8 @@ export async function until(isTrue, words) {
   }
   assert.fail(words);
 }
+/** Waits until something that folds open shows its words. While it is still shut, Safari's engine says it has none. */
+export const opened = part => until(async () => (await part.first().innerText()).trim(), 'it opens and shows its words');
 
 /**
  * Opens the app on a made-up server, as a guest with some work or signed in as Ann. `server` can be

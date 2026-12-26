@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { opened } from './account.mjs';
 
 // The start card on Home. It offers one thing at a time: a late task first, then the best batch,
 // then the next task of today, then the other late tasks, and what has no day only when none of
@@ -115,12 +116,15 @@ async function openGuest(browser, origin, screen, reminders) {
 
   const card = page.getByRole('region', { name: 'A good place to start', exact: true });
   /** What the card says: the offer, the line under it, and its buttons in order. The cross has only a name. */
-  const shows = async () => ({
-    title: await card.locator('.do-now-title').innerText(),
-    detail: await card.locator('.do-now-detail').innerText(),
-    buttons: await card.locator('.start-in:not(.ghost) button').evaluateAll(buttons =>
-      buttons.map(button => button.getAttribute('aria-label') ?? button.innerText))
-  });
+  const shows = async () => {
+    await opened(card.locator('.do-now-title'));
+    return {
+      title: await card.locator('.do-now-title').innerText(),
+      detail: await card.locator('.do-now-detail').innerText(),
+      buttons: await card.locator('.start-in:not(.ghost) button').evaluateAll(buttons =>
+        buttons.map(button => button.getAttribute('aria-label') ?? button.innerText))
+    };
+  };
   /**
    * Presses a button of the card. The card ignores a press that comes right after it changed
    * (it reads it as a double tap), so this waits a moment first, as a person would.
