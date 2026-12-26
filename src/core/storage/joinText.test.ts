@@ -122,6 +122,34 @@ it.each<[string, string, string, string]>([
   expect(joinText(base, first, second)).toBeNull();
 });
 
+describe('two people who write at the same place of one row', () => {
+  // Both ways round: the one whose words stand first can be the one who saves first or second.
+  it.each<[string, string, string, string, string, string?]>([
+    ['sentences with the same short word', 'Tent.', 'Tent. Take the', 'Tent. The lamp is in the car.', 'Tent. Take the The lamp is in the car.', 'Tent. The lamp is in the car. Take the'],
+    ['a word that is in the sentence of the other one', 'Buy', 'Buy the', 'Buy a map for the trip', 'Buy the a map for the trip', 'Buy a map for the trip the'],
+    ['a word that goes on, and a sentence behind it', 'Take th', 'Take the umbrella.', 'Take th The bag is in the car.', 'Take the umbrella. The bag is in the car.'],
+    ['the first letter of each in front of a word', 'Milk', 'TMilk', 'BMilk', 'T BMilk', 'B TMilk'],
+    ['the first letter in front of a word that begins with it, and words of the other one', 'Milk', 'MMilk', 'Tea, bMilk', 'M Tea, bMilk', 'Tea, b MMilk'],
+    ['one more letter in front of a word, and words of the other one behind it', 'umMilk', 'umbMilk', 'um We meetMilk', 'umb We meetMilk'],
+    ['a letter in front of a word, and whole words there', 'Take Milk', 'Take tMilk', 'Take We meet Milk', 'Take t We meet Milk', 'Take We meet tMilk'],
+    ['a letter between two spaces, and whole words there', 'Take  Milk', 'Take t Milk', 'Take  We meet  Milk', 'Take t We meet  Milk', 'Take  We meet t Milk'],
+    ['a space behind a word that is in both sentences', 'TakeMilk', 'Take Milk', 'Take a photo. TakeMilk', 'Take a photo. Take Milk'],
+    ['only a space so far, and a sentence', 'Tent', 'Tent ', 'Tent Lamp', 'Tent  Lamp'],
+    ['another word instead of one, and words in front of it', 'Buy milk', 'Buy bread', 'Buy fresh milk', 'Buy bread</p><p>Buy fresh milk', 'Buy fresh milk</p><p>Buy bread']
+  ])('has %s', (_name, base, one, two, both, otherWay = both) => {
+    const text = (row: string) => `<p>${row}</p>`;
+    expect(joinText(text(base), text(one), text(two), true)).toBe(text(both));
+    expect(joinText(text(base), text(two), text(one), true)).toBe(text(otherWay));
+  });
+
+  it('has a change only once when it may have arrived before', () => {
+    const [base, once, twice] = ['Buy big mats', 'Buy mats', 'Buy mats and the lamp'].map((row) => `<p>${row}</p>`);
+    expect(joinText(base, twice, once)).toBe(twice);
+    expect(joinText('<p>Buy</p>', twice, once)).toBe(twice);
+    expect(joinText('<p>Buy</p>', twice, once, true)).toBe('<p>Buy mats and the lamp mats</p>');
+  });
+});
+
 describe('two versions of which nobody knows what they were made from', () => {
   it.each<[string, string[], string[], string[]]>([
     ['the same', ['Trip', '- Tent'], ['Trip', '- Tent'], ['Trip', '- Tent']],
@@ -261,7 +289,8 @@ describe('two people who change a text at random places', () => {
   });
 
   // What the other one wrote arrives while somebody is typing. From then on every key is a change of its own.
-  it.each([7, 8, 9, 10])('puts together whole words while somebody is typing (%i)', (seed) => {
+  // On this page it is sure what both were made from. Another tab hears of every key, and cannot be sure.
+  it.each([[7, true], [8, true], [9, true], [10, true], [7, false], [8, false], [9, false], [10, false]])('puts together whole words while somebody is typing (%i, %s)', (seed, isSure) => {
     const roll = dice(seed);
     for (let round = 0; round < 400; round += 1) {
       const rows = someRows(roll);
@@ -281,7 +310,7 @@ describe('two people who change a text at random places', () => {
         const [before, theirs]: string[] = i === arrives ? [page(''), other] : [shown, saved!];
         typed = key === '<' ? typed.slice(0, -1) : typed + key;
         shown = page(typed);
-        saved = isAhead ? joinText(before, theirs, shown) : joinText(before, shown, theirs);
+        saved = isAhead ? joinText(before, theirs, shown, isSure) : joinText(before, shown, theirs, isSure);
         check(saved !== null, 'does not fit', { rows, before, shown, theirs });
       }
       const story = { rows, typed, arrives, other, saved, isAhead };

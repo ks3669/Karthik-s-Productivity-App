@@ -48,7 +48,7 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { addMade, canCompareVersions, hasForgotten, isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
+import { canCompareVersions, hasForgotten, hearMade, isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
 import { mergeConflictValue, toList } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
 import {
@@ -128,7 +128,7 @@ if (typeof window !== 'undefined') {
       for (const row of rows) if ((fromServer.get(row.key)?.version ?? '') < (row.version ?? '')) fromServer.set(row.key, row);
       applyTabRows(uid);
     },
-    onMade: ({ key, names }) => addMade(key as ListKey, names),
+    onMade: hearMade,
     onAsked: tellUnsent,
     onSaved(name) {
       const key = LIST_KEYS.find((list) => getScopedStorageKey(list) === name);

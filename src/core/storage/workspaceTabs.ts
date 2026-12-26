@@ -17,8 +17,11 @@ export interface TabRow {
 /** A row as the server has it, readable. */
 export interface ServerRow { key: string; value: unknown; version?: string }
 
-/** Versions of items that a tab is about to send to the server, by the names that `serverCopy.ts` gives them. */
-export interface MadeItems { key: string; names: string[] }
+/**
+ * Versions of items that a tab is about to send to the server, by the names that `serverCopy.ts`
+ * gives them. With `isRefused`, the server did not take them.
+ */
+export interface MadeItems { key: string; names: string[]; isRefused?: boolean }
 
 interface Message {
   uid?: string; from?: string; rows?: TabRow[]; server?: ServerRow[]; made?: MadeItems; ask?: boolean; saved?: string;

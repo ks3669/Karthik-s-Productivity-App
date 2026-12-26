@@ -3,6 +3,7 @@ import type { ListKey } from './keys';
 import type { ListState } from './mergeChange';
 import { onAccountLeft } from './scope';
 import { itemTimestamp, MARKER_MAX_AGE_MS, sameJson, type SyncIdItem } from './syncMerge';
+import type { MadeItems } from './workspaceTabs';
 
 /**
  * What the server had when this browser last heard from it. With the version of each row, a save
@@ -14,6 +15,8 @@ const versions = new Map<string, string>();
 const lists = new Map<ListKey, ListState>();
 /** The versions of items that this browser made and that the server may have by now. */
 const made = new Map<ListKey, Set<string>>();
+/** Lists that this browser has sent. Until an answer comes, another device may have gone on with them already. */
+const sent = new Set<ListKey>();
 let heardAt = 0;
 /** The version of each row that the server did not take a save for, and how often. */
 const refusals = new Map<string, { version?: string; count: number }>();
@@ -60,6 +63,7 @@ export const hasForgotten = () => [...refusals.keys()].some((key) => !versions.h
 export function setServerLists(key: ListKey, server: ListState, mine: ListState): void {
   lists.set(key, server);
   made.delete(key);
+  sent.delete(key);
   noteMade(key, mine);
 }
 
@@ -68,16 +72,25 @@ export function noteMade(key: ListKey, { items = [], bin = [] }: ListState): str
   const server = lists.get(key);
   const there = new Map([...server?.items ?? [], ...server?.bin ?? []].map((item) => [item.id, item]));
   const names = [...items, ...bin].filter((item) => !sameJson(item, there.get(item.id))).map(nameOf);
-  addMade(key, names);
-  return names;
-}
-
-/** The same for what another tab of this browser is about to send. */
-export function addMade(key: ListKey, names: string[]): void {
   const all = made.get(key) ?? new Set();
   made.set(key, all);
   for (const name of names) all.add(name);
+  return names;
 }
+
+/** What another tab of this browser said about its save. */
+export function hearMade({ key, names, isRefused }: MadeItems): void {
+  const list = key as ListKey;
+  if (isRefused) return markRefused(list);
+  made.set(list, new Set([...made.get(list) ?? [], ...names]));
+  markSent(list);
+}
+
+export const markSent = (key: ListKey) => void sent.add(key);
+/** The server did not take it. */
+export const markRefused = (key: ListKey) => void sent.delete(key);
+/** Whether the server may have more from here than what `serverLists` says. */
+export const waitsForAnswer = (key: ListKey) => sent.has(key);
 
 export const isMade = (key: ListKey, item: SyncIdItem) => Boolean(made.get(key)?.has(nameOf(item)));
 
@@ -97,6 +110,7 @@ export function forgetServerCopy(keys: Iterable<string> = [...versions.keys()]):
   for (const key of keys) versions.delete(key);
   lists.clear();
   made.clear();
+  sent.clear();
   refusals.clear();
 }
 onAccountLeft(() => forgetServerCopy());

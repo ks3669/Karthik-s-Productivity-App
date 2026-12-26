@@ -10,7 +10,9 @@ import { BIN_OF, LIST_KEYS, PRIVATE_KEYS, type ListKey } from './keys';
 import { finishMoving } from './leftovers';
 import type { ListState } from './mergeChange';
 import { getActiveUserScopeId } from './scope';
-import { canCompareVersions, forgetVersion, isNewVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
+import {
+  canCompareVersions, forgetVersion, isNewVersion, markRefused, markSent, noteMade, serverLists, setServerLists, takeVersion, versionOf
+} from './serverCopy';
 import { sameJson } from './syncMerge';
 import { getSyncStatus, reportSyncError, updateSyncStatus } from './syncStatus';
 import { sendNow, tellMade, tellServerRows } from './workspaceTabs';
@@ -143,13 +145,19 @@ export async function pushToCloud(
   const saveLists = async (key: ListKey): Promise<boolean> => {
     const mine = readLists(uid, key);
     const stamps = getUnsent(uid);
-    tellMade(uid, { key, names: noteMade(key, mine) });
+    const made = { key, names: noteMade(key, mine) };
+    tellMade(uid, made);
     const savePart = async (part: keyof ListState, list = mine[part]): Promise<boolean> => {
       const name = part === 'bin' ? BIN_OF[key] : key;
       const stamp = list === mine[part] ? stamps[name] : undefined;
       if (list && !sameJson(list, serverLists(key)?.[part])) {
+        markSent(key);
         const version = await save(name, list);
-        if (!version) return false;
+        if (!version) {
+          markRefused(key);
+          tellMade(uid, { ...made, isRefused: true });
+          return false;
+        }
         // Another tab may have said something newer about the server by now.
         if (!isNewVersion(name, version)) return true;
         takeVersion(name, version);

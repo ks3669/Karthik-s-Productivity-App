@@ -1,7 +1,7 @@
 import { changeAccountValue, getAccountValue, getUnsent, markUnsent, markUploaded, putAccountValue } from './accountStore';
 import { BIN_OF, LIST_KEYS, type ListKey } from './keys';
 import { addNewer, joinServer, mergeChange, newerBy, withoutHalves, writtenIn, type ListState } from './mergeChange';
-import { heardLately, isMade, noteMade, serverLists, setServerLists } from './serverCopy';
+import { heardLately, isMade, noteMade, serverLists, setServerLists, waitsForAnswer } from './serverCopy';
 import { itemTimestamp, MARKER_MAX_COUNT, sameJson, toList, type SyncIdItem } from './syncMerge';
 import { asTold, beforeChange, noteVersion, tellOtherTabs, type TabRow } from './workspaceTabs';
 
@@ -24,7 +24,7 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
   const saved = readLists(uid, key);
   const old = new Set([...saved.items ?? [], ...saved.bin ?? []]);
   const known = new Map([...old].map((item) => [item.id, item]));
-  const merged = mergeChange(before, after, saved, { afterIsLater: true });
+  const merged = mergeChange(before, after, saved, { afterIsLater: true, isSure: true });
   const changed: SyncIdItem[] = [];
   const [bin, items] = PARTS.map((part) => (merged[part] === saved[part] ? saved[part] : merged[part]?.map((item) => {
     if (old.has(item)) return item;
@@ -115,7 +115,7 @@ export function joinServerLists(uid: string, key: ListKey, news: ListState, isDo
   const mine = readLists(uid, key);
   const markers = server.bin?.filter(({ purged }) => purged).length ?? 0;
   const lists = was
-    ? joinServer(was, mine, server, (item) => isMade(key, item), markers < MARKER_MAX_COUNT && heardLately())
+    ? joinServer(was, mine, server, (item) => isMade(key, item), markers < MARKER_MAX_COUNT && heardLately(), !waitsForAnswer(key))
     : addNewer(withoutHalves(server), mine, 'other');
   let changed = false;
   for (const part of PARTS) {

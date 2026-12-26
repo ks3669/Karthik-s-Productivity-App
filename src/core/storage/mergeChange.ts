@@ -28,6 +28,8 @@ interface Rules {
   shownOrder?: Places;
   /** Something new can be known to others already, because only the answer of the server got lost. */
   joinsNew?: boolean;
+  /** It is sure what both were made from. Else a change can arrive twice, for example from another tab, and counts once. */
+  isSure?: boolean;
 }
 
 /** Only items in the Recycle Bin have these. */
@@ -68,7 +70,7 @@ export function mergeChange(before: ListState, after: ListState, saved: ListStat
 
 /** `was` is what this tab had before its change, `now` is what it has. */
 function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState, rules: Rules): ListState {
-  const { afterIsLater = false, crossed, shownOrder = was, joinsNew = false } = rules;
+  const { afterIsLater = false, crossed, shownOrder = was, joinsNew = false, isSure } = rules;
   const there = placesOf(start);
   const result = new Map(there);
   const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
@@ -96,7 +98,7 @@ function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState
     }
     // What is saved can be older than what this tab had. Then this tab just knows more.
     const from = old && ((theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item);
-    const text = from ? joinTexts(from, mine.item, theirs.item, () => !crossed?.has(id) && !isApart(id, from, there))
+    const text = from ? joinTexts(from, mine.item, theirs.item, () => !crossed?.has(id) && !isApart(id, from, there), isSure)
       : joinHalves(mine.item, theirs.item);
     const base = from ?? { id };
     result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater, text) });
@@ -117,10 +119,11 @@ function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState
  * Puts what the server has now together with what was changed here. `was` is what the server had
  * when this browser last heard from it, so everything that is different in `mine` was changed here.
  * `isMine` knows the versions of items that this browser made itself. `knowsAllDeleted` is false when
- * the marker of something that was deleted for good may be gone already.
+ * the marker of something that was deleted for good may be gone already. `isSure` is false when the
+ * answer to a save got lost: then the server may have more from here than what `was` says.
  */
 export function joinServer(
-  was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean
+  was: ListState, mine: ListState, server: ListState, isMine: (item: SyncIdItem) => boolean, knowsAllDeleted: boolean, isSure: boolean
 ): ListState {
   const known = placesOf(inOnePlace(was));
   const now = withKnownWords(inOnePlace(server, was, mine), known);
@@ -139,7 +142,7 @@ export function joinServer(
     // new. What was in the bin stays away, because somebody wanted it gone.
     if (knowsAllDeleted && part === 'items' && !there.has(id) && here.has(id)) before.delete(id);
   }
-  return joinPlaces(before, here, now, now, { shownOrder: known, joinsNew: true });
+  return joinPlaces(before, here, now, now, { shownOrder: known, joinsNew: true, isSure });
 }
 
 /**
@@ -395,10 +398,10 @@ const OTHER_VERSION = ' (other version)';
  * The text of a note, with what both wrote. Null when it is not a note, or when the two do not fit
  * together. Something that was deleted for good has no text any more, so then nobody knows the old one.
  */
-function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolean): string | null {
+function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolean, isSure?: boolean): string | null {
   const [old, here, there] = [was, mine, theirs].map(textOf);
   if (here === undefined || there === undefined) return null;
-  const text = old === undefined ? joinUnknown(here, there) : joinText(old, here, there);
+  const text = old === undefined ? joinUnknown(here, there) : joinText(old, here, there, isSure);
   return text === here || text === there || mayMakeNew() ? text : null;
 }
 

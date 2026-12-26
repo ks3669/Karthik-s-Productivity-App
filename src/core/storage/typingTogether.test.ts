@@ -1,4 +1,9 @@
+// @vitest-environment jsdom
+import { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { showText } from '../../features/notes/utils/noteEditor';
+import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../../features/notes/utils/tiptapConfig';
 import { STORAGE_KEYS as K } from './keys';
 
 /**
@@ -90,7 +95,9 @@ async function openTab(device: string) {
       if (!unsent.size) return;
       isBusy = true;
       messages.sendNow();
-      messages.tellMade('ann', { key: K.NOTES, names: server.noteMade(K.NOTES, current()) });
+      const made = { key: K.NOTES, names: server.noteMade(K.NOTES, current()) };
+      messages.tellMade('ann', made);
+      server.markSent(K.NOTES);
       const [sent, stamps, known] = [structuredClone(current()), Object.fromEntries(unsent), seen];
       later(way(), () => {
         const isTaken = cloud.version === known;
@@ -98,7 +105,11 @@ async function openTab(device: string) {
         const saved = structuredClone(cloud);
         later(way(), () => {
           isBusy = false;
-          if (!isTaken) return tab.look(tab.upload);
+          if (!isTaken) {
+            server.markRefused(K.NOTES);
+            messages.tellMade('ann', { ...made, isRefused: true });
+            return tab.look(tab.upload);
+          }
           if (saved.version <= seen) return;
           seen = saved.version;
           server.setServerLists(K.NOTES, sent, current());
@@ -128,7 +139,7 @@ async function openTab(device: string) {
   messages.connectTabs({
     onRows: (uid, _from, rows) => void lists.mergeTabList(uid, K.NOTES, new Map(rows.map((row) => [row.key, row]))),
     onServer: (_uid, [{ value }]) => take(value as typeof cloud, false),
-    onMade: ({ names }) => server.addMade(K.NOTES, names), onAsked: () => {}, onSaved: () => {}
+    onMade: server.hearMade, onAsked: () => {}, onSaved: () => {}
   });
   return tab;
 }
@@ -170,10 +181,32 @@ function letTimePass() {
 
 beforeAll(() => {
   // The messages between tabs wait for a moment. Here, that is one of the jobs.
-  vi.stubGlobal('window', { setTimeout: (run: () => void, ms: number) => { later(ms, run); return 1; }, clearTimeout: () => {} });
+  vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms: number) => { later(ms, run); return 1; }) as never);
+  vi.spyOn(window, 'clearTimeout').mockImplementation(() => {});
   vi.spyOn(performance, 'now').mockImplementation(() => now);
 });
 beforeEach(() => { jobs = []; });
+
+function begin(html: string) {
+  now = 100_000;
+  cloud = { items: [{ id: 'n1', title: 'Plan', html, updatedAt: 1 }, { id: 'n2', title: 'Other', html: '<p>Other</p>', updatedAt: 1 }], bin: [], version: 1 };
+  tabs.forEach((tab) => tab.begin());
+}
+
+/** Everybody writes to the end, and then looks twice at what the others did. */
+function end() {
+  letTimePass();
+  for (const tab of [...tabs, ...tabs]) { tab.look(); letTimePass(); }
+}
+
+function checkAllSame(story: string) {
+  expect(cloud.items, story).toHaveLength(2);
+  const words = ({ items, bin }: Lists) => [...items, ...bin].map(({ updatedAt: _, ...note }) => note);
+  for (const tab of tabs) {
+    expect(words(tab.current()), story).toEqual(words(cloud));
+    expect(tab.unsent.size, story).toBe(0);
+  }
+}
 
 it.each<[string, string[], boolean]>([
   ['a laptop and a phone', ['laptop', 'phone'], false],
@@ -188,9 +221,7 @@ it.each<[string, string[], boolean]>([
     for (const ahead of [0, 60_000, -60_000]) {
       for (let run = 1; run <= 25; run += 1) {
         state = run * 7919;
-        now = 100_000;
-        cloud = { items: [{ id: 'n1', title: 'Plan', html, updatedAt: 1 }, { id: 'n2', title: 'Other', html: '<p>Other</p>', updatedAt: 1 }], bin: [], version: 1 };
-        tabs.forEach((tab) => tab.begin());
+        begin(html);
         const [laptop, phone] = [tabs[0], tabs.at(-1)!];
         const places = [roll(4), roll(4)];
         const type = (tab: Tab, phrase: string, place: number, count = 0) => {
@@ -207,21 +238,74 @@ it.each<[string, string[], boolean]>([
           laptop.put(laptop.page().slice(0, last) + laptop.page().slice(last).replace('"false"', '"true"').replace('type="checkbox"', '$& checked="checked"'), false);
         });
         for (const tab of [...tabs, ...tabs]) later(roll(5000), () => tab.look());
-        letTimePass();
-        for (const tab of [...tabs, ...tabs]) { tab.look(); letTimePass(); }
+        end();
 
         const story = `run ${run} with ${kind}, clock ${ahead}: ${cloud.items.map((note) => note.html.replace(/<[^>]*>/g, ' ')).join(' || ')}`;
         const text = cloud.items.map((note) => note.html.replace(/<[^>]*>/g, ' ')).join(' ');
         expect(text.match(/\d+/g)?.sort(), story).toEqual(LAPTOP.split(' '));
         expect(text.match(/[Q-U]+/g)?.sort(), story).toEqual(PHONE.split(' ').sort());
-        expect(cloud.items, story).toHaveLength(2);
         if (kind === 'boxes') expect(cloud.items[0].html, story).toContain('data-checked="true"');
-        const words = ({ items, bin }: Lists) => [...items, ...bin].map(({ updatedAt: _, ...note }) => note);
-        for (const tab of tabs) {
-          expect(words(tab.current()), story).toEqual(words(cloud));
-          expect(tab.unsent.size, story).toBe(0);
-        }
+        checkAllSame(story);
       }
     }
+  }
+}, 60_000);
+
+/** Full of the same short words, so that one could be taken for the other. */
+const SENTENCES = [
+  'Take the umbrella and a map to the station.', 'The bread is in the bag and the milk is in the car.', 'I need a tent, a lamp and a mat.',
+  'Buy milk and bread and a bag of tea', 'the key is in the red bag', 'We meet at the station at nine and take the train.',
+  'and two more of the big ones', 'No, I take the bus to the station', 'It is in the car, not in the bag', 'to do: call the bank and the shop'
+];
+const PLACES = ['behind the first row', 'behind the last row', 'in a new row', 'in front of the first row'];
+
+/** Puts the cursor there. Returns what somebody types who begins a sentence there. */
+function sitDown(editor: Editor, place: number, sentence: string): string {
+  const rows: number[][] = [];
+  editor.state.doc.descendants((node, at) => { if (node.isTextblock && node.content.size) rows.push([at + 1, at + 1 + node.content.size]); });
+  const [start, end] = (place === 1 || place === 2 ? rows.at(-1) : rows[0])!;
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, place === 3 ? start : end)));
+  if (place === 2 && !editor.commands.splitListItem('taskItem')) editor.commands.splitBlock();
+  return [` ${sentence}`, ` ${sentence}`, sentence, `${sentence} `][place];
+}
+
+it.each([
+  ['a laptop and a phone', ['laptop', 'phone']], ['a laptop with a second tab, and a phone', ['laptop', 'laptop', 'phone']]
+])('one note has every word of two sentences that were typed in the editor: %s', async (_name, devices) => {
+  tabs = [];
+  for (const device of devices) tabs.push(await openTab(device));
+  for (let run = 1; run <= 32; run += 1) {
+    state = run * 7919;
+    const html = Object.values(STARTS)[run % 2];
+    begin(html);
+    const first = roll(SENTENCES.length);
+    // Every second time both write at the same place, because that is the hardest.
+    const place = Math.floor(run / 2) % 4;
+    const people = [
+      { tab: tabs[0], sentence: SENTENCES[first], place },
+      { tab: tabs.at(-1)!, sentence: SENTENCES[(first + 1 + roll(SENTENCES.length - 1)) % SENTENCES.length], place: run % 4 < 2 ? place : roll(4) }
+    ].map((one) => ({ ...one, shown: html, phrase: '', editor: new Editor({ content: html, extensions: createNoteTipTapExtensions() }) }));
+    for (const person of people) {
+      const { tab, editor } = person;
+      const type = (count: number) => {
+        const page = tab.page();
+        if (page !== person.shown) showText(editor, normalizeLegacyNoteHtml(page));
+        if (!count) person.phrase = sitDown(editor, person.place, person.sentence);
+        if (count === person.phrase.length) return;
+        editor.view.dispatch(editor.state.tr.insertText(person.phrase[count]));
+        person.shown = storedHtml(editor);
+        tab.put(person.shown, true);
+        later(roll(14) ? 60 + roll(150) : 2500, () => type(count + 1));
+      };
+      later(roll(2500), () => type(0));
+    }
+    for (const tab of [...tabs, ...tabs]) later(roll(6000), () => tab.look());
+    end();
+    people.forEach(({ editor }) => editor.destroy());
+
+    const wordsIn = (text: string) => text.replace(/<[^>]*>/g, ' ').match(/[A-Za-z]+/g)?.sort();
+    const story = `run ${run}, ${people.map((one) => `"${one.sentence}" ${PLACES[one.place]}`).join(', ')}: ${cloud.items[0].html}`;
+    expect(wordsIn(cloud.items[0].html), story).toEqual(wordsIn([html, ...people.map(({ sentence }) => sentence)].join(' ')));
+    checkAllSame(story);
   }
 }, 60_000);

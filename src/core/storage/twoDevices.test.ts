@@ -407,6 +407,38 @@ describe('one note that is open on two devices', () => {
     expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Big Tent and a lamp'), box('Mats, two'))], ['Other', '<p>Other</p>']]);
   });
 
+  const wordsOf = ({ items }: Lists) => items[0].html.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).sort();
+
+  it('has a short word twice when both wrote it in the same row', async () => {
+    await phone.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 20 }));
+    await phone.send();
+    await computer.change(edit('Trip', { html: list(box('Tent the'), box('Mats')), updatedAt: 30 }));
+    await computer.send();
+    expect(wordsOf(await inTheEnd(phone, computer))).toEqual(['Mats', 'Tent', 'and', 'lamp', 'the', 'the']);
+  });
+
+  it('has it twice too when this device knows of the other one, but the page does not show that yet', async () => {
+    await typeOn(computer, ' the', (typed) => list(box(`Tent${typed}`), box('Mats')), 100, async (count) => {
+      if (count !== 1) return;
+      await phone.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 50 }));
+      await phone.send();
+      await computer.look();
+    });
+    await computer.send();
+    expect(wordsOf(await inTheEnd(phone, computer))).toEqual(['Mats', 'Tent', 'and', 'lamp', 'the', 'the']);
+  });
+
+  it('has the words of the phone once when its answer was lost and the computer went on with them', async () => {
+    await phone.change(edit('Trip', { html: list(box('Tent and the lamp'), box('Mats')), updatedAt: 20 }));
+    network.losesAnswers = true;
+    expect(await phone.send()).toBe(false);
+    network.losesAnswers = false;
+    await computer.look();
+    await computer.change(edit('Trip', { html: list(box('Tent and the lamp, please'), box('Mats')), updatedAt: 30 }));
+    await computer.send();
+    expect(texts(await inTheEnd(phone, computer))).toEqual([['Trip', list(box('Tent and the lamp, please'), box('Mats'))], ['Other', '<p>Other</p>']]);
+  });
+
   it.each([['right', 50], ['an hour ahead', 3_600_000]])(
     'makes at most two other versions, not one for every key, when the two texts do not fit together and the clock of the phone is %s', async (_name, updatedAt) => {
       await typeOn(computer, 'Lamp, rope', (typed) => list(box('Tent'), box('Mats'), box(typed)), 100, async (count) => {

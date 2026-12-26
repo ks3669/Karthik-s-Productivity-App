@@ -53,7 +53,7 @@ async function openTab(me: number) {
   messages.connectTabs({
     onRows: (uid, _from, rows) => void lists.mergeTabList(uid, K.NOTES, new Map(rows.map((row) => [row.key, row]))),
     onServer: (_uid, [{ value }]) => take(value as Lists, false),
-    onMade: ({ names }) => server.addMade(K.NOTES, names), onAsked: () => {}, onSaved: () => {}
+    onMade: server.hearMade, onAsked: () => {}, onSaved: () => {}
   });
   return {
     inbox, saved, send: messages.sendNow, lists: current, tell: () => lists.tellLists(K.NOTES),
