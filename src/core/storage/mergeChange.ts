@@ -1,3 +1,4 @@
+import { each } from '../utils/each';
 import { hashEmbeddingText } from '../search/similarity';
 import { hasAllOf, hasWordsOf, joinText, joinUnknown, withoutTicks } from './joinText';
 import { itemTimestamp, sameJson, type SyncIdItem } from './syncMerge';
@@ -141,7 +142,7 @@ export function joinServer(
 ): ListState {
   const known = placesOf(inOnePlace(was));
   const now = withKnownWords(inOnePlace(server, was, mine), known);
-  const [there, here] = [now, mine].map(placesOf);
+  const [there, here] = each([now, mine], placesOf);
   const before = new Map(known);
   for (const [id, place] of there) {
     const old = known.get(id);
@@ -170,7 +171,7 @@ export function joinServer(
  * moved it may not have seen the newest half.
  */
 function inOnePlace(server: ListState, was: ListState = {}, mine: ListState = {}): ListState {
-  const [listed, listedBefore, binnedBefore] = [server.items, was.items, was.bin].map((list) => new Map(list?.map((item) => [item.id, item])));
+  const [listed, listedBefore, binnedBefore] = each([server.items, was.items, was.bin], (list) => new Map(list?.map((item) => [item.id, item])));
   if (!server.bin?.some(({ id }) => listed.has(id))) return server;
   const left = new Set<SyncIdItem>();
   const joined = new Map<SyncIdItem, SyncIdItem>();
@@ -179,7 +180,7 @@ function inOnePlace(server: ListState, was: ListState = {}, mine: ListState = {}
     if (!other) continue;
     const [earlier, later] = newerBy(item, other) < 0 ? [item, other] : [other, item];
     const [before, moved] = [listedBefore, binnedBefore].flatMap((list) => list.get(item.id) ?? []).sort(newerBy);
-    const isMovedHere = moved && [...mine.items ?? [], ...mine.bin ?? []].some((one) => one.id === item.id && sameJson(one, moved));
+    const isMovedHere = before && moved && [...mine.items ?? [], ...mine.bin ?? []].some((one) => one.id === item.id && sameJson(one, moved));
     const text = isMovedHere ? joinTexts(before, later, earlier, () => true) : joinHalves(later, earlier, before);
     // Two texts that do not fit together stay two notes. Something that was deleted for good has no text.
     if (text === null && !item.purged && !other.purged && hasOwnWords(earlier, later, before)) {
@@ -189,7 +190,7 @@ function inOnePlace(server: ListState, was: ListState = {}, mine: ListState = {}
     left.add(earlier);
     joined.set(later, isMovedHere ? mergeItem(before, later, earlier, true, text) : withNewerWords(later, earlier, text));
   }
-  const [items, bin] = [server.items, server.bin].map((list) => list?.flatMap((item) => (left.has(item) ? [] : joined.get(item) ?? item)));
+  const [items, bin] = each([server.items, server.bin], (list) => list?.flatMap((item) => (left.has(item) ? [] : joined.get(item) ?? item)));
   return { items, bin };
 }
 
@@ -431,7 +432,7 @@ const OTHER_VERSION = ' (other version)';
  * together.
  */
 function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolean, isSure?: boolean): string | null {
-  const [old = '', here, there] = [was, mine, theirs].map(textOf);
+  const [old = '', here, there] = each([was, mine, theirs], textOf);
   if (here === undefined || there === undefined) return null;
   const text = joinText(old, here, there, isSure);
   return text === here || text === there || mayMakeNew() ? text : null;
@@ -439,7 +440,7 @@ function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolea
 
 /** The same when nobody knows for sure what the two were made from. */
 function joinHalves(one: Note, other: Note, was?: Note): string | null {
-  const [first, second] = [one, other].map(textOf);
+  const [first, second] = each([one, other], textOf);
   return first === undefined || second === undefined ? null : joinUnknown(first, second, was && textOf(was));
 }
 
@@ -450,7 +451,7 @@ const versionsOf = (id: string, places: Places): Note[] =>
 export function writtenIn(before: ListState, after: ListState): Set<string> {
   const was = placesOf(before);
   return new Set([...placesOf(after)].flatMap(([id, { item }]) => {
-    const [old, text] = [was.get(id)?.item, item].map((note) => note && textOf(note));
+    const [old, text] = each([was.get(id)?.item, item], (note) => note && textOf(note));
     return old !== undefined && text !== undefined && old !== text && withoutTicks(old) !== withoutTicks(text) ? id : [];
   }));
 }
@@ -488,7 +489,7 @@ function keepOtherText(
 
 /** Whether a version of a note has words that the one that stays does not have. Something that was deleted for good has no text. */
 function hasMissingWords(item: SyncIdItem, kept: SyncIdItem): boolean {
-  const [text, there] = [item, kept].map(textOf);
+  const [text, there] = each([item, kept], textOf);
   return !kept.purged && text !== undefined && there !== undefined && text !== there && !hasWordsOf(there, text);
 }
 

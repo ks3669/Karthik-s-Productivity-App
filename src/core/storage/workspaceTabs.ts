@@ -1,3 +1,4 @@
+import { each } from '../utils/each';
 import { getAccountValue } from './accountStore';
 import { getActiveUserScopeId, onAccountLeft } from './scope';
 import { sameJson, type SyncIdItem } from './syncMerge';
@@ -105,12 +106,12 @@ export function asTold(base: string, list: SyncIdItem[], known: SyncIdItem[] = [
   // A bin that was empty before is a change as well.
   if (!versions.some(({ was }) => was)) return list;
   const ids = new Set(versions.flatMap(({ was = [] }) => was.flatMap((old) => (typeof old === 'object' ? old.id : []))));
-  const [current, there] = [list, known].map(byId);
+  const [current, there] = each([list, known], byId);
   const told = new Map<string, SyncIdItem>();
   // How the list was before the next change of this tab. From the newest version to the oldest one.
   let next = list;
   const compare = (version: SyncIdItem[]) => {
-    const [items, nextItems] = [version, next].map(byId);
+    const [items, nextItems] = each([version, next], byId);
     for (const id of ids) {
       const item = items.get(id);
       if (item && !told.has(id) && sameWords(item, there.get(id))) told.set(id, nextItems.get(id) ?? item);

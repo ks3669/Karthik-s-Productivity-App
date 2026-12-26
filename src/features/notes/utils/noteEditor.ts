@@ -1,3 +1,4 @@
+import { each } from '../../../core/utils/each';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node, ResolvedPos } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
@@ -131,7 +132,7 @@ function keepSpace(text: Node, cursor: ResolvedPos): Node {
   const words = read(parent);
   const space = words.length - words.trimEnd().length;
   if (!space || parentOffset < words.length) return text;
-  const [there, without] = [0, space].map((less) => findPlace(text, cursor, less));
+  const [there, without] = each([0, space], (less) => findPlace(text, cursor, less));
   return there.same >= without.same ? text : text.replace(without.place, without.place, parent.slice(parentOffset - space));
 }
 
