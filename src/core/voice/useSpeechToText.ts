@@ -157,7 +157,7 @@ export function useSpeechToText({
       for (let i = Math.max(0, event.resultIndex); i < event.results.length; i += 1) {
         const res = event.results[i];
         const transcript = (res?.[0]?.transcript || '').trim();
-        if (!transcript) continue;
+        if (!res || !transcript) continue;
 
         if (res.isFinal) {
           if (i >= emittedFinalCount) {

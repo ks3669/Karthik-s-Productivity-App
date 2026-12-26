@@ -35,6 +35,14 @@ export function useSemanticMatches(query: string, reminders: ReminderItem[], not
   return useSemanticSearch(query, reminders, notes, enabled).matches;
 }
 
+function canIndex(
+  enabled: boolean, visible: boolean, context: ReturnType<typeof useSearchScope>,
+  workspace: boolean, eligible: boolean
+) {
+  const readAhead = workspace && context.vault.status !== 'unlocked';
+  return enabled && visible && !context.locked && (!workspace || readAhead || eligible);
+}
+
 // An absent notes argument means reminder composition, where the note library
 // is loaded lazily. Home and the palette already have an authorized snapshot.
 // Changing `revision` starts over, for example after the model was repaired.
@@ -50,8 +58,7 @@ export function useSemanticSearch(
   const eligible = term.length >= (workspace ? 3 : 5) && /[a-z]/i.test(term);
   // Workspaces are read before the first keystroke. Vault accounts never store
   // vectors on disk, so reading ahead would repeat all the work on every visit.
-  const readAhead = workspace && context.vault.status !== 'unlocked';
-  const active = enabled && visible && !context.locked && (!workspace || readAhead || eligible);
+  const active = canIndex(enabled, visible, context, workspace, eligible);
   const session = useMemo(
     () => ({ active, notes, reminders, context, revision, server }),
     [active, notes, reminders, context, revision, server]

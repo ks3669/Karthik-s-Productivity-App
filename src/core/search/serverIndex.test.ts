@@ -247,3 +247,10 @@ it('takes turns with other tabs', async () => {
   expect((await run([note('a', '<p>Alpha</p>')], [], controller.signal)).done).toBe(true);
   expect(request.mock.calls[0].slice(0, 2)).toEqual(['search-codes:ann', { signal: controller.signal }]);
 });
+
+it('does not publish an incomplete response as a finished index', async () => {
+  server.readOnServer.mockResolvedValueOnce([]);
+  const { done, shown } = await run([note('missing', '<p>Unanswered request</p>')]);
+  expect(done).toBe(false);
+  expect(shown.every(({ rows }) => rows.length === 0)).toBe(true);
+});
