@@ -1,15 +1,8 @@
-import { timeInWords } from '../tasks';
-
-interface ProgressRingProps {
-  totalSeconds: number;
-  remainingSeconds: number;
-  formattedTime: string;
-  statusText: string;
-  isRunning: boolean;
-}
+import { ClockWords, type ClockWordsProps } from './ClockWords';
 
 /** The dial: the clock, inside a ring that gets shorter as the time runs out. */
-export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, statusText, isRunning }: ProgressRingProps) {
+export function ProgressRing(clock: ClockWordsProps) {
+  const { totalSeconds, remainingSeconds } = clock;
   // Somebody can choose a shorter length while the clock runs. Then more is left than a full ring.
   const left = totalSeconds > 0 ? Math.min(1, remainingSeconds / totalSeconds) : 0;
 
@@ -27,15 +20,7 @@ export function ProgressRing({ totalSeconds, remainingSeconds, formattedTime, st
           strokeDashoffset={100 * (1 - left)}
         />
       </svg>
-      <div>
-        <div id="timerDisplay" role="timer" className="timer-clock">
-          {formattedTime}
-        </div>
-        <div id="timerStatus" role="status" className="timer-status">
-          {statusText}
-          <span className="sr-only">, {timeInWords(remainingSeconds, { total: totalSeconds, isRunning })}</span>
-        </div>
-      </div>
+      <ClockWords {...clock} />
     </div>
   );
 }

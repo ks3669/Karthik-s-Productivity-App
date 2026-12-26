@@ -37,6 +37,9 @@ function getTodayDateKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Only the clock, or the clock above a boat that sails while the round goes on. */
+export type TimerView = 'plain' | 'scene';
+
 interface PersistedPomodoroState {
   durations: Record<PomodoroMode, number>;
   currentMode: PomodoroMode;
@@ -49,6 +52,8 @@ interface PersistedPomodoroState {
   taskLabel: string;
   /** How long only this one focus round is, in minutes. Without it the length from the settings counts. */
   roundMinutes?: number | null;
+  /** How the page of the timer looks. Only written down when somebody chose the scene. */
+  view?: TimerView;
 }
 
 const DEFAULT_PERSISTED: PersistedPomodoroState = {
@@ -114,7 +119,8 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
       soundEnabled: parsed.soundEnabled !== false,
       autoStart: Boolean(parsed.autoStart),
       taskLabel: typeof parsed.taskLabel === 'string' ? parsed.taskLabel : '',
-      roundMinutes
+      roundMinutes,
+      view: parsed.view === 'scene' ? 'scene' : 'plain'
     };
   } catch {
     return DEFAULT_PERSISTED;
@@ -126,7 +132,8 @@ function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolea
   const essence = (state: PersistedPomodoroState) => JSON.stringify([
     state.durations.focus, state.durations.short, state.durations.long, state.currentMode, state.isRunning,
     state.isRunning ? state.endTime : state.remainingSeconds, state.completedFocusSessions,
-    state.soundEnabled, state.autoStart, state.taskLabel, state.roundMinutes ?? null
+    state.soundEnabled, state.autoStart, state.taskLabel, state.roundMinutes ?? null,
+    state.view ?? 'plain'
   ]);
   return essence(a) === essence(b);
 }
@@ -181,6 +188,8 @@ interface PomodoroContextValue {
   todayFocusSessions: number;
   autoStart: boolean;
   setAutoStart: (v: boolean) => void;
+  view: TimerView;
+  setView: (view: TimerView) => void;
   taskLabel: string;
   setTaskLabel: (v: string) => void;
   lastCompletedSprint: { taskLabel: string; minutes: number } | null;
@@ -224,6 +233,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [autoStart, setAutoStartState] = useState<boolean>(init.autoStart);
   const [taskLabel, setTaskLabelState] = useState<string>(init.taskLabel);
   const [roundMinutes, setRoundMinutes] = useState<number | null>(init.roundMinutes ?? null);
+  const [view, setView] = useState<TimerView>(init.view ?? 'plain');
   const [lastCompletedSprint, setLastCompletedSprint] = useState<{
     taskLabel: string;
     minutes: number;
@@ -264,6 +274,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setAutoStartState(next.autoStart);
     setTaskLabelState(next.taskLabel);
     setRoundMinutes(next.roundMinutes ?? null);
+    setView(next.view ?? 'plain');
   }, []);
 
   /** The account's timer, if another tab or device changed it since this tab last saw it. */
@@ -331,7 +342,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       soundEnabled,
       autoStart,
       taskLabel,
-      ...(roundMinutes !== null && { roundMinutes })
+      ...(roundMinutes !== null && { roundMinutes }),
+      ...(view === 'scene' && { view })
     };
     if (!isMine() || sameTimer(snapshot, knownRef.current)) return;
     knownRef.current = snapshot;
@@ -346,7 +358,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     roundMinutes,
     stoppedSeconds,
     soundEnabled,
-    taskLabel
+    taskLabel,
+    view
   ]);
 
   const setSoundEnabled = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
@@ -558,6 +571,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         todayFocusSessions: todayHistory.sessions,
         autoStart,
         setAutoStart,
+        view,
+        setView,
         taskLabel,
         setTaskLabel,
         lastCompletedSprint,
