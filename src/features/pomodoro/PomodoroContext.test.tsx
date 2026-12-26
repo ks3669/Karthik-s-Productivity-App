@@ -292,3 +292,34 @@ it('ignores a damaged length', async () => {
   await mount();
   expect(timer.totalSeconds).toBe(1500);
 });
+
+it('shows the plain clock until somebody chooses the scene, and keeps the choice', async () => {
+  await mount();
+  expect(timer.view).toBe('plain');
+  await act(async () => timer.setTaskLabel('Slides'));
+  expect(writes().at(-1)![1]).not.toHaveProperty('view');
+  await act(async () => timer.setView('scene'));
+  expect(writes().at(-1)![1]).toMatchObject({ view: 'scene', taskLabel: 'Slides' });
+
+  act(() => root.unmount());
+  await mount();
+  expect(timer.view).toBe('scene');
+  await act(async () => timer.setView('plain'));
+  expect(writes().at(-1)![1]).not.toHaveProperty('view');
+});
+
+it('shows the plain clock when the saved view is unknown', async () => {
+  save(STORAGE_KEYS.POMODORO_STATE, { durations: { focus: 25, short: 5, long: 15 }, view: 'volcano' });
+  await mount();
+  expect(timer.view).toBe('plain');
+});
+
+it('does not hand the scene of one account to the next', async () => {
+  setActiveUserScopeId('one');
+  await mount();
+  await act(async () => timer.setView('scene'));
+  act(() => root.unmount());
+  setActiveUserScopeId('two');
+  await mount();
+  expect(timer.view).toBe('plain');
+});
