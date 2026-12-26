@@ -127,6 +127,24 @@ it('works with a database that still keeps separate copies', async () => {
   expect(only('invite')[0].args).toMatchObject({ title: 'Trip', lines: ['Private line'] });
 });
 
+it('never combines a copy with a missing document id and retries the full review', async () => {
+  let missingId = true;
+  answer = ({ action, args }) => {
+    if (action === 'inbox') return { items: [share('ann', 'x'), share('ben', 'y')] };
+    const snapshot = text(args.id === 'ann' ? 'x' : 'y', ['Start'], [me]);
+    if (args.id === 'ann' && missingId) delete snapshot.doc;
+    return snapshot;
+  };
+  await center(invitation({ combine: true }));
+  expect(host.textContent).toContain('One of the copies just changed');
+  expect(button('Combine copies')).toBeUndefined();
+  expect(only('combine')).toHaveLength(0);
+  missingId = false;
+  await click('Retry');
+  expect(only('open')).toHaveLength(4);
+  expect(button('Combine copies')).toBeDefined();
+});
+
 it('reviews differing copies again after a late change, then combines what was reviewed', async () => {
   let revision = 4;
   let combined = false;

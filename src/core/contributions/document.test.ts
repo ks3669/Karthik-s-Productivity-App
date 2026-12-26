@@ -9,6 +9,13 @@ it('retains authors across insertions, deletions, blank lines and Unicode paste'
   expect(planDocument([], 'new').patch).toEqual(['new']);
 });
 
+it('keeps the same original line on ties between repeated paragraphs', () => {
+  const repeated = ['A', 'B', 'A', 'C'].map((body, id) => ({ id, body, version: 1, mine: false }));
+  expect(planDocument(repeated, 'B\nA\nB\nC').patch).toEqual([2, 3, 'B', 4]);
+  expect(planDocument(repeated, 'A\nA\nC').patch).toEqual([1, 3, 4]);
+  expect(mergeDraft('A\nB\nA\nC', 'A\nB\nX\nC', 'A\nB\nY\nC')).toBeNull();
+});
+
 it('puts a sign in the place of half an emoji, and leaves whole ones alone', () => {
   expect(wholeText('Cake \ud83c')).toBe('Cake \ufffd');
   expect(wholeText('\udf82 and 🎂 and 👩‍👧')).toBe('\ufffd and 🎂 and 👩‍👧');

@@ -72,7 +72,9 @@ export function SharedAvatars({ items, library, mine }: {
 }) {
   const peers = [...new Map(items.map(item => [item.peer, item])).values()];
   // A guest sees the owner's picture and how many others there are.
-  const others = items[0].owner ? 0 : (items[0].people ?? 2) - 2;
+  const first = items[0];
+  if (!first) return null;
+  const others = first.owner ? 0 : (first.people ?? 2) - 2;
   const hidden = Math.max(peers.length - 3, 0) + others;
   const label = 'Shared with ' + names(peers) + (others > 0 ? ` and ${others} more` : '');
   return (

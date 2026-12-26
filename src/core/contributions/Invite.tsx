@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
-import { explain, isActive, names, rpc, type Access, type Invitation, type Share, type Snapshot } from './api';
+import { explain, isActive, names, rpc, type Access, type CopyGroup, type Invitation, type Snapshot } from './api';
 import { More, Trouble } from './parts';
 
 type Person = { id: string; name: string; email: string | null; avatar: unknown };
@@ -27,7 +27,7 @@ interface Props {
   uid: string;
   note: Invitation;
   /** People already on this note's shared copy. A new person joins it. */
-  joined?: Share[];
+  joined?: CopyGroup;
   busy: boolean;
   send(args: object): void;
   cancel(): void;
@@ -43,14 +43,14 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
   const joinId = joined?.[0].id;
   // Show the text this person will really get, not the private original.
   useEffect(() => {
-    if (!joinId) return;
+    if (!joined || !joinId) return;
     let active = true;
     setCurrent({});
-    rpc<Snapshot>(uid, 'open', { id: joinId, known: joined!.map(({ id }) => id) }).then(
+    rpc<Snapshot>(uid, 'open', { id: joinId, known: joined.map(({ id }) => id) }).then(
       (doc) => { if (active) setCurrent({ lines: doc.lines.map((line) => line.body) }); },
       (error) => { if (active) setCurrent({ error: explain(error) }); });
     return () => { active = false; };
-  }, [uid, joinId, attempt]);
+  }, [uid, joined, joinId, attempt]);
   const lines = joined ? current.lines : note.lines;
   const normalize = (value: string) => value.trim().replace(/^@/, '').toLowerCase();
   const query = normalize(text);
