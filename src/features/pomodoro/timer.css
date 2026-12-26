@@ -231,6 +231,46 @@
     }
   }
 
+  /* In the scene the picture lies behind the clock and the buttons (scene.css). */
+  .timer[data-view='scene'] :is(.timer-modes, .timer-buttons, .timer-today, .timer-done, .timer-keys) {
+    position: relative;
+  }
+  /* On the water and in the sky the quiet colour of words would be too faint in some looks. */
+  .timer[data-view='scene'] :is(.timer-status, .timer-buttons > .btn-ghost, .timer-today) {
+    color: var(--pal-text);
+  }
+
+  /* Which view is on. A phone has no room for the first word, but it stands in the name of the button. */
+  .timer-view {
+    gap: 4px;
+    white-space: nowrap;
+  }
+  @container stage (max-width: 700px) {
+    .timer-view {
+      gap: 2px;
+      padding-inline: 6px 2px;
+    }
+    .timer-view-word {
+      display: none;
+    }
+  }
+  @container stage (max-width: 350px) {
+    .timer-view {
+      padding-inline: 2px 0;
+    }
+    .timer-view > svg {
+      display: none;
+    }
+  }
+  .timer-view-about {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+  }
+  .timer-view-on {
+    margin-inline-start: auto;
+  }
+
   /* The few settings, behind one button. */
   .timer-options {
     width: 264px;
