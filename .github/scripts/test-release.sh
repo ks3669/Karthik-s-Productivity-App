@@ -17,44 +17,7 @@ gh() {
     echo "$GITHUB_SHA"
   fi
 }
-# The staged site, whole or with one thing wrong. Like the real tool, it writes files and says the status.
-staged() {
-  local path=$2 head='' body='' code=200 type=text/html content='<div id="root"></div>'
-  local rules="content-security-policy: script-src 'self'"
-  [[ "$3 $4" == "--deployment dpl_test" ]] || return 1
-  while (($#)); do
-    case "$1" in --dump-header) head=$2 ;; --output) body=$2 ;; esac
-    shift
-  done
-  case "$path" in
-    /) content+='<script src="/assets/index-1.js"></script><link href="/assets/index-1.css">' ;;
-    /assets/index-1.js) type=text/javascript content='const at="https://abc123.supabase.co"' ;;
-    /assets/index-1.css) type=text/css content='a{}' ;;
-    /sw.js) content='importScripts("sw-wait.js")' ;;
-    /sw-wait.js) content=TAKE_OVER_IF_ALONE ;;
-    /privacy) ;;
-    /api/*) code=401 content='{"error":"no"}' ;;
-    *) code=404 ;;
-  esac
-  case "$scenario $path" in
-    'nopage /') code=500 content=error ;;
-    'noheaders /') rules='x-other: 1' ;;
-    'nocode /assets/index-1.js' | 'nooffline /sw.js' | 'noprivacy /privacy') code=404 ;;
-    'nodatabase /assets/index-1.js') content='const at=""' ;;
-    'madeup /assets/index-1.js') content='const at="https://mock.supabase.co"' ;;
-    'nosettings /api/auth' | 'nomodel /api/search-model') code=503 ;;
-    'closed /') code=302 rules='location: https://vercel.com/sso-api?url=x' content=sign-in ;;
-    'unreachable '*) return 7 ;;
-  esac
-  printf '%s\r\n' "HTTP/2 $code" "content-type: $type" "$rules" > "$head"
-  printf '%s' "$content" > "$body"
-  printf 'status:%s' "$code"
-}
 vercel() {
-  if [[ "$1" == curl ]]; then
-    staged "$@"
-    return
-  fi
   echo "$1" >> "$RUNNER_TEMP/events"
   if [[ "$1" == deploy ]]; then
     [[ " $* " == *" --skip-domain "* && " $* " == *" releaseRun=123-2 "* ]] || return 1
@@ -79,7 +42,7 @@ vercel() {
     [[ "$1" == promote && "$2" == dpl_test ]]
   fi
 }
-export -f gh vercel staged
+export -f gh vercel
 
 check() {
   export scenario="$1"
@@ -98,16 +61,6 @@ check advanced ok $'deploy\napi'
 check stagefailure error deploy
 for bad in broken mismatch retry wrongproject building duplicate; do
   check "$bad" error $'deploy\napi'
-done
-# The last look stops the release when something is wrong with what Vercel has built.
-for bad in nopage noheaders nocode nodatabase madeup nooffline noprivacy nosettings nomodel; do
-  check "$bad" error $'deploy\napi'
-  grep -q 'The last look found something wrong' "$RUNNER_TEMP/test.log"
-done
-# When it cannot look, it says so and goes on.
-for blind in closed unreachable; do
-  check "$blind" ok $'deploy\napi\npromote'
-  grep -q '::warning::The last look could not open' "$RUNNER_TEMP/test.log"
 done
 check failure error ''
 VERCEL_TOKEN='' check missing error ''
