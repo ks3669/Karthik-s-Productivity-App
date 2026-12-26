@@ -6,12 +6,13 @@ import type { SharedTextHit } from '../../../core/search/useSharedTextHits';
 import { createOriginalFinder } from '../../../domain/notes/shareLinks';
 import type { NoteItem } from '../../../domain/notes/types';
 
-export interface LibraryRow {
-  note?: NoteItem;
-  shares: SharedItem[];
+interface Match {
   /** While searching a shared note: the version that matched, and where. */
   found?: { hit: NoteSearchHit; share?: SharedItem };
 }
+
+export type SharedLibraryRow = Match & { note?: undefined; shares: [SharedItem, ...SharedItem[]] };
+export type LibraryRow = SharedLibraryRow | (Match & { note: NoteItem; shares: SharedItem[] });
 
 // Resolve against the entire library before search so filtering cannot turn
 // two equally titled notes into a false unique match.
@@ -27,7 +28,9 @@ export function libraryRows(notes: NoteItem[], items: SharedItem[], trash: NoteI
     if (row) row.shares.push(item);
     else alone.push(item);
   }
-  const separate: LibraryRow[] = groupCopies(alone).map(shares => ({ shares }));
+  const separate: LibraryRow[] = groupCopies(alone)
+    .filter((shares): shares is SharedLibraryRow['shares'] => shares.length > 0)
+    .map((shares) => ({ shares }));
   return { rows, separate };
 }
 
