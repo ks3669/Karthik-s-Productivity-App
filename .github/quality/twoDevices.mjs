@@ -47,18 +47,28 @@ async function openDevices(browser, origin, view, saved) {
       }
       return route.fulfill({ json: url.hostname === 'mock.supabase.co' ? { items: [], avatars: {} } : { available: false } });
     });
-    const page = await context.newPage();
-    await page.goto(`${origin}/#${view}`);
-    await page.locator('.ws-shell').waitFor();
-    return { page, network, close: () => context.close() };
+    const device = {
+      network, close: () => context.close(),
+      async openPage() {
+        device.page = await context.newPage();
+        await device.page.goto(`${origin}/#${view}`);
+        await device.page.locator('.ws-shell').waitFor();
+      }
+    };
+    await device.openPage();
+    return device;
   };
   const devices = [await open({ viewport: { width: 1280, height: 900 } }), await open({ viewport: { width: 390, height: 844 } })];
   const [computer, phone] = devices;
-  /** Asks the server at once instead of within a minute. */
+  /** Asks the server at once instead of within a minute. A page that is busy with the last answer does not ask again, so it is told until it does. */
   const look = async ({ page }) => {
-    const answer = page.waitForResponse(response => response.url().includes('/playground_kv') && response.request().method() === 'GET');
-    await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await answer;
+    let isThere = false;
+    const answer = page.waitForResponse(response => response.url().includes('/playground_kv') && response.request().method() === 'GET')
+      .finally(() => { isThere = true; });
+    while (!isThere) {
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await Promise.race([answer, new Promise(resolve => setTimeout(resolve, 200))]);
+    }
   };
   const titles = key => (rows.get(key) ?? []).map(({ title, purged }) => (purged ? `${title} (gone)` : title)).sort();
   return {
@@ -205,8 +215,31 @@ async function checkNotes(browser, origin) {
   await computer.page.locator('.note-reader-body').getByText('Bread and rolls', { exact: true }).waitFor();
   assert.equal(await boxes.first().isChecked(), true);
   assert.equal(await phone.page.locator('.ProseMirror input[type=checkbox]').first().isChecked(), true);
-  await world.close();
   console.log('Notes written on two devices at the same time keep all their words, and a tick goes together with them');
+
+  // The phone writes without a network, and its page is closed before it could send that. When it is opened again, nobody
+  // knows any more what its text was made from. So the computer's text stays in the note, and the other one is right behind it.
+  const packed = world.rows.get(NOTES).find(({ title }) => title === 'Packing').html.slice(0, -4);
+  await back(phone);
+  phone.network.isOn = false;
+  await write(phone, 'Packing', ' Warm socks.');
+  await phone.page.waitForTimeout(300);
+  await phone.page.close();
+  await back(computer);
+  await write(computer, 'Packing', ' Sun hat.');
+  await until(() => text('Packing').includes('Sun hat.') || text('Packing'), 'What the computer wrote is saved');
+  phone.network.isOn = true;
+  await phone.openPage();
+  const versions = () => world.rows.get(NOTES).filter(({ title }) => title.startsWith('Packing')).map(({ title, html }) => [title, html]);
+  const both = [['Packing', `${packed} Sun hat.</p>`], ['Packing (other version)', `${packed} Warm socks.</p>`]];
+  await until(() => JSON.stringify(versions()) === JSON.stringify(both) || versions(), 'Both texts are there after the page was closed');
+  await world.untilQuiet('A page that was opened again comes to rest');
+  assert.deepEqual(versions(), both);
+  assert.deepEqual(world.titles(NOTES), ['Packing', 'Packing (other version)', 'Shopping', 'Trip plan']);
+  await back(computer);
+  for (const { page } of [computer, phone]) await page.locator('.note-library-title').getByText('Packing (other version)', { exact: true }).waitFor();
+  await world.close();
+  console.log('What was written on a page that was closed before it could send is there after opening it again');
 }
 
 export async function checkTwoDevices(browser, origin) {

@@ -23,7 +23,9 @@ item alone while somebody types in it.
 Another device can save the same list first. So every save names the version of the row it was made
 from (`cloudPush.ts`), and the server does not take it when there is a newer one. Then this tab
 downloads that one, puts it together with its own changes (`joinServer` in `mergeChange.ts`, texts in
-`joinText.ts`) and saves again. What the server had last is only in memory (`serverCopy.ts`).
+`joinText.ts`) and saves again. What the server had last is only in memory (`serverCopy.ts`). So a
+page that is opened with changes that an earlier one could not send does not know what they were made
+from. Then the later text of a note stays, and the other one becomes a note of its own (`addNewer`).
 
 Several people can use one browser. `VaultBoundary` gives everything below it the id of its owner
 as a key, so the app starts afresh for another person and nothing stays that a page only holds in
