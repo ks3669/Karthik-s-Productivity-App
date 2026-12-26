@@ -297,7 +297,7 @@ async function doublesOnPhones(browser, origin) {
     await page.getByLabel('New primary reminder').fill(`${title} tomorrow 5pm`);
     await page.getByRole('button', { name: 'Schedule reminder date, time and repeat' }).tap();
     await page.locator('.reminder-composer .unfold.is-on').waitFor();
-    await page.getByRole('button', { name: 'Add', exact: true }).tap();
+    await page.getByRole('button', { name: 'Add for tomorrow, 5 PM', exact: true }).tap();
     await questionOf(page).waitFor();
     await page.waitForTimeout(400);
     assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question about "${title.slice(0, 8)}" can be read and pressed at ${width}`);

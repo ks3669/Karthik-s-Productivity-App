@@ -1,0 +1,225 @@
+/* The focus card: one task and its clock. The window itself, with the page out of focus behind it, is
+   `.dialog.is-island` in controls.css. The card grows out of its words, so big letters have room. */
+@layer components {
+  .focus-card {
+    --ring-colour: var(--pal-accent);
+    --dial: 138px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 26px;
+    align-items: center;
+    max-width: 543px;
+    padding: 28px;
+  }
+  .focus-card:has([data-view='rest']) {
+    --ring-colour: var(--hue-green);
+  }
+  /* This look has no colours. The words say that it is a break. */
+  body[data-theme-palette='monochrome'] .focus-card {
+    --ring-colour: var(--pal-accent);
+  }
+  .focus-in {
+    display: contents;
+  }
+  .focus-card > .dialog-title {
+    grid-area: 2 / 2 / auto / -1;
+    margin: 2px 0;
+    overflow-wrap: anywhere;
+  }
+  .focus-in > .section-label {
+    grid-area: 1 / 2;
+  }
+  .focus-ways {
+    grid-area: 1 / 3;
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    margin: -8px -8px 0 0;
+  }
+  .focus-ways .icon-btn {
+    color: var(--pal-text-muted);
+  }
+  .focus-ways .menu {
+    min-width: 172px;
+  }
+  .focus-detail {
+    grid-area: 3 / 2 / auto / -1;
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+    overflow-wrap: anywhere;
+  }
+  .focus-say {
+    grid-area: 4 / 2 / auto / -1;
+    margin: 2px 0 0;
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+  }
+  .focus-acts {
+    grid-area: 5 / 2 / auto / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 2px;
+    margin-top: 16px;
+  }
+  .focus-acts:focus {
+    outline: none;
+  }
+  .focus-acts > .btn {
+    min-height: 40px;
+    font-size: var(--text-sm);
+  }
+  .focus-acts > .btn-primary {
+    margin-inline-end: 4px;
+    padding-inline: 20px;
+  }
+  /* A finger rests on it. Without this the phone would mark its words, or open a menu of its own. */
+  .focus-hold {
+    min-width: 142px;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .focus-dial {
+    grid-area: 1 / 1 / 6 / 2;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--dial);
+    height: var(--dial);
+  }
+  .focus-dial > b {
+    font-size: var(--text-clock-sm);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .focus-dial > svg:not(.focus-ring) {
+    color: var(--ring-colour);
+  }
+  .focus-dial > .focus-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .focus-ring {
+    transform: rotate(-90deg);
+    fill: none;
+    stroke-width: 2.6;
+  }
+  .focus-ring > .is-track {
+    stroke: color-mix(in srgb, var(--pal-text) 13%, transparent);
+  }
+  .focus-ring > .is-left {
+    stroke: var(--ring-colour);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.9s linear, stroke var(--out) var(--soft), opacity var(--out) var(--soft);
+  }
+  .focus-ring.is-at-once > .is-left {
+    transition: opacity var(--in) var(--soft);
+  }
+  .focus-ring.is-pale > .is-left {
+    opacity: 0.4;
+  }
+
+  .focus-waves {
+    position: absolute;
+    z-index: -1;
+    inset: auto 0 0;
+    width: 100%;
+    height: 58px;
+    border-radius: 0 0 var(--box) var(--box);
+    fill: color-mix(in srgb, var(--ring-colour) 9%, transparent);
+    pointer-events: none;
+    transition: fill var(--out) var(--soft);
+  }
+
+  /* While the card is closed and the clock goes on. */
+  .focus-pill {
+    --ring-colour: var(--pal-accent);
+    appearance: none;
+    position: absolute;
+    z-index: var(--layer-comes);
+    bottom: 22px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: min(340px, calc(100% - 32px));
+    height: 42px;
+    padding: 0 18px 0 10px;
+    border: 0;
+    border-radius: 21px;
+    background: var(--lifted);
+    color: var(--pal-text);
+    box-shadow: var(--pal-float);
+    font: inherit;
+    font-size: var(--text-ui);
+    transform: translateX(-50%);
+    transition: bottom var(--in) var(--soft);
+    animation: fade-in var(--in) var(--soft);
+  }
+  .focus-pill[data-rest='true'] {
+    --ring-colour: var(--hue-green);
+  }
+  body[data-theme-palette='monochrome'] .focus-pill {
+    --ring-colour: var(--pal-accent);
+  }
+  .focus-pill > .focus-ring {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    stroke-width: 10;
+  }
+  .focus-pill > b {
+    flex: none;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .focus-pill > span {
+    color: var(--pal-text-muted);
+  }
+  /* What was just said comes to the same place, and its Undo must stay in reach. So the pill makes room. */
+  :has(> [role='status']:not(:empty)) > .focus-pill {
+    bottom: 74px;
+  }
+
+  @media (max-width: 700px) {
+    .focus-card {
+      --dial: 92px;
+      column-gap: 18px;
+      padding: 22px 20px;
+    }
+    .focus-long {
+      display: none;
+    }
+    .focus-dial {
+      grid-row: 1 / 4;
+    }
+    .focus-say {
+      grid-column: 1 / -1;
+      margin-top: 14px;
+    }
+    .focus-acts {
+      grid-column: 1 / -1;
+      margin-top: 12px;
+    }
+    .focus-dial > b {
+      font-size: var(--text-xl);
+    }
+    .focus-acts > .btn {
+      min-height: 44px;
+    }
+    /* Reminders that are due come in at the bottom as well. */
+    .focus-pill {
+      bottom: calc(14px + var(--alerts-high, 0px));
+    }
+    :has(> [role='status']:not(:empty)) > .focus-pill {
+      bottom: calc(72px + var(--alerts-high, 0px));
+    }
+  }
+}

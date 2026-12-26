@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, X, Zap } from 'lucide-react';
+import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, Undo2, X, Zap } from 'lucide-react';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
 import {
@@ -202,11 +202,20 @@ export function ReminderCard({
             <GripVertical size={14} />
           </span>
         )}
+        {isTicking && (
+          <span className="rem-way-back" aria-hidden="true">
+            <svg className="is-ring" viewBox="0 0 28 28">
+              <circle cx="14" cy="14" r="12.5" pathLength={100} />
+            </svg>
+            <Undo2 className="is-arrow" size={11} strokeWidth={2.5} />
+          </span>
+        )}
         <input
           type="checkbox"
           className={`tick${isTicking ? ' just-done' : ''}`}
           checked={completed}
           aria-label={`Toggle reminder: ${title}`}
+          title={isTicking ? 'Press again to take it back' : undefined}
           onChange={() => onTogglePrimary(id)}
         />
         <div className="row-words">
@@ -220,7 +229,8 @@ export function ReminderCard({
           />{' '}
           <span className="row-info">
             <When
-              reminder={reminder}
+              // As long as it can be taken back the line says what it said, so it never gets longer.
+              reminder={isTicking ? { ...reminder, completed: false, completedAt: undefined } : reminder}
               now={now}
               place={place}
               above={above === 'category' ? undefined : above}

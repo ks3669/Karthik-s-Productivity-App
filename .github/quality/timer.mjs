@@ -294,9 +294,10 @@ async function theLine(browser, origin) {
   };
   const isShut = () => page.locator('.timer .panel.is-on').waitFor({ state: 'detached' });
 
-  // From the list of reminders it is one press, and nobody has to type.
+  // From the list of reminders it is the card, and from there the whole page. Nobody has to type.
   await page.getByText('Call the dentist', { exact: true }).hover();
   await press('Focus on reminder: Call the dentist');
+  await press('Open the Focus Timer');
   await opens(line);
   assert.equal(await line.inputValue(), 'Call the dentist');
   assert.equal(await shows(), 'Focus 25:00 Ready Start 100%', 'It is ready, and the person starts it');

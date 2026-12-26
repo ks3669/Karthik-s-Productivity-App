@@ -9,6 +9,7 @@ import { checkCalendarCarry } from './calendarCarry.mjs';
 import { checkCarry } from './carry.mjs';
 import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
+import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
 import { checkLook } from './look.mjs';
@@ -268,6 +269,7 @@ try {
     await page.getByLabel('Current Week Calendar').waitFor();
     await layout.getByRole('button', { name: 'List' }).click();
     await page.getByLabel('Focus on reminder: Review release').click();
+    await page.getByRole('button', { name: 'Open the Focus Timer' }).click();
     await page.locator('input[aria-label="Current focus task"]').waitFor();
     await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');
     console.log('Reminders to focus timer passed');
@@ -736,7 +738,7 @@ try {
     await sideBySide([
       checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
       checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns
+      checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard
     ]);
     assert.deepEqual(forbiddenRequests, []);
     assert.deepEqual(errors, []);
