@@ -9,7 +9,7 @@ import {
 import { loadAccountKey } from './accountKey';
 import { jsonForDatabase } from './cloudSyncAdapter';
 import { E2EE_KEYRING_KEY, PRIVATE_KEYS } from './keys';
-import { listCloudSyncBaseKeys } from './scope';
+import { getActiveUserScopeId, listCloudSyncBaseKeys } from './scope';
 import { reportSyncError } from './syncStatus';
 import type { TabRow } from './workspaceTabs';
 
@@ -30,13 +30,18 @@ function formatSupabaseHttpError(prefix: string, status: number, bodyText: strin
   return `${prefix} HTTP ${status}`;
 }
 
-/** A failed session gets one retry. A device key requested in parallel may need the new token too. */
+/**
+ * A failed session gets one retry. A device key requested in parallel may need the new token too.
+ * Asking for a new session takes a moment. Nothing more is sent, or told, once somebody else has signed in.
+ */
 async function request(
-  uid: string, operation: 'push' | 'pull', token: string, send: (bearer: string) => Promise<Response>
+  uid: string, operation: 'push' | 'pull', token: string, send: (bearer: string) => Promise<Response>,
+  mayGoOn = () => true
 ) {
   let res = await send(token);
   if (res.status === 401) {
     const refreshed = await refreshSupabaseSession();
+    if (getActiveUserScopeId() !== uid || !mayGoOn()) return null;
     if (refreshed) {
       token = refreshed;
       res = await send(token);
@@ -68,7 +73,8 @@ export async function encodeRows(userId: string, kv: Record<string, unknown>, ac
 }
 
 export async function uploadRows(
-  uid: string, { supabaseUrl, supabaseAnonKey, token }: Connection, rows: UploadRow[], keepalive: boolean
+  uid: string, { supabaseUrl, supabaseAnonKey, token }: Connection, rows: UploadRow[], keepalive: boolean,
+  mayGoOn: () => boolean
 ): Promise<boolean> {
   const url = `${supabaseUrl}/rest/v1/playground_kv?on_conflict=user_id,key`;
   const response = await request(uid, 'push', token, (bearer) => fetch(url, {
@@ -81,7 +87,7 @@ export async function uploadRows(
       Authorization: `Bearer ${bearer}`
     },
     body: jsonForDatabase(rows)
-  }));
+  }), mayGoOn);
   return response !== null;
 }
 
