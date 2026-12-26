@@ -15,7 +15,10 @@ export function useDictation(editor: Editor | null, isWriting: boolean) {
       const cleaned = cleanSpokenNoteText(spoken);
       if (!editor || editor.isDestroyed || !cleaned) return;
       const write = (words: string) => editor.chain().focus().insertContent(words).scrollIntoView().run();
-      if (cleaned.includes('\n')) return write(markdownToTipTapHtml(cleaned));
+      if (cleaned.includes('\n')) {
+        write(markdownToTipTapHtml(cleaned));
+        return;
+      }
       const { $from } = editor.state.selection;
       const before = $from.parent.textBetween(0, $from.parentOffset, undefined, ' ');
       write(`${/\S$/.test(before) ? ' ' : ''}${cleaned}`);

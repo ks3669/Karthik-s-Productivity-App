@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -34,6 +34,22 @@ const ImportNoteModal = lazy(() =>
   import('./components/ImportNoteModal').then((m) => ({ default: m.ImportNoteModal }))
 );
 
+function useLibrary(saved: ReturnType<typeof useNotes>, listOpen: boolean, sharedOnly: boolean) {
+  const { notes, trashedNotes, filteredNotes, searchQuery, searchHitsById } = saved;
+  const sharing = useSharedLibrary(listOpen);
+  const library = useMemo(
+    () => libraryRows(notes, sharing.library?.items ?? [], trashedNotes),
+    [notes, sharing.library, trashedNotes]
+  );
+  const rows = visibleRows(
+    library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
+  );
+
+  // What the list shows now. Notes that others shared are counted too.
+  const count = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
+  return { sharing, rows, count };
+}
+
 /** Asks for it the same way as a search does, so it is scrolled to and lit. */
 const showInList = (id: string) => setPendingHighlightTarget('notes', id);
 
@@ -45,7 +61,6 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     pendingTrashIds,
     trashNotice,
     dismissTrashNotice,
-    filteredNotes,
     searchHitsById,
     notesSearchIndex,
     activeNote,
@@ -80,15 +95,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
 
   const listOpen = !workspace?.page && !binOpen && !current;
   const changes = useNoteChanges(saved, { isOpen: listOpen, show: showInList });
-  const sharing = useSharedLibrary(listOpen);
-  const library = useMemo(
-    () => libraryRows(notes, sharing.library?.items ?? [], trashedNotes),
-    [notes, sharing.library, trashedNotes]
-  );
-  const rows = visibleRows(
-    library, filteredNotes, searchQuery, sharedOnly, searchHitsById, useSharedTextHits(searchQuery)
-  );
-
+  const { sharing, rows, count } = useLibrary(saved, listOpen, sharedOnly);
   const closeNote = () => {
     discardDraft();
     setOpened(null);
@@ -156,7 +163,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
 
   // A note that was asked for on Home, or started there, opens before the list is seen. The one that was begun
   // here before somebody left does too, but it does not take the place of something else.
-  useLayoutEffect(() => {
+  const checkRequests = useEffectEvent(() => {
     const isThere = (id: string) => notes.some((note) => note.id === id);
     const [asked, begun] = [consumeNoteToOpen(isThere), takeBegunNote(isThere)];
     if (asked) {
@@ -169,16 +176,20 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
       travel.comeIn();
       show(begun, true, true);
     }
+  });
+  useLayoutEffect(() => {
+    checkRequests();
   }, [notes]);
 
   // Wait for the note itself: opening an unknown id would show nothing.
   const request = workspace?.original;
   const answered = useRef<typeof request>(undefined);
+  const showOriginal = useEffectEvent((id: string) => openNote(id));
   useEffect(() => {
     if (!request || answered.current === request || !notes.some((n) => n.id === request.id)) return;
     answered.current = request;
     setBinOpen(false);
-    openNote(request.id);
+    showOriginal(request.id);
   }, [request, notes]);
 
   if (workspace?.page) {
@@ -220,8 +231,58 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));
   };
   const bin = { count: trashedNotes.length, open: () => setBinOpen(true) };
-  // What the list shows now. Notes that others shared are counted too.
-  const count = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
+
+  function libraryView() {
+    return (
+      <>
+        <ScrollPlace name="list" />
+        <NotesHeader
+          count={count}
+          canSearch={Boolean(searchQuery) || count > 0 || sharedOnly}
+          query={searchQuery}
+          onQuery={setSearchQuery}
+          canDownload={notes.length > 0}
+          onImport={() => setImportOpen(true)}
+          bin={bin}
+        />
+        <WriteNote
+          key={line.id}
+          typed={line.words}
+          onType={line.write}
+          onStart={() => {
+            const words = line.take();
+            if (words !== null) newNote(titleFrom(words));
+          }}
+        />
+        <NotesLibrary
+          rows={rows}
+          sharing={sharing}
+          sharedOnly={sharedOnly}
+          onFilter={setSharedOnly}
+          searchHitsById={searchHitsById}
+          searchQuery={searchQuery}
+          highlightedNoteId={highlightedNoteId ?? travel.litId}
+          onStopHighlight={() => {
+            clearHighlight();
+            travel.stopLight();
+          }}
+          onNewNote={newNote}
+          onOpenImport={() => setImportOpen(true)}
+          onOpenNote={openNote}
+          onCombine={combineCopies}
+          onTogglePin={togglePinNote}
+          onDeleteNote={removeNote}
+        />
+        <div className="drawer">
+          <button type="button" onClick={bin.open} className="btn btn-ghost bin-open-btn">
+            <Trash2 size={15} aria-hidden="true" />
+            Recycle Bin
+            {bin.count > 0 && <span className="count">{bin.count}</span>}
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <section className={binOpen ? 'page' : 'page notes-page spread'} aria-label="Notes">
@@ -266,55 +327,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           onOpenNote={openNote}
           onOpenReminders={onOpenReminders}
         />
-      ) : (
-        <>
-          <ScrollPlace name="list" />
-          <NotesHeader
-            count={count}
-            canSearch={Boolean(searchQuery) || count > 0 || sharedOnly}
-            query={searchQuery}
-            onQuery={setSearchQuery}
-            canDownload={notes.length > 0}
-            onImport={() => setImportOpen(true)}
-            bin={bin}
-          />
-          <WriteNote
-            key={line.id}
-            typed={line.words}
-            onType={line.write}
-            onStart={() => {
-              const words = line.take();
-              if (words !== null) newNote(titleFrom(words));
-            }}
-          />
-          <NotesLibrary
-            rows={rows}
-            sharing={sharing}
-            sharedOnly={sharedOnly}
-            onFilter={setSharedOnly}
-            searchHitsById={searchHitsById}
-            searchQuery={searchQuery}
-            highlightedNoteId={highlightedNoteId ?? travel.litId}
-            onStopHighlight={() => {
-              clearHighlight();
-              travel.stopLight();
-            }}
-            onNewNote={newNote}
-            onOpenImport={() => setImportOpen(true)}
-            onOpenNote={openNote}
-            onCombine={combineCopies}
-            onTogglePin={togglePinNote}
-            onDeleteNote={removeNote}
-          />
-          <div className="drawer">
-            <button type="button" onClick={bin.open} className="btn btn-ghost bin-open-btn">
-              <Trash2 size={15} aria-hidden="true" />
-              Recycle Bin
-              {bin.count > 0 && <span className="count">{bin.count}</span>}
-            </button>
-          </div>
-        </>
-      )}
+      ) : libraryView()}
 
       <Overlay>
         <AnimatePresence>
