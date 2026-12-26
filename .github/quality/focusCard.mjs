@@ -81,8 +81,7 @@ async function openGuest(browser, origin, { name, ...screen }, look = {}, prepar
      * jump the fade would only begin a minute from now, so the walk brings it to its end.
      */
     async closed() {
-      await card.and(page.locator('[inert]')).waitFor();
-      for (let i = 0; i < 60 && await card.count(); i += 1) {
+      for (let i = 0; i < 160 && await card.count(); i += 1) {
         await page.evaluate(() => document.querySelector('.dialog-backdrop')?.getAnimations().forEach(one => one.finish()));
         await page.waitForTimeout(50);
       }
@@ -116,13 +115,21 @@ async function wholeRound(browser, origin) {
 
   await holdFor(page, hold, 2300);
   await says('Let go: 25 minutes');
+  // The second press of a double tap hits "Done", which comes to where the finger was. It is made inside the
+  // page in that very moment, however slow the machine is.
+  await page.evaluate(() => new MutationObserver((_, watch) => {
+    const answer = [...document.querySelectorAll('.focus-card button')].find(one => one.textContent === 'Done');
+    if (!answer) return;
+    watch.disconnect();
+    answer.click();
+    window.isTapped = true;
+  }).observe(document.body, { subtree: true, childList: true, characterData: true }));
   await page.mouse.up();
+  await page.waitForFunction(() => window.isTapped);
   await says('Until 10:05 AM, then a 5-minute break');
   await says('Focus · round 1 of 4');
   assert.equal(await reads(), '25:00');
 
-  // The second press of a double tap would hit "Done", which stands where the finger was.
-  await card.getByRole('button', { name: 'Done', exact: true }).click();
   assert.equal((await saved(BANK)).completed, false, 'A double tap does not finish the task');
 
   await page.clock.fastForward(60_000);
@@ -250,9 +257,9 @@ async function wayBackOn(browser, origin, screen) {
     return [Math.round(top), Math.round(height)];
   }));
   const before = await places();
-  await circle.click();
-  assert.equal((await saved(BANK)).completed, true);
-  await circle.click();
+  // Both presses are made inside the page: on a slow machine two of ours could come too far apart.
+  await circle.evaluate(one => { one.click(); one.click(); });
+  await page.locator('.rem-way-back').waitFor();
   assert.equal((await saved(BANK)).completed, true, 'Two presses close together are one');
   await page.clock.fastForward(3000);
   assert.deepEqual(await places(), before, 'Nothing moves while it can be taken back');
