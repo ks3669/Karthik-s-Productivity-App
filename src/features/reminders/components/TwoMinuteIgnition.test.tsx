@@ -194,3 +194,17 @@ it('takes the keyboard as one step of a sprint, and leaves it alone on its own',
     host.remove();
   }
 });
+
+it('does not restart the deadline on a rerender between ticks', () => {
+  const render = () => act(() => root.render(
+    <TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />
+  ));
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  render();
+  wait(1750);
+  render();
+  wait(250);
+  expect(host.querySelector('[role="timer"]')?.textContent).toBe('1:58');
+  wait(118_000);
+  expect(host.querySelector('[role="timer"]')?.textContent).toBe('0:00');
+});

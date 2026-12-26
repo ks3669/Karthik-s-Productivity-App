@@ -25,7 +25,7 @@ export function getDueOccurrence(reminder: ReminderItem, now: Date): DueOccurren
   let targetHour = DEFAULT_TIMELESS_HOUR;
   let targetMin = DEFAULT_TIMELESS_MINUTE;
   if (sched.time) {
-    const [hStr, mStr] = sched.time.split(':');
+    const [hStr = '', mStr = ''] = sched.time.split(':');
     const h = parseInt(hStr, 10);
     const m = parseInt(mStr, 10);
     if (Number.isFinite(h) && Number.isFinite(m)) {

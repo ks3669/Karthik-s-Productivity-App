@@ -94,7 +94,9 @@ export function WeekAgendaView({
     if (by && !isAgain) onLight?.(by);
   };
 
-  const [first, last] = [days[0].date, days[days.length - 1].date];
+  const first = days[0]?.date;
+  const last = days.at(-1)?.date;
+  if (!first || !last) return null;
 
   return (
     <div
