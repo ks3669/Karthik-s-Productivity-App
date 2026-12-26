@@ -300,7 +300,7 @@ function whileRenewing(event: () => Promise<void>) {
   vi.mocked(fetch).mockImplementation(async (url, init) => {
     // A new row is a POST, and a change to one that is there already is a PATCH.
     if (!['POST', 'PATCH'].includes(init?.method ?? 'GET') || !String(url).includes('playground_kv')) return server(url, init);
-    uploads.push(String(init.body));
+    uploads.push(String(init?.body));
     return uploads.length === 1 ? new Response(null, { status: 401 }) : server(url, init);
   });
   return uploads;
