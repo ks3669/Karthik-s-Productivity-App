@@ -214,3 +214,10 @@ describe('the first line, which is what Enter does', () => {
     expect([shorter.first, ...shorter.offers].map((line) => line?.kind)).toEqual(['add', 'write']);
   });
 });
+
+it('keeps a title-only related note readable without a matching excerpt', () => {
+  const hit = note({ excerpt: '', matchedTerms: [], related: true });
+  expect(lineOf('garden', { notes: [hit] })).toMatchObject({
+    kind: 'note', title: 'Garden', below: '', related: 'Related by meaning'
+  });
+});
