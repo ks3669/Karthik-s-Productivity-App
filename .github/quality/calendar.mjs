@@ -225,9 +225,12 @@ async function aDay(browser, origin, screen) {
   await button('Undo').click();
   await entry('2026-12-23', 'Buy milk').waitFor();
 
-  // What is ticked is done and leaves its day.
+  // What is ticked is done and leaves its day, as soon as its circle does not take it back any more. The quiet
+  // line waits as long as the keyboard is on it.
   await button(/^Tomorrow Thu/).click();
   await picked.getByLabel('Toggle reminder: Book the train').click();
+  await button('Undo').focus();
+  assert.equal(await entry('2026-12-24', 'Book the train').count(), 1, `${name}: nothing moves while it can be taken back`);
   await entry('2026-12-24', 'Book the train').waitFor({ state: 'detached' });
   await button('Undo').click();
   await entry('2026-12-24', 'Book the train').waitFor();

@@ -1,11 +1,11 @@
 import { canLeaveSharedNote } from './core/contributions/workspace';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { OAUTH_CALLBACK_PATH } from './core/auth/oauthClient';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
-import { setPendingHighlightTarget } from './core/bridge/playgroundBridge';
+import { setPendingFocusTask, setPendingHighlightTarget } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
 import { arriveOnPage, leavePage } from './core/ui/glide';
@@ -15,6 +15,7 @@ import { HomeWithReminders } from './app/HomeWithReminders';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { TooltipLayer } from './core/ui/TooltipLayer';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
+import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
@@ -26,6 +27,9 @@ const PomodoroPage = lazy(() =>
 const RemindersPage = lazy(() =>
   import('./features/reminders').then((m) => ({ default: m.RemindersPage }))
 );
+const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
+  import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
+);
 const NotesPage = lazy(() =>
   import('./features/notes').then((m) => ({ default: m.NotesPage }))
 );
@@ -35,6 +39,21 @@ const AccountSettingsPage = lazy(() =>
 const AboutPage = lazy(() =>
   import('./features/about/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
+
+/**
+ * The card could not be loaded, for example without a network. The list of reminders must not go down with it,
+ * so "Focus" then goes to the page of the timer, as it did before there was a card.
+ */
+function FocusCardMissing({ asked, onOpenTimer }: FocusCardProps) {
+  const open = useRef(onOpenTimer);
+  open.current = onOpenTimer;
+  useEffect(() => {
+    if (!asked) return;
+    setPendingFocusTask(asked.title);
+    open.current();
+  }, [asked]);
+  return null;
+}
 
 const VALID_VIEWS = new Set<AppView>([
   'home',
@@ -231,6 +250,12 @@ export function App() {
                     {view === 'reminder' && (
                       <RemindersPage
                         onLaunchPomodoro={() => navigateTo('pomodoro')}
+                        // Features may not use each other, so the app hands over the card with the clock.
+                        renderFocusCard={(card) => (
+                          <Suspense fallback={null}>
+                            <FocusCard {...card} onOpenTimer={() => navigateTo('pomodoro')} />
+                          </Suspense>
+                        )}
                         onOpenNote={(noteId) => {
                           setPendingHighlightTarget('notes', noteId);
                           navigateTo('notes');

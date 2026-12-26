@@ -180,10 +180,9 @@ async function likeAHand(browser, origin, screen) {
     await look();
     await page.keyboard.type(' or so');
     assert.equal(await field.inputValue(), 'Return the parcel tomorrow 3pm or so', `${between} ms between the two presses: the letters go on in the line`);
-    // Whoever wants to mark a word can do that. It stands at the left, and in the middle there is only the comma.
-    const when = page.locator('.reminder-composer .understood');
-    await when.dblclick({ position: { x: 14, y: (await when.boundingBox()).height / 2 } });
-    assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'Tomorrow', 'a double click on a word marks it');
+    // Whoever wants to mark a word can do that.
+    await picked.dblclick({ position: { x: 24, y: (await picked.boundingBox()).height / 2 } });
+    assert.equal(await page.evaluate(() => String(getSelection()).trim()), 'Errands', 'a double click on a word marks it');
     await done();
   }
 }
@@ -210,11 +209,11 @@ async function oneAtATime(browser, origin, screen) {
   await page.waitForTimeout(900);
   assert.equal(await line.locator('.notice').count(), 0, 'What was closed does not come back with the next letter');
 
-  // One that is hardly alike waits behind the category. The day is said once, in the line itself.
+  // One that is hardly alike waits behind the category. The day is said once, on the button.
   await field.fill('');
   await field.fill('Return the parcel tomorrow 3pm');
   await says('Errands might fit');
-  assert.equal(await page.locator('.reminder-composer .understood').innerText(), 'Tomorrow, 3:00 PM');
+  assert.equal(await page.locator('.reminder-composer .go').innerText(), 'Add for tomorrow, 3 PM');
   assert.doesNotMatch(await line.innerText(), /tomorrow|3:00|will save/i, 'Nobody says the day a second time');
   // The next one stands in the same place, and a double click must not answer that one too.
   await line.getByRole('button', { name: 'Apply', exact: true }).dblclick();

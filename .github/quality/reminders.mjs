@@ -160,18 +160,18 @@ async function lineToAdd(browser, origin) {
   const before = await places();
 
   await field.fill('Send the parcel tomorrow 3pm');
-  await line.getByText('Tomorrow, 3:00 PM', { exact: true }).waitFor();
+  await line.getByText('Add for tomorrow, 3 PM', { exact: true }).waitFor();
   assert.deepEqual(await places(), before, 'The microphone and the calendar stay where they are');
   assert.deepEqual(await line.evaluate(box => {
     const { left, right, bottom } = box.getBoundingClientRect();
-    return [...box.querySelectorAll('button, .understood')].filter(part => part.offsetParent && !part.closest('.unfold'))
+    return [...box.querySelectorAll('button')].filter(part => part.offsetParent && !part.closest('.unfold'))
       .filter(part => { const at = part.getBoundingClientRect(); return at.left < left || at.right > right || at.bottom > bottom || part.scrollWidth > part.clientWidth + 1; })
       .map(part => part.textContent || part.ariaLabel);
   }), [], 'Everything in the line has its room');
 
   await press('Priority: General');
   await page.locator('.menu').getByRole('button', { name: 'Urgent' }).click();
-  await press('Add');
+  await press('Add for tomorrow, 3 PM');
   await line.getByRole('button', { name: /^Urgent stays on/ }).waitFor();
   await field.fill('Buy stamps');
   await press('Add');
@@ -184,7 +184,7 @@ async function lineToAdd(browser, origin) {
 
   // This changes one that was saved before. A phone cuts long words, but never the day and time it has now.
   await field.fill('Send the signed papers for the new apartment tomorrow 5pm');
-  await press('Add');
+  await press('Add for tomorrow, 5 PM');
   await page.locator('.said-words').getByText(/^Updated/).waitFor();
   assert.equal(await page.locator('.said-words').evaluate(line => {
     const words = line.firstChild;
@@ -235,7 +235,7 @@ async function twoPages(browser, origin) {
   assert.deepEqual(await right(), [], 'Nothing comes later yet');
   assert.equal(await fold(), '0', 'There is no fold next to an empty page');
   await field.fill('Book the train friday');
-  await nothingJumps('The first one for later', () => press('Add'), heading('You can forget these for now'));
+  await nothingJumps('The first one for later', () => press('Add for Friday'), heading('You can forget these for now'));
   assert.deepEqual(await right(), ['You can forget these for now', 'Book the train']);
 
   await press('Sort');

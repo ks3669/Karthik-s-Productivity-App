@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
@@ -56,8 +56,13 @@ import { useRowPart } from './hooks/useRowPart';
 import { isInSight } from './utils/inSight';
 import './reminders.css';
 
-/** How long a ticked row stays, so that the tick can be seen. */
-const TICK_MS = 620;
+/**
+ * How long a ticked row stays where it is. So long the same circle takes the tick back, and nothing below
+ * moves under the finger. The ring around the circle runs out in this time.
+ */
+const WAY_BACK_MS = 6000;
+/** Two presses on one circle that come closer than this are one press with a trembling hand. */
+const ONE_PRESS_MS = 350;
 
 /**
  * An answer goes with the first press of a double click, and the second one lands on what has come to its
@@ -70,6 +75,13 @@ const keepKeyboard = (event: MouseEvent) => {
   const canBePressed = on.closest('button, a, input, textarea, select, label, [tabindex], [contenteditable]');
   if (event.detail === 2 && !hasWords && !event.currentTarget.contains(canBePressed)) event.preventDefault();
 };
+
+/** The one that somebody wants to work on now, or one step of it. `title` is what the clock shows. */
+interface FocusTask {
+  id: string;
+  title: string;
+  step?: string;
+}
 
 /** The model that knows categories, handed to the hook that uses it. */
 const categoryModel: CategoryModel = {
@@ -89,10 +101,17 @@ const categoryModel: CategoryModel = {
  */
 export function RemindersPage({
   onLaunchPomodoro,
+  renderFocusCard,
   onOpenNote,
   onOpenNotes
 }: {
   onLaunchPomodoro: () => void;
+  /** Draws the card with the focus clock over this page. Without it "Focus" goes to the Focus Timer page. */
+  renderFocusCard?: (card: {
+    asked: FocusTask | null;
+    reminders: ReminderItem[];
+    onDone: (task: FocusTask) => void;
+  }) => ReactNode;
   onOpenNote?: (noteId: string) => void;
   /** To Notes, where a note that was started here opens by itself. */
   onOpenNotes?: () => void;
@@ -132,6 +151,7 @@ export function RemindersPage({
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
   const [ignitionId, setIgnitionId] = useState<string | null>(null);
   const [sprint, setSprint] = useState<SprintState | null>(null);
+  const [focusOn, setFocusOn] = useState<FocusTask | null>(null);
 
   const { sweepNotice, dismissSweepNotice, modelReadyTick } = useCategorySweep(
     categoryModel,
@@ -209,6 +229,14 @@ export function RemindersPage({
     onLaunchPomodoro();
   };
 
+  /** Opens the card with the clock. What comes behind the words of the reminder is the step it is about. */
+  const focus = (reminder: ReminderItem, words: string) => {
+    if (!renderFocusCard) return openInTimer(words);
+    below.close();
+    const step = words.startsWith(`${reminder.title}: `) ? words.slice(reminder.title.length + 2) : undefined;
+    setFocusOn({ id: reminder.id, title: words, step });
+  };
+
   const find = (id: string) => reminders.find((one) => one.id === id);
 
   /** Shows one category alone, from the top. Pressed again it shows everything, with this one lit. */
@@ -230,15 +258,44 @@ export function RemindersPage({
   };
 
   const tick = (reminder: ReminderItem, undoMore?: () => void) => {
-    const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    below.leave(reminder, reminder.completed || isStill ? 0 : TICK_MS);
+    below.leave(reminder, reminder.completed ? 0 : WAY_BACK_MS);
+    if (!reminder.completed) ticked.current.add(reminder.id);
     changes.tick(reminder, undoMore);
+  };
+  // Taken back from somewhere else, like the quiet line, it stands where it belongs now and waits no longer.
+  const ticked = useRef(new Set<string>());
+  const { letGo } = rows;
+  useEffect(() => {
+    for (const id of ticked.current) {
+      if (reminders.some((one) => one.id === id && one.completed)) continue;
+      ticked.current.delete(id);
+      letGo(id);
+    }
+  }, [reminders, letGo]);
+  const lastPress = useRef({ id: '', at: 0 });
+  /** The circle of a row. Pressed once it is done, pressed again it is not. */
+  const pressCircle = (reminder: ReminderItem) => {
+    const { id, at } = lastPress.current;
+    if (id === reminder.id && Date.now() - at < ONE_PRESS_MS) return;
+    lastPress.current = { id: reminder.id, at: Date.now() };
+    tick(reminder);
   };
 
   /** "Done" in the two minutes or in the sprint is the same as the tick in the row, so it says the same. */
   const doneInWindow = (id: string) => {
     const reminder = find(id);
     if (reminder) tick(reminder, () => setSprint((going) => going && takeBackDone(going)));
+  };
+
+  /** "Done" on the card with the clock. One that was ticked meanwhile stays ticked. */
+  const doneInFocus = ({ id, step: words }: FocusTask) => {
+    const reminder = find(id);
+    if (!reminder || reminder.completed) return;
+    if (!words) return tick(reminder);
+    const step = reminder.subReminders.find((one) => one.title === words && !one.completed);
+    if (!step) return;
+    saved.toggleSubReminder(id, step.id);
+    say(`Done: ${words}`, { undo: () => saved.toggleSubReminder(id, step.id) });
   };
 
   /** Begins a new reminder for a day that was pressed in the calendar. */
@@ -284,7 +341,7 @@ export function RemindersPage({
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}
         isCategoryOpen={open === 'category'}
-        onTogglePrimary={() => tick(rem)}
+        onTogglePrimary={() => pressCircle(rem)}
         onDeletePrimary={() => remove(rem)}
         onToggleSubComposer={() => below.toggle(rem, 'step')}
         onCloseSubComposer={below.close}
@@ -315,13 +372,18 @@ export function RemindersPage({
                 setIgnitionId(rem.id);
               }
         }
-        onFocusTask={completed ? undefined : openInTimer}
+        onFocusTask={completed ? undefined : (words) => focus(rem, words)}
       />
     );
   };
 
   return (
-    <section ref={page} className={binOpen ? 'page' : 'page reminders spread'} aria-label="Reminder">
+    <section
+      ref={page}
+      className={binOpen ? 'page' : 'page reminders spread'}
+      style={{ '--way-back': `${WAY_BACK_MS}ms` } as CSSProperties}
+      aria-label="Reminder"
+    >
       {binOpen ? (
         <RecycleBinPanel
           service="reminder"
@@ -495,6 +557,7 @@ export function RemindersPage({
         onMove={(id, target) => rescheduleReminders([id], target)}
         onKeepGoing={openInTimer}
       />
+      {renderFocusCard?.({ asked: focusOn, reminders: activeReminders, onDone: doneInFocus })}
     </section>
   );
 }
