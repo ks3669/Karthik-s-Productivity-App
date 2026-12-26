@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getActiveUserScopeId } from '../storage/scope';
 import { explain, mergeSnapshot, rpc, type Inbox, type Share, type Snapshot } from './api';
@@ -47,6 +47,11 @@ export function useSharedDraft(uid: string, opened: Share, onEnded?: () => void)
   const closing = useRef(false);
   const sequence = useRef(0);
   const lastChange = useRef(Date.now());
+  // An answer can take a while, and the notes of the page may be others by then.
+  const whenEnded = useRef(onEnded);
+  useLayoutEffect(() => {
+    whenEnded.current = onEnded;
+  }, [onEnded]);
   const { doc } = session;
   const canEdit = !!doc && (share.owner || doc.access === 'write');
   const edit = canEdit && editing;
@@ -138,7 +143,7 @@ export function useSharedDraft(uid: string, opened: Share, onEnded?: () => void)
       if (other && other !== 'ended') return follow(other);
       void removeSharedNoteCache(uid, share.id);
       if (other) {
-        if (current.current.draft === undefined) return onEnded?.();
+        if (current.current.draft === undefined) return whenEnded.current?.();
         msg = 'Nobody else is on this note any more, so it is a normal note again. Copy your draft, then go back.';
       }
     }
