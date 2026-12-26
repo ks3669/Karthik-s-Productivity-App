@@ -220,14 +220,14 @@ describe('what two devices do to the things they both have', () => {
     expect(items.map(({ title, html }) => [title, html])).toEqual([['New title', '<p>New words</p>'], ['two', '<p>two</p>'], ['three', '<p>three</p>']]);
   });
 
-  it('keeps both texts when somebody wrote in one note on both, and a third device adds no more', async () => {
+  it('has the words of both when somebody wrote in one note on both, and a third device adds no more', async () => {
     const tablet = await open('tablet');
     await both(
       () => phone.change(edit('one', { html: '<p>From the phone</p>', updatedAt: 20 })), () => computer.change(edit('one', { html: '<p>From the computer</p>', updatedAt: 30 }))
     );
     const { items } = await inTheEnd(tablet, phone, computer);
-    expect(items.map(({ title, html }) => [title, html]).slice(0, 3)).toEqual([
-      ['one', '<p>From the computer</p>'], ['one (other version)', '<p>From the phone</p>'], ['two', '<p>two</p>']
+    expect(items.map(({ title, html }) => [title, html])).toEqual([
+      ['one', '<p>From the phone</p><p>From the computer</p>'], ['two', '<p>two</p>'], ['three', '<p>three</p>']
     ]);
   });
 

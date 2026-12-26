@@ -13,7 +13,7 @@ import { getActiveUserScopeId } from './scope';
 import { forgetVersion, isNewVersion, noteMade, serverLists, setServerLists, takeVersion, versionOf } from './serverCopy';
 import { sameJson } from './syncMerge';
 import { getSyncStatus, reportSyncError, updateSyncStatus } from './syncStatus';
-import { sendNow, tellServerRows } from './workspaceTabs';
+import { sendNow, tellMade, tellServerRows } from './workspaceTabs';
 
 /** `refused`: another device was quicker. Download that first, then try again. */
 export type Outcome = 'saved' | 'refused' | 'failed';
@@ -142,7 +142,7 @@ export async function pushToCloud(
   const saveLists = async (key: ListKey): Promise<boolean> => {
     const mine = readLists(uid, key);
     const stamps = getUnsent(uid);
-    noteMade(key, mine);
+    tellMade(uid, { key, names: noteMade(key, mine) });
     const savePart = async (part: keyof ListState, list = mine[part]): Promise<boolean> => {
       const name = part === 'bin' ? BIN_OF[key] : key;
       const stamp = list === mine[part] ? stamps[name] : undefined;

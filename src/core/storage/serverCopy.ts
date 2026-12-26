@@ -44,13 +44,20 @@ export function setServerLists(key: ListKey, server: ListState, mine: ListState)
   noteMade(key, mine);
 }
 
-/** Remembers what was made here. Another tab may send it before this one does. */
-export function noteMade(key: ListKey, { items = [], bin = [] }: ListState): void {
+/** Remembers what was made here. Another tab may send it before this one does. Returns the names of it. */
+export function noteMade(key: ListKey, { items = [], bin = [] }: ListState): string[] {
   const server = lists.get(key);
   const there = new Map([...server?.items ?? [], ...server?.bin ?? []].map((item) => [item.id, item]));
-  const names = made.get(key) ?? new Set();
-  made.set(key, names);
-  for (const item of [...items, ...bin]) if (!sameJson(item, there.get(item.id))) names.add(nameOf(item));
+  const names = [...items, ...bin].filter((item) => !sameJson(item, there.get(item.id))).map(nameOf);
+  addMade(key, names);
+  return names;
+}
+
+/** The same for what another tab of this browser is about to send. */
+export function addMade(key: ListKey, names: string[]): void {
+  const all = made.get(key) ?? new Set();
+  made.set(key, all);
+  for (const name of names) all.add(name);
 }
 
 export const isMade = (key: ListKey, item: SyncIdItem) => Boolean(made.get(key)?.has(nameOf(item)));

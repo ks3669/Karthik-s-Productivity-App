@@ -1,4 +1,5 @@
 import { hashEmbeddingText } from '../search/similarity';
+import { hasAllOf, joinText, withoutTicks } from './joinText';
 import { itemTimestamp, sameJson, type SyncIdItem } from './syncMerge';
 
 /** A list whose items have an id, with its Recycle Bin. A part that is left out did not change. */
@@ -12,6 +13,20 @@ type Part = (typeof PARTS)[number];
 /** Every item is in one place, in the list or in the bin. */
 type Places = Map<string, { item: SyncIdItem; part: Part }>;
 type Fields = Record<string, unknown>;
+
+/** When two changes are not put together in the usual way. */
+interface Rules {
+  /** For something that has no time of its own, or that somebody is doing right now. */
+  afterIsLater?: boolean;
+  /**
+   * Notes in which somebody wrote in two tabs at the same moment, so that their messages crossed.
+   * Then no tab knows for sure what both texts were made from, and half-typed words would pile up in
+   * a joined one.
+   */
+  crossed?: Set<string>;
+  /** How this tab had everything in order, if that is not how it was before the change. */
+  shownOrder?: Places;
+}
 
 /** Only items in the Recycle Bin have these. */
 const BIN_FIELDS = ['deletedAt', 'purged', 'purgedAt'];
@@ -27,18 +42,18 @@ const BIN_FIELDS = ['deletedAt', 'purged', 'purgedAt'];
  * - Different items: both changes stay.
  * - Different things about one item (a tick here, a new title there): both stay.
  * - The same thing about one item: the later change counts.
- * - The text of one note: the later text stays in the note. If the other text has words that the
- *   later one does not have, it becomes a note of its own right behind it.
+ * - The text of one note: the note has the words of both (`joinText`). If the two do not fit
+ *   together, the later text stays in the note, and the other one becomes a note of its own right
+ *   behind it.
  * - One tab deletes an item and the other changes it: the later change says whether it is in the
  *   list or in the bin, and it has both changes. It is never in both.
  *
  * The times of the changes decide, not the order in which they arrive. So two tabs that tell
- * each other what they changed end up with the same lists. `afterIsLater` is for items that have
- * no time of their own.
+ * each other what they changed end up with the same lists. Only where both wrote at the very same
+ * place of a text, the words of this change come first. So whoever is typing goes on right behind
+ * their own words.
  */
-export function mergeChange(
-  before: ListState, after: ListState, saved: ListState, afterIsLater = false
-): ListState {
+export function mergeChange(before: ListState, after: ListState, saved: ListState, rules: Rules = {}): ListState {
   if (before.items === after.items && before.bin === after.bin) return saved;
   // Nothing saved yet means that this tab shows the examples everybody starts with.
   const start = { items: saved.items ?? before.items, bin: saved.bin ?? before.bin };
@@ -46,13 +61,12 @@ export function mergeChange(
     { items: before.items ?? after.items, bin: before.bin ?? after.bin },
     { items: after.items ?? before.items, bin: after.bin ?? before.bin }
   ].map(placesOf);
-  return joinPlaces(was, now, saved, start, afterIsLater);
+  return joinPlaces(was, now, saved, start, rules);
 }
 
-/** `was` is what this tab had before its change, `now` is what it has. `shownOrder` is how it had them in order. */
-function joinPlaces(
-  was: Places, now: Places, saved: ListState, start: ListState, afterIsLater = false, shownOrder = was
-): ListState {
+/** `was` is what this tab had before its change, `now` is what it has. */
+function joinPlaces(was: Places, now: Places, saved: ListState, start: ListState, rules: Rules): ListState {
+  const { afterIsLater = false, crossed, shownOrder = was } = rules;
   const there = placesOf(start);
   const result = new Map(there);
   const order = { items: idsIn(now, 'items'), bin: idsIn(now, 'bin') };
@@ -80,8 +94,9 @@ function joinPlaces(
     }
     // What is saved can be older than what this tab had. Then this tab just knows more.
     const base = (theirs.item.updatedAt ?? 0) < (old.item.updatedAt ?? 0) ? theirs.item : old.item;
-    result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater) });
-    const extra = keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
+    const text = joinTexts(base, mine.item, theirs.item, () => !crossed?.has(id) && !isApart(id, base, there));
+    result.set(id, { part: later.part, item: mergeItem(base, mine.item, theirs.item, mineIsLater, text) });
+    const extra = text === null && keepOtherText(base, mine.item, theirs.item, mineIsLater, result, later.part);
     const ids = order[later.part];
     if (!extra || ids.includes(extra)) continue;
     if (!ids.includes(id)) ids.push(id);
@@ -120,7 +135,7 @@ export function joinServer(
     // new. What was in the bin stays away, because somebody wanted it gone.
     if (knowsAllDeleted && part === 'items' && !there.has(id) && here.has(id)) before.delete(id);
   }
-  return joinPlaces(before, here, now, now, false, known);
+  return joinPlaces(before, here, now, now, { shownOrder: known });
 }
 
 /**
@@ -311,10 +326,13 @@ function weave(ids: string[], others: string[]): string[] {
 }
 
 /** Field by field: what the later change did, on top of the earlier one. */
-function mergeItem(was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIsLater: boolean): SyncIdItem {
+function mergeItem(
+  was: SyncIdItem, mine: SyncIdItem, theirs: SyncIdItem, mineIsLater: boolean, text: string | null
+): SyncIdItem {
   const [earlier, later] = mineIsLater ? [theirs, mine] : [mine, theirs];
   // An item that was deleted for good has no content, and must not get any back.
-  const merged = earlier.purged || later.purged ? later : mergeFields(was, earlier, later);
+  const merged = earlier.purged || later.purged ? later
+    : { ...mergeFields(was, earlier, later), ...(text !== null && { html: text }) };
   // Only a pin leaves the time alone, because it is not an edit.
   const isEdit = [mine, theirs].some(({ updatedAt }) => updatedAt !== was.updatedAt);
   if (sameJson(merged, theirs) && (!isEdit || isNewest(theirs, mine))) return theirs;
@@ -336,7 +354,7 @@ function mergeFields(was: SyncIdItem, earlier: SyncIdItem, later: SyncIdItem): S
     else if (isList(top[field]) && isList(merged[field])) {
       // A step has no time. It was changed when its reminder was.
       const steps = isList(old[field]) ? old[field] : [];
-      merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }, true).items;
+      merged[field] = mergeChange({ items: steps }, { items: top[field] }, { items: merged[field] }, { afterIsLater: true }).items;
     } else merged[field] = top[field];
   }
   return merged as unknown as SyncIdItem;
@@ -351,8 +369,32 @@ type Note = SyncIdItem & { title?: string; html?: string; shareIds?: string[] };
 const textOf = (item: SyncIdItem) => (item as Note).html;
 const OTHER_VERSION = ' (other version)';
 
+/** The text of a note, with what both wrote. Null when it is not a note, or when the two do not fit together. */
+function joinTexts(was: Note, mine: Note, theirs: Note, mayMakeNew: () => boolean): string | null {
+  const [here, there] = [mine, theirs].map(textOf);
+  if (here === undefined || there === undefined) return null;
+  const text = joinText(textOf(was) ?? '', here, there);
+  return text === here || text === there || mayMakeNew() ? text : null;
+}
+
+const versionsOf = (id: string, places: Places): Note[] =>
+  [...places.values()].map(({ item }) => item).filter((item) => item.id === id || String(item.id).startsWith(`${id}-`));
+
+/** The notes that have other words after a change. */
+export function writtenIn(before: ListState, after: ListState): Set<string> {
+  const was = placesOf(before);
+  return new Set([...placesOf(after)].flatMap(([id, { item }]) => {
+    const [old, text] = [was.get(id)?.item, item].map((note) => note && textOf(note));
+    return old !== undefined && text !== undefined && old !== text && withoutTicks(old) !== withoutTicks(text) ? id : [];
+  }));
+}
+
+/** Whether the text that this tab started from is in an extra note already. Then the other one is a text of its own. */
+const isApart = (id: string, was: Note, places: Places): boolean =>
+  versionsOf(id, places).some((note) => note.id !== id && hasAllOf(textOf(note), textOf(was) ?? ''));
+
 /**
- * Two tabs changed the text of one note, and the later text is in it now. The other text becomes a
+ * Two texts of one note do not fit together, and the later one is in it now. The other text becomes a
  * note of its own, unless another version of the note has all of its words. Returns its id. An
  * extra note is only made here, never taken away. Better one too many than a word too few.
  */
@@ -363,8 +405,7 @@ function keepOtherText(
   const text = textOf(other);
   // Only one of the two changed it, or both wrote the same.
   if (new Set([was, mine, theirs].map(textOf)).size < 3) return undefined;
-  const versions: Note[] = [...result.values()].map(({ item }) => item)
-    .filter(({ id }) => id === mine.id || String(id).startsWith(`${mine.id}-`));
+  const versions = versionsOf(mine.id, result);
   if (!text || versions.some((note) => hasAllOf(textOf(note), text))) return undefined;
   const idOf = (name: string) => `${mine.id}-${hashEmbeddingText(name)}`;
   let id = idOf(text);
@@ -384,26 +425,3 @@ function hasOwnWords(item: SyncIdItem, other: SyncIdItem, was?: SyncIdItem): boo
   const text = textOf(item);
   return Boolean(text) && text !== (was && textOf(was)) && !hasAllOf(textOf(other), text!);
 }
-
-/**
- * True when `long` has all words of `text`. It is the same text with one piece more, because that is
- * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there. And
- * "Tom" is not in "Tim from", although a piece in the middle of the word is all they differ in.
- */
-function hasAllOf(long: string | undefined, text: string): boolean {
-  if (long === undefined || long.length < text.length) return false;
-  let start = 0;
-  while (start < text.length && long[start] === text[start]) start += 1;
-  let end = 0;
-  while (end < text.length && long[long.length - 1 - end] === text[text.length - 1 - end]) end += 1;
-  // The piece can be at any of these places: what is before it and what is behind it are the same.
-  for (let at = start; at >= text.length - end; at -= 1) {
-    const piece = long.slice(at, at + long.length - text.length);
-    const inWord = isLetter(text[at - 1]) && isLetter(text[at]);
-    const beforeWord = !inWord && isLetter(text[at]);
-    if (inWord ? !/[^\p{L}\p{N}]/u.test(piece) : !(beforeWord && isLetter(piece.at(-1)))) return true;
-  }
-  return false;
-}
-
-const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);

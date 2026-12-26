@@ -1,9 +1,9 @@
 import { changeAccountValue, getAccountValue, getUnsent, markUnsent, markUploaded, putAccountValue } from './accountStore';
 import { BIN_OF, LIST_KEYS, type ListKey } from './keys';
-import { addNewer, joinServer, mergeChange, newerBy, withoutHalves, type ListState } from './mergeChange';
+import { addNewer, joinServer, mergeChange, newerBy, withoutHalves, writtenIn, type ListState } from './mergeChange';
 import { heardLately, isMade, noteMade, serverLists, setServerLists } from './serverCopy';
 import { itemTimestamp, MARKER_MAX_COUNT, sameJson, toList, type SyncIdItem } from './syncMerge';
-import { asTold, beforeChange, tellOtherTabs, type TabRow } from './workspaceTabs';
+import { asTold, beforeChange, noteVersion, tellOtherTabs, type TabRow } from './workspaceTabs';
 
 /**
  * Lists with a Recycle Bin of a signed-in account. Every tab has its own copy in memory, and the
@@ -24,7 +24,7 @@ export function changeAccountList(uid: string, key: ListKey, before: ListState, 
   const saved = readLists(uid, key);
   const old = new Set([...saved.items ?? [], ...saved.bin ?? []]);
   const known = new Map([...old].map((item) => [item.id, item]));
-  const merged = mergeChange(before, after, saved);
+  const merged = mergeChange(before, after, saved, { afterIsLater: true });
   const changed: SyncIdItem[] = [];
   const [bin, items] = PARTS.map((part) => (merged[part] === saved[part] ? saved[part] : merged[part]?.map((item) => {
     if (old.has(item)) return item;
@@ -71,7 +71,10 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
   // downloaded. So first comes everything that one of the two tabs knew, and then what both changed.
   // The other tab does the same with the answer, so both end up with the same lists.
   const known = addNewer(told, before, 'other');
-  const lists = mergeChange(known, mergeChange(told, mine, known), mergeChange(before, after, known));
+  const theirs = writtenIn(before, after);
+  const crossed = new Set([...writtenIn(told, mine)].filter((id) => theirs.has(id)));
+  const [here, there] = [mergeChange(told, mine, known, { crossed }), mergeChange(before, after, known, { crossed })];
+  const lists = mergeChange(known, here, there, { crossed });
   const isAnswer = ![...sent.values()].some(({ was }) => was);
   let changed = false;
   let better = false;
@@ -80,7 +83,10 @@ export function mergeTabList(uid: string, key: ListKey, sent: Map<string, TabRow
     const list = lists[part];
     if (!list) continue;
     const isNew = !sameJson(list, mine[part]);
-    if (isNew) putAccountValue(uid, name, list);
+    if (isNew) {
+      putAccountValue(uid, name, list);
+      noteVersion(name, list);
+    }
     // The other tab uploads its own list, if it changed something in it. Whatever this tab knows
     // better has to follow it. And an upload of this tab that is still on its way may arrive last,
     // without what is new here.
@@ -116,7 +122,10 @@ export function joinServerLists(uid: string, key: ListKey, news: ListState, isDo
     const name = nameOf(key, part);
     const list = lists[part] ?? mine[part];
     const isNew = !sameJson(list, mine[part]);
-    if (isNew) putAccountValue(uid, name, list);
+    if (isNew) {
+      putAccountValue(uid, name, list);
+      noteVersion(name, list);
+    }
     changed ||= isNew;
     const unsent = getUnsent(uid)[name];
     const isOnServer = sameJson(list, server[part]);

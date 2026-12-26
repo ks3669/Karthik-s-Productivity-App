@@ -1,0 +1,361 @@
+import { changes, type Change } from '../contributions/document';
+
+/**
+ * Joins two versions of one text that were written at the same time, on two devices or in two tabs.
+ * `base` is what both were made from. It goes row by row. A row is a paragraph, a heading or one
+ * line of a list.
+ *
+ * - Only one of them changed a row, added it or took it out: that counts.
+ * - One took a row out, and the other one wrote in it: the row stays.
+ * - Both changed a row at different places: it has both changes. What both added at the very same
+ *   place stands one behind the other.
+ * - Both rewrote the same words: both rows stay, one below the other.
+ * - A tick is not part of the words. It never brings a row back, and never keeps a row twice.
+ *
+ * Nothing that somebody wrote gets lost. Where both have something, that of `first` comes first. Null
+ * when the two do not fit together, for example when one took a list away and the other one added to it.
+ */
+export function joinText(base: string, first: string, second: string): string | null {
+  if (first === second || second === base) return first;
+  if (first === base) return second;
+  return joinRows(base, first, second, true) ?? joinRows(base, first, second, false);
+}
+
+/** With `findsRewritten`, a row that became another one is still the same row. Now and then the two only fit together without that. */
+function joinRows(base: string, first: string, second: string, findsRewritten: boolean): string | null {
+  const [old, rows, others] = [base, first, second].map(rowsOf);
+  if (!old || !rows || !others) return null;
+  const [one, two] = [rows, others].map((next) => compare(old, next, findsRewritten));
+  // A change can arrive twice, for example from another tab. What is in the first text already is not added again.
+  const before = new Set(old);
+  const known = new Set(rows.filter((row) => !before.has(row) && wordsOf(row)).map(nameOfRow));
+  const joined: string[] = [];
+  let open: string[] | null = [];
+  /** Where both added something, the first one's comes first. But one can have made a list there, and then only the other order can fit. */
+  const add = (more: string[], others: string[]) => {
+    if (more.length || others.length) put(joinAdded(more, others, known), joinAdded(more, others, known, true));
+  };
+  const put = (...ways: string[][]) => {
+    const rows = ways.find((some) => openAfter(open, some.join(''))) ?? ways[0];
+    open = openAfter(open, rows.join(''));
+    joined.push(...rows);
+  };
+  for (let i = 0; open && i < old.length; i += 1) {
+    add(one.added[i], two.added[i]);
+    put(joinRow(old[i], one.rows[i], two.rows[i], known));
+    add(one.instead[i], two.instead[i]);
+  }
+  add(one.added[old.length], two.added[old.length]);
+  return open?.length === 0 ? fitLines(joined.join('').replace(EMPTY_LISTS, '')) : null;
+}
+
+/** Up to the end of a paragraph, a heading or a line of a list. The tags around a list are rows of their own. */
+const ROWS = /[^]*?(?:<\/(?:p|h[1-6]|pre|div|li|ul|ol|blockquote)>(?:<\/(?:div|li)>)*|<(?:ul|ol|blockquote)\b[^>]*>)/g;
+const TAGS = /<[^>]*>/g;
+const EMPTY_LISTS = /<(ul|ol|blockquote)\b[^>]*><\/\1>/g;
+const LINE_TAGS = /<\/?(?:[uo]l|li|label|span|div)\b[^>]*>/g;
+const BOLD_TAGS = /<\/?(?:strong|em|u|code)>/g;
+/** Words, spaces, signs and tags. */
+const PIECES = /<[^>]*>|&#?\w+;|[\p{L}\p{M}\p{N}]+|\s|[^\p{L}\p{M}\p{N}\s<&]+|[<&]/gu;
+
+/** Null for very old notes that are only words without any tags. */
+function rowsOf(html: string): string[] | null {
+  const rows = html.match(ROWS) ?? [];
+  return rows.join('').length === html.length ? rows : null;
+}
+const wordsOf = (html: string) => html.replace(TAGS, '');
+/** The same for a row that is ticked, or that has a space at its end. */
+const nameOfRow = (row: string) => tick(row, false).replace(/\s+(?=<)/g, '');
+const isWord = (piece: string) => /^[\p{L}\p{M}\p{N}]/u.test(piece);
+
+/**
+ * What a version made of every old row, and the new rows: those in place of one that is gone, and all
+ * others, which stand in front of an old row or at the end.
+ */
+interface Version { rows: (string | undefined)[]; instead: string[][]; added: string[][] }
+
+function compare(old: string[], next: string[], findsRewritten: boolean): Version {
+  const [instead, added] = [0, 1].map((more) => Array.from({ length: old.length + more }, (): string[] => []));
+  const version: Version = { rows: [], instead, added };
+  let at = 0;
+  const keep = (until: number) => { while (version.rows.length < until) version.rows.push(next[at++]); };
+  const [names, nextNames] = [old, next].map(namesOf);
+  for (const { start, end, insert } of changes(names, nextNames)) {
+    keep(start);
+    const [fresh, words] = [next, nextNames].map((rows) => rows.slice(at, at + insert.length));
+    const became = findsRewritten ? findRewritten(names.slice(start, end), words) : names.slice(start, end).map(() => undefined);
+    const add = (i: number, some: string[]) => (i > 0 && became[i - 1] === undefined ? instead[start + i - 1] : added[start + i]).push(...some);
+    let used = 0;
+    became.forEach((to, i) => {
+      if (to === undefined) return void version.rows.push(undefined);
+      // Enter in the middle of a row makes two of it. They stay together.
+      const isTwo = (above: number) => above >= used && !became.includes(above + 1, i + 1) && isCut(names[start + i], words[above], words[above + 1]);
+      const first = isTwo(to - 1) ? to - 1 : to;
+      const last = first === to && isTwo(to) ? to + 1 : to;
+      add(i, fresh.slice(used, first));
+      version.rows.push(fresh.slice(first, last + 1).join(''));
+      used = last + 1;
+    });
+    add(became.length, fresh.slice(used));
+    at += insert.length;
+  }
+  keep(old.length);
+  return version;
+}
+
+/**
+ * Rows with the same words belong together, also when one is ticked or in another shape now. The tags
+ * around a list all look the same, so they are known by the first or the last row of their list too.
+ */
+function namesOf(rows: string[]): string[] {
+  const words = rows.map(wordsOf);
+  return rows.map((row, i) => words[i] || `${row}\n${(row.startsWith('</') ? words[i - 1] : words[i + 1]) ?? ''}`);
+}
+
+/** For every old row the new one that it became, if there is one. Both stay in their order. */
+function findRewritten(old: string[], fresh: string[]): (number | undefined)[] {
+  // Too many to compare. Then the old ones are gone, and the others are new.
+  const [letters, freshLetters] = [old, fresh].map((rows) => rows.join('').length);
+  if (old.length * fresh.length > 10_000 || letters * freshLetters > 1e8) return old.map(() => undefined);
+  const alike = old.map((row) => fresh.map((one) => likeness(row, one)));
+  const best = Array.from({ length: old.length + 1 }, () => new Array<number>(fresh.length + 1).fill(0));
+  for (let i = old.length - 1; i >= 0; i -= 1) {
+    for (let j = fresh.length - 1; j >= 0; j -= 1) {
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], alike[i][j] && alike[i][j] + best[i + 1][j + 1]);
+    }
+  }
+  let from = 0;
+  return old.map((_, i) => {
+    const to = fresh.findIndex((_row, j) => j >= from && alike[i][j] && best[i][from] === alike[i][j] + best[i + 1][j + 1]);
+    if (to < 0) return undefined;
+    from = to + 1;
+    return to;
+  });
+}
+
+function sameStart(a: string, b: string): number {
+  let count = 0;
+  while (count < a.length && a[count] === b[count]) count += 1;
+  return count;
+}
+
+function sameEnd(a: string, b: string): number {
+  let count = 0;
+  while (count < a.length && a.at(-1 - count) === b.at(-1 - count)) count += 1;
+  return count;
+}
+
+/** How many letters of two rows are the same. Zero when that is less than half of the shorter one. */
+function likeness(a: string, b: string): number {
+  if (a.startsWith('<') || b.startsWith('<')) {
+    const [[tag, beside = ''], [other, otherBeside = '']] = [a, b].map((name) => name.split('\n'));
+    return kindOf(tag) === kindOf(other) ? 1 + likeness(beside, otherBeside) : 0;
+  }
+  const shorter = Math.min(a.length, b.length);
+  const start = sameStart(a, b);
+  const same = Math.max(start + Math.min(sameEnd(a, b), shorter - start), sameWords(a, b));
+  return 2 * same >= shorter ? same : 0;
+}
+
+/** How many letters the words of `a` have that are in `b` too. A word that somebody went on writing counts as far as it was there. */
+function sameWords(a: string, b: string): number {
+  const words = a.split(' ');
+  for (const { start, end, insert } of changes(words, b.split(' ')).reverse()) {
+    const [old, next] = [words.slice(start, end), insert].map((some) => some.join(' '));
+    const begun = old.slice(0, sameStart(old, next));
+    words.splice(start, end - start, ...(begun ? [begun] : []));
+  }
+  return words.join(' ').length;
+}
+
+/** Every kind of list is the same here, because somebody can turn one into another. */
+const kindOf = (tag: string) => (/^<\/?[uo]l/.test(tag) ? tag[1] === '/' : tag.slice(0, 3));
+
+/** Whether `above` and `below` are what became of the two halves of a row. The space between them does not count. */
+function isCut(row: string, above: string, below = ''): boolean {
+  return ![row, above, below].some((name) => name.startsWith('<')) && likeness(row, `${above} ${below}`) > Math.max(likeness(row, above), likeness(row, below)) + 1;
+}
+
+/** Rows that both added at one place. */
+function joinAdded(first: string[], second: string[], known: Set<string>, isSecondInFront = false): string[] {
+  const rows = [...first];
+  for (const { start, end, insert } of changes(first, second).reverse()) {
+    rows.splice(isSecondInFront ? start : end, 0, ...insert.filter((row) => !known.has(nameOfRow(row))));
+  }
+  return rows;
+}
+
+/** One row with what both did, or both rows if that does not work. `undefined` means that one took it out. */
+function joinRow(base: string, first: string | undefined, second: string | undefined, known: Set<string>): string[] {
+  if (first === undefined || second === undefined) {
+    const left = first ?? second;
+    return left === undefined || wordsOf(left) === wordsOf(base) ? [] : [left];
+  }
+  const [was, isTicked, isOtherTicked] = [base, first, second].map((row) => /data-checked="(\w+)"/.exec(row)?.[1] === 'true');
+  const [old, one, two] = [base, first, second].map((row) => tick(row, false));
+  const joined = one === two || two === old ? one : one === old ? two : joinWords(old, one, two) ?? joinWords(old, one, two, false)
+    ?? (hasAllOf(one, two) ? one : hasAllOf(two, one) ? two : null);
+  if (joined === null) return [first, ...(rowsOf(second) ?? []).filter((row) => !known.has(nameOfRow(row)))];
+  return [tick(joined, isTicked === was ? isOtherTicked : isTicked)];
+}
+
+/** For comparing texts. A tick can always be put together with what somebody else writes. */
+export const withoutTicks = (html: string) => html.replace(/(data-checked=")\w+/g, '$1').replace(/(<input type="checkbox")[^>]*/g, '$1');
+
+/** The way the editor writes it. */
+function tick(row: string, checked: boolean): string {
+  return row.replace(/(data-checked=")\w+/, `$1${checked}`)
+    .replace(/(<input type="checkbox")[^>]*/, checked ? '$1 checked="checked"' : '$1');
+}
+
+/**
+ * Null when both changed the same words, or one replaced a word right where the other one went on.
+ * With `isWide`, new words close together are one change. That is better for whole sentences, but
+ * two people who write in one short row can be too close for it.
+ */
+function joinWords(base: string, first: string, second: string, isWide = true): string | null {
+  const [old, one, two] = [base, first, second].map((row) => row.match(PIECES) ?? []);
+  // What both did is done.
+  const both = changes(old, two).map(nameOfChange);
+  for (const change of changes(old, one).reverse()) {
+    if (both.includes(nameOfChange(change))) old.splice(change.start, change.end - change.start, ...change.insert);
+  }
+  // "Bread" for "Milk" is another word, and "2 l" behind it was not written for that. But somebody who
+  // is just typing takes out letter by letter, and what the other one wrote beside it stays there.
+  const replaces = ({ start, end, insert }: Change) => {
+    const [before, after] = [old.slice(start, end), insert].map((pieces) => wordsOf(pieces.join('')).trim());
+    return before.length > 1 && !hasAllOf(after, before) && !likeness(before, after);
+  };
+  const cutsSpace = ({ start, end, insert }: Change) => !insert.length && !old.slice(start, end).join('').trim();
+  const [all, others] = [one, two].map((row) => (isWide ? changesIn(old, row) : changes(old, row)));
+  if (!isWide && [...all, ...others].some(replaces)) return null;
+  const [news, other] = [all, others].map((list) => list.flatMap(({ insert }) => insert));
+  // The first one has all of it already, because a change can arrive twice.
+  if (other.some(isWord) && hasPieces(news, other)) return first;
+  for (const change of others) {
+    const near = all.filter(({ start, end }) => start <= change.end && change.start <= end);
+    // Without this space, the new word of the other one would stick to the next word.
+    if (near.some(({ insert }) => insert.some(isWord)) && cutsSpace(change)) continue;
+    const space = change.insert.some(isWord) ? near.find(cutsSpace) : undefined;
+    if (space) [near, all].forEach((list) => list.splice(list.indexOf(space), 1));
+    const [rival, ...more] = near.filter(({ start, end }) =>
+      (start < change.end && change.start < end) || (start === change.start && end === change.end));
+    const isBeside = (word: Change, other: Change) => replaces(word) && other.insert.some(isWord);
+    if (more.length || (!rival && near.some((other) => isBeside(other, change) || isBeside(change, other)))) return null;
+    if (!rival) {
+      all.push(change);
+      continue;
+    }
+    const [start, end] = [Math.min(rival.start, change.start), Math.max(rival.end, change.end)];
+    const [left, right] = [rival, change].map((one) => [...old.slice(start, one.start), ...one.insert, ...old.slice(one.end, end)]);
+    const insert = joinPieces(left, right, old.slice(start, end));
+    if (!insert) return null;
+    Object.assign(rival, { start, end, insert });
+  }
+  for (const { start, end, insert } of all.sort((a, b) => b.start - a.start || b.end - a.end)) {
+    old.splice(start, end - start, ...insert);
+  }
+  // Bold words that would begin in one row and end in the next one become plain words.
+  const joined = old.join('');
+  return openAfter([], joined.replace(LINE_TAGS, ''))?.length === 0 ? joined : joined.replace(BOLD_TAGS, '');
+}
+
+const nameOfChange = ({ start, end, insert }: Change) => [start, end, ...insert].join('\n');
+
+/** What both have at one place. Null when both replaced the same words, each in another way. */
+function joinPieces(first: string[], second: string[], old: string[]): string[] | null {
+  if (hasPieces(first, second)) return first;
+  if (hasPieces(second, first)) return second;
+  if (old.length) {
+    // One wrote right in front of a word, and the other one right behind it or in the middle.
+    const was = old.join('');
+    const [one, two] = [first, second].map((pieces) => pieceMore(was, pieces.join('')));
+    if (!one || !two || one.at === two.at) return null;
+    const [left, right] = one.at < two.at ? [one, two] : [two, one];
+    return (was.slice(0, left.at) + left.piece + was.slice(left.at, right.at) + right.piece + was.slice(right.at)).match(PIECES);
+  }
+  const [words, next] = [first, second].map((pieces) => wordsOf(pieces.join('')));
+  return [...first, ...(/\S$/.test(words) && isWord(next) ? [' '] : []), ...second];
+}
+
+/** What `long` has more than `text`, if that is one piece at one place. */
+function pieceMore(text: string, long: string): { at: number; piece: string } | undefined {
+  const at = sameStart(text, long);
+  const piece = long.slice(at, at + long.length - text.length);
+  return piece && long === text.slice(0, at) + piece + text.slice(at) ? { at, piece } : undefined;
+}
+
+/** Whether `long` has all words of `short` in the same order. */
+function hasPieces(long: string[], short: string[]): boolean {
+  if (!short.some(isWord)) return short.every((piece, i) => piece === long[i]);
+  const wanted = short.filter((piece) => piece.trim());
+  let found = 0;
+  for (const piece of long) if (piece === wanted[found]) found += 1;
+  return found === wanted.length;
+}
+
+/** The changes in one row. New words close together are one change, so that two new sentences never get mixed. */
+function changesIn(old: string[], next: string[]): Change[] {
+  const result: Change[] = [];
+  for (const change of changes(old, next)) {
+    const last = result.at(-1);
+    const between = last ? old.slice(last.end, change.start) : [];
+    if (last?.insert.some(isWord) && change.insert.some(isWord) && between.filter(isWord).length < 3) {
+      last.end = change.end;
+      last.insert.push(...between, ...change.insert);
+    } else result.push(change);
+  }
+  return result;
+}
+
+const BOX = '<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div>';
+/** Gives every line the shape of its list, because one can make a checklist of a list while the other one adds to it. */
+function fitLines(html: string): string {
+  const [lists, ends]: [boolean[], string[]] = [[], []];
+  return html.replace(/<\/?[uo]l\b[^>]*>|<li\b[^>]*>(?:<label>.*?<\/label><div>)?|(?:<\/div>)?<\/li>/g, (tag) => {
+    if (tag.endsWith('</li>')) return ends.pop() ?? tag;
+    if (tag.startsWith('<li')) {
+      const hasBoxes = lists.at(-1) ?? false;
+      const line = tag.includes('taskItem') === hasBoxes ? tag : hasBoxes ? BOX : '<li>';
+      ends.push(line.endsWith('<div>') ? '</div></li>' : '</li>');
+      return line;
+    }
+    if (tag.startsWith('</')) lists.pop(); else lists.push(tag.includes('taskList'));
+    return tag;
+  });
+}
+
+/** The tags that are still open behind this. Null when one is closed in the wrong order, or a line of a list is not in one. */
+function openAfter(open: string[] | null, html: string): string[] | null {
+  if (!open) return null;
+  const tags = [...open];
+  for (const [, isEnd, name] of html.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+    if (name === 'br' || name === 'input') continue;
+    if (isEnd) {
+      if (tags.pop() !== name) return null;
+      continue;
+    }
+    if (/^[uo]l$/.test(tags.at(-1) ?? '') !== (name === 'li')) return null;
+    tags.push(name);
+  }
+  return tags;
+}
+
+/**
+ * True when `long` has all words of `text`. It is the same text with one piece more, because that is
+ * what writing on does. "Buy 15" is not "Buy 5" with one piece more: the word "5" is gone there. And
+ * "Tom" is not in "Tim from", although a piece in the middle of the word is all they differ in.
+ */
+export function hasAllOf(long: string | undefined, text: string): boolean {
+  if (long === undefined || long.length < text.length) return false;
+  // The piece can be at any of these places: what is before it and what is behind it are the same.
+  for (let at = sameStart(text, long); at >= text.length - sameEnd(text, long); at -= 1) {
+    const piece = long.slice(at, at + long.length - text.length);
+    const inWord = isLetter(text[at - 1]) && isLetter(text[at]);
+    const beforeWord = !inWord && isLetter(text[at]);
+    if (inWord ? !/[^\p{L}\p{N}]/u.test(piece) : !(beforeWord && isLetter(piece.at(-1)))) return true;
+  }
+  return false;
+}
+
+const isLetter = (letter = '') => /[\p{L}\p{N}]/u.test(letter);

@@ -146,7 +146,8 @@ beforeEach(() => tabs.forEach(({ inbox }) => inbox.forEach((list) => list.splice
 
 /** These take about a second. A busy computer may need longer than the usual limit. */
 const BUSY = 60_000;
-const textsOf = (tab: Tab) => tab.saved().map(({ html }) => html.slice(3, -4)).sort();
+/** Every line of every note, because lines of two tabs can be in one note. */
+const linesOf = (notes: Note[]) => notes.flatMap(({ html }) => html.slice(3, -4).split('</p><p>')).sort();
 
 it.each([
   [2, 'write in the same note', false], [3, 'write in the same note', false],
@@ -157,10 +158,18 @@ it.each([
     writers.forEach((tab) => tab.begin());
     const texts = type(dice(seed), writers, deletes);
     if (!deletes) expect(texts).toEqual(WORDS.slice(0, count).map((word) => `Plan${word}`));
-    for (const tab of writers) {
-      expect(textsOf(tab), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
-      expect(textsOf(tab), `run ${seed}`).toEqual(textsOf(writers[0]));
+    for (const tab of writers) expect(linesOf(tab.saved()), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
+    // Two tabs tell each other everything. A third one can put together what the other two keep apart.
+    // Then all of them have the same as soon as each one has sent its work to the server.
+    if (count === 2) expect(linesOf(writers[1].saved()), `run ${seed}`).toEqual(linesOf(writers[0].saved()));
+    const cloud: Lists = structuredClone({ items: start, bin: [] });
+    for (let round = 0; round < 2; round += 1) {
+      writers.forEach((tab) => tab.upload(cloud));
+      hearEverything(writers);
     }
+    expect(linesOf(cloud.items), `run ${seed}`).toEqual(expect.arrayContaining([...texts, 'Other']));
+    for (const tab of writers) expect(tab.lists(), `run ${seed}`).toEqual(cloud);
+    expect(writers.map((tab) => tab.upload(cloud)), `run ${seed}`).toEqual(writers.map(() => 0));
   }
 }, BUSY);
 
@@ -224,7 +233,7 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     }
   });
 
-  it('keeps both texts when somebody writes in the hidden tab', () => {
+  it('has the words of both in one note when somebody writes in the hidden tab', () => {
     const [front, hidden] = tabs;
     front.begin({ items: [newest, other], bin: [] });
     hidden.begin();
@@ -232,14 +241,14 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     hearEverything([front, hidden]);
     for (const tab of [front, hidden]) {
       expect(tab.saved().map(({ title, html }) => [title, html])).toEqual([
-        ['Plan', '<p>Written in the hidden tab</p>'], ['Plan (other version)', newest.html], ['Other', other.html]
+        ['Plan', `${newest.html}<p>Written in the hidden tab</p>`], ['Other', other.html]
       ]);
     }
   });
 
   it.each<[string, (now: Lists) => Partial<Lists>, string]>([
-    ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), '<p>Written in front</p>'],
-    ['writes in the hidden one and deletes the note in the other', discard, newest.html]
+    ['writes in both', edit('n1', { html: '<p>Written in front</p>', updatedAt: 90 }), 'Written in front'],
+    ['writes in the hidden one and deletes the note in the other', discard, 'Plan, and words from the phone']
   ])('shows the same in both tabs when somebody %s at the same moment', (_name, act, text) => {
     const [front, hidden] = tabs;
     front.begin({ items: [newest, other], bin: [] });
@@ -249,9 +258,9 @@ describe('a hidden tab that has not downloaded what a phone did', () => {
     hearEverything([front, hidden]);
     expect(front.lists()).toEqual(hidden.lists());
     const all = Object.values(front.lists()).flat();
-    const texts = all.map(({ html }) => html);
-    expect(texts).toEqual(expect.arrayContaining([text, '<p>Written in the hidden tab</p>', other.html]));
-    expect(new Set(texts).size, 'a text is there twice').toBe(texts.length);
+    const lines = linesOf(all);
+    expect(lines).toEqual(expect.arrayContaining([text, 'Written in the hidden tab', 'Other']));
+    expect(new Set(lines).size, 'a line is there twice').toBe(lines.length);
     expect(all.find(({ id }) => id === 'n1')).toMatchObject({ pinned: true, shareIds: ['s'] });
   });
 

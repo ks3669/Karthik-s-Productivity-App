@@ -727,7 +727,7 @@ it('keeps what was typed just before another tab answers with a newer text of th
   // An answer does not say what was changed, and the other tab has not heard of these words yet.
   const other = new BroadcastChannel('playground-workspace-v1');
   other.postMessage({ uid: ANN, from: 'other', rows: [{ key: K.NOTES, value: [{ ...note('Plan', 20, 'n1'), html: '<p>From there</p>' }] }] });
-  expect((await finalNotes(tab)).items.map(({ html }) => html)).toEqual(['<p>From there</p>', '<p>Words from here</p>']);
+  expect((await finalNotes(tab)).items.map(({ html }) => html)).toEqual(['<p>Words from here</p><p>From there</p>']);
 });
 
 it('reports work lost when the account is closed from elsewhere, and only once', async () => {

@@ -1,6 +1,6 @@
 import type { Line } from './api';
 
-interface Change {
+export interface Change {
   start: number;
   end: number;
   insert: string[];
@@ -8,13 +8,15 @@ interface Change {
 
 // Match unchanged paragraphs, even when Enter or Backspace shifts later lines.
 // Trim both ends first so a typical single-line edit needs just a tiny table.
-function changes(base: string[], next: string[]): Change[] {
+export function changes(base: string[], next: string[]): Change[] {
   let start = 0;
   let a = base.length;
   let b = next.length;
   while (start < a && base[start] === next[start]) start++;
   while (a > start && b > start && base[a - 1] === next[b - 1]) { a--; b--; }
   if (start === a && start === b) return [];
+  // A table for more would take too long. Then everything in between is one change.
+  if ((a - start) * (b - start) > 8e6) return [{ start, end: a, insert: next.slice(start, b) }];
   const lengths = Array.from({ length: a - start + 1 }, () => new Uint16Array(b - start + 1));
   for (let i = a - 1; i >= start; i--) {
     for (let j = b - 1; j >= start; j--) {

@@ -7,6 +7,7 @@ const reminder = (id: string, more: object = {}): Any =>
   ({ id, title: id, tag: 'General', completed: false, updatedAt: 1, subReminders: [], ...more });
 const note = (id: string, html: string, more: object = {}): Any => ({ id, title: id, html, updatedAt: 1, ...more });
 const ids = (list: SyncIdItem[] = []) => list.map(({ id }) => id);
+const textIn = (list: SyncIdItem[] = []) => list.map((item) => (item as Any).html).join();
 const edit = (list: Any[], id: string, change: object) =>
   list.map((item) => (item.id === id ? { ...item, ...change } : item));
 const without = (list: Any[], id: string) => list.filter((item) => item.id !== id);
@@ -102,16 +103,54 @@ it('forgets a value that this tab removed', () => {
   expect(items![0]).toEqual({ ...start[0], title: 'Renamed' });
 });
 
-it('keeps both texts when two tabs wrote in the same note without seeing each other', () => {
-  const notes = [note('n', '<p>Start</p>', { title: 'Plan', shareIds: ['s'] }), note('m', '<p>Other</p>')];
+/** A list with one line. Somebody adds a line to it while somebody else takes the whole list away: those two texts do not fit together. */
+const LIST = '<ul><li><p>Start</p></li></ul>';
+const added = (words: string) => `<ul><li><p>Start</p></li><li><p>${words}</p></li></ul>`;
+
+it('puts the words of both together when two tabs wrote in the same note without seeing each other', () => {
+  const notes = [note('n', '<p>Start</p><p>End</p>', { title: 'Plan', shareIds: ['s'] }), note('m', '<p>Other</p>')];
+  const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
+  const joined = (html: string) => [note('n', html, { title: 'Plan', shareIds: ['s'], updatedAt: 7 }), notes[1]];
+  expect(eitherWay({ items: notes }, write('<p>Start one</p><p>End</p>', 5), write('<p>Start</p><p>End two</p>', 6)).items)
+    .toEqual(joined('<p>Start one</p><p>End two</p>'));
+  // At the very same place, a change goes in front of what is saved. So whoever is typing goes on right behind their own words.
+  const [one, two] = [write('<p>Start one</p><p>End</p>', 5), write('<p>Start two</p><p>End</p>', 6)];
+  expect(bothChange({ items: notes }, one, two).items).toEqual(joined('<p>Start two one</p><p>End</p>'));
+  expect(bothChange({ items: notes }, two, one).items).toEqual(joined('<p>Start one two</p><p>End</p>'));
+});
+
+it('puts a tick in a list together with what somebody else writes there, and makes no extra note', () => {
+  const box = (words: string, checked = false) => `<li data-checked="${checked}" data-type="taskItem"><label><input type="checkbox"${checked ? ' checked="checked"' : ''}>` +
+    `<span></span></label><div><p>${words}</p></div></li>`;
+  const list = (...lines: string[]) => `<ul data-type="taskList">${lines.join('')}</ul>`;
+  const notes = [note('n', list(box('Tent'), box('Mats')))];
+  const { items } = eitherWay(
+    { items: notes },
+    { items: edit(notes, 'n', { html: list(box('Tent, the big one'), box('Mats'), box('Lamp')), updatedAt: 5 }) },
+    { items: edit(notes, 'n', { html: list(box('Tent', true), box('Mats')), updatedAt: 6 }) }
+  );
+  expect(items).toEqual([note('n', list(box('Tent, the big one', true), box('Mats'), box('Lamp')), { updatedAt: 7 })]);
+});
+
+it('has everything once when a change arrives again, for example from a tab that was closed', () => {
+  const notes = [note('n', '<p>Start</p>')];
+  const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
+  const changes = [write('<p>Start one</p>', 5), write('<p>Start</p><p>two</p>', 6), write('<p>Start three</p>', 7)];
+  const all = changes.reduce((saved, change) => mergeChange({ items: notes }, change, saved), { items: notes } as ListState);
+  expect((all.items![0] as Any).html).toBe('<p>Start three one</p><p>two</p>');
+  for (const change of changes) expect((mergeChange({ items: notes }, change, all).items![0] as Any).html).toBe('<p>Start three one</p><p>two</p>');
+});
+
+it('keeps both texts when they do not fit together', () => {
+  const notes = [note('n', LIST, { title: 'Plan', shareIds: ['s'] }), note('m', '<p>Other</p>')];
   const change = [
-    { items: edit(notes, 'n', { html: '<p>Start one</p>', updatedAt: 5 }) },
-    { items: edit(notes, 'n', { html: '<p>Start two</p>', updatedAt: 6 }) }
+    { items: edit(notes, 'n', { html: added('one'), updatedAt: 5 }) },
+    { items: edit(notes, 'n', { html: '<p>two</p>', updatedAt: 6 }) }
   ];
   const { items } = eitherWay({ items: notes }, change[0], change[1]);
   expect(items).toEqual([
-    note('n', '<p>Start two</p>', { title: 'Plan', shareIds: ['s'], updatedAt: 6 }),
-    note(expect.stringMatching(/^n-\w+$/), '<p>Start one</p>', { title: 'Plan (other version)', updatedAt: 5 }),
+    note('n', '<p>two</p>', { title: 'Plan', shareIds: ['s'], updatedAt: 6 }),
+    note(expect.stringMatching(/^n-\w+$/), added('one'), { title: 'Plan (other version)', updatedAt: 5 }),
     notes[1]
   ]);
 });
@@ -235,7 +274,7 @@ it('leaves the time of a note alone when it is only pinned', () => {
   expect(mergeChange({ items: notes }, pinned, { items: notes }).items).toEqual(pinned.items);
 });
 
-it('keeps every text that a tab replaced without having seen it', () => {
+it('keeps what two tabs write in turns without seeing each other, and nothing that its own tab has replaced', () => {
   const first = note('n', '<p>0</p>');
   let saved: ListState = { items: [first] };
   const shows = { one: first, two: first };
@@ -245,8 +284,7 @@ it('keeps every text that a tab replaced without having seen it', () => {
     saved = mergeChange({ items: [shows[tab]] }, { items: [next] }, saved);
     shows[tab] = next;
   }
-  expect(saved.items!.map((item) => (item as Any).html)).toEqual(['<p>two 4</p>', '<p>one 3</p>', '<p>two 2</p>', '<p>one 1</p>']);
-  expect(saved.items!.map((item) => (item as Any).title)).toEqual(['n', 'n (other version)', 'n (other version)', 'n (other version)']);
+  expect(saved.items!.map((item) => (item as Any).html)).toEqual(['<p>two 4</p><p>one 3</p>']);
 });
 
 it.each([
@@ -254,27 +292,28 @@ it.each([
   ['Call Tom', 'Call Tim from work', 2], ['Call Tom', 'Call Tim or Tom', 1], ['Call Tom', 'Call Tim from', 2],
   ['Helo', 'Hello', 1], ['milk', 'make milk', 1],
   ['Ä', 'ÖÄ', 2], ['A and C', 'A, B and C', 1], ['A, B and C', 'A and C', 2], ['A and C', 'A or C', 2]
-])('needs for "%s" and the later "%s" %i note(s)', (first, later, count) => {
-  const notes = [note('n', '<p>Start</p>')];
-  const write = (text: string, updatedAt: number) => ({ items: edit(notes, 'n', { html: `<p>${text}</p>`, updatedAt }) });
+])('needs for "%s" and the later "%s" %i note(s) when the two do not fit together', (first, later, count) => {
+  // Without any tags, as a very old note.
+  const notes = [note('n', 'Start')];
+  const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
   expect(eitherWay({ items: notes }, write(first, 5), write(later, 6)).items).toHaveLength(count);
 });
 
 it('never takes an extra note away by itself, also when the note above has all of its words later', () => {
-  const notes = [note('n', '<p>Plan</p>')];
+  const notes = [note('n', LIST)];
   const write = (list: Any[], html: string, updatedAt: number) => ({ items: edit(list, 'n', { html, updatedAt }) });
-  const [n, extra] = bothChange({ items: notes }, write(notes, '<p>Plan one</p>', 5), write(notes, '<p>Later</p>', 6)).items as Any[];
-  const here = { items: [{ ...n, html: '<p>Plan one more</p>', updatedAt: 9 }, extra] };
+  const [n, extra] = bothChange({ items: notes }, write(notes, added('one'), 5), write(notes, '<p>Later</p>', 6)).items as Any[];
+  const here = { items: [{ ...n, html: added('one more'), updatedAt: 9 }, extra] };
   // Two tabs write again.
-  const again = bothChange(here, write(here.items, '<p>Plan one more A</p>', 20), write(here.items, '<p>Plan one more B</p>', 21)).items as Any[];
-  expect(again.map(({ html }) => html)).toEqual(['<p>Plan one more B</p>', '<p>Plan one more A</p>', '<p>Plan one</p>']);
+  const again = bothChange(here, write(here.items, added('one more A'), 20), write(here.items, '<p>B</p>', 21)).items as Any[];
+  expect(again.map(({ html }) => html)).toEqual(['<p>B</p>', added('one more A'), added('one')]);
   // Somebody who sees it can throw it away.
   expect(mergeChange(here, { items: [here.items[0]] }, here).items).toEqual([here.items[0]]);
 });
 
 it('lists an extra note once when the other tab has made it too', () => {
-  const notes = [note('n', '<p>Plan</p>'), note('m', '<p>Other</p>')];
-  const [one, two] = ['one', 'two'].map((word, i) => ({ items: edit(notes, 'n', { html: `<p>${word}</p>`, updatedAt: 5 + i }) }));
+  const notes = [note('n', LIST), note('m', '<p>Other</p>')];
+  const [one, two] = [added('one'), '<p>two</p>'].map((html, i) => ({ items: edit(notes, 'n', { html, updatedAt: 5 + i }) }));
   const [n, extra, m] = bothChange({ items: notes }, one, two).items!;
   // The other tab tells the later text and the extra note together, and moved the notes as well.
   expect(mergeChange({ items: notes }, { items: [n, extra, m] }, one).items).toEqual([n, extra, m]);
@@ -282,13 +321,13 @@ it('lists an extra note once when the other tab has made it too', () => {
 });
 
 it('keeps the other text in the bin when the note was deleted meanwhile', () => {
-  const notes = [note('n', '<p>Plan</p>')];
-  const typed = { items: edit(notes, 'n', { html: '<p>One</p>', updatedAt: 5 }), bin: [] };
+  const notes = [note('n', LIST)];
+  const typed = { items: edit(notes, 'n', { html: added('One'), updatedAt: 5 }), bin: [] };
   const deleted = { items: [], bin: [bin({ ...notes[0], html: '<p>Two</p>', updatedAt: 6 })] };
   const result = eitherWay({ items: notes, bin: [] }, typed, deleted);
   expect(result.items).toEqual([]);
   expect(result.bin).toEqual([
-    deleted.bin[0], note(expect.stringMatching(/^n-\w+$/), '<p>One</p>', { title: 'n (other version)', updatedAt: 5, deletedAt: 50 })
+    deleted.bin[0], note(expect.stringMatching(/^n-\w+$/), added('One'), { title: 'n (other version)', updatedAt: 5, deletedAt: 50 })
   ]);
 });
 
@@ -296,8 +335,10 @@ it('keeps every text when three tabs wrote at the same moment', () => {
   const notes = [note('n', '<p>Start</p>')];
   const write = (html: string) => ({ items: edit(notes, 'n', { html, updatedAt: 5 }) });
   const { items } = mergeChange({ items: notes }, write('<p>Three</p>'), bothChange({ items: notes }, write('<p>One</p>'), write('<p>Two</p>')));
-  expect(items!.map((item) => (item as Any).html).sort()).toEqual(['<p>One</p>', '<p>Three</p>', '<p>Two</p>']);
-  expect(new Set(ids(items)).size).toBe(3);
+  expect(textIn(items).match(/\w{3,}/g)!.sort()).toEqual(['One', 'Three', 'Two']);
+  const [one, two] = [added('One'), added('Two')].map(write);
+  const all = mergeChange({ items: notes }, write('<p>Three</p>'), bothChange({ items: notes }, one, two));
+  expect(textIn(all.items).match(/One|Two|Three/g)!.sort()).toEqual(['One', 'Three', 'Two']);
 });
 
 it('never writes over an extra note that somebody changed', () => {
@@ -312,11 +353,11 @@ it('never writes over an extra note that somebody changed', () => {
 });
 
 it('does not bring back an extra note that was thrown away', () => {
-  const notes = [note('n', '<p>Start</p>')];
+  const notes = [note('n', LIST)];
   const write = (html: string, updatedAt: number) => ({ items: edit(notes, 'n', { html, updatedAt }) });
-  const { items } = bothChange({ items: notes }, write('<p>One</p>', 5), write('<p>Two</p>', 6));
+  const { items } = bothChange({ items: notes }, write(added('One'), 5), write('<p>Two</p>', 6));
   const thrown = { items: [items![0]], bin: [bin(items![1] as Any)] };
-  expect(mergeChange({ items: notes }, write('<p>One</p>', 5), thrown)).toEqual(thrown);
+  expect(mergeChange({ items: notes }, write(added('One'), 5), thrown)).toEqual(thrown);
 });
 
 describe('an item that is in the list and in the bin at once', () => {

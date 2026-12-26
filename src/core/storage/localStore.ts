@@ -48,7 +48,7 @@ import {
   getScopedStorageKey,
   listCloudSyncBaseKeys
 } from './scope';
-import { isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
+import { addMade, isNewVersion, knownVersions, markHeard, serverLists, takeVersion } from './serverCopy';
 import { mergeConflictValue, toList } from './syncMerge';
 import { getSyncStatus, reportSyncError, subscribeSyncStatus, updateSyncStatus, type SyncStatusSnapshot } from './syncStatus';
 import {
@@ -126,6 +126,7 @@ if (typeof window !== 'undefined') {
       for (const row of rows) if ((fromServer.get(row.key)?.version ?? '') < (row.version ?? '')) fromServer.set(row.key, row);
       applyTabRows(uid);
     },
+    onMade: ({ key, names }) => addMade(key as ListKey, names),
     onAsked: tellUnsent,
     onSaved(name) {
       const key = LIST_KEYS.find((list) => getScopedStorageKey(list) === name);
@@ -242,6 +243,8 @@ async function pushToDevServer(
  */
 function takeServerRows(uid: string, rows: ServerRow[], isDownload: boolean): boolean {
   const newer = rows.filter(({ key, version }) => isCloudSyncableKey(key) && isNewVersion(key, version));
+  // The other tabs hear of what was changed here first. Then they know what this tab puts together with the news.
+  if (newer.length) sendNow();
   const news = new Map(newer.map(({ key, value }) => [key, value]));
   let changed = false;
   for (const key of LIST_KEYS) {
