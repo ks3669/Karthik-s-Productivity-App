@@ -93,11 +93,13 @@ async function use(browser, origin, seed) {
       assert.equal(seen.address, origin, 'the page is still the app');
       assert(!/Something went wrong/.test(seen.text), 'nothing went wrong');
       assert.deepEqual(seen.broken, [], 'the saved work is a list');
-      // A window needs a moment to take the keyboard.
-      if (await page.evaluate(behindWindow).catch(() => null)) {
-        await page.waitForTimeout(600);
-        assert.equal(await page.evaluate(behindWindow).catch(() => null), null, 'the keyboard is in the window that is open');
+      // A window needs a moment to take the keyboard, and one that has given it back needs a moment to fade away.
+      let behind = await page.evaluate(behindWindow).catch(() => null);
+      for (let i = 0; behind && i < 30; i += 1) {
+        await page.waitForTimeout(100);
+        behind = await page.evaluate(behindWindow).catch(() => null);
       }
+      assert.equal(behind, null, 'the keyboard is in the window that is open');
     }
     // After all that, the app opens and shows something.
     await page.goto('about:blank');
