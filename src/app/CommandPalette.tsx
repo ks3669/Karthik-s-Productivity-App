@@ -20,6 +20,7 @@ import {
 } from '../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
+import { fadesFrom } from '../core/ui/motionStart';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
 import { noteTitleFrom } from '../domain/notes/title';
 import { scheduleWords, whenFound } from '../domain/reminders/inWords';
@@ -309,7 +310,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     <AnimatePresence>
       {open && (
         <m.div
-          initial={{ opacity: 0 }}
+          initial={fadesFrom({ opacity: 0 })}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}

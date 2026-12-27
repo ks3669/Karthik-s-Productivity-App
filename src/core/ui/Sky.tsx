@@ -1,10 +1,12 @@
 import { lazy, Suspense, type ComponentType } from 'react';
 import type { SeaProps } from './Sea';
+import { askAgain } from '../utils/askAgain';
 import './sky.css';
+import './sea.css';
 
 /** The hills, the islands and the boat come a moment later, so that the page itself is there sooner. */
 const load = (): Promise<{ default: ComponentType<SeaProps> }> =>
-  import('./Sea').then((m) => ({ default: m.Sea }), () => ({ default: () => null }));
+  askAgain(() => import('./Sea')).then((m) => ({ default: m.Sea }), () => ({ default: () => null }));
 
 /**
  * Whoever opens Home is going to see it, so it is asked for right away (`theme-init.js` has written down what

@@ -13,31 +13,31 @@ import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
 import { HomeWithReminders } from './app/HomeWithReminders';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
+import { loadMotion } from './core/ui/motionStart';
 import { TooltipLayer } from './core/ui/TooltipLayer';
+import { askAgain } from './core/utils/askAgain';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
 import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
-const loadMotionFeatures = () => import('./core/ui/motionFeatures').then((m) => m.default);
-
 const PomodoroPage = lazy(() =>
-  import('./features/pomodoro').then((m) => ({ default: m.PomodoroPage }))
+  askAgain(() => import('./features/pomodoro')).then((m) => ({ default: m.PomodoroPage }))
 );
 const RemindersPage = lazy(() =>
-  import('./features/reminders').then((m) => ({ default: m.RemindersPage }))
+  askAgain(() => import('./features/reminders')).then((m) => ({ default: m.RemindersPage }))
 );
 const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
   import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
 );
 const NotesPage = lazy(() =>
-  import('./features/notes').then((m) => ({ default: m.NotesPage }))
+  askAgain(() => import('./features/notes')).then((m) => ({ default: m.NotesPage }))
 );
 const AccountSettingsPage = lazy(() =>
-  import('./features/settings/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage }))
+  askAgain(() => import('./features/settings/AccountSettingsPage')).then((m) => ({ default: m.AccountSettingsPage }))
 );
 const AboutPage = lazy(() =>
-  import('./features/about/AboutPage').then((m) => ({ default: m.AboutPage }))
+  askAgain(() => import('./features/about/AboutPage')).then((m) => ({ default: m.AboutPage }))
 );
 
 /**
@@ -197,7 +197,7 @@ export function App() {
   }, [view]);
 
   return (
-    <LazyMotion features={loadMotionFeatures} strict>
+    <LazyMotion features={loadMotion} strict>
       <MotionConfig reducedMotion="user">
         <ThemeProvider activeView={view}>
           <AuthProvider>
