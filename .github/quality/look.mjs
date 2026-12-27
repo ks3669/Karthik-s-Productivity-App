@@ -236,14 +236,15 @@ async function staysInside(browser, origin, errors, phone = false) {
     });
     assert(line.left >= 8 && line.right <= width - 8 && line.top >= 8, `Cmd+K is on the screen at ${width}: ${JSON.stringify(line)}`);
     assert(panel.top >= line.bottom && panel.bottom <= height * (width <= 700 ? 0.61 : 1) - (width <= 700 ? 0 : 20), `What it finds stays above the keyboard at ${width}: ${JSON.stringify(panel)}`);
-    // The words somebody looks for are whole, and so is the time. On a phone it stands right below them.
+    // The words somebody looks for are whole, and so is the time. On a phone it stands right below them, or beside
+    // them where the letters are narrow enough for that.
     const found = await page.locator('.cmd-item', { hasText: invoice.title }).locator('.cmd-label, small').evaluateAll(parts => parts.map(part => {
-      const { left, top, bottom } = part.getBoundingClientRect();
-      return { words: part.textContent, isWhole: part.scrollWidth <= part.clientWidth, left, top, bottom };
+      const { left, right, top, bottom } = part.getBoundingClientRect();
+      return { words: part.textContent, isWhole: part.scrollWidth <= part.clientWidth, left, right, top, bottom };
     }));
     const [title, time] = found;
     assert(found.length === 2 && title.isWhole && time.isWhole &&
-      (width < 500 ? time.left === title.left && Math.abs(time.top - title.bottom) < 4 : time.left > title.left), `What it found at ${width}: ${JSON.stringify(found)}`);
+      ((width < 500 && time.left === title.left && Math.abs(time.top - title.bottom) < 4) || time.left >= title.right), `What it found at ${width}: ${JSON.stringify(found)}`);
     await page.keyboard.press('Escape');
     await page.locator('.cmd-card').waitFor({ state: 'detached' });
 

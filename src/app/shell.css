@@ -556,6 +556,10 @@
     .ws-bar :is(.ws-bar-end, .page-actions, .menu-wrap) > .icon-btn {
       width: 36px;
     }
+    /* The book letters of some phones are wide. */
+    .page-title {
+      font-size: var(--text-group);
+    }
   }
 
   /* ---------- One picture in the whole window ----------
