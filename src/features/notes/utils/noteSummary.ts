@@ -1,10 +1,4 @@
-const tidy = (text: string | null) => (text || '').replace(/\s+/g, ' ').trim();
-
-function directItemText(el: Element): string {
-  const clone = el.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('ol, ul').forEach((sub) => sub.remove());
-  return tidy(clone.textContent);
-}
+import { gist, tidy } from './noteGist';
 
 export function isNoteEffectivelyEmpty(title: string, html: string): boolean {
   if ((title || '').replace(/\u00a0/g, ' ').trim().length > 0) {
@@ -34,27 +28,32 @@ export function getNoteWordCount(html: string): number {
   return words ? words.split(' ').length : 0;
 }
 
+/** The text of one block, cut where the person began a new line. */
+function linesIn(block: Element): string[] {
+  const copy = block.cloneNode(true) as Element;
+  copy.querySelectorAll('ol, ul').forEach((inner) => inner.remove());
+  // Pasted text may have line ends of its own in the middle of a sentence. They count only in code.
+  copy.querySelectorAll('br').forEach((end) => end.replaceWith('\u2028'));
+  return (copy.textContent ?? '').split(block.localName === 'pre' ? /[\n\u2028]/ : '\u2028').map(tidy).filter(Boolean);
+}
+
 /**
- * The first words of a note for a list: its own words, not a sentence about them. Headings and
+ * What a note is about, for a list: its most telling sentence in its own words. Headings and
  * finished tasks are left out, because they say least about what is in it.
  */
-export function noteExcerpt(html: string): string {
+export function noteExcerpt(html: string, title = ''): string {
   const { body } = new DOMParser().parseFromString(html || '', 'text/html');
   const lines = [...body.querySelectorAll('p, li, pre, .note-check-row')]
     // A list item holds its words in a paragraph of its own.
     .filter((block) => !(block.localName === 'p' && block.closest('li')))
     .map((block) => ({
-      text: block.localName === 'li' ? directItemText(block) : tidy(block.textContent),
+      texts: linesIn(block),
       done: block.getAttribute('data-checked') === 'true' || Boolean(block.querySelector(':scope > input[checked]'))
     }))
-    .filter((line) => line.text);
+    .filter((line) => line.texts.length);
   const open = lines.filter((line) => !line.done);
-  if (open.length === 0) return lines.length ? 'All done' : allWords(body).slice(0, 320) || 'No text yet';
-  // Enough for two lines on any screen. The page cuts it where the row ends.
-  return open.reduce((all, { text }) => {
-    if (all.length > 240) return all;
-    return all ? `${all}${/[.!?:;,…]$/.test(all) ? ' ' : ' · '}${text}` : text;
-  }, '').slice(0, 320);
+  if (open.length > 0) return gist(title, open.flatMap((line) => line.texts));
+  return lines.length ? 'All done' : gist(title, [allWords(body)].filter(Boolean)) || 'No text yet';
 }
 
 export function formatNoteDate(ts: number): string {

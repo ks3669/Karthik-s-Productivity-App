@@ -120,7 +120,7 @@ export function OpenNote({
       source: note.id,
       copiesOf,
       title: title.slice(0, 160),
-      summary: noteExcerpt(normalized),
+      summary: noteExcerpt(normalized, title),
       lines: sharedText(normalized)
     };
     window.dispatchEvent(new CustomEvent(inviteEvent, { detail }));

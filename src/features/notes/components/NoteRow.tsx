@@ -108,7 +108,7 @@ const read = new WeakMap<NoteItem, { excerpt: string; words: number }>();
 function readOnce(note: NoteItem) {
   const known = read.get(note);
   if (known) return known;
-  const now = { excerpt: noteExcerpt(note.html), words: getNoteWordCount(note.html) };
+  const now = { excerpt: noteExcerpt(note.html, note.title), words: getNoteWordCount(note.html) };
   read.set(note, now);
   return now;
 }
