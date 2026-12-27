@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openFilters } from './reminders.mjs';
 import { readableOnThePicture } from './sky.mjs';
 
 // Home must tell the truth about the day: today in time order with the times shown, late reminders
@@ -257,6 +258,7 @@ async function aFullDay(browser, origin) {
 
   // "Today" in Reminders is the same day as on Home.
   await page.goto(origin + '/#reminder');
+  await openFilters(page);
   await page.getByRole('tab', { name: 'Today' }).click();
   await page.getByLabel('Toggle reminder: Someday list', { exact: true }).waitFor({ state: 'detached' });
   const filtered = await page.getByLabel(/^Toggle reminder: /).evaluateAll(all => all

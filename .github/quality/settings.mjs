@@ -149,7 +149,9 @@ async function guest(browser, origin) {
   await page.getByLabel('New primary reminder').press('Enter');
   await page.locator('.row-title').getByText('Call அம்மா').waitFor();
   // The page finds the bin too, also after something was saved.
-  await page.getByRole('button', { name: /^Recycle Bin\s*1$/ }).waitFor();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.locator('.menu').getByRole('button', { name: /^Recycle Bin\s*1$/ }).waitFor();
+  await page.keyboard.press('Escape');
   await page.goto(`${origin}/#settings`);
   const backup = row('Backup').getByRole('status');
   await Promise.all([page.waitForEvent('download'), press('Download everything as PDF')]);

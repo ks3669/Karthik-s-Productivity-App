@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openFilters } from './reminders.mjs';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { unfoldAll, untilSettled } from './notes.mjs';
@@ -213,8 +214,8 @@ async function staysInside(browser, origin, errors, phone = false) {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);
         continue;
       }
-      // Notes are one column in the middle of a wide page (notes.mjs). On a narrow one they begin like all others.
-      if (view !== 'notes' || width < 960) starts.add(Math.round(first));
+      // Notes and reminders are one column in the middle of a wide page. On a narrow one they begin like all others.
+      if (!['notes', 'reminder'].includes(view) || width < 960) starts.add(Math.round(first));
       if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
@@ -249,7 +250,7 @@ async function staysInside(browser, origin, errors, phone = false) {
     // On a phone a window fills the width at the bottom, also one that is narrower on a computer.
     if (!phone || width > 700) continue;
     await page.goto(origin + '/#reminder');
-    await page.getByRole('button', { name: 'More for: Open 11' }).tap();
+    await page.getByRole('button', { name: /^More for: Open \d+$/ }).first().tap();
     await page.getByRole('button', { name: '2 minutes' }).tap();
     await page.locator('.dialog').waitFor();
     await still(page);
@@ -342,6 +343,8 @@ async function roomForFingers(browser, origin, errors) {
     await tooSmall(view);
   }
   await page.goto(origin + '/#reminder');
+  await openFilters(page);
+  await tooSmall('the filters of the reminders');
   await page.getByRole('button', { name: 'Sort', exact: true }).tap();
   await page.getByRole('button', { name: 'All, by category' }).tap();
   await page.locator('.grp > h2 > button').first().waitFor();
@@ -363,7 +366,8 @@ async function roomForFingers(browser, origin, errors) {
 
   // The bin: one press puts back, and only what cannot be undone is asked first.
   await page.goto(origin + '/#reminder');
-  await page.locator('.bin-open-btn').tap();
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.locator('.menu-item').getByText('Recycle Bin').tap();
   const gone = page.locator('.recycle-item').filter({ hasText: 'Reminder three' });
   await gone.getByRole('button', { name: 'Delete permanently: Reminder three' }).tap();
   await gone.getByText('This cannot be undone.').waitFor();

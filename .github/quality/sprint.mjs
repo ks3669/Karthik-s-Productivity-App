@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openFilters } from './reminders.mjs';
 import { doubleTap, standsStill } from './account.mjs';
 import { inTheWay } from './suggestions.mjs';
 
@@ -143,6 +144,7 @@ async function openGuest(browser, origin, screen, reminders) {
 async function walk(browser, origin, screen) {
   const { page, step, finished, answer, tapTwice, keyboardIsIn, stored, batches, late, close } =
     await openGuest(browser, origin, screen, saved());
+  await openFilters(page);
 
   // 1. A batch: choose it, then "Do these now".
   assert.equal(await page.getByRole('button', { name: 'Do these now' }).count(), 0, 'No sprint button before a batch is chosen');
@@ -166,6 +168,7 @@ async function walk(browser, origin, screen) {
   assert.equal(await page.getByRole('dialog').count(), 0, `${screen.name}: no window of the sprint is left on another page`);
   await page.evaluate(() => { window.location.hash = '#reminder'; });
   await page.getByLabel('New primary reminder').waitFor();
+  await openFilters(page);
   await batches.getByRole('button', { name: '3 Quick Calls', exact: true }).click();
 
   // Started from the keyboard this time: the keyboard goes into the sprint's window with it.
@@ -240,6 +243,7 @@ async function walk(browser, origin, screen) {
 async function nothingJumps(browser, origin, width) {
   const screen = { name: width < 700 ? 'phone' : 'desktop', viewport: { width, height: 720 }, ...(width < 700 && { hasTouch: true, isMobile: true }) };
   const { page, step, finished, answer, stored, batches, late, close } = await openGuest(browser, origin, screen, saved());
+  await openFilters(page);
   /** Waits until it stands still, looks for anything that is covered, and gives back its height. */
   const height = async (dialog, what) => {
     await dialog.waitFor();
@@ -359,6 +363,7 @@ async function repeatingOnes(browser, origin, screen) {
 async function alertsStayInReach(browser, origin, screen) {
   const { page, step, finished, answer, batches, late, close } =
     await openGuest(browser, origin, screen, savedWithAlerts());
+  await openFilters(page);
   const cards = page.locator('.alert-toast-card:not(.alert-toast-summary)');
   const gotIt = async title => {
     const card = cards.filter({ hasText: title });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openFilters } from './reminders.mjs';
 
 // Reminder alerts must reach people inside the app whatever their browser says about
 // notifications. Each workspace here is a guest with made-up reminders and its own clock.
@@ -290,7 +291,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
       assert(await isFree(tab), `${name}: the buttons at the bottom are free ${when}`);
     }
     // The last thing on the page can be scrolled out from under the cards.
-    const last = page.locator('.ws-stage-body .drawer').last();
+    const last = page.locator('.ws-stage-body').locator('.drawer, .rows > .row').last();
     await page.locator('.ws-stage-body').evaluate(body => body.scrollTo({ top: body.scrollHeight }));
     await apart(last, stack, `the end of the page comes free ${when}`);
     await page.locator('.ws-stage-body').evaluate(body => body.scrollTo({ top: 0 }));
@@ -338,6 +339,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   await liesAbove(page.locator('.pill > .unfold'), 'the calendar');
   await when.click();
   await clearAll.click({ trial: true });
+  await openFilters(page);
   await page.getByRole('button', { name: /^Sort/ }).click();
   await liesAbove(page.locator('.menu'), 'the ways to sort');
   await page.keyboard.press('Escape');
@@ -363,6 +365,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   await clearAll.click({ trial: true });
   await page.goto(origin + '/#reminder');
   await page.getByLabel('New primary reminder').waitFor();
+  await page.getByText(/^\d+ more without a day$/).click();
 
   // What opens in place is a part of the page. Right above the cards it would come out under them, as if
   // nothing had happened, so there the page moves up by itself.
