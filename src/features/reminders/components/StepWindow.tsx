@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Said } from '../../../core/ui/Said';
+import { useFocusTrap } from '../../../core/ui/useFocusTrap';
 import './moments.css';
 
 interface StepWindowProps {
@@ -14,8 +15,6 @@ interface StepWindowProps {
   light?: ReactNode;
   /** The ways out: skip, stop. */
   ways?: ReactNode;
-  /** One window of a quick sprint, where the next one comes up in the place of the last. */
-  inSprint?: boolean;
   /** Comes up softly. The windows after the first only change their words. */
   isFirst?: boolean;
   onClose: () => void;
@@ -26,27 +25,17 @@ interface StepWindowProps {
  * One thing at a time, with everything else out of sight: two minutes, one step of a quick sprint,
  * and its end. It looks like the start card on Home. Escape or a press next to it closes it.
  */
-export function StepWindow({ label, name, title, detail, light, ways, inSprint = false, isFirst = false, onClose, children }: StepWindowProps) {
-  // In a sprint it takes the keyboard when it comes up. The button that was just pressed belonged to
-  // the window before and is gone, and a screen reader hears what is up now.
+export function StepWindow({ label, name, title, detail, light, ways, isFirst = false, onClose, children }: StepWindowProps) {
+  // The window has the keyboard itself, not its first button: Enter that is still held down would press "Done".
+  // In a sprint the next window comes up in the place of the last one, and a screen reader hears what is up now.
   const whole = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (inSprint) whole.current?.focus();
-  }, [inSprint]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  useFocusTrap(whole, true, onClose);
 
   return (
     <div
       ref={whole}
-      tabIndex={inSprint ? -1 : undefined}
-      className={`dialog-backdrop${inSprint ? ' sprint-step' : ''}${isFirst ? ' fade-in' : ''}`}
+      tabIndex={-1}
+      className={`dialog-backdrop step-window${isFirst ? ' fade-in' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}

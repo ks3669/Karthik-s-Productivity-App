@@ -74,7 +74,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   const pressedOutside = useRef(false);
   const answered = useRef(false);
 
-  useFocusTrap(cardRef, open);
+  useFocusTrap(cardRef, open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -83,18 +83,6 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
     const id = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => window.clearTimeout(id);
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose, open]);
 
   const trimmed = open ? query.trim() : '';
   const activeSearch = trimmed.length >= 2;

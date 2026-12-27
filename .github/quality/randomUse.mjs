@@ -3,7 +3,7 @@ import { DESKTOP, NOTES, NOTES_BIN, REMINDERS, REMINDERS_BIN, open } from './acc
 
 // Somebody who presses and types whatever there is, in no order that a person would think of. Nobody wrote down
 // what should happen, but some things may never happen: an error, an empty page, a page that says something went
-// wrong, or saved work that is not a list any more. Every run has a number and does nearly the same again with
+// wrong, a key that lands behind an open window, or saved work that is not a list any more. Every run has a number and does nearly the same again with
 // it. Only what the page shows a moment earlier or later can differ, so a failure names its last 25 steps.
 // `RUNS` and `FIRST_RUN` take other ones, as every night does.
 
@@ -36,6 +36,13 @@ function whatIsThere() {
     return { i, isText, kind: one.tagName.toLowerCase() + (one.type ? ` ${one.type}` : ''),
       name: (one.getAttribute('aria-label') || one.innerText || one.placeholder || one.title || '').trim().replace(/\s+/g, ' ').slice(0, 60) };
   });
+}
+
+/** Runs in the page: what has the keyboard although a window lies over it. The cards of reminders may lie over a window. */
+function behindWindow() {
+  const [windows, at] = [[...document.querySelectorAll('[aria-modal="true"], dialog[open]')], document.activeElement];
+  if (!windows.length || at === document.body || at.closest('.alert-toast-stack') || windows.some(one => one.contains(at))) return null;
+  return `${at.tagName.toLowerCase()} "${(at.getAttribute('aria-label') || at.textContent || '').trim().slice(0, 40)}"`;
 }
 
 /** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
@@ -86,6 +93,11 @@ async function use(browser, origin, seed) {
       assert.equal(seen.address, origin, 'the page is still the app');
       assert(!/Something went wrong/.test(seen.text), 'nothing went wrong');
       assert.deepEqual(seen.broken, [], 'the saved work is a list');
+      // A window needs a moment to take the keyboard.
+      if (await page.evaluate(behindWindow).catch(() => null)) {
+        await page.waitForTimeout(600);
+        assert.equal(await page.evaluate(behindWindow).catch(() => null), null, 'the keyboard is in the window that is open');
+      }
     }
     // After all that, the app opens and shows something.
     await page.goto('about:blank');

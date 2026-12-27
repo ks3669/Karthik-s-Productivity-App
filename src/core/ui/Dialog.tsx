@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { m, useIsPresent } from 'motion/react';
@@ -34,20 +34,10 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
   const headingId = titleId ?? ownId;
   const whole = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
-  const close = useRef(onClose);
-  close.current = onClose;
   // While it fades away its buttons are off, so a double press cannot answer twice.
   const open = useIsPresent();
   const [start] = useState(() => fadesFrom({ opacity: 0 }));
-  useFocusTrap(whole, true);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useFocusTrap(whole, true, onClose);
 
   return (
     <m.div

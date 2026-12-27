@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { ChevronLeft, RefreshCw, X } from 'lucide-react';
 import { getActiveUserScopeId } from '../storage/scope';
 import { Said } from '../ui/Said';
+import { useShowModal } from '../ui/useFocusTrap';
 import { useSay } from '../ui/useSay';
 import { explain, groupCopies, isActive, names, rpc, type CopyGroup, type Inbox, type Invitation, type Share } from './api';
 import { Combine } from './Combine';
@@ -138,13 +139,8 @@ export default function Center({ uid, invitation, close, openNote }: Props) {
     if (!invitation) void load();
     else if (invitation.copiesOf) void findCopies();
   });
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    initialLoad();
-    return () => element.close();
-  }, []);
+  useShowModal(dialog);
+  useEffect(() => initialLoad(), []);
 
   // What had the keyboard may be gone after an answer of the server. Then its row has it, wherever that
   // stands now, or the next one, or the name of the window.

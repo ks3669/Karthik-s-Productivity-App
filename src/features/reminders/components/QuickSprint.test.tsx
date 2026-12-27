@@ -230,7 +230,7 @@ describe('a quick sprint', () => {
   });
 
   it('does not let a double tap stop the sprint, start the long timer or close the end unseen', () => {
-    const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    const escape = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     const outside = () => act(() => dialog()!.click());
 
     // The windows differ in height, so a second press can land on any button of the next one.
@@ -298,7 +298,7 @@ describe('a quick sprint', () => {
   });
 
   it('does not take a double tap on "Move it" as a choice of day', () => {
-    const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    const escape = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     const days = ['Today', 'Tomorrow', 'This weekend', 'Back', 'Stop sprint'];
 
     start([meeting(), plants()]);
@@ -378,7 +378,7 @@ describe('a quick sprint', () => {
       act(() => {
         vi.advanceTimersByTime(400);
       });
-      act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+      act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     };
 
     start(calls());

@@ -191,7 +191,6 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
       name={`Quick sprint · ${position} of ${total}`}
       title={reminder.title}
       detail={since && <span className="is-late">{since}</span>}
-      inSprint
       isFirst={position === 1}
       onClose={onClose}
       ways={
@@ -243,7 +242,7 @@ function SprintEnd({ sprint, onClose: closeNow }: { sprint: SprintState; onClose
   };
 
   return (
-    <StepWindow label="Quick sprint finished" name="Quick sprint" title="Sprint finished" inSprint onClose={onClose}>
+    <StepWindow label="Quick sprint finished" name="Quick sprint" title="Sprint finished" onClose={onClose}>
       <p className="ignition-detail" role="status">
         {sprintSummary(sprint)}
       </p>
