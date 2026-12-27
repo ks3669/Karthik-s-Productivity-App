@@ -254,6 +254,9 @@
     gap: 8px 14px;
     color: var(--pal-text-muted);
   }
+  .editor-lost {
+    margin-top: 12px;
+  }
   /* "Edit" and "Done" take the same room. */
   .note-edit {
     min-width: 66px;
@@ -268,6 +271,15 @@
     font-size: var(--text-base);
     line-height: 1.625rem;
     overflow-wrap: anywhere;
+  }
+  /* The editor draws no two letters as one, so that a cursor fits between them, and gives a space at the end of a
+     line its room. Until it is there, the same words have to break in the same places. */
+  .note-editor.is-early {
+    font-variant-ligatures: none;
+    font-feature-settings: 'liga' 0;
+  }
+  .note-editor.is-early :is(p, h1, h2, h3) {
+    white-space: break-spaces;
   }
   .note-editor > * + * {
     margin-top: 8px;
@@ -409,7 +421,10 @@
   /* ---------- The tools ----------
      They stand in the top bar, right behind the way back. Their place is kept while somebody reads, so
      nothing moves when they come. */
-  div:has(> .doc-toolbar) {
+  .note-tools {
+    display: contents;
+  }
+  div:has(> .note-tools) {
     flex: 1;
     justify-content: flex-end;
     min-width: 0;
@@ -459,7 +474,7 @@
   }
   /* A narrow window: first the words of the last three go, then "Saved". */
   @media (min-width: 960px) and (hover: hover) and (pointer: fine) {
-    div:has(> .doc-toolbar) {
+    div:has(> .note-tools) {
       container: note-bar / inline-size;
     }
   }
@@ -472,7 +487,7 @@
     }
   }
   @container note-bar (max-width: 580px) {
-    .doc-toolbar ~ .note-saved {
+    .note-tools ~ .note-saved {
       display: none;
     }
     .doc-toolbar > .icon-btn {

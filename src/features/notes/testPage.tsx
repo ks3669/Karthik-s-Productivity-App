@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../../core/storage/keys';
 import { getLocalStorageJson, setActiveUserScopeId } from '../../core/storage/scope';
 import { Said } from '../../core/ui/Said';
 import type { NoteItem } from '../../domain/notes/types';
+import { loadEditor } from './hooks/useEditorFile';
 import { NotesPage } from './NotesPage';
 
 // What the tests of this page share: the page with made-up notes, and short ways to press and to read.
@@ -67,7 +68,8 @@ export function showPage() {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
-export function setUp() {
+/** The editor has arrived before a test begins. `earlyNote.test.tsx` has what happens until then: it passes `false`. */
+export async function setUp({ withEditor = true } = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   localStorage.setItem('karthik_playground_seed10_v1', 'done');
@@ -79,6 +81,7 @@ export function setUp() {
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  if (withEditor) await loadEditor();
 }
 
 export async function tearDown() {

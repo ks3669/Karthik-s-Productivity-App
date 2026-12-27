@@ -3,7 +3,8 @@ import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showText } from '../../features/notes/utils/noteEditor';
-import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../../features/notes/utils/tiptapConfig';
+import { normalizeLegacyNoteHtml } from '../../features/notes/utils/noteHtml';
+import { createNoteTipTapExtensions, storedHtml } from '../../features/notes/utils/tiptapConfig';
 import { STORAGE_KEYS as K } from './keys';
 
 /**

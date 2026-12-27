@@ -34,8 +34,8 @@ async function openGarden(saved: Array<Partial<ReminderItem>> = [], html = GARDE
 const reminder = (title: string, more: Partial<ReminderItem> = {}): Partial<ReminderItem> =>
   ({ id: title, title, tag: 'Today', completed: false, subReminders: [], schedule: null, ...more });
 
-beforeEach(() => {
-  setUp();
+beforeEach(async () => {
+  await setUp();
   // A Wednesday. The days that can be said in one word are Today, Tomorrow, Saturday and Monday.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 9) });
 });

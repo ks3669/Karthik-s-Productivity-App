@@ -105,3 +105,34 @@ it('saves notes, reminders and their Recycle Bins only with localStore.change', 
   `)).toEqual(['STORAGE_KEYS.NOTES', 'REMINDER_STORAGE_KEY', 'trashKey']);
   expect(sources.flatMap(path => wholeLists(readFileSync(path, 'utf8')).map(key => path + ' -> ' + key))).toEqual([]);
 });
+
+/** What comes along with a file at once: neither types nor what is loaded later. */
+function comesAlong(file, source) {
+  return ts.createSourceFile(file, source, ts.ScriptTarget.Latest).statements.flatMap(node => {
+    if (!node.moduleSpecifier) return [];
+    const names = node.importClause?.namedBindings?.elements ?? node.exportClause?.elements;
+    const isType = node.isTypeOnly || node.importClause?.isTypeOnly
+      || (!node.importClause?.name && names?.length && names.every(name => name.isTypeOnly));
+    return isType ? [] : [node.moduleSpecifier.text];
+  });
+}
+
+// It is the largest part of the app. On weak wifi the list of notes, and everything else, would wait for it.
+it('keeps the editor of the notes out of everything that is there before it', () => {
+  expect(comesAlong('example.ts', `
+    import type { A } from './a'; import { type B } from './b'; export type { C } from './c'; import './d.css';
+    import E, { type F } from './e'; export { g } from './g'; const later = () => import('./h');
+  `)).toEqual(['./d.css', './e', './g']);
+  const find = path => ['.ts', '.tsx', '/index.ts', '/index.tsx'].map(end => path + end).find(one => sources.includes(one));
+  const seen = new Map([['src/App.tsx', null], ['src/features/notes/index.ts', null]]);
+  const early = [];
+  for (const file of seen.keys()) {
+    for (const from of comesAlong(file, readFileSync(file, 'utf8'))) {
+      if (from.startsWith('@tiptap')) early.push(`${seen.get(file)} -> ${file} -> ${from}`);
+      const next = from.startsWith('.') && find(posix.join(posix.dirname(file), from));
+      if (next && !seen.has(next)) seen.set(next, file);
+    }
+  }
+  expect(seen.has('src/features/notes/components/EarlyText.tsx')).toBe(true);
+  expect(early).toEqual([]);
+});

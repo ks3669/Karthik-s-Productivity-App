@@ -4,36 +4,8 @@ import StarterKit from '@tiptap/starter-kit';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import Underline from '@tiptap/extension-underline';
-import { sanitizeRichHtml } from '../../../core/security/sanitizeHtml';
 import { LiveMatchHighlight } from './liveMatchExtension';
-
-/**
- * Converts legacy `.note-check-row` DOM markup into native TipTap TaskList HTML
- * and sanitizes HTML so older or synced notes render safely, read or written.
- */
-export function normalizeLegacyNoteHtml(html: string): string {
-  if (!html || !html.trim()) return '';
-  if (!html.includes('note-check-row')) return sanitizeRichHtml(html);
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
-  doc.body.querySelectorAll('.note-check-row').forEach((row) => {
-    const cb = row.querySelector('input[type="checkbox"]');
-    const checked = cb?.hasAttribute('checked') ? 'true' : 'false';
-    const text = (row.querySelector('.note-check-text')?.textContent || '').trim();
-    const ul = doc.createElement('ul');
-    ul.setAttribute('data-type', 'taskList');
-    const li = doc.createElement('li');
-    li.setAttribute('data-type', 'taskItem');
-    li.setAttribute('data-checked', checked);
-    const p = doc.createElement('p');
-    p.textContent = text;
-    li.appendChild(p);
-    ul.appendChild(li);
-    row.replaceWith(ul);
-  });
-  return sanitizeRichHtml(doc.body.innerHTML);
-}
+import { withoutLinesAtEnd } from './noteHtml';
 
 /**
  * Words between two stars are slanted, and bold between two pairs of them. The same with underscores. The
@@ -87,11 +59,5 @@ export function createNoteTipTapExtensions(hint = '') {
 
 /** A note's text as it is stored. The empty line the editor keeps at the end is not part of it. */
 export function storedHtml(editor: Editor): string {
-  return editor.isEmpty ? '' : editor.getHTML().replace(/(?:<p><\/p>)+$/, '');
-}
-
-/** Whether a list has steps inside its steps. */
-export function hasNestedOutline(html: string): boolean {
-  if (!/<(?:ol|ul)[\s>]/i.test(html)) return false;
-  return new DOMParser().parseFromString(html, 'text/html').querySelector('li ul, li ol') !== null;
+  return editor.isEmpty ? '' : withoutLinesAtEnd(editor.getHTML());
 }

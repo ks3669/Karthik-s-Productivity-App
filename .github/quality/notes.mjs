@@ -73,8 +73,8 @@ export async function unfoldAll(page) {
   while (await closed.count()) await closed.first().click();
 }
 
-/** Opens Notes for a guest, and gives the tools every walk uses. */
-export async function openGuest(browser, origin, screen, notes = saved()) {
+/** Opens Notes for a guest, and gives the tools every walk uses. `prepare` gets the browser before the page is opened. */
+export async function openGuest(browser, origin, screen, notes = saved(), prepare = async () => {}) {
   const errors = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', ...screen });
   context.setDefaultTimeout(8000);
@@ -89,6 +89,7 @@ export async function openGuest(browser, origin, screen, notes = saved()) {
     }
     return url.pathname.startsWith('/api/') ? route.fulfill({ status: 401, json: {} }) : route.continue();
   });
+  await prepare(context);
   const page = await context.newPage();
   await page.goto(origin + '/#notes');
   const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });

@@ -18,11 +18,13 @@ import { Shore } from '../../core/ui/Shore';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { createOriginalFinder } from '../../domain/notes/shareLinks';
 import { titleFrom } from '../../domain/notes/title';
+import { EditorLost } from './components/EditorLost';
 import { NotesHeader } from './components/NotesHeader';
 import { NotesLibrary } from './components/NotesLibrary';
 import { NoteTrashPreview } from './components/NoteTrashPreview';
 import { OpenNote } from './components/OpenNote';
 import { WriteNote } from './components/WriteNote';
+import { useLoadEditor } from './hooks/useEditorFile';
 import { useNoteChanges } from './hooks/useNoteChanges';
 import { useNotes } from './hooks/useNotes';
 import { useTitleTravel } from './hooks/useTitleTravel';
@@ -30,6 +32,7 @@ import { useUnfolded } from './hooks/useUnfolded';
 import { takeBegunNote, useWhiteLine } from './hooks/useWhiteLine';
 import { foldOlder } from './utils/foldOlder';
 import { libraryRows, visibleRows } from './utils/libraryRows';
+import './lineBells.css';
 import './notes.css';
 
 const ImportNoteModal = lazy(() =>
@@ -58,6 +61,7 @@ function useLibrary(saved: ReturnType<typeof useNotes>, listOpen: boolean, share
 const showInList = (id: string) => setPendingHighlightTarget('notes', id);
 
 export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) {
+  useLoadEditor();
   const saved = useNotes();
   const {
     notes,
@@ -261,6 +265,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
             if (words !== null) newNote(titleFrom(words));
           }}
         />
+        <EditorLost>You can read your notes and write new ones, only without the tools.</EditorLost>
         <NotesLibrary
           rows={rows}
           sharing={sharing}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { normalizeLegacyNoteHtml } from '../../features/notes/utils/tiptapConfig';
+import { normalizeLegacyNoteHtml } from '../../features/notes/utils/noteHtml';
 import { sanitizeRichHtml } from './sanitizeHtml';
 
 describe('Security hardening: DOMPurify HTML sanitization', () => {
