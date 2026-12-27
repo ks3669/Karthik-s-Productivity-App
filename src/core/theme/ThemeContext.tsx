@@ -216,6 +216,14 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/** The bar of a phone's browser takes the colour of the page, and that of the sky where a picture reaches up to it. */
+export function colourBrowserBar(): void {
+  const { view, backdrop } = document.body.dataset;
+  const hasSky = (view === 'home' && backdrop === 'picture') || document.querySelector('[data-sidebar=full]');
+  const colour = getComputedStyle(document.body).getPropertyValue(hasSky ? '--air-top' : '--pal-bg').trim();
+  if (colour) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour);
+}
+
 export function ThemeProvider({
   activeView,
   children
@@ -266,10 +274,7 @@ export function ThemeProvider({
     body.setAttribute('data-active-mode', mode);
     body.setAttribute('data-backdrop', backdrop);
     body.setAttribute('data-sky', sky);
-    // The bar of a phone's browser takes the colour of the page, and on Home that of the sky.
-    const top = activeView === 'home' && backdrop === 'picture' ? '--air-top' : '--pal-bg';
-    const page = getComputedStyle(body).getPropertyValue(top).trim();
-    if (page) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
+    colourBrowserBar();
     // Asking for a size lets the browser take over the new colours now, while nothing may fade.
     void body.offsetHeight;
     body.classList.remove('is-switching');

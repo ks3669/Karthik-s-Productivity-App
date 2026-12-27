@@ -254,8 +254,9 @@
       transform: translateY(1.5px) rotate(0.8deg);
     }
   }
-  /* On a phone the words fill the middle: the sun and the moon keep to the corner, or stay at the hills. */
-  @container sky (max-width: 700px) {
+  /* On a phone or an upright tablet the words fill the middle: the sun and the moon keep to the corner, or
+     stay at the hills. */
+  @container sky (max-width: 700px) or (orientation: portrait) {
     .sea-trail > i:nth-child(even) {
       display: none;
     }

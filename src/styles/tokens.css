@@ -41,6 +41,9 @@
   --text-clock-sm--line-height: 2.375rem;
   --text-clock: 3.5rem;
   --text-clock--line-height: 4rem;
+  /* The clock in front of the big picture, as big as the window allows. */
+  --text-clock-xl: clamp(4rem, min(24vw, 18dvh), 13rem);
+  --text-clock-xl--line-height: 1.12;
 
   /* Three weights: words, controls, titles. */
   --font-weight-*: initial;
@@ -190,12 +193,6 @@ body {
 
   /* The picture of the Focus Timer, a boat between two islands: a pale morning by day. The quiet island
      is stone, the one ahead has all the colours. Never used for words. */
-  --sea-sky: #f3d9c6;
-  --sea-water: #a9c3d6;
-  --sea-far: #cdc6dc;
-  --sea-near: #b3b1cd;
-  --sea-star: transparent;
-  --sea-light: #fff6e2;
   --sea-lamp: #ffe2a0;
   --sea-beam: transparent;
   --sea-stone: #a3a7b8;
@@ -257,12 +254,6 @@ body[data-active-mode='dark'] {
   --hue-purple: #a48bd3;
   --hue-pink: #d381ab;
 
-  --sea-sky: #55446a;
-  --sea-water: #35315a;
-  --sea-far: #3a3358;
-  --sea-near: #2a2645;
-  --sea-star: #ffffff;
-  --sea-light: #fff1d2;
   --sea-lamp: #ffdf9c;
   --sea-beam: #ffe0a0;
   --sea-stone: #565c73;
