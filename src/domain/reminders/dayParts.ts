@@ -30,6 +30,9 @@ const PARTS: ReadonlyArray<{ id: DayPartId; name: string; usual: number; ends: n
 const minutesOf = (now: Date) => now.getHours() * 60 + now.getMinutes();
 const partAt = (minutes: number) => PARTS.findIndex((part) => minutes < part.ends);
 
+/** The part of a day this time belongs to. */
+export const partOf = (minutes: number): DayPartId => PARTS[partAt(minutes)]!.id;
+
 /** Today from morning to night, made from the "Today" group of the list. */
 export function partsOfToday(today: readonly ListedReminder[], now: Date): PartedDay {
   const todayIso = toIsoDate(now);
@@ -47,6 +50,19 @@ export function partsOfToday(today: readonly ListedReminder[], now: Date): Parte
     })),
     anyTime: today.filter((item) => !hasItsHour(item))
   };
+}
+
+/**
+ * Today with what can be done now in one group, in the order somebody gave it: what is late, what belongs to
+ * this part of the day and what has no time. The parts still to come stand behind it, by the clock.
+ */
+export function nowAndAhead(today: readonly ListedReminder[], now: Date): { id: DayPartId; name: string; here: ListedReminder[]; ahead: DayPart[] } {
+  const { parts } = partsOfToday(today, now);
+  const ahead = parts.filter((part) => part.ahead);
+  const waiting = new Set(ahead.flatMap(({ items }) => items));
+  // The last part of today that has begun is the one it is now.
+  const { id, name } = parts[parts.length - ahead.length - 1]!;
+  return { id, name, here: today.filter((item) => !waiting.has(item)), ahead };
 }
 
 /**

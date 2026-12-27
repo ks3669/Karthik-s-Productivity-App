@@ -36,8 +36,8 @@ interface Opened {
 }
 
 const VIEWS: Array<[CalendarView, string]> = [['week', 'Week'], ['month', 'Month']];
-/** Beside the days, while something is in the hand: hold it there, and the calendar turns. */
-const SIDES = [[-1, 'is-left', ChevronLeft], [1, 'is-right', ChevronRight]] as const;
+/** Beside the days. A press turns the calendar, and so does something in the hand that is held there. */
+const SIDES = [[-1, 'is-left', 'Previous', ChevronLeft], [1, 'is-right', 'Next', ChevronRight]] as const;
 const NO_ORDER: OwnOrder = {};
 
 /** All reminders in a week or a month. A day opens below it, with everything that can be done in the list. */
@@ -185,10 +185,20 @@ export function WeekAgendaView({
               onEntry={press}
             />
           </div>
-          {SIDES.map(([way, place, Sign]) => (
-            <i key={place} className={`cal-edge ${place}${carry.side === way ? ' is-on' : ''}`} aria-hidden="true">
+          {SIDES.map(([way, place, word, Sign]) => (
+            // Only for the mouse. The keyboard and a screen reader have the same two at the top.
+            <button
+              key={place}
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              title={`${word} ${view}`}
+              className={`cal-edge ${place}${carry.side === way ? ' is-on' : ''}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onTurn(way)}
+            >
               <Sign size={18} />
-            </i>
+            </button>
           ))}
         </div>
       </SettlingCalendar>

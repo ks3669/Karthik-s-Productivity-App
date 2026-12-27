@@ -210,8 +210,10 @@
   body:is([data-view='settings'], [data-view='about']) {
     --page-width: 45rem;
   }
-  /* Notes are one column in the middle, however wide the window is. */
-  body[data-view='notes'] {
+  /* Notes are one column in the middle, however wide the window is. Any other page can ask
+     for that with .one-column, on itself. */
+  body[data-view='notes'],
+  body:where(:has(.one-column)) {
     --page-width: 46rem;
   }
   .ws-stage {
@@ -236,7 +238,8 @@
     grid-template-columns: var(--left) minmax(0, var(--page-width)) minmax(var(--right), 1fr);
   }
 
-  body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow) {
+  body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow),
+  .ws-stage:has(.one-column) :is(.ws-bar, .ws-stage-body, .snow) {
     --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
     --right: 0px;
   }
@@ -424,6 +427,8 @@
     .ws-bar,
     .ws-stage-body,
     .snow {
+      /* For the code: a page can offer two pages now, see `useTwoPages`. */
+      --pages: 2;
       --left: max(84px, (100cqw - 2 * var(--gutter) - 108rem) * 0.4);
       --right: 44px;
     }
@@ -550,6 +555,10 @@
     }
     .ws-bar :is(.ws-bar-end, .page-actions, .menu-wrap) > .icon-btn {
       width: 36px;
+    }
+    /* The book letters of some phones are wide. */
+    .page-title {
+      font-size: var(--text-group);
     }
   }
 

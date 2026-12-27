@@ -56,7 +56,10 @@ async function yourWeek(browser, origin) {
   const opened = await open(browser, origin, { viewport: { width: 1920, height: 1000 } }, false, '/#reminder', { now: NOW, saved: { [REMINDERS]: WEEK } });
   const { page, button, press, toast, hasKeyboard, done: close } = opened;
   const row = title => page.locator('.reminder-card:not(.ghost)').filter({ has: page.locator('.row-title').getByText(title, { exact: true }) });
+  await page.getByText(/^\d+ more without a day$/).click();
   await row('Read chapter 30').waitFor();
+  // The line that was pressed goes away, and the list comes to rest.
+  await page.waitForFunction(() => !document.querySelector('.reminders .ghost') && !document.getAnimations().some(one => one.id === 'settle'));
   const stage = page.locator('.ws-stage-body');
   /** Where the white line, the filters and the headings stand, and how high the page is. */
   const places = () => stage.evaluate(all => [all.scrollHeight, ...[...all.querySelectorAll('.pill, .rem-picks-line, .grp')].map(part => Math.round(part.getBoundingClientRect().top + all.scrollTop))].join());
@@ -306,6 +309,12 @@ async function doublesOnPhones(browser, origin) {
     assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question about "${title.slice(0, 8)}" can be read and pressed at ${width}`);
     const heights = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).map(one => one.getBoundingClientRect().height));
     assert(heights.every(height => height >= 44), `a thumb has room on both answers at ${width}, not only ${heights}`);
+    const taken = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).flatMap(one => {
+      const { left, right, bottom } = one.getBoundingClientRect();
+      return Array.from({ length: 9 }, (_, i) => document.elementFromPoint(left + (right - left) * (i + 1) / 10, bottom - 1))
+        .filter(hit => !one.contains(hit)).map(hit => hit?.textContent);
+    }));
+    assert.deepEqual(taken, [], `at ${width} nothing else takes a tap on the lower edge of an answer`);
     await close();
   }
 }

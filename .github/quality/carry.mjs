@@ -42,7 +42,7 @@ function saveAsGuest([key, reminders]) {
 
 export async function checkCarry(browser, origin) {
   // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([withMouse, withFinger, withKeys].map(walk => walk(browser, origin)));
+  await Promise.all([withMouse, inParts, withFinger, withKeys].map(walk => walk(browser, origin)));
   console.log('Carrying: another place, day, category and part of the day, with a mouse, a finger and the keyboard passed');
 }
 
@@ -120,6 +120,12 @@ async function openGuest(browser, origin, name, screen) {
   };
 }
 
+/** The plain list: the parts of today, what has no day, and one line for all that comes later. */
+const BY_PART = [
+  'This morning', 'Buy milk', 'Finish the slides', 'Renew my passport',
+  'This afternoon', 'Call the dentist', 'Any day', 'Call mom', 'You can forget these for now'
+];
+/** On two pages side by side the days stay whole. */
 const BY_DAY = [
   'Today', 'Call the dentist', 'Buy milk', 'Finish the slides', 'Renew my passport',
   'Any day', 'Call mom',
@@ -127,7 +133,9 @@ const BY_DAY = [
 ];
 
 async function withMouse(browser, origin) {
-  const { page, saved, line, words, list, capsule, at, settled, looked, says, undo, isSaved, done } = await openGuest(browser, origin, 'mouse', { viewport: { width: 1280, height: 900 } });
+  const { page, saved, line, words, list, capsule, at, settled, looked, says, undo, isSaved, done } = await openGuest(browser, origin, 'mouse', { viewport: { width: 1920, height: 1080 } });
+  await page.getByRole('button', { name: 'Split screen', exact: true }).click();
+  await settled();
   const lift = async title => {
     const { x, y } = await at(title);
     await page.mouse.move(x, y);
@@ -221,8 +229,50 @@ async function withMouse(browser, origin) {
   await done();
 }
 
+/** In the plain list a part of the day brings its hour, and what is folded takes a reminder too. */
+async function inParts(browser, origin) {
+  const { page, saved, list, capsule, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'mouse in the parts', { viewport: { width: 1280, height: 900 } });
+  const carry = async (title, to, part) => {
+    const from = await at(title);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 7, from.y, { steps: 3 });
+    await settled();
+    const { x, y } = await at(to, part);
+    await page.mouse.move(x, y, { steps: 6 });
+    await looked();
+  };
+  assert.deepEqual(await list(), BY_PART);
+  const before = await saved();
+
+  await carry('Finish the slides', 'Buy milk', 0.1);
+  assert.deepEqual((await list()).slice(0, 4), ['This morning', '----', 'Buy milk', 'Renew my passport']);
+  await page.mouse.up();
+  await settled();
+  assert.deepEqual((await list()).slice(0, 3), ['This morning', 'Finish the slides', 'Buy milk']);
+  await undo('another place in the morning');
+
+  await carry('Buy milk', 'Call the dentist', 0.9);
+  const words = await capsule();
+  assert.match(words, /^Buy milk: \d+(:30)? PM$/, 'the hour is said before it is let go');
+  assert.deepEqual(await saved(), before, 'nothing changes before that');
+  await page.mouse.up();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).find(one => one.id === 'carry-milk').schedule.time, REMINDERS);
+  const { schedule } = (await saved()).find(one => one.id === 'carry-milk');
+  assert.equal(schedule.date, '2026-12-23');
+  assert.ok(schedule.time >= '12:00' && schedule.time < '18:00', `${schedule.time} is in the afternoon`);
+  await undo('another part of the day');
+
+  await carry('Buy milk', 'Call mom', 0.9);
+  await page.mouse.up();
+  await isSaved('milk', { date: null, time: null });
+  await undo('any day');
+  assert.deepEqual(await list(), BY_PART);
+  await done();
+}
+
 async function withFinger(browser, origin) {
-  const { page, saved, list, capsule, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'finger', { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  const { page, saved, line, list, capsule, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'finger', { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
   const device = await page.context().newCDPSession(page);
   const touch = (type, ...points) => device.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   const slide = async (from, to) => {
@@ -239,6 +289,13 @@ async function withFinger(browser, origin) {
     await settled();
   };
   const before = await saved();
+
+  // The part that waits is one line. All that comes later opens with a tap.
+  await page.getByRole('button', { name: 'You can forget these for now', exact: true }).tap();
+  await line('Yoga class').waitFor();
+  await settled();
+  const all = await list();
+  assert.deepEqual(all, [...BY_PART.filter(name => name !== 'Call the dentist'), ...BY_DAY.slice(BY_DAY.indexOf('Wrap the gifts'))]);
 
   // A finger that moves at once scrolls.
   let from = await at('Finish the slides');
@@ -261,19 +318,19 @@ async function withFinger(browser, origin) {
   assert.equal(await capsule(), 'Finish the slides');
   await touch('touchEnd');
   await settled();
-  assert.deepEqual(await list(), BY_DAY);
+  assert.deepEqual(await list(), all);
   assert.deepEqual(await saved(), before);
 
   // Now the page holds still, and the finger takes the reminder along.
   await rest(from);
-  const to = await at('Call the dentist', 0.1);
+  const to = await at('Buy milk', 0.1);
   await slide(from, to);
   await looked();
   assert.equal(await scrolled(), 0, 'the page does not scroll while something is in the hand');
-  assert.deepEqual((await list()).slice(0, 3), ['Today', '----', 'Call the dentist']);
+  assert.deepEqual((await list()).slice(0, 3), ['This morning', '----', 'Buy milk']);
   await touch('touchEnd');
   await settled();
-  assert.deepEqual((await list()).slice(0, 3), ['Today', 'Finish the slides', 'Call the dentist']);
+  assert.deepEqual((await list()).slice(0, 3), ['This morning', 'Finish the slides', 'Buy milk']);
   await undo('another place');
 
   // At the lower edge the page scrolls by itself, so it gets everywhere.
@@ -302,15 +359,15 @@ async function withKeys(browser, origin) {
 
   await page.keyboard.press('Alt+ArrowUp');
   await says('Order changed');
-  assert.deepEqual((await list()).slice(1, 4), ['Call the dentist', 'Finish the slides', 'Buy milk']);
+  assert.deepEqual((await list()).slice(1, 4), ['Finish the slides', 'Buy milk', 'Renew my passport']);
   assert.equal(await focus(), 'Finish the slides', 'the keyboard goes along');
   await undo('one step up');
 
   await words('Call mom').focus();
   await page.keyboard.press('Alt+ArrowUp');
-  await isSaved('mom', { date: '2026-12-23' });
-  await says('Set for today');
-  assert.deepEqual((await list()).slice(4, 7), ['Renew my passport', 'Call mom', 'You can forget these for now']);
+  await isSaved('mom', { date: '2026-12-23', time: '21:00' });
+  await says('Set for today, 9:00 PM');
+  assert.deepEqual((await list()).slice(4), ['This afternoon', 'Call the dentist', 'Tonight', 'Call mom', 'You can forget these for now']);
   assert.equal(await focus(), 'Call mom');
   assert.equal(await page.evaluate(() => document.getAnimations().filter(one => one.id === 'settle').length), 0, 'nothing slides');
   await undo('a step into another group');

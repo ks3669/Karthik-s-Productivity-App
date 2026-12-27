@@ -1,0 +1,32 @@
+/* The sea below a short list. The page around it has the class `fills`. */
+@layer components {
+  /* ---------- The sea ----------
+     It takes the room that a short list leaves free, from edge to edge, and gets smaller with every row until it
+     is gone. No word ever stands on it. */
+  .shore {
+    position: relative;
+    container: shore / size;
+    flex: 1 0 116px;
+    margin-inline: calc(-1 * (var(--gutter) + var(--left)));
+    pointer-events: none;
+  }
+  .shore > .sky {
+    inset: auto 0 0;
+    height: min(100%, 48dvh);
+  }
+  .shore > .sky::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(var(--pal-bg), transparent 50%);
+  }
+  /* The sun and the stars would stand in the part that fades away. */
+  .shore :is(.sea-orb, .sea-glow, .sea-edge, .sea-stars) {
+    display: none;
+  }
+  @container shore (max-height: 200px) {
+    .shore > .sky {
+      display: none;
+    }
+  }
+}

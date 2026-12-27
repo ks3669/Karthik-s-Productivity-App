@@ -78,6 +78,9 @@ async function openGuest(browser, origin, { name, ...screen }) {
   await page.clock.install({ time: at(9, 40) });
   await page.goto(origin + '/#reminder');
   await page.getByLabel('New primary reminder').waitFor();
+  // What gets a later day would go into one line. Here it stays in sight.
+  const later = page.getByRole('button', { name: 'You can forget these for now', exact: true });
+  if (await later.count() && await later.getAttribute('aria-expanded') === 'false') await later.press('Enter');
 
   const row = id => page.locator(`[data-reminder-id="when-${id}"]`);
   const time = id => row(id).locator('button.row-when');
@@ -142,15 +145,17 @@ async function oneWord(browser, origin, screen) {
   await time('invoice').click();
   await word('Choose a date').waitFor();
   assert.deepEqual(await words(), ['Today only 1 thing', 'Tomorrow', 'Saturday', 'Monday', 'Any day', 'Choose a date']);
-  // They begin right below what was pressed, so the hand stays where it is. A phone has no room for
-  // that. There they begin where the words of the line do.
+  // They begin right below what was pressed, so the hand stays where it is, or as far that way as there is
+  // room. A phone has no room for that. There they begin where the words of the line do.
   await page.waitForTimeout(450);
   await atRest(word('Today'));
   const place = locator => locator.boundingBox();
   const [pressed, first] = [await place(time('invoice')), await place(word('Today'))];
   const inset = await word('Today').evaluate(one => parseFloat(getComputedStyle(one).paddingLeft));
   const beside = first.x + inset - (isPhone ? await place(row('invoice').locator('.row-title')) : pressed).x;
-  assert.ok(Math.abs(beside) < 1, `${screen.name}: the days begin ${beside} px beside what they are for`);
+  const [line, end] = [await place(page.locator('.when-words')), await place(page.locator('.when-words > button').last())];
+  const isAtTheEnd = beside < 0 && Math.abs(line.x + line.width - end.x - end.width) <= 12;
+  assert.ok(Math.abs(beside) < 1 || (!isPhone && isAtTheEnd), `${screen.name}: the days begin ${beside} px beside what they are for`);
   assert.ok(first.y >= pressed.y + pressed.height - 1 && first.y < pressed.y + 60, `${screen.name}: the days stand right below it`);
   if (isPhone) {
     for (const one of await page.locator('.when-words > button').all()) {

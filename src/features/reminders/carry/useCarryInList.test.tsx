@@ -7,6 +7,7 @@ import { ReminderResults } from '../components/ReminderResults';
 import type { RenderRow } from '../components/listLayouts';
 
 const NOW = new Date(2026, 11, 23, 9, 40);
+const NONE = new Set<string>();
 const TODAY = '2026-12-23';
 
 const reminder = (title: string, date: string | null = null, time: string | null = null, more: Partial<ReminderItem> = {}): ReminderItem => ({
@@ -56,7 +57,7 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
       <ReminderResults
         page={page}
         carrying={carrying}
-        displayMode="list"
+        look="split"
         weekOffset={0}
         onChangeWeekOffset={vi.fn()}
         onAddOn={vi.fn()}
@@ -72,8 +73,8 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         query=""
         onAddQuery={vi.fn()}
         openCount={active.length}
-        roomy={false}
-        keep={new Set()}
+        keep={NONE}
+        revealed={NONE}
         completedOpen={false}
         onToggleCompleted={vi.fn()}
         renderRow={renderRow}

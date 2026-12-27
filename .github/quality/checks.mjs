@@ -28,7 +28,7 @@ assert.deepEqual(classClashes([['features/a/a.css', '.a .btn { top: 0 }'], ['sty
 assert.equal(Math.round(contrast('#000000', '#ffffff')), 21);
 const [tokens, controls] = ['tokens', 'controls'].map(name => readFileSync(`src/styles/${name}.css`, 'utf8'));
 assert.deepEqual(faintWords(tokens, controls), []);
-for (const name of ['pal-text-muted', 'pal-accent', 'late', 'ai', 'area-2']) {
+for (const name of ['pal-text-muted', 'pal-accent', 'late', 'ai', 'area-2', 'dot-yellow']) {
   const paler = tokens.replace(new RegExp(`--${name}: #\\w+;`), `--${name}: #a9a79f;`);
   assert.notEqual(paler, tokens);
   assert(faintWords(paler, controls).some(problem => problem.includes(name + ' on')), `${name} that is too light is found`);

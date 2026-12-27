@@ -8,7 +8,7 @@ const wifi = vi.hoisted(() => ({ asked: 0, arrives: async () => {}, getsLost: ()
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
 vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 // The picture of the sea is a file of its own too, and nothing here is about it.
-vi.mock('./components/Shore', () => ({ Shore: () => null }));
+vi.mock('../../core/ui/Shore', () => ({ Shore: () => null }));
 vi.mock('../../core/utils/askAgain', () => ({
   askAgain: (load: () => Promise<unknown>) => new Promise((resolve, reject) => {
     wifi.asked += 1;

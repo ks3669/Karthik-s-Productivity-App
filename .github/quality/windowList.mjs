@@ -1,3 +1,4 @@
+import { openFilters } from './reminders.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 
 /**
@@ -12,7 +13,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 const named = name => page => page.getByRole('button', { name }).filter({ visible: true }).first();
 const exactly = name => page => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
 const more = exactly('More for: Call mom back');
-const calls = page => exactly('3 Quick Calls')(page).click();
+const calls = async page => {
+  await openFilters(page);
+  await exactly('3 Quick Calls')(page).click();
+};
 
 export const WINDOWS = [
   { name: 'Search', file: 'src/app/CommandPalette.tsx', on: 'reminder', by: [exactly('Search')], screens: ['desktop'] },

@@ -805,17 +805,17 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--dot, var(--hue-gray));
+    background: var(--dot, var(--dot-gray));
   }
-  .dot[data-kind='Urgent'] { --dot: var(--hue-red); }
-  .dot[data-kind='Today'] { --dot: var(--hue-blue); }
-  .dot[data-kind='work'] { --dot: var(--hue-blue); }
-  .dot[data-kind='home'] { --dot: var(--hue-green); }
-  .dot[data-kind='errands'] { --dot: var(--hue-orange); }
-  .dot[data-kind='finance'] { --dot: var(--hue-yellow); }
-  .dot[data-kind='health'] { --dot: var(--hue-pink); }
-  .dot[data-kind='study'] { --dot: var(--hue-purple); }
-  .dot[data-kind='travel'] { --dot: var(--hue-teal); }
+  .dot[data-kind='Urgent'] { --dot: var(--dot-red); }
+  .dot[data-kind='Today'] { --dot: var(--dot-blue); }
+  .dot[data-kind='work'] { --dot: var(--dot-blue); }
+  .dot[data-kind='home'] { --dot: var(--dot-green); }
+  .dot[data-kind='errands'] { --dot: var(--dot-orange); }
+  .dot[data-kind='finance'] { --dot: var(--dot-yellow); }
+  .dot[data-kind='health'] { --dot: var(--dot-pink); }
+  .dot[data-kind='study'] { --dot: var(--dot-purple); }
+  .dot[data-kind='travel'] { --dot: var(--dot-teal); }
 
   /* Late is honey, never red: nothing is lost, it only waits. Without colours it is a little stronger. */
   .is-late {

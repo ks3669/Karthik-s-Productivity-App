@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { Trash2 } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
@@ -10,7 +9,6 @@ import { ScrollPlace } from '../../core/ui/ScrollPlace';
 import { useHeldRows } from '../../core/ui/useHeldRows';
 import { useSay } from '../../core/ui/useSay';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
-import { useTwoPages } from '../../core/ui/useTwoPages';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { getOverdueReminders } from '../../domain/reminders/overdue';
@@ -38,7 +36,7 @@ import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
 import { LateOnes } from './components/LateOnes';
 import { ReminderCard } from './components/ReminderCard';
-import { ReminderResults, type ListLayout, type ReminderDisplayMode } from './components/ReminderResults';
+import { ReminderResults, type ListLayout } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
@@ -51,6 +49,7 @@ import { useOwnOrder } from './hooks/useOwnOrder';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
+import { useReminderLook } from './hooks/useReminderLook';
 import { useReminders } from './hooks/useReminders';
 import { useRowPart } from './hooks/useRowPart';
 import { isInSight } from './utils/inSight';
@@ -120,7 +119,7 @@ export function RemindersPage({
   const { reminders, activeReminders, completedReminders, rescheduleReminders } = saved;
   const now = useNow();
   const say = useSay();
-  const { lit, light, unfolded, unfold } = useLitRows();
+  const { lit, light, unfolded, revealed, unfold } = useLitRows();
   const { ownOrder, giveOrder, isInOwnOrder } = useOwnOrder(reminders, now);
   const page = useRef<HTMLElement>(null);
   const { changes, shown, onItsWay } = useReminderChanges(saved, {
@@ -139,13 +138,11 @@ export function RemindersPage({
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
 
-  const [displayMode, setDisplayMode] = useState<ReminderDisplayMode>('list');
   const [weekOffset, setWeekOffset] = useState(0);
   const [completedOpen, setCompletedOpen] = useState(false);
   /** A search shows at once what it finds among the finished ones. */
   const [foundOpen, setFoundOpen] = useState(true);
 
-  const roomy = useTwoPages(page);
   const [binOpen, setBinOpen] = useState(false);
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [alertsHelpOpen, setAlertsHelpOpen] = useState(false);
@@ -174,6 +171,7 @@ export function RemindersPage({
     scopeId,
     modelReadyTick
   });
+  const view = useReminderLook(page, filters);
 
   useEffect(() => {
     if (binOpen) {
@@ -186,7 +184,7 @@ export function RemindersPage({
     const target = reminders.find((one) => one.id === id);
     if (!target) return;
     setBinOpen(false);
-    setDisplayMode('list');
+    view.showList();
     if (![...filters.active, ...filters.completed].some((one) => one.id === id)) {
       filters.showFilter('all');
       filters.setSearchQuery('');
@@ -380,7 +378,7 @@ export function RemindersPage({
   return (
     <section
       ref={page}
-      className={binOpen ? 'page' : 'page reminders spread'}
+      className={binOpen ? 'page' : `page reminders ${view.look === 'list' ? 'fills one-column' : 'spread'}`}
       style={{ '--way-back': `${WAY_BACK_MS}ms` } as CSSProperties}
       aria-label="Reminder"
     >
@@ -408,8 +406,7 @@ export function RemindersPage({
           <ScrollPlace name="list" />
           <RemindersHeader
             filters={filters}
-            displayMode={displayMode}
-            onDisplayMode={setDisplayMode}
+            view={view}
             activeCount={activeReminders.length}
             doneCount={completedReminders.length}
             sampleReminder={activeReminders[0]}
@@ -480,7 +477,9 @@ export function RemindersPage({
             )}
           </div>
 
-          <FilterLine filters={filters} onForgetOrder={isInOwnOrder ? changes.forgetOrder : undefined} />
+          {view.showsFilters && (
+            <FilterLine filters={filters} onForgetOrder={isInOwnOrder ? changes.forgetOrder : undefined} />
+          )}
 
           <ReminderResults
             page={page}
@@ -493,7 +492,7 @@ export function RemindersPage({
               },
               show: (id) => light([id])
             }}
-            displayMode={displayMode}
+            look={view.look}
             weekOffset={weekOffset}
             onChangeWeekOffset={setWeekOffset}
             onAddOn={addOn}
@@ -519,20 +518,12 @@ export function RemindersPage({
             isElsewhere={filters.isElsewhere}
             onLookEverywhere={() => filters.showFilter('all')}
             openCount={activeReminders.length}
-            roomy={roomy}
             keep={unfolded}
+            revealed={revealed}
             completedOpen={isSearching ? foundOpen : completedOpen}
             onToggleCompleted={() => (isSearching ? setFoundOpen : setCompletedOpen)((open) => !open)}
             renderRow={renderRow}
           />
-
-          <div className="drawer">
-            <button type="button" onClick={() => setBinOpen(true)} className="btn btn-ghost bin-open-btn">
-              <Trash2 size={15} aria-hidden="true" />
-              Recycle Bin
-              {saved.trashedReminders.length > 0 && <span className="count">{saved.trashedReminders.length}</span>}
-            </button>
-          </div>
         </>
       )}
 

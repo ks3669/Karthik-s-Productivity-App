@@ -63,6 +63,13 @@ export async function checkReminders(browser, origin) {
   console.log('Reminders: what is new, done, deleted or done together can be reached, the line to add stays calm, nothing jumps on two pages, a late one says its time passed, the keyboard goes along, and a typed step is never lost');
 }
 
+/** In the plain list the filters wait behind "…". */
+export async function openFilters(page) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.locator('.menu').getByRole('button', { name: 'Filter and sort' }).click();
+  await page.getByRole('tab', { name: 'Urgent', exact: true }).waitFor();
+}
+
 async function openGuest(browser, origin, screen, saved = SAVED) {
   const errors = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', reducedMotion: 'reduce', ...screen });
@@ -126,6 +133,8 @@ async function longList(browser, origin) {
   await search.fill('morning walk');
   await row('Morning walk').waitFor();
   assert.equal(await page.locator('.rem-empty').count(), 0, 'Nobody says that there is no morning walk');
+  await search.fill('');
+  await openFilters(page);
   await page.getByRole('tab', { name: 'Urgent' }).click();
   await search.fill('grandpa');
   await press('Look everywhere');
@@ -198,6 +207,8 @@ async function lineToAdd(browser, origin) {
 
 async function twoPages(browser, origin) {
   const { page, field, press, done } = await openGuest(browser, origin, { viewport: { width: 1920, height: 1080 }, reducedMotion: 'no-preference' }, FEW);
+  await press('Split screen');
+  await page.locator('.reminders > .rows.on-right').waitFor({ state: 'attached' });
   // Written down when it begins, because on a slow machine it can be over before one can look.
   await page.evaluate(() => {
     const animate = Element.prototype.animate;

@@ -1,4 +1,5 @@
-/* The calendar on the Reminders page: a week or a month, with very faint lines and without boxes. */
+/* The calendar on the Reminders page: a week or a month, with very faint lines. Each reminder lies in a small
+   soft box of its own, no wider than its words. */
 @layer components {
   /* ---------- What is on show, and the way to other days ---------- */
   .cal-head {
@@ -44,7 +45,7 @@
     appearance: none;
     flex: none;
     align-self: flex-start;
-    padding: 2px 0;
+    padding: 3px 0;
     border: 0;
     border-radius: 4px;
     background: none;
@@ -60,15 +61,11 @@
     display: flex;
     flex: 1;
     flex-wrap: wrap;
-    gap: 0 4px;
+    gap: 6px;
     min-width: 0;
   }
   .cal-any .cal-items > li {
     max-width: 100%;
-  }
-  .cal-any .cal-ev {
-    padding-block: 2px;
-    padding-inline-end: 9px;
   }
   .cal-tag {
     margin-inline-start: 4px;
@@ -154,24 +151,32 @@
     padding: 0;
     list-style: none;
   }
+  .cal-day > .cal-items {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-inline: 5px;
+  }
   .cal-free {
     display: block;
     padding: 6px 9px;
     color: var(--pal-text-muted);
   }
 
-  /* One reminder: the same soft shade and the same underlined time as in the list. */
+  /* One reminder: a soft box around its words, and the same underlined time as in the list. */
   .cal-ev {
     appearance: none;
     position: relative;
-    isolation: isolate;
     display: grid;
-    grid-template-columns: 6px minmax(0, 1fr);
-    gap: 0 7px;
-    width: 100%;
-    padding: 6px 7px 6px 9px;
+    grid-template-columns: 7px minmax(0, 1fr);
+    gap: 0 6px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px 8px 3px 7px;
     border: 0;
-    background: none;
+    border-radius: 6px;
+    background: var(--chip);
+    transition: background-color 0.16s ease-out;
     color: inherit;
     font: inherit;
     text-align: start;
@@ -180,9 +185,7 @@
     user-select: none;
   }
   .cal-ev > .dot {
-    width: 6px;
-    height: 6px;
-    margin-top: calc((1lh - 6px) / 2);
+    margin-top: calc((1lh - 7px) / 2);
   }
   .cal-words {
     min-width: 0;
@@ -211,31 +214,11 @@
     text-decoration: underline transparent 1px;
     text-underline-offset: 3px;
   }
-  .cal-ev::after {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, var(--wash) 9% 82%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.16s ease-out;
-  }
-  /* A very faint line to the next one. */
-  .cal-week li + li > .cal-ev::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 7px;
-    left: 9px;
-    height: 1px;
-    background: var(--faint);
-  }
   .cal-more {
     appearance: none;
     display: block;
     width: 100%;
-    padding: 2px 9px 2px 22px;
+    padding: 2px 8px 2px 21px;
     border: 0;
     background: none;
     color: var(--pal-text-muted);
@@ -249,12 +232,8 @@
     .cal-day:hover:not(.is-today, .is-open, :has(li:hover)) .cal-num {
       background: var(--pal-hover);
     }
-    .cal-ev:hover::after {
-      opacity: 1;
-    }
-    .cal-in:hover .cal-ev::after,
-    .cal-any:hover .cal-ev::after {
-      transition: none;
+    .cal-ev:hover {
+      background: var(--chip-lit);
     }
     .cal-ev:hover .cal-time,
     .cal-ev:hover > .cal-words:not(:has(.cal-time)) > .cal-title,
@@ -298,6 +277,10 @@
     justify-content: flex-start;
     margin-bottom: 1px;
     padding-inline: 3px;
+  }
+  .cal-month .cal-items {
+    gap: 3px;
+    margin-inline: 4px;
   }
   .cal-month .cal-ev {
     padding-block: 2px;
@@ -370,12 +353,24 @@
       font-size: var(--text-ui);
     }
     .cal-any > .cal-items {
-      gap: 0;
-      margin-inline: -9px;
+      margin-top: 4px;
     }
-    .cal-any :is(.cal-ev, .cal-more) {
-      padding-block: 7px;
-      line-height: 1.375rem;
+    .cal-any > .cal-items {
+      gap: 10px 6px;
+    }
+    .cal-any .cal-more {
+      padding-block: 3px;
+    }
+    /* The box stays small. A finger has the room between two of them as well. */
+    .cal-ev,
+    .cal-more {
+      position: relative;
+      line-height: 1.25rem;
+    }
+    :is(.cal-ev, .cal-more)::before {
+      content: '';
+      position: absolute;
+      inset: -5px 0;
     }
 
     /* A week is a list of days, so the words have room. */
@@ -398,8 +393,10 @@
       margin: 0;
       padding: 0 12px 0 0;
     }
-    .cal-week .cal-ev {
-      padding-block: 7px;
+    .cal-week > .cal-day > .cal-items {
+      gap: 9px;
+      margin-inline: 0;
+      padding-block: 4px;
     }
 
     /* A month has only room for dots. */
@@ -423,10 +420,11 @@
       min-height: 8px;
       pointer-events: none;
     }
-    .cal-month .cal-ev {
+    .cal-month .cal-ev:is(*, :hover) {
       display: block;
       width: auto;
       padding: 0;
+      background: none;
     }
     .cal-month .cal-ev > .dot {
       display: block;
@@ -439,6 +437,9 @@
       padding: 0;
       font-size: var(--text-2xs);
       line-height: 0.5rem;
+    }
+    .cal-month :is(.cal-ev, .cal-more)::before {
+      position: static;
     }
     .cal-month .cal-more::before {
       content: '+';

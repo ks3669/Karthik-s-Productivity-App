@@ -195,11 +195,10 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
       onClose={onClose}
       ways={
         <>
-          {!moving && (
-            <button type="button" className="btn plain" onClick={onSkip}>
-              Skip
-            </button>
-          )}
+          {/* Beside the days "Back" would not fit on a small phone, and the window would grow under the finger. */}
+          <button type="button" className="btn plain" onClick={moving ? () => show(false) : onSkip}>
+            {moving ? 'Back' : 'Skip'}
+          </button>
           <button type="button" className="btn plain" onClick={onClose}>
             Stop sprint
           </button>
@@ -216,9 +215,6 @@ function SprintDecision({ step, settle, onDone, onSkip, onMove, onClose }: Sprin
               {target.label}
             </button>
           ))}
-          <button type="button" className="btn plain" onClick={() => show(false)}>
-            Back
-          </button>
         </div>
       ) : (
         <div className="ignition-acts">

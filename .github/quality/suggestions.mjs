@@ -262,7 +262,8 @@ const layout = line => line.evaluate(one => {
     buttons: [...notice.querySelectorAll('button')].map(button => ({ name: button.ariaLabel ?? button.innerText, ...box(button.getBoundingClientRect()) })),
     line: box(notice.getBoundingClientRect()),
     above: place('.reminder-composer'),
-    below: place('.rem-picks-line'),
+    // The list, or the line with the filters above it where that is shown.
+    below: place(':is(.rem-picks-line, .rem-now)'),
     fill: getComputedStyle(notice).backgroundColor,
     width: innerWidth,
     scrolls: document.documentElement.scrollWidth > innerWidth
