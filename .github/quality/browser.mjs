@@ -769,14 +769,14 @@ const site = await openLiveSite(process.env.BROWSER);
 /**
  * The machines of GitHub have no graphics chip. There WebKit prepares each kind of drawing on the processor when it needs
  * it for the first time, and then keeps it. For Home, with several walks at once, that took as long as a walk waits
- * for a press. So Home is drawn once before they begin. It has to be ready within a minute.
+ * for a press. So Home is drawn once before they begin. That takes 2 to 6 seconds. If it ever takes 20, Home got too heavy.
  */
 async function drawHomeOnce() {
   const start = Date.now();
   const context = await site.browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
   await page.goto(site.origin + '/#home');
-  await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click({ trial: true, timeout: 60_000 });
+  await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click({ trial: true, timeout: 20_000 });
   await context.close();
   console.log(`Home was drawn for the first time after ${((Date.now() - start) / 1000).toFixed(1)} s`);
 }
