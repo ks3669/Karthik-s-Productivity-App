@@ -122,3 +122,20 @@ it('carries what was pressed to its new place and size', () => {
   carry(document.querySelector('b'))(null);
   expect(moved).toHaveLength(1);
 });
+
+it('shows a big picture at once, so that it never comes apart from the bar in the colour of its sky', () => {
+  const home = (top: number) => page(top).replace('<div class="top">', '<div class="top"><div class="sky"></div>');
+  show(page(200));
+  leavePage();
+  show(home(70));
+  arriveOnPage();
+  expect(names().sort()).toEqual(['H2', 'I', 'INPUT', 'P', 'UL', 'pill']);
+
+  // The same when the page before had no white line.
+  moved = [];
+  show('<section class="page">Words</section>');
+  leavePage();
+  show(home(70));
+  arriveOnPage();
+  expect(names().sort()).toEqual(['H2', 'P', 'UL', 'pill']);
+});

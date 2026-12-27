@@ -11,12 +11,24 @@ export type ThemeMode = 'light' | 'dark';
 export type ModeChoice = ThemeMode | 'system';
 export type ThemePalette = 'velvet' | 'monochrome' | 'classic' | 'matcha' | 'sandstone' | 'lavender';
 
+/**
+ * What lies behind Home: the picture in the colours of the look (`picture`), or only its colours (`colors`).
+ * `plain` is white by day and black by night in the whole app. The look somebody chose is kept for later.
+ */
+export type Backdrop = 'picture' | 'colors' | 'plain';
+export const BACKDROP_OPTIONS: ReadonlyArray<{ id: Backdrop; name: string; about: string }> = [
+  { id: 'picture', name: 'Picture', about: 'The sea, in the colors of your theme' },
+  { id: 'colors', name: 'Only colors', about: 'Your theme without the picture' },
+  { id: 'plain', name: 'Plain', about: 'White by day, black by night, everywhere' }
+];
+
 export type SnowIntensity = 'gentle' | 'balanced' | 'blizzard';
 
 export interface AccountSettings {
   palette: ThemePalette;
   /** Light or dark for the whole app. The name is from when each page had its own. */
   homeMode: ModeChoice;
+  backdrop: Backdrop;
   voiceLang: string;
   snowEffect: boolean;
   snowIntensity: SnowIntensity;
@@ -96,6 +108,7 @@ const ACCOUNT_SETTINGS_KEY = STORAGE_KEYS.ACCOUNT_SETTINGS;
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   palette: 'velvet',
   homeMode: 'system',
+  backdrop: 'picture',
   voiceLang: 'en-US',
   snowEffect: false,
   snowIntensity: 'balanced',
@@ -115,6 +128,7 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
   return {
     palette: normalizePalette(raw?.palette),
     homeMode: raw?.homeMode === 'dark' || raw?.homeMode === 'light' ? raw.homeMode : 'system',
+    backdrop: BACKDROP_OPTIONS.find(({ id }) => id === raw?.backdrop)?.id ?? DEFAULT_ACCOUNT_SETTINGS.backdrop,
     voiceLang:
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
     snowEffect: raw?.snowEffect === true,
@@ -126,10 +140,10 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
 // Only the colours of the signed-in account, so the page does not flash before settings
 // load. public/theme-init.js reads it too. Removed at sign-out.
 
-function rememberLook({ palette, homeMode }: AccountSettings): void {
+function rememberLook({ palette, homeMode, backdrop }: AccountSettings): void {
   try {
     if (getPrivateAccountId(ACCOUNT_SETTINGS_KEY)) {
-      window.localStorage.setItem(LOOK_KEY, JSON.stringify({ palette, homeMode }));
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify({ palette, homeMode, backdrop }));
     } else {
       window.localStorage.removeItem(LOOK_KEY);
     }
@@ -163,8 +177,31 @@ function useDeviceDark(): boolean {
   return dark;
 }
 
+/** What is up in the picture at that time. From five in the evening until four in the morning it is the moon. */
+export function skyAt(time: Date): 'sun' | 'moon' {
+  const hour = time.getHours();
+  return hour >= 4 && hour < 17 ? 'sun' : 'moon';
+}
+
+/** The sky right now, also when the page stays open into the evening or wakes up the next morning. */
+function useSky() {
+  const [sky, setSky] = useState(() => skyAt(new Date()));
+  useEffect(() => {
+    const look = () => setSky(skyAt(new Date()));
+    const everyMinute = window.setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.clearInterval(everyMinute);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, []);
+  return sky;
+}
+
 interface ThemeContextValue {
   settings: AccountSettings;
+  /** The look that is on: the chosen one, or the one without colours while it is plain. */
+  palette: ThemePalette;
   /** Light or dark right now, after `system` was looked up. */
   mode: ThemeMode;
   effectivePalette: ThemePalette;
@@ -188,7 +225,10 @@ export function ThemeProvider({
 }) {
   const [settings, setSettings] = useState<AccountSettings>(readSyncSettingsHint);
   const [previewPalette, setPreviewPalette] = useState<ThemePalette | null>(null);
-  const effectivePalette = previewPalette ?? settings.palette;
+  const { backdrop } = settings;
+  const palette = backdrop === 'plain' ? 'monochrome' : settings.palette;
+  const effectivePalette = previewPalette ?? palette;
+  const sky = useSky();
   const device: ThemeMode = useDeviceDark() ? 'dark' : 'light';
   const mode = settings.homeMode === 'system' ? device : settings.homeMode;
 
@@ -224,13 +264,16 @@ export function ThemeProvider({
     body.classList.add('is-switching');
     body.setAttribute('data-theme-palette', effectivePalette);
     body.setAttribute('data-active-mode', mode);
-    // The bar of a phone's browser takes the colour of the page.
-    const page = getComputedStyle(body).getPropertyValue('--pal-bg').trim();
+    body.setAttribute('data-backdrop', backdrop);
+    body.setAttribute('data-sky', sky);
+    // The bar of a phone's browser takes the colour of the page, and on Home that of the sky.
+    const top = activeView === 'home' && backdrop === 'picture' ? '--air-top' : '--pal-bg';
+    const page = getComputedStyle(body).getPropertyValue(top).trim();
     if (page) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
     // Asking for a size lets the browser take over the new colours now, while nothing may fade.
     void body.offsetHeight;
     body.classList.remove('is-switching');
-  }, [effectivePalette, mode]);
+  }, [effectivePalette, mode, backdrop, sky, activeView]);
 
   const updateAccountSettings = useCallback(
     (patch: Partial<Omit<AccountSettings, 'updatedAt'>>) => {
@@ -249,8 +292,10 @@ export function ThemeProvider({
   );
 
   const setPalette = useCallback(
-    (palette: ThemePalette) => updateAccountSettings({ palette }),
-    [updateAccountSettings]
+    // Whoever picks a look wants to see it, so it is not plain any more.
+    (chosen: ThemePalette) =>
+      updateAccountSettings({ palette: chosen, ...(backdrop === 'plain' && { backdrop: 'colors' as const }) }),
+    [updateAccountSettings, backdrop]
   );
 
   const setMode = useCallback(
@@ -269,6 +314,7 @@ export function ThemeProvider({
     <ThemeContext.Provider
       value={{
         settings,
+        palette,
         mode,
         effectivePalette,
         previewPalette,

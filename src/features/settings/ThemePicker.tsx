@@ -6,16 +6,16 @@ const REST_MS = 400;
 
 /** The six looks, each drawn as a small page by day and by night. */
 export function ThemePicker() {
-  const { settings, setPalette, setPreviewPalette } = useAppTheme();
+  const { palette, setPalette, setPreviewPalette } = useAppTheme();
   const resting = useRef<number | undefined>(undefined);
 
   const stopPreview = () => {
     window.clearTimeout(resting.current);
     setPreviewPalette(null);
   };
-  const startPreview = (palette: ThemePalette) => {
+  const startPreview = (look: ThemePalette) => {
     window.clearTimeout(resting.current);
-    resting.current = window.setTimeout(() => setPreviewPalette(palette), REST_MS);
+    resting.current = window.setTimeout(() => setPreviewPalette(look), REST_MS);
   };
   useEffect(
     () => () => {
@@ -40,7 +40,7 @@ export function ThemePicker() {
             type="radio"
             name="palette"
             className="sr-only"
-            checked={settings.palette === look.id}
+            checked={palette === look.id}
             aria-describedby={`look-${look.id}`}
             onChange={() => {
               stopPreview();

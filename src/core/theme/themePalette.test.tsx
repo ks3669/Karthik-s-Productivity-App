@@ -8,6 +8,7 @@ import { getLocalStorageJson, setActiveUserScopeId } from '../storage/scope';
 import {
   THEME_PALETTE_OPTIONS,
   ThemeProvider,
+  skyAt,
   useAppTheme
 } from './ThemeContext';
 import { getSnowThemeStyle } from '../ui/SnowfallLayer';
@@ -15,6 +16,7 @@ import { getSnowThemeStyle } from '../ui/SnowfallLayer';
 function PaletteHarness() {
   const {
     settings,
+    palette,
     effectivePalette,
     setPreviewPalette,
     setPalette,
@@ -25,6 +27,7 @@ function PaletteHarness() {
   return (
     <div>
       <span data-testid="palette">{settings.palette}</span>
+      <span data-testid="palette-in-use">{palette}</span>
       <span data-testid="effective-palette">{effectivePalette}</span>
       <span data-testid="home-mode">{settings.homeMode}</span>
       <span data-testid="voice-lang">{settings.voiceLang}</span>
@@ -37,6 +40,9 @@ function PaletteHarness() {
       </button>
       <button type="button" onClick={() => setMode('dark')}>
         dark
+      </button>
+      <button type="button" onClick={() => updateAccountSettings({ backdrop: 'plain' })}>
+        plain
       </button>
       <button type="button" onClick={switchMode}>
         the other one
@@ -175,6 +181,9 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     ['a guest who changed the voice before Velvet', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'monochrome', homeMode: 'system', voiceLang: 'en-IN' } }],
     ['settings without a look', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { voiceLang: 'en-IN' } }],
     ['an account', false, { karthik_playground_look_v1: { palette: 'lavender', homeMode: 'dark' } }],
+    ['a guest without the picture', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', backdrop: 'colors' } }],
+    ['a guest who wants it plain', true, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', backdrop: 'plain' } }],
+    ['an unknown background', true, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'matcha', backdrop: 'video' } }],
     ['damaged settings', false, { [STORAGE_KEYS.ACCOUNT_SETTINGS]: { palette: 'neon', homeMode: 7 } }]
   ])('paints the first moment like the app does: %s', async (who, dark, saved) => {
     vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: dark }));
@@ -185,19 +194,64 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
       setActiveUserScopeId('user_theme_2');
     }
     const look = () => ['data-theme-palette', 'data-active-mode'].map((name) => document.body.getAttribute(name));
+    const behind = () => ['data-backdrop', 'data-sky'].map((name) => document.body.getAttribute(name));
     new Function(readFileSync('public/theme-init.js', 'utf8'))();
     const first = look();
+    const firstBehind = behind();
     const root = createRoot(document.createElement('div'));
     await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
-    expect(look()).toEqual(first);
+    expect([look(), behind()]).toEqual([first, firstBehind]);
     if (who === 'an account') expect(first).toEqual(['lavender', 'dark']);
     if (who === 'a guest who chose') expect(first).toEqual(['matcha', 'light']);
     if (who === 'a guest who changed the voice before Velvet') expect(first).toEqual(['monochrome', 'light']);
     if (who === 'settings without a look') expect(first).toEqual(['velvet', 'light']);
     if (who.startsWith('nothing saved')) expect(first).toEqual(['velvet', dark ? 'dark' : 'light']);
     if (who === 'damaged settings') expect(first).toEqual(['velvet', 'light']);
+    const backdrop = who === 'a guest without the picture' ? 'colors' : who === 'a guest who wants it plain' ? 'plain' : 'picture';
+    expect(firstBehind[0]).toBe(backdrop);
+    if (who === 'a guest who wants it plain') expect(first).toEqual(['monochrome', 'dark']);
+    if (who === 'an unknown background') expect(first).toEqual(['matcha', 'dark']);
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
+  });
+
+  it('has the sun in the sky by day and the moon from five in the evening until four in the morning', async () => {
+    vi.useFakeTimers();
+    const drawn = new Function(readFileSync('public/theme-init.js', 'utf8'));
+    for (let hour = 0; hour < 24; hour += 1) {
+      vi.setSystemTime(new Date(2026, 11, 23, hour, 30));
+      drawn();
+      expect([hour, document.body.dataset.sky]).toEqual([hour, hour >= 4 && hour < 17 ? 'sun' : 'moon']);
+      expect(skyAt(new Date())).toBe(document.body.dataset.sky);
+    }
+    // A page that stays open sees the evening come.
+    vi.setSystemTime(new Date(2026, 11, 23, 16, 59, 30));
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+    expect(document.body.dataset.sky).toBe('sun');
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(document.body.dataset.sky).toBe('moon');
+    // One that slept all night, too, the moment somebody comes back to it.
+    vi.setSystemTime(new Date(2026, 11, 24, 8));
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(document.body.dataset.sky).toBe('sun');
+    await act(async () => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('keeps the chosen look while everything is plain, and picking a look ends that', async () => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
+    const says = (id: string) => host.querySelector(`[data-testid="${id}"]`)!.textContent;
+    await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+    await press('plain');
+    expect([says('palette'), says('palette-in-use'), document.body.dataset.themePalette]).toEqual(['velvet', 'monochrome', 'monochrome']);
+    await press('matcha');
+    expect([says('palette'), says('palette-in-use'), document.body.dataset.themePalette, document.body.dataset.backdrop])
+      .toEqual(['matcha', 'matcha', 'matcha', 'colors']);
+    await act(async () => root.unmount());
   });
 
   // It stands in the head, so the browser cannot paint a page before it has run.

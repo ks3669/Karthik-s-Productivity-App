@@ -11,6 +11,7 @@ import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, REMINDERS_BIN, SUMMAR
 const LOOK = [
   '# Look',
   'Light or dark: Light, Dark, Match device',
+  'Background: Picture, Only colors, Plain',
   'Colors: Plum Velvet, Studio Monochrome, Classic Ocean, Matcha Sage, Desert Sandstone, Lavender Dusk',
   'Snow: Snow',
   '# Focus Timer',
@@ -228,7 +229,7 @@ async function account(browser, origin) {
 
   // Signing out everywhere tells the server so, and leaves for Home.
   await press('Sign out everywhere');
-  await page.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
+  await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
   await until(() => server.signouts.length, 'the server is told');
   assert.deepEqual(server.signouts, ['global']);
   await done();

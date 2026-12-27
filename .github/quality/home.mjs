@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readableOnThePicture } from './sky.mjs';
 
-// "Today" and "Tomorrow" on Home must tell the truth about the day: today in time order with
-// the times shown, late reminders marked, "Next at" only for something still ahead, and what has
-// no day always there. The one on the start card is not listed again, so the two are read together.
+// Home must tell the truth about the day: today in time order with the times shown, late reminders
+// marked, one sentence that says how much there is, what has no day always there, and the next days.
+// The one on the start card is not listed again, so the two are read together. The picture behind it
+// reaches every edge and takes what room is left, and no word ever lies on its hills.
 // Each workspace here is a guest with made-up reminders and its own clock.
 //
 // Jumping that clock leaves it ahead of the browser's own animation clock, so animations that
@@ -69,7 +71,7 @@ const damaged = () => [
   reminder('Team lunch', once(TODAY, '12:30'))
 ];
 
-/** For the doors: one that is urgent and late, one still ahead, and one that is done and does not count. */
+/** One that is urgent and late, one still ahead, and one that is done: a third of the day. */
 const few = () => [
   reminder('Send invoice', once('2026-12-22', '17:00'), { tag: 'Urgent' }),
   reminder('Team lunch', once(TODAY, '12:30')),
@@ -84,12 +86,6 @@ const twoNotes = () => [
   { id: 'note-trip', title: TRIP, createdAt: at(8, 0).getTime(), updatedAt: at(9, 0).getTime(),
     html: `<ul data-type="taskList">${toTick('Warm jacket', true)}${toTick('Charger', false)}</ul>` }
 ];
-/** A round with 12 minutes and 34 seconds left. Every number is another one, so none can stand in for another. */
-const runningTimer = () => ({
-  durations: { focus: 40, short: 7, long: 20 }, currentMode: 'focus', remainingSeconds: 754, isRunning: true,
-  endTime: at(9, 25).getTime() + 754_000, completedFocusSessions: 3, soundEnabled: false, autoStart: false, taskLabel: 'Write the report'
-});
-
 /** Runs in the page before the app starts. Saves the made-up things once, as a guest's own. */
 function saveAsGuest([key, reminders, others]) {
   try {
@@ -142,12 +138,19 @@ const read = (page, day) => page.getByRole('list', { name: day, exact: true }).l
     return line.join(' | ');
   }));
 const today = page => read(page, 'Today');
-const tomorrow = page => read(page, 'Tomorrow');
+const nextDays = page => page.getByRole('group', { name: 'The next days', exact: true }).getByRole('button');
+/** What is planned for tomorrow: one press on it, a look, and back to today. */
+async function tomorrow(page) {
+  await nextDays(page).first().click();
+  const lines = await read(page, 'Tomorrow');
+  assert.equal(await page.getByRole('list', { name: 'Today', exact: true }).count(), 0, 'One day at a time');
+  await page.getByRole('button', { name: 'Back to today', exact: true }).click();
+  return lines;
+}
 /** The one reminder on the start card, which stands above the list and not in it. */
 const onCard = page => page.locator('.do-now-title');
-const said = page => page.locator('.day-said');
+const said = page => page.locator('.home-said');
 const row = (page, title) => page.locator('.days .row-words').filter({ hasText: title }).first();
-/** A row under Today only. The same title can also stand under Tomorrow, and that must not count. */
 const todayRow = (page, title) =>
   page.getByRole('list', { name: 'Today', exact: true }).locator('.row-words').filter({ hasText: title }).first();
 
@@ -221,7 +224,7 @@ async function aFullDay(browser, origin) {
     'Dentist | 2:30 PM | on time',
     'Pack bag'
   ]);
-  assert.equal(await said(page).innerText(), 'Next at 12:30 PM: Team lunch');
+  assert.equal(await said(page).innerText(), 'Nine things today, the next at 12:30 PM.');
   assert.equal(await page.locator('.days').getByText('Already done').count(), 0, 'A finished reminder is not listed');
   assert.equal(await page.locator('.home').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
   await canBeSeen(page);
@@ -236,9 +239,10 @@ async function aFullDay(browser, origin) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await fitsAt(page, width);
-    for (const title of ['Weekly review', '2 more for any day', 'Pack bag']) {
-      await row(page, title).scrollIntoViewIfNeeded();
-      const box = await row(page, title).boundingBox();
+    for (const [title, part] of [['Weekly review'], ['2 more for any day'], ['Tomorrow', nextDays(page).first()]]) {
+      const one = part ?? row(page, title);
+      await one.scrollIntoViewIfNeeded();
+      const box = await one.boundingBox();
       // Compared in whole pixels. Rows sit on fractions of a pixel and the browser scrolls in
       // whole pixels, so a row brought into view can stay a fraction of a pixel over an edge
       // (its bottom at 900.08 in a window of 900, with the wider font of GitHub's machines).
@@ -249,7 +253,7 @@ async function aFullDay(browser, origin) {
     }
     await shot(page, 'home-' + width);
   }
-  console.log('Home: both days on phone, tablet and desktop passed');
+  console.log('Home: today and the next days on phone, tablet and desktop passed');
 
   // "Today" in Reminders is the same day as on Home.
   await page.goto(origin + '/#reminder');
@@ -286,7 +290,7 @@ async function aFullDay(browser, origin) {
     .some(saved => saved && saved.title === 'Call the bank' && saved.completed), REMINDERS);
   await openHome(page, origin);
   assert.equal(await page.locator('.home').getByText('Call the bank').count(), 0, 'A ticked reminder leaves Home');
-  assert.equal(await said(page).innerText(), 'Next at 12:30 PM: Team lunch');
+  assert.equal(await said(page).innerText(), 'Eight things today, the next at 12:30 PM.');
   console.log('Home: a row opens its reminder and a ticked reminder leaves the list passed');
 
   // Home stays open and lunch time passes. Nobody presses refresh.
@@ -298,15 +302,14 @@ async function aFullDay(browser, origin) {
     'Team lunch | since 12:30 PM | late',
     'Water plants'
   ]);
-  await said(page).getByText('Any time today: Water plants').waitFor();
+  await said(page).getByText('Eight things today.', { exact: true }).waitFor();
 
   // Still open at midnight: today's leftovers become late and tomorrow becomes today.
-  // The dentist is under Tomorrow until then, so the check below can only pass once the day has turned.
   assert.equal(await todayRow(page, 'Dentist').count(), 0, 'Before midnight the dentist is not under Today');
   await page.clock.fastForward('11:35:00');
   await todayRow(page, 'Dentist').getByText('2:30 PM').waitFor();
   await todayRow(page, 'Team lunch').getByText('since yesterday').waitFor();
-  await said(page).getByText('Next at 8:00 AM: Vitamins').waitFor();
+  await said(page).getByText('Ten things today, the next at 8:00 AM.').waitFor();
   console.log('Home updating by itself when a time passes and at midnight passed');
 
   // What this day leaves saved on the device is what the next morning starts from.
@@ -331,7 +334,7 @@ async function theNextMorning(browser, origin, saved) {
     '2 more for any day'
   ]);
   assert.deepEqual(await tomorrow(page), ['Vitamins | 8:00 AM | on time']);
-  assert.equal(await said(page).innerText(), 'Next at 8:00 AM: Vitamins');
+  assert.equal(await said(page).innerText(), 'Ten things today, the next at 8:00 AM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -354,7 +357,7 @@ async function aCrowdedDay(browser, origin) {
     'At 19 | 7:00 PM | on time',
     '1 more today'
   ]);
-  assert.equal(await said(page).innerText(), 'Next at 7:00 PM: At 19');
+  assert.equal(await said(page).innerText(), 'Nine things today, the next at 7:00 PM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -379,8 +382,7 @@ async function withDamagedReminders(browser, origin) {
     'Time that is not a time',
     'Broken schedule | any day | on time'
   ]);
-  // The card says when it is, so no sentence says it a second time.
-  assert.equal(await said(page).count(), 0);
+  assert.equal(await said(page).innerText(), 'Three things today, the next at 12:30 PM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -390,75 +392,202 @@ async function withDamagedReminders(browser, origin) {
   return { context, errors, left };
 }
 
-/** The three doors: what is true behind each one, that they lead there, and that they fit on every screen. */
-async function theDoors(browser, origin) {
-  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25), {
-    [NOTES]: twoNotes(),
-    karthik_playground_pomodoro_v1: runningTimer(),
-    karthik_playground_pomo_history_v1: { '2026-12-22': { minutes: 95, sessions: 4 }, [TODAY]: { minutes: 35, sessions: 1 } }
-  });
-  const says = () => page.locator('.door').evaluateAll(all => all.map(one =>
-    ['.door-name', '.door-words'].map(part => one.querySelector(part).textContent).join(' | ')));
-  // The sidebar has buttons with the same words.
-  const door = name => page.locator('.doors').getByRole('button', { name });
-  const timeLeft = page.locator('.door[data-target="pomodoro"] .door-words');
+/** Waits until a part has stopped moving. */
+async function staysInPlace(page, part) {
+  let last;
+  for (let tries = 0; tries < 60; tries += 1) {
+    const now = JSON.stringify(await part.boundingBox());
+    if (now === last) return;
+    last = now;
+    await page.waitForTimeout(80);
+  }
+  assert.fail(`It still moves: ${last}`);
+}
 
-  const [reminders, note, timer] = await says();
-  assert.deepEqual([reminders, note], ['All reminders | 2 open', TRIP + ' | Next: Charger']);
-  assert.match(timer, /^Focus Timer \| 12:[23]\d left$/);
-  await page.waitForFunction(before => document.querySelector('.door[data-target="pomodoro"] .door-words').textContent !== before,
-    await timeLeft.innerText());
-  assert.match(await timeLeft.innerText(), /^12:[23]\d left$/, 'The time on the door goes on by itself');
+/** Every part of Home, as it lies on the screen. */
+const lay = () => {
+  const box = part => {
+    if (!part) return null;
+    const { left, right, top, bottom, width, height } = part.getBoundingClientRect();
+    return { left, right, top, bottom, width, height };
+  };
+  const all = selector => [...document.querySelectorAll(selector)].map(box);
+  const [body, stage] = ['.ws-stage-body', '.ws-stage'].map(selector => document.querySelector(selector));
+  return {
+    sideways: document.documentElement.scrollWidth - innerWidth, below: body.scrollHeight - body.clientHeight,
+    stage: { ...box(stage), right: box(stage).left + body.clientWidth + body.offsetLeft }, room: body.clientHeight, bar: box(document.querySelector('.ws-bar')),
+    sky: box(document.querySelector('.sky')), field: box(document.querySelector('.home-search .pill')),
+    words: all('.hello > *, .start-title, .start-detail > *, .start-acts > *:not(.start-move), .start-move > *'),
+    // The days to move it to lie on a strip of their own. That is what is seen as one line.
+    lines: ['.start-detail', '.start-acts'].flatMap(line => {
+      const rows = new Map();
+      for (const part of document.querySelectorAll(`${line} > *:not(.start-move)`)) {
+        const one = box(part);
+        const middle = Math.round((one.top + one.bottom) / 2);
+        const key = [...rows.keys()].find(other => Math.abs(other - middle) < 12) ?? middle;
+        rows.set(key, [...rows.get(key) ?? [], one]);
+      }
+      return [...rows.values()].map(row => (row[0].left + row.at(-1).right) / 2);
+    }).concat(all('.start-move').map(({ left, right }) => (left + right) / 2)),
+    hills: box(document.querySelector('.sea-isle.is-start')), boat: box(document.querySelector('.sea-boat > svg')),
+    isles: all('.sea-isle'), days: all('.next-day').filter(({ width }) => width)
+  };
+};
 
-  await canBeSeen(page);
+/** The picture reaches every edge, the words stand in its middle and above the land, and there is no empty half. */
+async function thePicture(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.locator('.sea-hills').waitFor();
+  assert.equal(await said(page).innerText(), 'Two things today, the next at 12:30 PM.');
+  assert.equal(await page.locator('.sea-boat').evaluate(boat => Math.round(100 * boat.style.getPropertyValue('--sailed'))), 33,
+    'The boat is as far as the day is done');
   for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
     await page.setViewportSize({ width, height });
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
-    const boxes = await page.locator('.door').evaluateAll(all => all.map(one => {
-      const box = part => { const { left, right, top, bottom } = part.getBoundingClientRect(); return { left, right, top, bottom }; };
-      return { ...box(one), picture: box(one.querySelector('i')), words: ['.door-name', '.door-words'].map(part => box(one.querySelector(part))) };
-    }));
-    const where = `at ${width}: ${JSON.stringify(boxes)}`;
-    assert(boxes.every(one => one.bottom - one.top >= 44 && one.left >= 0 && one.right <= width), 'Every door is big enough and on the screen ' + where);
-    assert(boxes.every(({ words: [name, about], ...one }) => [name, about].every(line => line.left >= one.picture.right && line.right <= one.right &&
-      line.top >= one.top && line.bottom <= one.bottom && line.bottom - line.top < 30) && about.top >= name.bottom - 1),
-      'The name and its line stand beside the picture, each on one line ' + where);
-    const [first, second, third] = boxes;
-    if (width < 700) assert(second.top >= first.bottom - 1 && third.top >= second.bottom - 1, 'On a phone they stand one below the other ' + where);
-    else assert(first.top === second.top && second.top === third.top && second.left >= first.right && third.left >= second.right, 'They stand side by side ' + where);
-
-    // "Urgent" on the start card stands behind the time, or below it. There it begins where the time begins.
-    const [time, urgent] = await page.locator('.do-now-detail > *').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().toJSON()));
-    assert(urgent.left >= time.right || urgent.top >= time.bottom - 1 && Math.abs(urgent.left - time.left) < 1, `"Urgent" stands in line at ${width}`);
-    // The same for the days it can move to: a word that wraps begins under the first word.
-    const words = await page.locator('.start-move > *').evaluateAll(parts => parts.map(part => {
-      const range = document.createRange();
-      range.selectNodeContents(part);
-      return range.getBoundingClientRect().toJSON();
-    }));
-    assert(words.every((word, i) => i === 0 || word.left >= words[i - 1].right || Math.abs(word.left - words[0].left) < 1),
-      `The days stand in line at ${width}: ${words.map(word => Math.round(word.left)).join(', ')}`);
-    await shot(page, 'home-doors-' + width);
+    await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(({ effect }) => effect.getComputedTiming().endTime < Infinity).map(one => one.finished.catch(() => {}))));
+    const seen = await page.evaluate(lay);
+    const { stage, sky, field, words, lines, boat, isles, days } = seen;
+    const where = `at ${width}: ${JSON.stringify(seen)}`;
+    assert(seen.sideways <= 0, 'No sideways scroll ' + where);
+    assert(Math.abs(sky.left - stage.left) <= 1 && Math.abs(sky.right - stage.right) <= 1, 'The picture reaches from edge to edge ' + where);
+    assert(sky.top <= seen.bar.bottom + 1, 'It begins right below the bar, which has the colour of the sky ' + where);
+    assert(field.top < sky.bottom && field.bottom > sky.bottom, 'The field lies on its lower edge ' + where);
+    const middle = (sky.left + sky.right) / 2;
+    assert(lines.length >= 3 && lines.every(line => Math.abs(line - middle) <= 2), `Every line stands in the middle, ${middle}: ${lines}`);
+    assert(words.every(word => word.left >= sky.left && word.right <= sky.right && word.bottom <= boat.top), 'All words are in the sky, above the boat ' + where);
+    assert(isles[0].bottom <= field.top && boat.left >= sky.left && boat.right <= sky.right, 'The boat and the land are in sight ' + where);
+    // Only two things to do, and still no half of the window is empty.
+    if (width >= 768) assert(seen.below <= 0 && sky.height >= seen.room * 0.5, 'The picture takes the room that is left ' + where);
+    assert(days.length === (width < 360 ? 4 : width <= 700 ? 5 : 6) && days.every(day => day.top === days[0].top && day.height >= 44 && day.left >= 0 && day.right <= width),
+      'The next days stand in one row ' + where);
+    await shot(page, 'home-picture-' + width);
   }
-  console.log('Home: what the three doors say, and their place from phone to wide screen passed');
 
-  await door(/^All reminders/).click();
-  await page.getByLabel('Toggle reminder: Team lunch', { exact: true }).waitFor();
+  // A press on a day shows it, and the row stays where it is. So the next press meets what one aims at.
+  const place = async () => (await nextDays(page).first().boundingBox()).y;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const before = await place();
+  await nextDays(page).nth(2).click();
+  await page.getByRole('heading', { name: 'Saturday, December 26', exact: true }).waitFor();
+  assert.deepEqual(await read(page, 'Saturday, December 26'), ['Nothing planned yet.']);
+  assert.equal(await place(), before, 'The days stay where they are');
+  await nextDays(page).nth(2).click();
+  await page.getByRole('list', { name: 'Today', exact: true }).waitFor();
+
+  // In the evening the moon comes up, without anybody loading the page again.
+  const sky = () => page.evaluate(() => [document.body.dataset.sky, getComputedStyle(document.querySelector('.sky')).backgroundImage]);
+  const morning = await sky();
+  await page.clock.fastForward('08:00:00');
+  await page.waitForFunction(() => document.body.dataset.sky === 'moon');
+  const evening = await sky();
+  assert.deepEqual([morning[0], evening[0]], ['sun', 'moon']);
+  assert.notEqual(morning[1], evening[1], 'The evening has colours of its own');
+  assert.equal(await page.locator('.home-greeting').innerText(), 'Good evening');
+  console.log('Home: the picture from edge to edge, the words in its middle, the next days and the evening passed');
+  return { context, errors, left };
+}
+
+/** The words stand on a sky that is dark, bright or in between, right down to where the sun comes up. */
+async function theWordsOnIt(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.locator('.sea-hills').waitFor();
+  await page.getByRole('group', { name: 'Move it to', exact: true }).waitFor();
+  await readableOnThePicture(page, [[360, 640], [1440, 900]]);
+  console.log('Home: every word on the picture can be read, in all looks, light and dark, by sun and by moon, passed');
+  return { context, errors, left };
+}
+
+/** The picture, only the colours of the look, or plain white and black: chosen on Home, and there from the first moment. */
+async function theBackground(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  const button = page.getByRole('button', { name: 'Background', exact: true });
+  const behind = () => page.evaluate(() => [getComputedStyle(document.body).backgroundColor, document.querySelectorAll('.sky').length]);
+  const choose = async name => {
+    await button.click();
+    await page.getByRole('group', { name: 'Background', exact: true }).getByRole('button', { name }).click();
+    await page.getByRole('group', { name: 'Background', exact: true }).waitFor({ state: 'detached' });
+  };
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await button.click();
+    const menu = await page.getByRole('group', { name: 'Background', exact: true }).evaluate(list => {
+      const { left, right } = list.getBoundingClientRect();
+      return { left, right, isWhole: [...list.querySelectorAll('span')].every(words => words.scrollWidth <= words.clientWidth) };
+    });
+    assert(menu.left >= 0 && menu.right <= width && menu.isWhole, `The choice is on the screen at ${width}: ${JSON.stringify(menu)}`);
+    await page.keyboard.press('Escape');
+  }
+  const [colours] = await behind();
+  await choose(/^Only colors/);
+  assert.deepEqual(await behind(), [colours, 0], 'The colours stay and the picture goes');
+  // Without it the page stands in the middle of the window, with as much room above as below.
+  const { above, below } = await page.evaluate(() => {
+    const [page, first, last] = ['.home', '.hello', '.home-below'].map(part => document.querySelector(part).getBoundingClientRect());
+    return { above: first.top - page.top, below: document.querySelector('.home-footer-row').getBoundingClientRect().top - last.bottom };
+  });
+  assert(Math.abs(above - below) <= 40, `As much room above as below: ${above}, ${below}`);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await choose(/^Plain/);
+  assert.deepEqual(await behind(), ['rgb(255, 255, 255)', 0], 'Plain is white by day');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() => document.body.dataset.activeMode === 'dark');
+  assert.deepEqual(await behind(), ['rgb(0, 0, 0)', 0], 'and black by night');
+  await page.reload();
+  await page.locator('.days').waitFor();
+  assert.deepEqual(await behind(), ['rgb(0, 0, 0)', 0], 'It is kept');
+  // The settings say the same, and a look that is picked there ends it.
+  await button.click();
+  await page.getByRole('button', { name: 'Other themes…', exact: true }).click();
+  const row = page.getByRole('group', { name: 'Background', exact: true });
+  await row.getByRole('button', { name: 'Plain', exact: true, pressed: true }).waitFor();
+  await row.getByRole('button', { name: 'Picture', exact: true }).click();
+  await openHome(page, origin);
+  await page.locator('.sky .sea-hills').waitFor();
+  assert.equal(await page.evaluate(() => document.body.dataset.themePalette), 'velvet', 'The look from before is back');
+
+  // A picture that does not arrive takes nothing else away.
+  await page.route('**/assets/Sea-*', route => route.abort());
+  await page.reload();
+  await page.locator('.days').waitFor();
+  assert.deepEqual([await onCard(page).innerText(), await page.locator('.sky').count(), await page.locator('.sea').count()], ['Send invoice', 1, 0]);
+  console.log('Home: the picture, only colours, or plain, kept and without a flash passed');
+  return { context, errors, left };
+}
+
+/** Nothing is planned: the field, and three ways to begin. The first one goes on with the last note. */
+async function theWaysToBegin(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, [], at(9, 25), { [NOTES]: twoNotes() });
+  const ways = page.getByRole('group', { name: 'Ways to begin', exact: true }).getByRole('button');
+  const way = name => ways.filter({ hasText: name });
+  await way('Weekend trip').waitFor();
+  assert.deepEqual(await ways.allInnerTexts(), [`Go on with “${TRIP}”`, 'Plan my week', 'Just focus, 25 minutes']);
+  assert.equal(await said(page).innerText(), 'Nothing planned for today.');
+  for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
+    const boxes = await ways.evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON()));
+    assert(boxes.every(box => box.height >= 36 && box.left >= 0 && box.right <= width && box.bottom <= height - 60), `All three are in sight at ${width}: ${JSON.stringify(boxes)}`);
+    await shot(page, 'home-free-' + width);
+  }
+  await way('Plan my week').click();
+  await page.getByRole('textbox', { name: 'New primary reminder', exact: true }).waitFor();
   await page.goBack();
-  // With the keyboard: the door of a note opens exactly this one, although another one was changed later. What was
-  // next in it is ticked right there.
-  await door(/^Notes: Weekend trip/).focus();
+  // With the keyboard: it opens exactly this note, although another one was changed later. What was next in it is
+  // ticked right there.
+  await way('Weekend trip').focus();
   await page.keyboard.press('Enter');
   await page.getByRole('heading', { name: TRIP, exact: true }).waitFor();
   await page.getByLabel('Note contents', { exact: true }).getByRole('checkbox').last().click();
   await page.waitForFunction(key => !JSON.parse(localStorage.getItem(key)).find(({ id }) => id === 'note-trip').html.includes('data-checked="false"'), NOTES);
   await page.goBack();
   // Now nothing is left to tick, so the same note opens ready to write in.
-  await door(TRIP + ' Carry on writing').click();
+  await way('Weekend trip').click();
   await writingIn(page, TRIP);
   await page.goBack();
-  await door(/^Notes: Weekend trip/).waitFor();
-  // Another tab deletes it, and the door is pressed before the news of that has come. It leads to the list then, and
+  await way('Weekend trip').waitFor();
+  // Another tab deletes it, and the button is pressed before the news of that has come. It leads to the list then, and
   // never to an empty page.
   await page.evaluate(() => {
     const tell = window.dispatchEvent;
@@ -471,20 +600,23 @@ async function theDoors(browser, origin) {
   // The copy in localStorage is there at once. The tab stays open until the database has it too.
   await other.waitForFunction(() => !localStorage.getItem('karthik_pg_pending_idb_v1'));
   await other.close();
-  await door(/^Notes: Weekend trip/).click();
+  await way('Weekend trip').click();
   await page.getByRole('list', { name: 'Saved notes', exact: true }).waitFor();
   assert.deepEqual(await page.locator('.note-library-card .row-title').allInnerTexts(), ['Garden'], 'The list shows what is still there');
   await page.goBack();
-  await door('Garden Carry on writing').waitFor();
-  await door(/^Focus Timer/).click();
-  await page.getByRole('timer').getByText(/^1[12]:\d\d$/).waitFor();
+  await way('Garden').waitFor();
+  await way('Just focus').click();
+  await page.getByRole('timer').getByText('25:00').waitFor();
   await page.goBack();
 
-  // The round ends while Home is open: its 40 minutes come to the 35 of this morning, and nothing of yesterday.
-  await timeLeft.waitFor();
-  await page.clock.fastForward('13:00');
-  await timeLeft.getByText('75 minutes today', { exact: true }).waitFor();
-  console.log('Home: each door leads to its page, and says when a round is done passed');
+  // The first thing somebody types takes their place, and the field keeps the keyboard.
+  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  await field.fill('Call Sam');
+  await field.press('Enter');
+  await onCard(page).filter({ hasText: 'Call Sam' }).waitFor();
+  assert.equal(await ways.count(), 0, 'With something to do the ways to begin are gone');
+  assert(await field.evaluate(one => one === document.activeElement), 'The keyboard stays in the field');
+  console.log('Home: three ways to begin when nothing is planned passed');
   return { context, errors, left };
 }
 
@@ -494,10 +626,16 @@ async function aStartedNote(browser, origin) {
     { tag: 'Urgent', subReminders: [{ id: 'number', title: 'Look up the invoice number', completed: false }] });
   const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
-  await field.fill('invoice');
   const found = page.locator('.universal-result-btn', { hasText: 'Send the December invoice' });
+  const panel = page.locator('.home-search .panel');
   for (const width of [320, 390, 1440]) {
+    // Every device types it anew. Only then does the page make room for what is found.
+    await field.fill('');
     await page.setViewportSize({ width, height: 844 });
+    await page.locator('.ws-stage-body').evaluate(body => body.scrollTo(0, 0));
+    await field.fill('invoice');
+    await found.waitFor();
+    await staysInPlace(page, panel);
     const parts = await found.locator('.found-title, small').evaluateAll(all => all.map(part => {
       const { left, top, bottom } = part.getBoundingClientRect();
       return { words: part.innerText, isWhole: part.scrollWidth <= part.clientWidth, left, top, bottom };
@@ -508,10 +646,14 @@ async function aStartedNote(browser, origin) {
     const isBelow = (one, other) => one.left === other.left && Math.abs(one.top - other.bottom) < 4;
     assert(parts.every(part => part.isWhole) && (width < 700 ? isBelow(when, title) && isBelow(step, when) : when.left > title.left && isBelow(step, title)),
       `At ${width}: ${JSON.stringify(parts)}`);
-    // Enter does the first line, and this one is called that. The letters of a phone cover the lower half of the page.
+    // Enter does the first line, and this one is called that. The letters of a phone cover the lower half of the page,
+    // so there the line went up to the top. On a big screen everything that was found is in sight.
     const [first] = await page.locator('.universal-result-btn').evaluateAll(all => all.map(line =>
       ({ words: line.innerText, isLit: line.classList.contains('is-active'), bottom: line.getBoundingClientRect().bottom })));
-    assert(first.isLit && first.words.startsWith('Send the December invoice') && first.bottom < 844 / 2, `At ${width}: ${JSON.stringify(first)}`);
+    const [line, all] = [await field.boundingBox(), await panel.boundingBox()];
+    assert(first.isLit && first.words.startsWith('Send the December invoice') && line.y > 58 && first.bottom < (width < 700 ? 844 / 2 : 844),
+      `At ${width}: ${JSON.stringify({ first, line })}`);
+    assert(width < 700 || all.y + all.height <= 844, `At ${width} all that was found is in sight: ${JSON.stringify(all)}`);
     await shot(page, 'home-found-' + width);
   }
   const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
@@ -537,7 +679,7 @@ async function aStartedNote(browser, origin) {
   const saved = await page.evaluate(keys => keys.map(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title)), [NOTES, REMINDERS]);
   assert.deepEqual(saved, [['Lunch with the plumber'], [late, ...few()].map(({ title }) => title)], 'It is one note, and no reminder');
   await page.goBack();
-  await page.locator('.doors').getByRole('button', { name: 'Lunch with the plumber Carry on writing' }).waitFor();
+  await field.waitFor();
   assert.equal(await field.inputValue(), '', 'The field is empty again');
   console.log('Home: a note started in the field below the greeting passed');
   return { context, errors, left };
@@ -647,7 +789,10 @@ export async function checkHome(browser, origin) {
   await run('the next morning', () => theNextMorning(browser, origin, saved));
   await run('a crowded day', () => aCrowdedDay(browser, origin));
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
-  await run('the doors', () => theDoors(browser, origin));
+  await run('the picture', () => thePicture(browser, origin));
+  await run('the words on the picture', () => theWordsOnIt(browser, origin));
+  await run('the background', () => theBackground(browser, origin));
+  await run('ways to begin', () => theWaysToBegin(browser, origin));
   await run('a started note', () => aStartedNote(browser, origin));
   await run('the found word', () => theFoundWord(browser, origin));
   await run('typed words', () => theTypedWords(browser, origin));

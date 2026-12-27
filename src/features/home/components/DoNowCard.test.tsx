@@ -158,7 +158,7 @@ describe('the start card on Home', () => {
     expect([title(), detail()]).toEqual(['Water the plants', 'Since yesterday']);
     expect(document.querySelector('.do-now-detail .is-late')?.textContent).toBe('Since yesterday');
     expect(buttons()).toEqual([
-      'Pick another', 'Hide until tomorrow', 'Start 2 minutes', 'Already done', 'Today', 'Tomorrow', 'Saturday'
+      'Hide until tomorrow', 'Start 2 minutes', 'Done', 'Pick another', 'Today', 'Tomorrow', 'Saturday'
     ]);
   });
 
@@ -166,7 +166,7 @@ describe('the start card on Home', () => {
     await show([REPORT, CALLS]);
     expect(detail()).toBe('Today at 3:00 PM');
     expect(document.querySelector('.do-now-card .is-late')).toBeNull();
-    expect(buttons()).toEqual(['Pick another', 'Hide until tomorrow', 'Start 2 minutes', 'Already done']);
+    expect(buttons()).toEqual(['Hide until tomorrow', 'Start 2 minutes', 'Done', 'Pick another']);
   });
 
   it('is not there when nothing is worth offering', async () => {
@@ -196,12 +196,11 @@ describe('the start card on Home', () => {
   it('never offers "Start 2 minutes" for a missed meeting: it is done, or it moves', async () => {
     await show([MEETING, PLANTS]);
     expect(title()).toBe('Team meeting');
-    expect(buttons()).toEqual(['Pick another', 'Hide until tomorrow', 'Done', 'Today', 'Tomorrow', 'Saturday']);
+    expect(buttons()).toEqual(['Hide until tomorrow', 'Done', 'Pick another', 'Today', 'Tomorrow', 'Saturday']);
 
     await settle();
     await press('Pick another');
-    expect(buttons()).toContain('Start 2 minutes');
-    expect(buttons()).not.toContain('Done');
+    expect(buttons().slice(1, 3)).toEqual(['Start 2 minutes', 'Done']);
   });
 
   it('ticks the missed one, or moves it to the day that was pressed', async () => {
@@ -216,7 +215,7 @@ describe('the start card on Home', () => {
   it('ticks one that was done already without starting it', async () => {
     await show([PLANTS]);
     await settle();
-    await press('Already done');
+    await press('Done');
     expect(tick.mock.calls).toEqual([[TASKS[0]]]);
     expect(clock()).toBeNull();
   });
@@ -230,7 +229,7 @@ describe('the start card on Home', () => {
 
   it('says which task each button is for', async () => {
     await show(ALL);
-    for (const name of ['Start 2 minutes', 'Already done', 'Tomorrow']) {
+    for (const name of ['Start 2 minutes', 'Done', 'Tomorrow']) {
       expect(document.getElementById(button(name)!.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Water the plants');
     }
   });
@@ -324,7 +323,7 @@ describe('two minutes in the card', () => {
     await press('Start 2 minutes');
     await settle();
     await press('Stop');
-    expect([title(), clock(), buttons()[2]]).toEqual(['Water the plants', null, 'Start 2 minutes']);
+    expect([title(), clock(), buttons()[1]]).toEqual(['Water the plants', null, 'Start 2 minutes']);
     [tick, move, finish].forEach((spy) => expect(spy).not.toHaveBeenCalled());
   });
 
@@ -524,7 +523,7 @@ describe('a double tap on the start card', () => {
 
   it('holds back a press on a card that has only just come up', async () => {
     await show(ALL);
-    for (const name of ['Start 2 minutes', 'Already done', 'Tomorrow', 'Pick another', 'Hide until tomorrow']) await press(name);
+    for (const name of ['Start 2 minutes', 'Done', 'Tomorrow', 'Pick another', 'Hide until tomorrow']) await press(name);
     expect([title(), clock()]).toEqual(['Water the plants', null]);
     expect(tick).not.toHaveBeenCalled();
     expect(move).not.toHaveBeenCalled();
@@ -714,7 +713,7 @@ describe('"Hide until tomorrow" on the start card', () => {
 
     await show(ALL, TOMORROW);
     expect(title()).toBe('Water the plants');
-    expect(buttons().slice(0, 3)).toEqual(['Pick another', 'Hide until tomorrow', 'Start 2 minutes']);
+    expect(buttons().slice(0, 4)).toEqual(['Hide until tomorrow', 'Start 2 minutes', 'Done', 'Pick another']);
   });
 
   it('holds for the account it was pressed in, not for another one', async () => {

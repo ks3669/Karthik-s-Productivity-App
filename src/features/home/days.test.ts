@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
-import { homeDays, type DayLine } from './days';
+import { dayAtAGlance, homeDays, type DayLine } from './days';
 
 const TODAY = '2026-12-23';
 const TOMORROW = '2026-12-24';
@@ -23,8 +23,8 @@ const hourly = (from: number, to: number, day = TODAY) =>
 const read = (lines: DayLine[]) =>
   lines.map(({ words, when, isLate }) => [words, when].filter(Boolean).join(', ') + (isLate ? ' *' : ''));
 const today = (...given: Parameters<typeof homeDays>) => read(homeDays(...given).today);
-const tomorrow = (...given: Parameters<typeof homeDays>) => read(homeDays(...given).tomorrow);
-const said = (...given: Parameters<typeof homeDays>) => homeDays(...given).said;
+const tomorrow = (...given: Parameters<typeof homeDays>) => read(homeDays(...given).ahead[0].lines);
+const said = (...given: Parameters<typeof dayAtAGlance>) => dayAtAGlance(...given).said;
 
 describe('today on Home', () => {
   it('has the late ones on top, then goes by the clock, and says when in the fewest words', () => {
@@ -108,11 +108,9 @@ describe('a day that is too long', () => {
       'At 11, since 11:00 AM *', 'At 12, since 12:00 PM *', 'At 13, since 1:00 PM *', 'At 14, since 2:00 PM *',
       'At 15, since 3:00 PM *', 'At 16, since 4:00 PM *', 'At 17, since 5:00 PM *', 'At 19, 7:00 PM', '1 more today'
     ]);
-    expect(said(hourly(11, 19), at(18, 30))).toBe('Next at 7:00 PM: At 19');
-    // With every hour behind us that is one without a time. The sentence names it, so the list has it too.
+    // With every hour behind us that is one without a time.
     const evening = [task('Buy milk', TODAY), ...hourly(9, 17)];
     expect(today(evening, at(18, 30)).slice(-3)).toEqual(['At 15, since 3:00 PM *', 'Buy milk', '2 more today']);
-    expect(said(evening, at(18, 30))).toBe('Any time today: Buy milk');
   });
 
   it('never only counts the first urgent one, however far down or far back it is', () => {
@@ -134,32 +132,66 @@ describe('a day that is too long', () => {
   });
 });
 
-describe('tomorrow on Home', () => {
+describe('the next days on Home', () => {
   it('goes by the clock, has the daily ones too, and counts what is too much', () => {
     const all = [task('Pack', TOMORROW), task('Dentist', TOMORROW, '14:30'), repeating('Vitamins', { date: TODAY, time: '08:00' })];
     expect(tomorrow(all, NOW)).toEqual(['Vitamins, 8:00 AM', 'Dentist, 2:30 PM', 'Pack']);
     expect(tomorrow(hourly(9, 18, TOMORROW), NOW).slice(-2)).toEqual(['At 16, 4:00 PM', '2 more tomorrow']);
+    expect(read(homeDays(hourly(9, 17, '2026-12-26'), NOW).ahead[2].lines).at(-1)).toBe('1 more on this day');
   });
 
-  it('says calmly that nothing is planned', () => {
-    expect(homeDays([], NOW).tomorrow).toEqual([{ key: 'nothing', words: 'Nothing planned yet.' }]);
+  it('are the six after today, also over the end of a month, each with what is due then and of which kind', () => {
+    const all = [
+      task('Rent', '2027-01-01', null, { category: 'finance' }), task('Party', '2026-12-31', '20:00'),
+      task('Dinner', '2026-12-31', '18:00', { category: 'home' }), task('Later', '2027-01-04'),
+      task('Done', '2026-12-31', null, { completed: true }), task('Someday'),
+      repeating('Gym', { repeat: 'weekly', weeklyDays: [5], date: '2026-12-01', time: '07:00' })
+    ];
+    const { ahead } = homeDays(all, new Date(2026, 11, 28, 9));
+    expect(ahead.map(({ day }) => day)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(ahead.map(({ kinds }) => kinds.length)).toEqual([0, 0, 2, 2, 0, 0]);
+    expect(ahead[2].kinds[0]).toBe('home');
+    expect(ahead[3].kinds[1]).toBe('finance');
+    expect(read(ahead[2].lines)).toEqual(['Dinner, 6:00 PM', 'Party, 8:00 PM']);
+    expect(read(ahead[3].lines)).toEqual(['Gym, 7:00 AM', 'Rent']);
+  });
+
+  it('say calmly that nothing is planned', () => {
+    for (const { kinds, lines } of homeDays([], NOW).ahead) {
+      expect([kinds, lines]).toEqual([[], [{ key: 'nothing', words: 'Nothing planned yet.' }]]);
+    }
+  });
+
+  it('have every day once when the clocks change', () => {
+    // In Europe that is on March 29 and October 25, in America on March 8 and November 1.
+    for (const [month, day] of [[2, 27], [9, 23], [2, 6], [9, 30]]) {
+      const { ahead } = homeDays([], new Date(2026, month, day, 0, 0));
+      expect(ahead.map((one) => one.day)).toEqual(
+        [1, 2, 3, 4, 5, 6].map((more) => new Date(Date.UTC(2026, month, day + more)).toISOString().slice(0, 10))
+      );
+    }
   });
 });
 
-describe('the sentence about today', () => {
+describe('today in one sentence', () => {
   const lunch = task('Team lunch', TODAY, '12:30');
   const late = task('Stand-up', TODAY, '09:00');
+  const old = task('Renew the passport', '2026-12-19');
   const doneAt = (day: number) => task('Old', TODAY, null, { completed: true, completedAt: new Date(2026, 11, day, 8).getTime() });
 
-  it('names the next one with its time, or one for any time today', () => {
-    expect(said([late, lunch], NOW)).toBe('Next at 12:30 PM: Team lunch');
-    expect(said([late, task('Water the plants', TODAY)], NOW)).toBe('Any time today: Water the plants');
+  it('says how much there is, and when the next one is', () => {
+    expect(said([lunch], NOW)).toBe('One thing today, at 12:30 PM.');
+    expect(said([late, lunch], NOW)).toBe('Two things today, the next at 12:30 PM.');
+    expect(said([old, late, lunch], NOW)).toBe('Three things today, the next at 12:30 PM.');
+    expect(said([late, task('Buy milk', TODAY)], NOW)).toBe('Two things today.');
+    expect(said([task('Buy milk', TODAY)], NOW)).toBe('One thing today.');
   });
 
-  it('does not repeat what stands on the start card or in the first line', () => {
-    expect(said([lunch, task('Buy milk', TODAY)], NOW)).toBeNull();
-    expect(said([late, lunch], NOW, { onCard: late })).toBeNull();
-    expect(said([late, lunch], NOW, { onCard: lunch })).toBeNull();
+  it('never blames: what is late is only left, and a very full day is taken one at a time', () => {
+    expect(said([old], NOW)).toBe('One thing left from before.');
+    expect(said([old, task('Taxes', '2026-12-20')], NOW)).toBe('Two things left from before.');
+    expect(said(hourly(11, 20), NOW)).toBe('Ten things today, the next at 11:00 AM.');
+    expect(said(hourly(11, 21), NOW)).toBe('A full day. One thing at a time.');
   });
 
   it('has calm words for a day with nothing left in it', () => {
@@ -167,18 +199,28 @@ describe('the sentence about today', () => {
     expect(said([doneAt(22)], NOW)).toBe('Nothing planned for today.');
     expect(said([doneAt(23)], NOW)).toBe('Everything for today is done.');
     expect(said([doneAt(23), task('Someday')], NOW)).toBe('Everything for today is done.');
-    expect(said([lunch], NOW, { onCard: lunch })).toBe('Nothing else for today.');
-    expect(said([late, task('Someday')], NOW)).toBe('Nothing else coming up.');
   });
 
   it('turns with the clock: a minute after its time one is late, and at midnight a new day begins', () => {
     const all = [late, task('Call', TODAY, '10:30'), lunch];
-    expect(said(all, at(10, 30))).toBe('Next at 10:30 AM: Call');
-    expect(said(all, at(10, 31))).toBe('Next at 12:30 PM: Team lunch');
-    const nextDay = homeDays([task('Buy milk', TODAY), task('Dentist', TOMORROW, '14:30')], new Date(2026, 11, 24));
-    expect([read(nextDay.today), read(nextDay.tomorrow), nextDay.said]).toEqual([
-      ['Buy milk, since yesterday *', 'Dentist, 2:30 PM'], ['Nothing planned yet.'], 'Next at 2:30 PM: Dentist'
+    expect(said(all, at(10, 30))).toBe('Three things today, the next at 10:30 AM.');
+    expect(said(all, at(10, 31))).toBe('Three things today, the next at 12:30 PM.');
+    const both = [task('Buy milk', TODAY), task('Dentist', TOMORROW, '14:30')];
+    const midnight = new Date(2026, 11, 24);
+    expect([today(both, midnight), tomorrow(both, midnight), said(both, midnight)]).toEqual([
+      ['Buy milk, since yesterday *', 'Dentist, 2:30 PM'], ['Nothing planned yet.'], 'Two things today, the next at 2:30 PM.'
     ]);
+  });
+
+  it('knows how much of today is done, for the boat, and whether nothing at all is open', () => {
+    const glance = (...all: ReminderItem[]) => { const { done, isFree } = dayAtAGlance(all, NOW); return [done, isFree]; };
+    expect(glance()).toEqual([0, true]);
+    expect(glance(doneAt(23))).toEqual([1, true]);
+    expect(glance(doneAt(23), old, lunch, task('Buy milk', TODAY))).toEqual([0.25, false]);
+    // What has no day is not for today, but it is something to offer.
+    expect(glance(task('Someday'))).toEqual([0, false]);
+    // Something for next week does not fill today.
+    expect(glance(task('Rent', '2027-01-01'))).toEqual([0, true]);
   });
 });
 
@@ -192,9 +234,8 @@ describe('damaged data', () => {
     ];
     expect(today(odd, NOW)).toEqual(['Stand-up, 11:00 AM', 'Number for a date, any day', 'Untitled, any day']);
     for (const list of [null, undefined, 'x', {}, 7]) {
-      expect(homeDays(list, NOW)).toEqual({
-        today: [], tomorrow: [{ key: 'nothing', words: 'Nothing planned yet.' }], said: 'Nothing planned for today.'
-      });
+      expect([today(list, NOW), tomorrow(list, NOW)]).toEqual([[], ['Nothing planned yet.']]);
+      expect(dayAtAGlance(list, NOW)).toEqual({ said: 'Nothing planned for today.', done: 0, isFree: true });
     }
   });
 
@@ -208,11 +249,10 @@ describe('damaged data', () => {
     const lines = homeDays(all, NOW).today;
     expect(read(lines).slice(0, 3)).toEqual(['Morning copy, since 8:00 AM *', 'Afternoon copy, 3:00 PM', 'Odd, 3:30 PM']);
     expect(new Set(lines.map(({ key }) => key)).size).toBe(lines.length);
-    expect(homeDays(all, NOW).said).toBe('Next at 3:00 PM: Afternoon copy');
 
     // Tomorrow too, also when a saved id is just what the second of the others is called by then.
     const copies = ['a', 'a', 'a', 'a+'].map((id, i) => task(`Copy ${i + 1}`, TOMORROW, `0${i + 1}:00`, { id }));
-    const ahead = homeDays(copies, NOW).tomorrow;
+    const ahead = homeDays(copies, NOW).ahead[0].lines;
     expect(ahead.map(({ words, reminder }) => [words, reminder!.id])).toEqual([
       ['Copy 1', 'a'], ['Copy 2', 'a'], ['Copy 3', 'a'], ['Copy 4', 'a+']
     ]);

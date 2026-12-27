@@ -97,21 +97,10 @@ function PageArrived() {
   return null;
 }
 
-/** Home shows the focus timer. Features may not use each other, so the app hands over what Home says about it. */
-function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'timer'>) {
-  const timer = usePomodoroContext();
-  return (
-    <HomeWithReminders
-      {...props}
-      timer={{
-        timeLeft: timer.isRunning ? timer.formattedTime : undefined,
-        minutesToday: timer.todayFocusMinutes,
-        task: timer.taskLabel,
-        rounds: timer.completedFocusSessions,
-        minutes: timer.durations.focus
-      }}
-    />
-  );
+/** Home says how long a round of the focus timer is. Features may not use each other, so the app hands it over. */
+function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'focusMinutes'>) {
+  const { durations } = usePomodoroContext();
+  return <HomeWithReminders {...props} focusMinutes={durations.focus} />;
 }
 
 export function App() {
@@ -239,7 +228,6 @@ export function App() {
                       <HomeWithTimer
                         prefetchService={prefetchService}
                         onSelect={(service) => navigateTo(service)}
-                        onOpenPalette={() => setPaletteOpen(true)}
                       />
                     )}
                     {view === 'settings' && (

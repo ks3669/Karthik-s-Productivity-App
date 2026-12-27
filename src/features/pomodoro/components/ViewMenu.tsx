@@ -40,9 +40,9 @@ export function ViewMenu() {
             <Sign size={16} aria-hidden="true" />
             <span>
               {name}
-              <small className="timer-view-about">{about}</small>
+              <small className="menu-about">{about}</small>
             </span>
-            {one === view && <Check size={16} className="timer-view-on" aria-hidden="true" />}
+            {one === view && <Check size={16} className="menu-on" aria-hidden="true" />}
           </button>
         ))
       }

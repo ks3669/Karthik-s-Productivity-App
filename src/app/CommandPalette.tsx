@@ -139,7 +139,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
             ...THEME_PALETTE_OPTIONS.map((pal) => ({
               id: `theme-${pal.id}`,
               label: `Use theme ${pal.name}`,
-              hint: themeCtx.settings.palette === pal.id ? 'In use' : 'Theme',
+              hint: themeCtx.palette === pal.id ? 'In use' : 'Theme',
               icon: Palette,
               run: change(() => themeCtx.setPalette(pal.id))
             })),

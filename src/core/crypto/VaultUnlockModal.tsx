@@ -1,9 +1,8 @@
-import { Fragment, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, lazy, Suspense, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { AccountNotice } from '../auth/AccountNotice';
 import { AS_TYPED } from '../auth/asTyped';
 import { useAuth } from '../auth/AuthContext';
 import { AuthText } from '../auth/AuthText';
-import { DeleteAccount } from '../auth/DeleteAccount';
 import { reasonOf } from '../auth/reasonOf';
 import {
   syncUserWorkspaceNow,
@@ -24,6 +23,11 @@ import { getActiveUserScopeId } from '../storage/scope';
 import { isAccountLoaded, subscribeAccountLoaded } from '../storage/accountStore';
 import { isCloudSyncConfigured } from '../storage/cloudSyncAdapter';
 import '../auth/auth.css';
+
+/** Few people ever need it on this screen, so it is not in the first file of the app. Without a network nothing can be deleted anyway. */
+const DeleteAccount = lazy(() =>
+  import('../auth/DeleteAccount').then((m) => ({ default: m.DeleteAccount }), () => ({ default: () => null }))
+);
 
 export function VaultBoundary({ children }: { children: ReactNode }) {
   const { status, user, syncStatus, signOut, syncNow } = useAuth();
@@ -216,7 +220,9 @@ function VaultUnlockModal({ userId }: { userId: string }) {
             Sign out here
           </button>
         </div>
-        <DeleteAccount locked />
+        <Suspense fallback={null}>
+          <DeleteAccount locked />
+        </Suspense>
       </div>
     </main>
   );
