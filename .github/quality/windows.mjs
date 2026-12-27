@@ -151,11 +151,34 @@ async function lateNote(browser, origin) {
   await done();
 }
 
+/** Safari puts the keyboard nowhere in a window of its own while a part of the app is still loading. Then the app does it. */
+async function forgotten(browser, origin) {
+  const wrong = [];
+  for (const name of ['Profile picture', 'Notifications']) {
+    const one = WINDOWS.find(window => window.name === name);
+    const { page, done } = await start(browser, origin, one, DESKTOP);
+    await page.evaluate(() => {
+      const real = HTMLDialogElement.prototype.showModal;
+      HTMLDialogElement.prototype.showModal = function () {
+        real.call(this);
+        document.activeElement.blur();
+      };
+    });
+    await one.by[0](page).click();
+    await page.locator('dialog[open]').waitFor();
+    await until(async () => (await look(page)).isInside, '').catch(() => {});
+    const { isInside, words } = await look(page);
+    if (!isInside) wrong.push(`${name}, when the browser forgets the keyboard: it is on ${words}`);
+    await done();
+  }
+  return wrong;
+}
+
 export async function checkWindows(browser, origin) {
   const wrong = [];
   const jobs = WINDOWS.flatMap(one => ['mouse', 'keyboard', ...(one.screens ? [] : ['tap'])]
     .map(way => [`${one.name}, by ${way}`, () => keyboardIn(browser, origin, one, way)]));
-  jobs.unshift(['Two windows', () => twoWindows(browser, origin)], ['Enter held down', () => heldDown(browser, origin)], ['A late note', () => lateNote(browser, origin)]);
+  jobs.unshift(['Two windows', () => twoWindows(browser, origin)], ['Enter held down', () => heldDown(browser, origin)], ['A late note', () => lateNote(browser, origin)], ['Forgotten', () => forgotten(browser, origin)]);
   const count = jobs.length;
   await Promise.all(Array.from({ length: 2 }, async () => {
     for (let job; (job = jobs.shift());) {

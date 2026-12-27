@@ -2,7 +2,7 @@
 import { act, useRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFocusTrap, useShowModal } from './useFocusTrap';
+import { useFocusTrap, useShowModal, openModal } from './useFocusTrap';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -187,4 +187,31 @@ it('useShowModal closes the window while it is still on the page, and finds a pl
   await show(<Page row={false} />);
   expect(isThere).toEqual([true]);
   expect(document.activeElement?.tagName).toBe('SECTION');
+});
+
+it('openModal takes the keyboard when the browser puts it nowhere, also a moment later', async () => {
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+  await show(<dialog><button type="button">Upload</button><button type="button">Close</button></dialog>);
+  const whole = document.querySelector('dialog')!;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  openModal(whole);
+  expect(at()).toBe('Upload');
+
+  (document.activeElement as HTMLElement).blur();
+  await frame();
+  expect(at()).toBe('Upload');
+
+  // Whoever is at another button of the window by then stays there.
+  openModal(whole);
+  button('Close').focus();
+  await frame();
+  expect(at()).toBe('Close');
+
+  // A window that is closed again takes nothing.
+  (document.activeElement as HTMLElement).blur();
+  openModal(whole);
+  (document.activeElement as HTMLElement).blur();
+  whole.open = false;
+  await frame();
+  expect(document.activeElement).toBe(document.body);
 });

@@ -291,9 +291,24 @@ async function vault(browser, origin) {
   assert(!JSON.stringify([...server.rows]).includes('Cloud plan'), 'the server cannot read the notes any more');
 
   // The key that was shown really opens the vault again.
+  // "Delete my account" comes in a file of its own. When it is late, nothing may move away from under a finger.
+  let arrive;
+  const late = new Promise(resolve => { arrive = resolve; });
+  await page.route(/\/DeleteAccount[^/]*\.js/, async route => { await late; await route.continue(); });
   await press('Lock vault');
   await page.getByText('Unlock your private vault').waitFor();
+  const places = () => page.locator('.gate').evaluate(gate => [...gate.querySelectorAll('h1, input, .auth-form button, .auth-ways button')]
+    .map(part => Math.round(part.getBoundingClientRect().top)).join());
+  const before = await places();
+  assert.equal(await page.getByText('Delete my account').count(), 0, 'it is still on its way');
+  arrive();
+  await page.getByRole('heading', { name: 'Delete my account' }).waitFor();
+  assert.equal(await places(), before, 'nothing on the unlock page moves when the last part arrives');
+  const top = () => page.locator('#vaultUnlockTitle').evaluate(title => Math.round(title.getBoundingClientRect().top));
+  const start = await top();
   await press('Forgot it? Use the recovery key');
+  await page.getByLabel('Recovery key').waitFor();
+  assert.equal(await top(), start, 'the longer form opens below the title and does not push it up');
   await page.getByLabel('Recovery key').fill(kept);
   await press('Unlock with recovery key');
   await button('Lock vault').waitFor();

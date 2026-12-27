@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Camera, X } from 'lucide-react';
+import { openModal } from '../ui/useFocusTrap';
 import { Avatar, saveAvatar, useAvatar } from './Avatar';
 import { defaultAvatar, options, resizePhoto, type AvatarValue } from './avatarModel';
 import './avatar.css';
@@ -42,7 +43,7 @@ export function AvatarEditor({ uid }: { uid: string }) {
         aria-label="Change profile picture" onClick={() => {
           setDraft(saved);
           setError('');
-          dialog.current?.showModal();
+          if (dialog.current) openModal(dialog.current);
         }}>
         <Avatar value={saved} size={48} />
         <Camera size={20} aria-hidden="true" />

@@ -162,6 +162,11 @@
     max-width: 380px;
     margin: auto;
   }
+  /* Deleting the account arrives a moment later, and a form can become longer. So the top has a place of its
+     own, where the whole would stand in the middle, and nothing moves away from under a finger. */
+  .gate.vault-unlock-card > div {
+    margin-top: max(0px, 50dvh - 238px);
+  }
   .gate .btn-lg {
     width: 100%;
   }
