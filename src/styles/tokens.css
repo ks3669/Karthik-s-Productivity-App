@@ -396,6 +396,28 @@ body[data-theme-palette='monochrome'] {
   --moon-mid: #e2e2e2;
   --moon-low: #f3f3f3;
   --moon-hill: #949494;
+  /* The picture in greys, each as light as its colour is. A filter over all of it would be slow to paint. */
+  --air-orb: #fcfcfc;
+  --air-glow: #f5f5f5;
+  --sea-lamp: #e3e3e3;
+  --sea-stone: #a7a7a7;
+  --sea-stone-dark: #848484;
+  --sea-stone-deep: #696969;
+  --sea-hull: #383838;
+  --sea-sail: #fafafa;
+  --sea-sail-shade: #d8d8d8;
+  --sea-leaf: #8b8b8b;
+  --sea-leaf-dark: #6c6c6c;
+  --sea-leaf-deep: #6e6e6e;
+  --sea-sand: #c4c4c4;
+  --sea-tower: #f5f5f5;
+  --sea-brick: #757575;
+  --sea-clay: #929292;
+  --sea-ochre: #b1b1b1;
+  --sea-blue: #888888;
+  --sea-rose: #929292;
+  --sea-roof: #515151;
+  --sea-shade: rgb(30 30 30 / 0.16);
 }
 
 body[data-theme-palette='monochrome'][data-active-mode='dark'] {
@@ -426,6 +448,28 @@ body[data-theme-palette='monochrome'][data-active-mode='dark'] {
   --moon-mid: #1d1d1d;
   --moon-low: #525252;
   --moon-hill: #101010;
+  --air-orb: #ececec;
+  --air-glow: color-mix(in srgb, var(--air-low) 55%, var(--air-orb));
+  --sea-lamp: #e1e1e1;
+  --sea-beam: #e2e2e2;
+  --sea-stone: #5c5c5c;
+  --sea-stone-dark: #404040;
+  --sea-stone-deep: #2c2c2c;
+  --sea-hull: #0c0c0c;
+  --sea-sail: #e5e5e5;
+  --sea-sail-shade: #b7b7b7;
+  --sea-leaf: #6b6b6b;
+  --sea-leaf-dark: #545454;
+  --sea-leaf-deep: #414141;
+  --sea-sand: #939393;
+  --sea-tower: #dddddd;
+  --sea-brick: #6b6b6b;
+  --sea-clay: #808080;
+  --sea-ochre: #a2a2a2;
+  --sea-blue: #787878;
+  --sea-rose: #7e7e7e;
+  --sea-roof: #3a3a3a;
+  --sea-shade: rgb(11 11 11 / 0.3);
 }
 
 /* Classic Ocean: the deep water, mist and coral of the app's own icon. */

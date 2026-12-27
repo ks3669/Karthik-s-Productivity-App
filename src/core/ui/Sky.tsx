@@ -3,9 +3,16 @@ import type { SeaProps } from './Sea';
 import './sky.css';
 
 /** The hills, the islands and the boat come a moment later, so that the page itself is there sooner. */
-const Sea = lazy<ComponentType<SeaProps>>(() =>
-  import('./Sea').then((m) => ({ default: m.Sea }), () => ({ default: () => null }))
-);
+const load = (): Promise<{ default: ComponentType<SeaProps> }> =>
+  import('./Sea').then((m) => ({ default: m.Sea }), () => ({ default: () => null }));
+
+/**
+ * Whoever opens Home is going to see it, so it is asked for right away (`theme-init.js` has written down what
+ * comes). It is small. Asked for later it would wait behind all the pages that are loaded ahead, and on a slow
+ * phone it would come long after the words.
+ */
+const early = document.body?.matches('[data-view=home][data-backdrop=picture]') ? load() : null;
+const Sea = lazy(() => early ?? load());
 
 /**
  * The big picture behind a page: the sky and the water of the look that is chosen, at once and in the
