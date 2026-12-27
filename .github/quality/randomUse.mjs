@@ -47,7 +47,7 @@ function behindWindow() {
 
 /** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
 const pressAgain = go => go().catch(error => {
-  if (!/Download is starting/.test(error.message)) throw error;
+  if (!/Download is starting|canceled by policy check/.test(error.message)) throw error;
   return go();
 });
 

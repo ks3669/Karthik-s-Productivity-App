@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { doubleTap } from './account.mjs';
+import { doubleTap, standsStill } from './account.mjs';
 import { inTheWay } from './suggestions.mjs';
 
 // The quick sprint in Reminders. "Do these now" on a batch and "Do it now" for the late ones walk
@@ -267,6 +267,9 @@ async function nothingJumps(browser, origin, width) {
   await answer(finished, 'Close');
   await finished.waitFor({ state: 'detached' });
 
+  // The one that is done leaves the list, and the others move up.
+  await page.locator('[data-reminder-id="sprint-dentist"]').waitFor({ state: 'detached' });
+  await standsStill(page, '.reminders');
   // The two minutes alone, from the row itself: a sign next to the words, or behind ⋯ for a finger.
   const row = page.locator('[data-reminder-id="sprint-mom"]');
   if (screen.hasTouch) {

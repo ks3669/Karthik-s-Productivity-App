@@ -127,6 +127,8 @@ async function openGuest(browser, origin, screen, reminders) {
         buttons.map(button => button.getAttribute('aria-label') ?? button.innerText))
     };
   };
+  /** The words from before are gone. They fade out over the new ones, which takes longer on a slow machine. */
+  const isSwapped = () => card.locator('.ghost').waitFor({ state: 'detached' });
   /**
    * Presses a button of the card. The card ignores a press that comes right after it changed
    * (it reads it as a double tap), so this waits a moment first, as a person would.
@@ -134,6 +136,7 @@ async function openGuest(browser, origin, screen, reminders) {
   const press = async name => {
     await card.waitFor();
     await page.waitForTimeout(450);
+    await isSwapped();
     await card.getByRole('button', { name, exact: true }).click();
   };
   /** Where a button of the card is, once nothing holds back a press any more and the card has stopped moving. */
@@ -141,6 +144,7 @@ async function openGuest(browser, origin, screen, reminders) {
     await card.waitFor();
     await page.waitForTimeout(450);
     await page.locator('.do-now-shield').waitFor({ state: 'detached' });
+    await isSwapped();
     const button = card.getByRole('button', { name, exact: true });
     let box, last;
     await until(async () => {
