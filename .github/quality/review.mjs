@@ -230,6 +230,8 @@ async function doubles(browser, origin) {
     await line.press('Enter');
     await question.waitFor();
     await hasKeyboard(question.getByRole('button').first());
+    // Safari's engine has no words for what is still closed, and it is slow to open on a busy machine.
+    await standsStill(page, '.doubles');
   };
   await ask();
   assert.equal((await question.innerText()).replace(/\s+/g, ' ').trim(),
