@@ -213,6 +213,34 @@ describe('who listens to what', () => {
     expect([isOpen(), sockets.length]).toEqual([0, 1]);
   });
 
+  it('downloads nothing when somebody signs out while it waits for its own save', async () => {
+    const leave = followOtherDevices('ann');
+    await wait(2000);
+    app.sync.mockClear();
+    let saved = () => {};
+    app.settled.mockReturnValue(new Promise((resolve) => { saved = resolve; }));
+    save();
+    await wait(200);
+    leave();
+    saved();
+    await wait(MINUTE);
+    expect(app.sync).not.toHaveBeenCalled();
+  });
+
+  it('does not try again when somebody signs out during a download', async () => {
+    const leave = followOtherDevices('ann');
+    await wait(2000);
+    app.sync.mockClear();
+    let answer = () => {};
+    app.sync.mockReturnValue(new Promise((resolve) => { answer = () => resolve(false); }));
+    save();
+    await wait(200);
+    leave();
+    answer();
+    await wait(MINUTE);
+    expect(app.sync).toHaveBeenCalledOnce();
+  });
+
   it('never opens a connection when somebody signs out before it began', async () => {
     followOtherDevices('ann')();
     await wait(MINUTE);
