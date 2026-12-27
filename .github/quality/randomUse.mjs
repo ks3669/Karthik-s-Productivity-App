@@ -47,7 +47,7 @@ function behindWindow() {
 
 /** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
 const pressAgain = go => go().catch(error => {
-  if (!/Download is starting/.test(error.message)) throw error;
+  if (!/Download is starting|canceled by policy check/.test(error.message)) throw error;
   return go();
 });
 
@@ -69,8 +69,8 @@ async function use(browser, origin, seed) {
       } else if (what === 1) {
         story.push('back');
         await pressAgain(() => page.goBack());
-        // Before the first page there is the empty one of the test.
-        if (page.url() === 'about:blank') await page.goForward();
+        // Before the first page there is the empty one of the test. Safari's engine does not always say when it came forward from it.
+        if (page.url() === 'about:blank') await page.goto(origin);
       } else if (what < 5 || !there.length) {
         const key = ['Escape', 'Enter', 'Tab', 'ArrowDown', 'Backspace', 'ControlOrMeta+z', 'ControlOrMeta+k', 'ControlOrMeta+a', 'Space'][roll(9)];
         story.push(key);
@@ -93,11 +93,13 @@ async function use(browser, origin, seed) {
       assert.equal(seen.address, origin, 'the page is still the app');
       assert(!/Something went wrong/.test(seen.text), 'nothing went wrong');
       assert.deepEqual(seen.broken, [], 'the saved work is a list');
-      // A window needs a moment to take the keyboard.
-      if (await page.evaluate(behindWindow).catch(() => null)) {
-        await page.waitForTimeout(600);
-        assert.equal(await page.evaluate(behindWindow).catch(() => null), null, 'the keyboard is in the window that is open');
+      // A window needs a moment to take the keyboard, and one that has given it back needs a moment to fade away.
+      let behind = await page.evaluate(behindWindow).catch(() => null);
+      for (let i = 0; behind && i < 30; i += 1) {
+        await page.waitForTimeout(100);
+        behind = await page.evaluate(behindWindow).catch(() => null);
       }
+      assert.equal(behind, null, 'the keyboard is in the window that is open');
     }
     // After all that, the app opens and shows something.
     await page.goto('about:blank');

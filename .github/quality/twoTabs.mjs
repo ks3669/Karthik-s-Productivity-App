@@ -270,6 +270,8 @@ async function checkTimer(browser, origin) {
     const title = await tab.title();
     return title.startsWith(words) || title;
   }, `The tab shows ${words}`)));
+  // A page that still loads needs the clock for it.
+  await Promise.all(tabs.map(tab => tab.waitForFunction(() => document.title.includes('| Focus'))));
   await context.clock.pauseAt(begin + 595_000);
   await shows('00:05 | Focus');
   await context.clock.runFor(5000);

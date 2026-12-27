@@ -65,5 +65,12 @@ describe('a part of the app that gets lost on the way', () => {
     void askAgain(lostTimes(0)).then(shownAnyway);
     await vi.advanceTimersByTimeAsync(5000);
     expect(shownAnyway).toHaveBeenCalled();
+
+    // Nobody asks for this one any more, so every page opened from now on would wait for nothing.
+    link.setAttribute('data-gone', '');
+    const shownAtOnce = vi.fn();
+    void askAgain(lostTimes(0)).then(shownAtOnce);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shownAtOnce).toHaveBeenCalled();
   });
 });

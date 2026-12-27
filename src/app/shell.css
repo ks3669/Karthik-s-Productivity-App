@@ -585,7 +585,7 @@
     background: transparent;
     color: var(--pal-text-muted);
     font: inherit;
-    font-size: var(--text-2xs);
+    font-size: var(--text-dock);
     line-height: 1rem;
     touch-action: manipulation;
   }

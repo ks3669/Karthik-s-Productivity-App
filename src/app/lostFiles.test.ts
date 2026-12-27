@@ -50,6 +50,7 @@ describe('the script in the page that asks again for lost files', () => {
   it('stops after six times', async () => {
     lose('link', { rel: 'stylesheet', href: '/assets/a.css' });
     for (let i = 0; i < 10; i += 1) {
+      expect(styles()[0]?.hasAttribute('data-gone')).toBe(i > 5);
       await vi.advanceTimersByTimeAsync(30_000);
       styles()[0]?.dispatchEvent(new Event('error'));
     }
@@ -62,6 +63,21 @@ describe('the script in the page that asks again for lost files', () => {
     sessionStorage.setItem('loaded-again', '6');
     lose('script', { type: 'module', src: '/assets/app.js' });
     expect(document.querySelector('#root button')?.textContent).toBe('Try again');
+  });
+
+  it('still tells what the link from a mail said after it has loaded again, once', async () => {
+    const page = document.documentElement;
+    page.dataset.mailLink = 'confirmed';
+    lose('script', { type: 'module', src: '/assets/app.js' });
+    expect(sessionStorage.getItem('mail-link')).toBeNull();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sessionStorage.getItem('mail-link')).toBe('confirmed');
+    delete page.dataset.mailLink;
+    new Function(inPage)();
+    expect([page.dataset.mailLink, sessionStorage.getItem('mail-link')]).toEqual(['confirmed', null]);
+    delete page.dataset.mailLink;
+    new Function(inPage)();
+    expect(page.dataset.mailLink).toBeUndefined();
   });
 
   it('says that it is loading when the app takes long, but never over the app', async () => {

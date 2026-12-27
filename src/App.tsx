@@ -12,6 +12,7 @@ import { arriveOnPage, leavePage } from './core/ui/glide';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { CommandPalette } from './app/CommandPalette';
 import { HomeWithReminders } from './app/HomeWithReminders';
+import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
@@ -216,6 +217,7 @@ export function App() {
                 onClose={() => setPaletteOpen(false)}
                 onNavigate={(v) => navigateTo(v)}
               />
+              <KeepsHomeLine>
               <ErrorBoundary onResetHome={() => navigateTo('home')}>
                 <AppShell
                   activeView={view}
@@ -266,6 +268,7 @@ export function App() {
                   </Suspense>
                 </AppShell>
               </ErrorBoundary>
+              </KeepsHomeLine>
             </ReminderAlertsProvider>
             </PomodoroProvider>
             </VaultBoundary>

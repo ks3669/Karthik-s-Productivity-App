@@ -19,6 +19,12 @@
   --text-row--line-height: 1.4375rem;
   --text-base: 1rem;
   --text-base--line-height: 1.625rem;
+  /* Several words side by side that cannot wrap: the names in the bar of a phone, and a switch. Whoever has made
+     the letters of their phone much bigger gets them bigger as well, but only until they would touch. */
+  --text-dock: min(0.6875rem, 3.6vw);
+  --text-dock--line-height: 1rem;
+  --text-seg: min(0.8125rem, 4.1vw);
+  --text-seg--line-height: 1.25rem;
   /* Titles, in book letters: a month in a small calendar, a group in a list, a title with little
      room, the title of a card, what stands out on Home, and the one big title of a page. */
   --text-month: 1.0625rem;
@@ -39,7 +45,7 @@
   /* Only for a running clock: inside a card, and on a page of its own. */
   --text-clock-sm: 1.75rem;
   --text-clock-sm--line-height: 2.375rem;
-  --text-clock: 3.5rem;
+  --text-clock: min(3.5rem, 19vw);
   --text-clock--line-height: 4rem;
   /* The clock in front of the big picture, as big as the window allows. */
   --text-clock-xl: clamp(4rem, min(24vw, 18dvh), 13rem);

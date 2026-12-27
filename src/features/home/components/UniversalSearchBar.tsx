@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
 import { setPendingHighlightTarget, startNote } from '../../../core/bridge/playgroundBridge';
 import { SharedWorkspace } from '../../../core/contributions/workspace';
@@ -10,6 +10,7 @@ import { Ai, Stars } from '../../../core/ui/Ai';
 import { useSay } from '../../../core/ui/useSay';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { foundLines, needsDone, type FoundLine } from '../foundLines';
+import { homeLine, type HomeLine } from '../homeLine';
 import { FoundButton, FoundPanel } from './FoundPanel';
 
 /** With a finger the letters on the screen go away, or they would cover the line that says it was added. */
@@ -23,11 +24,15 @@ interface UniversalSearchBarProps {
   onAdd: (words: string) => Promise<boolean>;
   /** Words that were added and taken back. They stand in the line again, to change them or to try once more. */
   takenBack?: { words: string } | null;
+  /** Holds what is typed while another page is open. */
+  typed?: HomeLine;
 }
 
 /** The white line on Home: the one place to find something or to add it. What fits falls open below. */
-export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenBack }: UniversalSearchBarProps) {
-  const [query, setQuery] = useState('');
+export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenBack, typed }: UniversalSearchBarProps) {
+  const [own] = useState(homeLine);
+  const { read, write: setQuery, listen } = typed ?? own;
+  const query = useSyncExternalStore(listen, read);
   /** The panel closes when the keyboard goes somewhere else. The words stay and open it again. */
   const [open, setOpen] = useState(false);
   /** The line that was chosen with the arrow keys or the mouse. Enter runs it, or else the first one. */
@@ -63,7 +68,7 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenB
     answered.current = false;
     // On a phone that would open the keyboard.
     if (!isTouched()) field.current.focus();
-  }, [takenBack]);
+  }, [takenBack, setQuery]);
 
   const empty = () => {
     type('');
@@ -86,9 +91,19 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenB
     onNavigate('notes');
   };
 
+  /** What was used leaves the line, wherever somebody is by now. What was typed on meanwhile is the beginning of the next one. */
+  const takeOut = () => {
+    const there = read();
+    const isAll = there.trim() === words;
+    if (isAll) setQuery('');
+    else if (there.startsWith(query)) setQuery(there.slice(query.length).trimStart());
+    return isAll;
+  };
+
   /** The note opens on its page, ready to write in. */
   const startWriting = async () => {
     if (await startNote(words).then(Boolean, () => false)) {
+      takeOut();
       // Somebody who went to another page meanwhile is not called back.
       if (field.current) onNavigate('notes');
       return;
@@ -103,16 +118,11 @@ export function UniversalSearchBar({ reminders: saved, onNavigate, onAdd, takenB
     answered.current = true;
     if (line.kind === 'write') return startWriting();
     if (line.kind !== 'add') return openHit(line);
-    const isSaved = await onAdd(words);
-    const there = field.current?.value ?? '';
-    if (isSaved && there.trim() === words) {
-      setQuery('');
+    if ((await onAdd(words)) && takeOut()) {
       if (isTouched()) field.current?.blur();
       return;
     }
     answered.current = false;
-    // Somebody typed on while it was being saved. That is the beginning of the next one.
-    if (isSaved && there.startsWith(query)) setQuery(there.slice(query.length).trimStart());
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

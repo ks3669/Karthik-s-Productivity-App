@@ -82,6 +82,22 @@ async function checkWriting(browser, site) {
   assert.equal(await field.inputValue(), '');
   await later(page, 5);
   assert.equal(await release(page), '1', 'Nothing changes while somebody looks at it');
+  // Half a sentence on Home waits too, although another page is open.
+  const home = page.getByRole('searchbox', { name: /notes and reminders, or add one/ });
+  const go = view => page.evaluate(name => { location.hash = name; }, view);
+  await go('home');
+  await home.fill('Ask Mia about');
+  await go('reminder');
+  await field.waitFor();
+  await hide(page, true);
+  await later(page, 5);
+  assert.equal(await release(page), '1', 'It waits for the sentence on Home');
+  await hide(page, false);
+  await go('home');
+  assert.equal(await home.inputValue(), 'Ask Mia about');
+  await home.fill('');
+  await go('reminder');
+  await field.waitFor();
   await hide(page, true);
   await later(page, 2, 2);
   await page.getByLabel('Toggle reminder: Call the dentist').waitFor();
