@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { doubleTap, opened, until } from './account.mjs';
+import { doubleTap, opened, stopClock, until } from './account.mjs';
 
 // The start card on Home. It offers one thing at a time: a late task first, then the best batch,
 // then the next task of today, then the other late tasks, and what has no day only when none of
@@ -565,7 +565,7 @@ async function alertStaysInReach(browser, origin, screen) {
   // not part of Home: its button must be the thing a press reaches, even then. The clock of the page
   // stands still for it, because a slow machine needs longer to look than the moment lasts.
   await atRest('Pick another');
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+  await stopClock(page);
   await press('Pick another');
   const onTop = await page.evaluate(() => {
     const button = [...document.querySelectorAll('.alert-toast-card button')].find(b => b.textContent.trim() === 'Got it');

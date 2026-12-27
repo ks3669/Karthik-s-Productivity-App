@@ -35,13 +35,27 @@ export async function until(isTrue, words) {
   assert.fail(words);
 }
 /**
+ * Stops the clock of the page a moment from now. On a busy machine that moment can be over before the page hears of it,
+ * and a clock cannot be stopped in the past. Then it is asked again, with more time.
+ */
+export async function stopClock(page) {
+  for (const ahead of [1000, 3000, 10_000]) {
+    const isOver = await page.clock.pauseAt(await page.evaluate(() => Date.now()) + ahead).then(() => false, error => {
+      if (!/to the past/.test(error.message) || ahead === 10_000) throw error;
+      return true;
+    });
+    if (!isOver) return;
+  }
+}
+
+/**
  * A double click on one spot, whatever is there for the second press. The clock of the page stands still for it: on a
  * slow machine the second press would else come so late that the app rightly takes it for a wish of its own.
  */
 export async function doubleTap(page, button, { height = 0.5, gap = 150 } = {}) {
   await button.click({ trial: true });
   const box = await button.boundingBox();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+  await stopClock(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * height);
   for (const clickCount of [1, 2]) {
     if (clickCount === 2) await page.clock.runFor(gap);
