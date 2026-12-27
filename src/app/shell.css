@@ -365,7 +365,7 @@
   /* Home reaches from edge to edge, because its picture does. Its words keep to the middle by themselves.
      The sky begins behind the bar, so both look like one. */
   body[data-view='home'] {
-    --page-width: 200rem;
+    --page-width: 500rem;
   }
   body[data-view='home'] .ws-stage-body {
     display: flex;
@@ -464,7 +464,7 @@
       --page-width: 47.5rem;
     }
     body[data-view='home'] {
-      --page-width: 200rem;
+      --page-width: 500rem;
     }
     .ws-stage {
       --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
@@ -537,7 +537,7 @@
     border-bottom-color: transparent;
     transition: opacity 0.5s var(--soft);
   }
-  .ws-shell[data-sidebar='full'] .ws-bar > :not(.ws-bar-page) {
+  .ws-shell[data-sidebar='full'] :is(.ws-bar > :not(.ws-bar-page), .ws-shade) {
     display: none;
   }
   .ws-shell[data-sidebar='full'] > .ws-stage > .ws-stage-body {

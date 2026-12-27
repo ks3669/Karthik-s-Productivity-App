@@ -23,13 +23,28 @@ export function useQuiet(isRunning: boolean): Quiet {
   useEffect(() => {
     if (!isRunning) return;
     let timer = 0;
+    let isAway = false;
     const wait = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => (isBusy() ? wait() : setQuiet('away')), QUIET_AFTER);
+      timer = window.setTimeout(() => {
+        if (isBusy()) return wait();
+        isAway = true;
+        setQuiet('away');
+      }, QUIET_AFTER);
     };
     const wake = () => {
+      isAway = false;
       setQuiet((was) => (was === 'away' ? 'back' : was));
       wait();
+    };
+    // The button the keyboard is on cannot be seen either. So its first press only shows it again.
+    let isSwallowed = false;
+    const pressed = (event: KeyboardEvent) => {
+      const isPress = event.key === 'Enter' || event.key === ' ';
+      if (event.type === 'keydown') isSwallowed = isAway && isPress && Boolean(document.activeElement?.matches('button'));
+      // One browser presses a button only when the key goes up.
+      if (isSwallowed && isPress) event.preventDefault();
+      if (event.type === 'keydown') wake();
     };
     // A browser also says "moved" when only the page below the mouse has changed.
     let place = '';
@@ -38,14 +53,18 @@ export function useQuiet(isRunning: boolean): Quiet {
       if (place && now !== place) wake();
       place = now;
     };
-    const signs = ['pointerdown', 'keydown', 'wheel', 'focusin'] as const;
+    const signs = ['pointerdown', 'wheel', 'focusin'] as const;
+    const keys = ['keydown', 'keyup'] as const;
     wait();
     document.addEventListener('pointermove', moved);
     for (const sign of signs) document.addEventListener(sign, wake, { passive: true });
+    // Before the page itself hears the key.
+    for (const key of keys) document.addEventListener(key, pressed, { capture: true });
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('pointermove', moved);
       for (const sign of signs) document.removeEventListener(sign, wake);
+      for (const key of keys) document.removeEventListener(key, pressed, { capture: true });
       setQuiet('here');
     };
   }, [isRunning]);

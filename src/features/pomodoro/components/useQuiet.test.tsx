@@ -58,6 +58,30 @@ it('comes back with a key, and at once when the clock stops', () => {
   expect(now()).toBe('here');
 });
 
+it('takes no press of the keyboard on a button that nobody sees', () => {
+  const skip = document.body.appendChild(document.createElement('button'));
+  const press = (kind: string, key: string) => {
+    const event = new KeyboardEvent(kind, { key, bubbles: true, cancelable: true });
+    act(() => { document.activeElement!.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  show(true);
+  act(() => skip.focus());
+  expect(press('keydown', 'Enter')).toBe(false);
+  for (const key of ['Enter', ' ']) {
+    wait(4100);
+    expect(now()).toBe('away');
+    expect([press('keydown', key), press('keyup', key)], 'The first press only shows it').toEqual([true, true]);
+    expect(now()).toBe('back');
+    wait(400);
+    expect([press('keydown', key), press('keyup', key)], 'The second one counts').toEqual([false, false]);
+  }
+  // No button has the keyboard: the space bar stops the clock, as always.
+  act(() => skip.blur());
+  wait(4100);
+  expect(press('keydown', ' ')).toBe(false);
+});
+
 it('knows a mouse that lies still from one that moves', () => {
   show(true);
   does('pointermove', { clientX: 5, clientY: 5 });

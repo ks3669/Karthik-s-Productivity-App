@@ -286,7 +286,6 @@
     margin-bottom: auto;
     padding-bottom: max(8px, var(--tall) * 0.15 - var(--cards) * 0.6 - var(--question));
     text-align: center;
-    text-shadow: 0 0 22px color-mix(in srgb, var(--air-top) 60%, transparent);
   }
   .timer[data-view='scene'] .timer-clock {
     font-size: var(--text-clock-xl);

@@ -27,12 +27,4 @@
       ) bottom / 100% var(--shore) no-repeat;
     pointer-events: none;
   }
-  /* The upper edge has only the colour of the sky. So the glow of the moon is not cut off below the bar. */
-  .sky::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 64px;
-    background: linear-gradient(var(--air-top), transparent);
-  }
 }
