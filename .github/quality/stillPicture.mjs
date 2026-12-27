@@ -51,8 +51,14 @@ export async function pictureStaysStill(page) {
     assert.deepEqual(await namesInSight(page), [], 'No button says its name before the mouse is on it');
     for (const sign of await row.locator('.row-actions > .icon-btn').all()) {
       await sign.hover();
-      await page.waitForTimeout(60);
-      assert.deepEqual(await namesInSight(page), [await sign.getAttribute('data-name')], 'Only the button under the mouse says its name');
+      // Firefox tells the page a moment later that the mouse has gone on to the next button.
+      const name = await sign.getAttribute('data-name');
+      let inSight;
+      for (let tries = 0; tries < 30 && inSight?.join() !== name; tries++) {
+        await page.waitForTimeout(60);
+        inSight = await namesInSight(page);
+      }
+      assert.deepEqual(inSight, [name], 'Only the button under the mouse says its name');
     }
   }
   const { width, height } = page.viewportSize();

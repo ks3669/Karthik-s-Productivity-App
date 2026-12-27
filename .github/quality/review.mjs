@@ -70,7 +70,9 @@ async function yourWeek(browser, origin) {
   // The menu is in reach from the end of a long list. What it opens stands at the top, so the page goes there.
   await stage.evaluate(all => all.scrollTo(0, all.scrollHeight));
   const week = await openWeek(opened);
-  await until(() => week.evaluate(part => part.getBoundingClientRect().top > 0), 'your week can be seen');
+  await until(() => week.evaluate(part => part.getBoundingClientRect().top > 0), 'your week can be seen').catch(async () => {
+    assert.fail(`your week can be seen, but the page stopped at ${await stage.evaluate(all => `${all.scrollTop} of ${all.scrollHeight}`)}`);
+  });
   const lines = await week.getByRole('listitem').allInnerTexts();
   assert.deepEqual(lines.map(line => line.replace(/\s+/g, ' ').trim()), [
     '2 done on the first try', '1 moved first, then done', 'Evenings (5–9 PM) are when you move things most',
