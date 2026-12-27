@@ -148,7 +148,9 @@ async function oneAfterTheOther(browser, origin, screen) {
   assert.deepEqual(server.rows.get(TIMER), bens, 'signing in changes nothing of the account');
   await press('Start');
   await until(() => server.rows.get(TIMER).isRunning, 'the account saves its own round');
-  assert.deepEqual({ ...server.rows.get(TIMER), isRunning: false, endTime: null, remainingSeconds: 900 }, bens);
+  const { ends, ...bensTimer } = server.rows.get(TIMER);
+  assert.deepEqual({ ...bensTimer, isRunning: false, endTime: null, remainingSeconds: 900 }, bens);
+  assert.deepEqual(ends, [bensTimer.endTime], 'only the round of the one who is here now, and none of the person before');
   assert(!/Quokka|Wash/.test(JSON.stringify([...server.rows])), 'nobody else is in the account');
 
   // At the next visit nobody is signed in any more. The round of the guest went on meanwhile.
