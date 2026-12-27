@@ -494,6 +494,16 @@ async function theWordsOnIt(browser, origin) {
   await page.locator('.sea-hills').waitFor();
   await page.getByRole('group', { name: 'Move it to', exact: true }).waitFor();
   await readableOnThePicture(page, [[360, 640], [1440, 900]]);
+  // The same with nothing planned, and while a first step runs.
+  for (const [reminders, button] of [[[]], [[reminder('Finish the essay', once(TODAY))], 'Start 2 minutes']]) {
+    const other = await openWorkspace(browser, origin, reminders, at(9, 25));
+    await other.page.locator('.sea-hills').waitFor();
+    if (button) await other.page.getByRole('button', { name: button }).click();
+    await readableOnThePicture(other.page, [[360, 640]]);
+    errors.push(...other.errors);
+    left.push(...other.left);
+    await other.context.close();
+  }
   console.log('Home: every word on the picture can be read, in all looks, light and dark, by sun and by moon, passed');
   return { context, errors, left };
 }

@@ -103,6 +103,14 @@
   body[data-backdrop='picture'] .start :is(.or, .icon-btn) {
     color: var(--pal-text);
   }
+  /* They reach down to where the sun comes up, and that is as bright as the words at night. So the ground is the
+     dark of the sky. It is much lighter to paint than a soft shadow behind the letters, which nothing here has. */
+  body[data-backdrop='picture'] .start-acts > .btn.plain {
+    background: color-mix(in srgb, var(--air-top) 72%, transparent);
+  }
+  body[data-backdrop='picture'] .start-acts > .btn.plain:hover {
+    background: color-mix(in srgb, var(--air-top) 90%, var(--pal-text));
+  }
   /* The sky is darker than a page by day and brighter by night. Honey alone is too faint on it. */
   body[data-backdrop='picture'] .start-detail > .is-late {
     color: color-mix(in srgb, var(--late) 62%, var(--pal-text));
