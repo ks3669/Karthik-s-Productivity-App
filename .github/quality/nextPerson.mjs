@@ -169,7 +169,6 @@ async function oneAfterTheOther(browser, origin, screen) {
 async function inAnotherTab(browser, origin) {
   const { page, clock, tab, signOut, nothingOf, listen, told, startRound, done } =
     await start(browser, origin, DESKTOP, true, '/#pomodoro', { [TIMER]: timer('Quokka call', 3, 1234) });
-  const other = await tab('settings');
   await listen(page);
   await startRound(page);
   await page.clock.fastForward(4 * MINUTE);
@@ -178,6 +177,8 @@ async function inAnotherTab(browser, origin) {
   await page.locator('#startPauseBtn').click();
   await clock(page, 'Pause "Quokka call"');
 
+  // Only one tab tells that a round is over, whichever is first. So this one opens when that is done.
+  const other = await tab('settings');
   await signOut(other);
   await clock(page, '25:00 Start ""');
   assert.equal(await page.getByText('Round done.').count(), 0);
