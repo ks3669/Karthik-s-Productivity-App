@@ -6,7 +6,7 @@ export interface Bin {
   open: () => void;
 }
 
-/** The way to the Recycle Bin in a menu. The one below the list is far away when there are many notes. */
+/** The way to the Recycle Bin, in the menu of the list and of a note. */
 export function BinItem({ bin, close }: { bin: Bin; close: () => void }) {
   return (
     <button

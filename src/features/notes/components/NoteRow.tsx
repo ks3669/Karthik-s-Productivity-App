@@ -196,14 +196,14 @@ export function OwnRow({
             shares.every((share) => share.doc) &&
             version('Combine copies', () => onCombine(note.id))}
           <NoteActions note={note} isShared={isShared} onTogglePin={onTogglePin} onDelete={onDelete} />
+          <span className="note-facts" title={isShared ? 'About your private original' : undefined}>
+            {createdLabel(note.createdAt ?? note.updatedAt)} · {wordsLabel(words)}
+          </span>
         </>
       }
     >
       <div className="note-line">
         {hit?.excerpt ? <Found hit={hit} /> : <p className="note-library-summary">{excerpt}</p>}
-        <span className="note-facts" title={isShared ? 'About your private original' : undefined}>
-          {createdLabel(note.createdAt ?? note.updatedAt)} · {wordsLabel(words)}
-        </span>
       </div>
     </Row>
   );

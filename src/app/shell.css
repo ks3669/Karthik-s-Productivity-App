@@ -210,6 +210,10 @@
   body:is([data-view='settings'], [data-view='about']) {
     --page-width: 45rem;
   }
+  /* Notes are one column in the middle, however wide the window is. */
+  body[data-view='notes'] {
+    --page-width: 46rem;
+  }
   .ws-stage {
     --left: clamp(60px, 7cqw, 116px);
     --right: 28px;
@@ -230,6 +234,11 @@
   .ws-stage-body {
     display: grid;
     grid-template-columns: var(--left) minmax(0, var(--page-width)) minmax(var(--right), 1fr);
+  }
+
+  body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow) {
+    --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
+    --right: 0px;
   }
 
   .ws-bar {
@@ -350,6 +359,25 @@
   /* Also a narrower page begins right below its name. */
   .ws-stage-body > .page {
     margin-inline: 0;
+  }
+  /* A page that also has something to show in the room that is left (.fills) goes down to the edge of the window. */
+  .ws-stage-body:has(> .fills) {
+    grid-template-rows: 1fr;
+    align-content: stretch;
+    padding-bottom: 0;
+  }
+  .ws-stage-body:has(> .ws-notice ~ .fills) {
+    grid-template-rows: auto 1fr;
+  }
+  .ws-stage-body:has(> .ws-notice ~ .ws-notice ~ .fills) {
+    grid-template-rows: auto auto 1fr;
+  }
+  .ws-stage-body > .fills {
+    display: flex;
+    flex-direction: column;
+  }
+  .fills > * {
+    flex: none;
   }
   .ws-notice {
     margin-bottom: 16px;

@@ -6,7 +6,7 @@ import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../core/storage/scope';
 import {
-  all, button, field, goElsewhere, hidePage, note, noteTitle, open, press, row, said, setUp, showPage, stored, tearDown, titles, type, wait
+  all, button, field, goElsewhere, hidePage, note, noteTitle, open, openBin, press, row, said, setUp, showPage, stored, tearDown, titles, type, wait
 } from './testPage';
 
 vi.mock('../../core/bridge/localBridge', () => ({ localBridgeFetch: vi.fn() }));
@@ -135,7 +135,7 @@ describe('deleting and putting back', () => {
   it('puts back from the Recycle Bin, says so and shows it', async () => {
     await open([note('1', 'Trip'), note('2', 'Soup')]);
     await press(button('Delete note: Soup'));
-    await press(document.querySelector('.bin-open-btn')!);
+    await openBin();
     await press(button('Put it back: Soup'));
     await wait();
     expect(said()).toContain('Put back: Soup');
@@ -207,13 +207,26 @@ describe('a note that was asked for elsewhere', () => {
     expect(row('Soup').classList).toContain('just-found');
     expect(field('Search notes').value).toBe('');
 
-    await press(document.querySelector('.bin-open-btn')!);
+    await openBin();
     await find('1');
     expect(row('Trip').classList).toContain('just-found');
 
     await press(row('Trip'));
     await find('2');
     expect(row('Soup').classList).toContain('just-found');
+  });
+
+  it('opens the month it is folded into, and no month for a note that is not', async () => {
+    const day = 86_400_000;
+    await open(Array.from({ length: 20 }, (_, at) => note(`${at}`, `Note ${at}.`, { updatedAt: Date.now() - at * 40 * day })));
+    const opened = () => all('.note-fold-line[aria-expanded=true]').length;
+    await find('3');
+    expect(row('Note 3.').classList).toContain('just-found');
+    expect(opened()).toBe(0);
+    expect(row('Note 18.')).toBeUndefined();
+    await find('18');
+    expect(row('Note 18.').classList).toContain('just-found');
+    expect(opened()).toBe(1);
   });
 
   it('is the only one that is lit when another note was open', async () => {
@@ -240,7 +253,7 @@ describe('a note that was asked for elsewhere', () => {
     await wait(1);
     // Deleted again before it was lit, and put back from the bin.
     await press(button('Delete note: Soup'));
-    await press(document.querySelector('.bin-open-btn')!);
+    await openBin();
     await press(button('Put it back: Soup'));
     await wait(300);
     expect(button('Back to Notes')).toBeTruthy();
@@ -334,7 +347,7 @@ describe('a note that was started on Home', () => {
 
   it('opens also when Notes is on the screen already, and only once', async () => {
     await open([note('1', 'Trip')]);
-    await press(document.querySelector('.bin-open-btn')!);
+    await openBin();
     await act(async () => void (await startNote('call the plumber')));
     await wait();
     expect(noteTitle()?.value).toBe('Call the plumber');
@@ -491,7 +504,7 @@ describe('words in the white line, when somebody leaves', () => {
     expect(line().value).toBe('');
 
     await type(line(), 'more');
-    await press(document.querySelector('.bin-open-btn')!);
+    await openBin();
     await act(async () => hidePage());
     expect(isOpen()).toBe(false);
     await press(button('Back to Notes'));

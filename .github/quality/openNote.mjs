@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { openGuest, untilSettled } from './notes.mjs';
+import { openGuest, unfoldAll, untilSettled } from './notes.mjs';
 
 // One open note. It is one sheet to read and to write: pressing "Edit" moves no word, only the tools
 // come. On phones they stand at the bottom, above the keyboard. The workspace is a guest with made-up
@@ -264,6 +264,7 @@ async function withKeys(browser, origin) {
     }
     assert.fail(`${name} is more than ${most} steps away from the title`);
   };
+  await unfoldAll(page);
   await line.scrollIntoViewIfNeeded();
   const place = await scrolled();
   assert(place > 0, 'The list is scrolled');

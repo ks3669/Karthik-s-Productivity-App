@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { until } from './account.mjs';
+import { stopClock, until } from './account.mjs';
 
 // From a reminder to its clock and back. "Focus" opens a small card over the page, a press starts two minutes,
 // and holding makes them more. The card never fills the screen by itself and never starts a second clock. The
@@ -80,7 +80,7 @@ async function openGuest(browser, origin, { name, ...screen }, look = {}, prepar
     },
     /** A short press on "Hold to start". The clock of the page stands still for it: on a busy machine it would else count as a long one. */
     tapHold: async () => {
-      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+      await stopClock(page);
       await card.getByRole('button', { name: /^(Hold to start|Start \d+ minutes)$/ }).click();
       await page.clock.resume();
     },

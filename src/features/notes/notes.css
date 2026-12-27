@@ -1,14 +1,16 @@
 /* Notes: a list of quiet lines, and one sheet of paper to read or write on. */
 @layer components {
   /* ---------- The list ----------
-     The rows themselves are in `lines.css`. A note has no circle, so its words begin on the first line. */
+     One column for everybody, and large enough to read a note without opening it. The rows themselves are in
+     `lines.css`. A note has no circle, so its words begin on the first line. */
   .notes-list {
     --step: 0px;
-    --row-pad: 11px;
+    --row-pad: 15px;
+    --text-row: 1.125rem;
+    --text-row--line-height: 1.625rem;
+    --text-note: var(--text-sm);
+    --text-note--line-height: 1.375rem;
     margin-top: 12px;
-  }
-  .notes-page > .drawer {
-    margin-top: 14px;
   }
   /* The sign that starts a note stands where it stands in every white line, and is a button here. */
   .note-start > .icon-btn {
@@ -41,7 +43,8 @@
     cursor: pointer;
   }
   .note-library-title {
-    font-weight: 500;
+    font-family: var(--head);
+    font-weight: 600;
   }
   .note-library-pin {
     display: inline;
@@ -50,22 +53,21 @@
     vertical-align: -1px;
   }
   .note-line {
-    display: flex;
-    gap: 0 18px;
+    margin-top: 2px;
     color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
+    font-size: var(--text-note);
+    line-height: var(--text-note--line-height);
   }
   .note-library-summary {
-    min-width: 0;
+    display: -webkit-box;
     margin: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
-  /* While searching the found words must be in sight, wherever they are in the line. */
+  /* While searching the found words must be in sight, wherever they are in the text. */
   .note-library-summary.is-excerpt {
-    white-space: normal;
+    display: block;
   }
   /* When it was made and how long it is. That is seldom asked, so it only shows with the mouse or the
      keyboard on the note. Its room is kept free, so nothing moves. */
@@ -79,40 +81,139 @@
   .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
     opacity: 1;
   }
+  /* The name of the sign under the mouse takes their place. */
+  .note-library-card .row-actions:has(> .icon-btn:is(:hover, :focus-visible)) ~ .note-facts {
+    opacity: 0;
+    transition: none;
+  }
 
-  /* Two pages side by side: the notes go from the left one to the right one and back, line by line. */
-  @container stage (min-width: 1560px) {
-    .notes-page.spread.page {
-      display: block;
+  /* Older notes: one line for each month. */
+  .note-fold-line {
+    appearance: none;
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    padding: 14px 0;
+    border: 0;
+    background: none;
+    color: var(--pal-text-muted);
+    font: inherit;
+    font-size: var(--text-ui);
+    line-height: 1.625rem;
+    text-align: start;
+  }
+  .note-fold-name {
+    flex: none;
+    color: var(--pal-text);
+    font-family: var(--head);
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .note-fold-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .note-fold-titles {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note-fold-line > svg {
+    flex: none;
+    align-self: center;
+    transition: transform 0.2s var(--soft);
+  }
+  .note-fold-line[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
+  }
+  .note-fold-line:hover :is(.note-fold-name, .note-fold-titles) {
+    color: var(--pal-text);
+  }
+
+  /* ---------- Steps ----------
+     The notes at the lower end of the page lie on each other like the steps of an escalator, and each one opens
+     while it comes up. They follow the finger and nothing else: no script and no clock. The row itself stays where
+     it is and only what is in it is shifted, so everything that looks for the place of a note finds it. A browser
+     that does not know this, and whoever wants less movement, has the plain list. The months keep still, and so do
+     the notes in them: one that is shifted would lie on the line that was pressed to open them. */
+  .notes-list > * {
+    /* Whoever comes to a note with the keyboard or from a search sees it above the steps. */
+    scroll-margin-bottom: 170px;
+  }
+  .notes-list :is(.note-library-title, .note-fold-line) {
+    scroll-margin-block: 24px 170px;
+  }
+  .notes-list > .row::before {
+    display: none;
+  }
+  .notes-list > * + * > :is(.row-line, .note-fold-line)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--hair);
+    pointer-events: none;
+  }
+  /* What lies on top hides what is below it. */
+  .notes-list > .row > .row-line {
+    background: var(--pal-bg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .notes-list > .row:not(.ghost, .note-fold ~ .row) > .row-line {
+        animation: note-step linear backwards;
+        animation-timeline: view(block 0 -150px);
+        animation-range: entry 0% entry 320px;
+      }
+      .notes-list > .row:not(.ghost, .note-fold ~ .row) > .row-line > .row-words {
+        animation: note-clear linear backwards;
+        animation-timeline: view(block 0 -150px);
+        animation-range: entry 60px entry 260px;
+      }
     }
-    .notes-page > .note-start {
-      width: calc((100% - 88px) / 2 + 2 * var(--hang));
+  }
+  @keyframes note-step {
+    from {
+      transform: translateY(-150px);
     }
-    .notes-page > .library-filter {
-      position: absolute;
-      top: 7px;
-      left: calc(50% + 44px);
-      margin-top: 0;
+  }
+  @keyframes note-clear {
+    from {
+      opacity: 0.25;
     }
-    .notes-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      /* While the list keeps its height, its lines must not share the room that is left. */
-      align-content: start;
-      gap: 0 88px;
-    }
-    .notes-list > .row:nth-child(2)::before {
+  }
+
+  /* ---------- The sea ----------
+     It takes the room that a short list leaves free, from edge to edge, and gets smaller with every note until it
+     is gone. No word ever stands on it. */
+  .note-shore {
+    position: relative;
+    container: shore / size;
+    flex: 1 0 116px;
+    margin-inline: calc(-1 * (var(--gutter) + var(--left)));
+    pointer-events: none;
+  }
+  .note-shore > .sky {
+    inset: auto 0 0;
+    height: min(100%, 48dvh);
+  }
+  .note-shore > .sky::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(var(--pal-bg), transparent 50%);
+  }
+  /* The sun and the stars would stand in the part that fades away. */
+  .note-shore :is(.sea-orb, .sea-glow, .sea-edge, .sea-stars) {
+    display: none;
+  }
+  @container shore (max-height: 200px) {
+    .note-shore > .sky {
       display: none;
-    }
-    .notes-page:has(> .notes-list > :nth-child(2))::after {
-      content: '';
-      position: absolute;
-      top: 78px;
-      bottom: 0;
-      left: 50%;
-      width: 1px;
-      background: var(--hair);
-      pointer-events: none;
     }
   }
 
@@ -122,13 +223,8 @@
       display: none;
       opacity: 1;
     }
-    /* On a line of its own, or there is nothing left of the first words of the text. */
-    .note-library-card:has(.row-more [aria-expanded='true']) .note-line {
-      flex-wrap: wrap;
-    }
     .note-library-card:has(.row-more [aria-expanded='true']) .note-facts {
       display: inline;
-      flex-basis: 100%;
     }
   }
   @media (hover: hover) and (max-width: 700px) {
@@ -153,6 +249,11 @@
     }
   }
   @media (max-width: 700px) {
+    .notes-list {
+      --text-row: 1.1875rem;
+      --text-note: 0.9375rem;
+      --text-note--line-height: 1.4375rem;
+    }
     .library-filter {
       margin-inline-start: -11px;
     }
