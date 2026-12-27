@@ -24,7 +24,7 @@ const onNear = vi.fn();
 const tick = vi.fn();
 let root: Root | null = null;
 
-/** The two days with a list that changes when something in it is ticked, as the real one does. */
+/** The days with a list that changes when something in it is ticked, as the real one does. */
 function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>>) {
   const [all, setAll] = useState(start);
   const reminders = {
@@ -42,12 +42,14 @@ async function show(start: ReminderItem[], more: Partial<ComponentProps<typeof P
 }
 const passTime = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-const list = (name: string) => document.querySelector(`[role="list"][aria-label="${name}"]`)!;
-const rows = (name = 'Today') => [...list(name).querySelectorAll('[role="listitem"]')];
+const list = (name: string) => document.querySelector(`[role="list"][aria-label="${name}"]`);
+const rows = (name = 'Today') => [...(list(name)?.querySelectorAll('[role="listitem"]') ?? [])];
 const read = (name?: string) => rows(name).map((row) => row.textContent!.trim());
 const circle = (title: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Toggle reminder: ${title}"]`);
 const words = (title: string) => [...document.querySelectorAll<HTMLElement>('.row-words')].find((one) => one.textContent!.startsWith(title))!;
-const said = () => document.querySelector('.day-said');
+const headings = () => [...document.querySelectorAll('.day:not(.is-away) h2')].map((one) => one.textContent);
+const nextDays = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="The next days"] button')];
+const look = (at: number) => act(async () => nextDays()[at].click());
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -63,23 +65,51 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('today and tomorrow on Home', () => {
-  it('shows each one with its time, marks the late ones, and says beside the heading what comes next', async () => {
+describe('today and the next days on Home', () => {
+  it('shows each one with its time, and marks the late ones', async () => {
     await show([LATE, LUNCH, DENTIST, task('Someday')]);
     expect(read()).toEqual(['Send the invoice since yesterday Urgent', 'Lunch 12:30 PM', 'Someday any day']);
-    expect(read('Tomorrow')).toEqual(['Dentist 2:30 PM']);
     expect([...document.querySelectorAll('.is-late')].map((one) => one.textContent)).toEqual(['since yesterday']);
-    expect(said()!.textContent).toBe('Next at 12:30 PM: Lunch');
-    expect(said()!.closest('.day-head')).not.toBeNull();
-    expect(document.querySelector('section')!.getAttribute('aria-label')).toBe('Today and Tomorrow Summary');
+    expect([headings(), document.querySelector('section')!.getAttribute('aria-label')]).toEqual([['Today'], 'Today and the next days']);
   });
 
-  it('leaves out the one on the start card, and says so calmly when nothing else is left', async () => {
-    await show([LUNCH], { onCard: LUNCH });
-    expect(read()).toEqual([]);
-    // Below the heading, where the lines would be.
-    expect([said()!.textContent, said()!.closest('.day-head')]).toEqual(['Nothing else for today.', null]);
-    expect(read('Tomorrow')).toEqual(['Nothing planned yet.']);
+  it('leaves out the one on the start card, and has no empty list when nothing else is left', async () => {
+    await show([LUNCH, DENTIST], { onCard: LUNCH });
+    expect([list('Today'), headings()]).toEqual([null, []]);
+    expect(nextDays()).toHaveLength(6);
+  });
+
+  it('says that there is more than what is on the card', async () => {
+    await show([LATE, LUNCH], { onCard: LATE });
+    expect([headings(), read()]).toEqual([['Also today'], ['Lunch 12:30 PM']]);
+  });
+
+  it('names the next six days, and how much is planned for each', async () => {
+    await show([DENTIST, task('Pack', TOMORROW), task('Trip', '2026-12-27')]);
+    expect(nextDays().map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Tomorrow, 2 planned', 'Friday 25, nothing planned', 'Saturday 26, nothing planned',
+      'Sunday 27, 1 planned', 'Monday 28, nothing planned', 'Tuesday 29, nothing planned'
+    ]);
+    expect(nextDays().map((one) => one.querySelectorAll('.dot').length)).toEqual([2, 0, 0, 1, 0, 0]);
+  });
+
+  it('shows a day when it is pressed, and today again when it is pressed once more or with the way back', async () => {
+    await show([LUNCH, DENTIST, task('Trip', '2026-12-27')]);
+    await look(0);
+    expect([headings(), read('Tomorrow'), nextDays()[0].getAttribute('aria-pressed')]).toEqual([['Tomorrow'], ['Dentist 2:30 PM'], 'true']);
+    // Today keeps its place, so that the days do not jump away from the mouse. It only cannot be seen.
+    expect(list('Today')!.closest('.day')!.classList.contains('is-away')).toBe(true);
+    await look(3);
+    expect([headings(), read('Sunday, December 27')]).toEqual([['Sunday, December 27'], ['Trip']]);
+    await look(1);
+    expect(read('Friday, December 25')).toEqual(['Nothing planned yet.']);
+    await look(1);
+    expect(headings()).toEqual(['Today']);
+    await look(0);
+    await act(async () => document.querySelector<HTMLButtonElement>('.day-head button')!.click());
+    expect([headings(), nextDays().some((one) => one.getAttribute('aria-pressed') === 'true')]).toEqual([['Today'], false]);
+    // Not even the keyboard gets into the list that nobody sees: it is not drawn at all then.
+    expect(document.querySelectorAll('.day')).toHaveLength(1);
   });
 
   it('lets a tick be seen for a moment, and then the line goes', async () => {
@@ -119,6 +149,7 @@ describe('today and tomorrow on Home', () => {
     await show([LATE, LUNCH, DENTIST]);
     act(() => words('Send the invoice').click());
     expect(onOpen).toHaveBeenLastCalledWith('Send the invoice');
+    await look(0);
     act(() => words('Dentist').click());
     expect(onOpen).toHaveBeenLastCalledWith('Dentist');
 
@@ -132,6 +163,7 @@ describe('today and tomorrow on Home', () => {
 
   it('has one that comes every day under both days, opens it from both, and takes both lines away with one tick', async () => {
     await show([task('Vitamins', null, null, { schedule: { date: '2026-12-01', time: '08:00', repeat: 'daily' } })]);
+    await look(0);
     expect([read(), read('Tomorrow')]).toEqual([['Vitamins since 8:00 AM'], ['Vitamins 8:00 AM']]);
     for (const line of document.querySelectorAll<HTMLElement>('.row-words')) act(() => line.click());
     expect(onOpen.mock.calls).toEqual([['Vitamins'], ['Vitamins']]);
@@ -151,7 +183,8 @@ describe('today and tomorrow on Home', () => {
   it('has something to tick for today, and nothing for tomorrow', async () => {
     await show([LUNCH, DENTIST]);
     expect(circle('Lunch')).not.toBeNull();
-    expect(list('Tomorrow').querySelector('input')).toBeNull();
+    await look(0);
+    expect(list('Tomorrow')!.querySelector('input')).toBeNull();
   });
 
   it('draws two saved ones with the same id as two lines', async () => {

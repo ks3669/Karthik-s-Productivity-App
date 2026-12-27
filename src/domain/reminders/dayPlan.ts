@@ -49,6 +49,22 @@ function byDayThenTime(a: PlannedTask, b: PlannedTask): number {
   return (a.minutes ?? MINUTES_IN_DAY) - (b.minutes ?? MINUTES_IN_DAY);
 }
 
+/** The open reminders that fall on this day, by the clock. For a day that is still to come, so none is late. */
+export function dueOn(reminders: unknown, day: Date): PlannedTask[] {
+  const due: PlannedTask[] = [];
+  for (const reminder of Array.isArray(reminders) ? reminders : []) {
+    if (!isOpenReminder(reminder)) continue;
+    try {
+      const schedule = scheduleOf(reminder);
+      if (!occursOnDate(schedule, day)) continue;
+      due.push({ reminder, day: toIsoDate(day), minutes: parseTimeMinutes(schedule?.time), late: false });
+    } catch {
+      // One damaged reminder must not hide all the others.
+    }
+  }
+  return due.sort(byDayThenTime);
+}
+
 /**
  * Sorts every open reminder into what is late, what is due today and what is due tomorrow,
  * as seen at the moment `now`. It only looks at what it is given and changes nothing, so the
@@ -66,12 +82,10 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const todayIso = toIsoDate(today);
-  const tomorrowIso = toIsoDate(tomorrow);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const earlier: PlannedTask[] = [];
   const dueToday: PlannedTask[] = [];
-  const dueTomorrow: PlannedTask[] = [];
   let undatedCount = 0;
 
   for (const reminder of Array.isArray(reminders) ? reminders : []) {
@@ -96,10 +110,6 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
         if (reminder.tag === 'Today' || reminder.tag === 'Urgent') dueToday.push(todays());
         else undatedCount += 1;
       }
-
-      if (occursOnDate(schedule, tomorrow)) {
-        dueTomorrow.push({ reminder, day: tomorrowIso, minutes, late: false });
-      }
     } catch {
       // One damaged reminder must not hide all the others.
     }
@@ -107,7 +117,6 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
 
   earlier.sort(byDayThenTime);
   dueToday.sort(byDayThenTime);
-  dueTomorrow.sort(byDayThenTime);
 
   const nextUp = dueToday.find((task) => task.minutes !== null && !task.late) ?? null;
   // A task turns late the minute after its time, so that is when the plan must be made again.
@@ -117,5 +126,5 @@ export function planDay(reminders: unknown, now: Date): DayPlan {
       ? new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, turnsLateAt)
       : tomorrow;
 
-  return { earlier, today: dueToday, tomorrow: dueTomorrow, undatedCount, nextUp, goodUntil };
+  return { earlier, today: dueToday, tomorrow: dueOn(reminders, tomorrow), undatedCount, nextUp, goodUntil };
 }

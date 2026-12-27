@@ -433,6 +433,15 @@
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
   }
+  /* A few words more about what can be chosen, and the sign that it is on. */
+  .menu-about {
+    display: block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-xs);
+  }
+  .menu-on {
+    margin-inline-start: auto;
+  }
   .menu-line {
     height: 1px;
     margin: 6px 12px;

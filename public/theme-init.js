@@ -4,6 +4,8 @@
   var palette = 'velvet';
   var mode = 'system';
   var view = 'home';
+  var backdrop = 'picture';
+  var hour = new Date().getHours();
   try {
     var h = (window.location.hash || '').replace(/^#/, '');
     if (/^(pomodoro|reminder|notes|settings|about)$/.test(h)) view = h;
@@ -15,6 +17,8 @@
     ) || 'null') || {};
     if (/^(velvet|monochrome|classic|matcha|sandstone|lavender)$/.test(look.palette)) palette = look.palette;
     if (look.homeMode === 'dark' || look.homeMode === 'light') mode = look.homeMode;
+    if (/^(colors|plain)$/.test(look.backdrop)) backdrop = look.backdrop;
+    if (backdrop === 'plain') palette = 'monochrome';
   } catch (e) {}
   if (mode === 'system') {
     mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -24,6 +28,8 @@
     body.setAttribute('data-view', view);
     body.setAttribute('data-theme-palette', palette);
     body.setAttribute('data-active-mode', mode);
+    body.setAttribute('data-backdrop', backdrop);
+    body.setAttribute('data-sky', hour >= 4 && hour < 17 ? 'sun' : 'moon');
   }
   if (document.body) return dress(document.body);
   // The page itself comes a moment later. This runs right when it does, still before it is painted.

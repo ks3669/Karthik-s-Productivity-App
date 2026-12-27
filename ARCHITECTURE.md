@@ -38,7 +38,7 @@ and other environmental inputs explicitly where practical. For example, Notes, G
 voice use the same reminder parser with a reference date. Search reads the same note and
 reminder types as the editors.
 
-Home receives prefetchService and the running timer's time from App. Keep lazy page imports in the application layer
+Home receives prefetchService and the length of a focus round from App. Keep lazy page imports in the application layer
 so importing a shared hook does not pull the page into the startup bundle. The two
 cross-feature entry points are gmail/useEmailReview and pomodoro/provider. Review a new
 entry point for cycles and bundle impact before adding it to the architecture test.
@@ -53,7 +53,10 @@ The look is calm on purpose: one strong button per view, plain rows instead of b
 only where it means something (a category, late, delete). What is used rarely sits in a More menu.
 
 - `src/styles/tokens.css` is the only place with colours, letter sizes, weights, corners and
-  shadows. The ten looks (five palettes, light and dark) are there. To change a look, change a token.
+  shadows. The twelve looks (six palettes, light and dark) are there. To change a look, change a token.
+- Behind Home lies a picture (`src/core/ui/Sky.tsx`). It is drawn with the tokens of the look: `--sun-…` from
+  four in the morning, `--moon-…` from five in the afternoon. A new look needs both, for light and for dark.
+  People can turn it off (`backdrop` in the settings), so nothing may be said by the picture alone.
 - `src/styles/controls.css` holds the shared pieces: buttons, menus, fields, dialogs, rows. Use them
   and `src/core/ui` (`PageHeader`, `MoreMenu`, `Dialog`, `Notice`, `RowActions`) before writing new ones.
 - What only one area needs is in one CSS file next to its components, inside `@layer components`.
@@ -64,7 +67,8 @@ only where it means something (a category, late, delete). What is used rarely si
 - Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
 
 `.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,
-a class with two homes, and text too faint to read in any of the ten looks. `.github/quality/look.mjs`
+a class with two homes, and text too faint to read in any of the looks. `.github/quality/sky.mjs` measures
+the words that stand on the picture. `.github/quality/look.mjs`
 opens the built site and stops a flash of the wrong colours, sideways scrolling, notes whose text or
 cursor changes by itself, places too small for a finger, and a press that does more than it should.
 
@@ -85,8 +89,8 @@ and literal dynamic imports in browser TypeScript, excluding tests and declarati
 Use relative paths for local modules. Update the checker if introducing aliases or
 computed import paths. Integration tests can deliberately cross boundaries.
 
-For navigation changes, open the production preview as a guest, focus the Notes and
-Reminders cards on Home, then open each and verify its content after the transition.
+For navigation changes, open the production preview as a guest, focus Notes and
+Reminders in the menu, then open each and verify its content after the transition.
 Compare the initial script and lazy chunks with the previous build.
 
 ## Workspace privacy (non-negotiable)

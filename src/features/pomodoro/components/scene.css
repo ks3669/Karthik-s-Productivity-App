@@ -64,15 +64,14 @@
   .scene-start {
     left: calc(var(--isle) * -0.16);
   }
-  /* Far away it is pale, as if in the mist. It gets its colours while the boat comes nearer. */
   .scene-far {
     right: 0;
-    opacity: calc(0.6 + 0.4 * var(--awake));
-    filter: saturate(calc(0.4 + 0.6 * var(--awake)));
-    transition: opacity 1s linear;
   }
-  .scene-mirror {
-    opacity: 0.4;
+  :is(.scene-start, .scene-far) > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
   }
 
   .scene-way {
@@ -182,36 +181,4 @@
   .sea-star { fill: var(--sea-star); }
   .sea-far { fill: var(--sea-far); }
   .sea-near { fill: var(--sea-near); }
-  .sea-lamp { fill: var(--sea-lamp); }
-  .sea-stone { fill: var(--sea-stone); }
-  .sea-stone-dark { fill: var(--sea-stone-dark); }
-  .sea-stone-deep { fill: var(--sea-stone-deep); }
-  .sea-hull { fill: var(--sea-hull); }
-  .sea-sail { fill: var(--sea-sail); }
-  .sea-sail-shade { fill: var(--sea-sail-shade); }
-  .sea-leaf { fill: var(--sea-leaf); }
-  .sea-leaf-dark { fill: var(--sea-leaf-dark); }
-  .sea-leaf-deep { fill: var(--sea-leaf-deep); }
-  .sea-sand { fill: var(--sea-sand); }
-  .sea-tower { fill: var(--sea-tower); }
-  .sea-brick { fill: var(--sea-brick); }
-  .sea-clay { fill: var(--sea-clay); }
-  .sea-ochre { fill: var(--sea-ochre); }
-  .sea-blue { fill: var(--sea-blue); }
-  .sea-rose { fill: var(--sea-rose); }
-  .sea-roof { fill: var(--sea-roof); }
-  .sea-shade { fill: var(--sea-shade); }
-  .sea-line {
-    fill: none;
-    stroke: var(--sea-stone-deep);
-    stroke-width: 4;
-  }
-  .sea-beam-start {
-    stop-color: var(--sea-beam);
-    stop-opacity: 0.22;
-  }
-  .sea-beam-end {
-    stop-color: var(--sea-beam);
-    stop-opacity: 0;
-  }
 }

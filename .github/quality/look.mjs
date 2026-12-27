@@ -166,7 +166,7 @@ const measure = () => {
     wide: Math.max(document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth, ...all('.ws-bar button').map(({ right }) => right - innerWidth)),
     cut: title ? title.scrollWidth - Math.ceil(place(title).width) : 0,
     over: Math.max(0, ...line.slice(1).map(({ left }, before) => Math.round(line[before].right - left))),
-    name: place(title).left, first: place(document.querySelector('.ws-stage-body > .page')).left
+    name: place(title).left, first: place(document.querySelector('.ws-stage-body > .page')).left, edge: place(body).left
   };
   bell.remove();
   return seen;
@@ -202,14 +202,19 @@ async function staysInside(browser, origin, errors, phone = false) {
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : isHidden ? '.ws-stage' : '.ws-sidebar').waitFor();
       await arrive(page, view);
-      const { wide, cut, over, name, first } = await page.evaluate(measure);
+      const { wide, cut, over, name, first, edge } = await page.evaluate(measure);
       assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // On a page as wide as two, the timer stands in the middle.
       if (view === 'pomodoro' && width === 1560) continue;
+      // The picture on Home reaches from edge to edge. Where its words stand is looked at in home.mjs.
+      if (view === 'home') {
+        assert.equal(first, edge, `Home begins at the edge at ${width}`);
+        continue;
+      }
       starts.add(Math.round(first));
-      if (view !== 'home' && view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
+      if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
 

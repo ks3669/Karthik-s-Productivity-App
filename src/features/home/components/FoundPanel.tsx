@@ -7,6 +7,9 @@ import { needsDone, type FoundLine } from '../foundLines';
 
 const ICONS = { reminder: WORKSPACE_SERVICE_ICONS.reminder, note: WORKSPACE_SERVICE_ICONS.notes, add: Plus, write: FileText };
 
+/** Here the letters of the keyboard cover the lower half of the page. */
+const HAS_LETTERS_ON_SCREEN = '(max-width: 700px), (pointer: coarse)';
+
 /**
  * What falls open below the white line. When it closes it keeps its last lines until it has faded away,
  * and for a moment it still catches a second press, which would land on the page below.
@@ -27,6 +30,22 @@ export function FoundPanel({ open, words, children }: { open: boolean; words: st
   useEffect(() => {
     if (words && box.current) box.current.scrollTop = 0;
   }, [words]);
+
+  // The line stands in the middle of the page. On a phone it goes up to the top when something is found, on
+  // a big screen the page moves only as far as the lines need. Lines that come in later need more. Not before
+  // a word is typed: the page would move away under a finger that taps twice.
+  useEffect(() => {
+    if (!open || !box.current || typeof ResizeObserver === 'undefined') return;
+    const isSmall = window.matchMedia?.(HAS_LETTERS_ON_SCREEN).matches;
+    const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const part = isSmall ? box.current.parentElement : box.current;
+    // It also tells the size at the beginning.
+    const watch = new ResizeObserver(() =>
+      part?.scrollIntoView({ block: isSmall ? 'start' : 'nearest', behavior: isStill ? 'auto' : 'smooth' })
+    );
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [open]);
 
   useEffect(() => {
     if (open || !last) return;

@@ -20,7 +20,7 @@
   --text-base: 1rem;
   --text-base--line-height: 1.625rem;
   /* Titles, in book letters: a month in a small calendar, a group in a list, a title with little
-     room, the title of a card, and the one big title of a page. */
+     room, the title of a card, what stands out on Home, and the one big title of a page. */
   --text-month: 1.0625rem;
   --text-month--line-height: 1.75rem;
   --text-group: 1.125rem;
@@ -29,8 +29,13 @@
   --text-snug--line-height: 1.75rem;
   --text-xl: 1.25rem;
   --text-xl--line-height: 1.75rem;
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.25rem;
   --text-hero: 2rem;
   --text-hero--line-height: 2.5rem;
+  /* The greeting on Home, which stands alone in front of a picture. */
+  --text-hello: 2.375rem;
+  --text-hello--line-height: 2.875rem;
   /* Only for a running clock: inside a card, and on a page of its own. */
   --text-clock-sm: 1.75rem;
   --text-clock-sm--line-height: 2.375rem;
@@ -119,6 +124,10 @@ html {
   :root {
     --text-hero: 1.625rem;
     --text-hero--line-height: 2.125rem;
+    --text-title: 1.4375rem;
+    --text-title--line-height: 1.875rem;
+    --text-hello: 1.75rem;
+    --text-hello--line-height: 2.25rem;
   }
 }
 
@@ -207,6 +216,19 @@ body {
   --sea-rose: #cf7f9c;
   --sea-roof: #7c4458;
   --sea-shade: rgb(40 24 60 / 0.16);
+
+  /* The big picture: the sea, behind Home. Each look has it four times, by day and by night, with the sun
+     in the morning and in the day (--sun-…) and with the moon from the evening on (--moon-…). Four colours
+     are enough: the sky at its top, in the middle and low above the hills, and the hill that is nearest.
+     Everything else is mixed from them, here and in core/ui/sea.css. Words only stand on the top and the
+     middle of the sky. */
+  --air-top: var(--sun-top);
+  --air-mid: var(--sun-mid);
+  --air-low: var(--sun-low);
+  --air-hill: var(--sun-hill);
+  --air-orb: #fffaf0;
+  --air-glow: #fff3d8;
+  --air-stars: 0;
 }
 
 body[data-active-mode='dark'] {
@@ -261,6 +283,27 @@ body[data-active-mode='dark'] {
   --sea-rose: #bd6a8b;
   --sea-roof: #5b2f47;
   --sea-shade: rgb(16 8 32 / 0.3);
+
+  --air-orb: #ffe3b8;
+  --air-glow: #ffb979;
+  --air-stars: 0.55;
+}
+
+/* From five in the evening until four in the morning the moon is up. See `skyAt` in ThemeContext. */
+body[data-sky='moon'] {
+  --air-top: var(--moon-top);
+  --air-mid: var(--moon-mid);
+  --air-low: var(--moon-low);
+  --air-hill: var(--moon-hill);
+  --air-orb: #ffffff;
+  --air-glow: #fbf4ff;
+  --air-stars: 0.8;
+}
+body[data-sky='moon'][data-active-mode='dark'] {
+  --air-orb: #fff1d2;
+  /* A little of the sky it stands in, or a violet light would hang over green hills. */
+  --air-glow: color-mix(in srgb, var(--moon-low) 55%, var(--air-orb));
+  --air-stars: 1;
 }
 
 /* At night a window or a menu is a step lighter than the page, and the quiet fill would nearly vanish
@@ -293,6 +336,14 @@ body[data-theme-palette='velvet'] {
   --tile-1: #f6e1e7;
   --tile-2: #f3e8cd;
   --tile-3: #e0daf3;
+  --sun-top: #bcd3ea;
+  --sun-mid: #e6dfec;
+  --sun-low: #fdeada;
+  --sun-hill: #777fab;
+  --moon-top: #c3c0e4;
+  --moon-mid: #dfcfe6;
+  --moon-low: #f8d3cf;
+  --moon-hill: #7d74a6;
 }
 
 body[data-theme-palette='velvet'][data-active-mode='dark'] {
@@ -314,6 +365,14 @@ body[data-theme-palette='velvet'][data-active-mode='dark'] {
   --tile-1: #38222b;
   --tile-2: #352d22;
   --tile-3: #29243f;
+  --sun-top: #17142a;
+  --sun-mid: #57406b;
+  --sun-low: #e6a583;
+  --sun-hill: #241f3f;
+  --moon-top: #0b0a16;
+  --moon-mid: #241e42;
+  --moon-low: #5c4a78;
+  --moon-hill: #18152c;
 }
 
 /* Studio Monochrome: white by day, black by night, and greys. Without colour the strength of the
@@ -338,6 +397,14 @@ body[data-theme-palette='monochrome'] {
   --tile-1: #e6e6e6;
   --tile-2: #e6e6e6;
   --tile-3: #e6e6e6;
+  --sun-top: #e0e0e0;
+  --sun-mid: #f0f0f0;
+  --sun-low: #fcfcfc;
+  --sun-hill: #a4a4a4;
+  --moon-top: #cfcfcf;
+  --moon-mid: #e2e2e2;
+  --moon-low: #f3f3f3;
+  --moon-hill: #949494;
 }
 
 body[data-theme-palette='monochrome'][data-active-mode='dark'] {
@@ -360,6 +427,14 @@ body[data-theme-palette='monochrome'][data-active-mode='dark'] {
   --tile-1: #2b2b2b;
   --tile-2: #2b2b2b;
   --tile-3: #2b2b2b;
+  --sun-top: #0a0a0a;
+  --sun-mid: #3f3f3f;
+  --sun-low: #b9b9b9;
+  --sun-hill: #1c1c1c;
+  --moon-top: #000000;
+  --moon-mid: #1d1d1d;
+  --moon-low: #525252;
+  --moon-hill: #101010;
 }
 
 /* Classic Ocean: the deep water, mist and coral of the app's own icon. */
@@ -385,6 +460,14 @@ body[data-theme-palette='classic'] {
   --tile-1: #f6e2e0;
   --tile-2: #f8ebcf;
   --tile-3: #d3e7ef;
+  --sun-top: #b2d7ea;
+  --sun-mid: #d9ecf1;
+  --sun-low: #fdefd6;
+  --sun-hill: #5b92ab;
+  --moon-top: #aac6df;
+  --moon-mid: #d0dcea;
+  --moon-low: #f6d5ca;
+  --moon-hill: #5b819f;
 }
 
 body[data-theme-palette='classic'][data-active-mode='dark'] {
@@ -407,6 +490,14 @@ body[data-theme-palette='classic'][data-active-mode='dark'] {
   --tile-1: #4a3238;
   --tile-2: #443b27;
   --tile-3: #17465a;
+  --sun-top: #0a1d2b;
+  --sun-mid: #2a5468;
+  --sun-low: #f0b38b;
+  --sun-hill: #103040;
+  --moon-top: #06151f;
+  --moon-mid: #123a4e;
+  --moon-low: #3b7488;
+  --moon-hill: #0b2532;
 }
 
 /* Its left menu is deep water also by day, so everything in it has light colours of its own. */
@@ -447,6 +538,14 @@ body[data-theme-palette='matcha'] {
   --tile-1: #f4e2d6;
   --tile-2: #f3e9c9;
   --tile-3: #d8e8d3;
+  --sun-top: #cde3e0;
+  --sun-mid: #e5eedb;
+  --sun-low: #fbefcc;
+  --sun-hill: #729f81;
+  --moon-top: #bfd6d2;
+  --moon-mid: #dbe4d3;
+  --moon-low: #f3dbbf;
+  --moon-hill: #6d917d;
 }
 
 body[data-theme-palette='matcha'][data-active-mode='dark'] {
@@ -469,6 +568,14 @@ body[data-theme-palette='matcha'][data-active-mode='dark'] {
   --tile-1: #3d2b24;
   --tile-2: #38331f;
   --tile-3: #24402f;
+  --sun-top: #101c19;
+  --sun-mid: #3b5b49;
+  --sun-low: #e8b983;
+  --sun-hill: #1a2f25;
+  --moon-top: #0a1310;
+  --moon-mid: #1c382c;
+  --moon-low: #4f7a5e;
+  --moon-hill: #13241c;
 }
 
 /* Desert Sandstone: warm clay, with the grey green of desert sage. */
@@ -490,6 +597,14 @@ body[data-theme-palette='sandstone'] {
   --tile-1: #f8e2dc;
   --tile-2: #f5e8ca;
   --tile-3: #e6ebd3;
+  --sun-top: #d2dfe7;
+  --sun-mid: #f3e6d6;
+  --sun-low: #fde2b6;
+  --sun-hill: #bf8e6b;
+  --moon-top: #d6cbdd;
+  --moon-mid: #eed7c9;
+  --moon-low: #f6c29f;
+  --moon-hill: #ae7d66;
 }
 
 body[data-theme-palette='sandstone'][data-active-mode='dark'] {
@@ -511,6 +626,14 @@ body[data-theme-palette='sandstone'][data-active-mode='dark'] {
   --tile-1: #422b26;
   --tile-2: #3d3220;
   --tile-3: #343823;
+  --sun-top: #1d1512;
+  --sun-mid: #6b3f33;
+  --sun-low: #f0a565;
+  --sun-hill: #38231c;
+  --moon-top: #110d0f;
+  --moon-mid: #352522;
+  --moon-low: #7a5443;
+  --moon-hill: #211815;
 }
 
 /* Lavender Dusk */
@@ -532,6 +655,14 @@ body[data-theme-palette='lavender'] {
   --tile-1: #f8e1e8;
   --tile-2: #f4e9d1;
   --tile-3: #e5dff8;
+  --sun-top: #c8ccf3;
+  --sun-mid: #e6def6;
+  --sun-low: #fde2e6;
+  --sun-hill: #8e82c6;
+  --moon-top: #bcb8ea;
+  --moon-mid: #d7c9f0;
+  --moon-low: #f3c8dc;
+  --moon-hill: #8476bd;
 }
 
 body[data-theme-palette='lavender'][data-active-mode='dark'] {
@@ -553,4 +684,12 @@ body[data-theme-palette='lavender'][data-active-mode='dark'] {
   --tile-1: #402833;
   --tile-2: #383023;
   --tile-3: #322b50;
+  --sun-top: #1a1630;
+  --sun-mid: #5a4583;
+  --sun-low: #ec9eb4;
+  --sun-hill: #2b2347;
+  --moon-top: #110e20;
+  --moon-mid: #2e2650;
+  --moon-low: #6f5aa6;
+  --moon-hill: #1e1936;
 }

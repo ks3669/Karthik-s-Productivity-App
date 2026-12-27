@@ -1,7 +1,8 @@
 /**
  * From one page to the next. The frame stays, only the words change: the old ones are gone at once, so
  * two texts never lie on top of each other, and the new ones come up softly. The white line does not
- * fade. It glides to its new place, and only its words are new.
+ * fade. It glides to its new place, and only its words are new. A big picture is there at once, because
+ * the bar above it has the colour of its sky.
  *
  * Nothing here decides what is shown. Without it, or with "reduce motion", the page simply changes.
  */
@@ -25,6 +26,16 @@ function look() {
   return { page, line: seen ? line : null, place: seen ? place : null };
 }
 
+/** Everything around this part comes up, on each level of the page. The part itself and a big picture do not. */
+function riseAround(kept: HTMLElement, page: HTMLElement, delay = 0, watch?: MutationObserver) {
+  for (let part = kept; part !== page; part = part.parentElement!) {
+    const around = part.parentElement!;
+    settle(around);
+    for (const beside of around.children) if (beside !== part && !beside.matches('.sky')) rise(beside, delay);
+    watch?.observe(around, { childList: true });
+  }
+}
+
 let left: { place: DOMRect | null } | null = null;
 
 /** Call this right before the page changes, or the room it has. */
@@ -41,7 +52,9 @@ export function arriveOnPage() {
 
   if (!was.place || !line || !place) {
     settle(page);
-    rise(page);
+    const picture = page.querySelector<HTMLElement>('.sky');
+    if (picture) riseAround(picture, page);
+    else rise(page);
     return;
   }
   // The line must not fade with the parts it stands in. So everything beside it comes up, on each
@@ -50,12 +63,7 @@ export function arriveOnPage() {
   const late = new MutationObserver((changes) => {
     for (const { addedNodes } of changes) for (const part of addedNodes) if (part instanceof Element) rise(part);
   });
-  for (let part: HTMLElement = line; part !== page; part = part.parentElement!) {
-    const around = part.parentElement!;
-    settle(around);
-    for (const beside of around.children) if (beside !== part) rise(beside, 70);
-    late.observe(around, { childList: true });
-  }
+  riseAround(line, page, 70, late);
   window.setTimeout(() => late.disconnect(), 400);
   const from: Keyframe = { transform: `translate(${was.place.left - place.left}px, ${was.place.top - place.top}px)` };
   if (Math.abs(was.place.width - place.width) > 1) from.width = `${was.place.width}px`;

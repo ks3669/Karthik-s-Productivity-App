@@ -1,4 +1,5 @@
 import {
+  BACKDROP_OPTIONS,
   THEME_PALETTE_OPTIONS,
   useAppTheme,
   type ModeChoice,
@@ -13,10 +14,10 @@ const MODES: Array<{ id: ModeChoice; label: string }> = [
   { id: 'system', label: 'Match device' }
 ];
 
-/** Light or dark, the six looks and the snow. */
+/** Light or dark, what lies behind Home, the six looks and the snow. */
 export function LookGroup() {
-  const { settings, setMode, previewPalette, updateAccountSettings } = useAppTheme();
-  const tried = THEME_PALETTE_OPTIONS.find((look) => look.id === previewPalette && look.id !== settings.palette);
+  const { settings, palette, setMode, previewPalette, updateAccountSettings } = useAppTheme();
+  const tried = THEME_PALETTE_OPTIONS.find((look) => look.id === previewPalette && look.id !== palette);
   return (
     <SettingGroup name="Look">
       <SettingRow name="Light or dark" wide>
@@ -29,6 +30,15 @@ export function LookGroup() {
               onClick={() => setMode(mode.id)}
             >
               {mode.label}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+      <SettingRow name="Background" hint={BACKDROP_OPTIONS.find(({ id }) => id === settings.backdrop)?.about} wide>
+        <div className="seg">
+          {BACKDROP_OPTIONS.map(({ id, name }) => (
+            <button key={id} type="button" aria-pressed={settings.backdrop === id} onClick={() => updateAccountSettings({ backdrop: id })}>
+              {name}
             </button>
           ))}
         </div>

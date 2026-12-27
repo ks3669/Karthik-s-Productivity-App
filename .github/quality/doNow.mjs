@@ -57,7 +57,9 @@ const savedWithAlert = () => [
 const QUESTION = 'Is it done, or should it move?';
 /** Where a late one can go. The days are the ones of a Wednesday. */
 const DAYS = ['Today', 'Tomorrow', 'Saturday'];
-const TOP = ['Pick another', 'Hide until tomorrow'];
+const TOP = ['Hide until tomorrow'];
+const START = 'Start 2 minutes';
+const OTHER = 'Pick another';
 
 /** Runs in the page before the app starts. Saves the made-up reminders once, as a guest's own. */
 function saveAsGuest([key, reminders]) {
@@ -183,10 +185,9 @@ async function openGuest(browser, origin, screen, reminders) {
   /** What is really saved for one reminder. */
   const stored = id => page.evaluate(([key, wanted]) =>
     JSON.parse(localStorage.getItem(key) || '[]').find(item => item && item.id === wanted), [REMINDERS, id]);
-  /** The page the app is on. */
   /** Opens another page, waits until Home is really gone, runs `there`, and comes back. */
   const leaveAndComeBack = async (there = async () => {}) => {
-    await page.locator('.door[data-target="notes"]').click();
+    await page.goto(origin + '/#notes');
     await page.locator('.home').waitFor({ state: 'detached' });
     await there();
     await page.goto(origin + '/#home');
@@ -212,17 +213,17 @@ async function offersAndStarts(browser, origin, screen) {
   assert.deepEqual(await shows(), {
     title: 'Water the plants',
     detail: 'Since yesterday',
-    buttons: [...TOP, 'Start 2 minutes', 'Already done', ...DAYS]
+    buttons: [...TOP, START, 'Done', OTHER, ...DAYS]
   }, `${screen.name}: the card offers the task left over from yesterday first`);
 
-  // The card sits above the three pages, and the bottom bar of a phone covers none of its buttons.
+  // The card sits above the field, and the bottom bar of a phone covers none of its buttons.
   // (For a moment after it comes up the card holds back every press on Home. That has passed.)
   await page.locator('.do-now-shield').waitFor({ state: 'detached' });
   const reach = await page.evaluate(() => {
     const bar = document.querySelector('.ws-mobile-dock')?.getBoundingClientRect();
     const cardBox = document.querySelector('.do-now-card').getBoundingClientRect();
     return {
-      aboveThePages: cardBox.bottom <= document.querySelector('.door').getBoundingClientRect().top,
+      aboveTheField: cardBox.bottom <= document.querySelector('.home-search').getBoundingClientRect().top,
       buttons: [...document.querySelectorAll('.do-now-card button')].map(button => {
         const box = button.getBoundingClientRect();
         const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -230,22 +231,22 @@ async function offersAndStarts(browser, origin, screen) {
       })
     };
   });
-  assert.deepEqual(reach, { aboveThePages: true, buttons: Array(7).fill(true) },
-    `${screen.name}: the card is above the three pages and all its buttons can be pressed`);
+  assert.deepEqual(reach, { aboveTheField: true, buttons: Array(7).fill(true) },
+    `${screen.name}: the card is above the field and all its buttons can be pressed`);
 
   // A double tap on "Pick another" moves on by one, not by two. The batch is next.
   await doubleTap('Pick another', 0.25);
   assert.deepEqual(await shows(), {
     title: '3 Quick Calls',
     detail: 'Call the dentist, Call mom back, Call the plumber',
-    buttons: [...TOP, 'Start 2 minutes']
+    buttons: [...TOP, START, OTHER]
   }, `${screen.name}: a double tap on "Pick another" moves on to the batch, and no further`);
 
   await doubleTap('Pick another', 0.75);
   assert.deepEqual(await shows(), {
     title: 'Write the report',
     detail: 'Today at 3:00 PM',
-    buttons: [...TOP, 'Start 2 minutes', 'Already done']
+    buttons: [...TOP, START, 'Done', OTHER]
   }, `${screen.name}: then the next task of today, and again no further`);
 
   // The other late task comes last. It is a missed meeting, so it is never offered "Start 2 minutes".
@@ -253,7 +254,7 @@ async function offersAndStarts(browser, origin, screen) {
   assert.deepEqual(await shows(), {
     title: 'Team meeting',
     detail: 'Since 8:00 AM',
-    buttons: [...TOP, 'Done', ...DAYS]
+    buttons: [...TOP, 'Done', OTHER, ...DAYS]
   }, `${screen.name}: then the missed meeting, which is done or moves to another day`);
 
   await press('Pick another');
@@ -281,7 +282,7 @@ async function offersAndStarts(browser, origin, screen) {
   await step(2, 3, 'Call mom back').waitFor({ state: 'detached' });
 
   // The card has caught up: the batch is down to the two calls that are left.
-  const two = { title: '2 Quick Calls', detail: 'Call mom back, Call the plumber', buttons: [...TOP, 'Start 2 minutes'] };
+  const two = { title: '2 Quick Calls', detail: 'Call mom back, Call the plumber', buttons: [...TOP, START, OTHER] };
   assert.deepEqual(await shows(), two, `${screen.name}: after "Stop" the batch no longer holds the call that was ticked`);
   // The same after a visit to another page, where the first offer is up again.
   await leaveAndComeBack();
@@ -300,17 +301,17 @@ async function missedMeeting(browser, origin, screen) {
   // A double tap brings the meeting up, and answers nothing.
   await doubleTap('Pick another', 0.5);
   await page.waitForTimeout(500);
-  assert.deepEqual(await shows(), { title: 'Team meeting', detail: 'Since 8:00 AM', buttons: [...TOP, 'Done', ...DAYS] },
+  assert.deepEqual(await shows(), { title: 'Team meeting', detail: 'Since 8:00 AM', buttons: [...TOP, 'Done', OTHER, ...DAYS] },
     `${screen.name}: a missed meeting is done or moves, and has no "Start 2 minutes" button`);
   assert.equal(await card.getByRole('timer').count(), 0, `${screen.name}: and no clock`);
   assert.equal(await everything(), before, `${screen.name}: looking at it changed nothing`);
-  // The short answer stands beside the words, on a phone too, and the days are never above it.
+  // The short answer stands right below the words and in their middle, and the days to move it to below that.
   const place = one => one.evaluate(part => part.getBoundingClientRect().toJSON());
   const [words, done, day] = [card.locator('.start-words'), card.locator('.is-main'), card.getByRole('button', { name: 'Today', exact: true })];
   const [wordsAt, doneAt, dayAt] = [await place(words), await place(done), await place(day)];
-  assert(doneAt.left >= wordsAt.right && doneAt.top < wordsAt.bottom && doneAt.bottom > wordsAt.top,
-    `${screen.name}: "Done" stands beside the words: ${JSON.stringify({ wordsAt, doneAt })}`);
-  assert(screen.name === 'desktop' || dayAt.top >= doneAt.bottom, `${screen.name}: the days stand below it`);
+  const middle = (wordsAt.left + wordsAt.right) / 2;
+  assert(doneAt.top >= wordsAt.bottom && doneAt.top - wordsAt.bottom < 24 && doneAt.left < middle && dayAt.top >= doneAt.bottom - 1,
+    `${screen.name}: "Done" stands below the words and the days below it: ${JSON.stringify({ wordsAt, doneAt, dayAt })}`);
 
   // "Tomorrow": the meeting moves, the quiet line says so, and "Undo" brings it back.
   await press('Tomorrow');
@@ -401,20 +402,21 @@ async function notToday(browser, origin, screen) {
   const before = await everything();
   await card.waitFor();
 
-  // The card goes, and the three pages move up to where the button was. The second tap of a
-  // double tap must not open one of them.
+  // The card goes, and the field moves up to where the button was. The second tap of a
+  // double tap must not land in it.
   await doubleTap('Hide until tomorrow', 0.5);
   await card.waitFor({ state: 'detached' });
   await page.waitForTimeout(600);
   assert.equal(await pageOpen(), 'home', `${screen.name}: a double tap on "Hide until tomorrow" opens no other page`);
   assert.equal(await page.getByRole('dialog').count(), 0, `${screen.name}: and no window`);
   assert.equal(await everything(), before, `${screen.name}: hiding the card changes nothing that is saved`);
-  // The rest of Home is still there and works: the pages, and "Today" and "Tomorrow".
-  assert.equal(await page.locator('.door').count(), 3);
+  assert.equal(await page.evaluate(() => document.activeElement?.className ?? ''), 'sr-only', `${screen.name}: and does not begin to type`);
+  // The rest of Home is still there and works.
+  assert.equal(await page.locator('.universal-search-input').count(), 1);
   assert.equal(await page.locator('.days').count(), 1);
 
   // It stays away after a visit to another page.
-  await page.locator('.door[data-target="reminder"]').click();
+  await page.goto(origin + '/#reminder');
   await page.getByLabel('New primary reminder').waitFor();
   await page.goto(origin + '/#home');
   await page.locator('.days').waitFor();
@@ -427,7 +429,7 @@ async function notToday(browser, origin, screen) {
   assert.deepEqual(await shows(), {
     title: 'Water the plants',
     detail: 'Since Dec 22',
-    buttons: [...TOP, 'Start 2 minutes', 'Already done', ...DAYS]
+    buttons: [...TOP, START, 'Done', OTHER, ...DAYS]
   }, `${screen.name}: the card is back the next day`);
   await close();
 }
@@ -437,7 +439,7 @@ async function nothingUseful(browser, origin, screen) {
   const milk = await openGuest(browser, origin, screen, [open('now-milk', 'Buy milk'), ...nothingToOffer()]);
   await milk.card.waitFor();
   assert.deepEqual(await milk.shows(), {
-    title: 'Buy milk', detail: 'Any day is fine, even today', buttons: ['Hide until tomorrow', 'Start 2 minutes', 'Already done']
+    title: 'Buy milk', detail: 'Any day is fine, even today', buttons: [...TOP, START, 'Done']
   }, `${screen.name}: what has no day is offered when nothing else is there`);
   await milk.close();
 
@@ -446,8 +448,9 @@ async function nothingUseful(browser, origin, screen) {
   assert.equal(await card.count(), 0, `${screen.name}: the card is not there when nothing is worth offering`);
   assert.equal(await page.locator('.do-now-shield').count(), 0);
   // The rest of Home is as it always was.
-  assert.equal(await page.locator('.door').count(), 3);
-  assert.equal(await page.locator('.days').getByText('Yearly check-up').count(), 1);
+  assert.equal(await page.locator('.universal-search-input').count(), 1);
+  await page.getByRole('button', { name: 'Tomorrow, 1 planned', exact: true }).waitFor();
+  assert.equal(await page.locator('.home-ideas button').count(), 3, `${screen.name}: there are ways to begin instead`);
   await close();
 }
 
@@ -508,7 +511,7 @@ async function holdsBackPresses(browser, origin, screen) {
   assert.deepEqual(await shows(), {
     title: '3 Quick Calls',
     detail: 'Call the dentist, Call mom back, Call the plumber',
-    buttons: [...TOP, 'Start 2 minutes']
+    buttons: [...TOP, START, OTHER]
   }, `${screen.name}: the card is still there, on the offer it had just moved to`);
   assert.equal(await page.locator('.do-now-shield').count(), 0, `${screen.name}: the cover is gone again after the moment`);
   assert.equal(await everything(), before, `${screen.name}: none of it changed anything that is saved`);

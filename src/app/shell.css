@@ -362,11 +362,33 @@
     max-width: 45rem;
   }
 
+  /* Home reaches from edge to edge, because its picture does. Its words keep to the middle by themselves.
+     The sky begins behind the bar, so both look like one. */
+  body[data-view='home'] {
+    --page-width: 200rem;
+  }
+  body[data-view='home'] .ws-stage-body {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+  body[data-view='home'] .ws-notice {
+    align-self: center;
+    width: min(100% - 2 * var(--gutter), 47.5rem);
+    margin-block: 8px 16px;
+  }
+  body[data-view='home'][data-backdrop='picture'] .ws-stage {
+    background: linear-gradient(var(--air-top), var(--air-top)) top / 100% calc(58px + env(safe-area-inset-top)) no-repeat;
+  }
+  body[data-view='home'][data-backdrop='picture'] :is(.ws-bar .icon-btn, .ws-history .icon-btn, .ws-mobile-auth .btn) {
+    color: var(--pal-text);
+  }
+
   /* An open diary: from here on there is room for two pages side by side. A page asks for them with
-     .spread, on itself. Its parts stand on the left page, unless they are .on-right or go across
-     .on-both. The last row takes what the right page is longer, so nothing on the left is pulled
-     apart. Between the parts are margins, no gap: it would count for all the empty rows as well.
-     Written a little stronger than the page's own layout, which is loaded later. */
+     .spread, on itself. Its parts stand on the left page, unless they are .on-right. The last row
+     takes what the right page is longer, so nothing on the left is pulled apart. Between the parts
+     are margins, no gap: it would count for all the empty rows as well. Written a little stronger
+     than the page's own layout, which is loaded later. */
   @container stage (min-width: 1560px) {
     .ws-bar,
     .ws-stage-body,
@@ -393,9 +415,6 @@
     }
     .ws-stage-body > .spread > .on-right {
       grid-area: 1 / 2 / span 40;
-    }
-    .ws-stage-body > .spread > .on-both {
-      grid-column: 1 / -1;
     }
     /* The fold between the two pages. */
     .ws-stage-body > .spread:has(> .on-right)::after {
@@ -430,11 +449,19 @@
     );
   }
 
+  /* On the picture it falls everywhere the same. */
+  body[data-view='home'][data-backdrop='picture'] .snow {
+    mask-image: none;
+  }
+
   /* Phones and touch tablets: one page in the middle, as wide everywhere. */
   @media (max-width: 959px), (hover: none), (pointer: coarse) {
     body,
     body[data-view] {
       --page-width: 47.5rem;
+    }
+    body[data-view='home'] {
+      --page-width: 200rem;
     }
     .ws-stage {
       --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
@@ -477,6 +504,12 @@
     }
     .ws-bar-end:not(:empty) {
       padding: 0;
+    }
+  }
+  /* Home has one button more there, and somebody without an account two others. */
+  @media (max-width: 399px) {
+    body[data-view='home'] .ws-bar:has(.ws-mobile-auth) .ws-brand > span {
+      display: none;
     }
   }
   /* On a very small one the buttons are narrower too, and they need the room more than the app's name. */

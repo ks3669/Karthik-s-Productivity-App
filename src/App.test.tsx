@@ -33,7 +33,7 @@ async function close() {
   root = null;
   document.body.innerHTML = '';
 }
-const door = () => document.querySelector<HTMLButtonElement>('.door[data-target="pomodoro"]')!;
+const focus = () => document.querySelector<HTMLButtonElement>('.home-ideas [data-target="pomodoro"]')!;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -52,55 +52,65 @@ afterEach(async () => {
 });
 
 describe('the focus timer on Home, in the real app', () => {
-  it('says what is saved: how long a round is, the rounds, the task, and the minutes of today only', async () => {
-    const says = async (...saved: Parameters<typeof save>) => {
-      save(...saved);
-      await open();
-      const words = door().textContent;
-      await close();
-      return words;
-    };
-    const yesterday = { '2026-12-22': { minutes: 95, sessions: 4 } };
-    expect(await says({})).toBe('Focus Timer 40 quiet minutes');
-    expect(await says({ currentMode: 'short' })).toBe('Focus Timer 40 quiet minutes');
-    expect(await says({ completedFocusSessions: 3 }, yesterday)).toBe('Focus Timer 3 rounds so far');
-    expect(await says({ completedFocusSessions: 3, taskLabel: 'Write the report' }, yesterday)).toBe('Focus Timer Write the report');
-    expect(await says({ completedFocusSessions: 3, taskLabel: 'Write the report' }, { ...yesterday, '2026-12-23': { minutes: 80, sessions: 2 } }))
-      .toBe('Focus Timer 80 minutes today');
+  it('is offered with the length somebody has set, fetched before the press, and opened by it', async () => {
+    save({});
+    await open();
+    expect(focus().textContent).toBe('Just focus, 40 minutes');
+    act(() => focus().focus());
+    expect(prefetchService).toHaveBeenLastCalledWith('pomodoro');
+    await act(async () => focus().click());
+    expect(window.location.hash).toBe('#pomodoro');
   });
 
-  it('counts down while it runs, and says when it was started or changed elsewhere', async () => {
-    save({ isRunning: true, endTime: NOW.getTime() + 754_000, taskLabel: 'Write the report' }, { '2026-12-23': { minutes: 80, sessions: 2 } });
+  it('counts down in the menu while it runs, and says so when it was started or changed elsewhere', async () => {
+    const menu = () => document.querySelector('.ws-nav-end.tabular-nums')?.textContent ?? null;
+    save({ isRunning: true, endTime: NOW.getTime() + 754_000, taskLabel: 'Write the report' });
     await open();
-    expect(door().textContent).toBe('Focus Timer 12:34 left');
+    expect(menu()).toBe('12:34');
     await passTime(4000);
-    expect(door().textContent).toBe('Focus Timer 12:30 left');
+    expect(menu()).toBe('12:30');
     await close();
 
-    save({ taskLabel: 'Write the report' });
+    save({});
     await open();
-    expect(door().textContent).toBe('Focus Timer Write the report');
-    save({ taskLabel: 'Pay the rent' });
+    expect(menu()).toBeNull();
+    save({ isRunning: true, endTime: Date.now() + 60_000 });
     await act(async () => announceWorkspace(null));
     await passTime(50);
-    expect(door().textContent).toBe('Focus Timer Pay the rent');
-  });
-
-  it('fetches the page of the timer before the door is pressed, and then goes there', async () => {
-    await open();
-    act(() => door().focus());
-    expect(prefetchService).toHaveBeenLastCalledWith('pomodoro');
-    await act(async () => door().click());
-    expect(window.location.hash).toBe('#pomodoro');
+    expect(menu()).toMatch(/^(01:00|00:59)$/);
   });
 });
 
-it('opens "Find or add" from the tip at the bottom of Home', async () => {
-  await open();
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  await act(async () => document.querySelector<HTMLButtonElement>('.home-tip-btn')!.click());
-  await passTime(50);
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+describe('what lies behind Home, in the real app', () => {
+  const press = (words: string) =>
+    act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent!.startsWith(words))!.click());
+  const openMenu = () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Background"]')!.click());
+  const look = () => [document.body.dataset.backdrop, document.body.dataset.themePalette, document.querySelector('.sky') !== null];
+
+  it('is a picture, until somebody wants only the colors, or white and black', async () => {
+    await open();
+    expect(look()).toEqual(['picture', 'velvet', true]);
+    await openMenu();
+    await press('Only colors');
+    expect(look()).toEqual(['colors', 'velvet', false]);
+    await openMenu();
+    await press('Plain');
+    expect(look()).toEqual(['plain', 'monochrome', false]);
+    await close();
+    // It is still so after the page was closed, and the look from before comes back with the picture.
+    await open();
+    expect(look()).toEqual(['plain', 'monochrome', false]);
+    await openMenu();
+    await press('Picture');
+    expect(look()).toEqual(['picture', 'velvet', true]);
+  });
+
+  it('can be chosen in the settings as well, which are one press away', async () => {
+    await open();
+    await openMenu();
+    await press('Other themes');
+    expect(window.location.hash).toBe('#settings');
+  });
 });
 
 describe('an address with more than the name of a page behind the #', () => {
@@ -113,7 +123,7 @@ describe('an address with more than the name of a page behind the #', () => {
     window.history.replaceState(null, '', `/?from=mail${KEYS}`);
     await open();
     expect([address(), window.history.length]).toEqual(['/?from=mail', before]);
-    expect(door()).not.toBeNull();
+    expect(focus()).not.toBeNull();
   });
 
   it('is cleaned while the app is open, and going back does not bring it back', async () => {

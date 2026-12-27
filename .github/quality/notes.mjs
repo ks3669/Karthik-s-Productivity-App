@@ -166,7 +166,7 @@ async function leaving(browser, origin, screen) {
   // Another page of the app. Nothing opens there, and Home knows the note already.
   await write('call the ');
   await goTo('Home');
-  await page.locator('body[data-view="home"] .doors').getByText('Call the', { exact: true }).waitFor();
+  await page.locator('body[data-view="home"]').getByRole('button', { name: 'Go on with “Call the”', exact: true }).waitFor();
   assert.equal(await title.count(), 0);
   await goTo('Notes');
   await goOn('landlord', 'Call the landlord');

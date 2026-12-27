@@ -1,0 +1,38 @@
+/* The sky and the water of the big picture. What is drawn on them comes later (sea.css). */
+@layer components {
+  .sky {
+    /* From the bottom of the picture up to the line where the water ends. */
+    --shore: 24%;
+    /* The air between here and the hills far away. */
+    --haze: color-mix(in srgb, var(--air-low) 30%, var(--air-mid));
+    position: absolute;
+    /* Below the snow, which falls in front of it when it is on. */
+    z-index: -2;
+    inset: 0;
+    container: sky / size;
+    overflow: hidden;
+    background:
+      linear-gradient(
+        var(--air-top),
+        color-mix(in srgb, var(--air-mid) 40%, var(--air-top)) 30%,
+        var(--air-mid) 64%,
+        color-mix(in srgb, var(--air-low) 46%, var(--air-mid)) 87%,
+        var(--air-low)
+      ) top / 100% calc(100% - var(--shore)) no-repeat,
+      linear-gradient(
+        color-mix(in srgb, var(--air-hill) 25%, var(--haze)),
+        color-mix(in srgb, var(--air-hill) 45%, var(--air-mid)) 28%,
+        color-mix(in srgb, var(--air-hill) 50%, var(--pal-bg)) 66%,
+        var(--pal-bg)
+      ) bottom / 100% var(--shore) no-repeat;
+    pointer-events: none;
+  }
+  /* The upper edge has only the colour of the sky. So the glow of the moon is not cut off below the bar. */
+  .sky::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 64px;
+    background: linear-gradient(var(--air-top), transparent);
+  }
+}

@@ -80,11 +80,6 @@ export function DoNowCard({ card, reminders, pageArea, prefetchService, onOpenSe
         top={
           <>
             <span className="start-name">A good place to start</span>
-            {card.hasOthers && (
-              <button key="another" type="button" className="btn plain" onClick={press(card.pickAnother)}>
-                Pick another
-              </button>
-            )}
             <button
               type="button"
               className="icon-btn"
@@ -109,7 +104,12 @@ export function DoNowCard({ card, reminders, pageArea, prefetchService, onOpenSe
         </button>
         {done && !offer.missed && (
           <button type="button" className="btn plain is-strong" aria-describedby={titleId} onClick={press(done)}>
-            Already done
+            Done
+          </button>
+        )}
+        {card.hasOthers && (
+          <button key="another" type="button" className="btn plain" onClick={press(card.pickAnother)}>
+            Pick another
           </button>
         )}
         {one && offer.kind === 'late' && (

@@ -52,4 +52,40 @@ describe('what falls open below the white line', () => {
     await act(async () => fades[1].end());
     expect(seen()).toEqual([false, '']);
   });
+
+  it.each([
+    ['goes up to the top of a phone with its line, above the letters on the screen', true, 'line', 'start'],
+    ['moves the page of a big screen only as far as it needs', false, 'panel', 'nearest']
+  ])('%s', async (_, isSmall, part, block) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: isSmall && query.includes('pointer: coarse') }));
+    /** The browser says when the panel has another size. */
+    let grows = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(tell: () => void) {
+        grows = tell;
+      }
+      observe() {
+        grows();
+      }
+      disconnect() {
+        grows = () => {};
+      }
+    });
+    const moved: unknown[] = [];
+    const watch = (name: string) => ({ scrollIntoView: (how: ScrollIntoViewOptions) => moved.push([name, how.block, how.behavior]) });
+    Object.assign(panel, watch('panel'));
+    Object.assign(panel.parentElement!, watch('line'));
+
+    // Nothing moves before a word is typed. More lines are higher, so the page moves once more, other words do nothing.
+    await show(false);
+    expect(moved).toEqual([]);
+    await show(true, 'Buy');
+    await show(true, 'Buy milk');
+    expect(moved).toEqual([[part, block, 'smooth']]);
+    grows();
+    expect(moved).toHaveLength(2);
+    await show(false);
+    grows();
+    expect(moved).toHaveLength(2);
+  });
 });

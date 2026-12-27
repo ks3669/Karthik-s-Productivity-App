@@ -42,6 +42,9 @@ export function useSettled(view: string | null, area?: HTMLElement | null) {
     return since >= SETTLE_MS || since < 0;
   };
 
-  const cover = heldSince !== null ? <div className="do-now-shield" aria-hidden="true" /> : null;
+  // What it catches does nothing at all, so it does not take the keyboard away from where it is either.
+  const cover = heldSince !== null
+    ? <div className="do-now-shield" aria-hidden="true" onMouseDown={(event) => event.preventDefault()} />
+    : null;
   return { settled, cover: area ? createPortal(cover, area) : cover };
 }

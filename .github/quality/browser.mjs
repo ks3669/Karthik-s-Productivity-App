@@ -432,22 +432,22 @@ async function checkMain(browser, origin) {
       assert.deepEqual({ ...state, offCentre: state.offCentre <= 1 }, { count: 5, atBottom: true,
         belowContent: true, offCentre: true, sizes: true, aligned: true, fits: true }, 'Dock at ' + where);
     }
-    // Creator centred, with the two links equally far from it. The shortcut tip is for computers.
-    async function checkHomeFooter(tab, computer, where) {
-      await tab.locator('.home-footer-links').waitFor();
+    // Creator centred in the picture's width, and the words of the two links end and begin equally far from there.
+    async function checkHomeFooter(tab, where) {
+      await tab.locator('.home-footer-row').waitFor();
       const state = await tab.evaluate(() => {
-        const middle = el => { const b = el.getBoundingClientRect(); return b.left + b.width / 2; };
-        const row = document.querySelector('.home-footer-links');
-        const [left, right] = [...row.querySelectorAll('.home-privacy-link')].map(middle);
-        const centre = middle(row);
+        const box = el => el.getBoundingClientRect();
+        const middle = el => box(el).left + box(el).width / 2;
+        const row = document.querySelector('.home-footer-row');
+        const [left, right] = [...row.querySelectorAll('.home-privacy-link')].map(box);
+        const centre = middle(document.querySelector('.home'));
         return {
           centred: Math.abs(middle(row.querySelector('.home-about-btn')) - centre) <= 1,
-          balanced: left < centre && Math.abs((centre - left) - (right - centre)) <= 1,
-          fits: row.scrollWidth <= row.clientWidth,
-          tip: getComputedStyle(document.querySelector('.home-tip-btn')).display !== 'none'
+          balanced: left.right <= centre && Math.abs((centre - left.right) - (right.left - centre)) <= 1,
+          fits: row.scrollWidth <= row.clientWidth && left.left >= 0 && right.right <= innerWidth
         };
       });
-      assert.deepEqual(state, { centred: true, balanced: true, fits: true, tip: computer }, 'Home footer at ' + where);
+      assert.deepEqual(state, { centred: true, balanced: true, fits: true }, 'Home footer at ' + where);
     }
     const touch = await context.browser().newContext({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
     touch.on('weberror', error => errors.push(error.error().message));
@@ -462,7 +462,7 @@ async function checkMain(browser, origin) {
       await device.goto(origin + '/#home');
       await device.locator('.ws-mobile-dock').waitFor();
       await checkDock(device, `${width}x${height}`);
-      await checkHomeFooter(device, false, `${width}x${height}`);
+      await checkHomeFooter(device, `${width}x${height}`);
     }
     await device.locator('.ws-mobile-dock').getByText('Reminders', { exact: true }).waitFor();
     await device.setViewportSize({ width: 390, height: 844 });
@@ -475,7 +475,7 @@ async function checkMain(browser, origin) {
       await page.setViewportSize({ width, height: 850 });
       await page.locator('.ws-mobile-dock').waitFor({ state: 'detached' });
       assert(await page.locator('.ws-sidebar').isVisible());
-      await checkHomeFooter(page, true, width);
+      await checkHomeFooter(page, width);
     }
     await open('settings');
     console.log('Footer on phones and tablets, sidebar on desktop passed');
@@ -491,7 +491,7 @@ async function checkMain(browser, origin) {
     assert.equal(await page.evaluate(() => localStorage.getItem('karthik_playground_supabase_session_v1')), null);
     // Previously bookmarked import links must resolve to the home page.
     await open('gmail');
-    await page.getByRole('list', { name: 'Today', exact: true }).waitFor({ state: 'attached' });
+    await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
     await page.getByRole('link', { name: 'Why our own AI', exact: true }).waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');

@@ -4,6 +4,9 @@ import { MoreHorizontal } from 'lucide-react';
 import { afterUnfold } from './afterUnfold';
 import { Unfold } from './Unfold';
 
+/** As much stays free between a list and the edge of the page, in pixels. */
+const EDGE = 12;
+
 interface MoreMenuProps {
   label: string;
   /** What the button shows. Three dots when left out. */
@@ -23,11 +26,12 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ up: false, start: align === 'start' });
+  const [place, setPlace] = useState({ up: false, start: align === 'start', shift: 0 });
   const id = useId();
   const inPlace = Boolean(home);
 
-  // Opens to the other side when the list would leave the page here and fits there.
+  // Opens to the other side when the list would leave the page here and fits there. On a phone it may fit
+  // on neither side of a button in the middle. Then it moves until all of it is on the page.
   useLayoutEffect(() => {
     if (!open || inPlace || !menu.current || !button.current) return;
     const page = menu.current.closest('.ws-stage-body')?.getBoundingClientRect() ??
@@ -36,9 +40,11 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
     const { offsetWidth: width, offsetHeight: height } = menu.current;
     const fitsStart = spot.left + width <= page.right;
     const fitsEnd = spot.right - width >= page.left;
+    const start = align === 'start' ? fitsStart : fitsStart && !fitsEnd;
     setPlace({
       up: spot.bottom + 6 + height > page.bottom && spot.top - 6 - height > page.top,
-      start: align === 'start' ? fitsStart || !fitsEnd : fitsStart && !fitsEnd
+      start,
+      shift: start || fitsEnd ? 0 : page.left + EDGE - (spot.right - width)
     });
   }, [open, inPlace, align]);
 
@@ -121,6 +127,7 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
               ref={menu}
               id={id}
               className={`menu${place.start ? ' menu-start' : ''}${place.up ? ' menu-up' : ''}`}
+              style={place.shift ? { marginRight: -place.shift } : undefined}
               role="group"
               aria-label={label}
             >
