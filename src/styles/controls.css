@@ -647,20 +647,25 @@
     text-wrap: wrap;
     overflow-wrap: anywhere;
   }
-  /* While writing, a hidden copy of the title behind the field makes room for every line of it. */
-  .note-title-edit {
+  /* While writing, a hidden copy of the words behind the field makes room for every line of them. */
+  :is(.note-title-edit, .note-plain) {
     display: grid;
   }
   .note-title-edit::after {
     content: attr(data-title) ' ';
+  }
+  .note-plain::after {
+    content: attr(data-words) ' ';
+  }
+  :is(.note-title-edit, .note-plain)::after {
     visibility: hidden;
     white-space: pre-wrap;
   }
-  .note-title-edit::after,
-  .note-title-edit > textarea {
+  :is(.note-title-edit, .note-plain)::after,
+  :is(.note-title-edit, .note-plain) > textarea {
     grid-area: 1 / 1;
   }
-  .note-title-edit > textarea {
+  :is(.note-title-edit, .note-plain) > textarea {
     width: 100%;
     /* Book letters reach a little below their line. With room for that, the field never scrolls. */
     margin: 0 0 -6px;
@@ -675,7 +680,7 @@
     letter-spacing: inherit;
     overflow-wrap: inherit;
   }
-  .note-title-edit > textarea::placeholder {
+  :is(.note-title-edit, .note-plain) > textarea::placeholder {
     color: color-mix(in srgb, var(--pal-text-muted) 60%, var(--pal-bg));
   }
   .note-meta {

@@ -15,7 +15,7 @@ const box = (words, isDone = false) =>
 const lines = count => Array.from({ length: count }, (_, at) => `<p>Line ${at} of a long note about the garden</p>`).join('');
 
 /** Everything a note can contain. It ends with a list: behind that the editor needs an empty line of its own. */
-const saved = () => [
+export const saved = () => [
   note('Weekend at the lake, with everything that has to be packed and done before', '<h1>Where we go</h1><p>Two nights by the lake, leaving on Friday after work. The drive takes about <strong>three hours</strong>, so we should stop once for food.</p>'
     + `<ul data-type="taskList">${box('Warm jackets', true)}${box('Phone chargers and the small speaker for the evening')}</ul>`
     + '<h2>Food</h2><ul><li><p>Bread</p><ul><li><p>With seeds</p></li></ul></li><li><p>Tea</p></li></ul>'
@@ -89,7 +89,7 @@ export async function openNotes(browser, origin, screen, notes = saved()) {
 }
 
 /** The place of every word on the page, and the letters of the title. */
-const places = page => page.evaluate(() => {
+export const places = page => page.evaluate(() => {
   const at = part => Object.values(part.getBoundingClientRect().toJSON()).slice(0, 4).map(Math.round).join();
   const words = [...document.querySelectorAll('.ProseMirror :is(h1, h2, p, pre, input)')]
     .filter(part => part.textContent || part.matches('input'))

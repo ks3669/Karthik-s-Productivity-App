@@ -109,6 +109,22 @@ async function stylesOfAPage({ browser, origin }) {
   await close();
 }
 
+/** The page in the address is asked for twice, early and when it is drawn. It never stands there before its styles, however slow they are. */
+async function stylesOfTheFirstPage({ browser, origin }) {
+  const answer = async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.continue(); };
+  const before = () => new MutationObserver((_, observer) => {
+    if (![...document.querySelectorAll('h1')].some(title => title.textContent === 'Settings')) return;
+    observer.disconnect();
+    const styles = document.querySelector('link[rel=stylesheet][href*="/AccountSettingsPage-"]');
+    window.wasDressed = Boolean(styles?.sheet);
+  }).observe(document, { childList: true, subtree: true });
+  const { page, wifi, close } = await visit(browser, origin, /\/assets\/AccountSettingsPage-[^/]*\.css$/, 0, { address: '/#settings', before, answer });
+  await page.waitForFunction(() => 'wasDressed' in window);
+  assert.equal(await page.evaluate(() => window.wasDressed), true, 'The page comes together with its styles');
+  assert.equal(wifi.asked, 1);
+  await close();
+}
+
 /** What makes windows fade in never comes. They have to be there all the same, and to go away again. */
 async function whatMoves({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, /\/assets\/motionFeatures-/, Infinity);
@@ -158,6 +174,6 @@ async function appBreaks({ browser, origin }) {
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, stylesOfTheFirstPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }

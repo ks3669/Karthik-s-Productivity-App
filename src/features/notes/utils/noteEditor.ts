@@ -1,7 +1,7 @@
 import { each } from '../../../core/utils/each';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node, ResolvedPos } from '@tiptap/pm/model';
-import { Selection } from '@tiptap/pm/state';
+import { Selection, TextSelection } from '@tiptap/pm/state';
 
 export type Format = 'h1' | 'h2' | 'bold' | 'italic' | 'underline' | 'ul' | 'ol' | 'checklist';
 
@@ -57,6 +57,24 @@ export function endOfWords(text: Node): Selection {
     if (line.isTextblock && line.textContent.trim()) end = at + 1 + line.content.size;
   });
   return Selection.near(text.resolve(end), -1);
+}
+
+/**
+ * The same letters, marked in a text of plain lines, as in a simple field that counts them from its beginning. There
+ * the end of a line is one letter, and here it takes two steps to the next one.
+ */
+export function placeInLines(text: Node, from: number, to: number): Selection {
+  const place = (letters: number) => {
+    let left = letters;
+    let at = 1;
+    text.forEach((line, start) => {
+      if (left < 0) return;
+      at = start + 1 + Math.min(left, line.content.size);
+      left -= line.content.size + 1;
+    });
+    return at;
+  };
+  return TextSelection.create(text, place(from), place(to));
 }
 
 /**

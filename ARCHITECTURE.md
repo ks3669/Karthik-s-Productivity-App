@@ -92,9 +92,16 @@ A new version of the app never loads an open page again while somebody would los
 
 On weak wifi a file can get lost on the way. A script in `index.html` asks again for the app and for styles,
 and `src/core/utils/askAgain.ts` for a part that is loaded later: put it around the `import()` of a new one.
+A page is only loaded with `PAGES` in `src/app/prefetch.ts`: a second `import()` of the same file does not wait for its styles.
 The app never leaves `#root` empty, also not for a moment between two pages: the script takes an empty one for an app
 that has not come, and writes its own words there. Nothing may start invisible and wait for a file that makes it fade in (`fadesFrom` in
 `src/core/ui/motionStart.ts`). `.github/quality/lostFiles.mjs` loses each of them.
+
+The editor of the notes is the largest part of the app, so it is a file of its own (`NoteEditing.tsx`) that starts to
+load when the list is drawn (`useEditorFile.ts`). Until it is there a note can be read, and plain lines can be written
+in a simple field (`EarlyText.tsx`). The editor then takes over the words, the cursor and the keyboard before the next
+picture of the screen. So nothing else on the page may import `NoteEditing.tsx` or `@tiptap`, except for their types.
+`tests/architecture.test.mjs` checks that, and `.github/quality/lateEditor.mjs` lets the editor come late and get lost.
 
 `npm run quality` stops a function with more than 20 ways through it, an effect that keeps old values,
 and a place in a list that is read as if it could not be empty (`.github/quality/strict.mjs`). A callback

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorView } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
+import type { TypedText } from '../components/EarlyText';
 import { LinePlaces } from '../utils/linePlaces';
-import { endOfWords, moveInList, showText } from '../utils/noteEditor';
-import { createNoteTipTapExtensions, normalizeLegacyNoteHtml, storedHtml } from '../utils/tiptapConfig';
+import { endOfWords, moveInList, placeInLines, showText } from '../utils/noteEditor';
+import { htmlFromWords, normalizeLegacyNoteHtml } from '../utils/noteHtml';
+import { createNoteTipTapExtensions, storedHtml } from '../utils/tiptapConfig';
 
 /** Ticking a box is the one change that needs no writing. While somebody writes, the box does it by itself. */
 function tick(view: EditorView, event: Event) {
@@ -20,6 +22,8 @@ function tick(view: EditorView, event: Event) {
 interface NoteText {
   /** The text as it is saved. */
   html: string;
+  /** What was typed before the editor came, with its cursor. The spaces and empty lines at its end are still in it. */
+  typed: TypedText | null;
   isWriting: boolean;
   onChange: (html: string) => void;
 }
@@ -28,7 +32,7 @@ interface NoteText {
  * The text of one open note. Reading and writing are the same editor, only that it takes no letters
  * while somebody reads. So pressing "Edit" moves no word, and nothing has to be drawn again.
  */
-export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor | null {
+export function useNoteEditor({ html, typed, isWriting, onChange }: NoteText): Editor | null {
   // The text on the screen: what was given, or what was saved last.
   const known = useRef(html);
   // The same the way the editor writes it. It differs in small ways, and that is not a change.
@@ -39,7 +43,9 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
 
   // Given to the editor once. It takes every new object for a change, and would look at the whole text again.
   const [settings] = useState(() => ({
-    content: normalizeLegacyNoteHtml(html),
+    content: typed ? htmlFromWords(typed.words) : normalizeLegacyNoteHtml(html),
+    // Without this, the space behind the last word would be gone, and the next word would stick to it.
+    parseOptions: typed ? { preserveWhitespace: 'full' as const } : {},
     extensions: [...createNoteTipTapExtensions('Write something…'), LinePlaces],
     editorProps: {
       attributes: () => ({ class: 'note-editor has-bells', 'aria-label': writing.current ? 'Note body' : 'Note contents' }),
@@ -70,11 +76,15 @@ export function useNoteEditor({ html, isWriting, onChange }: NoteText): Editor |
   // would else come in the middle of `focus`, and the app would stop with an error.
   useLayoutEffect(() => {
     if (!editor) return;
-    editor.view.dispatch(editor.state.tr.setSelection(endOfWords(editor.state.doc)));
+    const { doc, tr } = editor.state;
+    editor.view.dispatch(tr.setSelection(typed?.hasKeyboard ? placeInLines(doc, typed.from, typed.to) : endOfWords(doc)));
     // Whatever changes from here on, the person wrote. The editor's own "create" comes a moment too late
     // for that: words typed before it would be seen in the note, but never saved.
     written.current = storedHtml(editor);
-  }, [editor]);
+    if (!typed?.hasKeyboard) return;
+    editor.view.focus();
+    editor.commands.scrollIntoView();
+  }, [editor, typed]);
 
   useLayoutEffect(() => {
     if (!editor || editor.isEditable === isWriting) return;

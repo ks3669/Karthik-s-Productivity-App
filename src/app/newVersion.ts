@@ -5,7 +5,7 @@ const UNTOUCHED_FOR_MS = 10 * 60_000;
 const LOOK_EVERY_MS = 30_000;
 
 /** An open note or window would be closed. */
-const OPEN = '[contenteditable="true"], .note-reader-body, [role="dialog"], [role="alertdialog"], dialog[open]';
+const OPEN = '[contenteditable="true"], .note-sheet, .note-reader-body, [role="dialog"], [role="alertdialog"], dialog[open]';
 const TEXT = /^(text|search|email|url|tel|password)$/;
 const going = new Set<string>();
 

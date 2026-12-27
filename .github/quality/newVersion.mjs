@@ -9,7 +9,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
 /** The built app. With every release it calls itself by another number, and `gone` are files that it no longer has. */
-async function openSite() {
+export async function openSite() {
   const site = { version: 1, gone: /^$/ };
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://site').pathname;

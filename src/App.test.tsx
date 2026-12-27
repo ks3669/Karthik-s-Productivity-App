@@ -7,7 +7,7 @@ import { STORAGE_KEYS } from './core/storage/keys';
 import { announceWorkspace, setActiveUserScopeId } from './core/storage/scope';
 
 const prefetchService = vi.hoisted(() => vi.fn());
-vi.mock('./app/prefetch', () => ({ prefetchService, prefetchAllIdle: () => () => {} }));
+vi.mock('./app/prefetch', () => ({ prefetchService, prefetchFrom: () => () => {} }));
 
 /** Wednesday December 23, 2026, a quarter past nine in the morning. */
 const NOW = new Date(2026, 11, 23, 9, 15);
