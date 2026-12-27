@@ -7,6 +7,7 @@ import { putAccountValue } from '../../core/storage/accountStore';
 import { localStore } from '../../core/storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId, getScopedStorageKey, setActiveUserScopeId } from '../../core/storage/scope';
 import { PomodoroProvider, usePomodoroContext } from './PomodoroContext';
+import { playCompletionChime } from './utils/sound';
 
 vi.mock('../../core/storage/localStore', () => ({
   localStore: {
@@ -194,6 +195,78 @@ it('never mixes the minutes of two people when reading is slow', async () => {
   await act(async () => setActiveUserScopeId(null));
   await answer();
   expect(getLocalStorageJson(HISTORY, null)).toBeNull();
+});
+
+it('finishes a round that was made longer while it ran, at its new end', async () => {
+  await mount();
+  start('Paint the shed');
+  await minutes(20);
+  act(() => timer.addMinutes(10));
+  await minutes(10);
+  expect([timer.isRunning, timer.formattedTime]).toEqual([true, '05:00']);
+  await minutes(6);
+  expect([timer.isRunning, timer.completedFocusSessions, timer.todayFocusMinutes]).toEqual([false, 1, 35]);
+});
+
+/** The other tab of this browser has the turn. What comes back gives this one its turn, as when the other is closed. */
+function otherHasTheTurn() {
+  const waiting: (() => void)[] = [];
+  vi.stubGlobal('navigator', { ...navigator, onLine: true, locks: { request: async (_what: string, run: () => void) => void waiting.push(run) } });
+  return () => act(async () => waiting.splice(0).forEach((run) => run()));
+}
+const todayKey = () => new Date().toLocaleDateString('en-CA');
+const otherFinished = () => {
+  save(STATE, { ...getLocalStorageJson(STATE, {}), isRunning: false, endTime: null, currentMode: 'short', remainingSeconds: 300, completedFocusSessions: 1 });
+  save(HISTORY, { [todayKey()]: { minutes: 25, sessions: 1 } });
+};
+const seen = () => [timer.isRunning, timer.currentMode, timer.completedFocusSessions, timer.todayFocusMinutes, vi.mocked(playCompletionChime).mock.calls.length];
+
+it.each(['off', 'on'])('counts nothing when another tab ends the round in the same moment, cloud %s', async (cloud) => {
+  turnCloud(cloud);
+  const giveTurn = otherHasTheTurn();
+  await mount();
+  start('Paint the shed');
+  await minutes(25);
+  expect(seen()).toEqual([true, 'focus', 0, 0, 0]);
+  otherFinished();
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(seen()).toEqual([false, 'short', 1, 25, 0]);
+  await giveTurn();
+  expect(seen()).toEqual([false, 'short', 1, 25, 0]);
+});
+
+it('ends the round itself when the other tab was closed before it could', async () => {
+  const giveTurn = otherHasTheTurn();
+  await mount();
+  start('Paint the shed');
+  await minutes(26);
+  expect(seen()).toEqual([true, 'focus', 0, 0, 0]);
+  await giveTurn();
+  expect(seen()).toEqual([false, 'short', 1, 25, 1]);
+});
+
+it('believes the other tab when it slept through the end, but counts a round nobody else has touched', async () => {
+  for (const isTouched of [true, false]) {
+    await mount();
+    start('Paint the shed');
+    if (isTouched) otherFinished();
+    // Asleep: the time goes on, but no clock rings until somebody looks at the tab.
+    vi.setSystemTime(Date.now() + 40 * 60_000);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(seen()).toEqual([false, 'short', 1, 25, isTouched ? 0 : 1]);
+    act(() => root.unmount());
+    localStorage.clear();
+  }
+  await mount();
+});
+
+it('counts its own round although another tab runs a different one', async () => {
+  await mount();
+  start('Paint the shed');
+  await minutes(24);
+  save(STATE, { ...getLocalStorageJson(STATE, {}), endTime: Date.now() + 10 * 60_000, taskLabel: 'Paint the fence' });
+  await minutes(1);
+  expect([timer.completedFocusSessions, timer.todayFocusMinutes]).toEqual([1, 25]);
 });
 
 it('starts afresh when what it had saved is deleted, here or in another tab', async () => {
