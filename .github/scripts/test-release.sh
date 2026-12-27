@@ -43,7 +43,12 @@ staged() {
     'nodatabase /assets/index-1.js') content='const at=""' ;;
     'madeup /assets/index-1.js') content='const at="https://mock.supabase.co"' ;;
     'nosettings /api/auth' | 'nomodel /api/search-model') code=503 ;;
-    'closed /') code=302 rules='location: https://vercel.com/sso-api?url=x' content=sign-in ;;
+    'closed /' | 'late /')
+      # A new key opens the site only after a while, here after two pauses.
+      if [[ "$scenario" == closed || $(wc -l < "$RUNNER_TEMP/pauses") -lt 2 ]]; then
+        code=302 rules='location: https://vercel.com/sso-api?url=x' content=sign-in
+        echo 'The new bypass secret is not active yet' >&2
+      fi ;;
     'unreachable '*) return 7 ;;
   esac
   printf '%s\r\n' "HTTP/2 $code" "content-type: $type" "$rules" > "$head"
@@ -79,11 +84,13 @@ vercel() {
     [[ "$1" == promote && "$2" == dpl_test ]]
   fi
 }
-export -f gh vercel staged
+# Nobody has to wait here. Only how often and how long is written down.
+sleep() { echo "$1" >> "$RUNNER_TEMP/pauses"; }
+export -f gh vercel staged sleep
 
 check() {
   export scenario="$1"
-  : > "$RUNNER_TEMP/events"
+  : > "$RUNNER_TEMP/events"; : > "$RUNNER_TEMP/pauses"
   local result=ok
   bash .github/scripts/release.sh > "$RUNNER_TEMP/test.log" 2>&1 || result=error
   [[ "$result" == "$2" && "$(cat "$RUNNER_TEMP/events")" == "$3" ]] || {
@@ -104,11 +111,17 @@ for bad in nopage noheaders nocode nodatabase madeup nooffline noprivacy nosetti
   check "$bad" error $'deploy\napi'
   grep -q 'The last look found something wrong' "$RUNNER_TEMP/test.log"
 done
+# A key that works only some seconds later: it looks again, and then it does look.
+check late ok $'deploy\napi\npromote'
+grep -q '^The last look: the page' "$RUNNER_TEMP/test.log"
+[[ "$(cat "$RUNNER_TEMP/pauses")" == $'2\n5' ]]
 # When it cannot look, it says so and goes on.
 for blind in closed unreachable; do
   check "$blind" ok $'deploy\napi\npromote'
   grep -q '::warning::The last look could not open' "$RUNNER_TEMP/test.log"
 done
+check closed ok $'deploy\napi\npromote'
+grep -q 'Vercel said: The new bypass secret' "$RUNNER_TEMP/test.log"
 check failure error ''
 VERCEL_TOKEN='' check missing error ''
 GITHUB_EVENT_NAME=pull_request check untrusted error ''

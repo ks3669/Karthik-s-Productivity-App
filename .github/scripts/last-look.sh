@@ -14,7 +14,7 @@ look() {
   shift
   : > "$work/head"; : > "$work/body"
   status=$(vercel curl "$path" --deployment "$deployment" --yes --token "$VERCEL_TOKEN" -- --silent --max-time 30 --retry 3 \
-    --dump-header "$work/head" --output "$work/body" --write-out 'status:%{http_code}' "$@" 2>/dev/null |
+    --dump-header "$work/head" --output "$work/body" --write-out 'status:%{http_code}' "$@" 2> "$work/why" |
     sed -n 's/.*status:\([0-9]*\).*/\1/p' | tail -1) || status=''
 }
 wrong() {
@@ -23,9 +23,19 @@ wrong() {
 }
 has() { grep -qiE -- "$1" "$work/$2"; }
 
-look /
-if [[ -z "$status" || "$status" == 000 ]] || has '^location:.*vercel\.com|^set-cookie: _vercel_sso' head || { [[ "$status" == 401 ]] && ! has 'id="root"' body; }; then
+asks_to_sign_in() {
+  has '^location:.*vercel\.com|^set-cookie: _vercel_sso' head || { [[ "$status" == 401 ]] && ! has 'id="root"' body; }
+}
+
+# Vercel's tool makes the key for this look when there is none yet, and a new key works only some seconds later.
+for pause in 2 5 10 20 0; do
+  look /
+  asks_to_sign_in || break
+  sleep "$pause"
+done
+if [[ -z "$status" || "$status" == 000 ]] || asks_to_sign_in; then
   echo "::warning::The last look could not open the staged site (status ${status:-none}). It goes live without that look."
+  tail -3 "$work/why" | sed 's/^/  Vercel said: /'
   exit 0
 fi
 [[ "$status" == 200 ]] && has 'id="root"' body || wrong "the page does not open (status $status)"
