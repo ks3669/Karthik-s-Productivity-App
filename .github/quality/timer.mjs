@@ -102,7 +102,23 @@ async function openGuest(browser, origin, screen, { reminders = SAVED, timer = n
     line: page.getByLabel('Current focus task'),
     press: name => button(name).click(),
     kind: name => page.getByRole('tab', { name, exact: true }).click(),
-    later: ms => page.clock.runFor(ms),
+    /**
+     * Time goes by, from the end of one round to the end of the next. There the page asks the browser whether another
+     * tab does it. That answer takes a moment, in which the clock of this test stands still.
+     */
+    async later(ms) {
+      const toTheEnd = () => page.evaluate(() => {
+        if (document.querySelector('#startPauseBtn')?.textContent.trim() !== 'Pause') return Infinity;
+        const [minutes, seconds] = document.querySelector('#timerDisplay').textContent.split(':').map(Number);
+        return (minutes * 60 + seconds) * 1000;
+      });
+      for (let left = ms; left > 0;) {
+        const step = Math.min(left, await toTheEnd());
+        await page.clock.runFor(step);
+        left -= step;
+        await until(async () => await toTheEnd() > 0, 'A round that is over ends');
+      }
+    },
     /** The kind, the time, the word below it, the main button and how full the ring is. */
     shows: () => page.evaluate(() => {
       const words = selector => document.querySelector(selector).textContent;

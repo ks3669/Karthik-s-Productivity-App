@@ -14,13 +14,16 @@ import { CommandPalette } from './app/CommandPalette';
 import { HomeWithReminders } from './app/HomeWithReminders';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
-import { TooltipLayer } from './core/ui/TooltipLayer';
 import { askAgain } from './core/utils/askAgain';
 import { prefetchAllIdle, prefetchService } from './app/prefetch';
 import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
 
+/** Only words under the mouse, so the first file of the app goes without them. Without this one there are none. */
+const TooltipLayer = lazy(() =>
+  askAgain(() => import('./core/ui/TooltipLayer')).then((m) => ({ default: m.TooltipLayer }), () => ({ default: () => null }))
+);
 const PomodoroPage = lazy(() =>
   askAgain(() => import('./features/pomodoro')).then((m) => ({ default: m.PomodoroPage }))
 );
@@ -207,7 +210,7 @@ export function App() {
               <ReminderAlertsProvider onOpenReminders={() => navigateTo('reminder')}>
                 <AlertToastStack onOpenReminders={() => navigateTo('reminder')} />
                 <AuthModal />
-                <TooltipLayer />
+                <Suspense fallback={null}><TooltipLayer /></Suspense>
               <CommandPalette
                 open={paletteOpen}
                 onClose={() => setPaletteOpen(false)}

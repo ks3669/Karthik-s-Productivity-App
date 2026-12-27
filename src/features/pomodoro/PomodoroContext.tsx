@@ -14,6 +14,7 @@ import { localStore } from '../../core/storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson, getScopedStorageKey } from '../../core/storage/scope';
 import { getAmbientSound, setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
+import { steadyClock, takeTurn } from './utils/steady';
 
 export type PomodoroMode = 'focus' | 'short' | 'long';
 
@@ -126,6 +127,9 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
     return DEFAULT_PERSISTED;
   }
 }
+
+/** A tab that slept through the end believes what another one has saved since. */
+const LATE_MS = 5000;
 
 /** A running timer's seconds always change, so its deadline is compared instead. */
 function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolean {
@@ -283,12 +287,14 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     return sameTimer(saved, knownRef.current) ? null : loadInitialPomodoroState(saved);
   }, [isMine, owner]);
 
+  const showToday = useCallback(() => withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
+    setTodayHistory(map[getTodayDateKey()] || { minutes: 0, sessions: 0 });
+  }), [withSaved]);
+
   useEffect(() => {
     let mounted = true;
     const loadScopedPomodoro = () => {
-      void withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
-        if (mounted) setTodayHistory(map[getTodayDateKey()] || { minutes: 0, sessions: 0 });
-      });
+      void showToday();
       void withSaved<PersistedPomodoroState | undefined>(POMODORO_STORAGE_KEY, undefined, (saved) => {
         if (!mounted) return;
         if (!saved) {
@@ -313,7 +319,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('playground:storage-scope-changed', loadScopedPomodoro);
       window.removeEventListener('storage', onDeleted);
     };
-  }, [changedElsewhere, showTimer, withSaved]);
+  }, [changedElsewhere, showTimer, showToday, withSaved]);
 
   // Its words are for nobody else.
   useEffect(() => () => messageRef.current?.close(), []);
@@ -514,29 +520,46 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isRunning) return;
-    let id: number;
+    let isBehind = false;
+    let isAsked = false;
+    let isGone = false;
     const tick = () => {
-      if (endTimeRef.current === null) return;
-      const leftMs = Math.max(0, endTimeRef.current - Date.now());
-      const nextSeconds = Math.ceil(leftMs / 1000);
-      setRemainingSeconds(nextSeconds);
-      if (leftMs <= 0) {
-        // Another tab already finished or changed this session, so do not count it twice.
-        const elsewhere = changedElsewhere(getLocalStorageJson(POMODORO_STORAGE_KEY, null));
-        if (elsewhere) {
-          showTimer(elsewhere);
-          return;
-        }
+      const end = endTimeRef.current;
+      if (end === null) return;
+      const leftMs = Math.max(0, end - Date.now());
+      setRemainingSeconds(Math.ceil(leftMs / 1000));
+      // Wake at the next displayed second, even after a delayed background tick.
+      if (leftMs > 0) return clock.wait(leftMs % 1000 || 1000);
+      // Another tab already finished or changed this session, so do not count it twice.
+      const saved = getLocalStorageJson<PersistedPomodoroState | null>(POMODORO_STORAGE_KEY, null);
+      const hasOther = saved && isMine() && saved.endTime !== end && (isAsked || Date.now() - end > LATE_MS);
+      const elsewhere = changedElsewhere(saved) ?? (hasOther ? loadInitialPomodoroState(saved) : null);
+      if (elsewhere) {
+        showTimer(elsewhere);
+        return void showToday();
+      }
+      clock.wait(1000);
+      if (document.hidden && !isBehind) {
+        // A tab in front goes first: somebody sees there how the round ends.
+        isBehind = true;
+        return;
+      }
+      if (isAsked) return;
+      isAsked = true;
+      takeTurn(`round-${end}`, () => {
+        if (isGone || endTimeRef.current !== end) return false;
         playCompletionChime(soundEnabledRef.current);
         advanceSession(true);
-      } else {
-        // Wake at the next displayed second, even after a delayed background tick.
-        id = window.setTimeout(tick, leftMs % 1000 || 1000);
-      }
+        return true;
+      });
     };
+    const clock = steadyClock(tick);
     tick();
-    return () => window.clearTimeout(id);
-  }, [advanceSession, changedElsewhere, isRunning, showTimer]);
+    return () => {
+      isGone = true;
+      clock.stop();
+    };
+  }, [advanceSession, changedElsewhere, isMine, isRunning, showTimer, showToday]);
 
   const statusText = isRunning
     ? currentMode === 'focus'

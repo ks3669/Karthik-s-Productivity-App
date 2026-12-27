@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 // Nobody may be interrupted while typing. Everything is made up and stays in this browser.
 const REMINDERS = 'karthik_playground_reminders_v1';
 const NOTES = 'karthik_playground_notes_v1';
+const TIMER = 'karthik_playground_pomodoro_v1';
+const HISTORY = 'karthik_playground_pomo_history_v1';
 const BIN = { [REMINDERS]: 'karthik_playground_reminders_trash_v1', [NOTES]: 'karthik_playground_notes_trash_v1' };
 const reminder = (id, title) => ({ id, title, tag: 'General', completed: false, createdAt: 1, updatedAt: 1,
   subReminders: [], schedule: null });
@@ -37,9 +39,9 @@ const saved = (tab, key) => tab.evaluate(key => new Promise((resolve, reject) =>
 }), key);
 const titles = async (tab, key) => (await saved(tab, key)).map(({ title }) => title).sort();
 
-async function until(check, what) {
+async function until(check, what, tries = 60) {
   let seen;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < tries; i++) {
     if ((seen = await check()) === true) return;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -241,7 +243,73 @@ async function checkNotes(browser, origin) {
   await context.close();
 }
 
+/** Both tabs reach the end of a round in the same moment. It counts once, rings once, and both show the break. */
+async function checkTimer(browser, origin) {
+  const { context, openTab, problems } = await openWorkspace(browser, origin, 'pomodoro', {});
+  await context.addInitScript(([timer, end]) => {
+    window.rings = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...when) {
+      window.rings += 1;
+      return start.apply(this, when);
+    };
+    try {
+      if (localStorage.getItem('round-saved')) return;
+      localStorage.setItem('round-saved', '1');
+      localStorage.setItem(timer, JSON.stringify({ currentMode: 'focus', selectedPreset: 25, remainingSeconds: 6, isRunning: true,
+        endTime: end, soundEnabled: true, taskLabel: 'Paint the shed', completedFocusSessions: 0, totalSeconds: 1500 }));
+    } catch {
+      // A blank page has no storage to save to.
+    }
+  }, [TIMER, Date.now() + 6000]);
+  const tabs = [await openTab(), await openTab()];
+  for (const tab of tabs) await until(async () => /^0[0-5]:\d\d/.test(await tab.title()) || await tab.title(), 'The tab counts down');
+  // The round itself still takes a few of these seconds.
+  for (const tab of tabs) await until(async () => (await tab.title()).includes('Short break') || await tab.title(), 'The tab shows the break', 120);
+  // Whoever counts late would do it now.
+  await tabs[0].waitForTimeout(2500);
+  const [timer, history, ...rings] = await Promise.all([
+    ...[TIMER, HISTORY].map(key => tabs[0].evaluate(key => JSON.parse(localStorage.getItem(key)), key)),
+    ...tabs.map(tab => tab.evaluate(() => window.rings))
+  ]);
+  assert.equal(timer.completedFocusSessions, 1, 'The round counts once');
+  assert.deepEqual(Object.values(history).map(({ sessions }) => sessions), [1], 'The day has one round');
+  assert.equal(rings.filter(Boolean).length, 1, 'Only one tab rings');
+  assert.deepEqual(problems, []);
+  await context.close();
+}
+
+/**
+ * A tab behind another one. Browsers hold back its clocks there, but not in a test. So here every clock of the page
+ * comes half a minute late, as it was measured in Chrome. The time in its title has to go on all the same.
+ */
+async function checkTabBehind(browser, origin) {
+  const { context, openTab, problems } = await openWorkspace(browser, origin, 'pomodoro', {});
+  await context.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms = 0, ...rest) => later(run, window.isBehind ? ms + 30_000 : ms, ...rest);
+    Object.defineProperty(document, 'hidden', { get: () => Boolean(window.isBehind) });
+  });
+  const tab = await openTab();
+  await tab.getByRole('button', { name: 'Start', exact: true }).first().click();
+  await until(async () => (await tab.title()).startsWith('24:5') || await tab.title(), 'The round has started');
+  await tab.evaluate(() => {
+    window.isBehind = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const seconds = async () => {
+    const [minutes, rest] = (await tab.title()).slice(0, 5).split(':').map(Number);
+    return minutes * 60 + rest;
+  };
+  const before = await seconds();
+  await new Promise(resolve => setTimeout(resolve, 4000));
+  const gone = before - await seconds();
+  assert.ok(gone >= 3, `The timer goes on in a tab behind another one, but in 4 seconds it moved ${gone}`);
+  assert.deepEqual(problems, []);
+  await context.close();
+}
+
 export async function checkTwoTabs(browser, origin) {
-  await Promise.all([checkReminders(browser, origin), checkNotes(browser, origin)]);
-  console.log('Two tabs without an account keep and show each other\'s work');
+  await Promise.all([checkReminders, checkNotes, checkTimer, checkTabBehind].map(check => check(browser, origin)));
+  console.log('Two tabs without an account keep and show each other\'s work, and the timer goes on in both and counts once');
 }
