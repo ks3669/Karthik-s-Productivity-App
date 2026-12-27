@@ -237,7 +237,7 @@ async function aFullDay(browser, origin) {
 
   // Phone, tablet and desktop: nothing runs off the side and every row can be reached.
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await fitsAt(page, width);
     for (const [title, part] of [['Weekly review'], ['2 more for any day'], ['Tomorrow', nextDays(page).first()]]) {
       const one = part ?? row(page, title);
@@ -337,7 +337,7 @@ async function theNextMorning(browser, origin, saved) {
   assert.equal(await said(page).innerText(), 'Ten things today, the next at 8:00 AM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await fitsAt(page, width);
   }
   await shot(page, 'home-next-morning');
@@ -360,7 +360,7 @@ async function aCrowdedDay(browser, origin) {
   assert.equal(await said(page).innerText(), 'Nine things today, the next at 7:00 PM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await fitsAt(page, width);
     await todayRow(page, 'At 19').scrollIntoViewIfNeeded();
     const box = await todayRow(page, 'At 19').boundingBox();
@@ -385,7 +385,7 @@ async function withDamagedReminders(browser, origin) {
   assert.equal(await said(page).innerText(), 'Three things today, the next at 12:30 PM.');
   await canBeSeen(page);
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await fitsAt(page, width);
   }
   console.log('Home with damaged reminders passed');
@@ -402,6 +402,16 @@ async function staysInPlace(page, part) {
     await page.waitForTimeout(80);
   }
   assert.fail(`It still moves: ${last}`);
+}
+
+/** Makes the window this big, and waits until the page is. On a slow machine it is drawn in the old size for a moment. */
+async function resize(page, { width, height }) {
+  await page.setViewportSize({ width, height });
+  await page.waitForFunction(([wide, high]) => {
+    const dock = document.querySelector('.ws-mobile-dock');
+    return innerWidth === wide && innerHeight === high && document.querySelector('.ws-shell').getBoundingClientRect().width === wide
+      && Boolean(dock?.checkVisibility()) === wide < 960;
+  }, [width, height]);
 }
 
 /** Every part of Home, as it lies on the screen. */
@@ -442,7 +452,7 @@ async function thePicture(browser, origin) {
   assert.equal(await page.locator('.sea-boat').evaluate(boat => Math.round(100 * boat.style.getPropertyValue('--sailed'))), 33,
     'The boat is as far as the day is done');
   for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
     await page.evaluate(() => Promise.all(document.getAnimations()
       .filter(({ effect }) => effect.getComputedTiming().endTime < Infinity).map(one => one.finished.catch(() => {}))));
@@ -466,7 +476,7 @@ async function thePicture(browser, origin) {
 
   // A press on a day shows it, and the row stays where it is. So the next press meets what one aims at.
   const place = async () => (await nextDays(page).first().boundingBox()).y;
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await resize(page, { width: 1440, height: 900 });
   const before = await place();
   await nextDays(page).nth(2).click();
   await page.getByRole('heading', { name: 'Saturday, December 26', exact: true }).waitFor();
@@ -542,13 +552,13 @@ async function theMoonAside(browser, origin) {
   await page.locator('.sea-hills').waitFor();
   const hits = [];
   for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [600, 960], [768, 1024], [820, 1180], [844, 390], [1024, 768], [1440, 900]]) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
     for (const name of ['', ', Mia', ', Jonathan', ', Maximiliana-Sophie', ', Bartholomew Montgomery']) for (const mode of ['light', 'dark']) for (const sky of ['sun', 'moon'])
       for (const words of await page.evaluate(onTheMoon, [name, mode, sky])) hits.push(`${width}, ${mode}, ${sky}: ${words}`);
   }
   assert.deepEqual(hits, [], 'No words lie on the sun or the moon');
-  await page.setViewportSize({ width: 5120, height: 1440 });
+  await resize(page, { width: 5120, height: 1440 });
   await page.waitForFunction(() => Math.abs(document.querySelector('.sky').getBoundingClientRect().right - innerWidth) <= 1);
   console.log('Home: the moon keeps clear of long names, and a very wide window is full, passed');
   return { context, errors, left };
@@ -594,7 +604,7 @@ async function theBackground(browser, origin) {
     await page.getByRole('group', { name: 'Background', exact: true }).waitFor({ state: 'detached' });
   };
   for (const width of [320, 390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 800 });
+    await resize(page, { width, height: 800 });
     await button.click();
     const menu = await page.getByRole('group', { name: 'Background', exact: true }).evaluate(list => {
       const { left, right } = list.getBoundingClientRect();
@@ -649,7 +659,7 @@ async function theWaysToBegin(browser, origin) {
   assert.deepEqual(await ways.allInnerTexts(), [`Go on with “${TRIP}”`, 'Plan my week', 'Just focus, 25 minutes']);
   assert.equal(await said(page).innerText(), 'Nothing planned for today.');
   for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
     const boxes = await ways.evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON()));
@@ -716,7 +726,7 @@ async function aStartedNote(browser, origin) {
   for (const width of [320, 390, 1440]) {
     // Every device types it anew. Only then does the page make room for what is found.
     await field.fill('');
-    await page.setViewportSize({ width, height: 844 });
+    await resize(page, { width, height: 844 });
     await page.locator('.ws-stage-body').evaluate(body => body.scrollTo(0, 0));
     await field.fill('invoice');
     await found.waitFor();
@@ -748,7 +758,7 @@ async function aStartedNote(browser, origin) {
   assert.deepEqual(await page.locator('.universal-result-btn .found-title').allInnerTexts(),
     ['Remind me: Lunch with the plumber', 'Send the December invoice', 'Team lunch', 'Start a note: Lunch with the plumber']);
   for (const [width, height] of [[320, 640], ...SIZES]) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
     await offer.scrollIntoViewIfNeeded();
     const box = await offer.boundingBox();
@@ -779,7 +789,7 @@ async function theFoundWord(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, [plan], at(9, 25), { [NOTES]: [trip] });
   await page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true }).fill('museum');
   for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 844 });
+    await resize(page, { width, height: 844 });
     for (const size of [100, 200]) {
       await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
       // When the window has just changed, the page still arranges itself. What counts is how it comes to rest.
@@ -813,7 +823,7 @@ async function theTypedWords(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
   await onCard(page).filter({ hasText: 'Write to the family' }).waitFor();
   for (const [width, height] of [[320, 640], ...SIZES]) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     // A very long title leaves the button of the card in sight. The page needs a moment to arrange itself.
     await page.waitForFunction(() =>
       document.querySelector('.start-acts > .btn-primary').getBoundingClientRect().bottom < innerHeight - 64);
