@@ -309,6 +309,12 @@ async function doublesOnPhones(browser, origin) {
     assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question about "${title.slice(0, 8)}" can be read and pressed at ${width}`);
     const heights = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).map(one => one.getBoundingClientRect().height));
     assert(heights.every(height => height >= 44), `a thumb has room on both answers at ${width}, not only ${heights}`);
+    const taken = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).flatMap(one => {
+      const { left, right, bottom } = one.getBoundingClientRect();
+      return Array.from({ length: 9 }, (_, i) => document.elementFromPoint(left + (right - left) * (i + 1) / 10, bottom - 1))
+        .filter(hit => !one.contains(hit)).map(hit => hit?.textContent);
+    }));
+    assert.deepEqual(taken, [], `at ${width} nothing else takes a tap on the lower edge of an answer`);
     await close();
   }
 }

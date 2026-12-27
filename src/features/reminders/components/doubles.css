@@ -41,6 +41,10 @@
       width: calc(100% + 24px);
       padding-block: 11px;
     }
+    /* The room for a finger around these words does not reach into the answer above them. */
+    .doubles-answer + .words {
+      margin-top: 4px;
+    }
     .doubles-answer:focus-visible {
       outline: none;
       background: color-mix(in srgb, var(--pal-accent) 16%, transparent);
