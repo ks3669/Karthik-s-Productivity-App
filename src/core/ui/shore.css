@@ -5,14 +5,16 @@
      is gone. No word ever stands on it. */
   .shore {
     position: relative;
-    container: shore / size;
     flex: 1 0 116px;
     margin-inline: calc(-1 * (var(--gutter) + var(--left)));
     pointer-events: none;
   }
   .shore > .sky {
-    inset: auto 0 0;
-    height: min(100%, 48dvh);
+    /* Only plain numbers from Shore.tsx, also for the place. Hung up at the bottom or as high as 100%, the picture
+       would be laid out and painted anew whenever a row above it changes. */
+    --high: min(var(--room), 48dvh);
+    inset: calc(var(--room) - var(--high)) 0 auto;
+    height: var(--high);
   }
   .shore > .sky::after {
     content: '';
@@ -23,10 +25,5 @@
   /* The sun and the stars would stand in the part that fades away. */
   .shore :is(.sea-orb, .sea-glow, .sea-edge, .sea-stars) {
     display: none;
-  }
-  @container shore (max-height: 200px) {
-    .shore > .sky {
-      display: none;
-    }
   }
 }

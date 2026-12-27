@@ -45,8 +45,7 @@
     outline-color: transparent;
   }
   .days .hover-row:has(> .row-words:focus-visible)::after {
-    --shade: color-mix(in srgb, var(--pal-accent) 16%, transparent);
-    opacity: 1;
+    --lit: color-mix(in srgb, var(--pal-accent) 16%, transparent);
   }
   .days .is-more .row-title {
     color: var(--pal-text-muted);

@@ -133,6 +133,7 @@ it('comes into sight when it is opened from far down in a list, and not when the
   stage.append(box);
   const scrollTo = vi.fn();
   stage.scrollTo = scrollTo;
+  stage.scrollTop = 900;
   show(WEEK);
   expect(scrollTo).not.toHaveBeenCalled();
   show(WEEK, false);
@@ -140,6 +141,23 @@ it('comes into sight when it is opened from far down in a list, and not when the
   expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' });
   show([...WEEK, done('Sort the photos')]);
   expect(scrollTo).toHaveBeenCalledOnce();
+  document.body.append(box);
+  stage.remove();
+});
+
+it.each([[524, 2], [0, 1]])('goes on when the page stopped on the way up: at %i it is moved %i times', (stoppedAt, times) => {
+  vi.useFakeTimers();
+  const stage = document.body.appendChild(document.createElement('div'));
+  stage.className = 'ws-stage-body';
+  stage.append(box);
+  stage.scrollTop = 900;
+  const scrollTo = vi.fn(() => { stage.scrollTop = stoppedAt; });
+  stage.scrollTo = scrollTo as typeof stage.scrollTo;
+  show(WEEK, false);
+  show(WEEK);
+  vi.advanceTimersByTime(1000);
+  expect(scrollTo).toHaveBeenCalledTimes(times);
+  vi.useRealTimers();
   document.body.append(box);
   stage.remove();
 });

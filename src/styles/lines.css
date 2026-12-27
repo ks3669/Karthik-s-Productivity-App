@@ -356,8 +356,6 @@
     display: flex;
     flex: none;
     margin-block: -4px;
-    opacity: 0;
-    transition: opacity 0.16s var(--soft);
   }
   .row-info > .row-actions {
     margin-inline-start: -4px;
@@ -365,11 +363,24 @@
   .row-actions > .icon-btn {
     width: 31px;
     height: 31px;
+    transition: none;
   }
+  /* What only shows with the mouse on its row changes its colour and never its `opacity`. For that a browser puts
+     a part on a sheet of its own, and each time one comes or goes it sorts all sheets anew and paints much of the
+     page again, also the big picture below a short list. And it comes at once: a fade is ten pictures, not one. */
+  .hover-row:not(:hover) .row-actions:not(:has(:focus-visible)),
+  .hover-row:not(:hover) .row-actions:not(:has(:focus-visible)) > .icon-btn {
+    background: none;
+    color: transparent;
+  }
+  /* Above the picture the names are always there and only take on their colour. A new word would make the browser
+     lay out the whole page and paint the picture again. Such a list is short, so these are a few words. */
+  :where(.rows:has(~ .shore > .sky)) .row-actions > .icon-btn::after,
   .row-actions > .icon-btn:is(:hover, :focus-visible)::after {
     content: attr(data-name);
     position: absolute;
-    top: 50%;
+    /* In the middle, without a shift (`transform`), for the same reason. */
+    top: calc(50% - 0.625rem);
     left: 100%;
     padding-inline-start: 6px;
     color: var(--pal-text-muted);
@@ -377,7 +388,9 @@
     line-height: 1.25rem;
     white-space: nowrap;
     pointer-events: none;
-    transform: translateY(-50%);
+  }
+  .row-actions > .icon-btn:not(:hover, :focus-visible)::after {
+    color: transparent;
   }
   /* At the edge of the page there is no room behind the signs, so the name stands above them. */
   .row-actions.is-tight > .icon-btn:is(:hover, :focus-visible)::after {
@@ -392,9 +405,6 @@
     box-shadow: var(--pal-float);
     color: var(--pal-text);
     transform: none;
-  }
-  .row-actions:has(:focus-visible) {
-    opacity: 1;
   }
   /* The same behind one button, for screens that are touched. */
   .row-more {
@@ -416,26 +426,18 @@
   }
   .hover-row::after {
     --shade: var(--wash);
+    --lit: transparent;
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0;
     border: 0 solid;
-    border-image: linear-gradient(90deg, transparent, var(--shade) 7%, var(--shade) 78%, transparent) 0 fill / 0 / 0 var(--hang);
-    opacity: 0;
+    border-image: linear-gradient(90deg, transparent, var(--lit) 7%, var(--lit) 78%, transparent) 0 fill / 0 / 0 var(--hang);
     pointer-events: none;
-    transition: opacity 0.16s ease-out;
   }
   @media (hover: hover) {
     .hover-row:hover::after {
-      opacity: 1;
-    }
-    .rows:hover .hover-row::after {
-      transition: none;
-    }
-    .hover-row:hover .row-actions {
-      opacity: 1;
-      transition-delay: 0.08s;
+      --lit: var(--shade);
     }
   }
   /* A row can hold the place of the keyboard when the one before it has gone. It is lit instead of framed. */
@@ -443,8 +445,7 @@
     outline: none;
   }
   .row:focus-visible > .hover-row::after {
-    --shade: color-mix(in srgb, var(--pal-accent) 16%, transparent);
-    opacity: 1;
+    --lit: color-mix(in srgb, var(--pal-accent) 16%, transparent);
   }
   @media (hover: none) {
     .row-actions {
@@ -458,7 +459,7 @@
     }
     /* The row whose words are open is the one they are for. */
     .hover-row:has(.row-more > .menu-wrap > [aria-expanded='true'])::after {
-      opacity: 1;
+      --lit: var(--shade);
     }
   }
 
@@ -710,7 +711,7 @@
      A faint light that comes up after the row has arrived, and lets go again. It never moves. */
   .hover-row.just-found::after,
   .just-found > .hover-row::after {
-    --shade: color-mix(in srgb, var(--pal-accent) 16%, transparent);
+    --lit: color-mix(in srgb, var(--pal-accent) 16%, transparent);
     animation: found 2.6s 0.3s ease-in-out both;
   }
   @keyframes found {
@@ -727,7 +728,6 @@
   @media (prefers-reduced-motion: reduce) {
     .hover-row.just-found::after,
     .just-found > .hover-row::after {
-      opacity: 1;
       animation: none;
     }
   }

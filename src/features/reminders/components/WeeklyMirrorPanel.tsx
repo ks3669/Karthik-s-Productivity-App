@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Clock3, X } from 'lucide-react';
+import { afterUnfold } from '../../../core/ui/afterUnfold';
 import { Unfold } from '../../../core/ui/Unfold';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
@@ -25,11 +26,17 @@ export function WeeklyMirrorPanel({ open, stats, onClose, ...actions }: WeeklyMi
 
   // The menu that opens this can be reached from far down in the list, and this stands at the top.
   useEffect(() => {
-    if (open && !wasOpen.current) {
-      const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      box.current?.closest('.ws-stage-body')?.scrollTo?.({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
-    }
+    const isNew = open && !wasOpen.current;
     wasOpen.current = open;
+    if (!isNew) return;
+    const toTop = () => {
+      const stage = box.current?.closest('.ws-stage-body');
+      const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (stage?.scrollTop) stage.scrollTo?.({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
+    };
+    toTop();
+    // Safari's engine has stopped halfway here while the page grew. Then it goes the rest of the way.
+    return afterUnfold(() => box.current, toTop);
   }, [open]);
 
   return (

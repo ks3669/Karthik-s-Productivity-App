@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { open, PASSPHRASE } from './account.mjs';
+import { pictureStaysStill } from './stillPicture.mjs';
 
 // The list of notes: one white line starts a note, and keeps its words when somebody leaves. What a note
 // can do shows without moving a word, a deleted note comes back with one press, and a note that was looked
@@ -369,11 +370,12 @@ async function deleting(browser, origin) {
     all.slice(0, 30).map(el => Object.values(el.getBoundingClientRect().toJSON()).map(Math.round).join()));
   await page.mouse.move(640, 5);
   const before = await places();
-  const shown = title => row(title).locator('.note-facts').evaluate(el => getComputedStyle(el).opacity);
-  assert.equal(await shown('Chapter 3'), '0');
+  // Hidden is see-through. Its `opacity` stays as it is, see `stillPicture.mjs`.
+  const shown = title => row(title).locator('.note-facts').evaluate(el => getComputedStyle(el).color !== 'rgba(0, 0, 0, 0)');
+  assert.equal(await shown('Chapter 3'), false);
   await row('Chapter 3').hover();
   await page.waitForTimeout(400);
-  assert.equal(await shown('Chapter 3'), '1', 'The mouse on a note shows when it was made and how long it is');
+  assert.equal(await shown('Chapter 3'), true, 'The mouse on a note shows when it was made and how long it is');
   assert.deepEqual(await places(), before, 'The mouse on a note moves nothing');
 
   await page.getByRole('button', { name: 'Delete note: Chapter 3' }).click();
@@ -479,6 +481,7 @@ async function shore(browser, origin) {
     assert(sky.top >= words, 'No word stands on the sea');
     assert.deepEqual([sky.left, sky.right, sky.bottom].map(Math.round), [body.left, body.right, body.bottom].map(Math.round), 'It reaches from edge to edge');
     assert.equal(wide, 0, 'It never makes the page longer');
+    if (screen !== PHONE) await pictureStaysStill(page);
     await done();
   }
   const { page, done } = await openGuest(browser, origin, DESKTOP, saved());
