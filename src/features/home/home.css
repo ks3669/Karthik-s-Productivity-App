@@ -76,13 +76,6 @@
     margin-top: auto;
     margin-bottom: -24px;
   }
-  body[data-backdrop='picture'] .home > .home-top > :not(.home-search) {
-    text-shadow: 0 0 16px color-mix(in srgb, var(--air-top) 72%, transparent);
-  }
-  /* A browser gives a button none by itself. This is the only one without a ground of its own. */
-  body[data-backdrop='picture'] .home > .home-top .btn.plain:not(.is-strong) {
-    text-shadow: 0 0 10px color-mix(in srgb, var(--air-top) 80%, transparent), 0 0 4px color-mix(in srgb, var(--air-top) 50%, transparent);
-  }
   body[data-backdrop='picture'] .home > .home-top .pill {
     box-shadow: inset 0 1px 0 var(--edge), var(--pal-fall);
   }
