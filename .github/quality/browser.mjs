@@ -766,6 +766,20 @@ assert.ok(waiting.length && waiting.length >= byName.length, `There is no ${want
 const [mine, passed, failed] = [waiting.length, [], []];
 
 const site = await openLiveSite(process.env.BROWSER);
+/**
+ * The machines of GitHub have no graphics chip. There WebKit prepares each kind of drawing on the processor when it needs
+ * it for the first time, and then keeps it. For Home, with several walks at once, that took as long as a walk waits
+ * for a press. So Home is drawn once before they begin. It has to be ready within a minute.
+ */
+async function drawHomeOnce() {
+  const start = Date.now();
+  const context = await site.browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(site.origin + '/#home');
+  await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click({ trial: true, timeout: 60_000 });
+  await context.close();
+  console.log(`Home was drawn for the first time after ${((Date.now() - start) / 1000).toFixed(1)} s`);
+}
 /** With `PICTURES`, a folder, pictures of all pages that are open when a walk fails, also those of its neighbours. */
 async function showPages(name) {
   if (!process.env.PICTURES) return;
@@ -773,6 +787,7 @@ async function showPages(name) {
   await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
+  if (process.env.BROWSER === 'webkit') await drawHomeOnce();
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
   await Promise.all(Array.from({ length: 3 }, async () => {
