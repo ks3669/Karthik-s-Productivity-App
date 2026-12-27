@@ -25,12 +25,22 @@ async function visit(browser, origin, file, times, before) {
   return { page, wifi, close: () => context.close() };
 }
 
+/** Runs in the page: writes down each notice when it appears. Some stand there for half a second, too short to look for them. */
+function writeDownNotices() {
+  const seen = () => JSON.parse(sessionStorage.getItem('notices') ?? '[]');
+  new MutationObserver(() => {
+    const words = document.querySelector('#root > div > p[role=status]')?.textContent;
+    if (words && seen().at(-1) !== words) sessionStorage.setItem('notices', JSON.stringify([...seen(), words]));
+  }).observe(document, { childList: true, subtree: true });
+}
+
 async function appItself({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 2);
-  await page.getByText('Weak connection. Trying again…').waitFor();
+  const { page, wifi, close } = await visit(browser, origin, APP, 2, writeDownNotices);
   await page.locator('.home h1').waitFor();
   await isStyled(page);
   assert.equal(wifi.asked, 3);
+  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
+  assert.ok(notices?.includes('Weak connection. Trying again…'), `The page said why it takes long: ${notices}`);
   await close();
 }
 
