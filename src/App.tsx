@@ -16,7 +16,7 @@ import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
-import { prefetchFrom, prefetchService } from './app/prefetch';
+import { PAGES, prefetchFrom, prefetchService } from './app/prefetch';
 import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
@@ -26,22 +26,22 @@ const TooltipLayer = lazy(() =>
   askAgain(() => import('./core/ui/TooltipLayer')).then((m) => ({ default: m.TooltipLayer }), () => ({ default: () => null }))
 );
 const PomodoroPage = lazy(() =>
-  askAgain(() => import('./features/pomodoro')).then((m) => ({ default: m.PomodoroPage }))
+  PAGES.pomodoro().then((m) => ({ default: m.PomodoroPage }))
 );
 const RemindersPage = lazy(() =>
-  askAgain(() => import('./features/reminders')).then((m) => ({ default: m.RemindersPage }))
+  PAGES.reminder().then((m) => ({ default: m.RemindersPage }))
 );
 const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
   import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
 );
 const NotesPage = lazy(() =>
-  askAgain(() => import('./features/notes')).then((m) => ({ default: m.NotesPage }))
+  PAGES.notes().then((m) => ({ default: m.NotesPage }))
 );
 const AccountSettingsPage = lazy(() =>
-  askAgain(() => import('./features/settings/AccountSettingsPage')).then((m) => ({ default: m.AccountSettingsPage }))
+  PAGES.settings().then((m) => ({ default: m.AccountSettingsPage }))
 );
 const AboutPage = lazy(() =>
-  askAgain(() => import('./features/about/AboutPage')).then((m) => ({ default: m.AboutPage }))
+  PAGES.about().then((m) => ({ default: m.AboutPage }))
 );
 
 /**

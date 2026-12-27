@@ -1,21 +1,40 @@
 import type { AppView } from '../core/theme/ThemeContext';
+import { askAgain } from '../core/utils/askAgain';
 
-const prefetched = new Set<AppView>();
-const PAGES: Partial<Record<AppView, () => Promise<unknown>>> = {
-  pomodoro: () => import('../features/pomodoro'),
-  reminder: () => import('../features/reminders'),
-  // The list first. The editor is large and never holds it up.
-  notes: () => import('../features/notes').then((page) => page.loadEditor()),
-  settings: () => import('../features/settings/AccountSettingsPage')
+/**
+ * Everybody who needs a page at the same time waits for the same one. A second `import()` of it would not wait for its
+ * styles, and the page would stand there without them. One that got lost is asked for again the next time.
+ */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let coming: Promise<T> | null = null;
+  return () => {
+    coming ??= askAgain(load).catch((error: unknown) => {
+      coming = null;
+      throw error;
+    });
+    return coming;
+  };
+}
+
+/** The pages that are files of their own. Load them only from here. */
+export const PAGES = {
+  pomodoro: once(() => import('../features/pomodoro')),
+  reminder: once(() => import('../features/reminders')),
+  notes: once(() => import('../features/notes')),
+  settings: once(() => import('../features/settings/AccountSettingsPage')),
+  about: once(() => import('../features/about/AboutPage'))
 };
 
 /** Loads a page before it is asked for: when the mouse comes near, or a finger touches its button. */
 export async function prefetchService(view: AppView): Promise<void> {
-  if (prefetched.has(view)) return;
-  prefetched.add(view);
-
-  // Nobody has asked for the page yet, so nothing is wrong when it does not arrive. The next chance counts again.
-  await PAGES[view]?.().catch(() => prefetched.delete(view));
+  if (view === 'home') return;
+  try {
+    const page = await PAGES[view]();
+    // The list of notes first. The editor is large and never holds it up.
+    if ('loadEditor' in page) await page.loadEditor();
+  } catch {
+    // Nobody has asked for the page yet, so nothing is wrong when it does not arrive.
+  }
 }
 
 /**
