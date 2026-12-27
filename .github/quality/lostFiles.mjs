@@ -11,7 +11,7 @@ const isStyled = page => page.waitForFunction(() => {
 });
 
 /** A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it. */
-async function visit(browser, origin, file, times, before) {
+async function visit(browser, origin, file, times, before, address = '/#home') {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
   context.setDefaultTimeout(10_000);
   if (before) await context.addInitScript(before);
@@ -21,7 +21,7 @@ async function visit(browser, origin, file, times, before) {
     wifi.asked += 1;
     return wifi.asked <= wifi.times ? route.abort('connectionreset') : route.continue();
   });
-  await page.goto(origin + '/#home', { waitUntil: 'commit' });
+  await page.goto(origin + address, { waitUntil: 'commit' });
   return { page, wifi, close: () => context.close() };
 }
 
@@ -41,6 +41,15 @@ async function appItself({ browser, origin }) {
   assert.equal(wifi.asked, 3);
   const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
   assert.ok(notices?.includes('Weak connection. Trying again…'), `The page said why it takes long: ${notices}`);
+  await close();
+}
+
+/** Somebody presses the link in a mail, and the app gets lost at that moment. What the link said still has to be told. */
+async function linkOfAMail({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, APP, 1, undefined, '/#error=access_denied&error_code=otp_expired');
+  await page.getByText(/^This link is too old or was used already\./).waitFor();
+  assert.equal(wifi.asked, 2);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
 
@@ -147,6 +156,6 @@ async function appBreaks({ browser, origin }) {
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }
