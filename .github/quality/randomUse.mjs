@@ -52,7 +52,11 @@ async function use(browser, origin, seed) {
       const what = roll(20);
       if (what === 0) {
         story.push('reload');
-        await page.reload();
+        await page.reload().catch(error => {
+          // Safari's engine gives up when a download starts in the same moment. A person would press again.
+          if (!/Download is starting/.test(error.message)) throw error;
+          return page.reload();
+        });
       } else if (what === 1) {
         story.push('back');
         await page.goBack();
