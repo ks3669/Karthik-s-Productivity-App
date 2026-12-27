@@ -177,9 +177,9 @@
       margin-inline-start: -8px;
     }
   }
-  /* The window takes the keyboard itself when the next task comes up. It fills the screen, so a
+  /* The window takes the keyboard itself when it comes up. It fills the screen, so a
      ring around it would only frame the whole page. Its buttons keep their rings. */
-  .sprint-step:focus {
+  .step-window:focus {
     outline: none;
   }
 }

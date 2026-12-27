@@ -164,33 +164,33 @@ it('as one step of a quick sprint, says where it is, leaves Done to the sprint, 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it('takes the keyboard as one step of a sprint, and leaves it alone on its own', () => {
+it('takes the keyboard on its own and as one step of a sprint, and gives it back at the end', () => {
   // Focus only moves inside a real document.
   document.body.appendChild(host);
+  const page = document.body.appendChild(document.createElement('button'));
+  const step = (position: number, onClose = vi.fn()) => (
+    <TwoMinuteIgnition
+      key={position} reminder={sampleReminder} onComplete={vi.fn()} onClose={onClose}
+      sprint={position ? { position, total: 2, onSkip: vi.fn() } : undefined}
+    />
+  );
+  const inFront = () => host.querySelector<HTMLElement>('[role="dialog"]');
   try {
-    act(() => {
-      root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
-    });
-    const alone = host.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(alone.hasAttribute('tabindex')).toBe(false);
-    expect(alone.classList.contains('sprint-step')).toBe(false);
-    expect(document.activeElement).toBe(document.body);
+    page.focus();
+    for (const position of [0, 1, 2]) {
+      act(() => root.render(step(position)));
+      // The window itself, not "Done": Enter that is still held down would press it.
+      expect(document.activeElement).toBe(inFront());
+    }
+    act(() => root.render(null));
+    expect(document.activeElement).toBe(page);
 
-    act(() => {
-      root.render(
-        <TwoMinuteIgnition
-          reminder={sampleReminder}
-          sprint={{ position: 1, total: 2, onSkip: vi.fn() }}
-          onComplete={vi.fn()}
-          onClose={vi.fn()}
-        />
-      );
-    });
-    const step = host.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(step.getAttribute('tabindex')).toBe('-1');
-    expect(step.classList.contains('sprint-step')).toBe(true);
-    expect(document.activeElement).toBe(step);
+    const onClose = vi.fn();
+    act(() => root.render(step(0, onClose)));
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(onClose).toHaveBeenCalledOnce();
   } finally {
+    page.remove();
     host.remove();
   }
 });

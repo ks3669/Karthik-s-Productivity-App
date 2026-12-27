@@ -398,13 +398,16 @@ async function roomForFingers(browser, origin, errors) {
     return reached;
   }), 'A button inside a chip can be pressed');
 
-  // A window that is closing does not take a second answer.
+  // A question that is answered does not take a second answer.
   await page.getByRole('button', { name: 'Add for tomorrow, 6 PM', exact: true }).tap();
   await field.fill('Call Sam tomorrow 8pm');
   await page.getByRole('button', { name: 'Add for tomorrow, 8 PM', exact: true }).tap();
   await page.getByRole('button', { name: 'Keep both' }).dblclick();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.reminders .row-title').getByText('Call Sam', { exact: true }).count(), 2, 'Keep both adds it once');
+  const both = page.locator('.reminders .row-title').getByText('Call Sam', { exact: true });
+  await both.nth(1).waitFor();
+  // A second answer would come a moment later.
+  await page.waitForTimeout(400);
+  assert.equal(await both.count(), 2, 'Keep both adds it once');
 
   // A phone held sideways has little room. There the menu of the page lies over the buttons at the bottom.
   await page.setViewportSize({ width: 568, height: 320 });

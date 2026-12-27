@@ -179,7 +179,8 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPaletteOpen((v) => !v);
+        // The browser keeps its own windows on top of everything, so the palette would open out of sight.
+        if (!document.querySelector('dialog[open]')) setPaletteOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);

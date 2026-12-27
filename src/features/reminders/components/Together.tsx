@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Stars } from '../../../core/ui/Ai';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
+import { takeKeyboard } from '../../../core/ui/useFocusTrap';
 import type { BatchCluster } from '../../../domain/reminders/batchMode';
 import type { ReminderFilters } from '../hooks/useReminderFilters';
 import { useNarrow } from '../hooks/useNarrow';
@@ -104,7 +105,11 @@ export function Together({ filters }: { filters: ReminderFilters }) {
         className="icon-btn"
         title="Not now"
         aria-label="Dismiss batch suggestions"
-        onClick={filters.dismissBatches}
+        onClick={() => {
+          // This line goes away and its button with it.
+          if (box.current?.parentElement) takeKeyboard(box.current.parentElement);
+          filters.dismissBatches();
+        }}
       >
         <X size={14} aria-hidden="true" />
       </button>

@@ -56,6 +56,20 @@ it('shows nothing of one account to the next one', async () => {
   expect(host.querySelector('input')!.value).toBe('');
 });
 
+it('keeps the keyboard on the button while the mail is sent, and sends one', async () => {
+  let sent = () => {};
+  app.mail.mockReturnValue(new Promise<void>((resolve) => { sent = resolve; }));
+  await show('ann');
+  button('Send reset email').focus();
+  await act(async () => button('Send reset email').click());
+  const busy = button('Sending…');
+  expect([document.activeElement === busy, busy.disabled, busy.getAttribute('aria-disabled')]).toEqual([true, false, 'true']);
+  await act(async () => busy.click());
+  expect(app.mail).toHaveBeenCalledOnce();
+  await act(async () => sent());
+  expect(document.activeElement).toBe(button('Send reset email'));
+});
+
 it('says how the sync is doing, and offers what helps', async () => {
   const says = async (sync: object, name: string) => {
     app.sync = sync;

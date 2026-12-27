@@ -67,7 +67,6 @@ export function TwoMinuteIgnition({
       title={reminder.title}
       detail={`First tiny step: ${starterLabel}`}
       light={!finished && <TwoMinuteLight isResting={!running} />}
-      inSprint={Boolean(sprint)}
       isFirst={!sprint || sprint.position === 1}
       onClose={onClose}
       ways={

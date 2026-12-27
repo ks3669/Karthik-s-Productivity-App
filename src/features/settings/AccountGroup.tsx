@@ -100,7 +100,8 @@ function Account({ user, onBackHome }: { user: AuthUser; onBackHome: () => void 
           hint={`Send a secure password reset link to ${user.email}.`}
           answer={resetAnswer}
         >
-          <button type="button" disabled={resetBusy} onClick={() => void handlePasswordReset()} className="btn">
+          {/* Not `disabled`: that would take the keyboard away from it. */}
+          <button type="button" aria-disabled={resetBusy} onClick={() => void handlePasswordReset()} className="btn">
             {resetBusy ? 'Sending…' : 'Send reset email'}
           </button>
         </SettingRow>

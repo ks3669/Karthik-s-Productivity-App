@@ -4,6 +4,7 @@ import { allowed, checkBoundaries, imports } from './boundaries.mjs';
 import { overlap, report } from './overlap.mjs';
 import { checkStrict, tooMany } from './strict.mjs';
 import { checkStyle, classClashes, codeProblems, contrast, cssProblems, faintWords, unknownNames } from './style.mjs';
+import { WINDOWS, appFiles, missingWindows } from './windowList.mjs';
 
 assert.deepEqual(imports("import x from './x'; export * from './y'; import('./z'); // import('./fake')"), ['./x', './y', './z']);
 assert(!allowed('domain/tasks.ts', 'core/storage'));
@@ -42,6 +43,16 @@ const redder = controls.replace('var(--pal-danger) 8%', 'var(--pal-danger) 14%')
 assert(redder !== controls && faintWords(tokens, redder).some(problem => problem.startsWith('classic light: pal-danger')), 'faint words under the mouse are found');
 assert.equal(unknownNames([['a.css', '.a { --here: 1px; top: var(--here); left: var(--gone); right: var(--gone, 0); width: var(--set) }']], ["style={{ '--set': 1 }}"]).length, 1);
 checkStyle();
+const [aWindow, listed] = [['src/a.tsx', '<Dialog title="A">'], [{ file: 'src/a.tsx' }]];
+assert.deepEqual(missingWindows([aWindow], []), ['src/a.tsx']);
+assert.deepEqual(missingWindows([aWindow, ['src/b.tsx', 'const a: DialogProps; at.closest(\'[role="dialog"]\')']], listed), []);
+for (const code of ['<dialog ref={whole}>', '<div\n role="dialog">', '<m.div role="alertdialog">', '<StepWindow\n label="B">']) {
+  assert.deepEqual(missingWindows([['src/a.tsx', aWindow[1] + code]], listed), ['src/a.tsx'], `A second window is found: ${code}`);
+}
+const windows = appFiles();
+assert(windows.length > 100 && missingWindows(windows, []).length > 5, 'The windows of the app are found');
+assert.deepEqual(missingWindows(windows), [], 'Write a new window down in windowList.mjs, so that the browser tests its keyboard');
+assert.deepEqual(WINDOWS.filter(({ file }) => !missingWindows(windows, []).includes(file)), [], 'Every window in the list is still in the app');
 assert.deepEqual(tooMany([{ file: 'a' }, { file: 'b' }, { file: 'b' }], { a: 1, b: 1 }).map(({ file }) => file), ['b', 'b']);
 await checkStrict();
 if (process.env.PR_NUMBER) report();

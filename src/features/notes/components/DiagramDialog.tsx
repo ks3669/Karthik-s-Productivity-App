@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
+import { useShowModal } from '../../../core/ui/useFocusTrap';
 import { buildLocalMermaidFromNote, type DiagramNode } from '../utils/noteDiagram';
 
 interface DiagramDialogProps {
@@ -28,11 +29,7 @@ export function DiagramDialog({ title, html, onClose }: DiagramDialogProps) {
   const diagram = useMemo(() => buildLocalMermaidFromNote(title, html), [title, html]);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  useShowModal(dialogRef);
 
   useEffect(() => {
     if (copied !== 'yes') return;
