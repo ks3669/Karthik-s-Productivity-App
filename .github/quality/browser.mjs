@@ -17,7 +17,7 @@ import { checkLostFiles } from './lostFiles.mjs';
 import { checkNewVersion } from './newVersion.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNextPerson } from './nextPerson.mjs';
-import { checkNotes } from './notes.mjs';
+import { checkFewAndMany, checkNotes } from './notes.mjs';
 import { checkOpenNote } from './openNote.mjs';
 import { checkRandomUse } from './randomUse.mjs';
 import { checkReminders } from './reminders.mjs';
@@ -193,7 +193,11 @@ async function checkMain(browser, origin) {
       await quiet.getByRole('button', { name: 'Undo' }).click();
       await remove.click();
       await remove.waitFor({ state: 'detached' });
-      await page.locator('.bin-open-btn').click();
+      // Below the reminders the bin has a line of its own. Below the notes there is only the sea.
+      if (kind === 'note') {
+        await page.getByRole('button', { name: 'More', exact: true }).click();
+        await page.locator('.menu-item').getByText('Recycle Bin').click();
+      } else await page.locator('.bin-open-btn').click();
       const row = page.locator('.recycle-item').filter({ hasText: title });
       await row.getByText(/^deleted today, \d/).waitFor();
       await row.getByRole('button', { name: 'Put it back' }).click();
@@ -747,7 +751,7 @@ async function checkMain(browser, origin) {
 const WALKS = [
   checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
-  checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
+  checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkWindows
 ];
 /**
@@ -758,7 +762,7 @@ const WALKS = [
 const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
-  checkLostFiles, checkWindows
+  checkLostFiles, checkWindows, checkFewAndMany
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

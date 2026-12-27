@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { untilSettled } from './notes.mjs';
+import { unfoldAll, untilSettled } from './notes.mjs';
 
 // What people notice before they do anything: colours that change under them, boxes that are not
 // next to their words, a page that slides sideways, and letters that land in the wrong place.
@@ -213,7 +213,8 @@ async function staysInside(browser, origin, errors, phone = false) {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);
         continue;
       }
-      starts.add(Math.round(first));
+      // Notes are one column in the middle of a wide page (notes.mjs). On a narrow one they begin like all others.
+      if (view !== 'notes' || width < 960) starts.add(Math.round(first));
       if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
@@ -457,6 +458,7 @@ async function writing(browser, origin, errors) {
   };
   await page.goto(origin + '/#notes');
   await page.locator('.note-library-card').first().waitFor();
+  await unfoldAll(page);
 
   // Looking at a note, or opening it to write and leaving again, does not count as changing it.
   for (const { title } of notes) {
@@ -534,6 +536,7 @@ async function writingOnPhones(browser, origin, errors) {
     });
     const page = await context.newPage();
     await page.goto(origin + '/#notes');
+    await unfoldAll(page);
     for (const { title } of notes) {
       await page.locator('.note-library-title').getByText(title, { exact: true }).tap();
       await page.getByRole('button', { name: 'Edit note' }).tap();
@@ -562,6 +565,7 @@ async function pressing(browser, origin, errors) {
   // The buttons of a row are not the row. A row that is on its way out is not in the list any more.
   const rows = page.locator('.note-library-card:not(.ghost)');
   const row = title => rows.filter({ has: page.getByText(title, { exact: true }) });
+  await unfoldAll(page);
   await row('Note 3').hover();
   const inList = await rows.count();
   await button('Pin note: Note 3').click();

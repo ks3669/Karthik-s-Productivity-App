@@ -1,5 +1,4 @@
 import { lazy, Suspense, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import {
   consumeNoteToOpen,
@@ -22,11 +21,14 @@ import { NotesHeader } from './components/NotesHeader';
 import { NotesLibrary } from './components/NotesLibrary';
 import { NoteTrashPreview } from './components/NoteTrashPreview';
 import { OpenNote } from './components/OpenNote';
+import { Shore } from './components/Shore';
 import { WriteNote } from './components/WriteNote';
 import { useNoteChanges } from './hooks/useNoteChanges';
 import { useNotes } from './hooks/useNotes';
 import { useTitleTravel } from './hooks/useTitleTravel';
+import { useUnfolded } from './hooks/useUnfolded';
 import { takeBegunNote, useWhiteLine } from './hooks/useWhiteLine';
+import { foldOlder } from './utils/foldOlder';
 import { libraryRows, visibleRows } from './utils/libraryRows';
 import './notes.css';
 
@@ -47,7 +49,9 @@ function useLibrary(saved: ReturnType<typeof useNotes>, listOpen: boolean, share
 
   // What the list shows now. Notes that others shared are counted too.
   const count = sharedOnly || searchQuery.trim() ? rows.length : notes.length + library.separate.length;
-  return { sharing, rows, count };
+  // Whoever has a long list never has room for the picture, also not for the moment of a search.
+  const isLong = useMemo(() => foldOlder([...library.rows.values(), ...library.separate]).folds.length > 0, [library]);
+  return { sharing, rows, count, isLong };
 }
 
 /** Asks for it the same way as a search does, so it is scrolled to and lit. */
@@ -90,12 +94,13 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   // A guest has no shared notes, and no button to leave them.
   const sharedOnly = onlyShared && Boolean(workspace);
   const [importOpen, setImportOpen] = useState(false);
+  const { unfolded, toggle, unfoldFor } = useUnfolded(notes);
   // What is typed in the white line stays while a note is read, but never for the next account.
   const line = useWhiteLine(workspace?.uid, addNote);
 
   const listOpen = !workspace?.page && !binOpen && !current;
   const changes = useNoteChanges(saved, { isOpen: listOpen, show: showInList });
-  const { sharing, rows, count } = useLibrary(saved, listOpen, sharedOnly);
+  const { sharing, rows, count, isLong } = useLibrary(saved, listOpen, sharedOnly);
   const closeNote = () => {
     discardDraft();
     setOpened(null);
@@ -120,6 +125,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
     // Not lit for the note that was open: this one is about to be.
     closeNote();
     if (!rows.some(({ note }) => note?.id === id)) showAll();
+    unfoldFor(id);
   };
   const { highlightedId: highlightedNoteId, clearHighlight } = useScrollAndHighlight(
     'notes',
@@ -170,6 +176,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
       if (workspace?.page) workspace.openNote();
       setBinOpen(false);
       travel.comeIn();
+      unfoldFor(asked.id);
       show(asked.id, asked.isWriting, asked.id === begun);
     } else if (begun && listOpen) {
       showAll();
@@ -258,6 +265,8 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           rows={rows}
           sharing={sharing}
           sharedOnly={sharedOnly}
+          unfolded={unfolded}
+          onFold={toggle}
           onFilter={setSharedOnly}
           searchHitsById={searchHitsById}
           searchQuery={searchQuery}
@@ -273,19 +282,13 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
           onTogglePin={togglePinNote}
           onDeleteNote={removeNote}
         />
-        <div className="drawer">
-          <button type="button" onClick={bin.open} className="btn btn-ghost bin-open-btn">
-            <Trash2 size={15} aria-hidden="true" />
-            Recycle Bin
-            {bin.count > 0 && <span className="count">{bin.count}</span>}
-          </button>
-        </div>
+        <Shore isEmpty={isLong} />
       </>
     );
   }
 
   return (
-    <section className={binOpen ? 'page' : 'page notes-page spread'} aria-label="Notes">
+    <section className={listOpen ? 'page fills' : 'page'} aria-label="Notes">
       {binOpen ? (
         <RecycleBinPanel
           service="notes"

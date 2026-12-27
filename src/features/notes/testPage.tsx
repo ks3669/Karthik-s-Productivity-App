@@ -30,6 +30,10 @@ export const type = (input: HTMLInputElement | HTMLTextAreaElement, value: strin
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+export async function openBin() {
+  await press(button('More'));
+  await press(all('.menu-item').find((el) => el.textContent?.startsWith('Recycle Bin')));
+}
 export const said = () => document.querySelector('.said')?.textContent ?? '';
 export const stored = () => getLocalStorageJson<NoteItem[]>(STORAGE_KEYS.NOTES, []);
 
