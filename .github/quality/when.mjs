@@ -80,7 +80,7 @@ async function openGuest(browser, origin, { name, ...screen }) {
   await page.getByLabel('New primary reminder').waitFor();
   // What gets a later day would go into one line. Here it stays in sight.
   const later = page.getByRole('button', { name: 'You can forget these for now', exact: true });
-  if (await later.count() && await later.getAttribute('aria-expanded') === 'false') await later.click();
+  if (await later.count() && await later.getAttribute('aria-expanded') === 'false') await later.press('Enter');
 
   const row = id => page.locator(`[data-reminder-id="when-${id}"]`);
   const time = id => row(id).locator('button.row-when');
