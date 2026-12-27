@@ -17,7 +17,7 @@ import { AuthBadge } from '../core/auth/AuthBadge';
 import { useAuth } from '../core/auth/AuthContext';
 import { AccountAvatar } from '../core/avatar/Avatar';
 import { Contributions, NotificationButton } from '../core/contributions/Contributions';
-import { useAppTheme, type AppView } from '../core/theme/ThemeContext';
+import { colourBrowserBar, useAppTheme, type AppView } from '../core/theme/ThemeContext';
 import {
   WORKSPACE_SERVICE_AREAS,
   WORKSPACE_SERVICE_ICONS,
@@ -276,6 +276,16 @@ function WorkspaceHeader({
 }
 
 /**
+ * What stands around the page: a sidebar in one of its forms, the five buttons of a phone, or nothing. The
+ * picture of the focus timer takes the whole window (`full`), and its page has the way back.
+ */
+function useFrame({ compact, mode }: ReturnType<typeof useSidebar>, isPicture: boolean) {
+  const frame = isPicture ? 'full' : compact ? 'dock' : mode;
+  useLayoutEffect(colourBrowserBar, [frame]);
+  return frame;
+}
+
+/**
  * The frame around every page: the sidebar on computers, the bar with five buttons on phones and
  * tablets, and one bar at the top that each page fills with its own name and actions.
  */
@@ -303,8 +313,9 @@ export function AppShell({
   const { snowEffect } = useAppTheme().settings;
   useEffect(() => holdNewVersion('timer', pomo.isRunning), [pomo.isRunning]);
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
-  const { compact, mode } = sidebar;
+  const { mode } = sidebar;
   const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;
+  const frame = useFrame(sidebar, activeView === 'pomodoro' && pomo.view === 'scene');
 
   /** Closing the menu gives its room to the page, and the page moves there as softly as to another one. */
   const chooseMenu = (choice: typeof mode) => {
@@ -320,12 +331,12 @@ export function AppShell({
       uid={isAuthenticated && user?.provider === 'supabase' ? user.id : undefined}
     >
       <HeaderSlotProvider value={headerSlot}>
-        <div className="ws-shell" data-sidebar={compact ? 'dock' : mode} data-expanded={sidebar.opened}>
+        <div className="ws-shell" data-sidebar={frame} data-expanded={sidebar.opened}>
           {sidebar.opened && (
             <button type="button" tabIndex={-1} aria-label="Close navigation" className="ws-shade" onClick={sidebar.close} />
           )}
 
-          {!compact && (
+          {frame !== 'dock' && frame !== 'full' && (
             <WorkspaceMenu
               sidebar={sidebar} activeView={activeView} onNavigate={onNavigate} onSearch={onSearch}
               auth={auth} pendingGmailCount={pendingGmailCount} timeLeft={timeLeft}
@@ -354,7 +365,7 @@ export function AppShell({
             <Said />
           </div>
 
-          {compact && (
+          {frame === 'dock' && (
             <MobileDock
               items={WORKSPACE_NAV}
               activeView={activeView}

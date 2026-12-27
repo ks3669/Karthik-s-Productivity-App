@@ -237,7 +237,7 @@ export function App() {
                       <AboutPage onBackHome={() => navigateTo('home')} />
                     )}
                     {view === 'pomodoro' && (
-                      <PomodoroPage onOpenNotes={() => navigateTo('notes')} />
+                      <PomodoroPage onOpenNotes={() => navigateTo('notes')} onBackHome={() => navigateTo('home')} />
                     )}
                     {view === 'reminder' && (
                       <RemindersPage

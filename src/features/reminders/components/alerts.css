@@ -300,6 +300,10 @@
       --edge-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
       --edge-below: calc(max(62px, 53px + env(safe-area-inset-bottom)) + 10px);
     }
+    /* Where a picture takes the whole window there are no five buttons. */
+    .alert-toast-stack:has(~ .ws-shell[data-sidebar='full']) {
+      --edge-below: max(10px, env(safe-area-inset-bottom));
+    }
     .alert-toast-stack ~ .ws-shell .said-place {
       right: 16px;
       bottom: calc(var(--alerts-high) + 18px);

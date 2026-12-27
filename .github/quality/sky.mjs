@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { contrast } from './style.mjs';
 
-// `style.mjs` measures words on plain colours. On the picture of Home nobody knows the colour behind a word
+// `style.mjs` measures words on plain colours. On the picture of Home and of the focus timer nobody knows the colour behind a word
 // beforehand, so here the words are taken away and what is left on the screen is measured.
 const LOOKS = ['velvet', 'monochrome', 'classic', 'matcha', 'sandstone', 'lavender'];
 
@@ -15,7 +15,7 @@ const wordsOnIt = () => {
     pen.fillRect(0, 0, 1, 1);
     return '#' + [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3).map(part => part.toString(16).padStart(2, '0')).join('');
   };
-  for (const area of document.querySelectorAll('.home-top, .ws-bar')) {
+  for (const area of document.querySelectorAll('.home-top, .timer, .ws-bar')) {
     const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
     for (let text = walk.nextNode(); text; text = walk.nextNode()) {
       const part = text.parentElement;
@@ -25,6 +25,12 @@ const wordsOnIt = () => {
       const { color, fontSize } = getComputedStyle(part);
       for (const { x, y, width, height, bottom } of range.getClientRects()) if (width > 2 && bottom < innerHeight)
         found.push({ words: text.data.trim(), colour: plain(color), enough: parseFloat(fontSize) >= 24 ? 3 : 4.5, x, y, width, height });
+    }
+    // What stands in a field is no text of the page.
+    for (const field of area.querySelectorAll('input')) {
+      const { x, y, width, height } = field.getBoundingClientRect();
+      const { color } = getComputedStyle(field, field.value ? undefined : '::placeholder');
+      found.push({ words: field.value || field.placeholder, colour: plain(color), enough: 4.5, x, y, width, height });
     }
   }
   return found;
@@ -55,12 +61,12 @@ export async function readableOnThePicture(page, sizes) {
   const faint = [];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+    await page.locator(`.ws-shell[data-sidebar=full], ${width < 960 ? '.ws-mobile-dock' : '.ws-sidebar'}`).first().waitFor();
     for (const look of LOOKS) for (const mode of ['light', 'dark']) for (const sky of ['sun', 'moon']) {
       await page.evaluate(([look, mode, sky]) => Object.assign(document.body.dataset, { themePalette: look, activeMode: mode, sky }), [look, mode, sky]);
       const hidden = await page.addStyleTag({ content: '* { transition: none !important }' });
       const parts = await page.evaluate(wordsOnIt);
-      const alone = await page.addStyleTag({ content: '.home-top :not(.sky, .sky *), .ws-bar * { color: transparent !important }' });
+      const alone = await page.addStyleTag({ content: ':is(.home-top, .timer) :not(.sky, .sky *), .ws-bar *, ::placeholder { color: transparent !important }' });
       const shot = await page.screenshot({ animations: 'disabled' });
       for (const style of [hidden, alone]) await style.evaluate(one => one.remove());
       const behind = await eyes.evaluate(coloursBehind, [shot.toString('base64'), parts]);
