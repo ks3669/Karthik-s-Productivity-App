@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { Drawer } from '../../../core/ui/Drawer';
 import { SettlingList } from '../../../core/ui/SettlingList';
+import { Shore } from '../../../core/ui/Shore';
 import { groupByDay, inOneList, type ListedReminder } from '../../../domain/reminders/listGroups';
 import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrder';
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
+import { useDayFolds } from '../hooks/useDayFolds';
+import type { ReminderLook } from '../hooks/useReminderLook';
 import { WeekAgendaView } from './WeekAgendaView';
-import { byCategory, byDay, byPartOfDay, inOneLine, nothing, type RenderRow } from './listLayouts';
+import { byCategory, byDay, byNow, byPartOfDay, inOneLine, nothing, type RenderRow } from './listLayouts';
 
-export type ReminderDisplayMode = 'list' | 'agenda';
-
-/** By day, today from morning to night, by category, or one line after the other. */
+/** By day, only today from morning to night, by category, or one line after the other. */
 export type ListLayout = 'days' | 'parts' | 'categories' | 'flat';
 
 interface ReminderResultsProps {
   /** The page around it. A row can be carried anywhere in it. */
   page: RefObject<HTMLElement | null>;
   carrying: Omit<Parameters<typeof useCarryInList>[1], 'items' | 'now'>;
-  displayMode: ReminderDisplayMode;
+  look: ReminderLook;
   weekOffset: number;
   onChangeWeekOffset: (offset: number) => void;
   /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
@@ -45,10 +46,9 @@ interface ReminderResultsProps {
   onLookEverywhere?: () => void;
   /** All open ones, also those that are not shown: a short list breathes, a long one is closer together. */
   openCount: number;
-  /** There is room for two pages side by side. */
-  roomy: boolean;
-  /** These are not folded away. */
+  /** These are not folded away, and for `revealed` the group they are in opens. */
   keep: ReadonlySet<string>;
+  revealed: ReadonlySet<string>;
   completedOpen: boolean;
   onToggleCompleted: () => void;
   renderRow: RenderRow;
@@ -58,7 +58,7 @@ interface ReminderResultsProps {
 export function ReminderResults({
   page,
   carrying,
-  displayMode,
+  look,
   weekOffset,
   onChangeWeekOffset,
   onAddOn,
@@ -77,8 +77,8 @@ export function ReminderResults({
   isElsewhere = false,
   onLookEverywhere,
   openCount,
-  roomy,
   keep,
+  revealed,
   completedOpen,
   onToggleCompleted,
   renderRow
@@ -100,13 +100,29 @@ export function ReminderResults({
   }, [renderRow]);
   const list = { now, much, inHand, renderRow: rowOnce } as const;
   const words = query.trim();
+  const folds = useDayFolds(days, now, revealed);
   // What comes much later is folded away again once the list is put together in another way.
   const [isUnfolded, setUnfolded] = useState(false);
-  useEffect(() => setUnfolded(false), [displayMode, layout]);
+  useEffect(() => setUnfolded(false), [look, layout]);
+
+  const drawList = () => {
+    if (active.length === 0 && layout !== 'parts' && !(alwaysToday && openCount > 0)) {
+      // One that is done is found too. It stands right below, and nothing has to be said about it.
+      const isFound = words && completed.length > 0;
+      return nothing({ ...list, words: !isFound && <NothingHere key="nothing" {...{ words, isElsewhere, onLookEverywhere, onAddQuery }} /> });
+    }
+    if (layout === 'flat') return inOneLine({ ...list, groups, heading });
+    if (layout === 'parts') return byPartOfDay({ ...list, groups: days });
+    if (layout === 'categories') return byCategory({ ...list, groups, ownOrder, onShowCategory });
+    const inGroups = { ...list, groups: days, alwaysToday, needsDay, keep, isUnfolded, onUnfold: () => setUnfolded(true) };
+    return look === 'split'
+      ? byDay({ ...inGroups, onShowParts: alwaysToday ? onShowParts : undefined })
+      : byNow({ ...inGroups, folds });
+  };
 
   return (
     <>
-      {displayMode === 'agenda' ? (
+      {look === 'agenda' ? (
         <div className="rem-calendar">
           {heading && <div className="grp">{heading}</div>}
           <WeekAgendaView
@@ -123,41 +139,8 @@ export function ReminderResults({
             }
           />
         </div>
-      ) : active.length === 0 && layout !== 'parts' && !(alwaysToday && openCount > 0) ? (
-        nothing({
-          ...list,
-          // One that is done is found too. It stands right below, and nothing has to be said about it.
-          words: !(words && completed.length > 0) && (
-            <div className="empty rem-empty" key="nothing">
-              <p>
-                {emptyMessage(words, isElsewhere)}
-              </p>
-              {words && (
-                <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
-                  {isElsewhere ? 'Look everywhere' : 'Add it'}
-                </button>
-              )}
-            </div>
-          )
-        })
-      ) : layout === 'flat' ? (
-        inOneLine({ ...list, groups, heading })
-      ) : layout === 'parts' ? (
-        byPartOfDay({ ...list, groups: days })
-      ) : layout === 'categories' ? (
-        byCategory({ ...list, groups, ownOrder, onShowCategory })
       ) : (
-        byDay({
-          ...list,
-          groups: days,
-          alwaysToday,
-          needsDay,
-          roomy,
-          keep,
-          isUnfolded,
-          onUnfold: () => setUnfolded(true),
-          onShowParts: alwaysToday ? onShowParts : undefined
-        })
+        drawList()
       )}
 
       {completed.length > 0 && (
@@ -169,7 +152,27 @@ export function ReminderResults({
           </Drawer>
         </div>
       )}
+      {look === 'list' && <Shore isEmpty={layout !== 'days' || !folds.isAllOpen} />}
     </>
+  );
+}
+
+/** What is said, and what can be done, where no reminder is. */
+function NothingHere({ words, isElsewhere, onLookEverywhere, onAddQuery }: {
+  words: string;
+  isElsewhere: boolean;
+  onLookEverywhere?: () => void;
+  onAddQuery: () => void;
+}) {
+  return (
+    <div className="empty rem-empty">
+      <p>{emptyMessage(words, isElsewhere)}</p>
+      {words && (
+        <button type="button" className="btn" onClick={isElsewhere ? onLookEverywhere : onAddQuery}>
+          {isElsewhere ? 'Look everywhere' : 'Add it'}
+        </button>
+      )}
+    </div>
   );
 }
 

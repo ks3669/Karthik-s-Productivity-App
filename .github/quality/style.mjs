@@ -102,6 +102,11 @@ const PAIRS = [
   ['pal-outline', ['pal-bg', 'pal-card'], 3],
   ['late', PAGE, 4.5],
   ['ai', PAGE, 4.5],
+  // The soft box around a reminder in the calendar: to be seen in every look, and what is in it to be read.
+  ['chip', ['pal-bg'], 1.15],
+  ['pal-text', ['chip', 'chip-lit'], 7],
+  ['pal-text-muted', ['chip', 'chip-lit'], 4.5],
+  ['late', ['chip', 'chip-lit'], 4.5],
   // The sign of an area on its own fill. On phones its word stands below it in the same colour.
   ...[1, 2, 3].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
 ];

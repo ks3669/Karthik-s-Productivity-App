@@ -7,27 +7,23 @@
   .cal-gap {
     position: relative;
   }
+  .cal-gap > .cal-ev {
+    background: none;
+  }
   .cal-gap > .cal-ev > * {
     visibility: hidden;
   }
   .cal-gap::after {
     content: '';
     position: absolute;
-    inset: 1px 4px;
-    border-radius: 9px;
+    inset: 0;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--pal-accent) 14%, transparent);
-  }
-  /* No faint line beside the room, and none above the first entry when the hidden one is in front of it. */
-  .cal-gap > .cal-ev::before,
-  .cal-gap + li > .cal-ev::before,
-  .cal-gap + .cal-held + li > .cal-ev::before,
-  .cal-held:first-child + li > .cal-ev::before {
-    display: none;
   }
 
   /* Nobody saw it land, so for a moment a shade says where it is now. */
-  .cal-lit > .cal-ev::after {
-    opacity: 1;
+  .cal-lit > .cal-ev {
+    background: var(--pal-accent-soft);
   }
 
   /* The day under the hand is lit, and what is over steps back, because nothing can be put there. */
@@ -37,8 +33,9 @@
   .cal-carrying .cal-day.is-past:not(.is-under) {
     opacity: 0.45;
   }
-  /* Held at a side, the arrow there leans first, and then the next week comes. It stands in the margin of
-     the page and never further out, or the page would be wider than the phone. */
+  /* The arrows beside the days. One shows itself when the mouse is on the outermost day, and turns the calendar when
+     it is pressed. With something in the hand it leans first, and then the next week comes. It stands in the margin
+     of the page and never further out, or the page would be wider than the phone. */
   .cal-edge {
     --out: min(var(--gutter), 34px);
     position: absolute;
@@ -47,7 +44,10 @@
     bottom: 0;
     display: grid;
     place-items: center;
-    width: calc(var(--out) + 6px);
+    width: calc(var(--out) + 4px);
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--pal-text-muted);
     opacity: 0;
     pointer-events: none;
@@ -58,6 +58,31 @@
   }
   .cal-edge.is-right {
     right: calc(-1 * var(--out));
+  }
+  @media (hover: hover) {
+    .cal-shell:not(.cal-carrying) .cal-edge {
+      pointer-events: auto;
+    }
+    .cal-shell:has(.cal-day:nth-child(7n + 1 of .cal-day):hover) .cal-edge.is-left,
+    .cal-shell:has(.cal-day:nth-child(7n of .cal-day):hover) .cal-edge.is-right {
+      opacity: 0.7;
+    }
+    .cal-shell .cal-edge.cal-edge:hover {
+      color: var(--pal-text);
+      opacity: 1;
+    }
+    .cal-edge > svg {
+      padding: 6px;
+      border-radius: 50%;
+      box-sizing: content-box;
+      transition: background-color 0.16s var(--soft);
+    }
+    .cal-edge:hover > svg {
+      background: var(--chip);
+    }
+    .cal-edge:active > svg {
+      background: var(--chip-lit);
+    }
   }
   .cal-carrying .cal-edge {
     opacity: 0.55;

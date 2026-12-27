@@ -9,6 +9,7 @@ import { ReminderResults } from './ReminderResults';
 import type { RenderRow } from './listLayouts';
 
 const NOW = new Date(2026, 11, 23, 9, 40);
+const NONE = new Set<string>();
 
 const reminder = (title: string, date: string | null = null, more: Partial<ReminderItem> = {}): ReminderItem => ({
   id: title,
@@ -69,7 +70,7 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
       <ReminderResults
         page={{ current: box }}
         carrying={carrying}
-        displayMode="list"
+        look="split"
         weekOffset={0}
         onChangeWeekOffset={nothing}
         onAddOn={nothing}
@@ -85,8 +86,8 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         query=""
         onAddQuery={nothing}
         openCount={active.length}
-        roomy={false}
-        keep={new Set()}
+        keep={NONE}
+        revealed={NONE}
         completedOpen={false}
         onToggleCompleted={nothing}
         renderRow={row()}
@@ -109,7 +110,7 @@ const press = (part: Element | null | undefined) =>
 /** The same for each of the two lists, which are two pages in a wide window. */
 const readPages = () => [...box.querySelectorAll('.rows')].map((list) => [list.className.includes('on-right'), read(list)]);
 
-describe('the list in its three groups', () => {
+describe('the split screen, with its three groups', () => {
   it('shows today with what is late first, right behind it any day, then the rest', () => {
     show([
       reminder('Read', '2026-12-24'),
@@ -155,11 +156,9 @@ describe('the list in its three groups', () => {
     expect(read()).toContain('Later 12 | Feb 21');
   });
 
-  it('shows more of what comes later when there is a whole page for it', () => {
+  it('shows more of what comes later, because it has a whole page for it', () => {
     const many = Array.from({ length: 13 }, (_, index) => reminder(`Soon ${index + 1}`, `2026-12-${24 + (index % 7)}`));
     show([...many, ...['2027-02-01', '2027-02-02', '2027-02-03'].map((day) => reminder(day, day))]);
-    expect(read().at(-1)).toMatch(/^8 more, the next one /);
-    show([...many, ...['2027-02-01', '2027-02-02', '2027-02-03'].map((day) => reminder(day, day))], { roomy: true });
     expect(read().at(-1)).toBe('3 more, the next one on February 1 | ');
   });
 
@@ -225,9 +224,9 @@ describe('the list in its three groups', () => {
 
   it('keeps what can be done with a chosen group above the calendar too', () => {
     const heading = <button type="button">Do these now</button>;
-    show([reminder('Pay rent', '2026-12-23')], { displayMode: 'agenda', heading });
+    show([reminder('Pay rent', '2026-12-23')], { look: 'agenda', heading });
     expect(box.querySelector('.rem-calendar > .grp')?.textContent).toBe('Do these now');
-    show([reminder('Pay rent', '2026-12-23')], { displayMode: 'agenda' });
+    show([reminder('Pay rent', '2026-12-23')], { look: 'agenda' });
     expect(box.querySelector('.rem-calendar > .grp')).toBeNull();
   });
 
@@ -252,6 +251,129 @@ describe('the list in its three groups', () => {
     expect(onToggleCompleted).toHaveBeenCalledOnce();
     show([], { completed, completedOpen: true });
     expect(read()).toEqual(['Walk | done today']);
+  });
+});
+
+describe('the list, where what can wait folds when there is no room', () => {
+  const at = (title: string, time: string | null, date = '2026-12-23') =>
+    reminder(title, date, { schedule: { date, time, repeat: 'none' } as ReminderSchedule });
+  const list = (active: ReminderItem[], more: Parameters<typeof show>[1] = {}) => show(active, { look: 'list', ...more });
+  const some = (count: number, name: string, date: string | null = null) =>
+    Array.from({ length: count }, (_, index) => reminder(`${name} ${index + 1}`, date));
+  const folded = () => [...box.querySelectorAll('.rem-fold')].map((line) => [...line.children].slice(0, 3).map((part) => part.textContent));
+  const button = (words: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === words);
+  const lookOfWindow = (height: number) => vi.stubGlobal('innerHeight', height);
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const A_LOT = [
+    at('Vitamins', '08:00'), at('Slides', '11:00'), at('Milk', null),
+    at('Lunch', '12:30'), at('Landlord', '13:30'), at('Dentist', '15:00'),
+    at('Parcel', '18:00'), at('Call grandpa', '19:30'),
+    ...some(19, 'Idea'),
+    ...some(29, 'Swim', '2026-12-24')
+  ];
+
+  it('shows everything open to somebody who has only a few', () => {
+    lookOfWindow(300);
+    list([at('Milk', null), at('Dentist', '15:00'), reminder('Present'), reminder('Rent', '2026-12-25')]);
+    expect(read()).toEqual([
+      '# This morning', 'Milk | any time',
+      '# This afternoon', 'Dentist | 3:00 PM',
+      '# Any day', 'Present | ',
+      '# You can forget these for now', 'Rent | Friday'
+    ]);
+    expect(folded()).toEqual([]);
+    expect(box.querySelector('.shore')).not.toBeNull();
+  });
+
+  it('makes one line of each part that can wait when there is a lot, and keeps some without a day in sight', () => {
+    lookOfWindow(800);
+    list(A_LOT);
+    expect(read()).toEqual([
+      '# This morning', 'Vitamins | since 8:00 AM', 'Slides | 11:00 AM', 'Milk | any time',
+      '# This afternoon', '# This evening',
+      '# Any day', 'Idea 1 | ', 'Idea 2 | ', 'Idea 3 | ', '16 more without a day | ',
+      '# You can forget these for now'
+    ]);
+    expect(folded().slice(0, 2)).toEqual([
+      ['This afternoon', '3', 'Lunch, 12:30 PM\u2002·\u2002Landlord, 1:30 PM\u2002·\u2002Dentist, 3:00 PM'],
+      ['This evening', '2', 'Parcel, 6:00 PM\u2002·\u2002Call grandpa, 7:30 PM']
+    ]);
+    expect(folded()[2].slice(0, 2)).toEqual(['You can forget these for now', '29']);
+    expect(folded()[2][2]).toMatch(/^Swim 1, tomorrow\u2002·\u2002/);
+  });
+
+  it('opens and closes a part with one press, and says so to a screen reader', () => {
+    lookOfWindow(900);
+    list(A_LOT);
+    expect(button('This afternoon')?.getAttribute('aria-expanded')).toBe('false');
+    press(button('This afternoon'));
+    expect(button('This afternoon')?.getAttribute('aria-expanded')).toBe('true');
+    expect(read()).toContain('Dentist | 3:00 PM');
+    press(button('This afternoon'));
+    expect(read()).not.toContain('Dentist | 3:00 PM');
+    press(box.querySelector('.row-dash + .row-words > .row-title'));
+    expect(read()).toContain('Idea 19 | ');
+  });
+
+  it('folds nothing where the same ones fit', () => {
+    lookOfWindow(5000);
+    list(A_LOT.slice(0, 20));
+    expect(folded()).toEqual([]);
+  });
+
+  it('opens nothing by itself while somebody ticks one after the other', () => {
+    lookOfWindow(900);
+    list(A_LOT);
+    const before = folded().length;
+    list(A_LOT.slice(2));
+    expect(folded()).toHaveLength(before);
+  });
+
+  it('decides again when the window gets larger, and never folds while the letters of a phone cover it', () => {
+    lookOfWindow(900);
+    const some20 = A_LOT.slice(0, 20);
+    list(some20);
+    const before = folded().length;
+    expect(before).toBeGreaterThan(0);
+    lookOfWindow(400);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(folded()).toHaveLength(before);
+    lookOfWindow(2500);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(folded()).toEqual([]);
+  });
+
+  it('opens the group of one that somebody asks for, also after it was closed by hand', () => {
+    lookOfWindow(900);
+    list(A_LOT);
+    const asked = (...ids: string[]) => ({ keep: new Set(ids), revealed: new Set(ids) });
+    list(A_LOT, asked('Dentist'));
+    expect(read()).toContain('Dentist | 3:00 PM');
+    press(button('This afternoon'));
+    expect(read()).not.toContain('Dentist | 3:00 PM');
+    list(A_LOT, asked('Dentist', 'Idea 19', 'Swim 29'));
+    expect(read()).toEqual(expect.arrayContaining(['Dentist | 3:00 PM', 'Idea 19 | ', 'Swim 29 | tomorrow']));
+  });
+
+  it('does not open a long group only because one was added to it', () => {
+    lookOfWindow(900);
+    list(A_LOT, { keep: new Set(['Swim 29']) });
+    expect(button('You can forget these for now')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('names the last one of a folded group too', () => {
+    lookOfWindow(900);
+    list(A_LOT);
+    list(A_LOT.filter(({ id }) => id !== 'Parcel'));
+    expect(folded()).toContainEqual(['This evening', '1', 'Call grandpa, 7:30 PM']);
+  });
+
+  it('says when the next one is where nothing has to be done now', () => {
+    list([at('Dentist', '15:00')]);
+    expect(box.textContent).toContain('Nothing you have to do right now. The next one is at 3 PM.');
+    list([reminder('Read', '2026-12-24')]);
+    expect(box.textContent).toContain('Nothing for today. Enjoy the quiet.');
   });
 });
 

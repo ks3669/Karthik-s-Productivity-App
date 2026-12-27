@@ -29,6 +29,9 @@ export const LIST_KEYS = Object.keys(BIN_OF) as ListKey[];
 /** The colours of the last account used here, so the next start does not flash. */
 export const LOOK_KEY = 'karthik_playground_look_v1';
 
+/** Reminders on two pages side by side. It says nothing about anybody, so it stays with the device. */
+export const SPLIT_KEY = 'workspace.reminders.split';
+
 export const DEJA_VU_DB = {
   NAME: 'karthik_pg_dejavu_v1',
   VERSION: 1,

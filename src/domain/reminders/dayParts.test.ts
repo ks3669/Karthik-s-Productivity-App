@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { partsOfToday, timeInPart, type DayPartId } from './dayParts';
+import { nowAndAhead, partsOfToday, timeInPart, type DayPartId } from './dayParts';
 import { groupByDay, type ListedReminder } from './listGroups';
 import type { ReminderItem, ReminderSchedule } from './types';
 
@@ -67,6 +67,35 @@ describe('partsOfToday', () => {
       const { parts, anyTime } = partsOfToday(all, at(hour));
       expect([...parts.flatMap((part) => titles(part.items)), ...titles(anyTime)].sort()).toEqual(titles(all).sort());
     }
+  });
+});
+
+describe('nowAndAhead', () => {
+  const split = (now: Date) => {
+    const { name, here, ahead } = nowAndAhead(groupByDay(reminders, now).today, now);
+    return [name, titles(here), ...ahead.map((part) => [part.name, titles(part.items)])];
+  };
+
+  it('keeps together what can be done now, and lets the rest of the day wait for its hour', () => {
+    const [name, here, ...ahead] = split(at(13));
+    expect(name).toBe('This afternoon');
+    expect(here).toEqual(expect.arrayContaining(['Yesterday at five', 'Plants', 'Noon', 'Dentist', 'Milk', 'Urgent']));
+    expect(here).not.toContain('Five');
+    expect(ahead).toEqual([['This evening', ['Five']], ['Tonight', ['Nine', 'Last minute']]]);
+  });
+
+  it('loses none and shows none twice, at any hour', () => {
+    for (let hour = 0; hour < 24; hour += 1) {
+      const all = groupByDay(reminders, at(hour)).today;
+      const { here, ahead } = nowAndAhead(all, at(hour));
+      const shown = [...here, ...ahead.flatMap(({ items }) => items)];
+      expect(new Set(shown).size, `${hour}`).toBe(shown.length);
+      expect(titles(shown).sort(), `${hour}`).toEqual(titles(all).sort());
+    }
+  });
+
+  it('has nothing ahead at night', () => {
+    expect(split(at(22))).toHaveLength(2);
   });
 });
 

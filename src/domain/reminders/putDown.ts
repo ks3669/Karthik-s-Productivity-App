@@ -1,5 +1,5 @@
 import { withDay } from './choosing';
-import { partsOfToday, timeInPart, type DayPartId } from './dayParts';
+import { nowAndAhead, partOf, partsOfToday, timeInPart, type DayPartId } from './dayParts';
 import { clockTime, dayName, inSentence } from './inWords';
 import { CATEGORY_ORDER, categoryOf, groupByDay, inOneList, type ListedReminder } from './listGroups';
 import { addDays } from './occurrence';
@@ -13,9 +13,13 @@ import {
   type ReminderSchedule
 } from './types';
 
-/** A group of the list that something can be put into. "Later" has many days below one heading. */
+/**
+ * A group of the list that something can be put into. "Later" has many days below one heading, and "now" is
+ * all of today that does not have to wait for its hour.
+ */
 export type PlaceGroup =
   | 'today'
+  | 'now'
   | 'anyDay'
   | 'later'
   | `category:${ReminderCategory | 'none'}`
@@ -68,6 +72,8 @@ export function putDown(
 
   if (group === 'today') return was.group === 'today' ? stays('today') : goesTo(today);
 
+  if (group === 'now') return putNow();
+
   if (group === 'anyDay') {
     if (was.group === 'anyDay') return stays('anyDay');
     const isFree = standing({ ...reminder, schedule: null }, now).group === 'anyDay';
@@ -85,6 +91,14 @@ export function putDown(
   const part = DAY_PARTS.find((id) => group === `part:${id}`);
   if (part || group === 'part:anyTime') return putAtTime(part);
 
+  function putNow(): PutDown | Refused {
+    // What stands here already keeps its time. What would still have to wait for its hour gives that up.
+    const isAhead = (item: ListedReminder) => nowAndAhead([item], now).ahead.some(({ items }) => items.length > 0);
+    if (was.group === 'today') return isAhead(was) ? putAtTime(undefined) : stays('today');
+    const itsDay = standing({ ...reminder, schedule: withDay(reminder.schedule, today, now) }, now);
+    return isAhead(itsDay) ? putAtTime(undefined) : goesTo(today);
+  }
+
   function putAtTime(part: DayPartId | undefined): PutDown | Refused {
     if (!part) {
       if (was.group === 'today' && !(isToday && was.minutes !== null)) return stays('today');
@@ -94,7 +108,10 @@ export function putDown(
 
     const itsPart = partsOfToday([was], now).parts.find(({ items }) => items.length > 0);
     if (itsPart?.id === part) return stays(null);
-    const time = timeInPart(part, now);
+    // From another day it keeps its own hour, when that belongs to this part and is still to come.
+    const itsHour = !isToday && was.minutes !== null && was.minutes > now.getHours() * 60 + now.getMinutes();
+    const isItsPart = itsHour && partOf(was.minutes!) === part;
+    const time = isItsPart ? reminder.schedule!.time : timeInPart(part, now);
     if (time === null) return { refuses: 'It is too late for that today' };
     // A rhythm that comes today anyway goes on as before, only at another time.
     const schedule = isToday && reminder.schedule && reminder.schedule.repeat !== 'none'

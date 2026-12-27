@@ -19,9 +19,6 @@
   .rem-calendar > .grp {
     margin: 0 0 8px;
   }
-  .reminders > .drawer {
-    margin-top: 14px;
-  }
   /* The second list follows like one more group. */
   .reminders > .rem-rest > .grp:first-child {
     margin-top: 30px;
@@ -32,7 +29,6 @@
      left page, also while somebody types, never moves the right one. */
   @container stage (min-width: 1560px) {
     .reminders.spread.page {
-      --pages: 2;
       grid-template-rows: minmax(46px, max-content) repeat(38, auto) 1fr;
     }
     .reminders.spread.page > .rem-top {
@@ -372,6 +368,94 @@
     flex: 1 1 220px;
     width: auto;
     min-height: 34px;
+  }
+
+  .reminders .rem-more {
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+  }
+  /* The plain list has bigger words and more air than two pages have, however long it is. */
+  @media (min-width: 701px) {
+    .reminders.fills > .rows {
+      --text-row: 1.0625rem;
+      --text-row--line-height: 1.5rem;
+      --row-pad: 13px;
+    }
+  }
+  /* Below a long list there is only a little room. */
+  .reminders > .shore {
+    flex-basis: 24px;
+  }
+
+  /* ---------- A group in one line ----------
+     What can wait: its name, how many there are, and what they are. The whole line opens it. */
+  .reminders > .rows > .rem-fold {
+    position: relative;
+    flex-wrap: nowrap;
+    margin-top: 0;
+    padding-block: 13px;
+    border-top: 1px solid var(--hair);
+    line-height: var(--text-group--line-height);
+  }
+  .reminders > .rows > :not(.rem-fold) + .rem-fold {
+    margin-top: 20px;
+  }
+  .reminders > .rows > .rem-fold.is-open {
+    padding-bottom: 0;
+  }
+  .rem-fold > h2 {
+    flex: none;
+  }
+  .reminders .rem-fold > h2 > button {
+    position: static;
+  }
+  .reminders .rem-fold > h2 > button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .rem-fold-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .rem-fold-words {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: linear-gradient(90deg, var(--pal-text) calc(100% - 60px), transparent);
+  }
+  .rem-fold > svg {
+    flex: none;
+    align-self: center;
+    transition: transform 0.2s var(--soft);
+  }
+  .rem-fold.is-open > svg {
+    transform: rotate(90deg);
+  }
+  @media (hover: hover) {
+    .rem-fold:hover > :is(.rem-fold-words, svg) {
+      color: var(--pal-text);
+    }
+  }
+  @media (max-width: 700px) {
+    /* What they are gets a line of its own. */
+    .reminders > .rows > .rem-fold {
+      flex-wrap: wrap;
+      padding-inline-end: 28px;
+    }
+    .rem-fold > svg {
+      position: absolute;
+      top: calc(13px + (var(--text-group--line-height) - 16px) / 2);
+      right: 4px;
+    }
+    .rem-fold-words {
+      flex: 0 0 calc(100% + 28px);
+      line-height: 1.375rem;
+    }
+    .rem-fold-words:empty {
+      display: none;
+    }
   }
 
   .reminders .grp > .rem-day-parts {

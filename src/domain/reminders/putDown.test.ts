@@ -97,6 +97,21 @@ describe('putting a reminder into a part of today', () => {
     expect(put(reminder(on('2026-12-23', '09:00')), 'part:morning')).toBe('stays, null');
   });
 
+  it('keeps its own hour from another day when that belongs to this part', () => {
+    expect(put(reminder(on('2026-12-25', '16:15')), 'part:afternoon')).toBe('4:15 PM, 2026-12-23, 16:15');
+    expect(put(reminder(on('2026-12-25', '13:00')), 'part:afternoon')).toBe('3 PM, 2026-12-23, 15:00');
+    expect(put(reminder(on('2026-12-25', '10:00')), 'part:evening')).toBe('6 PM, 2026-12-23, 18:00');
+  });
+
+  it('takes the time away from what would have to wait, once somebody puts it to what can be done now', () => {
+    expect(put(reminder(on('2026-12-23', '18:00')), 'now')).toBe('any time, today, 2026-12-23');
+    expect(put(reminder(on('2026-12-25', '18:00')), 'now')).toBe('any time, today, 2026-12-23');
+    expect(put(reminder(on('2026-12-25', '16:15')), 'now')).toBe('today, today, 2026-12-23, 16:15');
+    expect(put(reminder(TODAY), 'now')).toBe('stays, today');
+    expect(put(reminder(LATE), 'now')).toBe('stays, today');
+    expect(put(reminder(null), 'now')).toBe('today, today, 2026-12-23');
+  });
+
   it('takes nothing where the time is over', () => {
     expect(put(reminder(TODAY), 'part:morning')).toBe('It is too late for that today');
     const lateAtNight = new Date(2026, 11, 23, 23, 40);

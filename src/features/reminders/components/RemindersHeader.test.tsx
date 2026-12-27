@@ -22,13 +22,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (binCount: number, onOpenBin = vi.fn()) => {
+type View = Parameters<typeof RemindersHeader>[0]['view'];
+const show = (binCount: number, onOpenBin = vi.fn(), view: Partial<View> = {}) => {
   act(() =>
     root.render(
       <RemindersHeader
         filters={{ canSearch: false } as ReminderFilters}
-        displayMode="list"
-        onDisplayMode={vi.fn()}
+        view={{ look: 'list', canSplit: false, show: vi.fn(), filterChoice: undefined, ...view }}
         activeCount={300}
         doneCount={2}
         alertsHelpOpen={false}
@@ -56,4 +56,29 @@ it('leads to the Recycle Bin from the menu, however long the list is', () => {
   show(0);
   act(() => box.querySelector<HTMLElement>('[aria-label="More"]')!.click());
   expect(bin()?.textContent).toBe('Recycle Bin');
+});
+
+const signs = () => [...box.querySelectorAll('[aria-label="Reminders layout"] > button')].map((one) => one.getAttribute('aria-label'));
+
+it('offers the split screen only where the window has room for it', () => {
+  show(0);
+  expect(signs()).toEqual(['List', 'Calendar']);
+  const choose = vi.fn();
+  show(0, undefined, { canSplit: true, look: 'split', show: choose });
+  expect(signs()).toEqual(['List', 'Split screen', 'Calendar']);
+  expect(box.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')).toBe('Split screen');
+  act(() => box.querySelector<HTMLElement>('[aria-label="List"]')!.click());
+  expect(choose).toHaveBeenCalledWith('list');
+});
+
+it('has the filters in its menu, but not where they always stand above the list', () => {
+  const open = vi.fn();
+  const entry = () => [...box.querySelectorAll('button')].find((one) => one.textContent === 'Filter and sort');
+  show(0, undefined, { filterChoice: { isOpen: false, open } });
+  act(() => box.querySelector<HTMLElement>('[aria-label="More"]')!.click());
+  act(() => entry()!.click());
+  expect(open).toHaveBeenCalledWith(true);
+  show(0);
+  act(() => box.querySelector<HTMLElement>('[aria-label="More"]')!.click());
+  expect(entry()).toBeUndefined();
 });

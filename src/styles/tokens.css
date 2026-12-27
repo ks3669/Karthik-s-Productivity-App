@@ -2,16 +2,20 @@
    be changed here once. `.github/quality/style.mjs` fails the build when a file goes around it. */
 
 @theme static {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
+  /* Book letters for all words, because they are calm to read. Every device has one of these already, so no
+     letters are ever downloaded. */
+  --font-book: 'Iowan Old Style', Charter, 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --default-font-family: var(--font-book);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Text sizes. `row` is what people read most: a reminder, a note title. */
+  /* Text sizes. The small letters of a book are low, so the three smallest sizes have half a pixel more than they
+     would need otherwise. `row` is what people read most: a reminder, a note title. */
   --text-*: initial;
-  --text-2xs: 0.6875rem;
+  --text-2xs: 0.71875rem;
   --text-2xs--line-height: 1rem;
-  --text-xs: 0.75rem;
+  --text-xs: 0.78125rem;
   --text-xs--line-height: 1.125rem;
-  --text-ui: 0.8125rem;
+  --text-ui: 0.84375rem;
   --text-ui--line-height: 1.25rem;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.375rem;
@@ -82,8 +86,8 @@
 
 /* ---------- Places, shapes and movement ---------- */
 :root {
-  /* Book letters for titles and the headings of groups. Everything small keeps the plain ones. */
-  --head: 'Iowan Old Style', Charter, 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  /* Titles and the headings of groups. */
+  --head: var(--font-book);
 
   /* Everything stands on one of two lines: circles and icons on the first, words on the second, one
      step further. What is filled or lit hangs out on both sides, so words never move. */
@@ -166,6 +170,10 @@ body {
   --tint: var(--pal-card-alt);
   /* The shade of the row under the mouse. */
   --wash: color-mix(in srgb, var(--pal-accent) 7%, transparent);
+  /* The soft box around one reminder in the calendar. It sets it apart from the page in every look, and under the
+     mouse it is a little stronger. */
+  --chip: color-mix(in srgb, var(--pal-text) 8%, transparent);
+  --chip-lit: color-mix(in srgb, var(--pal-text) 10%, transparent);
   /* Mild lines between things: in a list, and fainter still in a calendar. */
   --hair: color-mix(in srgb, var(--pal-text) 9%, transparent);
   --faint: color-mix(in srgb, var(--pal-text) 6%, transparent);
@@ -244,6 +252,8 @@ body[data-active-mode='dark'] {
   --pal-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px rgb(0 0 0 / 0.36), 0 18px 48px rgb(0 0 0 / 0.36);
 
   --edge: rgb(255 255 255 / 0.07);
+  --chip: color-mix(in srgb, var(--pal-text) 10%, transparent);
+  --chip-lit: color-mix(in srgb, var(--pal-text) 16%, transparent);
   --lifted: color-mix(in srgb, var(--pal-text) 9%, var(--pal-card));
   --picked: color-mix(in srgb, var(--pal-text) 12%, var(--tint));
 

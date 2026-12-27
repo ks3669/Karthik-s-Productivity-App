@@ -236,7 +236,10 @@
     grid-template-columns: var(--left) minmax(0, var(--page-width)) minmax(var(--right), 1fr);
   }
 
-  body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow) {
+  /* So is the list of reminders, as long as it is not on two pages. */
+  body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow),
+  .ws-stage:has(.reminders.fills) :is(.ws-bar, .ws-stage-body, .snow) {
+    --page-width: 46rem;
     --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
     --right: 0px;
   }
@@ -424,6 +427,8 @@
     .ws-bar,
     .ws-stage-body,
     .snow {
+      /* For the code: a page can offer two pages now, see `useTwoPages`. */
+      --pages: 2;
       --left: max(84px, (100cqw - 2 * var(--gutter) - 108rem) * 0.4);
       --right: 44px;
     }

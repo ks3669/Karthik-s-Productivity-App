@@ -469,11 +469,11 @@ async function steps(browser, origin, screen) {
 async function shore(browser, origin) {
   for (const screen of [WIDE, DESKTOP, PHONE]) {
     const { page, done } = await openGuest(browser, origin, screen, saved().slice(0, 3));
-    await page.locator('.note-shore .sea').waitFor();
+    await page.locator('.shore .sea').waitFor();
     const { sky, words, body, wide } = await page.evaluate(() => {
       const box = part => document.querySelector(part).getBoundingClientRect();
       const { clientHeight, scrollHeight } = document.querySelector('.ws-stage-body');
-      return { sky: box('.note-shore > .sky').toJSON(), words: box('.notes-list').bottom, body: box('.ws-stage-body').toJSON(), wide: scrollHeight - clientHeight };
+      return { sky: box('.shore > .sky').toJSON(), words: box('.notes-list').bottom, body: box('.ws-stage-body').toJSON(), wide: scrollHeight - clientHeight };
     });
     assert(sky.top >= words, 'No word stands on the sea');
     assert.deepEqual([sky.left, sky.right, sky.bottom].map(Math.round), [body.left, body.right, body.bottom].map(Math.round), 'It reaches from edge to edge');
@@ -481,11 +481,11 @@ async function shore(browser, origin) {
     await done();
   }
   const { page, done } = await openGuest(browser, origin, DESKTOP, saved());
-  assert.equal(await page.locator('.note-shore .sky').count(), 0, 'A long list has no picture');
+  assert.equal(await page.locator('.shore .sky').count(), 0, 'A long list has no picture');
   await done();
   const plain = await openGuest(browser, origin, { ...DESKTOP, storageState: { cookies: [], origins: [{ origin, localStorage: [{
     name: 'karthik_playground_settings_v1', value: JSON.stringify({ backdrop: 'plain' }) }] }] } }, saved().slice(0, 3));
-  assert.equal(await plain.page.locator('.note-shore .sky').count(), 0, 'Whoever turned the picture off has none here either');
+  assert.equal(await plain.page.locator('.shore .sky').count(), 0, 'Whoever turned the picture off has none here either');
   await plain.done();
 }
 

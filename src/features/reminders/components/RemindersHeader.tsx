@@ -1,27 +1,27 @@
-import { BellOff, CalendarDays, List, Rows3, Trash2 } from 'lucide-react';
+import { BellOff, CalendarDays, Columns2, List, ListFilter, Rows3, Trash2 } from 'lucide-react';
 import { ExportChoices } from '../../../core/export/ExportChoices';
 import { FindBox } from '../../../core/ui/FindBox';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { PageHeader } from '../../../core/ui/PageHeader';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import type { ReminderFilters } from '../hooks/useReminderFilters';
+import type { useReminderLook } from '../hooks/useReminderLook';
 import { AlertsControls, DesktopAlertsHelp } from './AlertsControls';
 import { useReminderAlerts } from './ReminderAlertsContext';
-import type { ReminderDisplayMode } from './ReminderResults';
 
-const LAYOUTS = [
+const LOOKS = [
   { id: 'list', label: 'List', Icon: List },
+  { id: 'split', label: 'Split screen', Icon: Columns2 },
   { id: 'agenda', label: 'Calendar', Icon: CalendarDays }
 ] as const;
 
 /**
- * The top line: the title, how many there are, finding, list or calendar, and the menu of the page
- * with alerts, "Your week", the Recycle Bin and downloads.
+ * The top line: the title, how many there are, finding, how it is shown, and the menu of the page with
+ * alerts, the filters, "Your week", the Recycle Bin and downloads.
  */
 export function RemindersHeader({
   filters,
-  displayMode,
-  onDisplayMode,
+  view: { look, canSplit, show, filterChoice },
   activeCount,
   doneCount,
   sampleReminder,
@@ -33,8 +33,7 @@ export function RemindersHeader({
   onOpenBin
 }: {
   filters: ReminderFilters;
-  displayMode: ReminderDisplayMode;
-  onDisplayMode: (mode: ReminderDisplayMode) => void;
+  view: Pick<ReturnType<typeof useReminderLook>, 'look' | 'canSplit' | 'show' | 'filterChoice'>;
   activeCount: number;
   doneCount: number;
   /** A real reminder to preview with "Test alert", when there is one. */
@@ -44,7 +43,6 @@ export function RemindersHeader({
   mirrorOpen: boolean;
   onMirror: (open: boolean) => void;
   binCount: number;
-  /** The bin also stands below the list, but the end of a long one is far away. */
   onOpenBin: () => void;
 }) {
   const { alertsEnabled, toggleAlertsMuted } = useReminderAlerts();
@@ -60,14 +58,14 @@ export function RemindersHeader({
         <FindBox value={filters.searchQuery} onChange={filters.setSearchQuery} label="Search reminders" />
       )}
       <div className="seg is-icons" role="group" aria-label="Reminders layout">
-        {LAYOUTS.map(({ id, label, Icon }) => (
+        {LOOKS.filter(({ id }) => id !== 'split' || canSplit).map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
-            aria-pressed={displayMode === id}
+            aria-pressed={look === id}
             aria-label={label}
             title={label}
-            onClick={() => onDisplayMode(id)}
+            onClick={() => show(id)}
           >
             <Icon size={16} aria-hidden="true" />
           </button>
@@ -94,6 +92,20 @@ export function RemindersHeader({
             />
             {alertsHelpOpen && <DesktopAlertsHelp onClose={() => onAlertsHelp(false)} />}
             <div className="menu-line" />
+            {filterChoice && (
+              <button
+                type="button"
+                className="menu-item"
+                aria-pressed={filterChoice.isOpen}
+                onClick={() => {
+                  filterChoice.open(!filterChoice.isOpen);
+                  close();
+                }}
+              >
+                <ListFilter size={16} aria-hidden="true" />
+                <span>Filter and sort</span>
+              </button>
+            )}
             <button
               type="button"
               className="menu-item"

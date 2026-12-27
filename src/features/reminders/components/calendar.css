@@ -1,4 +1,5 @@
-/* The calendar on the Reminders page: a week or a month, with very faint lines and without boxes. */
+/* The calendar on the Reminders page: a week or a month, with very faint lines. Each reminder lies in a soft
+   shade of its own. */
 @layer components {
   /* ---------- What is on show, and the way to other days ---------- */
   .cal-head {
@@ -44,7 +45,7 @@
     appearance: none;
     flex: none;
     align-self: flex-start;
-    padding: 2px 0;
+    padding: 3px 0;
     border: 0;
     border-radius: 4px;
     background: none;
@@ -60,15 +61,15 @@
     display: flex;
     flex: 1;
     flex-wrap: wrap;
-    gap: 0 4px;
+    gap: 6px;
     min-width: 0;
   }
   .cal-any .cal-items > li {
     max-width: 100%;
   }
   .cal-any .cal-ev {
-    padding-block: 2px;
-    padding-inline-end: 9px;
+    padding-block: 3px;
+    padding-inline-end: 11px;
   }
   .cal-tag {
     margin-inline-start: 4px;
@@ -154,24 +155,30 @@
     padding: 0;
     list-style: none;
   }
+  .cal-day > .cal-items {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-inline: 5px;
+  }
   .cal-free {
     display: block;
     padding: 6px 9px;
     color: var(--pal-text-muted);
   }
 
-  /* One reminder: the same soft shade and the same underlined time as in the list. */
+  /* One reminder: a soft box, and the same underlined time as in the list. */
   .cal-ev {
     appearance: none;
-    position: relative;
-    isolation: isolate;
     display: grid;
     grid-template-columns: 6px minmax(0, 1fr);
     gap: 0 7px;
     width: 100%;
-    padding: 6px 7px 6px 9px;
+    padding: 5px 7px 5px 8px;
     border: 0;
-    background: none;
+    border-radius: var(--radius-sm);
+    background: var(--chip);
+    transition: background-color 0.16s ease-out;
     color: inherit;
     font: inherit;
     text-align: start;
@@ -211,31 +218,11 @@
     text-decoration: underline transparent 1px;
     text-underline-offset: 3px;
   }
-  .cal-ev::after {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, var(--wash) 9% 82%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.16s ease-out;
-  }
-  /* A very faint line to the next one. */
-  .cal-week li + li > .cal-ev::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 7px;
-    left: 9px;
-    height: 1px;
-    background: var(--faint);
-  }
   .cal-more {
     appearance: none;
     display: block;
     width: 100%;
-    padding: 2px 9px 2px 22px;
+    padding: 2px 8px 2px 21px;
     border: 0;
     background: none;
     color: var(--pal-text-muted);
@@ -249,12 +236,8 @@
     .cal-day:hover:not(.is-today, .is-open, :has(li:hover)) .cal-num {
       background: var(--pal-hover);
     }
-    .cal-ev:hover::after {
-      opacity: 1;
-    }
-    .cal-in:hover .cal-ev::after,
-    .cal-any:hover .cal-ev::after {
-      transition: none;
+    .cal-ev:hover {
+      background: var(--chip-lit);
     }
     .cal-ev:hover .cal-time,
     .cal-ev:hover > .cal-words:not(:has(.cal-time)) > .cal-title,
@@ -299,8 +282,12 @@
     margin-bottom: 1px;
     padding-inline: 3px;
   }
+  .cal-month .cal-items {
+    gap: 3px;
+    margin-inline: 4px;
+  }
   .cal-month .cal-ev {
-    padding-block: 2px;
+    padding: 1px 6px;
   }
   .cal-month .cal-words {
     overflow: hidden;
@@ -370,8 +357,7 @@
       font-size: var(--text-ui);
     }
     .cal-any > .cal-items {
-      gap: 0;
-      margin-inline: -9px;
+      margin-top: 2px;
     }
     .cal-any :is(.cal-ev, .cal-more) {
       padding-block: 7px;
@@ -398,6 +384,9 @@
       margin: 0;
       padding: 0 12px 0 0;
     }
+    .cal-week > .cal-day > .cal-items {
+      margin-inline: 0;
+    }
     .cal-week .cal-ev {
       padding-block: 7px;
     }
@@ -423,10 +412,11 @@
       min-height: 8px;
       pointer-events: none;
     }
-    .cal-month .cal-ev {
+    .cal-month .cal-ev:is(*, :hover) {
       display: block;
       width: auto;
       padding: 0;
+      background: none;
     }
     .cal-month .cal-ev > .dot {
       display: block;
