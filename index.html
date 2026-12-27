@@ -83,6 +83,12 @@
           if (lost.tagName === 'LINK' && lost.rel === 'stylesheet') styleAgain(lost);
           if (lost.tagName === 'SCRIPT' && lost.type === 'module') pageAgain();
         }, true);
+
+        // On a first visit over weak wifi the app takes long. An empty page would look broken.
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && !root.firstChild) say('Loading…');
+        }, 3000);
       })();
     </script>
     <meta name="theme-color" content="#f4f2f9" />

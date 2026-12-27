@@ -46,6 +46,17 @@ async function allAtOnce({ browser, origin }) {
   await close();
 }
 
+/** Nothing is lost, it only takes long. Then the page says so instead of staying empty. */
+async function appIsSlow({ browser, origin }) {
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
+  await page.route(APP, async route => { await new Promise(resolve => setTimeout(resolve, 5000)); await route.continue(); });
+  await page.reload({ waitUntil: 'commit' });
+  await page.getByText('Loading…', { exact: true }).waitFor();
+  await page.locator('.home h1').waitFor();
+  assert.equal(await page.getByText('Loading…', { exact: true }).count(), 0);
+  await close();
+}
+
 /** After about a minute it stops and says so. The next try is up to the person. */
 async function appNeverComes({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, Infinity, () => {
@@ -93,6 +104,6 @@ async function whatMoves({ browser, origin }) {
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, allAtOnce, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }

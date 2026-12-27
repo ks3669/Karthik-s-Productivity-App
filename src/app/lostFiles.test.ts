@@ -64,6 +64,18 @@ describe('the script in the page that asks again for lost files', () => {
     expect(document.querySelector('#root button')?.textContent).toBe('Try again');
   });
 
+  it('says that it is loading when the app takes long, but never over the app', async () => {
+    const root = document.getElementById('root');
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(root?.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(root?.textContent).toBe('Loading…');
+    root?.replaceChildren('the app');
+    new Function(inPage)();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(root?.textContent).toBe('the app');
+  });
+
   it('leaves everything else alone, like a picture or a file that is only loaded ahead', () => {
     lose('img', { src: '/me.webp' });
     lose('link', { rel: 'modulepreload', href: '/later.js' });
