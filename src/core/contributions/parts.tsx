@@ -1,9 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { afterUnfold } from '../ui/afterUnfold';
 import { Unfold } from '../ui/Unfold';
 import './parts.css';
 
-/** A little longer than something takes to unfold. Before that its end is not where it will be. */
-const UNFOLDED_MS = 340;
 /** Nobody has read a question before that. So long a finger has to rest before it can answer. */
 const READ_MS = 600;
 /** A phone is not stuck for longer than that. A press that says so has another clock. */
@@ -67,10 +66,10 @@ export function Ask({ asked, at, close, far }: AskProps) {
     window.addEventListener('pointerdown', press, true);
     if (far) place.current?.querySelector('button')?.focus({ preventScroll: true });
     // At the end of the window it would open out of sight.
-    const timer = setTimeout(() => place.current?.scrollIntoView?.({ block: 'nearest' }), UNFOLDED_MS);
+    const callOff = afterUnfold(() => place.current, () => place.current?.scrollIntoView?.({ block: 'nearest' }));
     return () => {
       cancelAnimationFrame(drawing);
-      clearTimeout(timer);
+      callOff();
       window.removeEventListener('pointerdown', press, true);
     };
     // Another question of the same row may take its place, and nobody has read that one yet.

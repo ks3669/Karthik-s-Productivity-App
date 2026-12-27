@@ -1,11 +1,9 @@
 import { useEffect, useLayoutEffect, useState, type MouseEvent } from 'react';
+import { afterUnfold } from '../../../core/ui/afterUnfold';
 import { Unfold } from '../../../core/ui/Unfold';
 import { daysToOffer } from '../../../domain/reminders/choosing';
 import { dayName } from '../../../domain/reminders/inWords';
 import type { ReminderItem } from '../../../domain/reminders/types';
-
-/** A little longer than it takes to unfold. */
-const UNFOLDED_MS = 340;
 
 /** A press with the mouse leaves the cursor in the text. */
 export const keepCursor = (event: MouseEvent) => event.preventDefault();
@@ -68,11 +66,10 @@ export function AskWhen({ isOpen, place, ...choices }: AskWhenProps) {
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => {
+    return afterUnfold(() => place.querySelector('.unfold'), () => {
       const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       place.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
-    }, UNFOLDED_MS);
-    return () => window.clearTimeout(timer);
+    });
   }, [open, place]);
 
   return (

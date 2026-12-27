@@ -1,7 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-
-/** A little longer than something takes to unfold. Before that its end is not where it will be. */
-const UNFOLDED_MS = 340;
+import { afterUnfold } from '../../../core/ui/afterUnfold';
 
 /**
  * What opens below a row near the end of the window would stay out of sight. So the page moves just
@@ -10,7 +8,7 @@ const UNFOLDED_MS = 340;
 export function useSeenWhenOpen(row: RefObject<HTMLElement | null>, open: boolean) {
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => {
+    return afterUnfold(() => row.current?.querySelector('.rem-under.is-on'), () => {
       const words = row.current?.querySelector<HTMLElement>('.row-line');
       const opened = row.current?.querySelector<HTMLElement>('.rem-under.is-on');
       if (!words || !opened) return;
@@ -18,7 +16,6 @@ export function useSeenWhenOpen(row: RefObject<HTMLElement | null>, open: boolea
       opened.style.scrollMarginTop = `${words.offsetHeight + 8}px`;
       const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       opened.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
-    }, UNFOLDED_MS);
-    return () => window.clearTimeout(timer);
+    });
   }, [row, open]);
 }

@@ -128,7 +128,8 @@ async function save(names: ListNames): Promise<SavedChange> {
     }
     // Bins can be large, so localStorage only holds them while the database fails.
     if (readPendingIdbMap()[names.bin] === undefined) dropCopy(names.bin);
-    return { changed: writes.length > 0, asShown: isShown(steps, next) };
+    // What a tab that seems to be open left in localStorage is not shown here yet. It may have closed a moment ago.
+    return { changed: writes.length > 0, asShown: ours.length === steps.length && isShown(steps, next) };
   } catch {
     putBack(names, steps);
     return saveWithoutDatabase(names);

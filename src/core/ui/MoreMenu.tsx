@@ -1,10 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
+import { afterUnfold } from './afterUnfold';
 import { Unfold } from './Unfold';
-
-/** A little longer than something takes to unfold. Before that its end is not where it will be. */
-const UNFOLDED_MS = 340;
 
 interface MoreMenuProps {
   label: string;
@@ -48,11 +46,10 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
   // had happened. So the page moves just far enough to show it.
   useEffect(() => {
     if (!open || !inPlace) return;
-    const timer = window.setTimeout(() => {
+    return afterUnfold(() => menu.current, () => {
       const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       menu.current?.scrollIntoView?.({ block: 'nearest', behavior: isStill ? 'auto' : 'smooth' });
-    }, UNFOLDED_MS);
-    return () => window.clearTimeout(timer);
+    });
   }, [open, inPlace]);
 
   const close = () => {

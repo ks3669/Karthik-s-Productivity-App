@@ -639,8 +639,13 @@ describe('while the tab that something comes from is still open', () => {
     void b.change(edit('two', { pinned: true, updatedAt: 20 }));
     await wait();
     disk.state.answers = true;
+    const news = vi.fn();
+    window.addEventListener('playground:notes-updated', news, { once: true });
     await a.change(edit('one', { html: '<p>Frost. Ask Anna.</p>', updatedAt: 21 }));
     expect(inDatabase().find(({ id }) => id === 'two')).toMatchObject({ pinned: false });
+    // The page hears that there is more to show, or somebody would take it for lost.
+    expect(news).toHaveBeenCalledOnce();
+    expect((await a.read()).items.find(({ id }) => id === 'two')).toMatchObject({ pinned: true });
     // It is closed now. What it left counts from here on, and the next change brings it into the database.
     held.pop();
     const c = await openPage(K.NOTES);
