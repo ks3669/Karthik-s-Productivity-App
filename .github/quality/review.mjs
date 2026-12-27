@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DESKTOP, REMINDERS, open, readable, until } from './account.mjs';
+import { DESKTOP, REMINDERS, open, readable, standsStill, until } from './account.mjs';
 
 // What the Reminders page shows only now and then. "Your week": its numbers, its three offers with
 // their way back, that two quick presses let go of one and not of two, and that the page is exactly
@@ -119,7 +119,7 @@ async function weekOnPhones(browser, origin) {
     const { page, press, done: close } = opened;
     const week = await openWeek(opened);
     await week.getByText(LONG).waitFor();
-    await page.waitForTimeout(400);
+    await standsStill(page, '.week');
     assert.deepEqual(await page.evaluate(readable, '.week'), [], `your week can be read and pressed at ${width}`);
     // The cross stays next to the title.
     const [title, cross] = await Promise.all(['h2', '.icon-btn'].map(part => week.locator(part).boundingBox()));
@@ -206,7 +206,7 @@ async function findsOnPhones(browser, origin) {
     await press('More for: Return the books');
     // The one that was open before may still be closing, with a "Dismiss" of its own.
     await findsOf(page).getByRole('group', { name: 'More for: Return the books' }).getByRole('button', { name: 'Dismiss', exact: true }).waitFor();
-    await page.waitForTimeout(400);
+    await standsStill(page, '.finds');
     assert.deepEqual(await page.evaluate(readable, '.finds'), [], `the finds can be read and pressed at ${width}`);
     await close();
   }
@@ -300,7 +300,7 @@ async function doublesOnPhones(browser, origin) {
     await page.locator('.reminder-composer .unfold.is-on').waitFor();
     await page.getByRole('button', { name: 'Add for tomorrow, 5 PM', exact: true }).tap();
     await questionOf(page).waitFor();
-    await page.waitForTimeout(400);
+    await standsStill(page, '.doubles');
     assert.deepEqual(await page.evaluate(readable, '.doubles'), [], `the question about "${title.slice(0, 8)}" can be read and pressed at ${width}`);
     const heights = await questionOf(page).getByRole('button').evaluateAll(all => all.slice(0, 2).map(one => one.getBoundingClientRect().height));
     assert(heights.every(height => height >= 44), `a thumb has room on both answers at ${width}, not only ${heights}`);

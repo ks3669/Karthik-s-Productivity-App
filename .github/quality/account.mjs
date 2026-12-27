@@ -34,6 +34,18 @@ export async function until(isTrue, words) {
   }
   assert.fail(words);
 }
+/** Waits until nothing in this part of the page moves any more. A set time is not enough: a busy machine takes longer to fold something shut. */
+export const standsStill = (page, part) => {
+  let wasStill = false;
+  return until(async () => {
+    const isStill = await page.evaluate(name => [...document.querySelectorAll(name)].every(one =>
+      one.getAnimations({ subtree: true }).every(({ playState, effect }) => playState !== 'running' || effect.getComputedTiming().endTime === Infinity)), part);
+    const rests = isStill && wasStill;
+    wasStill = isStill;
+    return rests;
+  }, `${part} stands still`);
+};
+
 /** Waits until something that folds open shows its words. While it is still shut, Safari's engine says it has none. */
 export const opened = part => until(async () => (await part.first().innerText()).trim(), 'it opens and shows its words');
 
