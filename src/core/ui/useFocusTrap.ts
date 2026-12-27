@@ -100,6 +100,24 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
 }
 
 /**
+ * Opens a window of the browser itself. The browser puts the keyboard on the first button, but Safari puts it nowhere
+ * while the styles of another part of the app are on their way. So this looks, at once and when the window is drawn.
+ */
+export function openModal(whole: HTMLDialogElement): void {
+  whole.showModal();
+  const begin = () => {
+    if (!whole.open || whole.contains(document.activeElement)) return;
+    [...whole.querySelectorAll<HTMLElement>(TAKES_KEYBOARD)].some((part) => {
+      if (part.tabIndex < 0 || part.matches(':disabled') || part.closest('[inert]')) return false;
+      part.focus({ preventScroll: true });
+      return document.activeElement === part;
+    });
+  };
+  begin();
+  requestAnimationFrame(begin);
+}
+
+/**
  * The same for a `<dialog>`, where the browser does most of it. It has to be closed while it is still on the page:
  * from one that is gone, the browser does not bring the keyboard back. Only when its button is gone too, we do.
  */
@@ -112,7 +130,7 @@ export function useShowModal(dialog: RefObject<HTMLDialogElement | null>): void 
     const whole = dialog.current;
     if (!whole) return;
     const giveBack = keyboardPlace();
-    whole.showModal();
+    openModal(whole);
     return () => giveBack(whole);
   }, [dialog]);
 }
