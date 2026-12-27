@@ -751,8 +751,32 @@ async function pressing(browser, origin, errors) {
   console.log('One press does one thing passed');
 }
 
+/** Somebody has made the letters of their phone much bigger. Words side by side do not touch, and none is cut off. */
+async function bigLetters(browser, origin, errors) {
+  for (const [width, height, size] of [[390, 844, 200], [320, 640, 150], [320, 640, 100]]) {
+    const context = await openContext(browser, origin, errors, { viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.goto(`${origin}/#pomodoro`);
+    await page.locator('.timer').waitFor();
+    await page.evaluate(percent => { document.documentElement.style.fontSize = `${percent}%`; }, size);
+    const wrong = () => page.evaluate(() => {
+      const rows = ['.ws-mobile-tab > span:last-child', '[role=tablist] > [role=tab]'].map(row => [...document.querySelectorAll(row)]
+        .filter(word => word.checkVisibility()).map(word => {
+          const letters = document.createRange();
+          letters.selectNodeContents(word);
+          const { left, right } = letters.getBoundingClientRect();
+          return { name: word.textContent, left, right };
+        }));
+      return [...rows.map((row, i) => (row.length < 3 ? `row ${i} is not there` : '')), ...rows.flatMap(row => row.map(({ name, left, right }, i) =>
+        (left < (i ? row[i - 1].right + 2 : 0) || right > innerWidth ? name : '')))].filter(Boolean);
+    });
+    await becomes(wrong, [], `At ${width} pixels with letters of ${size} % the words side by side have room`);
+    await context.close();
+  }
+}
+
 export async function checkLook(browser, origin) {
   const errors = [];
-  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, writingOnPhones, pressing].map(check => check(browser, origin, errors)));
+  await Promise.all([noFlash, staysInside, staysInsideOnPhones, roomForFingers, writing, writingOnPhones, pressing, bigLetters].map(check => check(browser, origin, errors)));
   assert.deepEqual(errors, []);
 }
