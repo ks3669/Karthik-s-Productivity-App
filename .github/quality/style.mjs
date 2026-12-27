@@ -102,13 +102,17 @@ const PAIRS = [
   ['pal-outline', ['pal-bg', 'pal-card'], 3],
   ['late', PAGE, 4.5],
   ['ai', PAGE, 4.5],
-  // The soft box around a reminder in the calendar: to be seen in every look, and what is in it to be read.
+  // The sign of an area on its own fill. On phones its word stands below it in the same colour.
+  ...[1, 2, 3].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
+];
+/** The soft box around a reminder in the calendar: to be seen in every look, and what is in it to be read. It is never in a window. */
+const BOX_PAIRS = [
   ['chip', ['pal-bg'], 1.15],
   ['pal-text', ['chip', 'chip-lit'], 7],
   ['pal-text-muted', ['chip', 'chip-lit'], 4.5],
   ['late', ['chip', 'chip-lit'], 4.5],
-  // The sign of an area on its own fill. On phones its word stands below it in the same colour.
-  ...[1, 2, 3].flatMap(area => [[`area-${area}`, [`tile-${area}`], 3], [`area-${area}`, ['pal-bg'], 4.5]])
+  // The word of a category stands next to its dot in most places, but a tiny dot has to be strong anyway.
+  ...['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'].map(name => [`dot-${name}`, ['pal-bg', 'chip'], 2.6])
 ];
 /** The left menu. A look may give it colours of its own. */
 const MENU_PAIRS = [
@@ -162,7 +166,7 @@ export function faintWords(tokens, controls) {
         if (!(found >= enough)) problems.push(`${look} ${dark ? 'dark' : 'light'}: ${front} on ${back}${place} is ${found.toFixed(2)}, needs ${enough}`);
       }
     };
-    measure(page, [...PAIRS, ...pressed], '');
+    measure(page, [...PAIRS, ...BOX_PAIRS, ...pressed], '');
     measure({ ...page, ...Object.fromEntries(values(chosen + ' .ws-sidebar', false)) }, MENU_PAIRS, ' in the left menu');
     if (dark) measure({ ...page, ...Object.fromEntries(values(`body${night} :is(.menu, .dialog, .panel)`)) }, [...WINDOW_PAIRS, ...pressed], ' in a window');
   }

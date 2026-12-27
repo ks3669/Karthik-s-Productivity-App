@@ -172,8 +172,8 @@ body {
   --wash: color-mix(in srgb, var(--pal-accent) 7%, transparent);
   /* The soft box around one reminder in the calendar. It sets it apart from the page in every look, and under the
      mouse it is a little stronger. */
-  --chip: color-mix(in srgb, var(--pal-text) 8%, transparent);
-  --chip-lit: color-mix(in srgb, var(--pal-text) 10%, transparent);
+  --chip: color-mix(in srgb, var(--pal-text) 3%, var(--pal-card-alt));
+  --chip-lit: color-mix(in srgb, var(--pal-text) 5%, var(--pal-card-alt));
   /* Mild lines between things: in a list, and fainter still in a calendar. */
   --hair: color-mix(in srgb, var(--pal-text) 9%, transparent);
   --faint: color-mix(in srgb, var(--pal-text) 6%, transparent);
@@ -204,6 +204,16 @@ body {
   --hue-blue: #4f86b8;
   --hue-purple: #8b70bd;
   --hue-pink: #c06a97;
+  /* The dot of a category is tiny, so it needs a stronger colour than anything larger. */
+  --dot-gray: #7d7a86;
+  --dot-red: #e0312c;
+  --dot-orange: #dd5200;
+  --dot-yellow: #bd7b00;
+  --dot-green: #048a40;
+  --dot-teal: #008494;
+  --dot-blue: #1a74ee;
+  --dot-purple: #8742ec;
+  --dot-pink: #e32f8d;
 
   /* The picture of the Focus Timer, a boat between two islands: a pale morning by day. The quiet island
      is stone, the one ahead has all the colours. Never used for words. */
@@ -252,8 +262,8 @@ body[data-active-mode='dark'] {
   --pal-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px rgb(0 0 0 / 0.36), 0 18px 48px rgb(0 0 0 / 0.36);
 
   --edge: rgb(255 255 255 / 0.07);
-  --chip: color-mix(in srgb, var(--pal-text) 10%, transparent);
-  --chip-lit: color-mix(in srgb, var(--pal-text) 16%, transparent);
+  --chip: var(--pal-card-alt);
+  --chip-lit: color-mix(in srgb, var(--pal-text) 4%, var(--pal-card-alt));
   --lifted: color-mix(in srgb, var(--pal-text) 9%, var(--pal-card));
   --picked: color-mix(in srgb, var(--pal-text) 12%, var(--tint));
 
@@ -269,6 +279,15 @@ body[data-active-mode='dark'] {
   --hue-blue: #6b9fd0;
   --hue-purple: #a48bd3;
   --hue-pink: #d381ab;
+  --dot-gray: #a9a7b3;
+  --dot-red: #f9776f;
+  --dot-orange: #fb9d4c;
+  --dot-yellow: #f2c144;
+  --dot-green: #55d08c;
+  --dot-teal: #43cdd0;
+  --dot-blue: #60abfb;
+  --dot-purple: #b592fb;
+  --dot-pink: #f780bb;
 
   --sea-lamp: #ffdf9c;
   --sea-beam: #ffe0a0;

@@ -169,6 +169,24 @@ async function softBoxes(browser, origin) {
     .map((one, at) => one.getBoundingClientRect().top - list.children[at].getBoundingClientRect().bottom));
   assert(gaps.length > 3 && gaps.every(gap => gap >= 3), `There is air between them: ${gaps}`);
   await done();
+
+  // On a phone a box is as wide as its words and one line high, never a block across the page.
+  const phone = await openGuest(browser, origin, PHONE, MANY);
+  await phone.button('Calendar').click();
+  await phone.page.locator('.cal-day .cal-ev').first().waitFor();
+  const snug = await phone.page.locator('.cal-any .cal-ev, .cal-day .cal-ev').evaluateAll(all => all.map(box => {
+    const words = document.createRange();
+    words.selectNodeContents(box.querySelector('.cal-words'));
+    const [{ right, height }, inside] = [box.getBoundingClientRect(), words.getBoundingClientRect()];
+    return { title: box.textContent, spare: right - inside.right, height, isOneLine: inside.height < 30 };
+  }));
+  assert(snug.length > 10, 'There are boxes to look at');
+  for (const { title, spare, height, isOneLine } of snug.filter(one => one.isOneLine)) {
+    assert(spare <= 12, `"${title}": the box ends where its words end, not ${spare}px later`);
+    assert(height <= 30, `"${title}": the box is low, not ${height}px high`);
+  }
+  assert(snug.filter(one => one.isOneLine).length > 10, 'Most of them have one line');
+  await phone.done();
 }
 
 async function arrowsBeside(browser, origin) {

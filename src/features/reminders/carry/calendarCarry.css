@@ -17,7 +17,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 6px;
     background: color-mix(in srgb, var(--pal-accent) 14%, transparent);
   }
 
