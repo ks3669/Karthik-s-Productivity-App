@@ -378,7 +378,7 @@ export function RemindersPage({
   return (
     <section
       ref={page}
-      className={binOpen ? 'page' : `page reminders ${view.look === 'list' ? 'fills' : 'spread'}`}
+      className={binOpen ? 'page' : `page reminders ${view.look === 'list' ? 'fills one-column' : 'spread'}`}
       style={{ '--way-back': `${WAY_BACK_MS}ms` } as CSSProperties}
       aria-label="Reminder"
     >

@@ -210,10 +210,10 @@
   body:is([data-view='settings'], [data-view='about']) {
     --page-width: 45rem;
   }
-  /* Notes are one column in the middle, however wide the window is. So is the list of reminders, as long as it is
-     not on two pages. */
+  /* Notes are one column in the middle, however wide the window is. Any other page can ask
+     for that with .one-column, on itself. */
   body[data-view='notes'],
-  body:where(:has(.reminders.fills)) {
+  body:where(:has(.one-column)) {
     --page-width: 46rem;
   }
   .ws-stage {
@@ -239,7 +239,7 @@
   }
 
   body[data-view='notes'] :is(.ws-bar, .ws-stage-body, .snow),
-  .ws-stage:has(.reminders.fills) :is(.ws-bar, .ws-stage-body, .snow) {
+  .ws-stage:has(.one-column) :is(.ws-bar, .ws-stage-body, .snow) {
     --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
     --right: 0px;
   }
