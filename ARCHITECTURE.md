@@ -54,9 +54,11 @@ only where it means something (a category, late, delete). What is used rarely si
 
 - `src/styles/tokens.css` is the only place with colours, letter sizes, weights, corners and
   shadows. The twelve looks (six palettes, light and dark) are there. To change a look, change a token.
-- Behind Home lies a picture (`src/core/ui/Sky.tsx`). It is drawn with the tokens of the look: `--sun-…` from
-  four in the morning, `--moon-…` from five in the afternoon. A new look needs both, for light and for dark.
-  People can turn it off (`backdrop` in the settings), so nothing may be said by the picture alone.
+- Behind Home lies a picture (`src/core/ui/Sky.tsx`). The Scene of the Focus Timer is the same one in the
+  whole window, and there `AppShell` leaves out the menu (`data-sidebar="full"`). It is drawn with the tokens
+  of the look: `--sun-…` from four in the morning, `--moon-…` from five in the afternoon. A new look needs
+  both, for light and for dark. People can turn it off on Home (`backdrop` in the settings), so nothing may be
+  said by the picture alone. It has to stay light for cheap phones: no `filter` and no `opacity` on anything big.
 - `src/styles/controls.css` holds the shared pieces: buttons, menus, fields, dialogs, rows. Use them
   and `src/core/ui` (`PageHeader`, `MoreMenu`, `Dialog`, `Notice`, `RowActions`) before writing new ones.
 - What only one area needs is in one CSS file next to its components, inside `@layer components`.

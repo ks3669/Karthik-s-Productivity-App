@@ -22,6 +22,8 @@ export function Sea({ sailed, isMoving = false }: SeaProps) {
   return (
     <div className="sea" data-moving={isMoving}>
       <Stars />
+      <i className="sea-glow" />
+      <i className="sea-edge" />
       <i className="sea-orb" />
       <Hills look={look} />
       <Glints />
@@ -94,9 +96,9 @@ const Hills = memo(({ look }: { look: ThemePalette }) => {
         </linearGradient>
       </defs>
       <path className="sea-hill-1" d={lines[0]} />
-      <path d={`M0 ${HIGH * 0.7}H${WIDE}V${HIGH}H0z`} fill="url(#sea-mist)" opacity="0.7" />
+      <path d={`M0 ${HIGH * 0.7}H${WIDE}V${HIGH}H0z`} fill="url(#sea-mist)" fillOpacity="0.7" />
       <path className="sea-hill-2" d={lines[1]} />
-      <path d={`M0 ${HIGH * 0.8}H${WIDE}V${HIGH}H0z`} fill="url(#sea-mist)" opacity="0.55" />
+      <path d={`M0 ${HIGH * 0.8}H${WIDE}V${HIGH}H0z`} fill="url(#sea-mist)" fillOpacity="0.55" />
       <path className="sea-hill-3" d={lines[2]} />
       <path className="sea-hill-4" d={lines[3]} />
     </svg>
@@ -181,7 +183,7 @@ const HOUSES = [
 ] as const;
 
 export const FarIsland = memo(({ awake }: { awake: number }) => (
-  <svg className="sea-far-isle" viewBox="0 0 240 240" style={{ '--awake': awake } as CSSProperties}>
+  <svg className="sea-far-isle" viewBox="0 0 240 240" style={{ '--clear': `${Math.round(62 + 38 * awake)}%` } as CSSProperties}>
     <defs>
       <linearGradient id="sea-beam">
         <stop className="sea-beam-end" offset="0" />

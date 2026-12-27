@@ -494,7 +494,92 @@ async function theWordsOnIt(browser, origin) {
   await page.locator('.sea-hills').waitFor();
   await page.getByRole('group', { name: 'Move it to', exact: true }).waitFor();
   await readableOnThePicture(page, [[360, 640], [1440, 900]]);
+  // The same with nothing planned, and while a first step runs.
+  for (const [reminders, button] of [[[]], [[reminder('Finish the essay', once(TODAY))], 'Start 2 minutes']]) {
+    const other = await openWorkspace(browser, origin, reminders, at(9, 25));
+    await other.page.locator('.sea-hills').waitFor();
+    if (button) {
+      // A card that has just come takes no press for a moment, because that could be a double tap on the one before.
+      await other.page.getByRole('button', { name: button }).waitFor();
+      await other.page.waitForTimeout(500);
+      await other.page.getByRole('button', { name: button }).click();
+      await other.page.getByRole('button', { name: button }).waitFor({ state: 'detached' });
+      await other.page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    }
+    // The card and the picture come softly. The light of the two minutes takes just as long, and nobody waits for it.
+    await other.page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(({ effect }) => effect.getComputedTiming().endTime < 5000).map(({ finished }) => finished.catch(() => {}))));
+    await readableOnThePicture(other.page, [[360, 640]]);
+    errors.push(...other.errors);
+    left.push(...other.left);
+    await other.context.close();
+  }
   console.log('Home: every word on the picture can be read, in all looks, light and dark, by sun and by moon, passed');
+  return { context, errors, left };
+}
+
+/** In the page: greets somebody with this name, and says which words lie on the sun or the moon then. */
+const onTheMoon = ([name, mode, sky]) => {
+  Object.assign(document.body.dataset, { activeMode: mode, sky });
+  document.querySelector('.home-greeting').textContent = `Good ${sky === 'moon' ? 'evening' : 'afternoon'}${name}`;
+  const orb = document.querySelector('.sea-orb').getBoundingClientRect();
+  const texts = document.createTreeWalker(document.querySelector('.home-top'), NodeFilter.SHOW_TEXT);
+  const hit = [];
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .start-move, .btn')) continue; // The last two have a ground of their own.
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    // A line is higher than its letters.
+    for (const { left, right, top, bottom, height } of range.getClientRects())
+      if (right > orb.left && left < orb.right && bottom - height * 0.18 > orb.top && top + height * 0.18 < orb.bottom) hit.push(text.data.trim());
+  }
+  return hit;
+};
+
+/** The sun and the moon keep clear of all words, also of a long name, and a very wide window is filled to its edge. */
+async function theMoonAside(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.locator('.sea-hills').waitFor();
+  const hits = [];
+  for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [600, 960], [768, 1024], [820, 1180], [844, 390], [1024, 768], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+    for (const name of ['', ', Mia', ', Jonathan', ', Maximiliana-Sophie', ', Bartholomew Montgomery']) for (const mode of ['light', 'dark']) for (const sky of ['sun', 'moon'])
+      for (const words of await page.evaluate(onTheMoon, [name, mode, sky])) hits.push(`${width}, ${mode}, ${sky}: ${words}`);
+  }
+  assert.deepEqual(hits, [], 'No words lie on the sun or the moon');
+  await page.setViewportSize({ width: 5120, height: 1440 });
+  await page.waitForFunction(() => Math.abs(document.querySelector('.sky').getBoundingClientRect().right - innerWidth) <= 1);
+  console.log('Home: the moon keeps clear of long names, and a very wide window is full, passed');
+  return { context, errors, left };
+}
+
+/**
+ * A cheap phone shows the picture together with the words, because it is asked for before the page is drawn.
+ * And nothing big in it is see-through or filtered as a whole: a browser paints that twice.
+ */
+async function theLightPicture(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.waitForLoadState('networkidle');
+  const files = [];
+  page.on('request', request => files.push(new URL(request.url()).pathname));
+  const buttons = page.waitForRequest(/\/assets\/motionFeatures-/);
+  await page.reload();
+  await buttons;
+  await page.locator('.sea-hills').waitFor();
+  // The buttons ask for `motionFeatures` as soon as they are drawn. So whatever comes before it did not wait for the page.
+  const [picture, drawn] = ['Sea-', 'motionFeatures-'].map(name => files.findIndex(file => file.startsWith('/assets/' + name)));
+  assert(picture >= 0 && picture < drawn, `The picture is asked for before the page is drawn: ${files.join(' ')}`);
+  await page.evaluate(() => Promise.all(document.querySelector('.sea').getAnimations().map(({ finished }) => finished)));
+  const heavy = await page.evaluate(looks => looks.flatMap(look => {
+    document.body.dataset.themePalette = look;
+    return [...document.querySelectorAll('.sky, .sky *')].filter(part => {
+      const [{ opacity, filter }, { width, height }] = [getComputedStyle(part), part.getBoundingClientRect()];
+      return (filter !== 'none' || opacity < 1) && width * height > 200 * 200;
+    }).map(part => `${look}: ${part.getAttribute('class') ?? part.outerHTML.slice(0, 80)}`);
+  }), ['velvet', 'monochrome', 'classic', 'matcha', 'sandstone', 'lavender']);
+  assert.deepEqual(heavy, [], 'Nothing big is painted twice');
+  console.log('Home: the picture is asked for first and is light to paint passed');
   return { context, errors, left };
 }
 
@@ -791,6 +876,8 @@ export async function checkHome(browser, origin) {
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
   await run('the picture', () => thePicture(browser, origin));
   await run('the words on the picture', () => theWordsOnIt(browser, origin));
+  await run('the moon', () => theMoonAside(browser, origin));
+  await run('the light picture', () => theLightPicture(browser, origin));
   await run('the background', () => theBackground(browser, origin));
   await run('ways to begin', () => theWaysToBegin(browser, origin));
   await run('a started note', () => aStartedNote(browser, origin));
