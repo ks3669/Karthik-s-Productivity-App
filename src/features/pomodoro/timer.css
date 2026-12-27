@@ -231,13 +231,121 @@
     }
   }
 
-  /* In the scene the picture lies behind the clock and the buttons (scene.css). */
-  .timer[data-view='scene'] :is(.timer-modes, .timer-buttons, .timer-today, .timer-done, .timer-keys) {
+  /* ---------- The scene ----------
+     The picture of Home (sky.css) in the whole window: the task and the time in the sky, everything to press
+     on the water. While the clock runs the buttons go after a moment, and come back with the first move. */
+  .timer.page[data-view='scene'] {
+    --tall: calc(100dvh - 58px - env(safe-area-inset-top));
+    /* What lies over the lower edge, or comes in there: cards of reminders, and the question after a round. */
+    --cards: 0px;
+    --question: 0px;
+    --shore: max(var(--tall) * 0.34, var(--cards) + var(--question) + 124px);
     position: relative;
+    flex: 1 0 auto;
+    align-items: center;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0 var(--gutter);
   }
-  /* On the water and in the sky the quiet colour of words would be too faint in some looks. */
-  .timer[data-view='scene'] :is(.timer-status, .timer-buttons > .btn-ghost, .timer-today) {
+  .timer.page[data-view='scene']:has(.timer-done) {
+    --question: 60px;
+  }
+  .timer[data-view='scene'] > .sky {
+    --shore: inherit;
+  }
+  .timer[data-view='scene'] > .timer-room {
+    display: contents;
+  }
+  .timer[data-view='scene'] > .pill {
+    width: min(100%, 30rem);
+    margin: auto 0 0;
+    background: color-mix(in srgb, var(--pal-card) 46%, transparent);
+  }
+  .timer[data-view='scene'] > .pill > svg {
     color: var(--pal-text);
+  }
+  .timer[data-view='scene'] > .pill > input {
+    padding-inline-end: 32px;
+    font-family: var(--head);
+    font-size: var(--text-xl);
+    text-align: center;
+  }
+  .timer[data-view='scene'] > .pill > input::placeholder {
+    color: var(--pal-text);
+  }
+  /* While the clock runs the task is only a title. */
+  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> input:is(:focus, :placeholder-shown))) {
+    background: none;
+    box-shadow: none;
+  }
+  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> input:is(:focus, :placeholder-shown))) > svg {
+    visibility: hidden;
+  }
+  .timer[data-view='scene'] .timer-place {
+    margin-bottom: auto;
+    padding-bottom: max(8px, var(--tall) * 0.15 - var(--cards) * 0.6 - var(--question));
+    text-align: center;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--air-top) 60%, transparent);
+  }
+  .timer[data-view='scene'] .timer-clock {
+    font-size: var(--text-clock-xl);
+    line-height: var(--text-clock-xl--line-height);
+  }
+  .timer[data-view='scene'] :is(.timer-status, .timer-today) {
+    color: var(--pal-text);
+    font-size: var(--text-sm);
+  }
+  .timer[data-view='scene'] .timer-side {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    box-sizing: border-box;
+    min-height: var(--shore);
+    padding-block: 12px calc(max(12px, env(safe-area-inset-bottom)) + var(--cards));
+  }
+  .timer[data-view='scene'] .timer-side > * {
+    margin-block: 0;
+  }
+  .timer[data-view='scene'] .timer-buttons > .btn {
+    min-height: 46px;
+  }
+  .timer[data-view='scene'] .timer-buttons > .btn-ghost {
+    background: color-mix(in srgb, var(--pal-card) 62%, transparent);
+    color: var(--pal-text);
+  }
+  .timer[data-view='scene'] .timer-keys {
+    display: none;
+  }
+  .timer[data-view='scene'] .timer-modes {
+    margin-block: 14px 6px;
+  }
+  .timer[data-view='scene'] .timer-modes > button {
+    color: var(--pal-text);
+  }
+  /* The cards reach under the buttons, so these go up. In a low window they go to the side instead. */
+  @media (max-width: 1279px) {
+    .timer.page[data-view='scene'] {
+      --cards: var(--alerts-high, 0px);
+    }
+  }
+  @media (min-width: 701px) and (max-width: 1279px) and (max-height: 560px) {
+    .timer.page[data-view='scene'] {
+      --cards: 0px;
+      padding-inline-end: calc(var(--gutter) + var(--alerts-wide, 0px));
+    }
+  }
+  .timer[data-view='scene'] :is(.timer-side, .timer-modes, .pill) {
+    transition: opacity 0.5s var(--soft);
+  }
+  .timer[data-quiet='away'] :is(.timer-side, .timer-modes, .pill:has(> input:placeholder-shown)) {
+    opacity: 0;
+  }
+  .timer:is([data-quiet='away'], [data-quiet='back']) :is(.timer-side, .timer-modes, .pill) {
+    pointer-events: none;
   }
 
   /* Which view is on. A phone has no room for the first word, but it stands in the name of the button. */

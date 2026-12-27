@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readableOnThePicture } from './sky.mjs';
 
 // The Focus Timer shows one clock, and keeps everything else out of the way. What is out of the way is
 // easily lost, so this goes to all of it: every button and key of the clock, the breaks, own lengths,
@@ -327,29 +328,31 @@ async function theLine(browser, origin) {
 /** Small screens, also a phone in the browser with its bars, one on its side, and a window at 200 percent. */
 const SMALL = [[320, 568], [375, 553], [390, 664], [844, 390], [720, 450]];
 
-/** The other view. The plain one is what everybody gets, and the scene must not be in the way of anything. */
+/** The other view: the picture of Home as big as the window. The plain one is what everybody gets. */
 async function theScene(browser, origin) {
-  const { page, button, press, kind, later, opens, stored, done } = await openGuest(browser, origin, { ...DESKTOP, reducedMotion: 'no-preference' });
-  const scene = page.locator('.scene');
+  const { page, button, line, press, kind, later, opens, stored, done } =
+    await openGuest(browser, origin, { ...DESKTOP, reducedMotion: 'no-preference' });
+  const scene = page.locator('.timer[data-view=scene]');
   const main = page.locator('#startPauseBtn');
   const choose = async (from, to) => {
     await press(`View: ${from}`);
     await page.locator('.menu').getByRole('button', { name: to }).click();
     await button(`View: ${to}`).waitFor();
   };
-  const boat = async () => (await page.locator('.scene-boat > svg').boundingBox()).x;
+  const boat = async () => (await page.locator('.sea-boat > svg').first().boundingBox()).x;
   const moving = () => page.evaluate(() => document.getAnimations().filter(one =>
-    one.playState === 'running' && String(one.animationName).startsWith('scene-')).length);
+    one.playState === 'running' && String(one.animationName).startsWith('sea-')).length);
   /** The boat glides for a moment. */
-  const settle = () => page.waitForTimeout(1100);
+  const settle = () => page.waitForTimeout(1500);
 
   assert.equal(await scene.count(), 0, 'Without a choice there is only the clock');
-  const before = await main.boundingBox();
   await choose('Plain', 'Scene');
-  assert.deepEqual(await main.boundingBox(), before, 'The other view does not move the button');
+  await opens(page.locator('.sea-boat > svg').first());
   assert.equal((await stored(TIMER)).view, 'scene');
+  await fillsTheWindow(page, 'at 1280');
   assert.equal(await moving(), 0, 'Nothing moves before the clock runs');
 
+  await settle();
   const from = await boat();
   await press('Start');
   await later(12 * MINUTE);
@@ -358,7 +361,9 @@ async function theScene(browser, origin) {
   assert(half > from + 100, 'The boat is on its way');
   assert(await moving() > 10, 'The dots and the boat move while the clock runs');
   assert.equal(await page.locator('#timerDisplay').textContent(), '13:00');
-  await press('Pause');
+  // The buttons are away by now. A key brings them back, and does what it always does.
+  await page.keyboard.press('Space');
+  await button('Resume').waitFor();
   assert.equal(await moving(), 0, 'They stand still in a pause');
   await kind('Short break');
   await settle();
@@ -368,33 +373,121 @@ async function theScene(browser, origin) {
   await settle();
   assert(Math.abs(await boat() - from) < 2, 'The next round begins at the quiet island');
 
+  await onlyThePicture({ page, line, main, later, press });
+
   await page.reload();
   await opens(scene);
   await button('View: Scene').waitFor();
   await choose('Scene', 'Plain');
-  assert.equal(await scene.count(), 0);
+  assert.equal(await page.locator('.sky').count(), 0);
+  await page.locator('.ws-sidebar').waitFor();
   assert.equal((await stored(TIMER)).view, undefined, 'Plain needs nothing written down');
+  // There is no menu around the picture. So it has its own way back.
+  await choose('Plain', 'Scene');
+  await press('Back to Home');
+  await opens(page.getByRole('group', { name: 'The next days' }));
+  await page.locator('.ws-sidebar').waitFor();
   await done();
 
-  for (const [width, height] of [...SMALL, [1280, 800], [1720, 950]]) {
-    const at = `${width} × ${height}`;
-    const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 700, view: 'scene', soundEnabled: false };
-    const small = await openGuest(browser, origin, { viewport: { width, height }, ...(width < 700 && TOUCH) }, { timer });
-    for (const name of ['Resume', 'Reset', 'Skip', 'View: Scene', 'Timer settings']) {
-      assert(await small.button(name).evaluate(one => {
-        const { left, right, top, bottom } = one.getBoundingClientRect();
-        return left >= 0 && right <= innerWidth && one.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-      }), `${at}: "${name}" is in reach in the scene`);
-    }
-    assert(await small.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll`);
-    assert(await small.page.locator('.page-title').evaluate(one => one.scrollWidth <= one.clientWidth), `${at}: the name of the page is not cut off`);
-    // For somebody who asked for less motion nothing in the picture moves.
-    await small.press('Resume');
-    await small.page.waitForTimeout(100);
-    assert.equal(await small.page.evaluate(() => document.getAnimations().filter(one =>
-      one.playState === 'running' && String(one.animationName).startsWith('scene-')).length), 0, `${at}: calm motion`);
-    await small.done();
-  }
+  for (const size of [...SMALL, [820, 1180], [1280, 800], [1720, 950]]) await theSceneOn(browser, origin, size);
+}
+
+/** From edge to edge: the picture is as wide as the window and ends with it, and nothing stands around it. */
+async function fillsTheWindow(page, at) {
+  const { sky, bar, around, sideways } = await page.evaluate(() => {
+    const box = one => document.querySelector(one).getBoundingClientRect();
+    const { left, right, top, bottom } = box('.timer > .sky');
+    return {
+      sky: [left, innerWidth - right, top].map(Math.round).join() + (bottom >= innerHeight ? ' down to the end' : ` ${innerHeight - bottom} too short`),
+      bar: Math.round(box('.ws-bar').bottom),
+      around: document.querySelectorAll('.ws-sidebar, .ws-mobile-dock').length,
+      sideways: document.documentElement.scrollWidth > innerWidth
+    };
+  });
+  assert.equal(sky, `0,0,${bar} down to the end`, `The picture fills the window ${at}`);
+  assert.equal(around, 0, `No menu stands beside it ${at}`);
+  assert(!sideways, `No sideways scroll ${at}`);
+}
+
+/** While the clock runs the buttons go away, and the first move brings them back before one of them can be pressed. */
+async function onlyThePicture({ page, line, main, later, press }) {
+  const faint = part => part.evaluate(async one => {
+    const all = [];
+    for (let part = one; part; part = part.parentElement) all.push(part);
+    await Promise.all(all.flatMap(part => part.getAnimations()).map(({ finished }) => finished.catch(() => {})));
+    return all.some(part => getComputedStyle(part).opacity === '0');
+  });
+  const bar = page.locator('#resetBtn');
+  const sound = page.getByRole('button', { name: 'Toggle ambient focus soundscape' });
+  await line.fill('Write the report');
+  await press('Start');
+  await later(3000);
+  assert.equal(await faint(main), false, 'For a moment everything stays');
+  await later(2000);
+  for (const part of [main, bar, sound]) assert.equal(await faint(part), true, 'Then the picture is alone');
+  for (const part of [line, page.locator('#timerDisplay')]) assert.equal(await faint(part), false, 'with the task and the time');
+  assert.equal(await main.getAttribute('aria-hidden'), null, 'Somebody who hears the page still finds the button');
+
+  const { x, y, width, height } = await main.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  assert.equal(await main.textContent(), 'Pause', 'The first press only brings the buttons back');
+  assert.equal(await faint(main), false);
+  await later(500);
+  await page.mouse.click(x + width / 2, y + height / 2);
+  assert.equal(await main.textContent(), 'Resume', 'The second one is a real one');
+  await later(10_000);
+  assert.equal(await faint(main), false, 'In a pause nothing goes away');
+  await line.fill('');
+  await press('Reset');
+}
+
+/** On one screen: all of it is in reach, also when reminders are due and when a round is over, and nothing moves for who asked for that. */
+async function theSceneOn(browser, origin, [width, height]) {
+  const at = `${width} × ${height}`;
+  const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 90, view: 'scene', soundEnabled: false };
+  const due = ['Water the plants', 'Buy milk', 'Call Mia'].map(title => reminder(title, '2026-12-23', '09:41'));
+  const { page, button, later, opens, done } =
+    await openGuest(browser, origin, { viewport: { width, height }, ...(width < 900 && width !== 720 && TOUCH) }, { timer, reminders: due });
+  const reach = async (names, when) => {
+    for (const name of names) assert(await button(name).evaluate(one => {
+      const { left, right, top, bottom } = one.getBoundingClientRect();
+      return left >= 0 && right <= innerWidth && one.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+    }), `${at}: "${name}" is in reach ${when}`);
+  };
+  await opens(page.locator('.sea-boat > svg').first());
+  await fillsTheWindow(page, `at ${at}`);
+  await reach(['Back to Home', 'View: Scene', 'Timer settings', 'Full screen', 'Resume', 'Reset', 'Skip'], 'in the scene');
+  assert.equal(await page.locator('[role=tab]').evaluateAll(tabs => tabs.filter(tab => tab.checkVisibility()).length), 3, `${at}: one switch`);
+  const parts = await page.locator('.ws-bar button').evaluateAll(all => all.filter(one => one.checkVisibility())
+    .map(one => one.getBoundingClientRect()).map(({ left, right }) => [Math.round(left), Math.round(right)]).sort((one, other) => one[0] - other[0]));
+  assert(parts.every(([left], index) => !index || left >= parts[index - 1][1] - 1), `${at}: nothing overlaps in the bar: ${parts.join(' | ')}`);
+
+  // For somebody who asked for less motion nothing in the picture moves.
+  await button('Resume').click();
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(one =>
+    one.playState === 'running' && String(one.animationName).startsWith('sea-')).length), 0, `${at}: calm motion`);
+
+  // The reminders come due, and the round ends. Then the question comes in as well.
+  await later(MINUTE);
+  await page.locator('.alert-toast-box').waitFor();
+  await later(MINUTE);
+  await page.locator('.timer-done').waitFor();
+  await later(1000);
+  // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
+  if (height < 660) await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
+  await reach(['Start', 'Skip'], 'beside the reminders and the question');
+  await fillsTheWindow(page, `with cards at ${at}`).catch(error => {
+    // The page may have been moved a little. Then the picture begins above the window.
+    if (height >= 660) throw error;
+  });
+  await button('Clear all').click();
+  await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
+  await later(1000);
+  await page.locator('.alert-toast-rest').waitFor({ state: 'detached' });
+  await reach(['Save to Notes', 'Start'], 'beside the question');
+  if (width === 1280) await readableOnThePicture(page, [[1440, 900], [768, 1024], [390, 844]]);
+  await done();
 }
 
 async function smallScreens(browser, origin) {

@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
+import { ClockWords } from './components/ClockWords';
 import { ModeSwitch } from './components/ModeSwitch';
 import { ProgressRing } from './components/ProgressRing';
 import { SailingScene } from './components/SailingScene';
 import { RoundDone } from './components/RoundDone';
 import { TaskLine } from './components/TaskLine';
 import { TimerHeader } from './components/TimerHeader';
+import { useQuiet } from './components/useQuiet';
 import { MODE_LABELS, usePomodoroContext } from './PomodoroContext';
 import { roundsInWords } from './tasks';
 import './timer.css';
@@ -40,8 +42,10 @@ function useKeyboardOnButton() {
 }
 
 /** One clock and one button to press. What rarely changes waits in the bar, and nothing asks to be set first. */
-export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
+export function PomodoroPage({ onOpenNotes, onBackHome }: { onOpenNotes: () => void; onBackHome: () => void }) {
   const pomo = usePomodoroContext();
+  const isScene = pomo.view === 'scene';
+  const quiet = useQuiet(isScene && pomo.isRunning);
   const start = useRef<HTMLButtonElement>(null);
   const { highlightedId: isFound, clearHighlight } = useScrollAndHighlight(
     'pomodoro',
@@ -89,9 +93,11 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
       data-mode={pomo.currentMode}
       data-running={pomo.isRunning}
       data-view={pomo.view}
+      data-quiet={quiet}
       aria-label="Focus Timer"
     >
-      <TimerHeader />
+      {isScene && <SailingScene mode={pomo.currentMode} {...clock} />}
+      <TimerHeader onBackHome={onBackHome} />
       <TaskLine task={pomo.taskLabel} onTask={pomo.setTaskLabel} />
 
       <div className="timer-room">
@@ -104,7 +110,7 @@ export function PomodoroPage({ onOpenNotes }: { onOpenNotes: () => void }) {
           }}
           className={`timer-place${isFound ? ' just-found' : ''}`}
         >
-          {pomo.view === 'scene' ? <SailingScene mode={pomo.currentMode} {...clock} /> : <ProgressRing {...clock} />}
+          {isScene ? <ClockWords {...clock} /> : <ProgressRing {...clock} />}
         </div>
 
         <div className="timer-side">
