@@ -1,7 +1,7 @@
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 /**
- * `public/again-init.js` marks styles that got lost and asks for them again. Without them a page is black and
+ * `index.html` marks styles that got lost and asks for them again. Without them a page is black and
  * white, so it waits for them, but not for ever.
  */
 async function stylesAreHere(): Promise<void> {

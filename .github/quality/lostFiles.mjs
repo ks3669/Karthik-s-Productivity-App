@@ -34,6 +34,18 @@ async function appItself({ browser, origin }) {
   await close();
 }
 
+/** The wifi drops out for a moment, and everything that was on its way is gone, also what the head of the page asks for. */
+async function allAtOnce({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, /\.(js|css)$/, Infinity);
+  await page.getByText('Weak connection. Trying again…').waitFor();
+  assert.ok(wifi.asked >= 4);
+  wifi.times = 0;
+  await page.locator('.home h1').waitFor();
+  await isStyled(page);
+  await page.locator('.sea-hills').waitFor();
+  await close();
+}
+
 /** After about a minute it stops and says so. The next try is up to the person. */
 async function appNeverComes({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, Infinity, () => {
@@ -81,6 +93,6 @@ async function whatMoves({ browser, origin }) {
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, allAtOnce, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }
