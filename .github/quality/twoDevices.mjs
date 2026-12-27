@@ -31,6 +31,8 @@ async function openDevices(browser, origin, view, saved, person = uid) {
   let downloads = 0;
   const open = async screen => {
     const network = { isOn: true };
+    // On weak wifi the part that listens for signals can get lost. Here that happens once on every device.
+    let isLost = false;
     const context = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce', ...screen });
     context.setDefaultTimeout(8000);
     context.on('weberror', error => problems.push(error.error().message));
@@ -38,6 +40,10 @@ async function openDevices(browser, origin, view, saved, person = uid) {
     await context.route('**/*', route => {
       const request = route.request();
       const url = new URL(request.url());
+      if (!isLost && /\/otherDevices-[^/]*\.js$/.test(url.pathname)) {
+        isLost = true;
+        return route.abort('connectionreset');
+      }
       if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
       if (!network.isOn) return route.abort();
       if (url.pathname === '/api/auth') return route.fulfill({ json: { ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600,

@@ -86,6 +86,11 @@ A new version of the app never loads an open page again while somebody would los
 (`src/app/newVersion.ts`). Something new that would end when the page loads again, like a sound, calls
 `holdNewVersion`. `.github/quality/newVersion.mjs` plays a release in a real browser.
 
+On weak wifi a file can get lost on the way. A script in `index.html` asks again for the app and for styles,
+and `src/core/utils/askAgain.ts` for a part that is loaded later: put it around the `import()` of a new one.
+Nothing may start invisible and wait for a file that makes it fade in (`fadesFrom` in
+`src/core/ui/motionStart.ts`). `.github/quality/lostFiles.mjs` loses each of them.
+
 `npm run quality` stops a function with more than 20 ways through it, an effect that keeps old values,
 and a place in a list that is read as if it could not be empty (`.github/quality/strict.mjs`). A callback
 that an effect only calls belongs in `useEffectEvent`, not in its dependencies: there it would start the

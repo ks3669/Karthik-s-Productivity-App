@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { m, useIsPresent } from 'motion/react';
 import { closeHint } from './closeHint';
+import { fadesFrom } from './motionStart';
 import { Said } from './Said';
 import { useFocusTrap } from './useFocusTrap';
 
@@ -37,6 +38,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
   close.current = onClose;
   // While it fades away its buttons are off, so a double press cannot answer twice.
   const open = useIsPresent();
+  const [start] = useState(() => fadesFrom({ opacity: 0 }));
   useFocusTrap(whole, true);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
   return (
     <m.div
       ref={whole}
-      initial={{ opacity: 0 }}
+      initial={start}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.13 }}

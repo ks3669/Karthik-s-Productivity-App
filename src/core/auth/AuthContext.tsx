@@ -36,6 +36,7 @@ import { takeMailLink, type MailLink } from './mailLink';
 import { movesTo, type GuestWork } from './guestWork';
 import { forgetPendingMail, keepPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
+import { askAgain } from '../utils/askAgain';
 import {
   consumeOAuthCallbackParams,
   consumeOAuthGuestMigrationIntent,
@@ -464,7 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const uid = user.id;
     let stop: (() => void) | undefined;
     let isOver = false;
-    import('../storage/otherDevices')
+    askAgain(() => import('../storage/otherDevices'))
       .then(({ followOtherDevices }) => { if (!isOver) stop = followOtherDevices(uid); })
       .catch(() => {}); // Then this page looks once a minute.
     return () => {
