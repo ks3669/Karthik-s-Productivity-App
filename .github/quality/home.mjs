@@ -498,7 +498,17 @@ async function theWordsOnIt(browser, origin) {
   for (const [reminders, button] of [[[]], [[reminder('Finish the essay', once(TODAY))], 'Start 2 minutes']]) {
     const other = await openWorkspace(browser, origin, reminders, at(9, 25));
     await other.page.locator('.sea-hills').waitFor();
-    if (button) await other.page.getByRole('button', { name: button }).click();
+    if (button) {
+      // A card that has just come takes no press for a moment, because that could be a double tap on the one before.
+      await other.page.getByRole('button', { name: button }).waitFor();
+      await other.page.waitForTimeout(500);
+      await other.page.getByRole('button', { name: button }).click();
+      await other.page.getByRole('button', { name: button }).waitFor({ state: 'detached' });
+      await other.page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    }
+    // The card and the picture come softly. The light of the two minutes takes just as long, and nobody waits for it.
+    await other.page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(({ effect }) => effect.getComputedTiming().endTime < 5000).map(({ finished }) => finished.catch(() => {}))));
     await readableOnThePicture(other.page, [[360, 640]]);
     errors.push(...other.errors);
     left.push(...other.left);
