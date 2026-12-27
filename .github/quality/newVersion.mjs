@@ -8,13 +8,17 @@ import { extname, join } from 'node:path';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
-/** The built app. With every release it calls itself by another number, and `gone` are files that it no longer has. */
+/**
+ * The built app. With every release it calls itself by another number, and `gone` are files that it no longer has.
+ * `missed` counts how often somebody asked for one of them.
+ */
 async function openSite() {
-  const site = { version: 1, gone: /^$/ };
+  const site = { version: 1, gone: /^$/, missed: 0 };
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://site').pathname;
     if (path.startsWith('/api/')) return response.writeHead(401, { 'content-type': 'application/json' }).end('{}');
     const file = path === '/' ? '/index.html' : path;
+    if (site.gone.test(path)) site.missed += 1;
     let body = site.gone.test(path) ? null : await readFile(join('dist', file)).catch(() => null);
     if (body === null) return response.writeHead(404).end();
     // The same file under another address, so that the page can see that it is another version.
@@ -129,12 +133,12 @@ async function checkWithout(browser, site) {
   const { context, page } = await usedBeforeWithout(browser, site);
   site.version += 1;
   site.gone = /AccountSettingsPage-.*\.js$/;
-  const failed = page.waitForResponse(response => site.gone.test(response.url()) && response.status() === 404);
   // The page asks for the site again. By then all files of the new version are there.
   await page.route(site.origin + '/', async route => { site.gone = /^$/; await route.continue(); });
   await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();
-  await failed;
   await page.waitForFunction(version => document.querySelector('meta[name="release"]')?.content === version, String(site.version));
+  // The server knows it for sure. The browser may load the page again before it has told anybody about the file.
+  assert(site.missed > 0, 'The page asked for a file that was gone');
   await page.getByRole('heading', { name: 'Settings' }).first().waitFor();
   assert.equal(await page.getByText('Something went wrong').count(), 0);
   await context.close();
