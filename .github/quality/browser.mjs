@@ -1,7 +1,7 @@
-// An experiment. Runs the walk that fails now and then, with its two neighbours, again and again, on three versions in turn.
-import { execFileSync, spawn } from 'node:child_process';
-import { symlinkSync } from 'node:fs';
-const VERSIONS = { old: '56292afd0823', new: 'd60eda0', lighter: '0630b32c11337f0d9b01e27b0530d4902acbbd15' };
+// An experiment. How long does the one click wait that fails now and then? After a cold start, three versions in turn.
+import { execFileSync, execSync, spawn } from 'node:child_process';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+const VERSIONS = { old: '56292afd0823', new: 'd60eda0', lighter: '4125ee7b1eee3289f131e129881c2d16245102d9' };
 const run = (what, args, cwd = '.', env = {}) => execFileSync(what, args, { cwd, stdio: 'pipe', env: { ...process.env, ...env }, maxBuffer: 1e9 }).toString();
 run('git', ['fetch', '--unshallow', 'origin', '+refs/heads/*:refs/remotes/origin/*']);
 run('.github/quality/node_modules/.bin/playwright', ['install', '--with-deps', 'webkit']);
@@ -10,16 +10,34 @@ for (const [name, commit] of Object.entries(VERSIONS)) {
   symlinkSync(process.cwd() + '/node_modules', '../' + name + '/node_modules');
   symlinkSync(process.cwd() + '/.github/quality/node_modules', '../' + name + '/.github/quality/node_modules');
   run('npm', ['run', 'build'], '../' + name, { VITE_SUPABASE_URL: 'https://mock.supabase.co', VITE_SUPABASE_ANON_KEY: 'synthetic' });
+  const file = '../' + name + '/.github/quality/newVersion.mjs';
+  const text = readFileSync(file, 'utf8');
+  const click = "await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();\n  await failed;";
+  if (!text.includes(click) || !text.includes('context.setDefaultTimeout(10_000);')) throw new Error('The test has changed');
+  writeFileSync(file, text.replaceAll('context.setDefaultTimeout(10_000);', 'context.setDefaultTimeout(40_000);')
+    .replace(click, "const from = Date.now();\n  " + click.replace('.click();', ".click().catch(error => console.log('CLICKFAILED', error.message));").replace('  await failed;', "  console.log('CLICK', Date.now() - from);\n  await failed;\n  console.log('ANSWER', Date.now() - from);")));
 }
+console.log('MACHINE', execSync('nproc; grep -m1 "model name" /proc/cpuinfo').toString().replace(/\s+/g, ' '));
+const seen = Object.fromEntries(Object.keys(VERSIONS).map(name => [name, []]));
 const once = name => new Promise(resolve => {
-  const start = Date.now();
+  execSync('sync; echo 3 | sudo tee /proc/sys/vm/drop_caches');
   let said = '';
-  const child = spawn('node', ['.github/quality/browser.mjs', 'checkNewVersion', 'checkTwoDevices', 'checkTwoTabs'], { cwd: '../' + name, env: { ...process.env, BROWSER: 'webkit' } });
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { said += part; });
-  child.on('close', code => {
-    console.log('RESULT', name.padEnd(8), code ? 'RED  ' : 'green', Math.round((Date.now() - start) / 1000) + ' s', (said.match(/check\w+ \d+ s/g) ?? []).join(', '), code ? said.split('\n').filter(line => /FAILED|Timeout|Error:|check\w+ \(/.test(line)).slice(0, 4).join(' | ').slice(0, 400) : '');
-    resolve();
+  const child = spawn('node', ['.github/quality/browser.mjs', 'checkNewVersion', 'checkTwoDevices', 'checkTwoTabs'], { cwd: '../' + name, env: { ...process.env, BROWSER: 'webkit' }, detached: true });
+  const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* It has ended by itself. */ } };
+  const late = setTimeout(stop, 55_000);
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { said += part; if (/ANSWER \d+/.test(said)) stop(); });
+  child.on('close', () => {
+    clearTimeout(late);
+    const [click, answer] = ['CLICK', 'ANSWER'].map(what => Number(said.match(new RegExp(what + ' (\\d+)'))?.[1] ?? NaN));
+    seen[name].push([click, answer]);
+    if (!(click < 4000) || !(answer < 9000)) console.log('RESULT slow', name, click, answer, said.replace(/\s+/g, ' ').slice(0, 500));
+    setTimeout(resolve, 300);
   });
 });
 const until = Date.now() + 8 * 60_000;
-for (let round = 0; Date.now() < until && round < 12; round += 1) for (const name of Object.keys(VERSIONS)) await once(name);
+const names = Object.keys(VERSIONS);
+for (let round = 0; Date.now() < until; round += 1) for (let i = 0; i < 3; i += 1) await once(names[(round + i) % 3]);
+for (const [name, all] of Object.entries(seen)) {
+  const say = at => { const list = all.map(one => one[at]).filter(Number.isFinite).sort((a, b) => a - b); return 'middle ' + list[list.length >> 1] + ' ms, slowest ' + list.slice(-3).join(' ') + ' ms'; };
+  console.log('RESULT', name.padEnd(8), all.length + ' times, click ' + say(0) + ', answer ' + say(1) + ', without an answer ' + all.filter(one => !Number.isFinite(one[1])).length);
+}
