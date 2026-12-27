@@ -14,6 +14,7 @@ import { Ideas } from './components/Ideas';
 import { UniversalSearchBar } from './components/UniversalSearchBar';
 import { dayAtAGlance } from './days';
 import { calmOffers } from './offers';
+import type { HomeLine } from './homeLine';
 import type { HomeReminders } from './reminders';
 import { useStartCard } from './useStartCard';
 import './home.css';
@@ -31,6 +32,8 @@ interface HomePageProps {
   focusMinutes: number;
   prefetchService: (service: ServiceKey) => void;
   onSelect: (service: AppView) => void;
+  /** What is typed in the white line. It outlives the page. */
+  typed?: HomeLine;
 }
 
 function greetingAt(hour: number): string {
@@ -43,7 +46,7 @@ function greetingAt(hour: number): string {
  * everything else, in front of a picture. Below it what else is for today and the next days. The picture
  * takes all the room that the tasks do not need, so with few of them the page is never half empty.
  */
-export function HomePage({ reminders, focusMinutes, prefetchService, onSelect }: HomePageProps) {
+export function HomePage({ reminders, focusMinutes, prefetchService, onSelect, typed }: HomePageProps) {
   const { user, status } = useAuth();
   const { reviewState } = useEmailReview();
   const { now, all, isRead } = reminders;
@@ -90,7 +93,13 @@ export function HomePage({ reminders, focusMinutes, prefetchService, onSelect }:
           onOpenService={onSelect}
         />
 
-        <UniversalSearchBar reminders={all} onNavigate={onSelect} onAdd={reminders.add} takenBack={reminders.takenBack} />
+        <UniversalSearchBar
+          reminders={all}
+          onNavigate={onSelect}
+          onAdd={reminders.add}
+          takenBack={reminders.takenBack}
+          typed={typed}
+        />
         {asksForIdeas && <Ideas focusMinutes={focusMinutes} prefetchService={prefetchService} onSelect={onSelect} />}
       </div>
 

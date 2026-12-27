@@ -2,10 +2,10 @@ const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 /**
  * `index.html` marks styles that got lost and asks for them again. Without them a page is black and
- * white, so it waits for them, but not for ever.
+ * white, so it waits for them, but not for ever, and not for one that was given up (`data-gone`).
  */
 async function stylesAreHere(): Promise<void> {
-  for (let i = 0; i < 25 && document.querySelector('link[data-lost]'); i += 1) await pause(200);
+  for (let i = 0; i < 25 && document.querySelector('link[data-lost]:not([data-gone])'); i += 1) await pause(200);
 }
 
 /**

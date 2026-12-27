@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DESKTOP, REMINDERS, open, readable, standsStill, until } from './account.mjs';
+import { DESKTOP, REMINDERS, doubleTap, open, readable, standsStill, until } from './account.mjs';
 
 // What the Reminders page shows only now and then. "Your week": its numbers, its three offers with
 // their way back, that two quick presses let go of one and not of two, and that the page is exactly
@@ -89,7 +89,7 @@ async function yourWeek(browser, origin) {
   await page.getByRole('dialog').waitFor({ state: 'detached' });
 
   // The second press of a double click lands on the next one, which nobody wanted to let go.
-  await offer('Let go').dblclick();
+  await doubleTap(page, offer('Let go'));
   await toast('Moved to the Recycle Bin: Call the insurance');
   await week.getByText('moved 3 times so far', { exact: true }).waitFor();
   assert.equal(await row('Tidy the cellar').count(), 1, 'the next one is still there');
@@ -166,7 +166,7 @@ async function finds(browser, origin) {
   await until(async () => (await says())[1] === 'Talk to the teacher Friday, 5:30 PM Urgent Add Names a day and a time', 'the change is still there');
 
   // The second press of a double click lands on the next one, which moved up.
-  await button('Add reminder: Pay the plumber').dblclick();
+  await doubleTap(page, button('Add reminder: Pay the plumber'));
   await toast('Added for Tuesday, 9:00 AM');
   await inList('Pay the plumber').getByText('Tuesday, 9:00 AM', { exact: true }).waitFor();
   await inList('Pay the plumber').getByText('Urgent', { exact: true }).waitFor();

@@ -169,7 +169,7 @@
     background: transparent;
     color: var(--pal-text-muted);
     font: inherit;
-    font-size: var(--text-ui);
+    font-size: var(--text-seg);
     line-height: 1.25rem;
     white-space: nowrap;
     transition: background-color var(--in) var(--soft), color var(--in) var(--soft);

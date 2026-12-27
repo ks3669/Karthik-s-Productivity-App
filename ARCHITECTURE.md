@@ -92,7 +92,8 @@ A new version of the app never loads an open page again while somebody would los
 
 On weak wifi a file can get lost on the way. A script in `index.html` asks again for the app and for styles,
 and `src/core/utils/askAgain.ts` for a part that is loaded later: put it around the `import()` of a new one.
-Nothing may start invisible and wait for a file that makes it fade in (`fadesFrom` in
+The app never leaves `#root` empty, also not for a moment between two pages: the script takes an empty one for an app
+that has not come, and writes its own words there. Nothing may start invisible and wait for a file that makes it fade in (`fadesFrom` in
 `src/core/ui/motionStart.ts`). `.github/quality/lostFiles.mjs` loses each of them.
 
 `npm run quality` stops a function with more than 20 ways through it, an effect that keeps old values,

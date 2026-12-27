@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { doubleTap, standsStill } from './account.mjs';
 import { inTheWay } from './suggestions.mjs';
 
 // The quick sprint in Reminders. "Do these now" on a batch and "Do it now" for the late ones walk
@@ -117,12 +118,10 @@ async function openGuest(browser, origin, screen, reminders) {
    * A real double tap on a button, a little above or below its middle. Where the second tap
    * lands depends on what comes up under it, which is the point of the check.
    */
-  const doubleTap = async (dialog, name, height) => {
+  const tapTwice = async (dialog, name, height) => {
     await dialog.waitFor();
     await page.waitForTimeout(450);
-    const button = dialog.getByRole('button', { name, exact: true });
-    const box = await button.boundingBox();
-    await button.dblclick({ position: { x: box.width / 2, y: box.height * height } });
+    await doubleTap(page, dialog.getByRole('button', { name, exact: true }), { height });
   };
   /** The name of the window the keyboard is in. */
   const keyboardIsIn = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
@@ -138,11 +137,11 @@ async function openGuest(browser, origin, screen, reminders) {
     assert.deepEqual(left, [], `${screen.name}: the sprint sent nothing off the device`);
     await context.close();
   };
-  return { page, step, finished, answer, doubleTap, keyboardIsIn, stored, batches, late, close };
+  return { page, step, finished, answer, tapTwice, keyboardIsIn, stored, batches, late, close };
 }
 
 async function walk(browser, origin, screen) {
-  const { page, step, finished, answer, doubleTap, keyboardIsIn, stored, batches, late, close } =
+  const { page, step, finished, answer, tapTwice, keyboardIsIn, stored, batches, late, close } =
     await openGuest(browser, origin, screen, saved());
 
   // 1. A batch: choose it, then "Do these now".
@@ -199,9 +198,9 @@ async function walk(browser, origin, screen) {
   // The days come up right where "Move it" was, and the answers come back right where "Back"
   // was. A double tap on either must not pick a day, answer for the task or stop the sprint.
   for (const height of [0.25, 0.75]) {
-    await doubleTap(meeting, 'Move it', height);
+    await tapTwice(meeting, 'Move it', height);
     await meeting.getByText('Move it to', { exact: true }).waitFor();
-    await doubleTap(meeting, 'Back', height);
+    await tapTwice(meeting, 'Back', height);
     await meeting.getByText(QUESTION, { exact: true }).waitFor();
     await page.waitForTimeout(450);
     const untouched = await stored('sprint-meeting');
@@ -268,6 +267,9 @@ async function nothingJumps(browser, origin, width) {
   await answer(finished, 'Close');
   await finished.waitFor({ state: 'detached' });
 
+  // The one that is done leaves the list, and the others move up.
+  await page.locator('[data-reminder-id="sprint-dentist"]').waitFor({ state: 'detached' });
+  await standsStill(page, '.reminders');
   // The two minutes alone, from the row itself: a sign next to the words, or behind ⋯ for a finger.
   const row = page.locator('[data-reminder-id="sprint-mom"]');
   if (screen.hasTouch) {

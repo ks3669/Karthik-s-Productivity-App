@@ -11,17 +11,17 @@ const isStyled = page => page.waitForFunction(() => {
 });
 
 /** A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it. */
-async function visit(browser, origin, file, times, before) {
+async function visit(browser, origin, file, times, { before, address = '/#home', answer = route => route.continue() } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
   context.setDefaultTimeout(10_000);
   if (before) await context.addInitScript(before);
   const page = await context.newPage();
-  const wifi = { asked: 0, times };
+  const wifi = { asked: 0, times, answer };
   await page.route(file, route => {
     wifi.asked += 1;
-    return wifi.asked <= wifi.times ? route.abort('connectionreset') : route.continue();
+    return wifi.asked <= wifi.times ? route.abort('connectionreset') : wifi.answer(route);
   });
-  await page.goto(origin + '/#home', { waitUntil: 'commit' });
+  await page.goto(origin + address, { waitUntil: 'commit' });
   return { page, wifi, close: () => context.close() };
 }
 
@@ -34,13 +34,26 @@ function writeDownNotices() {
   }).observe(document, { childList: true, subtree: true });
 }
 
+const wroteDown = async (page, words) => {
+  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
+  assert.ok(notices?.includes(words), `The page said "${words}" on its way: ${notices}`);
+};
+
 async function appItself({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 2, writeDownNotices);
+  const { page, wifi, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
   await page.locator('.home h1').waitFor();
   await isStyled(page);
   assert.equal(wifi.asked, 3);
-  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
-  assert.ok(notices?.includes('Weak connection. Trying again…'), `The page said why it takes long: ${notices}`);
+  await wroteDown(page, 'Weak connection. Trying again…');
+  await close();
+}
+
+/** Somebody presses the link in a mail, and the app gets lost at that moment. What the link said still has to be told. */
+async function linkOfAMail({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
+  await page.getByText(/^This link is too old or was used already\./).waitFor();
+  assert.equal(wifi.asked, 2);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
 
@@ -58,19 +71,19 @@ async function allAtOnce({ browser, origin }) {
 
 /** Nothing is lost, it only takes long. Then the page says so instead of staying empty. */
 async function appIsSlow({ browser, origin }) {
-  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
-  await page.route(APP, async route => { await new Promise(resolve => setTimeout(resolve, 5000)); await route.continue(); });
-  await page.reload({ waitUntil: 'commit' });
-  await page.getByText('Loading…', { exact: true }).waitFor();
-  await page.locator('.home h1').waitFor();
+  // It is slow from the first visit on. After a reload a browser may have the app in its memory and not ask for it.
+  const answer = async route => { await new Promise(resolve => setTimeout(resolve, 5000)); await route.continue(); };
+  const { page, close } = await visit(browser, origin, APP, 0, { before: writeDownNotices, answer });
+  await page.locator('.home h1').waitFor({ timeout: 20_000 });
+  await wroteDown(page, 'Loading…');
   assert.equal(await page.getByText('Loading…', { exact: true }).count(), 0);
   await close();
 }
 
 /** After about a minute it stops and says so. The next try is up to the person. */
 async function appNeverComes({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, Infinity, () => {
-    sessionStorage.setItem('loaded-again', '6');
+  const { page, wifi, close } = await visit(browser, origin, APP, Infinity, {
+    before: () => sessionStorage.setItem('loaded-again', '6')
   });
   await page.getByText('The page did not arrive. Your connection may be too weak.').waitFor();
   wifi.times = 0;
@@ -115,11 +128,11 @@ async function whatMoves({ browser, origin }) {
 
 /** A browser extension puts a file of its own into the page, and that one does not come. Nobody may lose a word by it. */
 async function notOurs({ browser, origin }) {
-  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, () => {
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, { before: () => {
     addEventListener('DOMContentLoaded', () => {
       document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/not-ours.js' }));
     });
-  });
+  } });
   const line = page.getByPlaceholder('Find or add anything').first();
   await line.fill('Buy a present for');
   await page.evaluate(() => new Promise(resolve => {
@@ -134,19 +147,17 @@ async function notOurs({ browser, origin }) {
 
 /** The app arrives, but it breaks before it shows anything. Then the page does not say "Loading…" for ever. */
 async function appBreaks({ browser, origin }) {
-  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
-  const broken = route => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made up")' });
-  await page.route(APP, broken);
-  await page.reload({ waitUntil: 'commit' });
-  await page.getByText('Loading…', { exact: true }).waitFor();
+  const answer = route => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made up")' });
+  const { page, wifi, close } = await visit(browser, origin, APP, 0, { before: writeDownNotices, answer });
   await page.getByText('The page could not start.').waitFor({ timeout: 20_000 });
-  await page.unroute(APP, broken);
+  await wroteDown(page, 'Loading…');
+  wifi.answer = route => route.continue();
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.locator('.home h1').waitFor();
   await close();
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }

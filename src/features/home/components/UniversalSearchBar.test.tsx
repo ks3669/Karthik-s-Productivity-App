@@ -9,6 +9,7 @@ import { localStore } from '../../../core/storage/localStore';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
 import type { AppView } from '../../../core/theme/ThemeContext';
 import { theWord } from '../../../core/ui/useSay';
+import { homeLine, type HomeLine } from '../homeLine';
 import { UniversalSearchBar } from './UniversalSearchBar';
 
 const runtime = vi.hoisted(() => ({
@@ -475,6 +476,60 @@ describe('the white line, with the keyboard and for adding', () => {
     await act(async () => input().focus());
     expect([isOpen(), lines().length]).toEqual([true, 4]);
     elsewhere.remove();
+  });
+
+  describe('while another page is open', () => {
+    let typed: HomeLine;
+    const leave = () => act(async () => root.unmount());
+    const comeBack = async () => {
+      root = createRoot(host);
+      await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} typed={typed} />));
+    };
+    beforeEach(async () => {
+      typed = homeLine();
+      await leave();
+      await comeBack();
+    });
+    afterEach(() => setActiveUserScopeId(null));
+
+    it('keeps the half-typed sentence, closed, and for nobody else', async () => {
+      await type('Buy stamps and');
+      await leave();
+      await comeBack();
+      expect([input().value, isOpen()]).toEqual(['Buy stamps and', false]);
+      // The storage changes to the next account a little earlier than the page.
+      await leave();
+      setActiveUserScopeId('somebody-else');
+      await comeBack();
+      expect(input().value).toBe('');
+      expect(typed.read()).toBe('');
+      expect(document.documentElement.innerHTML + JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain('stamps');
+    });
+
+    it('is empty again after a hit was opened, or the words were taken away', async () => {
+      for (const use of ['Enter', 'Escape']) {
+        await type('Call mom');
+        expect(lit()).toBe('Call mom');
+        await key(use);
+        await leave();
+        await comeBack();
+        expect(input().value, use).toBe('');
+      }
+      expect(onNavigate.mock.calls).toEqual([['reminder']]);
+    });
+
+    it.each([['Buy stamps', '', true], ['Buy stamps', 'Buy stamps', false], ['Buy stamps and glue', 'and glue', true]])(
+      'saves on while somebody is away, then "%s" leaves "%s"', async (there, rest, isSaved) => {
+        let done = (_: boolean) => {};
+        onAdd.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+        await type('Buy stamps');
+        await key('Enter');
+        await leave();
+        await comeBack();
+        if (there !== 'Buy stamps') await type(there);
+        await act(async () => done(isSaved));
+        expect(input().value).toBe(rest);
+      });
   });
 
   describe('starting a note', () => {

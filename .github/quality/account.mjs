@@ -34,6 +34,23 @@ export async function until(isTrue, words) {
   }
   assert.fail(words);
 }
+/**
+ * A double click on one spot, whatever is there for the second press. The clock of the page stands still for it: on a
+ * slow machine the second press would else come so late that the app rightly takes it for a wish of its own.
+ */
+export async function doubleTap(page, button, { height = 0.5, gap = 150 } = {}) {
+  await button.click({ trial: true });
+  const box = await button.boundingBox();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * height);
+  for (const clickCount of [1, 2]) {
+    if (clickCount === 2) await page.clock.runFor(gap);
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+  }
+  await page.clock.resume();
+}
+
 /** Waits until nothing in this part of the page moves any more. A set time is not enough: a busy machine takes longer to fold something shut. */
 export const standsStill = (page, part) => {
   let wasStill = false;

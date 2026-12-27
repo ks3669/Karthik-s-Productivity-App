@@ -107,6 +107,53 @@ describe('useFocusTrap', () => {
     expect(at()).toBe('Delete');
   });
 
+  describe('when a page behind the window takes the keyboard, like a note that has just loaded', () => {
+    const Behind = () => <div className="ws-shell"><button type="button">Note body</button></div>;
+    const field = () => document.querySelector('input')!;
+
+    it('has it back at once, where it was', async () => {
+      await show(<><Behind /><Window><button type="button">Close</button><input aria-label="Password" /></Window></>);
+      field().focus();
+      button('Note body').focus();
+      expect(document.activeElement).toBe(field());
+      // Where it was is off by now, so it starts again.
+      field().disabled = true;
+      button('Note body').focus();
+      expect(at()).toBe('Close');
+    });
+
+    it('has it back in the window on top, also from the one below', async () => {
+      const lower = <Window key="below"><button type="button">Below</button></Window>;
+      const upper = <Window key="above" itself><button type="button">Above</button></Window>;
+      await show(<><Behind />{lower}{upper}</>);
+      const isAbove = () => document.activeElement?.contains(button('Above'));
+      expect(isAbove()).toBe(true);
+      for (const name of ['Below', 'Note body']) {
+        button(name).focus();
+        expect(isAbove()).toBe(true);
+      }
+      await show(<><Behind />{lower}</>);
+      button('Note body').focus();
+      expect(at()).toBe('Below');
+    });
+
+    it('leaves it to what lies over the window, like a card of a reminder or a password manager', async () => {
+      await show(<><Behind /><div role="region"><button type="button">Got it</button></div><Window><button type="button">Close</button></Window></>);
+      button('Got it').focus();
+      expect(at()).toBe('Got it');
+    });
+
+    it('lets go of it while the window fades away, and when it is gone', async () => {
+      await show(<><Behind /><Window><div inert><button type="button">Close</button></div></Window></>);
+      button('Note body').focus();
+      expect(at()).toBe('Note body');
+      await show(<Behind />);
+      button('Note body').blur();
+      button('Note body').focus();
+      expect(at()).toBe('Note body');
+    });
+  });
+
   it('with two windows only the one on top hears a key', async () => {
     const [below, above] = [vi.fn(), vi.fn()];
     const lower = <Window key="below" onEscape={below}><button type="button">Below</button></Window>;

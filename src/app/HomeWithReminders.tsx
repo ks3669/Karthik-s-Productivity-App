@@ -2,8 +2,9 @@ import { useSyncExternalStore, type ComponentProps } from 'react';
 import { getActiveUserScopeId } from '../core/storage/scope';
 import { HomePage } from '../features/home';
 import { useHomeReminders } from '../features/reminders/useHomeReminders';
+import { useHomeLine } from './KeepsHomeLine';
 
-type HomeProps = Omit<ComponentProps<typeof HomePage>, 'reminders'>;
+type HomeProps = Omit<ComponentProps<typeof HomePage>, 'reminders' | 'typed'>;
 
 const onAccount = (tell: () => void) => {
   window.addEventListener('playground:storage-scope-changed', tell);
@@ -19,4 +20,4 @@ export function HomeWithReminders(props: HomeProps) {
   return <With key={account ?? 'guest'} {...props} />;
 }
 
-const With = (props: HomeProps) => <HomePage {...props} reminders={useHomeReminders()} />;
+const With = (props: HomeProps) => <HomePage {...props} reminders={useHomeReminders()} typed={useHomeLine()} />;

@@ -19,6 +19,8 @@ const timer = (taskLabel, focus, completedFocusSessions) => ({
 });
 const reminder = (id, title) => ({ id, title, tag: 'General', completed: false, createdAt: 1, subReminders: [], schedule: null });
 
+const homeLine = tab => tab.getByRole('searchbox', { name: /notes and reminders, or add one/ });
+
 export async function checkNextPerson(browser, origin) {
   await Promise.all([
     [[oneAfterTheOther, DESKTOP], [oneAfterTheOther, PHONE], [clearedByAGuest]], [[halfTyped], [inAnotherTab], [samePersonWithAVault]]
@@ -187,7 +189,7 @@ async function inAnotherTab(browser, origin) {
 
 /** Words that somebody is still typing only ever go to the person who types them. */
 async function halfTyped(browser, origin) {
-  const { page, server, tab, signIn, signOut, bensTurn, guestHas, nothingOf, stored, done } =
+  const { page, server, tab, go, signIn, signOut, bensTurn, guestHas, nothingOf, stored, done } =
     await start(browser, origin, DESKTOP, true, '/#reminder', { [REMINDERS]: [reminder('paint', 'Buy paint')] });
   const anns = server.rows;
   await guestHas({ [REMINDERS]: [reminder('soap', 'Buy soap')], [NOTES]: [note('shed', 'Shed plan')] });
@@ -204,11 +206,21 @@ async function halfTyped(browser, origin) {
     await paper.locator('.ProseMirror[contenteditable=true]').click();
     await paper.keyboard.type(`${word} words `);
     await line.getByRole('textbox', { name: 'Write a note' }).fill(`${word} note`);
+    await go(other, 'home');
+    await homeLine(other).fill(`${word} home`);
+    await go(other, 'settings');
+  };
+  /** On Home nothing waits for the next one. */
+  const homeIsEmpty = async words => {
+    await go(other, 'home');
+    assert.equal(await homeLine(other).inputValue(), '', 'the line on Home is empty');
+    await nothingOf(other, words, false);
   };
   await type('Zebra', 'Buy paint', 'Cloud plan');
   await signOut(other);
   await see(['Buy soap', 'Shed plan', 'Shed plan']);
   for (const one of tabs) await nothingOf(one, /Zebra/);
+  await homeIsEmpty(/Zebra/);
 
   // The other way round. Ben signs in over the page on which a guest is still typing.
   await type('Heron', 'Buy soap', 'Shed plan');
@@ -216,6 +228,7 @@ async function halfTyped(browser, origin) {
   await signIn('ben@example.invalid');
   await see(['Feed the fish', 'Fish tank', 'Fish tank']);
   for (const one of tabs) await nothingOf(one, /Zebra|Heron/, false);
+  await homeIsEmpty(/Zebra|Heron/);
   // Whatever a page saves when it goes is with the server before this one.
   await page.getByLabel('New primary reminder').fill('Clean the glass');
   await page.keyboard.press('Enter');
@@ -282,12 +295,16 @@ async function samePersonWithAVault(browser, origin) {
   await go(page, 'pomodoro');
   await clock(page, 'Pause "Quokka call"');
 
-  // A locked vault takes the pages away. The round is still hers when it opens.
+  // A locked vault takes the pages away. The round is still hers when it opens. A sentence that is nowhere saved is gone.
+  await go(page, 'home');
+  await homeLine(page).fill('Quokka sentence');
   await go(page, 'settings');
   await press('Lock vault');
   await page.getByLabel('Vault passphrase', { exact: true }).fill(PASSPHRASE);
   await press('Unlock vault');
   await button('Lock vault').waitFor();
+  await go(page, 'home');
+  assert.equal(await homeLine(page).inputValue(), '', 'the vault has closed over it');
   await go(page, 'pomodoro');
   await clock(page, 'Pause "Quokka call"');
   await done();

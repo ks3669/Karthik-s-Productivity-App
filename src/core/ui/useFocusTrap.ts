@@ -3,7 +3,10 @@ import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'reac
 const TAKES_KEYBOARD = 'button, [href], input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
 /** The windows that are open, the last one on top. Only that one hears the keyboard. */
-const open: object[] = [];
+const open: HTMLElement[] = [];
+
+/** On the page or in a window below. What lies on top of all, like a card of a reminder or a password manager, is not. */
+const isBehind = (part: HTMLElement) => Boolean(part.closest('.ws-shell')) || open.some((one) => one.contains(part));
 
 /** Also for a part that is no button, when the one that was pressed goes away. */
 export function takeKeyboard(part: HTMLElement): boolean {
@@ -53,10 +56,22 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
       [...container.querySelectorAll<HTMLElement>(TAKES_KEYBOARD)].filter(
         (part) => part.tabIndex >= 0 && part.offsetParent && !part.matches(':disabled') && !part.closest('[inert]')
       );
-    if (!container.contains(document.activeElement)) (container.hasAttribute('tabindex') ? container : inside()[0])?.focus();
+    const begin = () => (container.hasAttribute('tabindex') ? container : inside()[0])?.focus();
+    if (!container.contains(document.activeElement)) begin();
+    let last = document.activeElement;
 
+    // A note that takes long to load takes the keyboard when it is there. Somebody would write a password into it.
+    const onFocusIn = ({ target }: FocusEvent) => {
+      if (open.at(-1) !== container || !(target instanceof HTMLElement)) return;
+      if (container.contains(target)) last = target;
+      else if (isBehind(target)) {
+        const was = inside().find((part) => part === last);
+        if (was) was.focus();
+        else begin();
+      }
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (open.at(-1) !== onKeyDown) return;
+      if (open.at(-1) !== container) return;
       if (event.key === 'Escape') {
         // Else Safari leaves the full screen as well.
         event.preventDefault();
@@ -72,11 +87,13 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
       parts.at(event.shiftKey ? -1 : 0)?.focus();
     };
 
-    open.push(onKeyDown);
+    open.push(container);
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
-      open.splice(open.indexOf(onKeyDown), 1);
+      open.splice(open.indexOf(container), 1);
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('focusin', onFocusIn);
       giveBack(container);
     };
   }, [active, containerRef]);

@@ -497,6 +497,20 @@ async function theMenuLeftOpen(browser, origin) {
   await done();
 }
 
+/** Waits until nothing moves any more. A good moment on the way there does not count. */
+function comesToRest(page, later, at) {
+  let last = '';
+  let same = 0;
+  return until(async () => {
+    await later(100);
+    const places = await page.locator('.timer-dial, #startPauseBtn, .timer-done, .alert-toast-box, .menu').evaluateAll(parts =>
+      parts.map(part => part.getBoundingClientRect()).map(({ top, bottom }) => `${top} ${bottom}`).join());
+    same = places === last ? same + 1 : 0;
+    last = places;
+    return same === 2;
+  }, `${at}: the page comes to rest`);
+}
+
 /** On one screen: all of it is in reach, also when reminders are due and when a round is over, and nothing moves for who asked for that. */
 async function theSceneOn(browser, origin, [width, height]) {
   const at = `${width} × ${height}`;
@@ -520,9 +534,8 @@ async function theSceneOn(browser, origin, [width, height]) {
 
   // For somebody who asked for less motion nothing in the picture moves.
   await button('Resume').click();
-  await page.waitForTimeout(100);
-  assert.equal(await page.evaluate(() => document.getAnimations().filter(one =>
-    one.playState === 'running' && String(one.animationName).startsWith('sea-')).length), 0, `${at}: calm motion`);
+  await until(() => page.evaluate(() => !document.getAnimations().some(one =>
+    one.playState === 'running' && String(one.animationName).startsWith('sea-'))), `${at}: calm motion`);
 
   // The reminders come due, and the round ends. Then the question comes in as well.
   await later(MINUTE);
@@ -530,6 +543,7 @@ async function theSceneOn(browser, origin, [width, height]) {
   await later(MINUTE);
   await page.locator('.timer-done').waitFor();
   await later(1000);
+  await comesToRest(page, later, at);
   // On the smallest screens there is no room for all of it. There one move of the page has to be enough.
   if (height < 660) await button('Start').evaluate(one => one.scrollIntoView({ block: 'center' }));
   await reach(['Start', 'Skip'], 'beside the reminders and the question');
@@ -541,6 +555,7 @@ async function theSceneOn(browser, origin, [width, height]) {
   await page.locator('.alert-toast-box').waitFor({ state: 'detached' });
   await later(1000);
   await page.locator('.alert-toast-rest').waitFor({ state: 'detached' });
+  await comesToRest(page, later, at);
   await reach(['Save to Notes', 'Start'], 'beside the question');
   if (width === 1280) await readableOnThePicture(page, [[1440, 900], [768, 1024], [390, 844]]);
   await done();
@@ -552,19 +567,7 @@ async function smallScreens(browser, origin) {
     const at = `${width} × ${height}`;
     const { page, button, line, press, kind, later, shows, settings, done } =
       await openGuest(browser, origin, { viewport: { width, height }, ...(width !== 720 && TOUCH) }, { reminders: due });
-    /** Waits until nothing moves any more. A good moment on the way there does not count. */
-    const atRest = () => {
-      let last = '';
-      let same = 0;
-      return until(async () => {
-        await later(100);
-        const places = await page.locator('.timer-dial, #startPauseBtn, .timer-done, .alert-toast-box, .menu').evaluateAll(parts =>
-          parts.map(part => part.getBoundingClientRect()).map(({ top, bottom }) => `${top} ${bottom}`).join());
-        same = places === last ? same + 1 : 0;
-        last = places;
-        return same === 2;
-      }, `${at}: the page comes to rest`);
-    };
+    const atRest = () => comesToRest(page, later, at);
     /** Whether a finger could press it, without moving the page. */
     const isInReach = async (what, when) => assert.equal(await what.evaluate(one => {
       const { left, right, top, bottom } = one.getBoundingClientRect();
