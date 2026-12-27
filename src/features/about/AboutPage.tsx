@@ -28,11 +28,13 @@ export function AboutPage({ onBackHome }: { onBackHome: () => void }) {
       </div>
 
       <blockquote className="about-words">
-        &ldquo;Hi! I&apos;m Karthik Srivathsan Sekar, the creator of Productivity Hub. My primary
+        Hi! I&apos;m Karthik Srivathsan Sekar, the creator of Productivity Hub. My primary
         motivation for building this tool was to stop procrastinating and actually get stuff done! If
         you enjoy using it, please feel free to create an account and explore every feature. Account
-        permissions control access to your synced workspace. I&apos;m keeping this project open source so
-        builders everywhere can contribute, and hopefully help hundreds of people get stuff done.&rdquo;
+        permissions control access to your synced workspace. The ideas and decisions are mine, and most
+        of the code was written with AI: Claude, Codex and Antigravity helped me build it. I&apos;m keeping
+        this project open source so builders everywhere can contribute, and hopefully help hundreds of
+        people get stuff done.
       </blockquote>
 
       <p className="hint about-labels">
