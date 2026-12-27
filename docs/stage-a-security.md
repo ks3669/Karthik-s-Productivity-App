@@ -2,10 +2,10 @@
 
 ## Scope and evidence
 
-Reviewed source based on main 2c08c6d. Only GitHub automation changed between b9a5251 and that revision. The deployed commit and dashboard settings remain unverified in this review. All tests use local data. No production migration or OAuth configuration is part of this change.
+Reviewed the source on main of 21 December 2026. The deployed commit and dashboard settings remain unverified in this review. All tests use local data. No production migration or OAuth configuration is part of this change.
 
 - The browser reads selected ZIP entries in chunks. The 2,000 entry limit includes ignored files. Selected Word XML is limited to 8 MiB and mail to 64 MiB per archive. These limits bound accepted output, not total browser memory. Direct MBOX remains available for larger exports.
-- Selected mail excerpts and metadata can go through the existing extraction API to Gemini. Review results can sync. Temporary progress and errors stay in memory. Cancellation stops pending work but cannot retract a request already received by a service.
+- At the time of this review, selected mail excerpts and metadata could go through an extraction API to an outside AI service. That way has since been removed. Review results can sync. Temporary progress and errors stay in memory. Cancellation stops pending work but cannot retract a request already received by a service.
 - The public PDF parser and worker load on first use and can be reused offline while cached. The new cache rule excludes uploads and API responses. No new background requests to application APIs, subscriptions, scheduled tasks or AI calls. Actual bandwidth still depends on cache eviction, usage and release frequency.
 - vercel.json declares same-origin scripts, frame blocking and HTTPS enforcement. local-notifier/authGuard.mjs rejects missing production auth configuration. Browser-readable Supabase sessions remain a risk if untrusted script runs. Keep the session architecture and cookie request protections under separate review.
 - Row policies protect individual workspace records. Table grants restrict which actions a signed-in role can request at all. The timestamp trigger runs automatically and needs no direct client call. Its empty search path avoids relying on caller-selected schemas. See [Supabase function guidance](https://supabase.com/docs/guides/database/functions).
