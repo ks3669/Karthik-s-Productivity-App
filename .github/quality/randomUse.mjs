@@ -69,8 +69,8 @@ async function use(browser, origin, seed) {
       } else if (what === 1) {
         story.push('back');
         await pressAgain(() => page.goBack());
-        // Before the first page there is the empty one of the test.
-        if (page.url() === 'about:blank') await page.goForward();
+        // Before the first page there is the empty one of the test. Safari's engine does not always say when it came forward from it.
+        if (page.url() === 'about:blank') await page.goto(origin);
       } else if (what < 5 || !there.length) {
         const key = ['Escape', 'Enter', 'Tab', 'ArrowDown', 'Backspace', 'ControlOrMeta+z', 'ControlOrMeta+k', 'ControlOrMeta+a', 'Space'][roll(9)];
         story.push(key);

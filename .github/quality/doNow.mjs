@@ -188,7 +188,7 @@ async function openGuest(browser, origin, screen, reminders) {
     assert.deepEqual(left, [], `${screen.name}: the card sent nothing off the device`);
     await context.close();
   };
-  return { page, card, shows, press, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close };
+  return { page, card, shows, press, atRest, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close };
 }
 
 /** Every offer in turn, a double tap on "Pick another", and a batch started from Home. */
@@ -553,7 +553,7 @@ async function keyboardStaysPut(browser, origin, screen) {
 
 /** An alert that comes due while Home is open stays on top of the card, also right after a press. */
 async function alertStaysInReach(browser, origin, screen) {
-  const { page, card, shows, press, close } = await openGuest(browser, origin, screen, savedWithAlert());
+  const { page, card, shows, press, atRest, close } = await openGuest(browser, origin, screen, savedWithAlert());
   await card.waitFor();
   assert.equal((await shows()).title, 'Water the plants');
 
@@ -562,7 +562,10 @@ async function alertStaysInReach(browser, origin, screen) {
   await alert.waitFor();
 
   // Right after "Pick another" the card holds back presses on Home for a moment. The alert is
-  // not part of Home: its button must be the thing a press reaches, even then.
+  // not part of Home: its button must be the thing a press reaches, even then. The clock of the page
+  // stands still for it, because a slow machine needs longer to look than the moment lasts.
+  await atRest('Pick another');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
   await press('Pick another');
   const onTop = await page.evaluate(() => {
     const button = [...document.querySelectorAll('.alert-toast-card button')].find(b => b.textContent.trim() === 'Got it');
@@ -571,6 +574,7 @@ async function alertStaysInReach(browser, origin, screen) {
     return { holdingBack: document.querySelectorAll('.do-now-shield').length, alertOnTop: top === button || button.contains(top) };
   });
   assert.deepEqual(onTop, { holdingBack: 1, alertOnTop: true }, `${screen.name}: the alert's button is on top while the card holds back presses`);
+  await page.clock.resume();
   await alert.getByRole('button', { name: 'Got it' }).click();
   await alert.waitFor({ state: 'detached' });
   assert.equal(await card.count(), 1, `${screen.name}: the card is still there after the alert was answered`);
