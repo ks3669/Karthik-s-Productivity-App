@@ -27,6 +27,10 @@ downloads that one, puts it together with its own changes (`joinServer` in `merg
 page that is opened with changes that an earlier one could not send does not know what they were made
 from. Then the later text of a note stays, and the other one becomes a note of its own (`addNewer`).
 
+The Focus Timer runs in every tab. Browsers hold back the clocks of a tab behind another one, so what has to go on
+there uses `steadyClock`, and what only one tab may do, like ending a round, goes through `takeTurn`
+(`src/features/pomodoro/utils/steady.ts`). `ends` in the saved timer tells whether another tab went on with the same round.
+
 After each save the database tells the other open devices which row has a new version, never what is in it.
 They hear it over an open connection to Supabase Realtime (`otherDevices.ts`) and then download in the usual
 way. A signal can get lost, so it is only a reason to look earlier: every page still looks once a minute.

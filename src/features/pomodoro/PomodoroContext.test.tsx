@@ -250,9 +250,7 @@ it('believes the other tab when it slept through the end, but counts a round nob
     await mount();
     start('Paint the shed');
     if (isTouched) otherFinished();
-    // Asleep: the time goes on, but no clock rings until somebody looks at the tab.
-    vi.setSystemTime(Date.now() + 40 * 60_000);
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await sleep(40);
     expect(seen()).toEqual([false, 'short', 1, 25, isTouched ? 0 : 1]);
     act(() => root.unmount());
     localStorage.clear();
@@ -260,13 +258,72 @@ it('believes the other tab when it slept through the end, but counts a round nob
   await mount();
 });
 
-it('counts its own round although another tab runs a different one', async () => {
+/** Asleep: the time goes on, but no clock rings until somebody looks at the tab. */
+const sleep = (count: number) => {
+  vi.setSystemTime(Date.now() + count * 60_000);
+  return act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+};
+
+it.each(['awake', 'asleep'])('counts its own round although another tab has saved a different timer, %s', async (how) => {
+  for (const end of [Date.now() + 34 * 60_000, null]) {
+    vi.mocked(playCompletionChime).mockClear();
+    await mount();
+    start('Paint the shed');
+    await minutes(24);
+    save(STATE, { ...getLocalStorageJson(STATE, {}), isRunning: end !== null, endTime: end, ends: end ? [end] : [], taskLabel: 'Paint the fence' });
+    await (how === 'awake' ? minutes(1) : sleep(20));
+    expect(seen()).toEqual([false, 'short', 1, 25, 1]);
+    act(() => root.unmount());
+    localStorage.clear();
+  }
+  await mount();
+});
+
+it('counts nothing when the other tab has ended the round and was closed at once', async () => {
+  const giveTurn = otherHasTheTurn();
   await mount();
   start('Paint the shed');
-  await minutes(24);
-  save(STATE, { ...getLocalStorageJson(STATE, {}), endTime: Date.now() + 10 * 60_000, taskLabel: 'Paint the fence' });
-  await minutes(1);
-  expect([timer.completedFocusSessions, timer.todayFocusMinutes]).toEqual([1, 25]);
+  await minutes(25);
+  otherFinished();
+  // The turn comes before this tab has looked again.
+  await giveTurn();
+  expect(seen().slice(2)).toEqual([0, 0, 0]);
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(seen()).toEqual([false, 'short', 1, 25, 0]);
+});
+
+it('does not end a round that another tab has paused or made longer', async () => {
+  await mount();
+  start('Paint the shed');
+  await minutes(20);
+  save(STATE, { ...getLocalStorageJson(STATE, {}), isRunning: false, endTime: null, remainingSeconds: 300 });
+  await minutes(6);
+  expect([...seen(), timer.formattedTime]).toEqual([false, 'focus', 0, 0, 0, '05:00']);
+
+  act(() => timer.toggleStartPause());
+  await minutes(2);
+  const before = getLocalStorageJson<{ endTime: number; ends: number[] }>(STATE, { endTime: 0, ends: [] });
+  const end = before.endTime + 10 * 60_000;
+  save(STATE, { ...before, endTime: end, ends: [...before.ends, end], roundMinutes: 35 });
+  await minutes(4);
+  expect([...seen(), timer.formattedTime]).toEqual([true, 'focus', 0, 0, 0, '09:00']);
+  await minutes(10);
+  expect(seen()).toEqual([false, 'short', 1, 35, 1]);
+});
+
+it('lets a tab in front go first, also when the clock behind rings twice', async () => {
+  const asked: string[] = [];
+  vi.stubGlobal('navigator', { ...navigator, onLine: true, locks: { request: async (what: string) => void asked.push(what) } });
+  await mount();
+  start('Paint the shed');
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  await minutes(25);
+  const ring = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await ring();
+  await ring();
+  expect(asked).toEqual([]);
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(asked).toHaveLength(1);
 });
 
 it('starts afresh when what it had saved is deleted, here or in another tab', async () => {

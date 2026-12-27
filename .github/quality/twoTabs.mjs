@@ -243,8 +243,8 @@ async function checkNotes(browser, origin) {
   await context.close();
 }
 
-/** Both tabs reach the end of a round in the same moment. It counts once, rings once, and both show the break. */
-async function checkTimer(browser, origin) {
+/** Two tabs without an account, both with the same round. It ends in ten minutes, and the clock stands five seconds before that. */
+async function openRound(browser, origin) {
   const { context, openTab, problems } = await openWorkspace(browser, origin, 'pomodoro', {});
   // One clock for both tabs, so that it does not matter how long a machine takes to open them.
   const begin = Date.now();
@@ -274,6 +274,13 @@ async function checkTimer(browser, origin) {
   await Promise.all(tabs.map(tab => tab.waitForFunction(() => document.title.includes('| Focus'))));
   await context.clock.pauseAt(begin + 595_000);
   await shows('00:05 | Focus');
+  const saved = key => tabs[0].evaluate(name => JSON.parse(localStorage.getItem(name)), key);
+  return { context, tabs, saved, problems };
+}
+
+/** Both tabs reach the end of a round in the same moment. It counts once, rings once, and both show the break. */
+async function checkTimer(browser, origin) {
+  const { context, tabs, saved, problems } = await openRound(browser, origin);
   await context.clock.runFor(5000);
   // Whoever did not end the round looks once a second what the other one has saved.
   await until(async () => {
@@ -285,12 +292,28 @@ async function checkTimer(browser, origin) {
   await context.clock.runFor(3000);
   await tabs[0].waitForTimeout(500);
   const [timer, history, ...rings] = await Promise.all([
-    ...[TIMER, HISTORY].map(key => tabs[0].evaluate(key => JSON.parse(localStorage.getItem(key)), key)),
+    saved(TIMER), saved(HISTORY),
     ...tabs.map(tab => tab.evaluate(() => window.rings))
   ]);
   assert.equal(timer.completedFocusSessions, 1, 'The round counts once');
   assert.deepEqual(Object.values(history).map(({ sessions }) => sessions), [1], 'The day has one round');
   assert.equal(rings.filter(Boolean).length, 1, 'Only one tab rings');
+  assert.deepEqual(problems, []);
+  await context.close();
+}
+
+/** Paused in one tab, the round does not end in the other one. That one shows the pause when its time would have been up. */
+async function checkPausedElsewhere(browser, origin) {
+  const { context, tabs, saved, problems } = await openRound(browser, origin);
+  await tabs[0].getByRole('button', { name: 'Pause', exact: true }).first().click();
+  await until(async () => (await saved(TIMER)).isRunning === false, 'The pause is saved');
+  await until(async () => {
+    await context.clock.runFor(1000);
+    return tabs[1].getByRole('button', { name: 'Resume', exact: true }).first().isVisible();
+  }, 'The other tab shows the pause');
+  await context.clock.runFor(3000);
+  assert.deepEqual([await saved(HISTORY), (await saved(TIMER)).remainingSeconds], [null, 5], 'Nothing is counted, and the five seconds are still there');
+  assert.deepEqual(await Promise.all(tabs.map(tab => tab.evaluate(() => window.rings))), [0, 0], 'No tab rings');
   assert.deepEqual(problems, []);
   await context.close();
 }
@@ -326,6 +349,6 @@ async function checkTabBehind(browser, origin) {
 }
 
 export async function checkTwoTabs(browser, origin) {
-  await Promise.all([checkReminders, checkNotes, checkTimer, checkTabBehind].map(check => check(browser, origin)));
+  await Promise.all([checkReminders, checkNotes, checkTimer, checkPausedElsewhere, checkTabBehind].map(check => check(browser, origin)));
   console.log('Two tabs without an account keep and show each other\'s work, and the timer goes on in both and counts once');
 }
