@@ -292,11 +292,19 @@ async function vault(browser, origin) {
 
   // The key that was shown really opens the vault again.
   // "Delete my account" comes in a file of its own. When it is late, nothing may move away from under a finger.
-  let arrive;
-  const late = new Promise(resolve => { arrive = resolve; });
-  await page.route(/\/DeleteAccount[^/]*\.js/, async route => { await late; await route.continue(); });
+  // The settings have loaded it already, so the page has to start afresh for it to be late.
   await press('Lock vault');
   await page.getByText('Unlock your private vault').waitFor();
+  let arrive;
+  const late = new Promise(resolve => { arrive = resolve; });
+  let asked = 0;
+  await page.route(/\/DeleteAccount[^/]*\.js/, async route => { asked++; await late; await route.continue(); });
+  await page.reload();
+  await page.getByText('Unlock your private vault').waitFor();
+  for (let i = 0; !asked; i++) {
+    assert(i < 100, 'the last part is asked for');
+    await page.waitForTimeout(50);
+  }
   const places = () => page.locator('.gate').evaluate(gate => [...gate.querySelectorAll('h1, input, .auth-form button, .auth-ways button')]
     .map(part => Math.round(part.getBoundingClientRect().top)).join());
   const before = await places();
