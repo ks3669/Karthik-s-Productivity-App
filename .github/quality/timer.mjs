@@ -435,6 +435,21 @@ async function onlyThePicture({ page, line, main, later, press }) {
   await later(500);
   await page.mouse.click(x + width / 2, y + height / 2);
   assert.equal(await main.textContent(), 'Resume', 'The second one is a real one');
+  // The keyboard stands on a button that has gone away. "Skip" would end the round without anybody having seen it.
+  await main.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  for (const key of ['Enter', 'Space']) {
+    await later(5000);
+    assert.equal(await faint(main), true, 'The buttons are away again');
+    await page.keyboard.press(key);
+    assert.equal(await main.textContent(), 'Pause', `The first ${key} only brings them back`);
+    assert.equal(await faint(main), false);
+  }
+  await later(500);
+  await page.keyboard.press('Enter');
+  assert.equal(await main.textContent(), 'Resume', 'The next key counts');
   await later(10_000);
   assert.equal(await faint(main), false, 'In a pause nothing goes away');
   await line.fill('');

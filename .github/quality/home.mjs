@@ -498,6 +498,42 @@ async function theWordsOnIt(browser, origin) {
   return { context, errors, left };
 }
 
+/** In the page: greets somebody with this name, and says which words lie on the sun or the moon then. */
+const onTheMoon = ([name, mode, sky]) => {
+  Object.assign(document.body.dataset, { activeMode: mode, sky });
+  document.querySelector('.home-greeting').textContent = `Good ${sky === 'moon' ? 'evening' : 'afternoon'}${name}`;
+  const orb = document.querySelector('.sea-orb').getBoundingClientRect();
+  const texts = document.createTreeWalker(document.querySelector('.home-top'), NodeFilter.SHOW_TEXT);
+  const hit = [];
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .start-move, .btn')) continue; // The last two have a ground of their own.
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    // A line is higher than its letters.
+    for (const { left, right, top, bottom, height } of range.getClientRects())
+      if (right > orb.left && left < orb.right && bottom - height * 0.18 > orb.top && top + height * 0.18 < orb.bottom) hit.push(text.data.trim());
+  }
+  return hit;
+};
+
+/** The sun and the moon keep clear of all words, also of a long name, and a very wide window is filled to its edge. */
+async function theMoonAside(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.locator('.sea-hills').waitFor();
+  const hits = [];
+  for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [600, 960], [768, 1024], [820, 1180], [844, 390], [1024, 768], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
+    for (const name of ['', ', Mia', ', Jonathan', ', Maximiliana-Sophie', ', Bartholomew Montgomery']) for (const mode of ['light', 'dark']) for (const sky of ['sun', 'moon'])
+      for (const words of await page.evaluate(onTheMoon, [name, mode, sky])) hits.push(`${width}, ${mode}, ${sky}: ${words}`);
+  }
+  assert.deepEqual(hits, [], 'No words lie on the sun or the moon');
+  await page.setViewportSize({ width: 5120, height: 1440 });
+  await page.waitForFunction(() => Math.abs(document.querySelector('.sky').getBoundingClientRect().right - innerWidth) <= 1);
+  console.log('Home: the moon keeps clear of long names, and a very wide window is full, passed');
+  return { context, errors, left };
+}
+
 /**
  * A cheap phone shows the picture together with the words, because it is asked for before the page is drawn.
  * And nothing big in it is see-through or filtered as a whole: a browser paints that twice.
@@ -820,6 +856,7 @@ export async function checkHome(browser, origin) {
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
   await run('the picture', () => thePicture(browser, origin));
   await run('the words on the picture', () => theWordsOnIt(browser, origin));
+  await run('the moon', () => theMoonAside(browser, origin));
   await run('the light picture', () => theLightPicture(browser, origin));
   await run('the background', () => theBackground(browser, origin));
   await run('ways to begin', () => theWaysToBegin(browser, origin));
