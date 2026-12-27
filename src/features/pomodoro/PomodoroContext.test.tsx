@@ -46,6 +46,8 @@ async function mount() {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
+  // Never close to midnight by chance: "today" begins again there.
+  vi.setSystemTime(new Date(2026, 11, 23, 9, 40));
   vi.clearAllMocks();
   localStorage.clear();
 });
@@ -256,6 +258,15 @@ it('believes the other tab when it slept through the end, but counts a round nob
     localStorage.clear();
   }
   await mount();
+});
+
+it('begins today again at zero when it slept past midnight, and keeps the round', async () => {
+  vi.setSystemTime(new Date(2026, 11, 23, 23, 30));
+  await mount();
+  start('Paint the shed');
+  otherFinished();
+  await sleep(40);
+  expect(seen()).toEqual([false, 'short', 1, 0, 0]);
 });
 
 /** Asleep: the time goes on, but no clock rings until somebody looks at the tab. */
