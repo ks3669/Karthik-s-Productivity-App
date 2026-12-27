@@ -38,6 +38,12 @@ function whatIsThere() {
   });
 }
 
+/** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
+const pressAgain = go => go().catch(error => {
+  if (!/Download is starting/.test(error.message)) throw error;
+  return go();
+});
+
 async function use(browser, origin, seed) {
   const roll = dice(seed);
   const [screen, signedIn] = [[DESKTOP, PHONE][roll(2)], !roll(2)];
@@ -52,14 +58,10 @@ async function use(browser, origin, seed) {
       const what = roll(20);
       if (what === 0) {
         story.push('reload');
-        await page.reload().catch(error => {
-          // Safari's engine gives up when a download starts in the same moment. A person would press again.
-          if (!/Download is starting/.test(error.message)) throw error;
-          return page.reload();
-        });
+        await pressAgain(() => page.reload());
       } else if (what === 1) {
         story.push('back');
-        await page.goBack();
+        await pressAgain(() => page.goBack());
         // Before the first page there is the empty one of the test.
         if (page.url() === 'about:blank') await page.goForward();
       } else if (what < 5 || !there.length) {
