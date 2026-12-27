@@ -7,6 +7,8 @@ import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, note, open, until } f
 
 const WORD = 'blue-elephant-42';
 const TIMER = 'karthik_playground_pomodoro_v1';
+/** Here the database says that another device saved something. A signed-in page listens, and never says a word itself. */
+const LINE = 'open line to mock.supabase.co/realtime/v1/websocket';
 const reminder = (id, title) => ({ id, title, tag: 'General', completed: false, createdAt: 1, schedule: null,
   subReminders: [{ id: `${id}-step`, title: `Step ${WORD}`, completed: false }] });
 
@@ -44,7 +46,12 @@ async function watch(browser, origin, signedIn, search) {
     if (hasWord(sent)) went.add(host === new URL(origin).host ? pathname : host + pathname);
   });
   context.on('console', message => { if (hasWord(message.text())) went.add('console'); });
-  page.on('websocket', socket => went.add(`open line to ${new URL(socket.url()).host}`));
+  page.on('websocket', socket => {
+    const { host, pathname } = new URL(socket.url());
+    went.add(`open line to ${host}${pathname}`);
+    if (hasWord(socket.url())) went.add(`address of ${host}${pathname}`);
+    socket.on('framesent', ({ payload }) => { if (hasWord(payload.toString('utf8'))) went.add(`words over the line to ${host}`); });
+  });
   await page.reload();
   await page.locator('.ws-shell').waitFor();
   return { ...opened, went, count: () => requests };
@@ -126,14 +133,14 @@ async function vault(browser, origin) {
   await useEverything(app);
   await until(() => rows() !== before, 'the new note is saved');
   await page.waitForTimeout(1500);
-  assert.deepEqual([...app.went], [], 'nothing readable is sent');
+  assert.deepEqual([...app.went].filter(place => place !== LINE), [], 'nothing readable is sent');
   assert(!hasWord(JSON.stringify([...server.rows])), 'nothing readable is saved');
   await app.done();
 }
 
 export async function checkSecretWord(browser, origin) {
   const own = 'mock.supabase.co/rest/v1/playground_kv';
-  await Promise.all([signedIn(browser, origin, 'off', [own]), signedIn(browser, origin, 'on', ['/api/search-model', own]),
+  await Promise.all([signedIn(browser, origin, 'off', [own, LINE]), signedIn(browser, origin, 'on', ['/api/search-model', own, LINE]),
     guest(browser, origin), vault(browser, origin)]);
   console.log('A secret word goes only to the saved work, after a yes to our own model, and with a vault or as a guest nowhere');
 }

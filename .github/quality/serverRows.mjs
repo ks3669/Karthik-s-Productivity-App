@@ -1,4 +1,7 @@
-import { ServerRows } from '../../src/core/storage/pretendServer.ts';
+import { ServerRows, Signals } from '../../src/core/storage/pretendServer.ts';
+
+/** Tells open devices what another one saved. It refuses everybody whose account no walk has added with `follow`. */
+export const signals = new Signals();
 
 /** The saved rows of one account, as the pretend server of the unit tests has them. */
 export function serverRows(saved = {}) {

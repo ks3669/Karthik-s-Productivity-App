@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { answerRows, serverRows } from './serverRows.mjs';
+import { answerRows, serverRows, signals } from './serverRows.mjs';
 
-// One person is signed in on two devices and uses both at once. Each device hears of the other only
-// when it asks the server, once a minute, and until then it does not know what the other one saved.
+// One person is signed in on two devices and uses both at once. In the first two parts no signal gets through, so each
+// device hears of the other only when it asks the server, once a minute, and until then it does not know what the
+// other one saved. In the last part the database tells them.
 // Nothing may get lost, nothing deleted may come back, and in the end both show the same.
 // The person, the work and the server are made up.
 const NOTES = 'karthik_playground_notes_v1';
@@ -23,10 +24,11 @@ async function until(check, what) {
 }
 
 /** Two browsers of their own, with one account on one server. */
-async function openDevices(browser, origin, view, saved) {
+async function openDevices(browser, origin, view, saved, person = uid) {
   const rows = serverRows(saved);
   const problems = [];
   let saves = 0;
+  let downloads = 0;
   const open = async screen => {
     const network = { isOn: true };
     const context = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce', ...screen });
@@ -39,10 +41,11 @@ async function openDevices(browser, origin, view, saved) {
       if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
       if (!network.isOn) return route.abort();
       if (url.pathname === '/api/auth') return route.fulfill({ json: { ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600,
-        user: { id: uid, email: 'bea@example.invalid', user_metadata: { username: 'bea' } } } });
+        user: { id: person, email: 'bea@example.invalid', user_metadata: { username: 'bea' } } } });
       if (url.pathname.endsWith('/rpc/account_device_key')) return route.fulfill({ json: Buffer.alloc(32, 7).toString('base64') });
       if (url.pathname.endsWith('/playground_kv')) {
-        if (request.method() !== 'GET') saves += 1;
+        if (request.method() === 'GET') downloads += 1;
+        else saves += 1;
         return answerRows(route, rows);
       }
       return route.fulfill({ json: url.hostname === 'mock.supabase.co' ? { items: [], avatars: {} } : { available: false } });
@@ -72,7 +75,7 @@ async function openDevices(browser, origin, view, saved) {
   };
   const titles = key => (rows.get(key) ?? []).map(({ title, purged }) => (purged ? `${title} (gone)` : title)).sort();
   return {
-    rows, computer, phone, look, problems, titles,
+    rows, computer, phone, look, problems, titles, count: () => ({ saves, downloads }),
     untilSaved: (key, list, bin, what) => until(() => {
       const now = [titles(key), titles(BIN[key])];
       return JSON.stringify(now) === JSON.stringify([[...list].sort(), [...bin].sort()]) || now;
@@ -156,6 +159,26 @@ async function checkReminders(browser, origin) {
   console.log('What one device deleted stays deleted when the other one saves, and both become quiet');
 }
 
+const openNote = ({ page }, title) => page.locator('.note-library-title').getByText(title, { exact: true }).first().click();
+const back = ({ page }) => page.getByRole('button', { name: /^(Back to Notes|All Notes)$/ }).filter({ visible: true }).first().click();
+const write = async (device, title, words) => {
+  const { page } = device;
+  await openNote(device, title);
+  const editor = page.locator('.ProseMirror[contenteditable=true]');
+  const edit = page.getByRole('button', { name: 'Edit Note' }).first();
+  await editor.or(edit).first().waitFor();
+  if (await edit.isVisible()) await edit.click();
+  await editor.click();
+  // Right behind the last word. The End key goes somewhere else on another system: on Linux it left the list.
+  await editor.evaluate(all => {
+    const texts = document.createTreeWalker(all, NodeFilter.SHOW_TEXT);
+    let last = texts.nextNode();
+    for (let one = last; one; one = texts.nextNode()) if (one.data.trim()) last = one;
+    getSelection().collapse(last, last.length);
+  });
+  await page.keyboard.type(words);
+};
+
 async function checkNotes(browser, origin) {
   const toBuy = ['Milk', 'Bread'].map(words => '<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label>' +
     `<div><p>${words}</p></div></li>`).join('');
@@ -163,25 +186,6 @@ async function checkNotes(browser, origin) {
     { ...note('shop', 'Shopping', ''), html: `<ul data-type="taskList">${toBuy}</ul>` }] });
   const { computer, phone, look } = world;
   const text = title => world.rows.get(NOTES).filter(item => item.title.startsWith(title)).map(({ html }) => html.replace(/<[^>]+>/g, '')).join(' | ');
-  const open = ({ page }, title) => page.locator('.note-library-title').getByText(title, { exact: true }).first().click();
-  const back = ({ page }) => page.getByRole('button', { name: /^(Back to Notes|All Notes)$/ }).filter({ visible: true }).first().click();
-  const write = async (device, title, words) => {
-    const { page } = device;
-    await open(device, title);
-    const editor = page.locator('.ProseMirror[contenteditable=true]');
-    const edit = page.getByRole('button', { name: 'Edit Note' }).first();
-    await editor.or(edit).first().waitFor();
-    if (await edit.isVisible()) await edit.click();
-    await editor.click();
-    // Right behind the last word. The End key goes somewhere else on another system: on Linux it left the list.
-    await editor.evaluate(all => {
-      const texts = document.createTreeWalker(all, NodeFilter.SHOW_TEXT);
-      let last = texts.nextNode();
-      for (let one = last; one; one = texts.nextNode()) if (one.data.trim()) last = one;
-      getSelection().collapse(last, last.length);
-    });
-    await page.keyboard.type(words);
-  };
   // Two notes in one list: each device writes in another one, and does not know of the other.
   await write(computer, 'Trip plan', ' Bring the tickets.');
   await write(phone, 'Packing', ' And two mats.');
@@ -205,7 +209,7 @@ async function checkNotes(browser, origin) {
 
   // On the computer a list is only open to read. A tick there comes before it has heard of what the phone wrote in the list.
   await back(computer);
-  await open(computer, 'Shopping');
+  await openNote(computer, 'Shopping');
   const boxes = computer.page.locator('.note-reader-body input[type=checkbox]');
   await boxes.first().waitFor();
   await back(phone);
@@ -250,4 +254,65 @@ async function checkNotes(browser, origin) {
 
 export async function checkTwoDevices(browser, origin) {
   await Promise.all([checkReminders(browser, origin), checkNotes(browser, origin)]);
+}
+
+/** Nobody asks the server here. The database says that something was saved, and the other device shows it. */
+export async function checkSignals(browser, origin) {
+  const person = '00000000-0000-4000-8000-0000000000b3';
+  const world = await openDevices(browser, origin, 'reminder', {
+    [REMINDERS]: [reminder('r0', 'Water the plants')], [NOTES]: [note('trip', 'Trip plan', 'Train at nine.')]
+  }, person);
+  const { computer, phone, rows } = world;
+  const box = ({ page }, title) => page.getByLabel('Toggle reminder: ' + title, { exact: true });
+  for (const device of [computer, phone]) await box(device, 'Water the plants').waitFor();
+  signals.follow(person, rows);
+  // Until now they were refused, like before the SQL was run. They try again by themselves, after about five seconds.
+  await until(() => signals.listening(person) === 2 || signals.joins.length, 'Both listen after a refusal');
+
+  const things = [];
+  for (const [here, there, who] of [[computer, phone, 'computer'], [phone, computer, 'phone'], [computer, phone, 'computer again']]) {
+    const start = Date.now();
+    await here.page.getByLabel('New primary reminder').fill(`From the ${who}`);
+    await here.page.getByLabel('New primary reminder').press('Enter');
+    await box(there, `From the ${who}`).waitFor();
+    things.push(Date.now() - start);
+  }
+  await computer.page.getByLabel('Delete reminder: Water the plants').click();
+  await box(phone, 'Water the plants').waitFor({ state: 'detached' });
+  console.log(`What one device saves is on the other one at once (${things.join(', ')} ms), without asking for it`);
+
+  // The same note is open on both, and both write at the same time. Each sentence stays in one piece, so nobody's
+  // cursor went somewhere else when the words of the other one came in.
+  for (const { page } of [computer, phone]) await page.evaluate(() => { location.hash = 'notes'; });
+  await write(computer, 'Trip plan', ' Tickets.');
+  await phone.page.locator('.note-library-summary').getByText('Tickets.').waitFor();
+  await write(phone, 'Trip plan', ' Lamp.');
+  const editor = ({ page }) => page.locator('.ProseMirror[contenteditable=true]');
+  await editor(computer).getByText('Lamp.').waitFor();
+  const [one, other] = [' The computer goes on with a longer sentence here.', ' And the phone has a lot to say as well.'];
+  await Promise.all([computer.page.keyboard.type(one, { delay: 120 }), phone.page.keyboard.type(other, { delay: 150 })]);
+  const saved = () => rows.get(NOTES).map(({ html }) => html).join(' | ');
+  const isWhole = words => words.includes(one.trim()) && words.includes(other.trim());
+  await until(() => isWhole(saved()) || saved(), 'Both sentences are saved in one piece');
+  for (const device of [computer, phone]) await until(async () => {
+    const words = await editor(device).innerText();
+    return isWhole(words) || words;
+  }, 'Both devices show both sentences');
+  assert.deepEqual(world.titles(NOTES), ['Trip plan']);
+
+  // A running timer is saved too. Afterwards nobody answers the save of the other one with one of their own.
+  for (const { page } of [computer, phone]) await page.evaluate(() => { location.hash = 'pomodoro'; });
+  await computer.page.locator('#startPauseBtn').click();
+  await phone.page.locator('#timerStatus').getByText('Focusing').waitFor();
+  await phone.page.locator('#startPauseBtn').click();
+  await computer.page.locator('#timerStatus').getByText('Focusing').waitFor({ state: 'detached' });
+  await computer.page.waitForTimeout(3000);
+  const before = world.count();
+  await computer.page.waitForTimeout(3000);
+  const after = world.count();
+  assert.equal(after.saves, before.saves, 'Nobody saves any more');
+  // Each of them may have looked once in between, because a minute was over.
+  assert.ok(after.downloads - before.downloads <= 2, 'Nobody downloads any more');
+  await world.close();
+  console.log('Two devices write in one note at the same time and share a timer, and then both are quiet');
 }

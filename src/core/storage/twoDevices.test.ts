@@ -2,7 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BIN_OF, STORAGE_KEYS as K } from './keys';
-import { ServerRows } from './pretendServer';
+import { ServerRows, Signals } from './pretendServer';
 
 /**
  * Devices of one person that work at the same time. Each one loads the app's storage code again,
@@ -1049,6 +1049,79 @@ describe('a server that is not quite as this app expects', () => {
     await computer.change(add('computer', 30));
     expect(await computer.send()).toBe(true);
     expect(idsOf((await inTheEnd(phone, computer)).items).sort()).toEqual(['computer', 'phone', 'start']);
+  });
+});
+
+describe('devices that hear of each other at once', () => {
+  let signals: Signals;
+  const until = (check: () => unknown) => vi.waitFor(check, { timeout: 5000, interval: 20 });
+  /** Like `open`, and the page also listens, as it does in the app. Nobody has to call `look` or `send`. */
+  const listen = async (name: string) => {
+    const device = await open(name);
+    const { followOtherDevices } = await at.run(name, () => import('./otherDevices'));
+    signOut.push(at.run(name, () => followOtherDevices(ANN)));
+    return device;
+  };
+  /** Longer than any wait of the app, apart from its look once a minute. After that nobody saves or downloads any more. */
+  const comesToRest = async () => {
+    await pause(1500);
+    const count = vi.mocked(fetch).mock.calls.length;
+    await pause(1500);
+    expect(fetch).toHaveBeenCalledTimes(count);
+  };
+
+  beforeEach(() => {
+    signals = new Signals();
+    signals.follow(ANN, server);
+    vi.stubGlobal('WebSocket', class {
+      readyState = 1;
+      onopen?: () => void;
+      onclose?: (event: object) => void;
+      onmessage?: (event: { data: string }) => void;
+      private readonly line = signals.open((data) => setTimeout(() => this.onmessage?.({ data })));
+      constructor() { setTimeout(() => this.onopen?.()); }
+      send(text: string) { this.line.hear(text); }
+      close() {
+        this.readyState = 3;
+        this.line.leave();
+        this.onclose?.({ code: 1000 });
+      }
+    });
+  });
+
+  it('shows on one what the other one did, and then both are quiet', async () => {
+    server.set(K.NOTES, [note('start')]);
+    const [phone, computer] = [await listen('phone'), await listen('computer')];
+    await until(() => expect(signals.listening(ANN)).toBe(2));
+    await pause(1200);
+    const asked = downloads().length;
+    await phone.change(add('from the phone', 100));
+    await phone.send();
+    await until(async () => expect(idsOf((await computer.lists()).items)).toEqual(['from the phone', 'start']));
+    await comesToRest();
+    // Only the other one downloads, and only once.
+    expect(downloads().length - asked).toBe(1);
+    await computer.change(discard('start', 200));
+    await computer.send();
+    await until(async () => expect(idsOf((await phone.lists()).items)).toEqual(['from the phone']));
+    await comesToRest();
+    expect(await phone.lists()).toEqual(await computer.lists());
+  });
+
+  it('comes to rest with everything after both did a lot at the same time', async () => {
+    server.set(K.NOTES, [note('start')]);
+    const devices = [await listen('phone'), await listen('computer'), await listen('tablet')];
+    await until(() => expect(signals.listening(ANN)).toBe(3));
+    for (let i = 0; i < 24; i += 1) {
+      await devices[i % 3].change(add(`thing ${i}`, 100 + i));
+      await devices[(i + 1) % 3].change(edit('start', { html: `<p>${i}</p>`, updatedAt: 200 + i }));
+      if (i % 4 === 0) await pause(100);
+    }
+    await until(async () => { for (const device of devices) expect((await device.lists()).items).toHaveLength(25); });
+    await comesToRest();
+    for (const device of devices) expect(await device.lists()).toEqual(onServer());
+    // Texts that were written in the same moment are all kept, so there can be more than the last one.
+    expect(onServer().items.find(({ id }) => id === 'start')!.html).toContain('<p>23</p>');
   });
 });
 
