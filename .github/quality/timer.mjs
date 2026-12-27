@@ -520,9 +520,8 @@ async function theSceneOn(browser, origin, [width, height]) {
 
   // For somebody who asked for less motion nothing in the picture moves.
   await button('Resume').click();
-  await page.waitForTimeout(100);
-  assert.equal(await page.evaluate(() => document.getAnimations().filter(one =>
-    one.playState === 'running' && String(one.animationName).startsWith('sea-')).length), 0, `${at}: calm motion`);
+  await until(() => page.evaluate(() => !document.getAnimations().some(one =>
+    one.playState === 'running' && String(one.animationName).startsWith('sea-'))), `${at}: calm motion`);
 
   // The reminders come due, and the round ends. Then the question comes in as well.
   await later(MINUTE);

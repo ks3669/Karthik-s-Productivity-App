@@ -34,13 +34,17 @@ function writeDownNotices() {
   }).observe(document, { childList: true, subtree: true });
 }
 
+const wroteDown = async (page, words) => {
+  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
+  assert.ok(notices?.includes(words), `The page said "${words}" on its way: ${notices}`);
+};
+
 async function appItself({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, 2, writeDownNotices);
   await page.locator('.home h1').waitFor();
   await isStyled(page);
   assert.equal(wifi.asked, 3);
-  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
-  assert.ok(notices?.includes('Weak connection. Trying again…'), `The page said why it takes long: ${notices}`);
+  await wroteDown(page, 'Weak connection. Trying again…');
   await close();
 }
 
@@ -67,11 +71,12 @@ async function allAtOnce({ browser, origin }) {
 
 /** Nothing is lost, it only takes long. Then the page says so instead of staying empty. */
 async function appIsSlow({ browser, origin }) {
-  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, writeDownNotices);
   await page.route(APP, async route => { await new Promise(resolve => setTimeout(resolve, 5000)); await route.continue(); });
+  await page.evaluate(() => sessionStorage.removeItem('notices'));
   await page.reload({ waitUntil: 'commit' });
-  await page.getByText('Loading…', { exact: true }).waitFor();
-  await page.locator('.home h1').waitFor();
+  await page.locator('.home h1').waitFor({ timeout: 20_000 });
+  await wroteDown(page, 'Loading…');
   assert.equal(await page.getByText('Loading…', { exact: true }).count(), 0);
   await close();
 }
@@ -143,12 +148,13 @@ async function notOurs({ browser, origin }) {
 
 /** The app arrives, but it breaks before it shows anything. Then the page does not say "Loading…" for ever. */
 async function appBreaks({ browser, origin }) {
-  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, writeDownNotices);
   const broken = route => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made up")' });
   await page.route(APP, broken);
+  await page.evaluate(() => sessionStorage.removeItem('notices'));
   await page.reload({ waitUntil: 'commit' });
-  await page.getByText('Loading…', { exact: true }).waitFor();
   await page.getByText('The page could not start.').waitFor({ timeout: 20_000 });
+  await wroteDown(page, 'Loading…');
   await page.unroute(APP, broken);
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.locator('.home h1').waitFor();
