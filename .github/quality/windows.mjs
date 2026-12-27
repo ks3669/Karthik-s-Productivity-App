@@ -50,6 +50,10 @@ async function keyboardIn(browser, origin, one, way) {
   await page.waitForTimeout(SETTLED);
   const first = await look(page);
   if (!first.isInside) wrong.push(`after opening the keyboard is on ${first.words}`);
+  // A page that has just loaded wants the keyboard. It does not get it from a window that lies on top.
+  await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')].find(one => one.checkVisibility()).focus());
+  const still = await look(page);
+  if (!still.isInside) wrong.push(`the page behind it takes the keyboard to ${still.words}`);
   for (const key of ['Tab', 'Shift+Tab']) {
     const out = new Set();
     for (let i = 0; i < 14; i += 1) {
@@ -124,11 +128,34 @@ async function heldDown(browser, origin) {
   await done();
 }
 
+/** A note takes long to load, and meanwhile somebody opens the window to sign in. The password goes there and not into the note. */
+async function lateNote(browser, origin) {
+  const { page, stored, done } = await open(browser, origin, DESKTOP, false, '/#home', { saved: { [REMINDERS]: [] } });
+  let arrive;
+  const arrives = new Promise(resolve => { arrive = resolve; });
+  const app = await page.evaluate(() => document.querySelector('script[type=module]').src);
+  await page.route(url => /\/assets\/index-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
+  await page.reload();
+  await page.getByRole('button', { name: /^Go on with/ }).click();
+  await page.getByRole('button', { name: 'Sign in or sign up' }).click();
+  const password = page.getByRole('dialog').getByLabel('Password', { exact: true });
+  await password.click();
+  await page.keyboard.type('made-');
+  assert.equal(await page.getByLabel('Note body').count(), 0, 'the note is still on its way');
+  arrive();
+  await page.getByLabel('Note body').waitFor();
+  await page.waitForTimeout(SETTLED);
+  await page.keyboard.type('up-word');
+  assert.equal(await password.inputValue(), 'made-up-word', 'the password is written into its field');
+  assert(!JSON.stringify(await stored(NOTES)).includes('up-word'), 'and not into the note');
+  await done();
+}
+
 export async function checkWindows(browser, origin) {
   const wrong = [];
   const jobs = WINDOWS.flatMap(one => ['mouse', 'keyboard', ...(one.screens ? [] : ['tap'])]
     .map(way => [`${one.name}, by ${way}`, () => keyboardIn(browser, origin, one, way)]));
-  jobs.unshift(['Two windows', () => twoWindows(browser, origin)], ['Enter held down', () => heldDown(browser, origin)]);
+  jobs.unshift(['Two windows', () => twoWindows(browser, origin)], ['Enter held down', () => heldDown(browser, origin)], ['A late note', () => lateNote(browser, origin)]);
   const count = jobs.length;
   await Promise.all(Array.from({ length: 2 }, async () => {
     for (let job; (job = jobs.shift());) {
