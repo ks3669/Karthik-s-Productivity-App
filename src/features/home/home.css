@@ -169,6 +169,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 8px;
+    /* The page moves until this much is free below it. It still slides down a little while the page does. */
+    scroll-margin-bottom: 16px;
   }
   /* For a moment it still catches a second press, which would land on what lies below. */
   .home-search .panel:not(.is-on) {
