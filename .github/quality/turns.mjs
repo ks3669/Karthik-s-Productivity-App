@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openFilters } from './reminders.mjs';
 
 // Of what repeats only one turn is open, and only that one can be late or be moved. The page once went by
 // the day on which a rhythm began: then tonight's pill was "from earlier", and moving the late ones together
@@ -109,6 +110,9 @@ async function walk(browser, origin, { name, ...screen }) {
   const asItWas = await saved();
   assert.equal(asItWas.length, SAVED.length);
 
+  // What can be done together is offered beside the filters.
+  await openFilters(page);
+
   // 1. Three were really missed. The pill of tonight was not, and the stretching of this morning is no thing of
   // an earlier day: its row says that its time is over.
   await fromEarlier.getByRole('button', { name: '3 from earlier', exact: true }).waitFor();
@@ -149,7 +153,11 @@ async function walk(browser, origin, { name, ...screen }) {
     [invoice, once('17:00'), []],
     bins
   ], 'only the missed turns have moved');
-  assert.deepEqual((await list()).filter(([title]) => title === plants), [[plants, 'any time'], [plants, 'Monday, 8:00 AM, weekly']]);
+  assert.deepEqual((await list()).filter(([title]) => title === plants), [[plants, 'any time']]);
+  // The next turns wait in one line, which names them.
+  assert.match(await page.locator('.rem-fold').filter({ hasText: 'You can forget these for now' }).locator('.rem-fold-words').innerText(),
+    /^Water the plants, Monday\s·\sCall grandma, /);
+  assert(await page.getByRole('region', { name: 'Batch mode suggestions' }).or(page.getByRole('tab', { name: 'Urgent', exact: true })).count() > 0, `${name}: what can be done together would be seen here`);
   // Grandma of today and grandma of next year are one call, and not "2 Quick Calls" to do together.
   assert.equal(await page.getByText('Quick Calls').count(), 0, `${name}: a moved turn is not counted twice`);
 
