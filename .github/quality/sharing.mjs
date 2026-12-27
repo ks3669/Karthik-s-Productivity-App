@@ -349,6 +349,15 @@ async function onPhones(browser, origin) {
     await mia.open();
     await mia.fits('the list');
     const [last] = [...world.shares.values()].filter(one => one.guest === 'ann');
+    // The first phone is stuck for a moment. So the question begins to open late, as sometimes in Safari's engine.
+    if (width === 390) await mia.page.evaluate(() => addEventListener('click', ({ target }) => {
+      if (target.closest('button')?.textContent !== 'Stop sharing') return;
+      setTimeout(() => {
+        const opening = document.querySelector('.cn-ask').closest('.unfold').getAnimations();
+        for (const one of opening) Object.assign(one, { currentTime: 0 }).pause();
+        setTimeout(() => opening.forEach(one => one.play()), 600);
+      });
+    }, true));
     await mia.press('@ann', undefined, 'Stop sharing');
     const asked = mia.question('End access for @ann? Other people keep theirs.');
     await asked.waitFor();
