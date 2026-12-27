@@ -78,6 +78,12 @@ async function openGuest(browser, origin, { name, ...screen }, look = {}, prepar
       await page.clock.fastForward(500);
       await card.getByRole('button', { name: words, exact: true }).click();
     },
+    /** A short press on "Hold to start". The clock of the page stands still for it: on a busy machine it would else count as a long one. */
+    tapHold: async () => {
+      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+      await card.getByRole('button', { name: /^(Hold to start|Start \d+ minutes)$/ }).click();
+      await page.clock.resume();
+    },
     async focus(title) {
       if (screen.isMobile) {
         await page.getByRole('button', { name: `More for: ${title}` }).click();
@@ -183,7 +189,7 @@ async function wholeRound(browser, origin) {
 }
 
 async function keysAndSlips(browser, origin) {
-  const { page, card, hold, press, focus, says, reads, saved, stored, closed, done } = await openGuest(browser, origin, DESKTOP);
+  const { page, card, hold, press, focus, says, reads, saved, stored, closed, done, tapHold } = await openGuest(browser, origin, DESKTOP);
   await focus(BILL);
   await holdFor(page, hold, 700, { slip: true });
   await says('Let go here, and nothing starts.');
@@ -215,7 +221,7 @@ async function keysAndSlips(browser, origin) {
   // A step is ticked alone, not the whole reminder.
   await page.locator('.sub').hover();
   await page.getByRole('button', { name: 'Focus on sub-reminder: Call the landlord' }).click();
-  await hold.click();
+  await tapHold();
   await says('Focus · 2 minutes');
   await press('Done');
   const flat = await saved('Move flat');
@@ -224,9 +230,9 @@ async function keysAndSlips(browser, origin) {
 }
 
 async function oneClock(browser, origin) {
-  const { page, card, pill, hold, press, focus, says, stored, closed, done } = await openGuest(browser, origin, DESKTOP);
+  const { page, card, pill, hold, press, focus, says, stored, closed, done, tapHold } = await openGuest(browser, origin, DESKTOP);
   await focus(BANK);
-  await hold.click();
+  await tapHold();
   await page.keyboard.press('Escape');
   await closed();
   await focus(BILL);
@@ -242,7 +248,7 @@ async function oneClock(browser, origin) {
   await hold.waitFor();
   assert.equal((await stored(TIMER)).isRunning, false, 'The new one starts when somebody says so');
   await page.clock.fastForward(500);
-  await hold.click();
+  await tapHold();
   await says('Focus · 2 minutes');
   assert.equal((await stored(TIMER)).taskLabel, BILL);
 
@@ -365,7 +371,7 @@ async function withoutCard(browser, origin) {
 
 /** After a reload the card still knows what the time was for. */
 async function afterReload(browser, origin) {
-  const { page, pill, hold, press, focus, says, saved, stored, closed, done } = await openGuest(browser, origin, DESKTOP);
+  const { page, pill, hold, press, focus, says, saved, stored, closed, done, tapHold } = await openGuest(browser, origin, DESKTOP);
   // Enter that is still down from the page starts nothing. Letting go after Escape does not either.
   await focus(BILL);
   await hold.focus();
@@ -378,7 +384,7 @@ async function afterReload(browser, origin) {
 
   await focus(BILL);
   await says('One thing. Everything else can wait.');
-  await hold.click();
+  await tapHold();
   await says('Focus · 2 minutes');
   await page.keyboard.press('Escape');
   await closed();
@@ -413,7 +419,7 @@ async function skippedBreak(browser, origin) {
 /** Two with the same words: after a reload nobody knows which one it was, so nothing offers to tick one. */
 async function twins(browser, origin) {
   const bank = SAVED.find(one => one.title === BANK);
-  const { page, card, pill, hold, press, says, stored, closed, done } = await openGuest(browser, origin, DESKTOP, {
+  const { page, card, pill, press, says, stored, closed, done, tapHold } = await openGuest(browser, origin, DESKTOP, {
     [REMINDERS]: JSON.stringify([...SAVED, { ...bank, id: 'twin' }])
   });
   const second = async () => {
@@ -422,7 +428,7 @@ async function twins(browser, origin) {
     await card.waitFor();
   };
   await second();
-  await hold.click();
+  await tapHold();
   await says('Focus · 2 minutes');
   await page.keyboard.press('Escape');
   await closed();
