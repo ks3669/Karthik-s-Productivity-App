@@ -13,7 +13,7 @@ export function NoteTrashPreview({ item, deletedAt }: NoteTrashPreviewProps) {
   return (
     <>
       <div className="trash-title">{item.title.trim() || 'Untitled Note'}</div>
-      <div className="trash-meta">{noteExcerpt(item.html)}</div>
+      <div className="trash-meta">{noteExcerpt(item.html, item.title)}</div>
       <div className="trash-meta">
         {deletedAt ?? <span>{changedLabel(item.updatedAt)}</span>}
         <span>
