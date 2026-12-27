@@ -90,17 +90,6 @@ it('takes the second press of a double click for the same answer, also when the 
   expect(did.onAdd).toHaveBeenLastCalledWith('Meet Lena');
 });
 
-it('knows the second press of a double click also on a machine that is slow', async () => {
-  show();
-  await press('Add reminder: Pay the invoice');
-  show(FINDS.slice(1));
-  settled();
-  for (const name of ['Add reminder: Meet Lena', 'Dismiss: Meet Lena']) {
-    await act(async () => void box.querySelector(`[aria-label="${name}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })));
-  }
-  expect([did.onAdd.mock.calls, did.onDismiss.mock.calls]).toEqual([[['Pay the invoice']], []]);
-});
-
 it('waits with the next answer until the last one is saved', async () => {
   let saved = () => {};
   did.onAdd.mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)));

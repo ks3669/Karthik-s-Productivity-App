@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { opened, until } from './account.mjs';
+import { doubleTap, opened, until } from './account.mjs';
 
 // The start card on Home. It offers one thing at a time: a late task first, then the best batch,
 // then the next task of today, then the other late tasks, and what has no day only when none of
@@ -150,26 +150,10 @@ async function openGuest(browser, origin, screen, reminders) {
     }, `${name} stands still`);
     return box;
   };
-  /**
-   * A real double tap on a button of the card, a little above or below its middle. Where the
-   * second tap lands depends on what is under it by then, which is the point of the check.
-   */
-  const doubleTap = async (name, height) => {
-    const box = await atRest(name);
-    await card.getByRole('button', { name, exact: true }).dblclick({ position: { x: box.width / 2, y: box.height * height } });
-  };
-  /**
-   * Two taps on the same spot of the screen, a set time apart, whatever is there by then. The clock of the page
-   * stands still for them. On a slow machine the second tap would else come so late that the card rightly takes it.
-   */
-  const tapTwice = async (name, gap) => {
-    const box = await atRest(name);
-    const spot = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
-    await page.mouse.click(...spot);
-    await page.clock.runFor(gap);
-    await page.mouse.click(...spot);
-    await page.clock.resume();
+  /** Two taps on a button of the card, a little above or below its middle, whatever is under the second one by then. */
+  const tapTwice = async (name, where) => {
+    await atRest(name);
+    await doubleTap(page, card.getByRole('button', { name, exact: true }), where);
   };
   /** The card while it is on task `position` of `total` of a batch. */
   const step = (position, total, title) => card
@@ -200,12 +184,12 @@ async function openGuest(browser, origin, screen, reminders) {
     assert.deepEqual(left, [], `${screen.name}: the card sent nothing off the device`);
     await context.close();
   };
-  return { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close };
+  return { page, card, shows, press, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close };
 }
 
 /** Every offer in turn, a double tap on "Pick another", and a batch started from Home. */
 async function offersAndStarts(browser, origin, screen) {
-  const { page, card, shows, press, doubleTap, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close } =
+  const { page, card, shows, press, tapTwice, step, answer, everything, stored, pageOpen, leaveAndComeBack, close } =
     await openGuest(browser, origin, screen, saved());
   const before = await everything();
 
@@ -235,14 +219,14 @@ async function offersAndStarts(browser, origin, screen) {
     `${screen.name}: the card is above the field and all its buttons can be pressed`);
 
   // A double tap on "Pick another" moves on by one, not by two. The batch is next.
-  await doubleTap('Pick another', 0.25);
+  await tapTwice('Pick another', { height: 0.25 });
   assert.deepEqual(await shows(), {
     title: '3 Quick Calls',
     detail: 'Call the dentist, Call mom back, Call the plumber',
     buttons: [...TOP, START, OTHER]
   }, `${screen.name}: a double tap on "Pick another" moves on to the batch, and no further`);
 
-  await doubleTap('Pick another', 0.75);
+  await tapTwice('Pick another', { height: 0.75 });
   assert.deepEqual(await shows(), {
     title: 'Write the report',
     detail: 'Today at 3:00 PM',
@@ -266,7 +250,7 @@ async function offersAndStarts(browser, origin, screen) {
   // the card shows by then, for example on "Done".
   await press('Pick another');
   assert.equal((await shows()).title, '3 Quick Calls');
-  await tapTwice('Start 2 minutes', 340);
+  await tapTwice('Start 2 minutes', { gap: 340 });
   await step(1, 3, 'Call the dentist').waitFor();
   assert.equal(await pageOpen(), 'home', `${screen.name}: "Start 2 minutes" runs right in the card`);
   await page.waitForTimeout(700);
@@ -293,13 +277,13 @@ async function offersAndStarts(browser, origin, screen) {
 
 /** A missed meeting is done or moves. It never gets the clock. */
 async function missedMeeting(browser, origin, screen) {
-  const { page, card, shows, press, doubleTap, everything, stored, pageOpen, close } =
+  const { page, card, shows, press, tapTwice, everything, stored, pageOpen, close } =
     await openGuest(browser, origin, screen, saved());
   const before = await everything();
 
   for (let i = 0; i < 2; i += 1) await press('Pick another');
   // A double tap brings the meeting up, and answers nothing.
-  await doubleTap('Pick another', 0.5);
+  await tapTwice('Pick another', { height: 0.5 });
   await page.waitForTimeout(500);
   assert.deepEqual(await shows(), { title: 'Team meeting', detail: 'Since 8:00 AM', buttons: [...TOP, 'Done', OTHER, ...DAYS] },
     `${screen.name}: a missed meeting is done or moves, and has no "Start 2 minutes" button`);
@@ -397,14 +381,14 @@ async function twoMinutes(browser, origin, screen) {
 
 /** The cross hides the card for the rest of the day, and a double tap on it opens nothing. */
 async function notToday(browser, origin, screen) {
-  const { page, card, shows, doubleTap, everything, pageOpen, close } =
+  const { page, card, shows, tapTwice, everything, pageOpen, close } =
     await openGuest(browser, origin, screen, saved());
   const before = await everything();
   await card.waitFor();
 
   // The card goes, and the field moves up to where the button was. The second tap of a
   // double tap must not land in it.
-  await doubleTap('Hide until tomorrow', 0.5);
+  await tapTwice('Hide until tomorrow', { height: 0.5 });
   await card.waitFor({ state: 'detached' });
   await page.waitForTimeout(600);
   assert.equal(await pageOpen(), 'home', `${screen.name}: a double tap on "Hide until tomorrow" opens no other page`);

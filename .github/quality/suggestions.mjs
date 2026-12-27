@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { doubleTap } from './account.mjs';
 
 // The one quiet line under the line to add a reminder. It once was three filled strips, and a button
 // lay on the words. So this measures, on wide and narrow screens, that nothing lies on anything, and
@@ -216,7 +217,7 @@ async function oneAtATime(browser, origin, screen) {
   assert.equal(await page.locator('.reminder-composer .go').innerText(), 'Add for tomorrow, 3 PM');
   assert.doesNotMatch(await line.innerText(), /tomorrow|3:00|will save/i, 'Nobody says the day a second time');
   // The next one stands in the same place, and a double click must not answer that one too.
-  await line.getByRole('button', { name: 'Apply', exact: true }).dblclick();
+  await doubleTap(page, line.getByRole('button', { name: 'Apply', exact: true }));
   await picked.getByText('Errands', { exact: true }).waitFor();
   await says(`Similar task: ${INVOICE} · moved a few times`);
   assert.doesNotMatch(await line.innerText(), /\d/, 'Nobody counts how often');

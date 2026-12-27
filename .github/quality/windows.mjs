@@ -61,6 +61,8 @@ async function keyboardIn(browser, origin, one, way) {
     if (out.size) wrong.push(`${key} gets out to ${[...out].slice(0, 3).join(', ')}`);
   }
   await page.keyboard.press('Escape');
+  // One that goes away fades out, and that takes longer on a slow machine.
+  if (!one.stays) await until(async () => !(await look(page)).isOpen, '').catch(() => {});
   await page.waitForTimeout(SETTLED);
   const last = await look(page);
   if (last.isOpen !== Boolean(one.stays)) wrong.push(`after Escape it is ${last.isOpen ? 'still open' : 'gone'}`);
@@ -128,7 +130,7 @@ export async function checkWindows(browser, origin) {
     .map(way => [`${one.name}, by ${way}`, () => keyboardIn(browser, origin, one, way)]));
   jobs.unshift(['Two windows', () => twoWindows(browser, origin)], ['Enter held down', () => heldDown(browser, origin)]);
   const count = jobs.length;
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: 2 }, async () => {
     for (let job; (job = jobs.shift());) {
       const [name, run] = job;
       const found = await run().catch(error => [String(error.message).split('\n').slice(0, 3).join(' ')]);

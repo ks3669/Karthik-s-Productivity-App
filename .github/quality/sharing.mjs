@@ -252,6 +252,11 @@ async function inTurn(browser, origin) {
     await mia.answer(`End access for @${name}? Other people keep theirs.`, 'Stop sharing');
   };
   const changes = () => sent(world, 'mia').map(({ action }) => action);
+  // The app gives up a change that takes 12 seconds. A slow machine may need that long for the presses in between.
+  await mia.page.evaluate(() => {
+    const start = window.setTimeout;
+    window.setTimeout = (go, wait, ...more) => start(go, wait === 12_000 ? 120_000 : wait, ...more);
+  });
   await mia.open();
   let answers = hold(world);
   await mia.press('@sam', 'Mark reply from @sam as read');

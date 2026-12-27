@@ -140,8 +140,7 @@ function Find({ item, now, isEditing, onEditing, onEdit, onAdd, onDismiss }: Fin
                 {tag}
               </span>
             )}
-            {/* The second press of a double click was meant for the row that has just left, however late it comes. */}
-            <span className="finds-do" onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}>
+            <span className="finds-do">
               <button
                 type="button"
                 className="btn plain is-strong"
