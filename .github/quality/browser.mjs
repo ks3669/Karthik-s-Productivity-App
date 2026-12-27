@@ -1,15 +1,27 @@
 // An experiment. How long does the one click wait that fails now and then? After a cold start, three versions in turn.
 import { execFileSync, execSync, spawn } from 'node:child_process';
-import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-const VERSIONS = { old: '56292afd0823', new: 'd60eda0', lighter: '4125ee7b1eee3289f131e129881c2d16245102d9' };
+import { readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+const HERE = '006f37b309a422280e63db592c9be00ca4c9935c';
+const no = what => what + '{display:none!important}';
+// A version is a commit, and what is written behind its styles.
+const VERSIONS = {
+  old: ['56292afd0823'], new: ['d60eda0'], lighter: ['4125ee7b1eee3289f131e129881c2d16245102d9'], here: [HERE],
+  'no sea': [HERE, no('.sea')], 'no mask': [HERE, '.sea-boat>svg+svg{mask-image:none!important}'], 'no mirror boat': [HERE, no('.sea-boat>svg+svg')],
+  'no glow': [HERE, no('.sea-glow')], 'no lines': [HERE, no(':is(.sea-stars,.sea-glints,.sea-light)')], 'no hills': [HERE, no('.sea-hills')],
+  'no shadow': [HERE, '.home *,.ws-bar *{text-shadow:none!important}'], 'no isles': [HERE, no('.sea-isle')]
+};
 const run = (what, args, cwd = '.', env = {}) => execFileSync(what, args, { cwd, stdio: 'pipe', env: { ...process.env, ...env }, maxBuffer: 1e9 }).toString();
 run('git', ['fetch', '--unshallow', 'origin', '+refs/heads/*:refs/remotes/origin/*']);
 run('.github/quality/node_modules/.bin/playwright', ['install', '--with-deps', 'webkit']);
-for (const [name, commit] of Object.entries(VERSIONS)) {
+for (const [name, [commit, css]] of Object.entries(VERSIONS)) {
   run('git', ['worktree', 'add', '--detach', '../' + name, commit]);
   symlinkSync(process.cwd() + '/node_modules', '../' + name + '/node_modules');
   symlinkSync(process.cwd() + '/.github/quality/node_modules', '../' + name + '/.github/quality/node_modules');
-  run('npm', ['run', 'build'], '../' + name, { VITE_SUPABASE_URL: 'https://mock.supabase.co', VITE_SUPABASE_ANON_KEY: 'synthetic' });
+  if (css) {
+    run('cp', ['-R', '../here/dist', '../' + name + '/dist']);
+    const file = '../' + name + '/dist/assets/' + readdirSync('../' + name + '/dist/assets').find(one => /^Sea-.*css$/.test(one));
+    writeFileSync(file, readFileSync(file, 'utf8') + css);
+  } else run('npm', ['run', 'build'], '../' + name, { VITE_SUPABASE_URL: 'https://mock.supabase.co', VITE_SUPABASE_ANON_KEY: 'synthetic' });
   const file = '../' + name + '/.github/quality/newVersion.mjs';
   const text = readFileSync(file, 'utf8');
   const click = "await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();\n  await failed;";
@@ -20,7 +32,8 @@ for (const [name, commit] of Object.entries(VERSIONS)) {
 console.log('MACHINE', execSync('nproc; grep -m1 "model name" /proc/cpuinfo').toString().replace(/\s+/g, ' '));
 const seen = Object.fromEntries(Object.keys(VERSIONS).map(name => [name, []]));
 const once = name => new Promise(resolve => {
-  execSync('sync; echo 3 | sudo tee /proc/sys/vm/drop_caches');
+  // Everything a browser has prepared and kept goes, so that each time is the first time.
+  execSync('rm -rf ~/.cache/mesa_shader_cache* ~/.cache/webkit* ~/.cache/WebKit* ~/.cache/wpe* ~/.cache/gstreamer*; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches');
   let said = '';
   const child = spawn('node', ['.github/quality/browser.mjs', 'checkNewVersion', 'checkTwoDevices', 'checkTwoTabs'], { cwd: '../' + name, env: { ...process.env, BROWSER: 'webkit' }, detached: true });
   const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* It has ended by itself. */ } };
@@ -30,14 +43,15 @@ const once = name => new Promise(resolve => {
     clearTimeout(late);
     const [click, answer] = ['CLICK', 'ANSWER'].map(what => Number(said.match(new RegExp(what + ' (\\d+)'))?.[1] ?? NaN));
     seen[name].push([click, answer]);
-    if (!(click < 4000) || !(answer < 9000)) console.log('RESULT slow', name, click, answer, said.replace(/\s+/g, ' ').slice(0, 500));
+    if (!(answer < 30_000)) console.log('RESULT no answer', name, click, answer, said.replace(/\s+/g, ' ').slice(0, 300));
+    if (seen[name].length === 1) console.log('KEPT', name, execSync('du -sh ~/.cache/* 2>/dev/null').toString().replace(/\s+/g, ' '));
     setTimeout(resolve, 300);
   });
 });
 const until = Date.now() + 8 * 60_000;
 const names = Object.keys(VERSIONS);
-for (let round = 0; Date.now() < until; round += 1) for (let i = 0; i < 3; i += 1) await once(names[(round + i) % 3]);
+for (let round = Math.floor(Math.random() * names.length); Date.now() < until; round += 5) for (let i = 0; i < names.length && Date.now() < until; i += 1) await once(names[(round + i) % names.length]);
 for (const [name, all] of Object.entries(seen)) {
   const say = at => { const list = all.map(one => one[at]).filter(Number.isFinite).sort((a, b) => a - b); return 'middle ' + list[list.length >> 1] + ' ms, slowest ' + list.slice(-3).join(' ') + ' ms'; };
-  console.log('RESULT', name.padEnd(8), all.length + ' times, click ' + say(0) + ', answer ' + say(1) + ', without an answer ' + all.filter(one => !Number.isFinite(one[1])).length);
+  console.log('RESULT', name.padEnd(15), all.length + ' times, click ' + say(0) + ', answer ' + say(1) + ', without an answer ' + all.filter(one => !Number.isFinite(one[1])).length);
 }
