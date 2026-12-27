@@ -259,21 +259,21 @@
     position: absolute;
     top: calc(50% - 10px);
     left: -6.5px;
-    opacity: 0;
+    transition: none;
   }
-  .rem-cat-clear-btn:focus-visible {
-    opacity: 1;
+  .rem-tag:not(:hover) > .rem-cat-clear-btn:not(:focus-visible) {
+    background: none;
+    color: transparent;
   }
   .rem-tag:has(> .rem-cat-clear-btn:focus-visible) > .tag > .dot {
-    opacity: 0;
+    background: none;
   }
   .rem-drag-handle {
     position: absolute;
     top: calc(var(--row-pad) + 3px);
     left: -19px;
-    color: var(--pal-text-muted);
+    color: transparent;
     cursor: grab;
-    opacity: 0;
   }
   /* A mouse that pulls or a finger that rests here picks the row up, so it must not mark words. */
   .reminders .is-movable > .row-line {
@@ -298,14 +298,10 @@
   }
   @media (hover: hover) {
     .reminders .row-line:hover > .rem-drag-handle {
-      opacity: 0.5;
-      transition-delay: 0.08s;
-    }
-    .rem-tag:hover > .rem-cat-clear-btn {
-      opacity: 1;
+      color: color-mix(in srgb, var(--pal-text-muted) 50%, transparent);
     }
     .rem-tag:has(> .rem-cat-clear-btn):hover > .tag > .dot {
-      opacity: 0;
+      background: none;
     }
   }
   @media (hover: none) {
@@ -428,6 +424,8 @@
   .rem-fold > svg {
     flex: none;
     align-self: center;
+    /* The whole line is the button. Turned, the arrow lies on top of it and would keep the press for itself. */
+    pointer-events: none;
     transition: transform 0.2s var(--soft);
   }
   .rem-fold.is-open > svg {
@@ -504,10 +502,11 @@
   /* Room for a finger between one box and the next. */
   @media (pointer: coarse) {
     /* The name of a category reacts up into the room above it, not down into its first reminder. */
-    .reminders .grp > h2 > button {
+    /* Not for a group in one line: there the whole line is the button already. */
+    .reminders .grp:not(.rem-fold) > h2 > button {
       position: relative;
     }
-    .reminders .grp > h2 > button::before {
+    .reminders .grp:not(.rem-fold) > h2 > button::before {
       content: '';
       position: absolute;
       inset: -12px 0 0;

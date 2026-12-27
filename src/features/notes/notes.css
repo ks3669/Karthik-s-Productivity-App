@@ -75,16 +75,14 @@
     flex: none;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    opacity: 0;
-    transition: opacity 0.16s var(--soft);
+    color: transparent;
   }
   .note-library-card:is(:hover, :focus-visible, :has(:focus-visible)) .note-facts {
-    opacity: 1;
+    color: inherit;
   }
   /* The name of the sign under the mouse takes their place. */
   .note-library-card .row-actions:has(> .icon-btn:is(:hover, :focus-visible)) ~ .note-facts {
-    opacity: 0;
-    transition: none;
+    color: transparent;
   }
 
   /* Older notes: one line for each month. */
@@ -191,7 +189,7 @@
   @media (hover: none), (max-width: 700px) {
     .note-facts {
       display: none;
-      opacity: 1;
+      color: inherit;
     }
     .note-library-card:has(.row-more [aria-expanded='true']) .note-facts {
       display: inline;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pictureStaysStill } from './stillPicture.mjs';
 import { contrast } from './style.mjs';
 
 // The list of reminders for somebody with few, some and many. What fits in the window stands open, the rest is
@@ -26,7 +27,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 const PALETTES = ['velvet', 'monochrome', 'classic', 'matcha', 'sandstone', 'lavender'];
 
 export async function checkPartsOfDay(browser, origin) {
-  await Promise.all([fewStandOpen, manyAreFolded, twoPagesOnlyWhenAsked, softBoxes, arrowsBeside].map(walk => walk(browser, origin)));
+  await Promise.all([fewStandOpen, manyAreFolded, oneArrowOpensAndCloses, twoPagesOnlyWhenAsked, softBoxes, arrowsBeside].map(walk => walk(browser, origin)));
   console.log('Parts of the day: few stand open, many fold, two pages only when asked, soft boxes in every look and arrows beside the days passed');
 }
 
@@ -77,6 +78,25 @@ async function fewStandOpen(browser, origin) {
     assert.deepEqual(await groups(), ['This morning', 'This afternoon', 'Any day', 'You can forget these for now']);
     assert.deepEqual(await titles(), ['Buy milk', 'Call the dentist', 'Fix the lamp', 'Wrap the gifts']);
     assert.equal(await page.getByRole('tab', { name: 'Urgent' }).count(), 0, 'Nothing to filter stands above a short list');
+    if (screen !== PHONE) await pictureStaysStill(page);
+    await done();
+  }
+}
+
+/** The arrow is a sign on the line and not a part that takes the press. The mouse stays where it is, and each press turns it. */
+async function oneArrowOpensAndCloses(browser, origin) {
+  for (const screen of [LAPTOP, PHONE]) {
+    const { page, done } = await openGuest(browser, origin, screen, MANY);
+    const fold = page.locator('.rem-fold').last();
+    const isOpen = () => fold.getByRole('button').getAttribute('aria-expanded');
+    await fold.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await fold.locator('svg').boundingBox();
+    const middle = [x + width / 2, y + height / 2];
+    for (const expected of ['true', 'false', 'true', 'false']) {
+      await (screen.hasTouch ? page.touchscreen.tap(...middle) : page.mouse.click(...middle));
+      await page.waitForTimeout(400);
+      assert.equal(await isOpen(), expected, 'The same place opens a group and closes it again');
+    }
     await done();
   }
 }
