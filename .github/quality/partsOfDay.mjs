@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pictureStaysStill } from './stillPicture.mjs';
+import { pictureStaysStill, waitsWithChosenColours } from './stillPicture.mjs';
 import { contrast } from './style.mjs';
 
 // The list of reminders for somebody with few, some and many. What fits in the window stands open, the rest is
@@ -79,6 +79,7 @@ async function fewStandOpen(browser, origin) {
     assert.deepEqual(await titles(), ['Buy milk', 'Call the dentist', 'Fix the lamp', 'Wrap the gifts']);
     assert.equal(await page.getByRole('tab', { name: 'Urgent' }).count(), 0, 'Nothing to filter stands above a short list');
     if (screen !== PHONE) await pictureStaysStill(page);
+    if (screen !== PHONE) await waitsWithChosenColours(page);
     await done();
   }
 }

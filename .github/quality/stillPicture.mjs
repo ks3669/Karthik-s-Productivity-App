@@ -31,11 +31,13 @@ const namesInSight = page => page.locator('.row-actions > .icon-btn').evaluateAl
   .filter(({ content, color }) => content !== 'none' && color !== 'rgba(0, 0, 0, 0)')
   .map(({ content }) => JSON.parse(content)));
 
+const nothingMoves = page => page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState !== 'running'));
+
 /** Goes with the mouse from row to row, over the words and over every button that comes. */
 export async function pictureStaysStill(page) {
   await page.locator('.shore .sea').waitFor();
   await page.mouse.move(5, 5);
-  await page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState !== 'running'));
+  await nothingMoves(page);
   await page.evaluate(() => {
     window.fadedAgain = 0;
     document.addEventListener('animationstart', ({ target }) => { if (target.closest('.sky')) window.fadedAgain++; }, true);
@@ -66,4 +68,30 @@ export async function pictureStaysStill(page) {
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => window.fadedAgain), 0, 'The picture does not fade in again with a row under the mouse');
   assert.equal(await paints(), 0, 'The picture is not painted again with a row under the mouse');
+}
+
+/** What only shows with the mouse on its row, as the page draws it: the signs, their names and the small things around. */
+const HIDDEN = '.row-actions, .note-facts, .rem-drag-handle, .rem-cat-clear-btn';
+
+/**
+ * Some people see all pages in a few strong colours they have chosen themselves. There "see-through" becomes one
+ * of these colours, so what waits for the mouse has to be hidden in another way. WebKit does not know such colours.
+ */
+export async function waitsWithChosenColours(page) {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.mouse.move(5, 5);
+  if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+    const shown = () => page.locator(HIDDEN).evaluateAll(parts => parts.filter(part => getComputedStyle(part).opacity !== '0').map(part => part.className));
+    const named = () => page.locator('.row-actions > .icon-btn').evaluateAll(signs => signs.map(sign => getComputedStyle(sign, '::after'))
+      .filter(({ content, opacity }) => content !== 'none' && opacity !== '0').map(({ content }) => JSON.parse(content)));
+    assert(await page.locator(HIDDEN).count(), 'There is something that waits for the mouse');
+    await nothingMoves(page);
+    assert.deepEqual([await shown(), await named()], [[], []], 'With chosen colours too, nothing shows before the mouse is there');
+    const sign = page.locator('.rows > .row > .hover-row').first().locator('.row-actions > .icon-btn').first();
+    await sign.hover();
+    await nothingMoves(page);
+    assert.deepEqual(await named(), [await sign.getAttribute('data-name')], 'Only the sign under the mouse says its name');
+    assert((await shown()).some(name => name.includes('row-actions')), 'The signs of the row under the mouse show');
+  }
+  await page.emulateMedia({ forcedColors: null });
 }

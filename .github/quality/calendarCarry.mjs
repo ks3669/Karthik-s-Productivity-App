@@ -328,6 +328,8 @@ async function whileWriting(browser, origin) {
     await isSaved('milk', { date: to });
   };
   await entry('2026-12-23', 'Buy milk').tap();
+  // The page slides to what has opened. A finger that comes down on the way finds something else there.
+  await rested();
   await picked.locator('.row-title').getByText('Buy milk', { exact: true }).tap();
   await picked.locator('.row-title.is-edited').fill('Buy oat milk');
   await carry('2026-12-23', '2026-12-24', 'Buy milk');
@@ -336,6 +338,7 @@ async function whileWriting(browser, origin) {
   // A press right after letting go still belongs to the hand. No person is as fast as this walk.
   await page.waitForTimeout(150);
   await entry('2026-12-24', 'Buy oat milk').tap();
+  await rested();
   await page.getByRole('button', { name: 'More for: Buy oat milk', exact: true }).tap();
   await page.getByRole('button', { name: 'Add a step', exact: true }).tap();
   await page.getByLabel('New step').pressSequentially('Take a bag');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { open, PASSPHRASE } from './account.mjs';
-import { pictureStaysStill } from './stillPicture.mjs';
+import { pictureStaysStill, waitsWithChosenColours } from './stillPicture.mjs';
 
 // The list of notes: one white line starts a note, and keeps its words when somebody leaves. What a note
 // can do shows without moving a word, a deleted note comes back with one press, and a note that was looked
@@ -482,6 +482,7 @@ async function shore(browser, origin) {
     assert.deepEqual([sky.left, sky.right, sky.bottom].map(Math.round), [body.left, body.right, body.bottom].map(Math.round), 'It reaches from edge to edge');
     assert.equal(wide, 0, 'It never makes the page longer');
     if (screen !== PHONE) await pictureStaysStill(page);
+    if (screen !== PHONE) await waitsWithChosenColours(page);
     await done();
   }
   const { page, done } = await openGuest(browser, origin, DESKTOP, saved());
