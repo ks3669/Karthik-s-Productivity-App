@@ -39,9 +39,9 @@ const saved = (tab, key) => tab.evaluate(key => new Promise((resolve, reject) =>
 }), key);
 const titles = async (tab, key) => (await saved(tab, key)).map(({ title }) => title).sort();
 
-async function until(check, what, tries = 60) {
+async function until(check, what) {
   let seen;
-  for (let i = 0; i < tries; i++) {
+  for (let i = 0; i < 60; i++) {
     if ((seen = await check()) === true) return;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -246,6 +246,9 @@ async function checkNotes(browser, origin) {
 /** Both tabs reach the end of a round in the same moment. It counts once, rings once, and both show the break. */
 async function checkTimer(browser, origin) {
   const { context, openTab, problems } = await openWorkspace(browser, origin, 'pomodoro', {});
+  // One clock for both tabs, so that it does not matter how long a machine takes to open them.
+  const begin = Date.now();
+  await context.clock.install({ time: begin });
   await context.addInitScript(([timer, end]) => {
     window.rings = 0;
     const start = OscillatorNode.prototype.start;
@@ -256,18 +259,29 @@ async function checkTimer(browser, origin) {
     try {
       if (localStorage.getItem('round-saved')) return;
       localStorage.setItem('round-saved', '1');
-      localStorage.setItem(timer, JSON.stringify({ currentMode: 'focus', selectedPreset: 25, remainingSeconds: 6, isRunning: true,
+      localStorage.setItem(timer, JSON.stringify({ currentMode: 'focus', selectedPreset: 25, remainingSeconds: 600, isRunning: true,
         endTime: end, soundEnabled: true, taskLabel: 'Paint the shed', completedFocusSessions: 0, totalSeconds: 1500 }));
     } catch {
       // A blank page has no storage to save to.
     }
-  }, [TIMER, Date.now() + 6000]);
+  }, [TIMER, begin + 600_000]);
   const tabs = [await openTab(), await openTab()];
-  for (const tab of tabs) await until(async () => /^0[0-5]:\d\d/.test(await tab.title()) || await tab.title(), 'The tab counts down');
-  // The round itself still takes a few of these seconds.
-  for (const tab of tabs) await until(async () => (await tab.title()).includes('Short break') || await tab.title(), 'The tab shows the break', 120);
+  const shows = words => Promise.all(tabs.map(tab => until(async () => {
+    const title = await tab.title();
+    return title.startsWith(words) || title;
+  }, `The tab shows ${words}`)));
+  await context.clock.pauseAt(begin + 595_000);
+  await shows('00:05 | Focus');
+  await context.clock.runFor(5000);
+  // Whoever did not end the round looks once a second what the other one has saved.
+  await until(async () => {
+    await context.clock.runFor(1000);
+    const titles = await Promise.all(tabs.map(tab => tab.title()));
+    return titles.every(title => title.startsWith('05:00 | Short break')) || titles;
+  }, 'Both tabs show the break');
   // Whoever counts late would do it now.
-  await tabs[0].waitForTimeout(2500);
+  await context.clock.runFor(3000);
+  await tabs[0].waitForTimeout(500);
   const [timer, history, ...rings] = await Promise.all([
     ...[TIMER, HISTORY].map(key => tabs[0].evaluate(key => JSON.parse(localStorage.getItem(key)), key)),
     ...tabs.map(tab => tab.evaluate(() => window.rings))
