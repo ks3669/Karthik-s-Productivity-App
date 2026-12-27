@@ -835,6 +835,19 @@ async function theTypedWords(browser, origin) {
     await page.waitForFunction(typed => document.querySelector('.universal-search-input').value === typed, words);
     assert.deepEqual(await titles(), before, '"Undo" takes it away again');
   }
+  // Half a sentence waits while somebody looks something up, and what was added is not there again.
+  const lookUp = async () => {
+    await page.goto(origin + '/#notes');
+    await field.waitFor({ state: 'detached' });
+    await page.goto(origin + '/#home');
+    return field.inputValue();
+  };
+  await field.fill('Call the den');
+  assert.equal(await lookUp(), 'Call the den', 'Half a sentence is still there');
+  await field.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.universal-search-input').value === '');
+  assert.equal(await lookUp(), '', 'What was added is used');
+
   await field.fill(long.repeat(2));
   const first = page.locator('.universal-result-btn').first();
   assert.match(await first.innerText(), /^Start a note: Ask the landlord/);
