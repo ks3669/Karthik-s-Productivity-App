@@ -22,6 +22,8 @@ export function Sea({ sailed, isMoving = false }: SeaProps) {
   return (
     <div className="sea" data-moving={isMoving}>
       <Stars />
+      <i className="sea-glow" />
+      <i className="sea-edge" />
       <i className="sea-orb" />
       <Hills look={look} />
       <Glints />

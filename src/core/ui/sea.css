@@ -9,6 +9,11 @@
   .sea {
     --isle: max(108px, min(25cqw, 52cqh));
     --boat: calc(var(--isle) * 0.25);
+    /* The sun or the moon: how big, and where its middle is. On a wide page beside the words, below the greeting,
+       which is as long as somebody's name. */
+    --orb: clamp(26px, 3.6cqw, 54px);
+    --orb-x: 79%;
+    --orb-y: 28%;
     position: absolute;
     inset: 0;
     animation: fade-in 0.6s ease-out;
@@ -39,13 +44,19 @@
     stroke-opacity: calc(var(--air-stars) * 0.6);
   }
   /* The sun stands low above the hills when it is dark, as before a day begins, and high in the light. */
-  .sea-orb {
-    --orb: clamp(26px, 3.6cqw, 54px);
-    top: 20%;
-    left: 79%;
-    width: var(--orb);
-    height: var(--orb);
-    margin: calc(var(--orb) / -2);
+  body[data-active-mode='dark']:not([data-sky='moon']) .sea {
+    --orb-x: 70%;
+    --orb-y: calc((100% - var(--shore)) * 0.76);
+  }
+  .sea-orb,
+  .sea-glow {
+    --wide: var(--orb);
+    top: var(--orb-y);
+    left: var(--orb-x);
+    width: var(--wide);
+    height: var(--wide);
+    margin: calc(var(--wide) / -2);
+    border-radius: 50%;
   }
   .sea-orb::after {
     content: '';
@@ -63,11 +74,8 @@
       radial-gradient(circle at 38% 70%, var(--spot) 9%, transparent 11%),
       var(--air-orb);
   }
-  .sea-orb::before {
-    content: '';
-    position: absolute;
-    inset: calc(var(--orb) * -5.5);
-    border-radius: 50%;
+  .sea-glow {
+    --wide: calc(var(--orb) * 12);
     background: radial-gradient(
       closest-side,
       color-mix(in srgb, var(--air-glow) 66%, transparent),
@@ -78,18 +86,18 @@
       transparent
     );
   }
+  /* The upper edge has only the colour of the sky. So the glow is not cut off below the bar. */
+  .sea-edge {
+    top: 0;
+    width: 100%;
+    height: 64px;
+    background: linear-gradient(var(--air-top), transparent);
+  }
   .sea-light {
     bottom: 0;
-    left: calc(79% - 60px);
+    left: calc(var(--orb-x) - 60px);
     width: 120px;
     height: var(--shore);
-  }
-  body[data-active-mode='dark']:not([data-sky='moon']) .sea-orb {
-    top: calc((100% - var(--shore)) * 0.76);
-    left: 70%;
-  }
-  body[data-active-mode='dark']:not([data-sky='moon']) .sea-light {
-    left: calc(70% - 60px);
   }
 
   .sea-hills {
@@ -251,25 +259,19 @@
       transform: translateY(1.5px) rotate(0.8deg);
     }
   }
-  /* On a phone or an upright tablet the words fill the middle: the sun and the moon keep to the corner, or
-     stay at the hills. */
+  /* On a phone or an upright tablet the words fill the middle: the sun and the moon keep to the corner, beside the
+     date, which is short, or stay at the hills. */
   @container sky (max-width: 700px) or (orientation: portrait) {
     .sea-trail > i:nth-child(even) {
       display: none;
     }
-    .sea-orb {
-      top: 9%;
-      left: 89%;
+    .sea {
+      --orb-x: 91%;
+      --orb-y: clamp(20px, 4.2%, 40px);
     }
-    .sea-light {
-      left: calc(89% - 60px);
-    }
-    body[data-active-mode='dark']:not([data-sky='moon']) .sea-orb {
-      top: calc((100% - var(--shore)) * 0.86);
-      left: 66%;
-    }
-    body[data-active-mode='dark']:not([data-sky='moon']) .sea-light {
-      left: calc(66% - 60px);
+    body[data-active-mode='dark']:not([data-sky='moon']) .sea {
+      --orb-x: 66%;
+      --orb-y: calc((100% - var(--shore)) * 0.86);
     }
   }
 
