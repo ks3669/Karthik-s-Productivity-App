@@ -1,6 +1,10 @@
 /* What is drawn on the sky and the water: stars, the sun or the moon, hills, two islands and a boat.
    Every size is a part of the picture (cqw, cqh), so it fits a phone and a wide screen without anybody
-   measuring. The colours come from the look (--air-…) and from --sea-… in tokens.css. */
+   measuring. The colours come from the look (--air-…) and from --sea-… in tokens.css.
+
+   It has to be light to paint, also for a cheap phone. So nothing big gets `opacity` or a `filter`: for both the
+   browser paints on an extra sheet and then goes over every dot of it again. `stroke-opacity`, `fill-opacity` and
+   colours that are mixed beforehand look the same and need no sheet. */
 @layer components {
   .sea {
     --isle: max(108px, min(25cqw, 52cqh));
@@ -22,18 +26,17 @@
     stroke: var(--air-orb);
     stroke-linecap: round;
     stroke-width: 1.7;
-    opacity: var(--air-stars);
   }
   .sea-stars > path {
     vector-effect: non-scaling-stroke;
-    opacity: 0.28;
+    stroke-opacity: calc(var(--air-stars) * 0.28);
   }
   .sea-stars > :nth-child(2) {
-    opacity: 0.5;
+    stroke-opacity: calc(var(--air-stars) * 0.5);
   }
   .sea-stars > :nth-child(3) {
     stroke-width: 2.4;
-    opacity: 0.6;
+    stroke-opacity: calc(var(--air-stars) * 0.6);
   }
   /* The sun stands low above the hills when it is dark, as before a day begins, and high in the light. */
   .sea-orb {
@@ -128,25 +131,25 @@
     vector-effect: non-scaling-stroke;
   }
   .sea-glints > path {
-    opacity: 0.17;
+    stroke-opacity: 0.17;
   }
   .sea-glints > :nth-child(2) {
-    opacity: 0.11;
+    stroke-opacity: 0.11;
   }
   .sea-glints > :nth-child(3) {
     stroke-width: 1.8;
-    opacity: 0.05;
+    stroke-opacity: 0.05;
   }
   .sea-light > path {
     stroke-width: 1.8;
-    opacity: 0.5;
+    stroke-opacity: 0.5;
   }
   .sea-light > :nth-child(2) {
-    opacity: 0.24;
+    stroke-opacity: 0.24;
   }
   .sea-light > :nth-child(3) {
     stroke-width: 2.4;
-    opacity: 0.08;
+    stroke-opacity: 0.08;
   }
 
   /* ---------- Islands ----------
@@ -168,14 +171,8 @@
     height: 100%;
     overflow: visible;
   }
-  /* Far away it is pale, as if in the mist. It gets its colours while the boat comes nearer. */
-  .sea-far-isle {
-    opacity: calc(0.8 + 0.2 * var(--awake));
-    filter: saturate(calc(0.55 + 0.45 * var(--awake)));
-    transition: opacity 1s linear;
-  }
   .sea-mirror {
-    opacity: 0.4;
+    fill-opacity: 0.4;
   }
 
   /* ---------- The boat and its trail ---------- */
@@ -276,32 +273,38 @@
     }
   }
 
-  /* One look has no colours at all. */
-  body[data-theme-palette='monochrome'] .sea {
-    filter: grayscale(1);
-  }
-
   /* ---------- What things are made of ---------- */
-  .sea-lamp { fill: var(--sea-lamp); }
-  .sea-stone { fill: var(--sea-stone); }
-  .sea-stone-dark { fill: var(--sea-stone-dark); }
-  .sea-stone-deep { fill: var(--sea-stone-deep); }
-  .sea-hull { fill: var(--sea-hull); }
-  .sea-sail { fill: var(--sea-sail); }
-  .sea-sail-shade { fill: var(--sea-sail-shade); }
-  .sea-leaf { fill: var(--sea-leaf); }
-  .sea-leaf-dark { fill: var(--sea-leaf-dark); }
-  .sea-leaf-deep { fill: var(--sea-leaf-deep); }
-  .sea-sand { fill: var(--sea-sand); }
-  .sea-tower { fill: var(--sea-tower); }
-  .sea-brick { fill: var(--sea-brick); }
-  .sea-clay { fill: var(--sea-clay); }
-  .sea-ochre { fill: var(--sea-ochre); }
-  .sea-blue { fill: var(--sea-blue); }
-  .sea-rose { fill: var(--sea-rose); }
-  .sea-roof { fill: var(--sea-roof); }
-  .sea-shade { fill: var(--sea-shade); }
-  .sea-line {
+  .sea-lamp { --paint: var(--sea-lamp); }
+  .sea-stone { --paint: var(--sea-stone); }
+  .sea-stone-dark { --paint: var(--sea-stone-dark); }
+  .sea-stone-deep { --paint: var(--sea-stone-deep); }
+  .sea-hull { --paint: var(--sea-hull); }
+  .sea-sail { --paint: var(--sea-sail); }
+  .sea-sail-shade { --paint: var(--sea-sail-shade); }
+  .sea-leaf { --paint: var(--sea-leaf); }
+  .sea-leaf-dark { --paint: var(--sea-leaf-dark); }
+  .sea-leaf-deep { --paint: var(--sea-leaf-deep); }
+  .sea-sand { --paint: var(--sea-sand); }
+  .sea-tower { --paint: var(--sea-tower); }
+  .sea-brick { --paint: var(--sea-brick); }
+  .sea-clay { --paint: var(--sea-clay); }
+  .sea-ochre { --paint: var(--sea-ochre); }
+  .sea-blue { --paint: var(--sea-blue); }
+  .sea-rose { --paint: var(--sea-rose); }
+  .sea-roof { --paint: var(--sea-roof); }
+  .sea-isle [class],
+  .sea-boat [class] {
+    fill: var(--paint);
+  }
+  /* Far away it is pale, as if in the mist. It gets its colours while the boat comes nearer. */
+  .sea-far-isle > [class],
+  .sea-far-isle > g > [class] {
+    fill: color-mix(in srgb, var(--paint) var(--clear), var(--haze));
+  }
+  .sea-isle .sea-shade[class] {
+    fill: var(--sea-shade);
+  }
+  .sea-isle .sea-line[class] {
     fill: none;
     stroke: var(--sea-stone-deep);
     stroke-width: 4;
