@@ -13,6 +13,7 @@ import { checkHome } from './home.mjs';
 import { checkLineBells } from './lineBells.mjs';
 import { openLiveSite } from './liveSite.mjs';
 import { checkLook } from './look.mjs';
+import { checkLostFiles } from './lostFiles.mjs';
 import { checkNewVersion } from './newVersion.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNextPerson } from './nextPerson.mjs';
@@ -746,7 +747,7 @@ const WALKS = [
   checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkReminders,
-  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion, checkSecretWord, checkRandomUse
+  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -755,7 +756,8 @@ const WALKS = [
  */
 const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
-  checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton
+  checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
+  checkLostFiles
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

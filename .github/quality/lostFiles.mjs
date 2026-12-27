@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+
+// On weak wifi, like in a plane, a file gets lost on the way now and then. On the first visit nothing is stored yet.
+// One lost file was once enough for an empty page, a timer that was a black disc, or a window that nobody could see.
+// Here each important file gets lost, once or every time, and the page has to come anyway.
+
+const APP = /\/assets\/index-[^/]*\.js$/;
+const isStyled = page => page.waitForFunction(() => {
+  const home = document.querySelector('.home');
+  return home && getComputedStyle(home).display === 'flex';
+});
+
+/** A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it. */
+async function visit(browser, origin, file, times, before) {
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
+  context.setDefaultTimeout(10_000);
+  if (before) await context.addInitScript(before);
+  const page = await context.newPage();
+  const wifi = { asked: 0, times };
+  await page.route(file, route => {
+    wifi.asked += 1;
+    return wifi.asked <= wifi.times ? route.abort('connectionreset') : route.continue();
+  });
+  await page.goto(origin + '/#home', { waitUntil: 'commit' });
+  return { page, wifi, close: () => context.close() };
+}
+
+async function appItself({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, APP, 2);
+  await page.getByText('Weak connection. Trying again…').waitFor();
+  await page.locator('.home h1').waitFor();
+  await isStyled(page);
+  assert.equal(wifi.asked, 3);
+  await close();
+}
+
+/** After about a minute it stops and says so. The next try is up to the person. */
+async function appNeverComes({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, APP, Infinity, () => {
+    sessionStorage.setItem('loaded-again', JSON.stringify({ tries: 6, at: Date.now() }));
+  });
+  await page.getByText('The page did not arrive. Your connection may be too weak.').waitFor();
+  wifi.times = 0;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.locator('.home h1').waitFor();
+  await close();
+}
+
+async function styles({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, /\/assets\/index-[^/]*\.css$/, 2);
+  await isStyled(page);
+  assert.equal(await page.locator('link[data-lost]').count(), 0);
+  assert.ok(wifi.asked >= 3);
+  await close();
+}
+
+/** The timer is loaded ahead. When somebody opens it, its styles have to be there too. */
+async function stylesOfAPage({ browser, origin }) {
+  const { page, close } = await visit(browser, origin, /\/assets\/pomodoro-[^/]*\.css$/, 1);
+  await page.getByRole('button', { name: 'Focus' }).filter({ visible: true }).first().click();
+  await page.locator('.timer').waitFor();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.timer')).display === 'flex');
+  await close();
+}
+
+/** What makes windows fade in never comes. They have to be there all the same, and to go away again. */
+async function whatMoves({ browser, origin }) {
+  const { page, wifi, close } = await visit(browser, origin, /\/assets\/motionFeatures-/, Infinity);
+  await page.getByRole('button', { name: 'Sign in' }).filter({ visible: true }).first().click();
+  const window = page.getByRole('dialog');
+  await window.waitFor();
+  assert.ok(wifi.asked >= 1);
+  assert.equal(await window.evaluate(element => {
+    let seen = 1;
+    for (let one = element; one; one = one.parentElement) seen *= Number(getComputedStyle(one).opacity);
+    return seen;
+  }), 1, 'A window can be seen without the file that makes it fade in');
+  await page.keyboard.press('Escape');
+  await window.waitFor({ state: 'detached' });
+  await close();
+}
+
+export async function checkLostFiles(browser, origin) {
+  await Promise.all([appItself, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
+  console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
+}

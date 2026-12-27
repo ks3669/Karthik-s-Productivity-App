@@ -4,6 +4,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { clockTime, dayName, inSentence } from '../../domain/reminders/inWords';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import type { TrashNotice } from '../storage/trashSync';
+import { fadesFrom } from './motionStart';
 import { PageHeader } from './PageHeader';
 import { ScrollPlace } from './ScrollPlace';
 import { TrashNoticeBanner } from './TrashNoticeBanner';
@@ -113,7 +114,7 @@ export function RecycleBinPanel<T extends DeletedItem>({
                   key={item.id}
                   tabIndex={-1}
                   layout="position"
-                  initial={{ opacity: 0 }}
+                  initial={fadesFrom({ opacity: 0 })}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}

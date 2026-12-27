@@ -1,6 +1,5 @@
 import { memo, type CSSProperties } from 'react';
 import { useOptionalAppTheme, type ThemePalette } from '../theme/ThemeContext';
-import './sea.css';
 
 /** The trail behind the boat. */
 const DOTS = 28;
