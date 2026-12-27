@@ -26,7 +26,7 @@ const once = name => new Promise(resolve => {
   const child = spawn('node', ['.github/quality/browser.mjs', 'checkReview', 'checkFocusCard', 'checkSprint', 'checkDoNow'], { cwd: '../' + name, env: { ...process.env, BROWSER: 'firefox' }, detached: true });
   const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* It has ended by itself. */ } };
   const late = setTimeout(stop, 90_000);
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { said += part; if (/FAILED checkReview[\s\S]*\n\n/.test(said) || /review[^\n]*passed/i.test(said)) setTimeout(stop, 500); });
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { said += part; if (/FAILED checkReview|\nGOOD |Doubles: asked/.test(said)) setTimeout(stop, 700); });
   child.on('close', () => {
     clearTimeout(late); const one = seen[name]; one.times += 1;
     const good = said.match(/GOOD (.*)/); if (good) { const clicks = JSON.parse(good[1]); one.gaps.push(clicks.length > 1 ? clicks[1][0] - clicks[0][0] : -1); }
@@ -34,6 +34,9 @@ const once = name => new Promise(resolve => {
     setTimeout(resolve, 300);
   });
 });
+// Two busy neighbours, so that the machine is as slow as on a bad day.
+for (let i = 0; i < 2; i += 1) spawn('node', ['-e', 'for (;;);'], { stdio: 'ignore' }).unref();
 const until = Date.now() + 9 * 60_000, names = Object.keys(VERSIONS);
 for (let round = 0; Date.now() < until; round += 1) await once(names[round % names.length]);
 for (const [name, one] of Object.entries(seen)) console.log('RESULT', name, one.times + ' times, red ' + one.red + ', ms between the two clicks ' + one.gaps.sort((a, b) => b - a).join(' '));
+process.exit(0);
