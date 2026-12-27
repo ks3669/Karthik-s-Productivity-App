@@ -55,7 +55,16 @@ interface PersistedPomodoroState {
   roundMinutes?: number | null;
   /** How the page of the timer looks. Only written down when somebody chose the scene. */
   view?: TimerView;
+  /**
+   * When the last rounds of this timer were going to end, also those that were paused or made longer. By this a tab
+   * knows whether another one went on with the same round, or only runs a different one.
+   */
+  ends?: number[];
 }
+
+/** So many ends are kept. Two tabs differ by one round, or by a few changes to it. */
+const KEPT_ENDS = 8;
+const endsIn = (saved: unknown): number[] => (Array.isArray(saved) ? saved.filter(Number.isFinite).slice(-KEPT_ENDS) : []);
 
 const DEFAULT_PERSISTED: PersistedPomodoroState = {
   durations: { focus: 25, short: 5, long: 15 },
@@ -121,15 +130,13 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
       autoStart: Boolean(parsed.autoStart),
       taskLabel: typeof parsed.taskLabel === 'string' ? parsed.taskLabel : '',
       roundMinutes,
-      view: parsed.view === 'scene' ? 'scene' : 'plain'
+      view: parsed.view === 'scene' ? 'scene' : 'plain',
+      ends: endsIn(parsed.ends)
     };
   } catch {
     return DEFAULT_PERSISTED;
   }
 }
-
-/** A tab that slept through the end believes what another one has saved since. */
-const LATE_MS = 5000;
 
 /** A running timer's seconds always change, so its deadline is compared instead. */
 function sameTimer(a: PersistedPomodoroState, b: PersistedPomodoroState): boolean {
@@ -244,6 +251,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   } | null>(null);
 
   const endTimeRef = useRef<number | null>(init.endTime);
+  const endsRef = useRef<number[]>(init.ends ?? []);
   const soundEnabledRef = useRef(soundEnabled);
   const autoStartRef = useRef(autoStart);
   // The state this tab last loaded or saved. Anything else in storage came from another tab or device.
@@ -269,6 +277,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const showTimer = useCallback((next: PersistedPomodoroState) => {
     knownRef.current = next;
     endTimeRef.current = next.endTime;
+    endsRef.current = next.ends ?? [];
     setDurations(next.durations);
     setCurrentMode(next.currentMode);
     setRemainingSeconds(next.remainingSeconds);
@@ -286,6 +295,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     if (!saved?.durations || !owner || !isMine()) return null;
     return sameTimer(saved, knownRef.current) ? null : loadInitialPomodoroState(saved);
   }, [isMine, owner]);
+
+  /** The timer as another tab or device has saved it, if that one went on with the round that ends here now. */
+  const wentOnElsewhere = useCallback((end: number) => {
+    const saved = getLocalStorageJson<PersistedPomodoroState | null>(POMODORO_STORAGE_KEY, null);
+    const next = changedElsewhere(saved);
+    if (next || !saved || !isMine() || saved.endTime === end) return next;
+    const other = loadInitialPomodoroState(saved);
+    return other.ends?.includes(end) ? other : null;
+  }, [changedElsewhere, isMine]);
 
   const showToday = useCallback(() => withSaved<DailyHistoryMap>(POMODORO_HISTORY_KEY, {}, (map) => {
     setTodayHistory(map[getTodayDateKey()] || { minutes: 0, sessions: 0 });
@@ -336,6 +354,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   // The deadline restores a running session. Only a stopped timer needs its exact seconds.
   const stoppedSeconds = isRunning ? null : remainingSeconds;
   useEffect(() => {
+    const end = endTimeRef.current;
+    if (end !== null && !endsRef.current.includes(end)) endsRef.current = endsIn([...endsRef.current, end]);
     const snapshot: PersistedPomodoroState = {
       durations,
       currentMode,
@@ -343,7 +363,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         0, Math.ceil(((endTimeRef.current ?? Date.now()) - Date.now()) / 1000)
       ),
       isRunning,
-      endTime: endTimeRef.current,
+      endTime: end,
+      ends: endsRef.current,
       completedFocusSessions,
       soundEnabled,
       autoStart,
@@ -520,7 +541,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isRunning) return;
-    let isBehind = false;
+    let behindSince = 0;
     let isAsked = false;
     let isGone = false;
     const tick = () => {
@@ -531,23 +552,19 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       // Wake at the next displayed second, even after a delayed background tick.
       if (leftMs > 0) return clock.wait(leftMs % 1000 || 1000);
       // Another tab already finished or changed this session, so do not count it twice.
-      const saved = getLocalStorageJson<PersistedPomodoroState | null>(POMODORO_STORAGE_KEY, null);
-      const hasOther = saved && isMine() && saved.endTime !== end && (isAsked || Date.now() - end > LATE_MS);
-      const elsewhere = changedElsewhere(saved) ?? (hasOther ? loadInitialPomodoroState(saved) : null);
+      const elsewhere = wentOnElsewhere(end);
       if (elsewhere) {
         showTimer(elsewhere);
         return void showToday();
       }
       clock.wait(1000);
-      if (document.hidden && !isBehind) {
-        // A tab in front goes first: somebody sees there how the round ends.
-        isBehind = true;
-        return;
-      }
+      // A tab in front goes first: somebody sees there how the round ends. A clock can ring twice for one moment.
+      behindSince ||= Date.now();
+      if (document.hidden && Date.now() - behindSince < 900) return;
       if (isAsked) return;
       isAsked = true;
       takeTurn(`round-${end}`, () => {
-        if (isGone || endTimeRef.current !== end) return false;
+        if (isGone || endTimeRef.current !== end || wentOnElsewhere(end)) return false;
         playCompletionChime(soundEnabledRef.current);
         advanceSession(true);
         return true;
@@ -559,7 +576,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       isGone = true;
       clock.stop();
     };
-  }, [advanceSession, changedElsewhere, isMine, isRunning, showTimer, showToday]);
+  }, [advanceSession, isRunning, showTimer, showToday, wentOnElsewhere]);
 
   const statusText = isRunning
     ? currentMode === 'focus'
