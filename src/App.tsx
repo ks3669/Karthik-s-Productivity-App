@@ -16,7 +16,7 @@ import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
-import { prefetchAllIdle, prefetchService } from './app/prefetch';
+import { prefetchFrom, prefetchService } from './app/prefetch';
 import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
@@ -191,9 +191,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  useEffect(() => {
-    return prefetchAllIdle();
-  }, []);
+  const [first] = useState(view);
+  useEffect(() => prefetchFrom(first), [first]);
 
   // The other pages name their own tab: the timer shows the time left, Notes its recycle bin.
   useEffect(() => {

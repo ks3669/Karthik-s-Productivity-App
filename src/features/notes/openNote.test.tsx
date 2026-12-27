@@ -31,7 +31,7 @@ async function changedElsewhere(notes: NoteItem[], signal = 'playground:notes-up
   await wait();
 }
 
-beforeEach(setUp);
+beforeEach(() => setUp());
 afterEach(tearDown);
 
 describe('one open note', () => {

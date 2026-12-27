@@ -14,7 +14,7 @@ vi.mock('../../core/auth/AuthContext', () => ({ useAuth: () => ({ user: null }) 
 
 const storedTitles = () => stored().map(({ title }) => title);
 
-beforeEach(setUp);
+beforeEach(() => setUp());
 afterEach(tearDown);
 
 describe('the list', () => {

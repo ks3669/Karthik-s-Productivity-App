@@ -13,7 +13,6 @@ import type { ReminderItem } from '../../../domain/reminders/types';
 import { askBelow, linesIn, wordsNow } from '../utils/linePlaces';
 import { reminderWhen } from '../utils/reminderWhen';
 import { AskWhen, keepCursor } from './AskWhen';
-import '../lineBells.css';
 
 const ASKING_MS = 9000;
 /** Long enough to see which day was pressed. */

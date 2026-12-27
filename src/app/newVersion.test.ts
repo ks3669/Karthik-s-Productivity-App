@@ -21,7 +21,7 @@ describe('what somebody would lose', () => {
       expect(wouldLoseSomething()).toBe(true);
     });
 
-  it.each(['<div contenteditable="true"></div>', '<article class="note-reader-body"></article>', '<div role="dialog"></div>', '<dialog open></dialog>'])(
+  it.each(['<div contenteditable="true"></div>', '<article class="note-reader-body"></article>', '<article class="note-sheet"></article>', '<div role="dialog"></div>', '<dialog open></dialog>'])(
     'is the open place of %s', (place) => {
       show(place);
       expect(wouldLoseSomething()).toBe(true);
