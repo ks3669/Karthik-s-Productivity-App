@@ -202,7 +202,7 @@ async function signUp(browser, origin) {
   // About the creator leads here too.
   await until(async () => await page.title() === 'About the creator | Productivity Hub', 'the title of the page');
   const about = page.locator('.about');
-  for (const words of ['Karthik Srivathsan Sekar', 'Creator & Maintainer', 'stop procrastinating and actually get stuff done', 'Account-based access', '100% open source'])
+  for (const words of ['Karthik Srivathsan Sekar', 'Creator & Maintainer', 'stop procrastinating and actually get stuff done', 'most of the code was written with AI', 'Account-based access', '100% open source'])
     await about.getByText(words).first().waitFor();
   assert.match(await about.getByRole('link', { name: 'View & Contribute on GitHub' }).getAttribute('href'), /^https:\/\/github\.com\/ks3669\//);
   await about.getByRole('button', { name: 'Create a free account' }).click();
