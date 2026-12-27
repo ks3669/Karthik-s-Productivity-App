@@ -14,6 +14,9 @@ create function auth.jwt() returns jsonb language sql stable as $$
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 grant usage on schema auth to table_owner,anon,authenticated;
 grant all on all tables in schema auth to table_owner;
+\ir realtime.sql
+grant usage on schema realtime to table_owner;
+alter table realtime.messages owner to table_owner;
 alter default privileges for role table_owner in schema public grant all on tables to anon,authenticated;
 alter default privileges for role table_owner in schema public grant all on functions to anon,authenticated;
 alter default privileges for role table_owner in schema public grant all on sequences to anon,authenticated;
@@ -24,6 +27,7 @@ set role table_owner;
 \ir ../account-storage.sql
 \ir ../delete-account.sql
 \ir ../smart-search.sql
+\ir ../instant-devices.sql
 reset role;
 
 -- What signed-in people may use. Something new belongs here only together with a test that somebody else's
@@ -38,7 +42,7 @@ insert into looking.open_to_people values
  ('function smart_search_spend(integer,integer,boolean)'),('function smart_search_state()');
 
 create function looking.problems() returns setof text language sql set search_path=public,pg_catalog as $$
- with places as (select oid,nspname from pg_namespace where nspname !~ '^pg_' and nspname not in ('information_schema','auth','looking')),
+ with places as (select oid,nspname from pg_namespace where nspname !~ '^pg_' and nspname not in ('information_schema','auth','realtime','looking')),
  tables as (select c.oid,c.relrowsecurity,c.relkind,c.reloptions from pg_class c join places on places.oid=c.relnamespace where c.relkind in ('r','p','v','m','f')),
  functions as (select p.oid,p.prosecdef,p.proconfig,p.pronamespace from pg_proc p join places on places.oid=p.pronamespace
    where p.prorettype<>'trigger'::regtype),
@@ -58,9 +62,12 @@ create function looking.problems() returns setof text language sql set search_pa
  union all select 'Runs with the rights of its owner and an open search path: '||oid::regprocedure from functions
   where prosecdef and not exists(select from unnest(coalesce(proconfig,'{}')) c where c like 'search_path=%')
  union all select 'A rule that does not ask whose row it is: '||policyname||' on '||schemaname||'.'||tablename from pg_policies
-  where schemaname not in ('auth','looking') and (
+  where schemaname not in ('auth','realtime','looking') and (
    (cmd<>'INSERT' and regexp_replace(coalesce(qual,''),'[() ]|SELECT|ASuid','','g')<>'auth.uid=user_id')
    or (cmd<>'SELECT' and cmd<>'DELETE' and regexp_replace(coalesce(with_check,qual,''),'[() ]|SELECT|ASuid','','g')<>'auth.uid=user_id'))
+ -- Supabase's own place for signals between devices. Only listening, and only to the channel of one's own account.
+ union all select 'A rule that opens a channel to others: '||policyname from pg_policies where schemaname='realtime' and (cmd<>'SELECT'
+  or roles<>'{authenticated}' or qual<>'((extension = ''broadcast''::text) AND (( SELECT realtime.topic() AS topic) = (''account:''::text || (( SELECT auth.uid() AS uid))::text)))')
 $$;
 
 do $$ declare found text;
@@ -94,6 +101,8 @@ select looking.notices('create view public.everything as select * from public.pl
 select looking.notices('alter table public.playground_kv disable row level security','No row security on playground_kv');
 select looking.notices('create policy open_door on public.playground_kv for select using (true)','A rule that does not ask whose row it is: open_door');
 select looking.notices('create policy half on public.playground_kv for update using (auth.uid()=user_id) with check (true)','whose row it is: half');
+select looking.notices('create policy all_ears on realtime.messages for select to authenticated using (true)','opens a channel to others: all_ears');
+select looking.notices('create policy loud on realtime.messages for insert to authenticated with check (true)','opens a channel to others: loud');
 select looking.notices('grant select(value) on public.playground_kv to anon','Open without an account: column of playground_kv: SELECT');
 select looking.notices('revoke select on public.playground_kv from authenticated','Not there any more: table playground_kv: SELECT');
 

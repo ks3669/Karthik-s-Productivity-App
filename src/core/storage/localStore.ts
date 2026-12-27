@@ -187,6 +187,11 @@ async function pushInTurn(userId: string, options: PushOptions): Promise<Outcome
   return push;
 }
 
+/** Resolves when nothing is on its way to the server. */
+export async function uploadsSettled(): Promise<void> {
+  while (inflightPushPromise) await inflightPushPromise;
+}
+
 /** For the local development server, which has no other devices. */
 async function pushToDevServer(userId: string, options: PushOptions): Promise<Outcome> {
   const unsent = unsentKeys(userId);
@@ -255,7 +260,7 @@ export async function hydrateUserWorkspaceFromServer(
 
 async function pullWorkspace(userId: string, options: PullOptions): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  while (inflightPushPromise) await inflightPushPromise;
+  await uploadsSettled();
   if (!isCloudSyncConfigured()) return pullDevelopmentWorkspace(userId, options);
 
   const canRead = () => migrationUser !== userId && getActiveUserScopeId() === userId;

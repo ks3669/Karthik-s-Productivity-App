@@ -7,6 +7,8 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import * as playwright from 'playwright';
+import { WebSocketServer } from 'ws';
+import { signals } from './serverRows.mjs';
 
 // The built app as visitors get it: over https, under a real name, with the headers and addresses of `vercel.json`.
 // On "localhost" the app talks to a helper program on the Mac, and without the headers nobody would notice that the
@@ -16,6 +18,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
   '.webp': 'image/webp', '.wasm': 'application/wasm' };
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const NAME = 'productivity.example';
+/** The walks answer what a page asks there. Only its open connection for signals really comes here, so that the browser checks the headers for it. */
+const DATABASE = 'mock.supabase.co';
 
 /** What the live site answers at this address: the file, or nothing, and the headers. */
 export async function answerLikeVercel(path) {
@@ -41,6 +45,11 @@ export async function openLiveSite(kind = 'chromium') {
     response.writeHead(body === null ? 404 : 200, headers).end(body ?? 'NOT_FOUND');
   }).listen(0, '127.0.0.1');
   rmSync(folder, { recursive: true });
+  new WebSocketServer({ server }).on('connection', socket => {
+    const { hear, leave } = signals.open(text => socket.send(text));
+    socket.on('message', data => hear(String(data)));
+    for (const end of ['close', 'error']) socket.on(end, leave);
+  });
   await new Promise(resolve => server.once('listening', resolve));
   const { port } = server.address();
   // Only Chromium can be told where a name is. The others get everything from here, whatever name they ask for.
@@ -54,7 +63,7 @@ export async function openLiveSite(kind = 'chromium') {
   });
   if (kind !== 'chromium') await new Promise(resolve => way.listen(0, '127.0.0.1', resolve));
   const browser = await playwright[kind].launch(kind === 'chromium'
-    ? { executablePath: process.env.CHROME_EXECUTABLE, args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1:${port}`, '--ignore-certificate-errors'] }
+    ? { executablePath: process.env.CHROME_EXECUTABLE, args: [`--host-resolver-rules=${[NAME, DATABASE].map(name => `MAP ${name} 127.0.0.1:${port}`)}`, '--ignore-certificate-errors'] }
     : { proxy: { server: `http://127.0.0.1:${way.address().port}`, bypass: '127.0.0.1' } });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = (options = {}) => {

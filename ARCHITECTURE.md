@@ -27,6 +27,11 @@ downloads that one, puts it together with its own changes (`joinServer` in `merg
 page that is opened with changes that an earlier one could not send does not know what they were made
 from. Then the later text of a note stays, and the other one becomes a note of its own (`addNewer`).
 
+After each save the database tells the other open devices which row has a new version, never what is in it.
+They hear it over an open connection to Supabase Realtime (`otherDevices.ts`) and then download in the usual
+way. A signal can get lost, so it is only a reason to look earlier: every page still looks once a minute.
+See `docs/instant-devices-rollout.md`.
+
 Several people can use one browser. `VaultBoundary` gives everything below it the id of its owner
 as a key, so the app starts afresh for another person and nothing stays that a page only holds in
 memory. The storage changes to the next account a little earlier. So whatever saves later, or when

@@ -36,6 +36,7 @@ import { takeMailLink, type MailLink } from './mailLink';
 import { movesTo, type GuestWork } from './guestWork';
 import { forgetPendingMail, keepPendingMail, readPendingMail } from './pendingMail';
 import { broadcastAuthEvent, subscribeAuthEvents } from './sessionChannel';
+import { askAgain } from '../utils/askAgain';
 import {
   consumeOAuthCallbackParams,
   consumeOAuthGuestMigrationIntent,
@@ -457,6 +458,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       stopPoll();
     };
   }, [status, user?.id]);
+
+  // Other open devices say when they saved something. Loaded later, because the page does not wait for it.
+  useEffect(() => {
+    if (status !== 'authenticated' || !user?.id || adapter.providerName !== 'supabase') return;
+    const uid = user.id;
+    let stop: (() => void) | undefined;
+    let isOver = false;
+    askAgain(() => import('../storage/otherDevices'))
+      .then(({ followOtherDevices }) => { if (!isOver) stop = followOtherDevices(uid); })
+      .catch(() => {}); // Then this page looks once a minute.
+    return () => {
+      isOver = true;
+      stop?.();
+    };
+  }, [adapter.providerName, status, user?.id]);
 
   // Now it is clear who is using this browser. For a guest the window opens by itself after a link from the
   // mail, or when a reload interrupted the wait for it. Somebody who is signed in is not interrupted.
