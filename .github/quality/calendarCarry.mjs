@@ -258,8 +258,9 @@ async function fingerOn(page, looked) {
   };
 }
 
+/** The phone is a little lower than others, so that the page is long enough to scroll. */
 async function byFinger(browser, origin) {
-  const { page, name, all, lines, capsule, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, PHONE);
+  const { page, name, all, lines, capsule, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { ...PHONE.viewport, height: 740 } });
   const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
 
   // A finger that moves at once scrolls.
