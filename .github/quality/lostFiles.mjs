@@ -25,12 +25,22 @@ async function visit(browser, origin, file, times, before) {
   return { page, wifi, close: () => context.close() };
 }
 
+/** Runs in the page: writes down each notice when it appears. Some stand there for half a second, too short to look for them. */
+function writeDownNotices() {
+  const seen = () => JSON.parse(sessionStorage.getItem('notices') ?? '[]');
+  new MutationObserver(() => {
+    const words = document.querySelector('#root > div > p[role=status]')?.textContent;
+    if (words && seen().at(-1) !== words) sessionStorage.setItem('notices', JSON.stringify([...seen(), words]));
+  }).observe(document, { childList: true, subtree: true });
+}
+
 async function appItself({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 2);
-  await page.getByText('Weak connection. Trying again…').waitFor();
+  const { page, wifi, close } = await visit(browser, origin, APP, 2, writeDownNotices);
   await page.locator('.home h1').waitFor();
   await isStyled(page);
   assert.equal(wifi.asked, 3);
+  const notices = await page.evaluate(() => JSON.parse(sessionStorage.getItem('notices')));
+  assert.ok(notices?.includes('Weak connection. Trying again…'), `The page said why it takes long: ${notices}`);
   await close();
 }
 
@@ -60,7 +70,7 @@ async function appIsSlow({ browser, origin }) {
 /** After about a minute it stops and says so. The next try is up to the person. */
 async function appNeverComes({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, Infinity, () => {
-    sessionStorage.setItem('loaded-again', JSON.stringify({ tries: 6, at: Date.now() }));
+    sessionStorage.setItem('loaded-again', '6');
   });
   await page.getByText('The page did not arrive. Your connection may be too weak.').waitFor();
   wifi.times = 0;
@@ -103,7 +113,40 @@ async function whatMoves({ browser, origin }) {
   await close();
 }
 
+/** A browser extension puts a file of its own into the page, and that one does not come. Nobody may lose a word by it. */
+async function notOurs({ browser, origin }) {
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, () => {
+    addEventListener('DOMContentLoaded', () => {
+      document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/not-ours.js' }));
+    });
+  });
+  const line = page.getByPlaceholder('Find or add anything').first();
+  await line.fill('Buy a present for');
+  await page.evaluate(() => new Promise(resolve => {
+    const one = Object.assign(document.createElement('script'), { type: 'module', src: '/assets/not-there.js' });
+    one.addEventListener('error', resolve);
+    document.head.append(one);
+  }));
+  await page.waitForTimeout(1500);
+  assert.equal(await line.inputValue(), 'Buy a present for', 'What somebody is typing stays');
+  await close();
+}
+
+/** The app arrives, but it breaks before it shows anything. Then the page does not say "Loading…" for ever. */
+async function appBreaks({ browser, origin }) {
+  const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0);
+  const broken = route => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made up")' });
+  await page.route(APP, broken);
+  await page.reload({ waitUntil: 'commit' });
+  await page.getByText('Loading…', { exact: true }).waitFor();
+  await page.getByText('The page could not start.').waitFor({ timeout: 20_000 });
+  await page.unroute(APP, broken);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.locator('.home h1').waitFor();
+  await close();
+}
+
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }

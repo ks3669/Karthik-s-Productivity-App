@@ -390,6 +390,7 @@ async function theScene(browser, origin) {
   await done();
 
   for (const size of [...SMALL, [820, 1180], [1280, 800], [1720, 950]]) await theSceneOn(browser, origin, size);
+  await theMenuLeftOpen(browser, origin);
 }
 
 /** From edge to edge: the picture is as wide as the window and ends with it, and nothing stands around it. */
@@ -454,6 +455,30 @@ async function onlyThePicture({ page, line, main, later, press }) {
   assert.equal(await faint(main), false, 'In a pause nothing goes away');
   await line.fill('');
   await press('Reset');
+}
+
+/** The menu is open, and the Back of the browser leads into the picture, which has no menu. Everything there can still be pressed. */
+async function theMenuLeftOpen(browser, origin) {
+  const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 90, view: 'scene', soundEnabled: false };
+  const { page, press, button, opens, done } = await openGuest(browser, origin, { viewport: { width: 1280, height: 800 } }, { timer, reminders: [] });
+  await page.evaluate(() => localStorage.setItem('workspace.sidebar.mode', 'hidden'));
+  await page.reload();
+  await opens(page.locator('.timer'));
+  await press('Back to Home');
+  await opens(page.locator('.home'));
+  await press('Open sidebar');
+  await page.locator('.ws-shade').waitFor();
+  await page.goBack();
+  await opens(page.locator('.timer'));
+  assert.equal(await page.locator('.ws-stage').evaluate(one => one.inert), false, 'the picture can be used after the menu was left open');
+  await press('Resume');
+  await button('Pause').waitFor();
+  await press('Pause');
+  // On the way back the menu is closed.
+  await press('Back to Home');
+  await opens(page.locator('.home'));
+  assert.equal(await page.locator('.ws-shade').count(), 0);
+  await done();
 }
 
 /** On one screen: all of it is in reach, also when reminders are due and when a round is over, and nothing moves for who asked for that. */
