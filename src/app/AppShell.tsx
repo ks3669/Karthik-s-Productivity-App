@@ -279,8 +279,12 @@ function WorkspaceHeader({
  * What stands around the page: a sidebar in one of its forms, the five buttons of a phone, or nothing. The
  * picture of the focus timer takes the whole window (`full`), and its page has the way back.
  */
-function useFrame({ compact, mode }: ReturnType<typeof useSidebar>, isPicture: boolean) {
+function useFrame({ compact, mode, setOpen }: ReturnType<typeof useSidebar>, isPicture: boolean) {
   const frame = isPicture ? 'full' : compact ? 'dock' : mode;
+  // The picture has no menu. One that is still open, after the Back of the browser, would hold the page.
+  useLayoutEffect(() => {
+    if (isPicture) setOpen(false);
+  }, [isPicture, setOpen]);
   useLayoutEffect(colourBrowserBar, [frame]);
   return frame;
 }
