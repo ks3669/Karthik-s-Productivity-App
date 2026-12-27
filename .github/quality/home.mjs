@@ -498,6 +498,35 @@ async function theWordsOnIt(browser, origin) {
   return { context, errors, left };
 }
 
+/**
+ * A cheap phone shows the picture together with the words, because it is asked for before the page is drawn.
+ * And nothing big in it is see-through or filtered as a whole: a browser paints that twice.
+ */
+async function theLightPicture(browser, origin) {
+  const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
+  await page.waitForLoadState('networkidle');
+  const files = [];
+  page.on('request', request => files.push(new URL(request.url()).pathname));
+  const buttons = page.waitForRequest(/\/assets\/motionFeatures-/);
+  await page.reload();
+  await buttons;
+  await page.locator('.sea-hills').waitFor();
+  // The buttons ask for `motionFeatures` as soon as they are drawn. So whatever comes before it did not wait for the page.
+  const [picture, drawn] = ['Sea-', 'motionFeatures-'].map(name => files.findIndex(file => file.startsWith('/assets/' + name)));
+  assert(picture >= 0 && picture < drawn, `The picture is asked for before the page is drawn: ${files.join(' ')}`);
+  await page.evaluate(() => Promise.all(document.querySelector('.sea').getAnimations().map(({ finished }) => finished)));
+  const heavy = await page.evaluate(looks => looks.flatMap(look => {
+    document.body.dataset.themePalette = look;
+    return [...document.querySelectorAll('.sky, .sky *')].filter(part => {
+      const [{ opacity, filter }, { width, height }] = [getComputedStyle(part), part.getBoundingClientRect()];
+      return (filter !== 'none' || opacity < 1) && width * height > 200 * 200;
+    }).map(part => `${look}: ${part.getAttribute('class') ?? part.outerHTML.slice(0, 80)}`);
+  }), ['velvet', 'monochrome', 'classic', 'matcha', 'sandstone', 'lavender']);
+  assert.deepEqual(heavy, [], 'Nothing big is painted twice');
+  console.log('Home: the picture is asked for first and is light to paint passed');
+  return { context, errors, left };
+}
+
 /** The picture, only the colours of the look, or plain white and black: chosen on Home, and there from the first moment. */
 async function theBackground(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
@@ -791,6 +820,7 @@ export async function checkHome(browser, origin) {
   await run('damaged reminders', () => withDamagedReminders(browser, origin));
   await run('the picture', () => thePicture(browser, origin));
   await run('the words on the picture', () => theWordsOnIt(browser, origin));
+  await run('the light picture', () => theLightPicture(browser, origin));
   await run('the background', () => theBackground(browser, origin));
   await run('ways to begin', () => theWaysToBegin(browser, origin));
   await run('a started note', () => aStartedNote(browser, origin));
