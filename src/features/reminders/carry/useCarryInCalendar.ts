@@ -31,8 +31,6 @@ interface CalendarCarryOptions extends CalendarNow {
   onTurn: (way: -1 | 1) => void;
 }
 
-/** A capsule in a day is no wider than the day, but its words need some room. */
-const LEAST_ROOM = 104;
 /** So near to a side the calendar turns. A finger is not as exact as a mouse. */
 const SIDE_PX = { mouse: 14, finger: 20 };
 /** Picked up near a side already, it has to go a little further out. Nobody meant the side yet. */
@@ -132,9 +130,7 @@ export function useCarryInCalendar(
     }
     const was = readTurn(id, reminders);
     if (!was) return null;
-    const isDay = part.matches('.cal-day');
-    const room = isDay ? Math.max(part.clientWidth + 10, LEAST_ROOM) : undefined;
-    const place = { ...placeOnDay(was, part.dataset.day ?? null, lines, { reminders, ownOrder, now }), room };
+    const place = placeOnDay(was, part.dataset.day ?? null, lines, { reminders, ownOrder, now });
     last.current = { asked, place };
     return place;
   };
@@ -154,7 +150,7 @@ export function useCarryInCalendar(
       const item = place?.items.find((one) => one.reminder.id === reminder.id);
       if (!place || !item) return null;
       setHeld({ item, at, slot: [...calendar.current!.querySelectorAll('.cal-day')].indexOf(part) });
-      return { id, words, kind: reminder.category ?? reminder.tag, place };
+      return { id, words, place };
     },
     placeAt(hand, id) {
       const part = placeUnder(hand);

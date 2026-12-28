@@ -111,7 +111,7 @@ export function useCarryInList(
       const lines = linesOf(row.parentElement);
       const index = lines.findIndex((line) => line.id === id);
       const place = placeIn(lines.filter((line) => line.id !== id), index, was);
-      return place && { id, words, kind: was.reminder.category ?? undefined, place };
+      return place && { id, words, place };
     },
     placeAt(hand, id) {
       const was = get(id);
