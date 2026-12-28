@@ -87,9 +87,9 @@ export const opened = part => until(async () => (await part.first().innerText())
  * time for the clock of the page. With `google` the site offers that way too, and it is the address of
  * whoever signs in there.
  */
-export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google } = {}) {
+export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google, rows, late } = {}) {
   const errors = [];
-  const server = { rows: serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null,
+  const server = { rows: rows ?? serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null,
     auth: {}, asked: [], username, email: 'ann@example.invalid', mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
@@ -102,6 +102,10 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
     const url = new URL(request.url());
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (url.origin === origin && !url.pathname.startsWith('/api/')) {
+      if (late?.file.test(url.pathname)) {
+        late.asked = true;
+        await late.arrives;
+      }
       if (!google || !url.pathname.endsWith('.js')) return route.continue();
       const { body, headers } = await answerLikeVercel(url.pathname);
       return route.fulfill({ headers, body: String(body).replace(/(\{BASE_URL:[^{}]*)\}/, '$1,VITE_OAUTH_GOOGLE_ENABLED:"true"}') });
@@ -169,7 +173,8 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
     ...(!signedIn && Object.fromEntries(Object.entries({ ...GUEST, ...saved }).map(([key, value]) => [key, JSON.stringify(value)]))) });
   const page = await context.newPage();
   if (now) await page.clock.install({ time: now });
-  await page.goto(origin + address);
+  // Firefox says that a page has loaded only once a file that is held back is there as well.
+  await page.goto(origin + address, late && { waitUntil: 'commit' });
   await page.locator('.ws-shell, .gate').first().waitFor();
   const button = name => page.getByRole('button', { name, exact: true });
   const row = name => page.getByRole('group', { name, exact: true });

@@ -1,3 +1,5 @@
+import { isMoving, slidePage } from '../../../../core/ui/slidePage';
+
 /** The line that something opened in, with all that belongs to it: a row, or the line to add one. */
 export const homeOf = (part: Element) => part.closest('.row, .pill') ?? part;
 
@@ -6,20 +8,17 @@ export const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduc
 
 /**
  * What opens near the lower edge comes into sight, along with the opening and not after it. The line
- * it belongs to stays in sight as well.
+ * it belongs to stays in sight as well. Returns how to call it off.
  */
-export function bringIntoSight(part: HTMLElement) {
+export function bringIntoSight(part: HTMLElement): () => void {
   const page = part.closest<HTMLElement>('.ws-stage-body');
-  if (!page) return;
-  const look = () => {
+  if (!page) return () => {};
+  const from = page.scrollTop;
+  const goal = () => {
     const edge = page.getBoundingClientRect();
     const missing = part.getBoundingClientRect().bottom + 18 - edge.bottom;
     const room = homeOf(part).getBoundingClientRect().top - edge.top - 12;
-    const up = Math.min(missing, room);
-    if (up > 0) page.scrollBy({ top: up, behavior: isStill() ? 'auto' : 'smooth' });
+    return Math.max(from, page.scrollTop + Math.min(missing, room));
   };
-  look();
-  // The last line of a page has nothing below it yet. There is only room to move once it has opened.
-  const opening = part.closest('.unfold')?.getAnimations() ?? [];
-  void Promise.allSettled(opening.map((movement) => movement.finished)).then(look);
+  return slidePage(page, goal, () => isMoving(part.closest('.unfold'), part.firstElementChild));
 }

@@ -290,13 +290,23 @@ async function vault(browser, origin) {
   assert.equal(await page.getByText(kept).count(), 0, 'the key is gone from the page');
   assert(!JSON.stringify([...server.rows]).includes('Cloud plan'), 'the server cannot read the notes any more');
 
-  // The key that was shown really opens the vault again.
-  // "Delete my account" comes in a file of its own. When it is late, nothing may move away from under a finger.
-  let arrive;
-  const late = new Promise(resolve => { arrive = resolve; });
-  await page.route(/\/DeleteAccount[^/]*\.js/, async route => { await late; await route.continue(); });
   await press('Lock vault');
   await page.getByText('Unlock your private vault').waitFor();
+  await done();
+  await opensAgain(browser, origin, server.rows, kept);
+}
+
+/**
+ * The key that was shown really opens the vault again, also on another device. "Delete my account" comes in a file of
+ * its own. When it is late, nothing may move away from under a finger. A device that is new here has no file yet:
+ * the settings load this one as well, and a browser that has it once may never ask for it again.
+ */
+async function opensAgain(browser, origin, rows, kept) {
+  let arrive;
+  const late = { file: /\/DeleteAccount[^/]*\.js/, arrives: new Promise(resolve => { arrive = resolve; }) };
+  const { page, button, press, done } = await open(browser, origin, DESKTOP, true, undefined, { rows, late });
+  await page.getByText('Unlock your private vault').waitFor();
+  await until(() => late.asked, 'the last part is asked for');
   const places = () => page.locator('.gate').evaluate(gate => [...gate.querySelectorAll('h1, input, .auth-form button, .auth-ways button')]
     .map(part => Math.round(part.getBoundingClientRect().top)).join());
   const before = await places();

@@ -56,6 +56,7 @@ export async function checkCalendar(browser, origin) {
     besideTheList(browser, origin, PHONE),
     somethingNew(browser, origin, DESKTOP),
     somethingNew(browser, origin, PHONE),
+    inOneGo(browser, origin, PHONE),
     withKeys(browser, origin, DESKTOP),
     withoutMovement(browser, origin, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' })
   ]);
@@ -245,6 +246,57 @@ async function aDay(browser, origin, screen) {
   await button(/^Today Wed/).click();
   await button('Next week').click();
   await page.locator('.cal-picked').waitFor({ state: 'detached' });
+  await done();
+}
+
+/**
+ * What opens below comes up in one movement. When the page rested in between and then moved again, a press on what
+ * already stood there missed. A finger that comes down on the way has the page: nothing moves under it any more.
+ */
+async function inOneGo(browser, origin, screen) {
+  const { page, name, button, entry, picked, rested, done } = await openCalendar(browser, origin, screen);
+  await button('Next week').click();
+  await rested();
+  const stage = page.locator('.ws-stage-body');
+  const press = entry('2026-12-29', 'Read chapter 3');
+  await press.scrollIntoViewIfNeeded();
+  /** Presses it and notes on every frame how far the page is. With `touched` a finger comes down on the way. */
+  const way = touched => press.evaluate((part, touched) => new Promise(done => {
+    const page = document.querySelector('.ws-stage-body');
+    const places = [page.scrollTop];
+    // How often it stood still although there was room to go on. At its end it can only wait until it has grown.
+    let still = 0, finger, waits = 0;
+    const rests = [];
+    const look = () => {
+      places.push(page.scrollTop);
+      const hasRoom = page.scrollHeight - page.clientHeight - page.scrollTop > 1;
+      waits = hasRoom && places.at(-1) === places.at(-2) ? waits + 1 : 0;
+      rests.push(waits);
+      const hasMoved = page.scrollTop !== places[0];
+      still = hasMoved && places.at(-1) === places.at(-2) ? still + 1 : 0;
+      if (touched && hasMoved && finger === undefined) {
+        page.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+        finger = page.scrollTop;
+      }
+      if (still > 40 || places.length > 600) done({ places, finger, rests });
+      else requestAnimationFrame(look);
+    };
+    part.click();
+    requestAnimationFrame(look);
+  }), touched);
+  const { places, rests } = await way(false);
+  assert.ok(places.at(-1) - places[0] > 60, `${name}: the page moves to what has opened`);
+  const moves = places.map((place, i) => place !== places[i - 1]);
+  const [first, last] = [moves.indexOf(true, 1), moves.lastIndexOf(true)];
+  assert.ok(Math.max(...rests.slice(first - 1, last)) < 6, `${name}: it does not rest and go on again: ${places}`);
+  assert.deepEqual(places, places.toSorted((a, b) => a - b), `${name}: and never turns back`);
+  await picked.locator('.row-title').getByText('Read chapter 1', { exact: true }).waitFor();
+
+  await button('Close day reminders').click();
+  await picked.waitFor({ state: 'detached' });
+  await rested();
+  const touched = await way(true);
+  assert.equal(touched.places.at(-1), touched.finger, `${name}: a finger on the way holds the page`);
   await done();
 }
 
