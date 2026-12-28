@@ -82,3 +82,23 @@ it('is there at once for somebody who wants less movement', () => {
   slidePage(page, () => 0);
   expect(page.scrollTop).toBe(0);
 });
+
+it('goes on when the arrows go from day to day and do not scroll', () => {
+  slidePage(page, () => 0);
+  const days = page.appendChild(document.createElement('button'));
+  days.addEventListener('keydown', (event) => event.preventDefault());
+  days.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  vi.advanceTimersByTime(1000);
+  expect(page.scrollTop).toBe(0);
+});
+
+it('makes way for the next one, which keeps what it needs', () => {
+  const callOff = slidePage(page, () => 0);
+  vi.advanceTimersByTime(100);
+  slidePage(page, () => 1500);
+  callOff();
+  expect(page.style.overflowAnchor).toBe('none');
+  vi.advanceTimersByTime(1000);
+  expect(page.scrollTop).toBe(1500);
+  expect(page.style.overflowAnchor).toBe('');
+});
