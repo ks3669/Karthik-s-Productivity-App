@@ -1,17 +1,56 @@
-import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react';
 
 const TAKES_KEYBOARD = 'button, [href], input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
-/** The windows that are open, the last one on top. Only that one hears the keyboard. */
-const open: HTMLElement[] = [];
+interface OpenWindow {
+  box: HTMLElement;
+  /** Where the keyboard was in it. */
+  last: Element | null;
+  giveBack: (from: Element) => void;
+}
+
+/** The windows that are open, the last one on top. One that fades away is not among them. */
+const open: OpenWindow[] = [];
+
+/** It hears the keys, also while it fades with none below it. In a `<dialog>`, which lies over all, the browser does that. */
+const isInFront = (one: OpenWindow) => (open.at(-1) ?? one) === one && !document.querySelector('dialog[open]');
 
 /** On the page or in a window below. What lies on top of all, like a card of a reminder or a password manager, is not. */
-const isBehind = (part: HTMLElement) => Boolean(part.closest('.ws-shell')) || open.some((one) => one.contains(part));
+const isBehind = (part: Element) => Boolean(part.closest('.ws-shell')) || open.some(({ box }) => box.contains(part));
+
+/** Where the keyboard belongs after a window that goes in this moment. A next one in its place takes that over. */
+let handedOn: OpenWindow['giveBack'] | undefined;
+
+/** What is switched off now. */
+let off: Element[] = [];
+
+/**
+ * Switches off all that lies behind the window on top, so that no key, press or late part of the app gets there.
+ * Without the quiet line: words that come into it as the window closes would not be read out. A part with an open
+ * `<dialog>` in it stays on, or nobody could press anything in that.
+ */
+export function switchOffBehind(): void {
+  off.forEach((part) => part.removeAttribute('inert'));
+  off = open.length
+    ? [...document.querySelectorAll('.ws-shell > :not(.ws-stage), .ws-stage > :not(.said-place)'), ...open.slice(0, -1).map(({ box }) => box)]
+        .filter((part) => !part.querySelector('dialog[open]'))
+    : [];
+  off.forEach((part) => part.setAttribute('inert', ''));
+}
+
+const partsIn = (box: HTMLElement) =>
+  [...box.querySelectorAll<HTMLElement>(TAKES_KEYBOARD)].filter(
+    (part) => part.tabIndex >= 0 && part.offsetParent && !part.matches(':disabled') && !part.closest('[inert]')
+  );
+
+function hasTaken(part: Element | null, how?: FocusOptions): boolean {
+  if (part instanceof HTMLElement) part.focus(how);
+  return Boolean(part) && document.activeElement === part;
+}
 
 /** Also for a part that is no button, when the one that was pressed goes away. */
 export function takeKeyboard(part: HTMLElement): boolean {
-  part.focus();
-  if (document.activeElement === part) return true;
+  if (hasTaken(part)) return true;
   if (part.hasAttribute('tabindex')) return false;
   // It has the keyboard until the next key.
   part.tabIndex = -1;
@@ -21,11 +60,22 @@ export function takeKeyboard(part: HTMLElement): boolean {
     part.style.outline = '';
   };
   part.addEventListener('blur', forget, { once: true });
-  part.focus({ preventScroll: true });
-  if (document.activeElement === part) return true;
+  if (hasTaken(part, { preventScroll: true })) return true;
   part.removeEventListener('blur', forget);
   forget();
   return false;
+}
+
+/** Where it was, or at the start. A window in which nothing can be pressed right now has the keyboard itself. */
+function takeIn({ box, last }: OpenWindow): void {
+  const places = [last, ...(box.hasAttribute('tabindex') ? [box] : partsIn(box))];
+  if (!places.some((part) => hasTaken(part))) takeKeyboard(box);
+}
+
+/** After something on top is gone: the window below has the keyboard, unless a card over it does. */
+function backToFront(): void {
+  const [front, at] = [open.at(-1), document.activeElement];
+  if (front && !front.box.contains(at) && (!at || at === document.body || isBehind(at))) takeIn(front);
 }
 
 /**
@@ -45,58 +95,69 @@ function keyboardPlace(): (from: Element) => void {
 /**
  * For everything that lies on top of the page. The window takes the keyboard, keeps it while it is there, hears
  * Escape, and gives the keyboard back. It starts at the first button, or at the window if that has a `tabIndex`.
+ * Meanwhile the page behind is switched off. One that fades away says so with `isLeaving`, and may come back.
  */
-export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active: boolean, onEscape: () => void): void {
+export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active: boolean, onEscape: () => void, isLeaving = false): void {
   const escape = useEffectEvent(onEscape);
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!active || !container) return;
-    const giveBack = keyboardPlace();
-    const inside = () =>
-      [...container.querySelectorAll<HTMLElement>(TAKES_KEYBOARD)].filter(
-        (part) => part.tabIndex >= 0 && part.offsetParent && !part.matches(':disabled') && !part.closest('[inert]')
-      );
-    const begin = () => (container.hasAttribute('tabindex') ? container : inside()[0])?.focus();
-    if (!container.contains(document.activeElement)) begin();
-    let last = document.activeElement;
+  const own = useRef<OpenWindow>(undefined);
+  // The page is on again before a part of it that comes in the same moment, like a new note, asks for the keyboard.
+  useLayoutEffect(() => {
+    const box = containerRef.current;
+    if (!active || isLeaving || !box) return;
+    const giveBack = (document.activeElement === document.body && handedOn) || keyboardPlace();
+    const one = (own.current ??= { box, last: null, giveBack });
+    open.push(one);
+    switchOffBehind();
+    return () => {
+      handedOn = one.giveBack;
+      open.splice(open.indexOf(one), 1);
+      switchOffBehind();
+    };
+  }, [active, isLeaving, containerRef]);
 
-    // A note that takes long to load takes the keyboard when it is there. Somebody would write a password into it.
+  useEffect(() => {
+    const one = own.current;
+    if (!active || !one) return;
+    const { box } = one;
+    // A part of the page that came after the window is still on. It does not get the keyboard either.
     const onFocusIn = ({ target }: FocusEvent) => {
-      if (open.at(-1) !== container || !(target instanceof HTMLElement)) return;
-      if (container.contains(target)) last = target;
-      else if (isBehind(target)) {
-        const was = inside().find((part) => part === last);
-        if (was) was.focus();
-        else begin();
-      }
+      if (!open.length || !isInFront(one) || !(target instanceof HTMLElement)) return;
+      if (box.contains(target)) one.last = target;
+      else if (isBehind(target)) takeIn(one);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (open.at(-1) !== container) return;
+      if (!isInFront(one)) return;
       if (event.key === 'Escape') {
         // Else Safari leaves the full screen as well.
         event.preventDefault();
         escape();
       }
       if (event.key !== 'Tab') return;
-      const parts = inside();
+      const parts = partsIn(box);
       const at = document.activeElement;
       const way = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
       // While there is another one on the way, the browser goes there.
-      if (at && at !== container && container.contains(at) && parts.some((part) => at.compareDocumentPosition(part) & way)) return;
+      if (at && at !== box && box.contains(at) && parts.some((part) => at.compareDocumentPosition(part) & way)) return;
       event.preventDefault();
       parts.at(event.shiftKey ? -1 : 0)?.focus();
     };
 
-    open.push(container);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('focusin', onFocusIn);
     return () => {
-      open.splice(open.indexOf(container), 1);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn);
-      giveBack(container);
+      own.current = handedOn = undefined;
+      one.giveBack(box);
+      backToFront();
     };
-  }, [active, containerRef]);
+  }, [active]);
+  useEffect(() => {
+    const one = own.current;
+    if (!one || isLeaving) return;
+    if (one.box.contains(document.activeElement)) one.last = document.activeElement;
+    else takeIn(one);
+  }, [active, isLeaving]);
 }
 
 /**
@@ -105,13 +166,12 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
  */
 export function openModal(whole: HTMLDialogElement): void {
   whole.showModal();
+  // Another window may have switched off the page that this one is in.
+  switchOffBehind();
+  whole.addEventListener('close', () => { switchOffBehind(); backToFront(); }, { once: true });
   const begin = () => {
     if (!whole.open || whole.contains(document.activeElement)) return;
-    [...whole.querySelectorAll<HTMLElement>(TAKES_KEYBOARD)].some((part) => {
-      if (part.tabIndex < 0 || part.matches(':disabled') || part.closest('[inert]')) return false;
-      part.focus({ preventScroll: true });
-      return document.activeElement === part;
-    });
+    partsIn(whole).some((part) => hasTaken(part, { preventScroll: true }));
   };
   begin();
   requestAnimationFrame(begin);

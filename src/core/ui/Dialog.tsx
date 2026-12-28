@@ -37,7 +37,7 @@ export function Dialog({ title, titleId, onClose, closeLabel, className = '', ch
   // While it fades away its buttons are off, so a double press cannot answer twice.
   const open = useIsPresent();
   const [start] = useState(() => fadesFrom({ opacity: 0 }));
-  useFocusTrap(whole, true, onClose);
+  useFocusTrap(whole, true, onClose, !open);
 
   return (
     <m.div

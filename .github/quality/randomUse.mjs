@@ -42,7 +42,8 @@ function whatIsThere() {
 function behindWindow() {
   const [windows, at] = [[...document.querySelectorAll('[aria-modal="true"], dialog[open]')], document.activeElement];
   if (!windows.length || at === document.body || at.closest('.alert-toast-stack') || windows.some(one => one.contains(at))) return null;
-  return `${at.tagName.toLowerCase()} "${(at.getAttribute('aria-label') || at.textContent || '').trim().slice(0, 40)}"`;
+  const name = one => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') || one.querySelector('h2')?.textContent || one.textContent || '').trim().slice(0, 40)}"`;
+  return `${name(at)} behind ${windows.map(name).join(' and ')}`;
 }
 
 /** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
@@ -107,7 +108,7 @@ async function use(browser, origin, seed) {
     await page.locator('.ws-shell, .gate').first().waitFor();
     await app.done();
   } catch (error) {
-    error.message = `${error.message}\n${story.slice(-25).join('\n')}`;
+    error.message = `${error.message}\n${[story[0], ...story.slice(1).slice(-25)].join('\n')}`;
     throw error;
   }
 }

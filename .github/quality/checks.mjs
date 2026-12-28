@@ -4,7 +4,7 @@ import { allowed, checkBoundaries, imports } from './boundaries.mjs';
 import { overlap, report } from './overlap.mjs';
 import { checkStrict, tooMany } from './strict.mjs';
 import { checkStyle, classClashes, codeProblems, contrast, cssProblems, faintWords, unknownNames } from './style.mjs';
-import { WINDOWS, appFiles, missingWindows } from './windowList.mjs';
+import { WINDOWS, appFiles, looseWindows, missingWindows } from './windowList.mjs';
 
 assert.deepEqual(imports("import x from './x'; export * from './y'; import('./z'); // import('./fake')"), ['./x', './y', './z']);
 assert(!allowed('domain/tasks.ts', 'core/storage'));
@@ -49,7 +49,13 @@ assert.deepEqual(missingWindows([aWindow, ['src/b.tsx', 'const a: DialogProps; a
 for (const code of ['<dialog ref={whole}>', '<div\n role="dialog">', '<m.div role="alertdialog">', '<StepWindow\n label="B">']) {
   assert.deepEqual(missingWindows([['src/a.tsx', aWindow[1] + code]], listed), ['src/a.tsx'], `A second window is found: ${code}`);
 }
+for (const code of ['<div aria-modal="true">', '<dialog ref={whole}>', 'whole.showModal()']) {
+  assert.deepEqual(looseWindows([['src/a.tsx', code]]), ['src/a.tsx'], `A window that leaves the page behind on is found: ${code}`);
+}
+assert.deepEqual(looseWindows([['src/a.tsx', 'useFocusTrap(whole, true, onClose); <div aria-modal="true">'],
+  ['src/b.tsx', 'useShowModal(whole); <dialog ref={whole}>'], ['src/c.ts', 'querySelector(\'[aria-modal="true"], dialog[open]\')']]), []);
 const windows = appFiles();
+assert.deepEqual(looseWindows(windows), [], 'Open a window with useFocusTrap, useShowModal or openModal, so that nobody reaches the page behind it');
 assert(windows.length > 100 && missingWindows(windows, []).length > 5, 'The windows of the app are found');
 assert.deepEqual(missingWindows(windows), [], 'Write a new window down in windowList.mjs, so that the browser tests its keyboard');
 assert.deepEqual(WINDOWS.filter(({ file }) => !missingWindows(windows, []).includes(file)), [], 'Every window in the list is still in the app');
