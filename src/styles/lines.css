@@ -392,6 +392,13 @@
   .row-actions > .icon-btn:not(:hover, :focus-visible)::after {
     color: transparent;
   }
+  /* With the few colours somebody has chosen for all pages, "see-through" is one of them, so it would show. */
+  @media (forced-colors: active) {
+    .hover-row:not(:hover) .row-actions:not(:has(:focus-visible)),
+    .row-actions > .icon-btn:not(:hover, :focus-visible)::after {
+      opacity: 0;
+    }
+  }
   /* At the edge of the page there is no room behind the signs, so the name stands above them. */
   .row-actions.is-tight > .icon-btn:is(:hover, :focus-visible)::after {
     z-index: 3;

@@ -745,10 +745,19 @@ async function aStartedNote(browser, origin) {
       `At ${width}: ${JSON.stringify(parts)}`);
     // Enter does the first line, and this one is called that. The letters of a phone cover the lower half of the page,
     // so there the line went up to the top. On a big screen everything that was found is in sight.
-    const [first] = await page.locator('.universal-result-btn').evaluateAll(all => all.map(line =>
-      ({ words: line.innerText, isLit: line.classList.contains('is-active'), bottom: line.getBoundingClientRect().bottom })));
+    const firstLine = async () => (await page.locator('.universal-result-btn').evaluateAll(all => all.map(line =>
+      ({ words: line.innerText, isLit: line.classList.contains('is-active'), bottom: line.getBoundingClientRect().bottom }))))[0];
+    // The page begins to slide only when the browser has told how big the list is. Before that it stands still as well.
+    const lowest = width < 700 ? 844 / 2 : 844;
+    const isThere = async () => {
+      const { y, height } = await panel.boundingBox();
+      return (await firstLine()).bottom < lowest && (width < 700 || y + height <= 844);
+    };
+    for (let tries = 0; tries < 60 && !await isThere(); tries += 1) await page.waitForTimeout(80);
+    await staysInPlace(page, panel);
+    const first = await firstLine();
     const [line, all] = [await field.boundingBox(), await panel.boundingBox()];
-    assert(first.isLit && first.words.startsWith('Send the December invoice') && line.y > 58 && first.bottom < (width < 700 ? 844 / 2 : 844),
+    assert(first.isLit && first.words.startsWith('Send the December invoice') && line.y > 58 && first.bottom < lowest,
       `At ${width}: ${JSON.stringify({ first, line })}`);
     assert(width < 700 || all.y + all.height <= 844, `At ${width} all that was found is in sight: ${JSON.stringify(all)}`);
     await shot(page, 'home-found-' + width);

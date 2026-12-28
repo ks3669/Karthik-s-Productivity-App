@@ -304,6 +304,13 @@
       background: none;
     }
   }
+  /* As in lines.css: with chosen colours only this hides something. */
+  @media (forced-colors: active) {
+    .reminders .row-line:not(:hover) > .rem-drag-handle,
+    .rem-tag:not(:hover) > .rem-cat-clear-btn:not(:focus-visible) {
+      opacity: 0;
+    }
+  }
   @media (hover: none) {
     /* Taking the category off is on the row's own list instead. */
     .rem-drag-handle,
