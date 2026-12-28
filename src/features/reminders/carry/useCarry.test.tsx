@@ -61,7 +61,7 @@ const key = (name: string, more: KeyboardEventInit = {}) => {
 /** Lets the next frame come, in which the page looks where the hand is. */
 const frame = () => act(async () => { await vi.advanceTimersByTimeAsync(20); });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const capsule = () => document.querySelector('.carry');
+const card = () => document.querySelector('.carry');
 const lift = async (to = 150) => {
   hand('pointerdown');
   hand('pointermove', 20);
@@ -83,7 +83,7 @@ afterEach(() => {
   // For a moment after a carry the next press is still swallowed. That must not reach into the next test.
   vi.advanceTimersByTime(100);
   box.remove();
-  expect(capsule()).toBeNull();
+  expect(card()).toBeNull();
   expect(document.body.className).toBe('');
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -96,34 +96,20 @@ describe('with a mouse', () => {
     expect(inHand).toBeNull();
     hand('pointermove', 20);
     expect(inHand).toEqual({ id: 'milk', place: PLACES[0] });
-    expect(capsule()!.textContent).toBe('Buy milk');
-    expect(capsule()!.getAttribute('aria-hidden')).toBe('true');
+    expect(card()!.textContent).toBe('Buy milk');
+    expect(card()!.getAttribute('aria-hidden')).toBe('true');
     expect(document.body.className).toBe('is-carrying');
 
     hand('pointermove', 150);
     await frame();
     expect(inHand!.place).toBe(PLACES[1]);
-    expect(capsule()!.textContent).toBe('Buy milkFriday');
+    expect(card()!.textContent).toBe('Buy milkFriday');
     expect(putDown).not.toHaveBeenCalled();
     hand('pointerup', 150);
     expect(putDown).toHaveBeenCalledExactlyOnceWith('milk', PLACES[1]);
     expect(inHand).toBeNull();
     // Nothing moves in this test, so nobody saw it land.
     expect(show).toHaveBeenCalledExactlyOnceWith('milk');
-  });
-
-  it('has a small capsule from the start where there is little room', async () => {
-    hand('pointerdown');
-    hand('pointermove', 20);
-    expect(capsule()!.matches('.is-small')).toBe(false);
-    hand('pointerup', 20);
-
-    home = { ...PLACES[0], room: 104 };
-    hand('pointerdown');
-    hand('pointermove', 20);
-    expect(capsule()!.matches('.is-small')).toBe(true);
-    expect(capsule()!.textContent).toBe('Buy milk');
-    hand('pointerup', 20);
   });
 
   it('does not press what lies below at the end, but takes the next press', async () => {
@@ -182,14 +168,14 @@ describe('with a mouse', () => {
   it('changes nothing where it was, where nothing is, and where it is refused with a reason', async () => {
     await lift(60);
     // What it is already is not news.
-    expect(capsule()!.textContent).toBe('Buy milk');
+    expect(card()!.textContent).toBe('Buy milk');
     hand('pointerup', 60);
     await lift(900);
-    expect(capsule()!.classList.contains('is-no')).toBe(true);
+    expect(card()!.classList.contains('is-no')).toBe(true);
     hand('pointerup', 900);
     expect(say).not.toHaveBeenCalled();
     await lift(250);
-    expect(capsule()!.classList.contains('is-no')).toBe(true);
+    expect(card()!.classList.contains('is-no')).toBe(true);
     hand('pointerup', 250);
     expect(say).toHaveBeenCalledExactlyOnceWith('That day is over');
     expect(putDown).not.toHaveBeenCalled();
@@ -216,7 +202,7 @@ describe('with a mouse', () => {
     expect(inHand).toBeNull();
     await lift();
     act(() => root.unmount());
-    expect(capsule()).toBeNull();
+    expect(card()).toBeNull();
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: 150, pointerId: 1 }));
     expect(putDown).not.toHaveBeenCalled();
   });

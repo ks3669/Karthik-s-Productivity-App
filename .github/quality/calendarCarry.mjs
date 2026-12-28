@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, PHONE, REMINDERS, SAVED, openCalendar } from './calendar.mjs';
-import { IN_HAND } from './carry.mjs';
+import { IN_HAND, liftsItself } from './carry.mjs';
 
 // Carrying a reminder in the calendar: to another day of the week or the month, to "Any day" and back. Its
 // time and how often it comes stay the same. Held at a side, the calendar turns. A mouse pulls and a
@@ -42,8 +42,8 @@ async function openWithHand(browser, origin, screen) {
     /** What stands on a day or under "Any day", with "----" where the others make room. */
     lines: iso => place(iso).locator('.cal-items > li:visible').evaluateAll(lines => lines.map(line =>
       line.matches('.cal-gap') ? '----' : line.innerText.replace(/\s+/g, ' ').trim())),
-    /** What the capsule at the hand says, or nothing when the hand is empty. */
-    capsule: () => page.locator(IN_HAND).evaluateAll(hands => hands.map(one => one.querySelector('span').textContent).join()),
+    /** What the card in the hand says, or nothing when the hand is empty. */
+    card: () => page.locator(IN_HAND).evaluateAll(hands => hands.map(one => one.querySelector('.cal-title').textContent).join()),
     async lift(iso, title) {
       const { x, y } = await at(iso, title);
       await page.mouse.move(x, y);
@@ -86,12 +86,12 @@ async function openWithHand(browser, origin, screen) {
 }
 
 async function toAnotherDay(browser, origin) {
-  const { page, all, day, entry, picked, button, lines, capsule, at, lift, over, says, isSaved, undo, looked, done } = await openWithHand(browser, origin, DESKTOP);
+  const { page, all, day, entry, picked, button, lines, card, at, lift, over, says, isSaved, undo, looked, done } = await openWithHand(browser, origin, DESKTOP);
   let before = await all();
 
   // Nothing changes before it is let go. The clock decides where it stands on its new day.
-  await lift('2026-12-23', 'Call the dentist');
-  assert.equal(await capsule(), 'Call the dentist');
+  await liftsItself(page, 'a day', entry('2026-12-23', 'Call the dentist'), () => lift('2026-12-23', 'Call the dentist'));
+  assert.equal(await card(), 'Call the dentist');
   await over('2026-12-24');
   assert.deepEqual(await lines('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train', '----']);
   assert.deepEqual(await lines('2026-12-23'), ['Buy milk']);
@@ -210,12 +210,12 @@ async function overTheSide(browser, origin) {
 }
 
 async function inAMonth(browser, origin) {
-  const { page, heading, lines, lift, over, says, isSaved, undo, button, looked, done } = await openWithHand(browser, origin, DESKTOP);
+  const { page, heading, entry, lines, lift, over, says, isSaved, undo, button, looked, done } = await openWithHand(browser, origin, DESKTOP);
   await button('Month').click();
   await page.getByLabel('Month Calendar').waitFor();
   await looked();
   // On a full day there is only room for some. The one that was put there is among them.
-  await lift('2026-12-23', 'Buy milk');
+  await liftsItself(page, 'a month', entry('2026-12-23', 'Buy milk'), () => lift('2026-12-23', 'Buy milk'));
   await over('2026-12-29', 0.95);
   assert.deepEqual(await lines('2026-12-29'), ['Read chapter 1', '----', '5 more']);
   await page.mouse.up();
@@ -260,14 +260,14 @@ async function fingerOn(page, looked) {
 
 /** The phone is a little lower than others, so that the page is long enough to scroll. */
 async function byFinger(browser, origin) {
-  const { page, name, all, lines, capsule, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { ...PHONE.viewport, height: 740 } });
+  const { page, name, all, entry, lines, card, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { ...PHONE.viewport, height: 740 } });
   const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
 
   // A finger that moves at once scrolls.
   let from = await at('2026-12-24', 'Book the train');
   // Both are sent together. To wait for the answer in between would be a rest, and on a slow machine a long one.
   await Promise.all([touch('touchStart', from), slide(from, { x: from.x, y: from.y - 160 })]);
-  assert.equal(await capsule(), '');
+  assert.equal(await card(), '');
   assert.ok(await scrolled() > 80, `${name}: the page scrolls under a finger that does not rest`);
   await touch('touchEnd');
   const stop = () => stage.evaluate(part => { const was = part.scrollTop; part.scrollTop = 0; return was; });
@@ -277,8 +277,10 @@ async function byFinger(browser, origin) {
   await bring('2026-12-24');
   from = await at('2026-12-23', 'Buy milk');
   const top = await scrolled();
-  await rest(from);
-  assert.equal(await capsule(), 'Buy milk');
+  await liftsItself(page, name, entry('2026-12-23', 'Buy milk'), () => rest(from));
+  assert.equal(await card(), 'Buy milk');
+  const { y, height } = await page.locator(IN_HAND).locator('.cal-ev').boundingBox();
+  assert.ok(y + height < from.y, `${name}: it floats above the finger, where it can be seen`);
   await slide(from, { ...await on('2026-12-24'), x: from.x });
   await looked();
   assert.ok((await lines('2026-12-24')).includes('----'));
@@ -307,7 +309,7 @@ async function byFinger(browser, origin) {
   await looked();
   await touch('touchStart', await on('2026-12-29', 0.8));
   await page.waitForTimeout(600);
-  assert.equal(await capsule(), '');
+  assert.equal(await card(), '');
   await touch('touchEnd');
   assert.deepEqual(await all(), before);
   await done();
@@ -353,6 +355,7 @@ async function withoutMovement(browser, origin) {
   await over('2026-12-25');
   assert.deepEqual(await lines('2026-12-25'), ['8 AM Water the plants', '----']);
   assert.equal(await page.evaluate(() => document.getAnimations().filter(one => one.effect.getTiming().duration > 20).length), 0, 'nothing slides');
+  assert.equal(await page.locator('.carry-card').evaluate(card => getComputedStyle(card).transform), 'matrix(1, 0, 0, 1, 0, 0)', 'nothing leans');
   await page.mouse.up();
   await isSaved('milk', { date: '2026-12-25' });
   // Nobody could see it land, so a light says for a moment where it is now.

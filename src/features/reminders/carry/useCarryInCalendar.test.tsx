@@ -123,7 +123,7 @@ const undo = async () => {
 const on = (day: string | null) => seen(placeOf(day)).map((line) => (line.matches('.cal-gap') ? '----' : (line.querySelector('.cal-title') ?? line).textContent));
 const scheduleOf = (id: string) => page.saved.reminders.find((one) => one.id === id)!.schedule;
 const plain = () => page.saved.reminders.map(({ id, schedule, tag }) => [id, schedule, tag]);
-const capsule = () => document.querySelector('.carry');
+const card = () => document.querySelector('.carry');
 const button = (name: string) => all('button').find((one) => (one.getAttribute('aria-label') ?? one.textContent) === name)!;
 const press = (part: Element) => act(() => void part.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
 
@@ -156,7 +156,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   vi.advanceTimersByTime(100);
   stage.remove();
-  expect(capsule()).toBeNull();
+  expect(card()).toBeNull();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -168,7 +168,7 @@ describe('carrying in the calendar', () => {
     await open();
     const before = plain();
     await lift('dentist', '2026-12-23');
-    expect(capsule()?.querySelector('span')?.textContent).toBe('dentist');
+    expect(card()?.querySelector('.cal-title')?.textContent).toBe('dentist');
     expect(on('2026-12-23')).toEqual(['----', 'milk', 'slides']);
     expect(onLift).toHaveBeenCalledTimes(1);
 
@@ -246,7 +246,7 @@ describe('carrying in the calendar', () => {
     await lift('milk', '2026-12-23');
     await over('2026-12-21');
     expect(on('2026-12-21')).toEqual([]);
-    expect(capsule()?.className).toContain('is-no');
+    expect(card()?.className).toContain('is-no');
     expect(all('.is-under')).toEqual([]);
     await drop();
     await lift('plants', '2026-12-24');
@@ -294,7 +294,7 @@ describe('carrying in the calendar', () => {
 
     await open(SAVED, false);
     await lift('milk', '2026-12-23');
-    expect(capsule()).toBeNull();
+    expect(card()).toBeNull();
     hand('pointerup');
   });
 });
@@ -448,13 +448,13 @@ describe('carrying with a finger', () => {
     hand('pointerdown', words());
     await goTo(450, 230);
     await wait(500);
-    expect(capsule()).toBeNull();
+    expect(card()).toBeNull();
     hand('pointerup');
 
     at = { x: 450, y: 245 };
     hand('pointerdown', words());
     await wait(400);
-    expect(capsule()).not.toBeNull();
+    expect(card()).not.toBeNull();
     await over('2026-12-25');
     await drop();
     expect(scheduleOf('milk')).toMatchObject({ date: '2026-12-25' });

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { liftOff, type Capsule, type Hand } from './capsule';
+import { liftOff, type Hand, type LiftedCard } from './liftedCard';
 import './carry.css';
 
-export type { Hand } from './capsule';
+export type { Hand } from './liftedCard';
 
 /** A place where something can be put down. Add to it whatever `putDown` has to know. */
 export interface CarryPlace {
@@ -11,19 +11,15 @@ export interface CarryPlace {
   key: string;
   /** What the thing would become here: "Friday", "Finance", "6 PM". Leave it out when only its order changes. */
   words?: string;
-  /** Nothing can be put here, and this says why. The capsule is pale, and letting go takes the thing back. */
+  /** Nothing can be put here, and this says why. The card is pale, and letting go takes the thing back. */
   refuses?: string;
-  /** For a narrow place, such as a day of the week: the capsule is small and no wider than this. */
-  room?: number;
 }
 
 /** What is picked up. */
 export interface Thing<Place extends CarryPlace> {
   id: string;
-  /** Its words on the page. The capsule lifts off from them. */
+  /** Its words on the page. The whole card around them is lifted. */
   words: HTMLElement;
-  /** The colour of the dot, as in `data-kind`. */
-  kind?: string;
   /** Where it stands now. To let go there changes nothing. */
   place: Place;
 }
@@ -44,7 +40,7 @@ export interface CarryRules<Place extends CarryPlace> {
   placeBeside?: (from: Place, way: -1 | 1, id: string) => Place | null;
   /** Do it, and say it with "Undo". It is only asked for another place, and only when that takes the thing. */
   putDown: (id: string, place: Place) => void;
-  /** The words of the thing where it stands now. The capsule sinks into them. */
+  /** The words of the thing where it stands now. The card settles around them. */
   wordsOf: (id: string, place: Place) => HTMLElement | null;
   /** It was put down where nobody saw it land. Light it up. */
   show: (id: string) => void;
@@ -85,7 +81,7 @@ const endWriting = () => {
  * Picking something up, carrying it and putting it down, with a mouse, a finger or Alt and the arrow
  * keys. Everything inside `root` can be picked up that the `rules` say yes to.
  *
- * The hook knows the hand and the capsule. What can be picked up, where it can land and what that means
+ * The hook knows the hand and the card in it. What can be picked up, where it can land and what that means
  * is in the rules, and whoever uses the hook draws the gap where `place` is and hides the thing itself.
  * Nothing changes before somebody lets go. Escape takes it back, and so does everything unexpected.
  */
@@ -107,7 +103,7 @@ export function useCarry<Place extends CarryPlace>(
     let press: { thing: Thing<Place>; on: Element; from: Hand; pointer: number; timer: number } | null = null;
     let carry: {
       thing: Thing<Place>;
-      capsule: Capsule;
+      card: LiftedCard;
       place: Place | null;
       from: Hand;
       isStirred: boolean;
@@ -131,16 +127,16 @@ export function useCarry<Place extends CarryPlace>(
 
     const follow = () => {
       if (!carry) return;
-      const { thing, capsule, from } = carry;
+      const { thing, card, from } = carry;
       carry.isStirred ||= Math.hypot(hand.x - from.x, hand.y - from.y) > STIR_PX;
       const place = carry.isStirred ? latest.current.placeAt(hand, thing.id) : thing.place;
       if (place?.key !== carry.place?.key) {
         carry.place = place;
         setInHand({ id: thing.id, place });
         const isHome = place?.key === thing.place.key;
-        capsule.say((!isHome && place?.words) || '', { isRefused: !place || Boolean(place.refuses), room: place?.room });
+        card.say((!isHome && place?.words) || '', { isRefused: !place || Boolean(place.refuses) });
       }
-      capsule.follow(hand);
+      card.follow(hand);
     };
     const scrollAtEdge = (ms: number) => {
       const view = scroller?.getBoundingClientRect();
@@ -192,9 +188,7 @@ export function useCarry<Place extends CarryPlace>(
       window.getSelection()?.removeAllRanges();
       document.body.classList.add('is-carrying');
       if (hand.isFinger) navigator.vibrate?.(8);
-      carry = { thing, place: thing.place, from: hand, isStirred: false, lastPress, capsule: liftOff(thing.words, thing.kind, hand) };
-      // In a narrow place it is small from the start.
-      carry.capsule.say('', { room: thing.place.room });
+      carry = { thing, place: thing.place, from: hand, isStirred: false, lastPress, card: liftOff(thing.words, hand) };
       flushSync(() => setInHand({ id: thing.id, place: thing.place }));
       frame = requestAnimationFrame(loop(performance.now()));
     };
@@ -218,7 +212,7 @@ export function useCarry<Place extends CarryPlace>(
     const end = (isPutDown: boolean) => {
       const was = finish();
       if (!was) return;
-      const { thing, place, capsule } = was;
+      const { thing, place, card } = was;
       const lands = isPutDown && place && !place.refuses && place.key !== thing.place.key ? place : null;
       const { putDown, say, show, wordsOf } = latest.current;
       flushSync(() => {
@@ -226,7 +220,7 @@ export function useCarry<Place extends CarryPlace>(
         if (lands) putDown(thing.id, lands);
         else if (isPutDown && place?.refuses) say(place.refuses);
       });
-      const isSeen = capsule.sinkInto(wordsOf(thing.id, lands ?? thing.place), scroller?.getBoundingClientRect());
+      const isSeen = card.settleInto(wordsOf(thing.id, lands ?? thing.place), scroller?.getBoundingClientRect());
       if (!isSeen && lands) show(thing.id);
     };
 
@@ -289,7 +283,7 @@ export function useCarry<Place extends CarryPlace>(
       page.removeEventListener('contextmenu', keepMenu);
       page.removeEventListener('dragstart', keepWords);
       letGoOfPress();
-      finish()?.capsule.remove();
+      finish()?.card.remove();
     };
   }, [root]);
 

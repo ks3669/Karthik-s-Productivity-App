@@ -1,15 +1,71 @@
 import assert from 'node:assert/strict';
 
-// Carrying a reminder to another place in the list. Where it would land the others make room, and a
-// small capsule at the hand says what it would become. Nothing changes before it is let go. Then one
+// Carrying a reminder to another place in the list. The card itself lifts off the page, leans a little and
+// goes with the hand. Where it would land the others make room, and at its edge it says what it would become. Nothing changes before it is let go. Then one
 // quiet line says so with an "Undo". A mouse pulls, a finger rests first, and Alt with the arrow keys
 // does the same. The workspace is a guest with made-up reminders and its own clock.
 
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
 const REMINDERS = 'karthik_playground_reminders_v1';
-/** The capsule at the hand. The one that was just put down still sinks into its place for a moment, and is no longer it. */
+/** The card in the hand. The one that was just put down still settles into its place for a moment, and is no longer it. */
 export const IN_HAND = '.carry:not(.is-down)';
+
+/** How a card lies on the page: how big it is, and where in it each of its parts is. A lean changes none of that. */
+const shapeOf = card => [card, ...card.querySelectorAll('*')].filter(part => part instanceof HTMLElement && part.offsetWidth)
+  .map(({ className, offsetWidth, offsetHeight, offsetLeft, offsetTop }, index) =>
+    ({ className, sizes: [offsetWidth, offsetHeight, ...(index ? [offsetLeft, offsetTop] : [])] }));
+/** Sizes come as whole pixels, and which way they are rounded depends on where a card lies. */
+const isSameShape = (one, other) => one.length === other.length && one.every(({ className, sizes }, index) =>
+  className === other[index].className && sizes.every((size, at) => Math.abs(size - other[index].sizes[at]) <= 1));
+/** The lift is over once nothing moves in the card any more. */
+export const lifted = page => page.waitForFunction(hand => {
+  const card = document.querySelector(hand);
+  return card && card.getAnimations({ subtree: true }).length === 0;
+}, IN_HAND);
+
+/**
+ * Checks what is in the hand against the card it was taken from: the same card part for part, a little bigger,
+ * leaning, and with its paper and its shadow below it. `card` is the way to it on the page, `lift` picks it up.
+ */
+export async function liftsItself(page, name, card, lift) {
+  const shape = await card.evaluate(shapeOf);
+  const place = await card.boundingBox();
+  // What moves while it rises. Anything else would make the browser lay out or paint the page again.
+  await page.evaluate(() => {
+    window.moved = new Set();
+    document.addEventListener('transitionrun', ({ target, propertyName }) => {
+      if (target.closest('.carry')) window.moved.add(propertyName);
+    });
+  });
+  await lift();
+  await lifted(page);
+  const hand = page.locator(IN_HAND);
+  const shapeInHand = await hand.locator('.row, .cal-ev').evaluate(shapeOf);
+  assert.ok(isSameShape(shapeInHand, shape), `${name}: the card in the hand is the same card, ${JSON.stringify([shape, shapeInHand])}`);
+  const { lean, grows, paper, moved } = await hand.evaluate(box => {
+    const card = box.querySelector('.carry-card');
+    const { a, b } = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+    const { opacity, boxShadow, backgroundColor } = getComputedStyle(card, '::before');
+    return {
+      lean: Math.atan2(b, a) * 180 / Math.PI, grows: Math.hypot(a, b), moved: [...window.moved].sort(),
+      paper: { opacity, hasShadow: boxShadow !== 'none', isSolid: !/transparent|, 0\)$/.test(backgroundColor) }
+    };
+  });
+  assert.ok(lean > 0.5 && lean < 2.05, `${name}: it leans a little, by ${lean} degrees`);
+  assert.ok(Math.abs(grows - 1.02) < 0.001, `${name}: it is a little bigger, ${grows} times`);
+  assert.deepEqual(paper, { opacity: '1', hasShadow: true, isSolid: true }, `${name}: it has its paper and its shadow`);
+  assert.deepEqual(moved, ['opacity', 'transform'], `${name}: nothing else moves`);
+  return place;
+}
+/** Where the card in the hand is, before it leans. */
+export const cardAt = page => page.locator(IN_HAND).evaluate(box => {
+  const { e: x, f: y } = new DOMMatrixReadOnly(getComputedStyle(box).transform);
+  return { x, y };
+});
+const isNear = (one, other, what) => {
+  for (const way of ['x', 'y']) assert.ok(Math.abs(one[way] - other[way]) < 1.5, `${what}: ${JSON.stringify(one)} is not ${JSON.stringify(other)}`);
+};
 
 /** Written just before the page opens, so it rings no catch-up alert. */
 const open = (id, title, schedule = null, more = {}) => ({
@@ -84,8 +140,9 @@ async function openGuest(browser, origin, name, screen) {
     /** Everything from top to bottom, with "----" where the others make room. */
     list: () => lists.locator(':scope > :not(.ghost)').evaluateAll(all => all.filter(part => part.offsetHeight)
       .map(part => part.matches('.rem-gap') ? '----' : part.querySelector('h2, .row-title').textContent)),
-    /** What the capsule at the hand says, or nothing when the hand is empty. */
-    capsule: () => page.locator(IN_HAND).evaluateAll(all => all.map(one => [...one.children].map(part => part.textContent).filter(Boolean).join(': ')).join()),
+    /** What the card in the hand says and what it would become, or nothing when the hand is empty. */
+    card: () => page.locator(IN_HAND).evaluateAll(all => all.map(one =>
+      [one.querySelector('.row-title'), one.querySelector('.carry-card > small')].map(part => part.textContent).filter(Boolean).join(': ')).join()),
     /** A point in the words of a line, near its upper or its lower edge. */
     async at(title, part = 0.5) {
       const { x, y, height } = await line(title).locator('h2, .row-title').first().boundingBox();
@@ -133,7 +190,7 @@ const BY_DAY = [
 ];
 
 async function withMouse(browser, origin) {
-  const { page, saved, line, words, list, capsule, at, settled, looked, says, undo, isSaved, done } = await openGuest(browser, origin, 'mouse', { viewport: { width: 1920, height: 1080 } });
+  const { page, saved, line, words, list, card, at, settled, looked, says, undo, isSaved, done } = await openGuest(browser, origin, 'mouse', { viewport: { width: 1920, height: 1080 } });
   await page.getByRole('button', { name: 'Split screen', exact: true }).click();
   await settled();
   const lift = async title => {
@@ -151,11 +208,20 @@ async function withMouse(browser, origin) {
   let before = await saved();
   assert.deepEqual(await list(), BY_DAY);
 
-  await lift('Finish the slides');
-  assert.equal(await capsule(), 'Finish the slides');
+  const place = await liftsItself(page, 'mouse', line('Finish the slides'), () => lift('Finish the slides'));
+  assert.equal(await card(), 'Finish the slides');
+  // It was pulled a little before it came off the page, and from then on it goes with the hand.
+  const start = await at('Buy milk');
+  await page.mouse.move(start.x, start.y);
+  const first = await cardAt(page);
+  await page.mouse.move(start.x + 30, start.y + 12);
+  await looked();
+  const second = await cardAt(page);
+  isNear({ x: second.x - first.x, y: second.y - first.y }, { x: 30, y: 12 }, 'mouse: the card goes as far as the hand');
+  assert.ok(Math.abs(first.x - place.x) < 12, 'mouse: the hand holds on to where it has pressed');
   await over('Call the dentist', 0.1);
   assert.deepEqual((await list()).slice(0, 5), ['Today', '----', 'Call the dentist', 'Buy milk', 'Renew my passport']);
-  assert.equal(await capsule(), 'Finish the slides', 'only its place is new, so there is nothing to say');
+  assert.equal(await card(), 'Finish the slides', 'only its place is new, so there is nothing to say');
   assert.deepEqual(await saved(), before, 'nothing changes before it is let go');
   await page.mouse.up();
   await says('Order changed');
@@ -166,7 +232,7 @@ async function withMouse(browser, origin) {
 
   await lift('Call mom');
   await over('Wrap the gifts', 0.9);
-  assert.equal(await capsule(), 'Call mom: tomorrow');
+  assert.equal(await card(), 'Call mom: tomorrow');
   await page.mouse.up();
   await isSaved('mom', { date: '2026-12-24', time: null, repeat: 'none' });
   await says('Set for tomorrow');
@@ -206,7 +272,7 @@ async function withMouse(browser, origin) {
   await settled();
   await lift('Buy milk');
   await over('Wrap the gifts', 0.9);
-  assert.equal(await capsule(), 'Buy milk: Home');
+  assert.equal(await card(), 'Buy milk: Home');
   assert.ok((await list()).includes('Travel'));
   await page.mouse.up();
   await isSaved('milk', { category: 'home', date: '2026-12-23' });
@@ -218,7 +284,7 @@ async function withMouse(browser, origin) {
   await settled();
   await lift('Buy milk');
   await over('This evening', 0.9);
-  assert.equal(await capsule(), 'Buy milk: 6 PM');
+  assert.equal(await card(), 'Buy milk: 6 PM');
   await page.mouse.up();
   await isSaved('milk', { category: null, date: '2026-12-23', time: '18:00' });
   await undo('another part of the day');
@@ -231,7 +297,7 @@ async function withMouse(browser, origin) {
 
 /** In the plain list a part of the day brings its hour, and what is folded takes a reminder too. */
 async function inParts(browser, origin) {
-  const { page, saved, list, capsule, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'mouse in the parts', { viewport: { width: 1280, height: 900 } });
+  const { page, saved, list, card, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'mouse in the parts', { viewport: { width: 1280, height: 900 } });
   const carry = async (title, to, part) => {
     const from = await at(title);
     await page.mouse.move(from.x, from.y);
@@ -253,7 +319,7 @@ async function inParts(browser, origin) {
   await undo('another place in the morning');
 
   await carry('Buy milk', 'Call the dentist', 0.9);
-  const words = await capsule();
+  const words = await card();
   assert.match(words, /^Buy milk: \d+(:30)? PM$/, 'the hour is said before it is let go');
   assert.deepEqual(await saved(), before, 'nothing changes before that');
   await page.mouse.up();
@@ -272,7 +338,7 @@ async function inParts(browser, origin) {
 }
 
 async function withFinger(browser, origin) {
-  const { page, saved, line, list, capsule, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'finger', { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  const { page, saved, line, list, card, at, settled, looked, undo, isSaved, done } = await openGuest(browser, origin, 'finger', { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
   const device = await page.context().newCDPSession(page);
   const touch = (type, ...points) => device.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   const slide = async (from, to) => {
@@ -301,7 +367,7 @@ async function withFinger(browser, origin) {
   let from = await at('Finish the slides');
   // Both are sent together. To wait for the answer in between would be a rest, and on a slow machine a long one.
   await Promise.all([touch('touchStart', from), slide(from, { x: from.x, y: from.y - 200 })]);
-  assert.equal(await capsule(), '');
+  assert.equal(await card(), '');
   assert.ok(await scrolled() > 100, 'the page scrolls under a finger that does not rest');
   await touch('touchEnd');
   // Back to the top, again and again until the page has stopped rolling on.
@@ -314,9 +380,11 @@ async function withFinger(browser, origin) {
 
   // One that rests picks up. To let go right there changes nothing.
   from = await at('Finish the slides');
-  await rest(from);
-  assert.equal(await capsule(), 'Finish the slides');
+  const place = await liftsItself(page, 'finger', line('Finish the slides'), () => rest(from));
+  isNear(await cardAt(page), place, 'finger: it rises right where it was');
+  assert.equal(await card(), 'Finish the slides');
   await touch('touchEnd');
+  await page.locator('.carry').waitFor({ state: 'detached' });
   await settled();
   assert.deepEqual(await list(), all);
   assert.deepEqual(await saved(), before);
@@ -343,7 +411,7 @@ async function withFinger(browser, origin) {
     return stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 1;
   });
   await looked();
-  assert.equal(await capsule(), 'Buy milk: Monday');
+  assert.equal(await card(), 'Buy milk: Monday');
   await touch('touchEnd');
   await isSaved('milk', { date: '2026-12-28', time: null });
   await undo('a way down the whole page');
