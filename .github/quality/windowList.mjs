@@ -50,9 +50,17 @@ const DRAWN = /<(?:Dialog|StepWindow|dialog)(?=[\s>])|\srole="(?:alert)?dialog"/
 
 /** The files that draw more windows than are written down for them. */
 export function missingWindows(files, windows = WINDOWS) {
-  return files.filter(([file, code]) => !FRAMES.includes(file) &&
+  return files.filter(([file, code]) => file.endsWith('.tsx') && !FRAMES.includes(file) &&
     (code.match(DRAWN)?.length ?? 0) > windows.filter(one => one.file === file).length).map(([file]) => file);
 }
 
-export const appFiles = () => readdirSync('src', { recursive: true }).filter(file => /(?<!\.test)\.tsx$/.test(file))
+/**
+ * The files that open a window without the shared part, which switches the page behind off and keeps the keyboard in
+ * front. Without it somebody presses buttons that lie behind the window.
+ */
+export const looseWindows = files => files.filter(([file, code]) => file !== 'src/core/ui/useFocusTrap.ts' &&
+  (/\.show(?:Modal)?\(\)/.test(code) || (/aria-modal/.test(code.replace(/\[aria-modal/g, '')) && !/\buseFocusTrap\(/.test(code)) ||
+    (/<dialog(?=[\s>])/.test(code) && !/\b(?:useShowModal|openModal)\(/.test(code)))).map(([file]) => file);
+
+export const appFiles = () => readdirSync('src', { recursive: true }).filter(file => /(?<!\.test)\.tsx?$/.test(file))
   .map(file => [`src/${file}`, readFileSync(`src/${file}`, 'utf8')]);

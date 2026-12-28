@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useRef, type ReactNode } from 'react';
+import { act, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFocusTrap, useShowModal, openModal } from './useFocusTrap';
@@ -18,9 +18,10 @@ const key = (name: string, shiftKey = false) => {
   return isFree;
 };
 
-function Window({ children, onEscape = () => {}, itself = false }: { children: ReactNode; onEscape?: () => void; itself?: boolean }) {
+interface WindowProps { children: ReactNode; onEscape?: () => void; itself?: boolean; isLeaving?: boolean }
+function Window({ children, onEscape = () => {}, itself = false, isLeaving = false }: WindowProps) {
   const whole = useRef<HTMLDivElement>(null);
-  useFocusTrap(whole, true, onEscape);
+  useFocusTrap(whole, true, onEscape, isLeaving);
   return <div ref={whole} role="dialog" aria-label="Window" tabIndex={itself ? -1 : undefined}>{children}</div>;
 }
 
@@ -144,7 +145,7 @@ describe('useFocusTrap', () => {
     });
 
     it('lets go of it while the window fades away, and when it is gone', async () => {
-      await show(<><Behind /><Window><div inert><button type="button">Close</button></div></Window></>);
+      await show(<><Behind /><Window isLeaving><div inert><button type="button">Close</button></div></Window></>);
       button('Note body').focus();
       expect(at()).toBe('Note body');
       await show(<Behind />);
@@ -152,6 +153,116 @@ describe('useFocusTrap', () => {
       button('Note body').focus();
       expect(at()).toBe('Note body');
     });
+  });
+
+  describe('switches the page behind off', () => {
+    const App = ({ children, note }: { children?: ReactNode; note?: ReactNode }) => (
+      <>
+        <div className="ws-shell">
+          <aside><button type="button">Reminders</button></aside>
+          <div className="ws-stage">
+            <div className="ws-stage-body"><button type="button">Row</button>{note}</div>
+            <div className="said-place"><button type="button">Undo</button></div>
+          </div>
+        </div>
+        {children}
+      </>
+    );
+    const isOff = (name: string) => Boolean(button(name).closest('[inert]'));
+    const close = <button type="button">Close</button>;
+    beforeEach(() => {
+      // jsdom does not know `inert`. In a browser nothing in such a part can take the keyboard.
+      const real = HTMLElement.prototype.focus;
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, how) {
+        if (!this.closest('[inert]')) real.call(this, how);
+      });
+    });
+
+    it('while a window is open, all but the quiet line, whose words are read out as the window closes', async () => {
+      await show(<App />);
+      button('Reminders').focus();
+      await show(<App><Window>{close}</Window></App>);
+      expect(['Reminders', 'Row', 'Undo', 'Close'].map(isOff)).toEqual([true, true, false, false]);
+      await show(<App />);
+      expect(['Reminders', 'Row'].map(isOff)).toEqual([false, false]);
+      expect(at()).toBe('Reminders');
+    });
+
+    it('until the window begins to fade, and again when it comes back meanwhile, with the keyboard', async () => {
+      await show(<App><Window>{close}</Window></App>);
+      await show(<App><Window isLeaving>{close}</Window></App>);
+      expect(isOff('Reminders')).toBe(false);
+      button('Reminders').focus();
+      expect(at()).toBe('Reminders');
+      await show(<App><Window>{close}</Window></App>);
+      expect(isOff('Reminders')).toBe(true);
+      expect(at()).toBe('Close');
+    });
+
+    it('and on again before a new part of the page takes the keyboard, in the moment the window goes', async () => {
+      const wasOff: boolean[] = [];
+      const Note = () => {
+        useLayoutEffect(() => void wasOff.push(isOff('Row')), []);
+        return null;
+      };
+      await show(<App><Window>{close}</Window></App>);
+      await show(<App note={<Note />} />);
+      await show(<App><Window>{close}</Window></App>);
+      await show(<App note={<Note />}><Window isLeaving>{close}</Window></App>);
+      expect(wasOff).toEqual([false, false]);
+    });
+
+    it('from one window to the next in its place, and at the end the keyboard is where it was', async () => {
+      await show(<App />);
+      button('Row').focus();
+      for (const step of [1, 2, 3]) {
+        await show(<App><Window key={step}><button type="button">Step {step}</button></Window></App>);
+        expect([isOff('Row'), at()]).toEqual([true, `Step ${step}`]);
+      }
+      await show(<App />);
+      expect([isOff('Row'), at()]).toEqual([false, 'Row']);
+    });
+
+    it('and the window below, which has the keyboard as soon as the one on top fades', async () => {
+      const lower = <Window key="below"><button type="button">Below</button></Window>;
+      const upper = (isLeaving: boolean) => <Window key="above" isLeaving={isLeaving}><div inert={isLeaving}><button type="button">Above</button></div></Window>;
+      await show(<App>{lower}</App>);
+      await show(<App>{lower}{upper(false)}</App>);
+      expect(['Reminders', 'Below', 'Above'].map(isOff)).toEqual([true, true, false]);
+      await show(<App>{lower}{upper(true)}</App>);
+      expect(['Reminders', 'Below'].map(isOff)).toEqual([true, false]);
+      button('Undo').focus();
+      expect(at()).toBe('Below');
+      await show(<App>{lower}</App>);
+      expect(at()).toBe('Below');
+    });
+
+    it('but not a window of the browser that is in the page, and takes over when that closes', async () => {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+      const picture = <dialog><button type="button">Upload</button></dialog>;
+      const escape = vi.fn();
+      await show(<App note={picture}><Window onEscape={escape}>{close}</Window></App>);
+      expect(isOff('Upload')).toBe(true);
+      const whole = document.querySelector('dialog')!;
+      openModal(whole);
+      expect(['Reminders', 'Upload'].map(isOff)).toEqual([true, false]);
+      button('Upload').focus();
+      expect(at()).toBe('Upload');
+      expect([key('Tab'), key('Escape')]).toEqual([true, true]);
+      expect(escape).not.toHaveBeenCalled();
+      whole.open = false;
+      act(() => void whole.dispatchEvent(new Event('close')));
+      expect(isOff('Row')).toBe(true);
+      expect(at()).toBe('Close');
+    });
+  });
+
+  it('has the keyboard itself while nothing in it can be pressed', async () => {
+    await show(<Page />);
+    button('Delete').focus();
+    await show(<Page><Window><button type="button" disabled>Save</button></Window></Page>);
+    expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+    expect(key('Tab')).toBe(false);
   });
 
   it('with two windows only the one on top hears a key', async () => {

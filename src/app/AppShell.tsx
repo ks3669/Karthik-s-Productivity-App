@@ -29,6 +29,7 @@ import { arriveOnPage, leavePage } from '../core/ui/glide';
 import { HeaderSlotProvider } from '../core/ui/PageHeader';
 import { Said } from '../core/ui/Said';
 import { SEARCH_KEYS } from '../core/ui/searchKeys';
+import { switchOffBehind } from '../core/ui/useFocusTrap';
 import { useSidebar } from '../core/ui/useSidebar';
 import { useEmailReview } from '../features/gmail/useEmailReview';
 import { usePomodoroContext } from '../features/pomodoro/provider';
@@ -286,6 +287,8 @@ function useFrame({ compact, mode, setOpen }: ReturnType<typeof useSidebar>, isP
     if (isPicture) setOpen(false);
   }, [isPicture, setOpen]);
   useLayoutEffect(colourBrowserBar, [frame]);
+  // The frame can come, or change, below a window that is open already.
+  useLayoutEffect(switchOffBehind, [frame]);
   return frame;
 }
 

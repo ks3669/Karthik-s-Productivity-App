@@ -50,6 +50,10 @@ async function keyboardIn(browser, origin, one, way) {
   await page.waitForTimeout(SETTLED);
   const first = await look(page);
   if (!first.isInside) wrong.push(`after opening the keyboard is on ${first.words}`);
+  // Nothing behind it can be pressed, by nobody. For its own windows the browser does that.
+  const isOn = first.isNative ? [] : await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')]
+    .filter(one => one.checkVisibility() && !one.closest('[inert], .said-place')).map(one => one.getAttribute('aria-label') || one.textContent));
+  if (isOn.length) wrong.push(`the page behind it is still on: ${isOn.slice(0, 3).join(', ')}`);
   // A page that has just loaded wants the keyboard. It does not get it from a window that lies on top.
   await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')].find(one => one.checkVisibility()).focus());
   const still = await look(page);
@@ -68,6 +72,7 @@ async function keyboardIn(browser, origin, one, way) {
   // One that goes away fades out, and that takes longer on a slow machine.
   if (!one.stays) await until(async () => !(await look(page)).isOpen, '').catch(() => {});
   await page.waitForTimeout(SETTLED);
+  if (!one.stays && await page.locator('.ws-shell > [inert], .ws-stage > [inert]').count()) wrong.push('after closing the page is still switched off');
   const last = await look(page);
   if (last.isOpen !== Boolean(one.stays)) wrong.push(`after Escape it is ${last.isOpen ? 'still open' : 'gone'}`);
   if (!one.stays) {
