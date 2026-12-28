@@ -239,7 +239,8 @@ async function account(browser, origin) {
 
 /** Turning the vault on is the one place where a lost sentence can cost somebody all of their notes. */
 async function vault(browser, origin) {
-  const { page, server, button, press, says, isRed, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, true);
+  const late = { file: /\/DeleteAccount[^/]*\.js/ };
+  const { page, server, button, press, says, isRed, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, true, undefined, { late });
   const step = number => page.locator('.vault-setup > p').first().getByText(`Step ${number} of 2.`);
   const toKey = async () => {
     await press('Turn on vault');
@@ -292,10 +293,15 @@ async function vault(browser, origin) {
 
   // The key that was shown really opens the vault again.
   // "Delete my account" comes in a file of its own. When it is late, nothing may move away from under a finger.
-  let arrive;
-  const late = new Promise(resolve => { arrive = resolve; });
-  await page.route(/\/DeleteAccount[^/]*\.js/, async route => { await late; await route.continue(); });
+  // The settings have it already, so the page has to start afresh.
   await press('Lock vault');
+  await page.getByText('Unlock your private vault').waitFor();
+  let arrive;
+  late.arrives = new Promise(resolve => { arrive = resolve; });
+  late.asked = false;
+  // Firefox says that a page has loaded only once this file is there as well.
+  await page.reload({ waitUntil: 'commit' });
+  await until(() => late.asked, 'the last part is asked for');
   await page.getByText('Unlock your private vault').waitFor();
   const places = () => page.locator('.gate').evaluate(gate => [...gate.querySelectorAll('h1, input, .auth-form button, .auth-ways button')]
     .map(part => Math.round(part.getBoundingClientRect().top)).join());

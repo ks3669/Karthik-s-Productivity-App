@@ -500,7 +500,17 @@ async function onPhones(browser, origin) {
   const more = title => page.getByRole('button', { name: 'More for: ' + title });
   const word = (title, name) => page.getByRole('group', { name: 'More for: ' + title }).getByRole('button', { name });
   await more('Chapter 4').tap();
-  await row('Chapter 4').getByText(/^Created Jan 5\b/).waitFor();
+  const facts = row('Chapter 4').getByText(/^Created Jan 5\b/);
+  await facts.waitFor();
+  // Some tools press for a person without a finger or a mouse on the note. In a few chosen colours it has to show then too.
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const open of ['false', 'true']) {
+    await more('Chapter 4').evaluate(button => { button.click(); button.blur(); });
+    await page.locator(`.note-library-card [aria-label="More for: Chapter 4"][aria-expanded="${open}"]`).waitFor();
+  }
+  await page.mouse.move(5, 5);
+  assert.equal(await facts.evaluate(part => getComputedStyle(part).opacity), '1', 'A note that is asked for more says when it was made, in chosen colours too');
+  await page.emulateMedia({ forcedColors: null });
   await word('Chapter 4', 'Pin to top').tap();
   await row('Chapter 4').getByLabel('Pinned').waitFor();
   assert.equal(await page.locator('.note-library-title').first().innerText(), 'Chapter 4');

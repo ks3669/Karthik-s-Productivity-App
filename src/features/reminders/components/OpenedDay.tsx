@@ -23,15 +23,9 @@ interface OpenedDayProps {
 /** What was pressed in the calendar, with full rows right below it. */
 export function OpenedDay({ date, items, now, onAdd, onClose, renderReminder }: OpenedDayProps) {
   const part = useRef<HTMLElement>(null);
-  // It opens below the calendar, and that can be off the screen. Another day can have more rows than
-  // the one before, so this looks once more when the list has its new height.
+  // It opens below the calendar, and that can be off the screen. Another day can have more rows than the one before.
   const day = date?.getTime();
-  useEffect(() => {
-    const opened = part.current!;
-    bringIntoSight(opened);
-    const moving = opened.firstElementChild?.getAnimations?.() ?? [];
-    void Promise.allSettled(moving.map((movement) => movement.finished)).then(() => bringIntoSight(opened));
-  }, [day]);
+  useEffect(() => bringIntoSight(part.current!), [day]);
 
   const nothing = date ? 'Nothing scheduled on this day yet.' : 'Everything has its day.';
   return (

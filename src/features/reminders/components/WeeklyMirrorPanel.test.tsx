@@ -128,35 +128,42 @@ it('lets go of one with two quick presses, and never of the next one too', () =>
 });
 
 it('comes into sight when it is opened from far down in a list, and not when the page is drawn again', () => {
+  vi.useFakeTimers();
   const stage = document.body.appendChild(document.createElement('div'));
   stage.className = 'ws-stage-body';
   stage.append(box);
-  const scrollTo = vi.fn();
-  stage.scrollTo = scrollTo;
+  const isAfterAWhile = (place: number) => {
+    vi.advanceTimersByTime(1000);
+    expect(stage.scrollTop).toBe(place);
+  };
   stage.scrollTop = 900;
   show(WEEK);
-  expect(scrollTo).not.toHaveBeenCalled();
+  isAfterAWhile(900);
   show(WEEK, false);
+  isAfterAWhile(900);
   show(WEEK);
-  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' });
+  isAfterAWhile(0);
+  stage.scrollTop = 700;
   show([...WEEK, done('Sort the photos')]);
-  expect(scrollTo).toHaveBeenCalledOnce();
+  isAfterAWhile(700);
+  vi.useRealTimers();
   document.body.append(box);
   stage.remove();
 });
 
-it.each([[524, 2], [0, 1]])('goes on when the page stopped on the way up: at %i it is moved %i times', (stoppedAt, times) => {
+it('never pulls somebody up again who scrolls down right after opening it', () => {
   vi.useFakeTimers();
   const stage = document.body.appendChild(document.createElement('div'));
   stage.className = 'ws-stage-body';
   stage.append(box);
   stage.scrollTop = 900;
-  const scrollTo = vi.fn(() => { stage.scrollTop = stoppedAt; });
-  stage.scrollTo = scrollTo as typeof stage.scrollTo;
   show(WEEK, false);
   show(WEEK);
-  vi.advanceTimersByTime(1000);
-  expect(scrollTo).toHaveBeenCalledTimes(times);
+  vi.advanceTimersByTime(100);
+  stage.dispatchEvent(new Event('wheel', { bubbles: true }));
+  stage.scrollTop = 600;
+  vi.advanceTimersByTime(2000);
+  expect(stage.scrollTop).toBe(600);
   vi.useRealTimers();
   document.body.append(box);
   stage.remove();

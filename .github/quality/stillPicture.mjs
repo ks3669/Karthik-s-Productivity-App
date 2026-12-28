@@ -89,8 +89,11 @@ export async function waitsWithChosenColours(page) {
     assert.deepEqual([await shown(), await named()], [[], []], 'With chosen colours too, nothing shows before the mouse is there');
     const sign = page.locator('.rows > .row > .hover-row').first().locator('.row-actions > .icon-btn').first();
     await sign.hover();
+    const name = await sign.getAttribute('data-name');
+    // Firefox tells the page a moment later where the mouse is.
+    for (let tries = 0; tries < 30 && (await named()).join() !== name; tries++) await page.waitForTimeout(60);
     await nothingMoves(page);
-    assert.deepEqual(await named(), [await sign.getAttribute('data-name')], 'Only the sign under the mouse says its name');
+    assert.deepEqual(await named(), [name], 'Only the sign under the mouse says its name');
     assert((await shown()).some(name => name.includes('row-actions')), 'The signs of the row under the mouse show');
   }
   await page.emulateMedia({ forcedColors: null });

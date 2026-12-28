@@ -86,7 +86,7 @@
   }
   /* As in lines.css: with chosen colours only this hides something. */
   @media (forced-colors: active) {
-    .note-library-card:not(:hover, :focus-visible, :has(:focus-visible)) .note-facts,
+    .note-library-card:not(:hover, :focus-visible, :has(:focus-visible, .row-more [aria-expanded='true'])) .note-facts,
     .note-library-card .row-actions:has(> .icon-btn:is(:hover, :focus-visible)) ~ .note-facts {
       opacity: 0;
     }

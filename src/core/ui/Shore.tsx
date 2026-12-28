@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { useOptionalAppTheme } from '../theme/ThemeContext';
 import { Sky } from './Sky';
 import './shore.css';
@@ -27,7 +28,8 @@ export function Shore({ isEmpty }: { isEmpty: boolean }) {
     const look = () => setHeight(room.clientHeight);
     look();
     if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(look);
+    // The browser tells this before it paints. Drawn later, the picture would keep its old height for one frame.
+    const watch = new ResizeObserver(() => flushSync(look));
     watch.observe(room);
     return () => watch.disconnect();
   }, [wantsPicture]);

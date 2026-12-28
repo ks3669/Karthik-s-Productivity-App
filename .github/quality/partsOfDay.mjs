@@ -15,7 +15,7 @@ const open = (title, date = null, time = null) => ({
   schedule: date && { date, time, repeat: 'none' }
 });
 const several = (count, name, ...when) => Array.from({ length: count }, (_, i) => open(`${name} ${i + 1}`, ...when));
-const FEW = [open('Buy milk', DAY), open('Call the dentist', DAY, '15:00'), open('Fix the lamp'), open('Wrap the gifts', '2026-12-24')];
+const FEW = [open('Buy milk', DAY), open('Call the dentist', DAY, '15:00'), { ...open('Fix the lamp'), category: 'home' }, open('Wrap the gifts', '2026-12-24')];
 const MANY = [
   ...several(5, 'Morning', DAY), ...several(4, 'Afternoon', DAY, '15:00'), ...several(3, 'Evening', DAY, '19:00'),
   ...several(20, 'Some day'), ...several(28, 'Next week', '2026-12-29')
@@ -79,7 +79,10 @@ async function fewStandOpen(browser, origin) {
     assert.deepEqual(await titles(), ['Buy milk', 'Call the dentist', 'Fix the lamp', 'Wrap the gifts']);
     assert.equal(await page.getByRole('tab', { name: 'Urgent' }).count(), 0, 'Nothing to filter stands above a short list');
     if (screen !== PHONE) await pictureStaysStill(page);
-    if (screen !== PHONE) await waitsWithChosenColours(page);
+    if (screen !== PHONE) {
+      assert.equal(await page.locator('.rem-cat-clear-btn').count(), 1, 'One has a category that can be taken off');
+      await waitsWithChosenColours(page);
+    }
     await done();
   }
 }

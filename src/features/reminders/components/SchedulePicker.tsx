@@ -149,12 +149,14 @@ function Calendar({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const calendar = box.current!;
-    bringIntoSight(calendar);
+    const callOff = bringIntoSight(calendar);
     // "Choose a date" is gone now, and with it the place of the keyboard. In the line to add a
     // reminder the button that opened this is still there. Then only a keyboard comes along.
     const from = document.activeElement;
-    if (from !== document.body && !from?.matches('button:focus-visible')) return;
-    calendar.querySelector<HTMLElement>('[data-date][tabindex="0"]')?.focus({ preventScroll: true });
+    if (from === document.body || from?.matches('button:focus-visible')) {
+      calendar.querySelector<HTMLElement>('[data-date][tabindex="0"]')?.focus({ preventScroll: true });
+    }
+    return callOff;
   }, []);
 
   return (

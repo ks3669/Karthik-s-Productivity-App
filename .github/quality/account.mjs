@@ -87,9 +87,9 @@ export const opened = part => until(async () => (await part.first().innerText())
  * time for the clock of the page. With `google` the site offers that way too, and it is the address of
  * whoever signs in there.
  */
-export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google } = {}) {
+export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google, late } = {}) {
   const errors = [];
-  const server = { rows: serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null,
+  const server = { rows: serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null, late,
     auth: {}, asked: [], username, email: 'ann@example.invalid', mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
@@ -102,6 +102,13 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
     const url = new URL(request.url());
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (url.origin === origin && !url.pathname.startsWith('/api/')) {
+      if (server.late?.file.test(url.pathname)) {
+        server.late.asked = true;
+        await server.late.arrives;
+        // Safari's engine would keep it in its memory, and then a page that starts afresh does not ask for it again.
+        const { body, headers } = await answerLikeVercel(url.pathname);
+        return route.fulfill({ headers: { ...headers, 'cache-control': 'no-store' }, body: String(body) });
+      }
       if (!google || !url.pathname.endsWith('.js')) return route.continue();
       const { body, headers } = await answerLikeVercel(url.pathname);
       return route.fulfill({ headers, body: String(body).replace(/(\{BASE_URL:[^{}]*)\}/, '$1,VITE_OAUTH_GOOGLE_ENABLED:"true"}') });
