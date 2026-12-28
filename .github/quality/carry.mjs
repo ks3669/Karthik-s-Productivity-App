@@ -213,6 +213,7 @@ async function withMouse(browser, origin) {
   // It was pulled a little before it came off the page, and from then on it goes with the hand.
   const start = await at('Buy milk');
   await page.mouse.move(start.x, start.y);
+  await looked();
   const first = await cardAt(page);
   await page.mouse.move(start.x + 30, start.y + 12);
   await looked();

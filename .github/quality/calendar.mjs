@@ -176,6 +176,8 @@ async function aWeek(browser, origin, screen) {
     assert.equal(await strength(), '0');
     await day('2026-12-26').hover();
     await page.waitForTimeout(250);
+    // On a busy machine the word can still be on its way then.
+    await free.evaluate(word => Promise.all(word.getAnimations().map(fade => fade.finished)));
   }
   assert.equal(await strength(), '1', `${name}: a day without anything says that it is free`);
 
