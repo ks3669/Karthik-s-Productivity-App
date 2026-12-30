@@ -758,12 +758,6 @@
   .ws-dock-light[data-off='true'] {
     opacity: 0;
   }
-  /* Safari would leave it at the old place, because a way of 0.01 ms (base.css) is over before it is drawn. */
-  @media (prefers-reduced-motion: reduce) {
-    .ws-dock-light {
-      transition-property: none;
-    }
-  }
   /* The pages lie side by side, in the order of the buttons (`turnPage`). Only the pictures of the two pages move. The
      menu and what else lies around them stay as they are, and can be pressed all the time. */
   [data-turns] {

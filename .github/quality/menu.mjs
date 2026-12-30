@@ -16,12 +16,9 @@ const saved = {
 };
 
 export async function checkMenu(browser, origin) {
-  await Promise.all([
-    ...[PHONE, SMALL, TABLET].map(screen => oneTapToDark(browser, origin, screen)),
-    ...[PHONE, TABLET].map(screen => sideBySide(browser, origin, screen)),
-    slowly(browser, origin),
-    withoutMovement(browser, origin)
-  ]);
+  await Promise.all([PHONE, SMALL, TABLET].map(screen => oneTapToDark(browser, origin, screen)));
+  await Promise.all([PHONE, TABLET].map(screen => sideBySide(browser, origin, screen)));
+  await Promise.all([slowly(browser, origin), withoutMovement(browser, origin)]);
   console.log('The menu of a phone slides to the open place with its pages, and one tap on Home makes every look dark or light');
 }
 
@@ -32,7 +29,7 @@ const start = async (browser, origin, { name, ...how }, more = {}) => {
   return {
     ...app, name, place,
     isOn: view => page.locator(`body[data-view="${view}"] .ws-stage-body > .page`).waitFor(),
-    /** The light lies behind the sign of this place, and has the same middle. */
+    /** The light lies behind the sign of this place, and has the same middle. Safari rounds what was moved, by up to 1.5 px. */
     isLit: id => until(() => page.evaluate(id => {
       const middle = (part, pseudo) => {
         const { left, width, top } = part.getBoundingClientRect();
@@ -40,7 +37,7 @@ const start = async (browser, origin, { name, ...how }, more = {}) => {
       };
       const light = document.querySelector('.ws-dock-light');
       const [a, b] = [middle(light, true), middle(document.querySelector(`[data-place="${id}"] .ws-mobile-tab-icon`))];
-      return getComputedStyle(light).opacity === '1' && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+      return getComputedStyle(light).opacity === '1' && Math.abs(a.x - b.x) <= 1.5 && Math.abs(a.y - b.y) <= 1;
     }, id), `${name}: the light is behind ${id}`)
   };
 };
@@ -163,9 +160,10 @@ async function slowly(browser, origin) {
   await isOn('home');
   await settled(page);
   const slides = await watchTurns(page);
-  let isSlow = true;
+  let letThrough;
+  const isLetThrough = new Promise(goOn => { letThrough = goOn; });
   await page.route('**/assets/*', async route => {
-    if (isSlow) await new Promise(goOn => setTimeout(goOn, 900));
+    await isLetThrough;
     await route.continue();
   });
   // Home again, before the other one is there: nothing happens.
@@ -175,9 +173,10 @@ async function slowly(browser, origin) {
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
   await place('notes').tap();
-  await isOn('notes');
+  await page.locator('body[data-view="notes"] .ws-waiting').waitFor();
   await isLit('notes');
-  isSlow = false;
+  letThrough();
+  await isOn('notes');
   if (slides) {
     const turns = await page.evaluate(() => window.turns);
     assert(turns.length && turns.every(({ isCutShort, isOver }) => isCutShort && isOver), `${name}: no empty page slides: ${JSON.stringify(turns)}`);
