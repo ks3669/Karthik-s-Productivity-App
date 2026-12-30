@@ -143,7 +143,7 @@ it('shows a big picture at once, so that it never comes apart from the bar in th
 describe('the pages in the menu of a phone', () => {
   const root = document.documentElement;
   /** Does what the browser does: it takes its picture first, then changes the page, and says when it has moved. */
-  let turns: Array<{ change: () => Promise<void>; end: () => void }> = [];
+  let turns: Array<{ change: () => Promise<void>; end: () => void; isSkipped?: boolean }> = [];
   const dock = (open: string) =>
     `<nav class="ws-mobile-dock"><i></i>${['home', 'calendar', 'notes'].map((id) => `<button data-place="${id}"${id === open ? ' aria-current="page"' : ''}></button>`).join('')}</nav>`;
   const showAt = (open: string, html = '<section class="page"></section>') => {
@@ -157,8 +157,9 @@ describe('the pages in the menu of a phone', () => {
       startViewTransition(change: () => Promise<void>) {
         let end = () => {};
         const finished = new Promise<void>((resolve) => { end = resolve; });
-        turns.push({ change, end });
-        return { ready: Promise.resolve(), finished };
+        const turn: (typeof turns)[number] = { change, end };
+        turns.push(turn);
+        return { ready: Promise.resolve(), finished, skipTransition: () => { turn.isSkipped = true; } };
       }
     });
   });
@@ -225,8 +226,8 @@ describe('the pages in the menu of a phone', () => {
     showAt('home');
     tap('notes');
     document.querySelector('.ws-mobile-dock')!.getAnimations = () => [light, colour] as unknown as Animation[];
-    turnPage(() => {});
-    void turns[0]!.change();
+    turnPage(arriveOnPage);
+    await turns[0]!.change();
     expect(heard).toEqual(['light waits', 'colour waits']);
     // Somebody has pressed again, and the browser has taken this one back. It must not start anew.
     colour.playState = 'idle';
@@ -234,27 +235,69 @@ describe('the pages in the menu of a phone', () => {
     await vi.waitFor(() => expect(heard.slice(2)).toEqual(['light sets out']));
   });
 
-  it('waits a moment for a page that still loads, and not longer', async () => {
+  it('keeps the old page until the new one is loaded, and never lets an empty one slide in', async () => {
     vi.useFakeTimers();
+    const change = vi.fn(() => { leavePage(); showAt('notes'); arriveOnPage(); });
     showAt('home');
     tap('notes');
-    turnPage(() => { leavePage(); showAt('notes', '<div>Loading…</div>'); });
-    let isThere = false;
-    void turns[0]!.change().then(() => { isThere = true; });
-    await vi.advanceTimersByTimeAsync(140);
-    expect(isThere).toBe(false);
+    turnPage(change, () => new Promise((resolve) => { setTimeout(resolve, 100); }));
+    void turns[0]!.change();
+    await vi.advanceTimersByTimeAsync(90);
+    expect(change).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(20);
-    expect(isThere).toBe(true);
+    expect([change.mock.calls.length, turns[0]!.isSkipped, names()]).toEqual([1, undefined, []]);
+    turns[0]!.end();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Too slow, or lost: the page changes as from everywhere else, and what is missing comes up when it is there.
+    for (const load of [() => new Promise<void>(() => {}), () => Promise.reject(new Error('No network'))]) {
+      moved = [];
+      showAt('home');
+      tap('notes');
+      turnPage(() => { leavePage(); showAt('notes', '<div>Loading…</div>'); }, load);
+      const turn = turns.at(-1)!;
+      void turn.change();
+      await vi.advanceTimersByTimeAsync(160);
+      expect(turn.isSkipped).toBe(true);
+      showAt('notes');
+      arriveOnPage();
+      expect(names()).toEqual(['page']);
+      turn.end();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(root.dataset.turns).toBeUndefined();
+    }
     vi.useRealTimers();
+  });
+
+  it('forgets a page that still loads when something else is asked for, also when that is to stay', async () => {
+    const lost = vi.fn();
+    const slow = () => new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+    const others: Array<() => void> = [
+      () => { tap('home'); turnPage(() => {}); },
+      // Back in the browser.
+      () => leavePage()
+    ];
+    for (const ask of others) {
+      showAt('home');
+      tap('notes');
+      turnPage(lost, slow);
+      const turn = turns.at(-1)!;
+      const isOver = turn.change();
+      ask();
+      await isOver;
+      expect([lost.mock.calls.length, turn.isSkipped]).toEqual([0, true]);
+      turn.end();
+      await vi.waitFor(() => expect(root.dataset.turns).toBeUndefined());
+    }
   });
 
   it('goes on to the last one that was pressed, and only that one ends it', async () => {
     showAt('home');
     tap('calendar');
-    turnPage(() => showAt('calendar'));
-    showAt('calendar');
+    turnPage(() => { showAt('calendar'); arriveOnPage(); });
+    await turns[0]!.change();
     tap('home');
-    turnPage(() => showAt('home'));
+    turnPage(() => { showAt('home'); arriveOnPage(); });
     expect(root.dataset.turns).toBe('before');
     turns[0]!.end();
     await Promise.resolve();

@@ -624,6 +624,8 @@ async function chooseName(browser, origin) {
   await called.fill('');
   await page.goto(`${origin}/#home`);
   await greets('ann.lee');
+  await page.goto(`${origin}/#settings`);
+  await page.getByText('@ann.lee', { exact: true }).waitFor();
 
   server.username = '';
   await page.reload();

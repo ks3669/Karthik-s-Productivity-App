@@ -42,10 +42,19 @@ function riseAround(kept: HTMLElement, page: HTMLElement, delay = 0, watch?: Mut
 
 let left: { place: DOMRect | null; by: HTMLElement | null } | null = null;
 
-/** The page that slides in right now, and whoever waits for it to stand there. */
-let turn: { arrived: () => void } | null = null;
-/** So long the old page stays for one that still loads. After that the new one slides in without its words. */
+/** The page that slides in right now. First it may still wait for its file, and in the end it is there. */
+let turn: { waits: boolean; isThere: boolean } | null = null;
+/** So long the old page stays for one that still loads. After that the new one does not slide any more. */
 const PATIENCE_MS = 150;
+/** Something else was asked for meanwhile. That counts, also when it is to stay. */
+const forgetWaiting = () => {
+  if (turn?.waits) turn = null;
+};
+const inTime = (load: () => Promise<unknown>) =>
+  new Promise<boolean>((resolve) => {
+    load().then(() => resolve(true), () => resolve(false));
+    window.setTimeout(resolve, PATIENCE_MS, false);
+  });
 
 /** The menu of a phone, and whether what was pressed in it lies after the place that is lit, or before it. */
 function pressInMenu(): { menu: Element; way: 'after' | 'before' } | null {
@@ -59,37 +68,44 @@ function pressInMenu(): { menu: Element; way: 'after' | 'before' } | null {
 }
 
 /**
- * Changes the page. When that was asked for in the menu of a phone, the old page slides out on one side and the new one
- * in from the other, as the buttons lie. The browser takes a picture of the old one for that, so it is really gone
- * and nothing of it can be pressed or read out. A browser that cannot do so shows the new page as from everywhere else.
+ * Changes the page as somebody asked. When they did so in the menu of a phone, the old page slides out on one side and
+ * the new one in from the other, as the buttons lie. The browser takes a picture of the old one for that, so it is
+ * really gone and nothing of it can be pressed or read out. In a browser that cannot do so, the new page comes as from
+ * everywhere else. It also does when its file takes too long (`load`): nobody wants to see an empty page slide in.
  */
-export function turnPage(change: () => void): void {
+export function turnPage(change: () => void, load?: () => Promise<unknown>): void {
+  forgetWaiting();
   const press = still() || !('startViewTransition' in document) ? null : pressInMenu();
   if (!press) return change();
   const root = document.documentElement;
-  const mine = { arrived: () => {} };
+  const mine = { waits: true, isThere: false };
   let light: Animation[] = [];
   turn = mine;
   root.dataset.turns = press.way;
-  const { ready, finished } = document.startViewTransition(() => {
-    const here = new Promise<void>((resolve) => {
-      mine.arrived = resolve;
-      window.setTimeout(resolve, PATIENCE_MS);
-    });
-    flushSync(change);
+  const turning = document.startViewTransition(async () => {
+    const isLoaded = !load || (await inTime(load));
+    if (turn === mine) {
+      mine.waits = false;
+      if (!isLoaded) turn = null;
+      flushSync(change);
+    }
+    if (!mine.isThere) {
+      if (turn === mine) turn = null;
+      turning.skipTransition();
+      return;
+    }
     // The screen stands still until the browser has both pictures, and a slow phone needs a while for them. The light in
     // the menu would be there by then. So it waits, and both set out together.
     light = press.menu.getAnimations({ subtree: true });
     for (const one of light) one.pause();
-    return here;
   });
   const setOut = () => {
     for (const one of light) if (one.playState === 'paused') one.play();
   };
   // Pressed again meanwhile, this one ends at once. That is no mistake.
-  ready.then(setOut, setOut);
-  void finished.finally(() => {
-    if (turn !== mine) return;
+  turning.ready.then(setOut, setOut);
+  void turning.finished.finally(() => {
+    if (turn && turn !== mine) return;
     turn = null;
     delete root.dataset.turns;
   });
@@ -97,6 +113,7 @@ export function turnPage(change: () => void): void {
 
 /** Call this right before the page changes, or the room it has. The new one comes from what was pressed (`by`). */
 export function leavePage(by: HTMLElement | null = pressed()) {
+  forgetWaiting();
   left = still() ? null : { place: look().place, by };
 }
 
@@ -110,7 +127,7 @@ export function arriveOnPage() {
     for (const own of document.querySelector('.ws-stage')?.getAnimations({ subtree: true }) ?? []) {
       if ('animationName' in own && own.animationName === 'fade-in' && !own.effect?.getTiming().delay) own.finish();
     }
-    turn.arrived();
+    turn.isThere = true;
     return;
   }
   const { page, line, place } = look();

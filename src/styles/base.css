@@ -104,9 +104,10 @@
   }
 }
 
-/* For the moment in which another look or the night comes. See ThemeContext. */
+/* For the moment in which another page, look or the night comes. See ThemeContext. The light in the menu of a phone is
+   on its way to that page, so it goes on. */
 .is-switching,
-.is-switching *,
+.is-switching *:not(.ws-dock-light),
 .is-switching *::before,
 .is-switching *::after {
   transition: none !important;

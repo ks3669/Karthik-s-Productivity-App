@@ -19,7 +19,7 @@ import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
-import { PAGES, loadPalette, prefetchFrom } from './app/prefetch';
+import { PAGES, loadPalette, pageOf, prefetchFrom } from './app/prefetch';
 import { addDays } from './domain/reminders/occurrence';
 import { toIsoDate } from './domain/reminders/schedule';
 import { HomePage } from './features/home';
@@ -33,24 +33,14 @@ const TooltipLayer = lazy(() =>
 );
 /** Out of the first file as well: nobody searches before the page is there. */
 const CommandPalette = lazy(() => loadPalette().then((m) => ({ default: m.CommandPalette })));
-const PomodoroPage = lazy(() =>
-  PAGES.pomodoro().then((m) => ({ default: m.PomodoroPage }))
-);
-const RemindersPage = lazy(() =>
-  PAGES.reminder().then((m) => ({ default: m.RemindersPage }))
-);
+const PomodoroPage = pageOf(PAGES.pomodoro, (m) => m.PomodoroPage);
+const RemindersPage = pageOf(PAGES.reminder, (m) => m.RemindersPage);
 const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
   import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
 );
-const NotesPage = lazy(() =>
-  PAGES.notes().then((m) => ({ default: m.NotesPage }))
-);
-const AccountSettingsPage = lazy(() =>
-  PAGES.settings().then((m) => ({ default: m.AccountSettingsPage }))
-);
-const AboutPage = lazy(() =>
-  PAGES.about().then((m) => ({ default: m.AboutPage }))
-);
+const NotesPage = pageOf(PAGES.notes, (m) => m.NotesPage);
+const AccountSettingsPage = pageOf(PAGES.settings, (m) => m.AccountSettingsPage);
+const AboutPage = pageOf(PAGES.about, (m) => m.AboutPage);
 
 /**
  * The card could not be loaded, for example without a network. The list of reminders must not go down with it,
@@ -201,7 +191,7 @@ export function App() {
         });
         syncUrlHash(target, pushHash);
       };
-      if (target !== view && pushHash) turnPage(go);
+      if (pushHash) turnPage(go, target === 'home' ? undefined : PAGES[target]);
       else go();
     },
     [syncUrlHash, view]

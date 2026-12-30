@@ -19,6 +19,7 @@ export async function checkMenu(browser, origin) {
   await Promise.all([
     ...[PHONE, SMALL, TABLET].map(screen => oneTapToDark(browser, origin, screen)),
     ...[PHONE, TABLET].map(screen => sideBySide(browser, origin, screen)),
+    slowly(browser, origin),
     withoutMovement(browser, origin)
   ]);
   console.log('The menu of a phone slides to the open place with its pages, and one tap on Home makes every look dark or light');
@@ -86,6 +87,7 @@ const watchTurns = page => page.evaluate(() => {
     window.turns.push(seen);
     turn.ready.then(() => {
       seen.at = light();
+      seen.isEmpty = !document.querySelector('.ws-stage-body > .page');
       seen.moves = document.getAnimations().filter(({ animationName }) => /^turn-/.test(animationName ?? ''))
         .map(({ animationName, effect }) => `${animationName} ${effect.pseudoElement}`).sort();
     }, () => { seen.isCutShort = true; });
@@ -104,6 +106,14 @@ async function sideBySide(browser, origin, screen) {
   await settled(page);
   await isLit('home');
   const slides = await watchTurns(page);
+  // A finger is on each button before it is lifted again, and the page loads meanwhile. Here it has the time to do so.
+  for (const view of ['calendar', 'reminder', 'notes', 'pomodoro']) await place(view).dispatchEvent('pointerdown');
+  await until(() => page.evaluate(async () => {
+    const files = performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/assets\/(notes|pomodoro|reminders)-[^/]+\.js$/.test(name));
+    await Promise.all(files.map(file => import(file)));
+    return ['notes', 'pomodoro', 'reminders'].every(page => files.some(file => file.includes(`/${page}-`)));
+  }), `${name}: the other pages are loaded`);
+  await page.waitForTimeout(500);
   const isOver = count => until(() => page.evaluate(count => window.turns.length === count && window.turns.every(({ isOver }) => isOver) &&
     !document.documentElement.dataset.turns, count), `${name}: ${count} times the pages have slid and come to rest`);
   let count = 0;
@@ -116,13 +126,14 @@ async function sideBySide(browser, origin, screen) {
     if (!slides) continue;
     count += 1;
     await isOver(count);
-    const { moves, way: side, from, at, to } = (await page.evaluate(() => window.turns)).at(-1);
+    const { moves, way: side, from, at, to, isEmpty } = (await page.evaluate(() => window.turns)).at(-1);
+    assert.equal(isEmpty, false, `${name}: ${view} slides in with its words, also the first time`);
     assert(Math.abs(at - from) < Math.abs(to - from) / 3, `${name}: the light sets out together with ${view}: ${JSON.stringify({ from, at, to })}`);
     const [out, into] = way === 'after' ? ['to-left', 'from-right'] : ['to-right', 'from-left'];
     assert.deepEqual([side, moves], [way, [`turn-${out} ::view-transition-old(page)`, `turn-${into} ::view-transition-new(page)`].sort()], `${name}: to ${view}`);
   }
 
-  // Pressed in a hurry, the last one counts, and the steps back are all there.
+  // Pressed in a hurry, the last one counts. Nobody has seen the others, so the step back is to where they were.
   await page.evaluate(() => {
     for (const id of ['calendar', 'reminder', 'notes']) document.querySelector(`.ws-mobile-dock [data-place="${id}"]`).click();
   });
@@ -130,11 +141,9 @@ async function sideBySide(browser, origin, screen) {
   await isLit('notes');
   if (slides) await isOver(count + 3);
   await settled(page);
-  for (const view of ['reminder', 'calendar', 'home']) {
-    await page.goBack();
-    await isOn(view);
-    await isLit(view);
-  }
+  await page.goBack();
+  await isOn('home');
+  await isLit('home');
   if (slides) await isOver(count + 3);
 
   // Settings is none of the five. The light goes out, and on the way back it is where it was.
@@ -145,6 +154,35 @@ async function sideBySide(browser, origin, screen) {
   await isOn('home');
   await isLit('home');
   if (slides) await isOver(count + 3);
+  await done();
+}
+
+/** A page that takes long to load does not slide in empty. It comes as from everywhere else, and the last press counts. */
+async function slowly(browser, origin) {
+  const { page, name, place, isOn, isLit, done } = await start(browser, origin, PHONE);
+  await isOn('home');
+  await settled(page);
+  const slides = await watchTurns(page);
+  let isSlow = true;
+  await page.route('**/assets/*', async route => {
+    if (isSlow) await new Promise(goOn => setTimeout(goOn, 900));
+    await route.continue();
+  });
+  // Home again, before the other one is there: nothing happens.
+  await page.evaluate(() => {
+    for (const id of ['notes', 'home']) document.querySelector(`.ws-mobile-dock [data-place="${id}"]`).click();
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
+  await place('notes').tap();
+  await isOn('notes');
+  await isLit('notes');
+  isSlow = false;
+  if (slides) {
+    const turns = await page.evaluate(() => window.turns);
+    assert(turns.length && turns.every(({ isCutShort, isOver }) => isCutShort && isOver), `${name}: no empty page slides: ${JSON.stringify(turns)}`);
+  }
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.turns), undefined);
   await done();
 }
 

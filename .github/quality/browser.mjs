@@ -24,7 +24,6 @@ import { checkNextPerson } from './nextPerson.mjs';
 import { checkPartsOfDay } from './partsOfDay.mjs';
 import { checkFewAndMany, checkNotes } from './notes.mjs';
 import { checkOpenNote } from './openNote.mjs';
-import { takePictures } from './pictures.mjs';
 import { checkRandomUse } from './randomUse.mjs';
 import { checkReminders } from './reminders.mjs';
 import { checkRepeats } from './repeats.mjs';
@@ -806,9 +805,6 @@ async function showPages(name) {
   await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
-  await takePictures(site.browser, site.origin, process.env.BROWSER ?? wanted[0]);
-  // This run is only for looking, so it is never green.
-  if (process.env.PICTURES) throw new Error('Only pictures were taken');
   if (process.env.BROWSER === 'webkit') await drawHomeOnce();
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
