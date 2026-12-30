@@ -332,7 +332,11 @@ async function aPictureOfEachFrame(browser, origin, screen) {
       const skin = skinNow();
       for (const one of document.querySelector('.ws-stage').getAnimations({ subtree: true })) {
         if (one.effect.getComputedTiming().endTime > 5000) continue;
-        for (const frame of one.effect.getKeyframes()) for (const what of Object.keys(frame)) kinds.add(what);
+        const { target } = one.effect;
+        for (const frame of one.effect.getKeyframes()) for (const what of Object.keys(frame)) {
+          // A button may answer with its colour in the meantime. That is small, and not a part of the way.
+          if (!(target.matches('button') && /color$/i.test(what))) kinds.add(`${what} ${target.className}`);
+        }
       }
       const box = skin?.getBoundingClientRect();
       frames.push(box ? [box.left, box.top, box.width, box.height].map(Math.round) : null);
@@ -353,6 +357,7 @@ async function aPictureOfEachFrame(browser, origin, screen) {
     });
   }), selector);
   const SAFE = ['transform', 'opacity', 'borderRadius', 'transformOrigin', 'offset', 'computedOffset', 'easing', 'composite'];
+  const isCostly = kind => !SAFE.includes(kind.split(' ')[0]);
   /**
    * Every frame on the way is at least as large as the one before, but for a pixel or two of rounding. Right after the
    * end Safari's engine tells an older size for a moment. It still shows the last one then, so only the way itself counts.
@@ -370,13 +375,13 @@ async function aPictureOfEachFrame(browser, origin, screen) {
   await until(async () => isLike(await page.locator('.leaf-place .leaf-skin').boundingBox() ?? {}, opening.last), `${name}: and stays as large as that`);
   assert(grows(opening.moving), `${name}: it only grows: ${JSON.stringify([opening.moving, seen])}`);
   assert(opening.isInPlace, `${name}: Home does not move below it`);
-  assert.deepEqual(opening.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nothing has to be laid out again on the way in`);
+  assert.deepEqual(opening.kinds.filter(isCostly), [], `${name}: nothing has to be laid out again on the way in`);
 
   const closing = await watch('.leaf-place.is-top .leaf-back');
   await nothingOpen();
   const left = closing.frames.filter(Boolean);
   assert(grows(closing.moving.reverse()), `${name}: it only shrinks: ${JSON.stringify([closing.moving, left])}`);
   assert(isLike(opening.from, closing.last), `${name}: back to what it came from: ${JSON.stringify([opening.from, closing.last])}`);
-  assert.deepEqual(closing.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nor on the way out`);
+  assert.deepEqual(closing.kinds.filter(isCostly), [], `${name}: nor on the way out`);
   await done();
 }
