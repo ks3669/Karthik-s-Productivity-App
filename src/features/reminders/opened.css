@@ -69,6 +69,12 @@
   .opened-when.is-late {
     color: var(--late);
   }
+  /* It belongs to the day before it. A finger needs a little more room than a mouse. */
+  .opened-place {
+    width: 40px;
+    height: 40px;
+    margin-inline: -10px -6px;
+  }
   .opened-calendar.is-on {
     margin-bottom: 8px;
   }

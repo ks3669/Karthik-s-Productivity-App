@@ -27,9 +27,18 @@ export function Shore({ isEmpty }: { isEmpty: boolean }) {
     const look = () => setHeight(room.clientHeight);
     look();
     if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(look);
+    // A row that opens above changes the room on every frame. The picture follows with the next one: a second size in
+    // the same frame is one too many for Safari, which reports an error then.
+    let next = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(next);
+      next = requestAnimationFrame(look);
+    });
     watch.observe(room);
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(next);
+      watch.disconnect();
+    };
   }, [wantsPicture]);
   return (
     <div className="shore" ref={place} style={{ '--room': `${height}px` } as CSSProperties}>

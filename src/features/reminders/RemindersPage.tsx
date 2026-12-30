@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
-import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
+import { consumeAskedPlace, onAskedPlace, setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { Ai } from '../../core/ui/Ai';
 import { FindBox } from '../../core/ui/FindBox';
@@ -215,6 +215,20 @@ export function RemindersPage({
     setCompletedOpen(true);
     setFoundOpen(true);
   };
+  /** The same in the calendar. A search or a filter could hide it there. */
+  const findOnItsDay = useEffectEvent(() => {
+    const place = consumeAskedPlace();
+    if (!place) return;
+    setBinOpen(false);
+    filters.setSearchQuery('');
+    if (!filters.active.some((one) => one.id === place.id)) filters.showFilter('all');
+    calendar.find(place.id, place.day);
+  });
+  // Before the page is painted, or it would show this month first.
+  useLayoutEffect(() => {
+    findOnItsDay();
+    return onAskedPlace(findOnItsDay);
+  }, []);
   const { highlightedId, clearHighlight } = useScrollAndHighlight(
     'reminder',
     (id) => {

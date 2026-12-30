@@ -61,6 +61,27 @@ export function consumeAskedDay(): string | null {
   return asked && Date.now() - asked.at < PENDING_MS ? asked.day : null;
 }
 
+let askedPlace: { id: string; day: string; at: number } | null = null;
+const placeListeners = new Set<() => void>();
+
+/** The calendar turns to this reminder on its day (YYYY-MM-DD) and lights it, also when it is open already. */
+export function askForPlace(id: string, day: string): void {
+  askedPlace = { id, day, at: Date.now() };
+  placeListeners.forEach((tell) => tell());
+}
+
+/** Tells a calendar that is there already. Returns how to stop. */
+export function onAskedPlace(listener: () => void): () => void {
+  placeListeners.add(listener);
+  return () => placeListeners.delete(listener);
+}
+
+export function consumeAskedPlace(): { id: string; day: string } | null {
+  const asked = askedPlace;
+  askedPlace = null;
+  return asked && Date.now() - asked.at < PENDING_MS ? { id: asked.id, day: asked.day } : null;
+}
+
 /**
  * How long something that one page asked for waits for the other page to open. That happens right
  * after the press. A request older than this was never picked up (the page failed to load, say), and

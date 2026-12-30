@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronRight, FileText, Plus, Timer, Trash2 } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, ChevronRight, FileText, Plus, Timer, Trash2 } from 'lucide-react';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { InLeaf } from '../../core/ui/LeafPlaces';
 import { closeLeaf, isOpenLeaf, leafKey, openLeaf } from '../../core/ui/leaves';
@@ -27,11 +27,13 @@ interface OpenedReminderProps {
   onStart: (id: string) => void;
   /** To its place in the list, with everything that can be done there. */
   onOpenInList: (id: string) => void;
+  /** To its day (YYYY-MM-DD) in the calendar. */
+  onShowInCalendar: (id: string, day: string) => void;
   onOpenTimer: () => void;
 }
 
 /** One reminder, on its own: when it is, its steps, the note it came from, and a button to begin. */
-export function OpenedReminder({ at, id, isLeaving, reminders, onStart, onOpenInList, onOpenTimer }: OpenedReminderProps) {
+export function OpenedReminder({ at, id, isLeaving, reminders, onStart, onOpenInList, onShowInCalendar, onOpenTimer }: OpenedReminderProps) {
   const { all, isRead } = reminders;
   const now = all.find((one) => one.id === id);
   // While it shrinks away it still shows what was on it, also when it was just deleted.
@@ -92,24 +94,19 @@ export function OpenedReminder({ at, id, isLeaving, reminders, onStart, onOpenIn
         </>
       }
     >
-      <Words reminder={reminder} reminders={reminders} isLeaving={isLeaving} onStart={onStart} />
+      <Words reminder={reminder} reminders={reminders} isLeaving={isLeaving} onStart={onStart} onShowInCalendar={onShowInCalendar} />
     </InLeaf>
   );
 }
 
-function Words({ reminder, reminders: { now, all, tick, edit }, isLeaving, onStart }: {
+function Words({ reminder, reminders: { now, all, tick, edit }, isLeaving, onStart, onShowInCalendar }: {
   reminder: ReminderItem;
-  reminders: SharedReminders;
-  isLeaving: boolean;
-  onStart: (id: string) => void;
-}) {
-  const { id, title, completed, category, tag, schedule, subReminders: steps, sourceNoteId: note } = reminder;
+} & Pick<OpenedReminderProps, 'reminders' | 'isLeaving' | 'onStart' | 'onShowInCalendar'>) {
+  const { id, title, completed, schedule, subReminders: steps, sourceNoteId: note } = reminder;
   /** How it was when its calendar opened. That is what is said when it closes. */
   const [before, setBefore] = useState<ReminderItem | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const typed = useRef('');
-  const [item] = useMemo(() => inOneList(groupByDay([reminder], now)), [reminder, now]);
-  const when = completed ? doneWords(reminder, now) : item && item.day ? whenInFull(item, now) : scheduleWords(schedule, now);
   const ticked = steps.filter((step) => step.completed).length;
 
   const closeCalendar = () => {
@@ -167,20 +164,13 @@ function Words({ reminder, reminders: { now, all, tick, edit }, isLeaving, onSta
         </h1>
       </div>
 
-      <div className="opened-info">
-        <button
-          type="button"
-          className={`opened-when${item?.late ? ' is-late' : ''}`}
-          aria-expanded={before !== null}
-          title={completed ? undefined : 'Press to change'}
-          disabled={completed}
-          onClick={() => (before ? closeCalendar() : setBefore(reminder))}
-        >
-          {when || 'Pick a day'}
-        </button>
-        {tag === 'Urgent' && <span className="tag"><i className="dot" data-kind="Urgent" aria-hidden="true" />Urgent</span>}
-        {category && <span className="tag"><i className="dot" data-kind={category} aria-hidden="true" />{REMINDER_CATEGORY_LABELS[category]}</span>}
-      </div>
+      <Info
+        reminder={reminder}
+        now={now}
+        isOpen={before !== null}
+        onPress={() => (before ? closeCalendar() : setBefore(reminder))}
+        onShowInCalendar={onShowInCalendar}
+      />
       <Unfold open={before !== null} className="opened-calendar">
         <SchedulePicker
           reminders={all}
@@ -238,6 +228,47 @@ function Words({ reminder, reminders: { now, all, tick, edit }, isLeaving, onSta
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** When it is and what kind of thing. A press on the day changes it, and the sign behind it leads there. */
+function Info({ reminder, now, isOpen, onPress, onShowInCalendar }: {
+  reminder: ReminderItem;
+  now: Date;
+  isOpen: boolean;
+  onPress: () => void;
+} & Pick<OpenedReminderProps, 'onShowInCalendar'>) {
+  const { id, completed, category, tag, schedule } = reminder;
+  const [item] = useMemo(() => inOneList(groupByDay([reminder], now)), [reminder, now]);
+  /** One that comes again has many days. This is the one it speaks of. */
+  const day = completed ? null : item?.day;
+  const when = completed ? doneWords(reminder, now) : item && day ? whenInFull(item, now) : scheduleWords(schedule, now);
+  return (
+    <div className="opened-info">
+      <button
+        type="button"
+        className={`opened-when${item?.late ? ' is-late' : ''}`}
+        aria-expanded={isOpen}
+        title={completed ? undefined : 'Press to change'}
+        disabled={completed}
+        onClick={onPress}
+      >
+        {when || 'Pick a day'}
+      </button>
+      {day && (
+        <button
+          type="button"
+          className="icon-btn opened-place"
+          aria-label="Show in Calendar"
+          title="Show in Calendar"
+          onClick={() => onShowInCalendar(id, day)}
+        >
+          <CalendarDays size={18} aria-hidden="true" />
+        </button>
+      )}
+      {tag === 'Urgent' && <span className="tag"><i className="dot" data-kind="Urgent" aria-hidden="true" />Urgent</span>}
+      {category && <span className="tag"><i className="dot" data-kind={category} aria-hidden="true" />{REMINDER_CATEGORY_LABELS[category]}</span>}
     </div>
   );
 }

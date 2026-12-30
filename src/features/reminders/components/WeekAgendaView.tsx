@@ -15,6 +15,7 @@ import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { SettlingCalendar } from './SettlingCalendar';
 import { ANY_DAY, MOST_ANY_DAY, dayOnShow, daysOnShow, doneByDay, fillDays, monthOnShow, withoutDay } from './calendarModel';
 import { howMany } from './calendarWords';
+import { isStill } from './when/opened';
 import './calendar.css';
 
 /** Where the line to add one is open: on the page, or on the day that lies on it (the key of its leaf). */
@@ -67,7 +68,7 @@ export function WeekAgendaView({
   renderReminderCard
 }: WeekAgendaViewProps) {
   const isNarrow = useNarrow();
-  const { view, offset, turn, chosen, choose, goTo } = calendar;
+  const { view, offset, turn, chosen, choose, goTo, found: soughtFor } = calendar;
   const isMonth = view === 'month';
   const today = toIsoDate(now);
 
@@ -86,7 +87,7 @@ export function WeekAgendaView({
 
   const shell = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const carry = useCarryInCalendar(shell, { reminders, ownOrder, now, carrying, onTurn: turn });
+  const carry = useCarryInCalendar(shell, { reminders, ownOrder, now, carrying, onTurn: turn, found: soughtFor });
   useSwipe(grid, isNarrow && !carry.inHand, turn);
 
   /** On a phone a day gets the whole page. On a computer there is room for it beside the others. */
@@ -106,6 +107,12 @@ export function WeekAgendaView({
     onAddOn?.(asked, isNarrow ? leafKey('day', asked) : 'page');
   });
   useEffect(() => arrive.current(), []);
+  useEffect(() => {
+    if (!soughtFor) return;
+    // On a phone it stands below the month, and that can be below the screen.
+    const lit = shell.current?.querySelector('.cal-line.cal-lit, .cal-week .cal-lit');
+    lit?.scrollIntoView?.({ block: 'nearest', behavior: isStill() ? 'auto' : 'smooth' });
+  }, [soughtFor]);
 
   const close = () => {
     // The keyboard goes back to the day, and not to what happened to be in front of the open part.
@@ -191,7 +198,7 @@ export function WeekAgendaView({
       ) : isNarrow ? (
         isMonth && (
           <>
-            <DayLines day={shown} now={now} onOpen={(from) => openLeaf('day', shown.key, from)} />
+            <DayLines day={shown} now={now} found={soughtFor} onOpen={(from) => openLeaf('day', shown.key, from)} />
             <AnyDayLine count={anyDay.length} onOpen={(from) => openLeaf('day', ANY_DAY, from)} />
           </>
         )

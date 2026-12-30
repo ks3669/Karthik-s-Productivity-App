@@ -139,11 +139,13 @@ export function DayPage({ day, now, onAdd, addLine, renderReminder }: DayPagePro
 interface DayLinesProps {
   day: DayOnShow;
   now: Date;
+  /** One of them that somebody looks for. */
+  found?: { id: string } | null;
   onOpen: (from: HTMLElement) => void;
 }
 
 /** A day below the month on a phone: one short line for each, and the whole day behind its name. */
-export function DayLines({ day, now, onOpen }: DayLinesProps) {
+export function DayLines({ day, now, found, onOpen }: DayLinesProps) {
   const { name } = wordsFor(day, now);
   const all = useMemo(() => [...day.before, ...day.items], [day]);
   return (
@@ -154,13 +156,19 @@ export function DayLines({ day, now, onOpen }: DayLinesProps) {
           <span className="cal-count">{all.length > 0 ? howMany(all.length) : 'Nothing planned'}</span>
         </button>
       </h2>
-      <Lines items={all} now={now} />
+      <Lines items={all} now={now} litId={found?.id} />
     </section>
   );
 }
 
 /** Short lines that lead to their reminder: its dot, its words and when. */
-export function Lines({ items, now, saysDay = false }: { items: readonly ListedReminder[]; now: Date; saysDay?: boolean }) {
+export function Lines({ items, now, saysDay = false, litId }: {
+  items: readonly ListedReminder[];
+  now: Date;
+  saysDay?: boolean;
+  /** For a moment a shade says that this is the one. */
+  litId?: string;
+}) {
   return (
     <ul className="cal-lines">
       {items.map((item) => {
@@ -169,7 +177,7 @@ export function Lines({ items, now, saysDay = false }: { items: readonly ListedR
           <li key={id}>
             <button
               type="button"
-              className="cal-line"
+              className={`cal-line${id === litId ? ' cal-lit' : ''}`}
               data-reminder-id={id}
               data-opens={leafKey('reminder', id)}
               onClick={(event) => openLeaf('reminder', id, event.currentTarget)}

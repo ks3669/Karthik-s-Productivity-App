@@ -54,7 +54,7 @@ function boxOf(this: Element) {
 
 /** What the calendar shows. Only the calendar itself reads it. */
 const MONTH: CalendarOnShow = {
-  view: 'month', offset: 0, chosen: null, show: vi.fn(), turnTo: vi.fn(), turn: vi.fn(), choose: vi.fn(), goTo: vi.fn()
+  view: 'month', offset: 0, chosen: null, show: vi.fn(), turnTo: vi.fn(), turn: vi.fn(), choose: vi.fn(), goTo: vi.fn(), found: null, find: vi.fn()
 };
 const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderResults>[0]> = {}) =>
   act(() =>

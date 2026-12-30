@@ -106,7 +106,8 @@ inside of each other. We call them leaves. `src/core/ui/leaves.ts` knows which a
   the finger.
 
 The calendar is the page of the reminders in another form (`isCalendar`), so a filter, a search and half a sentence count
-in both. A day stands beside the days where there is room, and is a leaf on a phone.
+in both. A day stands beside the days where there is room, and is a leaf on a phone. `askForPlace` turns the calendar to
+one reminder on its day and lights it, from any page and also when the calendar lies right below what is open.
 
 `.github/quality/linked.mjs` walks along all of these ways and looks at every frame of one.
 
