@@ -307,7 +307,7 @@ async function aPictureOfEachFrame(browser, origin, screen) {
   const watch = selector => page.evaluate(selector => new Promise(done => {
     const button = [...document.querySelectorAll(selector)].at(-1);
     const from = button.getBoundingClientRect().toJSON();
-    const [frames, kinds] = [[], new Set()];
+    const [frames, moving, kinds] = [[], [], new Set()];
     const home = document.querySelector('.home').getBoundingClientRect().toJSON();
     let isStill = 0;
     const skinNow = () => document.querySelector('.leaf-place .leaf-skin');
@@ -338,10 +338,11 @@ async function aPictureOfEachFrame(browser, origin, screen) {
       frames.push(box ? [box.left, box.top, box.width, box.height].map(Math.round) : null);
       // A slow machine may need many frames before it begins to move.
       const isOnItsWay = skin?.getAnimations().some(({ pending, playState }) => pending || playState === 'running');
+      if (box && isOnItsWay) moving.push(box.width * box.height);
       isStill = !isOnItsWay && String(frames.at(-1)) === String(frames.at(-2)) ? isStill + 1 : 0;
       if (isStill > 12 || frames.length > 400) {
         const now = document.querySelector('.home').getBoundingClientRect().toJSON();
-        done({ from, first, last, frames, kinds: [...kinds], isInPlace: JSON.stringify(now) === JSON.stringify(home) });
+        done({ from, first, last, moving, frames, kinds: [...kinds], isInPlace: JSON.stringify(now) === JSON.stringify(home) });
       } else requestAnimationFrame(look);
     };
     button.click();
@@ -352,8 +353,11 @@ async function aPictureOfEachFrame(browser, origin, screen) {
     });
   }), selector);
   const SAFE = ['transform', 'opacity', 'borderRadius', 'transformOrigin', 'offset', 'computedOffset', 'easing', 'composite'];
-  /** Every frame is at least as large as the one before, but for a few pixels: Safari's engine sets its clock right near the end. */
-  const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.99);
+  /**
+   * Every frame on the way is at least as large as the one before, but for a pixel or two of rounding. Right after the
+   * end Safari's engine tells an older size for a moment. It still shows the last one then, so only the way itself counts.
+   */
+  const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.995);
   const area = ([, , width, height]) => width * height;
   /** As large as what was pressed, but for a pixel or two. */
   const isLike = ({ width, height }, [wide, high]) => Math.abs(width - wide) <= 2 && Math.abs(height - high) <= 2;
@@ -363,14 +367,14 @@ async function aPictureOfEachFrame(browser, origin, screen) {
   const seen = opening.frames.filter(Boolean);
   assert(isLike(opening.from, opening.first), `${name}: it begins at what was pressed: ${JSON.stringify([opening.from, opening.first])}`);
   assert(area(seen.at(-1)) > 100 * opening.from.width, `${name}: and ends as the page`);
-  assert(grows(seen.map(area)), `${name}: it only grows: ${JSON.stringify(seen)}`);
+  assert(grows(opening.moving), `${name}: it only grows: ${JSON.stringify([opening.moving, seen])}`);
   assert(opening.isInPlace, `${name}: Home does not move below it`);
   assert.deepEqual(opening.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nothing has to be laid out again on the way in`);
 
   const closing = await watch('.leaf-place.is-top .leaf-back');
   await nothingOpen();
   const left = closing.frames.filter(Boolean);
-  assert(grows(left.map(area).reverse()), `${name}: it only shrinks: ${JSON.stringify(left)}`);
+  assert(grows(closing.moving.reverse()), `${name}: it only shrinks: ${JSON.stringify([closing.moving, left])}`);
   assert(isLike(opening.from, closing.last), `${name}: back to what it came from: ${JSON.stringify([opening.from, closing.last])}`);
   assert.deepEqual(closing.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nor on the way out`);
   await done();
