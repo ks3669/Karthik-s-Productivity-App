@@ -100,6 +100,8 @@ inside of each other. We call them leaves. `src/core/ui/leaves.ts` knows which a
 - `LeafPlaces` draws the sheets, the way back and the keyboard. A feature fills one with `InLeaf`, whose `ends` are the
   buttons in the top corner. The arrow there leads to the full page of what is open. `src/app/Leaves.tsx` puts the leaves
   of all features side by side, because features do not know each other.
+- When the file of a leaf gets lost on weak wifi, the leaf closes again and the quiet line says so. The next press asks
+  for it again.
 - `ignoreSecond` in `pressed.ts` lets the second half of a double tap do nothing where something else came up under
   the finger.
 

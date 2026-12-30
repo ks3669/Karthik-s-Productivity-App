@@ -129,6 +129,25 @@ afterEach(async () => {
 });
 
 describe('the page to start with', () => {
+  it('shows its words only once its colour is below them, and not on Home', async () => {
+    const hidden: string[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element, frames: unknown, how: unknown) {
+      const [first] = [frames].flat() as Keyframe[];
+      const { delay = 0, fill } = how as { delay?: number; fill?: string };
+      if (first.opacity === 0 && delay > 0 && fill === 'backwards') hidden.push(this.className);
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    } as Element['animate']);
+    const from = document.body.appendChild(document.createElement('button'));
+    from.getBoundingClientRect = () => new DOMRect(100, 300, 160, 60);
+    await draw([PLANTS]);
+    await act(async () => {
+      card.start(card.offer!.ids);
+      openLeaf('start', '', from);
+    });
+    expect(hidden).toEqual(['start-bar', 'start-main']);
+    Reflect.deleteProperty(Element.prototype, 'animate');
+  });
+
   it('has one thing, the clock and "Done", and saves nothing', async () => {
     await draw([PLANTS]);
     await start();

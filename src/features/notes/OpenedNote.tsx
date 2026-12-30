@@ -48,34 +48,37 @@ export function OpenedNote({ at, id, title = 'Note', onOpenInNotes }: OpenedNote
     >
       <article className="opened-page">
         <h1 className="leaf-title" data-leaf-title>{name}</h1>
-        {note && <p className="note-meta">{changedLabel(note.updatedAt)}</p>}
-        {isGone && !last
-          ? <p className="empty">This note is not here any more. It may be in the Recycle Bin of Notes.</p>
-          : (
-            <div className="note-body">
-              {/* A tick is saved in Notes, where the rest of the note is. */}
-              <div
-                className="note-editor is-early"
-                onClickCapture={(event) => event.target instanceof HTMLInputElement && event.preventDefault()}
-                dangerouslySetInnerHTML={text}
-              />
-            </div>
-          )}
-        {linked.length > 0 && (
-          <section className="opened-links" aria-label="Reminders from this note">
-            <h2 className="section-label">Reminders from this note</h2>
-            {linked.map((reminder) => (
-              <div key={reminder.id} data-opens={leafKey('reminder', reminder.id)} className={`row${reminder.completed ? ' is-done' : ''}`}>
-                <div className="row-line hover-row">
-                  <div className="row-words">
-                    <span className="row-title" {...pressable(() => openLeaf('reminder', reminder.id))}>{reminder.title}</span>{' '}
-                    <span className="row-info"><span className="row-when">{reminderWhen(reminder, new Date())}</span></span>
+        {/* The note is read a moment later. All of it comes up in here, and not beside a title that is still on its way. */}
+        <div>
+          {note && <p className="note-meta">{changedLabel(note.updatedAt)}</p>}
+          {isGone && !last
+            ? <p className="empty">This note is not here any more. It may be in the Recycle Bin of Notes.</p>
+            : (
+              <div className="note-body">
+                {/* A tick is saved in Notes, where the rest of the note is. */}
+                <div
+                  className="note-editor is-early"
+                  onClickCapture={(event) => event.target instanceof HTMLInputElement && event.preventDefault()}
+                  dangerouslySetInnerHTML={text}
+                />
+              </div>
+            )}
+          {linked.length > 0 && (
+            <section className="opened-links" aria-label="Reminders from this note">
+              <h2 className="section-label">Reminders from this note</h2>
+              {linked.map((reminder) => (
+                <div key={reminder.id} data-opens={leafKey('reminder', reminder.id)} className={`row${reminder.completed ? ' is-done' : ''}`}>
+                  <div className="row-line hover-row">
+                    <div className="row-words">
+                      <span className="row-title" {...pressable(() => openLeaf('reminder', reminder.id))}>{reminder.title}</span>{' '}
+                      <span className="row-info"><span className="row-when">{reminderWhen(reminder, new Date())}</span></span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </section>
-        )}
+              ))}
+            </section>
+          )}
+        </div>
       </article>
     </InLeaf>
   );

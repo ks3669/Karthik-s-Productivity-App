@@ -150,7 +150,8 @@ export function useGrowing(leaf: Leaf, isLeaving: boolean, whole: RefObject<HTML
     if (!isLeaving) {
       // Somebody may want it back while it still shrinks.
       for (const move of whole.current!.getAnimations?.({ subtree: true }) ?? []) move.cancel();
-      growOut({ skin, shade, parts: [bar] }, originOf(leaf));
+      // The words of the page to start with are there from the first moment, and must not stand on the page below.
+      growOut({ skin, shade, parts: leaf.kind === 'start' ? [bar, body] : [bar] }, originOf(leaf));
       if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
       return;
     }
