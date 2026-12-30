@@ -91,7 +91,7 @@ async function film(browser, origin, screen, address, name, steps) {
   // Once before, so that every part has been loaded.
   for (const [act] of steps) {
     await act(page);
-    await rest(page, 600);
+    await rest(page, 1100);
   }
   let count = 0;
   const shot = async (ms, isHeld) => {
@@ -116,7 +116,7 @@ async function film(browser, origin, screen, address, name, steps) {
       await shot(40);
     }
     await page.evaluate(() => document.getAnimations().forEach(one => one.effect.getComputedTiming().endTime < 5000 && one.finish()));
-    await rest(page, 300);
+    await rest(page, 600);
     await shot(0, true);
   }
   await app.done().catch(() => {});
@@ -159,7 +159,12 @@ const WALKS = {
   },
   rest: async (browser, origin) => {
     const FILM = { ...PHONE, deviceScaleFactor: 1 };
-    const quick = selector => page => page.locator(selector).filter({ visible: true }).first().evaluate(one => one.click());
+    const quick = selector => async page => {
+      const { x, y, width, height } = await page.locator(selector).filter({ visible: true }).first().boundingBox();
+      const at = [x + width / 2, y + Math.min(height / 2, 30)];
+      if ((page.viewportSize().width) < 900) await page.touchscreen.tap(...at);
+      else await page.mouse.click(...at);
+    };
     const away = quick('.leaf-place.is-top .leaf-back');
     await film(browser, origin, FILM, '/#calendar', 'phone-calendar', [
       [quick('[data-day="2026-12-31"]')], [quick('.leaf-place.is-top .row-title')], [quick('.leaf-place.is-top .opened-note')], [away, true], [away, true], [away, true]

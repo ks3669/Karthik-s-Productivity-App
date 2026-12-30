@@ -31,7 +31,13 @@
     position: absolute;
     inset: 0;
     background: var(--ground);
+    box-shadow: var(--pal-float);
     transform-origin: 0 0;
+  }
+  /* Where it takes the whole page its soft edge is only seen while it grows, and never on the menu beside or below. */
+  .leaves:not([data-cards]) > .leaf-place,
+  .leaf-place[data-kind='today'] {
+    overflow: clip;
   }
   .leaf-bar {
     position: relative;
@@ -148,7 +154,6 @@
   }
   .leaves[data-cards] .leaf-place:not([data-kind='today']) > .leaf > .leaf-skin {
     border-radius: calc(var(--box) + 6px);
-    box-shadow: var(--pal-float);
   }
   .leaves[data-cards] .leaf-place:not([data-kind='today']) .leaf-bar {
     min-height: 60px;

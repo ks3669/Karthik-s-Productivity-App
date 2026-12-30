@@ -28,6 +28,15 @@ const look = page => page.evaluate(() => {
   return { isOpen: Boolean(top), isInside: Boolean(top?.contains(at)), isNative: top?.tagName === 'DIALOG',
     words: at === document.body ? 'nowhere' : `${at.tagName.toLowerCase()} "${name}"` };
 });
+/**
+ * What the app loads ahead, after its first page, has arrived with its styles. While they are on their way Safari's
+ * engine does not know yet that the page behind is off. Then it takes the keyboard to nowhere when anything there asks.
+ * So no part of the app may ask in that moment (`hasWindow`), and a walk asks only after it.
+ */
+const allHasArrived = page => page.waitForFunction(() => {
+  const styles = [...document.querySelectorAll('link[rel=stylesheet]')];
+  return styles.every(one => one.sheet) && ['OpenedNote', 'reminders', 'pomodoro'].every(file => styles.some(one => one.href.includes(`/assets/${file}-`)));
+});
 const start = (browser, origin, one, screen) =>
   open(browser, origin, screen, one.as !== 'guest', `/#${one.on}`, { saved, ...(one.as === 'nameless' && { username: '' }) });
 
@@ -56,12 +65,10 @@ async function keyboardIn(browser, origin, one, way) {
     .filter(one => one.checkVisibility() && !one.closest('[inert], .said-place')).map(one => one.getAttribute('aria-label') || one.textContent));
   if (isOn.length) wrong.push(`the page behind it is still on: ${isOn.slice(0, 3).join(', ')}`);
   // A page that has just loaded wants the keyboard. It does not get it from a window that lies on top.
+  await allHasArrived(page);
   await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')].find(one => one.checkVisibility()).focus());
   const still = await look(page);
-  if (!still.isInside) {
-    const coming = await page.evaluate(() => [...document.querySelectorAll('link[rel=stylesheet]')].filter(one => !one.sheet).length);
-    wrong.push(`the page behind it takes the keyboard to ${still.words}, from ${first.words}, with ${coming} styles on their way`);
-  }
+  if (!still.isInside) wrong.push(`the page behind it takes the keyboard to ${still.words}, from ${first.words}`);
   for (const key of ['Tab', 'Shift+Tab']) {
     const out = new Set();
     for (let i = 0; i < 14; i += 1) {

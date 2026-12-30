@@ -22,10 +22,26 @@ export function seenAt(part: Element | null | undefined): DOMRect | null {
   return isSeen ? place : null;
 }
 
-/** The corners of a part that is stretched would be stretched as well. These look right at both ends. */
-const corners = (radius: number, wide: number, high: number) => `${radius / wide}px / ${radius / high}px`;
+/** Where on the way the corners are set right. Most of them at the beginning, where the sheet is stretched the most. */
+const STEPS = [0, 0.08, 0.2, 0.4, 0.7, 1];
+/** Also a sheet that ends as the whole page is round while it is on its way. */
+const ROUND = 18;
+
+/**
+ * The corners of a part that is stretched would be stretched as well. So on each step they are drawn as much smaller or
+ * larger, and look the same all the way: from `radius` where it is as small as `wide` and `high`, to its own `end`.
+ */
+function corners(radius: number, { wide, high }: { wide: number; high: number }, end: number): string[] {
+  return STEPS.map((at) => {
+    const round = at === 1 ? end : radius + (Math.max(end, ROUND) - radius) * at;
+    const [x, y] = [wide, high].map((size) => size + (1 - size) * at) as [number, number];
+    return `${round / x}px / ${round / y}px`;
+  });
+}
 const radiusOf = (part: Element, place: DOMRect) =>
   Math.min(parseFloat(getComputedStyle(part).borderTopLeftRadius) || 10, place.height / 2, place.width / 2);
+
+const ownRadius = (skin: Element) => parseFloat(getComputedStyle(skin).borderTopLeftRadius) || 0;
 
 /** The move that puts `own` where `there` is. */
 function onto(own: DOMRect, there: DOMRect) {
@@ -50,9 +66,10 @@ export function growOut({ skin, parts, shade }: Growing, from: HTMLElement | nul
   shade?.animate({ opacity: [0, 1] }, { duration: OPEN_MS, easing: 'ease-out' });
   if (place && from && own.width && own.height) {
     const start = onto(own, place);
-    const end = getComputedStyle(skin).borderRadius;
-    skin.animate([{ transformOrigin: '0 0', transform: start.transform }, { transformOrigin: '0 0', transform: 'none' }], { duration: OPEN_MS, easing: OPENING });
-    skin.animate({ borderRadius: [corners(radiusOf(from, place), start.wide, start.high), end], opacity: [0.4, 1, 1, 1] }, { duration: OPEN_MS, easing: OPENING });
+    const how = { duration: OPEN_MS, easing: OPENING };
+    skin.animate([{ transformOrigin: '0 0', transform: start.transform }, { transformOrigin: '0 0', transform: 'none' }], how);
+    skin.animate({ borderRadius: corners(radiusOf(from, place), start, ownRadius(skin)), offset: STEPS }, how);
+    skin.animate({ opacity: [0.4, 1, 1, 1] }, how);
   } else {
     skin.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.97)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: SOFT });
   }
@@ -73,9 +90,10 @@ export async function shrinkBack({ skin, parts, shade }: Growing, to: HTMLElemen
     return;
   }
   const end = onto(own, place);
-  const start = getComputedStyle(skin).borderRadius;
   const how: KeyframeAnimationOptions = { duration: CLOSE_MS, fill: 'forwards', easing: SOFT };
-  skin.animate({ borderRadius: [start, corners(radiusOf(to, place), end.wide, end.high)], opacity: [1, 1, 1, 0] }, how);
+  const back = STEPS.map((at) => 1 - at).reverse();
+  skin.animate({ borderRadius: corners(radiusOf(to, place), end, ownRadius(skin)).reverse(), offset: back }, how);
+  skin.animate({ opacity: [1, 1, 1, 0] }, how);
   await skin.animate([{ transformOrigin: '0 0', transform: 'none' }, { transformOrigin: '0 0', transform: end.transform }], how).finished.catch(() => {});
 }
 
@@ -125,6 +143,9 @@ export function takeTitleBack(root: HTMLElement, title: HTMLElement | null, to: 
   const place = title && seenAt(to);
   if (!title || !place || !to || still()) return [root];
   const transform = moveOnto(title.getBoundingClientRect(), place, sizeOf(to) / sizeOf(title));
-  title.animate([{ transformOrigin: '0 0', transform: 'none' }, { transformOrigin: '0 0', transform }], { duration: CLOSE_MS, easing: SOFT, fill: 'forwards' });
+  const how: KeyframeAnimationOptions = { duration: CLOSE_MS, easing: SOFT, fill: 'forwards' };
+  title.animate([{ transformOrigin: '0 0', transform: 'none' }, { transformOrigin: '0 0', transform }], how);
+  // The words it becomes are there already, so at the end it gives way to them.
+  title.animate({ opacity: [1, 1, 1, 0] }, how);
   return around(title, root).filter((part): part is HTMLElement => part instanceof HTMLElement);
 }

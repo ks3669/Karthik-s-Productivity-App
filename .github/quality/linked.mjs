@@ -352,8 +352,8 @@ async function aPictureOfEachFrame(browser, origin, screen) {
     });
   }), selector);
   const SAFE = ['transform', 'opacity', 'borderRadius', 'transformOrigin', 'offset', 'computedOffset', 'easing', 'composite'];
-  /** Every frame is at least as large as the one before, but for a pixel or two of rounding. */
-  const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.995);
+  /** Every frame is at least as large as the one before, but for a few pixels: Safari's engine sets its clock right near the end. */
+  const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.99);
   const area = ([, , width, height]) => width * height;
   /** As large as what was pressed, but for a pixel or two. */
   const isLike = ({ width, height }, [wide, high]) => Math.abs(width - wide) <= 2 && Math.abs(height - high) <= 2;

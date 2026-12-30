@@ -56,7 +56,30 @@ describe('a page that opens', () => {
     expect(of('bar')[0].frames).toEqual([{ opacity: [1, 0] }]);
     // Nothing that makes the browser lay the page out again.
     const changed = new Set(moves.flatMap(({ frames }) => frames.flatMap((frame) => Object.keys(frame))));
-    expect([...changed].sort()).toEqual(['borderRadius', 'opacity', 'transform', 'transformOrigin']);
+    expect([...changed].sort()).toEqual(['borderRadius', 'offset', 'opacity', 'transform', 'transformOrigin']);
+  });
+
+  it('keeps its corners as round on every step as they would be without the stretching', async () => {
+    show(PAGE);
+    part('from').style.borderTopLeftRadius = '25px';
+    const sheet = { skin: part('skin'), parts: [] };
+    /** What is seen of them: as wide and as high as the sheet makes them on that step. */
+    const seen = () => {
+      const [{ borderRadius, offset }] = moves.flatMap(({ frames }) => frames).filter((frame) => frame.borderRadius) as unknown as { borderRadius: string[]; offset: number[] }[];
+      return borderRadius.map((radius, step) => {
+        const [x, y] = radius.split(' / ').map(parseFloat);
+        const isBack = borderRadius[0].startsWith('0');
+        const at = isBack ? 1 - offset[step] : offset[step];
+        return [x * (0.5 + 0.5 * at), y * (0.0625 + 0.9375 * at)].map((size) => Math.round(size * 10) / 10);
+      });
+    };
+    growOut(sheet, part('from'));
+    const opening = seen();
+    expect([opening[0], opening.at(-1)]).toEqual([[25, 25], [0, 0]]);
+    expect(opening.every(([x, y]) => x === y)).toBe(true);
+    moves = [];
+    await shrinkBack(sheet, part('from'));
+    expect(seen()).toEqual(opening.reverse());
   });
 
   it('only comes up softly when what it came from cannot be seen', async () => {
