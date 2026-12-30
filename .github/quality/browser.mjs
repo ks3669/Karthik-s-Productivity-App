@@ -44,9 +44,6 @@ import { checkSignals, checkTwoDevices } from './twoDevices.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 import { checkWindows } from './windows.mjs';
-import { takePictures } from './pictures.mjs';
-
-const LOOKS = true;
 
 // Keep the entry and its preloaded dependencies within Vite's default chunk budget.
 const html = readFileSync('dist/index.html', 'utf8');
@@ -768,12 +765,12 @@ const WALKS = [
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
  * Chromium has, like typing the way a phone does, or measure places to the pixel, where letters are wider or
- * narrower elsewhere. Saving, several devices, reminders, sharing and a new version are the same in all three.
+ * narrower elsewhere. Saving, several devices, reminders, the calendar, sharing and a new version are the same in all three.
  */
 const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
-  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked
+  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;
@@ -805,11 +802,6 @@ async function showPages(name) {
   await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
-  if (!process.env.BROWSER && LOOKS) {
-    await takePictures(site.browser, site.origin, wanted[0]);
-    // This run is only for looking, so it is never green.
-    throw new Error('Only pictures were taken');
-  }
   if (process.env.BROWSER === 'webkit') await drawHomeOnce();
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.

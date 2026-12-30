@@ -46,26 +46,18 @@ export const TABLET = { name: 'tablet', viewport: { width: 820, height: 760 }, h
 const WIDE = { name: 'wide', viewport: { width: 1920, height: 1000 } };
 
 export async function checkCalendar(browser, origin) {
-  // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([
-    aMonth(browser, origin, DESKTOP),
-    aMonth(browser, origin, PHONE),
-    aWeek(browser, origin, DESKTOP),
-    aWeek(browser, origin, PHONE),
-    aDay(browser, origin, DESKTOP),
-    aDay(browser, origin, TABLET),
-    aDay(browser, origin, PHONE),
-    belowTheMonth(browser, origin, PHONE),
-    besideTheDays(browser, origin),
-    besideTheList(browser, origin, DESKTOP),
-    besideTheList(browser, origin, PHONE),
-    somethingNew(browser, origin, DESKTOP),
-    somethingNew(browser, origin, PHONE),
-    inOneGo(browser, origin, TABLET),
-    withAFinger(browser, origin, PHONE),
-    withKeys(browser, origin, DESKTOP),
-    withoutMovement(browser, origin, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' })
-  ]);
+  const isChromium = browser.browserType().name() === 'chromium';
+  const walks = [
+    [aMonth, DESKTOP], [aMonth, PHONE], [aWeek, DESKTOP], [aWeek, PHONE], [aDay, DESKTOP], [aDay, TABLET], [aDay, PHONE],
+    [belowTheMonth, PHONE], [besideTheDays], [besideTheList, DESKTOP], [besideTheList, PHONE], [somethingNew, DESKTOP], [somethingNew, PHONE],
+    [inOneGo, TABLET], [withKeys, DESKTOP], [withoutMovement, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' }],
+    // Only there a walk can pull a finger over the page.
+    ...(isChromium ? [[withAFinger, PHONE]] : [])
+  ];
+  // Each walk has a workspace of its own, so all of them can go at the same time. The other engines are slower.
+  await Promise.all(Array.from({ length: isChromium ? walks.length : 4 }, async () => {
+    for (let one; (one = walks.shift());) await one[0](browser, origin, one[1]);
+  }));
   console.log('Calendar: the month, the week, a day in full, finding and adding, on a desktop, a tablet and a phone, with a mouse, a finger and the keyboard passed');
 }
 
