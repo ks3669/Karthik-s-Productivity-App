@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { AuthUser } from '../../core/auth/AuthAdapter';
 import { useAuth } from '../../core/auth/AuthContext';
 import { CALLED_MAX, cleanCalledName } from '../../core/auth/calledName';
 import { reasonOf } from '../../core/auth/reasonOf';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
+import { getActiveUserScopeId } from '../../core/storage/scope';
 import { useAppTheme } from '../../core/theme/ThemeContext';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
 import { SettingRow, type Answer } from './SettingRow';
@@ -27,7 +28,7 @@ export function AccountGroup({ onBackHome }: { onBackHome: () => void }) {
   );
 }
 
-/** The name that Home greets with. What was typed counts as soon as somebody goes on, or presses Enter. */
+/** The name that Home greets with. What was typed counts as soon as somebody goes on, leaves the page or presses Enter. */
 function CalledRow({ user }: { user: AuthUser }) {
   const { settings, updateAccountSettings } = useAppTheme();
   const [typed, setTyped] = useState<string | null>(null);
@@ -38,6 +39,11 @@ function CalledRow({ user }: { user: AuthUser }) {
     if (callMe !== saved) updateAccountSettings({ callMe });
     setTyped(null);
   };
+  // The way back of a phone takes the page away while the field still has the keyboard. Not into another account.
+  const leave = useEffectEvent(() => {
+    if (getActiveUserScopeId() === user.id) save();
+  });
+  useLayoutEffect(() => () => leave(), []);
   return (
     <SettingRow name="What we call you" hint="Home greets you with it. Only you see it." saysName wide>
       <input

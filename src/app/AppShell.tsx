@@ -110,7 +110,7 @@ function ModeButton({ placement }: { placement: 'sidebar' | 'header' }) {
   return (
     <button
       type="button"
-      className={inSidebar ? 'ws-nav-item ws-mode' : 'icon-btn'}
+      className={inSidebar ? 'ws-nav-item ws-mode' : 'icon-btn ws-mode-sign'}
       title={inSidebar ? undefined : name}
       aria-label={name}
       onClick={switchMode}

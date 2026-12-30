@@ -78,15 +78,21 @@ const watchTurns = page => page.evaluate(() => {
   window.turns = [];
   if (!document.startViewTransition) return false;
   const slide = document.startViewTransition.bind(document);
+  /** Where the light can be seen right now. */
+  const light = () => Math.round(document.querySelector('.ws-dock-light').getBoundingClientRect().left);
   document.startViewTransition = change => {
-    const seen = { way: document.documentElement.dataset.turns, moves: [] };
+    const seen = { way: document.documentElement.dataset.turns, moves: [], from: light() };
     const turn = slide(change);
     window.turns.push(seen);
     turn.ready.then(() => {
+      seen.at = light();
       seen.moves = document.getAnimations().filter(({ animationName }) => /^turn-/.test(animationName ?? ''))
         .map(({ animationName, effect }) => `${animationName} ${effect.pseudoElement}`).sort();
     }, () => { seen.isCutShort = true; });
-    turn.finished.then(() => { seen.isOver = true; });
+    turn.finished.then(() => {
+      seen.isOver = true;
+      seen.to = light();
+    });
     return turn;
   };
   return true;
@@ -110,8 +116,10 @@ async function sideBySide(browser, origin, screen) {
     if (!slides) continue;
     count += 1;
     await isOver(count);
-    const { moves, ...turn } = (await page.evaluate(() => window.turns)).at(-1);
-    assert.deepEqual([turn.way, moves], [way, ['turn-away ::view-transition-old(page)', 'turn-here ::view-transition-new(page)']], `${name}: to ${view}`);
+    const { moves, way: side, from, at, to } = (await page.evaluate(() => window.turns)).at(-1);
+    assert(Math.abs(at - from) < Math.abs(to - from) / 3, `${name}: the light sets out together with ${view}: ${JSON.stringify({ from, at, to })}`);
+    const [out, into] = way === 'after' ? ['to-left', 'from-right'] : ['to-right', 'from-left'];
+    assert.deepEqual([side, moves], [way, [`turn-${out} ::view-transition-old(page)`, `turn-${into} ::view-transition-new(page)`].sort()], `${name}: to ${view}`);
   }
 
   // Pressed in a hurry, the last one counts, and the steps back are all there.

@@ -27,8 +27,8 @@ beforeEach(() => {
     getAnimations(this: Element) {
       const name = this.className || this.tagName;
       return [
-        { animationName: 'fade-in', cancel: () => stopped.push(name), finish: () => stopped.push(name + ', at its end') },
-        { cancel: () => stopped.push(name + ', moved by code') }
+        { animationName: 'fade-in', cancel: () => stopped.push(name), finish: () => stopped.push(name + ', at its end'), pause: () => {} },
+        { cancel: () => stopped.push(name + ', moved by code'), pause: () => {} }
       ];
     }
   });
@@ -205,6 +205,33 @@ describe('the pages in the menu of a phone', () => {
     Reflect.deleteProperty(document, 'startViewTransition');
     turnPage(change);
     expect([change.mock.calls.length, turns.length, root.dataset.turns]).toEqual([5, 0, undefined]);
+  });
+
+  it('lets the light in the menu set out together with the page, also when a slow phone needs long for its pictures', async () => {
+    const heard: string[] = [];
+    const one = (name: string) => ({
+      playState: 'running',
+      pause() { this.playState = 'paused'; heard.push(`${name} waits`); },
+      play() { this.playState = 'running'; heard.push(`${name} sets out`); }
+    });
+    const [light, colour] = [one('light'), one('colour')];
+    let show = () => {};
+    Object.assign(document, {
+      startViewTransition(change: () => Promise<void>) {
+        turns.push({ change, end: () => {} });
+        return { ready: new Promise<void>((resolve) => { show = resolve; }), finished: new Promise(() => {}) };
+      }
+    });
+    showAt('home');
+    tap('notes');
+    document.querySelector('.ws-mobile-dock')!.getAnimations = () => [light, colour] as unknown as Animation[];
+    turnPage(() => {});
+    void turns[0]!.change();
+    expect(heard).toEqual(['light waits', 'colour waits']);
+    // Somebody has pressed again, and the browser has taken this one back. It must not start anew.
+    colour.playState = 'idle';
+    show();
+    await vi.waitFor(() => expect(heard.slice(2)).toEqual(['light sets out']));
   });
 
   it('waits a moment for a page that still loads, and not longer', async () => {

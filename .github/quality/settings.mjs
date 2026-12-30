@@ -25,7 +25,7 @@ const LOOK = [
 const DATA = ['Dictation language: Voice dictation language', '# Your data',
   'Backup: Download everything as PDF, Download everything as Word, Download everything as CSV, Download everything as Markdown, Download everything as JSON'];
 const GUEST_ROWS = ['# Guest session: Sign in or sign up', ...LOOK, ...DATA, '# Clear guest workspace: Clear data', 'Your guest number: guest_…'];
-const ACCOUNT_ROWS = ['# @ann: Change profile picture, Sign out everywhere', 'Sync: Sync now', 'This browser: Sign out here',
+const ACCOUNT_ROWS = ['# @ann: Change profile picture, Sign out everywhere', 'What we call you: What we call you', 'Sync: Sync now', 'This browser: Sign out here',
   'Private vault · Off: Turn on vault', 'Password: Send reset email', ...LOOK, 'Smart Search: Smart Search', ...DATA,
   'Reload from the cloud: Reload', '# Delete my account: Delete my account…', 'Your account is kept in Supabase Cloud.'];
 

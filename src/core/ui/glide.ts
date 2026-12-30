@@ -47,13 +47,15 @@ let turn: { arrived: () => void } | null = null;
 /** So long the old page stays for one that still loads. After that the new one slides in without its words. */
 const PATIENCE_MS = 150;
 
-/** Whether what was pressed in the menu of a phone lies after the place that is lit, or before it. */
-function wayInMenu(): 'after' | 'before' | null {
+/** The menu of a phone, and whether what was pressed in it lies after the place that is lit, or before it. */
+function pressInMenu(): { menu: Element; way: 'after' | 'before' } | null {
   const button = pressed();
-  const places = [...(button?.closest('.ws-mobile-dock')?.querySelectorAll('[data-place]') ?? [])];
+  const menu = button?.closest('.ws-mobile-dock');
+  if (!button || !menu) return null;
+  const places = [...menu.querySelectorAll('[data-place]')];
   const from = places.findIndex((place) => place.hasAttribute('aria-current'));
-  const to = button ? places.indexOf(button) : -1;
-  return from < 0 || to < 0 || from === to ? null : to > from ? 'after' : 'before';
+  const to = places.indexOf(button);
+  return from < 0 || to < 0 || from === to ? null : { menu, way: to > from ? 'after' : 'before' };
 }
 
 /**
@@ -62,22 +64,30 @@ function wayInMenu(): 'after' | 'before' | null {
  * and nothing of it can be pressed or read out. A browser that cannot do so shows the new page as from everywhere else.
  */
 export function turnPage(change: () => void): void {
-  const way = still() || !('startViewTransition' in document) ? null : wayInMenu();
-  if (!way) return change();
+  const press = still() || !('startViewTransition' in document) ? null : pressInMenu();
+  if (!press) return change();
   const root = document.documentElement;
   const mine = { arrived: () => {} };
+  let light: Animation[] = [];
   turn = mine;
-  root.dataset.turns = way;
+  root.dataset.turns = press.way;
   const { ready, finished } = document.startViewTransition(() => {
     const here = new Promise<void>((resolve) => {
       mine.arrived = resolve;
       window.setTimeout(resolve, PATIENCE_MS);
     });
     flushSync(change);
+    // The screen stands still until the browser has both pictures, and a slow phone needs a while for them. The light in
+    // the menu would be there by then. So it waits, and both set out together.
+    light = press.menu.getAnimations({ subtree: true });
+    for (const one of light) one.pause();
     return here;
   });
+  const setOut = () => {
+    for (const one of light) if (one.playState === 'paused') one.play();
+  };
   // Pressed again meanwhile, this one ends at once. That is no mistake.
-  ready.catch(() => {});
+  ready.then(setOut, setOut);
   void finished.finally(() => {
     if (turn !== mine) return;
     turn = null;

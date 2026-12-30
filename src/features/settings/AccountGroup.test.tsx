@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setActiveUserScopeId } from '../../core/storage/scope';
 import { AccountGroup } from './AccountGroup';
 
 const app = vi.hoisted(() => ({
@@ -47,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setActiveUserScopeId(null);
   vi.unstubAllGlobals();
 });
 
@@ -75,13 +77,14 @@ it('keeps the keyboard on the button while the mail is sent, and sends one', asy
   expect(document.activeElement).toBe(button('Send reset email'));
 });
 
+const field = () => host.querySelector<HTMLInputElement>('[aria-label="What we call you"]')!;
+const type = (words: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
 it('changes what to call somebody as soon as they go on, or press Enter', async () => {
-  const field = () => host.querySelector<HTMLInputElement>('[aria-label="What we call you"]')!;
-  const type = (words: string) =>
-    act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words);
-      field().dispatchEvent(new Event('input', { bubbles: true }));
-    });
   app.called = 'Ann';
   await show('ann.lee');
   expect([field().value, field().placeholder]).toEqual(['Ann', 'ann.lee']);
@@ -101,6 +104,26 @@ it('changes what to call somebody as soon as they go on, or press Enter', async 
   expect(app.change).toHaveBeenLastCalledWith({ callMe: '' });
   expect(field().value).toBe('');
   expect(app.change).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a name that was typed when the page goes away under it, but never in another account', async () => {
+  setActiveUserScopeId('ann');
+  await show('ann');
+  await type('Annie');
+  await act(async () => root.render(null));
+  expect(app.change.mock.calls).toEqual([[{ callMe: 'Annie' }]]);
+
+  // Nothing typed, nothing saved.
+  await show('ann');
+  await act(async () => root.render(null));
+  expect(app.change).toHaveBeenCalledTimes(1);
+
+  // Ben came in from another tab while Ann was typing.
+  await show('ann');
+  await type('Queen Ann');
+  setActiveUserScopeId('ben');
+  await show('ben');
+  expect(app.change).toHaveBeenCalledTimes(1);
 });
 
 it('says how the sync is doing, and offers what helps', async () => {
