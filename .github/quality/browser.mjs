@@ -42,6 +42,7 @@ import { checkSignals, checkTwoDevices } from './twoDevices.mjs';
 import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 import { checkWindows } from './windows.mjs';
+import { takePictures } from './pictures.mjs';
 
 // Keep the entry and its preloaded dependencies within Vite's default chunk budget.
 const html = readFileSync('dist/index.html', 'utf8');
@@ -793,6 +794,11 @@ async function showPages(name) {
   await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
+  if (!process.env.BROWSER) {
+    await takePictures(site.browser, site.origin, wanted[0]);
+    // This run is only for looking, so it is never green.
+    throw new Error('Only pictures were taken');
+  }
   if (process.env.BROWSER === 'webkit') await drawHomeOnce();
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
