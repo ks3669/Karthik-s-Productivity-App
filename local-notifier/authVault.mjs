@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeCalledName } from './authGuard.mjs';
 
 const PBKDF2_ITERATIONS = 150_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -144,7 +145,7 @@ export function createLocalAuthVault(dataDir) {
   }
 
   return {
-    async signUp({ username, email, password }) {
+    async signUp({ username, called, email, password }) {
       const cleanUsername = validateUsernameServer(username);
       if (!cleanUsername) {
         const err = new Error('Username must be 3-24 characters (letters, numbers, _, -, .).');
@@ -183,9 +184,11 @@ export function createLocalAuthVault(dataDir) {
       const id = `usr_${crypto.randomUUID()}`;
       const createdAt = Date.now();
 
+      const cleanCalled = normalizeCalledName(called);
       const profile = {
         id,
         username: cleanUsername,
+        ...(cleanCalled && { called: cleanCalled }),
         email: cleanEmail,
         createdAt
       };

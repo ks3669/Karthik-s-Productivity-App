@@ -189,6 +189,23 @@ it('asks for the mail with the address, and nothing else', async () => {
   expect(server.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
 });
 
+it('takes along what to call somebody, and says it again whenever they sign in', async () => {
+  const called = { ...USER, user_metadata: { username: 'maya', called: ' Maya  M. ' } };
+  server.mockImplementation(async () =>
+    Response.json({ ok: true, access_token: 'new', expires_at: Date.now() / 1000 + 3600, user: called }));
+  const made = await supabaseAuthAdapter.signUp({ called: 'Maya M.', username: 'maya', email: EMAIL, password: PASSWORD });
+  expect(made).toMatchObject({ username: 'maya', called: 'Maya M.' });
+  expect(asked()).toEqual([{ action: 'signup', email: EMAIL, password: PASSWORD, username: 'maya', called: 'Maya M.' }]);
+  expect(await signIn()).toMatchObject({ called: 'Maya M.' });
+
+  expect(await updateSupabaseUsername('maya2', 'Mai')).toMatchObject({ username: 'maya2', called: 'Mai' });
+  expect(asked().at(-1)).toEqual({ action: 'set-username', username: 'maya2', called: 'Mai' });
+  expect(await supabaseAuthAdapter.getSession()).toMatchObject({ username: 'maya2', called: 'Mai' });
+  // Nobody has to say it. Then nothing is sent, and nothing made up.
+  expect(await updateSupabaseUsername('maya3')).not.toHaveProperty('called');
+  expect(asked().at(-1)).toEqual({ action: 'set-username', username: 'maya3' });
+});
+
 it('still signs in', async () => {
   server.mockImplementation(async () =>
     Response.json({ ok: true, access_token: 'new', expires_at: Date.now() / 1000 + 3600, user: USER }));

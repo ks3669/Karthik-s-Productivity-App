@@ -1,6 +1,7 @@
 import {
   checkRateLimit,
   isSameOriginRequest,
+  normalizeCalledName,
   normalizeEmailInput
 } from '../local-notifier/authGuard.mjs';
 import {
@@ -53,7 +54,7 @@ function toSafeClientSession(payload) {
           email: payload.user.email,
           created_at: payload.user.created_at,
           user_metadata: payload.user.user_metadata
-            ? { username: payload.user.user_metadata.username }
+            ? { username: payload.user.user_metadata.username, called: payload.user.user_metadata.called }
             : undefined
         }
       : undefined
@@ -189,12 +190,13 @@ async function signUp(req, res, body, config) {
   const email = normalizeEmailInput(body?.email);
   const password = typeof body?.password === 'string' ? body.password : '';
   const username = typeof body?.username === 'string' ? body.username.trim().slice(0, 24) : '';
+  const called = normalizeCalledName(body?.called);
   if (!email || !password || !username) {
     res.status(400).json({ error: 'Username, email, and password are required.' });
     return;
   }
 
-  const upstream = await postAuth(config, 'signup', { email, password, data: { username } });
+  const upstream = await postAuth(config, 'signup', { email, password, data: { username, ...(called && { called }) } });
   const data = await upstream.json().catch(() => ({}));
   const said = reasonIn(data);
   // Asked twice within a minute: the first mail is on its way, so the answer is the same.
@@ -279,6 +281,9 @@ async function setUsername(req, res, body, config) {
     return;
   }
 
+  // What to call them is asked in the same window. Without an answer the one from before stays.
+  const called = normalizeCalledName(body?.called);
+  const names = { username, ...(called && { called }) };
   const upstream = await fetch(`${supabaseUrl}/auth/v1/user`, {
     method: 'PUT',
     headers: {
@@ -286,7 +291,7 @@ async function setUsername(req, res, body, config) {
       apikey: supabaseAnonKey,
       Authorization: `Bearer ${accessToken}`
     },
-    body: JSON.stringify({ data: { username } })
+    body: JSON.stringify({ data: names })
   });
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok || !data?.id) {
@@ -309,7 +314,7 @@ async function setUsername(req, res, body, config) {
       id: data.id,
       email: data.email,
       created_at: data.created_at,
-      user_metadata: { username }
+      user_metadata: names
     }
   });
 }

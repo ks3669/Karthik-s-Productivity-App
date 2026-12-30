@@ -5,6 +5,8 @@ import { AuthForm, AuthFooter, useAuthFields, type Busy } from './AuthForm';
 import { AuthTrouble } from './AuthAdapter';
 import { useAuth } from './AuthContext';
 import { AuthText } from './AuthText';
+import { CalledField } from './CalledField';
+import { cleanCalledName } from './calledName';
 import { CheckMail } from './CheckMail';
 import { validateEmail, validateUsername } from './crypto';
 import type { MailLink } from './mailLink';
@@ -150,7 +152,7 @@ export function AuthModal() {
   const [nextField, setNextField] = useState<'username' | 'email' | 'current-password' | null>(null);
   const isSignUp = side === 'signup';
   const fields = useAuthFields(isSignUp, waiting?.email);
-  const { username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
+  const { called, setCalled, username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
     setTick, migrateGuestData, validPassword, missing } = fields;
 
   const startAnew = (next: 'signin' | 'signup') => {
@@ -233,7 +235,7 @@ export function AuthModal() {
     }
     setBusy('other');
     try {
-      await completeUsernameSetup(check.value);
+      await completeUsernameSetup(check.value, cleanCalledName(called));
     } catch (err) {
       setAnswer(answerTo(err, 'Unable to save username.'));
     } finally {
@@ -326,7 +328,7 @@ export function AuthModal() {
     const before = readPendingMail();
     const justSent = justSentTo(address);
     try {
-      await signUp({ username, email, password, migrateGuestData });
+      await signUp({ called: cleanCalledName(called) || undefined, username, email, password, migrateGuestData });
     } catch (err) {
       if (isTrouble(err, 'confirm')) {
         showMail({ email: address, at: justSent ?? Date.now(), again: before?.email === address });
@@ -371,7 +373,7 @@ export function AuthModal() {
       {isDialogOpen && (needsUsernameSetup ? (
         // There is no way around this one except signing out, because shared notes need a name.
         <Dialog key="username" title="Choose your username" titleId="authModalHeading" onClose={() => {}}>
-          <AuthText {...answers}>People you share notes with see this name.</AuthText>
+          <AuthText {...answers}>People you share notes with see your username.</AuthText>
           <form onSubmit={handleOnboardingSubmit} className="auth-form">
             <UsernameField
               value={onboardingUsername}
@@ -379,6 +381,7 @@ export function AuthModal() {
               autoFocus
               wrong={isWrong && !validateUsername(onboardingUsername).valid}
             />
+            <CalledField value={called} onChange={setCalled} />
             <button type="submit" disabled={Boolean(busy)} className="btn btn-primary btn-lg">
               {busy ? 'Saving…' : 'Save username'}
             </button>

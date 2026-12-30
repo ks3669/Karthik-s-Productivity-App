@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { arriveOnPage, carry, leavePage } from './glide';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { arriveOnPage, carry, leavePage, turnPage } from './glide';
 
 /** What was set in motion: the name of the part, and where it starts. */
 let moved: [string, Keyframe][] = [];
@@ -27,7 +27,7 @@ beforeEach(() => {
     getAnimations(this: Element) {
       const name = this.className || this.tagName;
       return [
-        { animationName: 'fade-in', cancel: () => stopped.push(name) },
+        { animationName: 'fade-in', cancel: () => stopped.push(name), finish: () => stopped.push(name + ', at its end') },
         { cancel: () => stopped.push(name + ', moved by code') }
       ];
     }
@@ -138,4 +138,102 @@ it('shows a big picture at once, so that it never comes apart from the bar in th
   show(home(70));
   arriveOnPage();
   expect(names().sort()).toEqual(['H2', 'P', 'UL', 'pill']);
+});
+
+describe('the pages in the menu of a phone', () => {
+  const root = document.documentElement;
+  /** Does what the browser does: it takes its picture first, then changes the page, and says when it has moved. */
+  let turns: Array<{ change: () => Promise<void>; end: () => void }> = [];
+  const dock = (open: string) =>
+    `<nav class="ws-mobile-dock"><i></i>${['home', 'calendar', 'notes'].map((id) => `<button data-place="${id}"${id === open ? ' aria-current="page"' : ''}></button>`).join('')}</nav>`;
+  const showAt = (open: string, html = '<section class="page"></section>') => {
+    document.body.innerHTML = `<div class="ws-stage"><div class="ws-stage-body" data-at="0,60,1000,600">${html}</div></div>${dock(open)}`;
+  };
+  const tap = (id: string) => document.querySelector<HTMLElement>(`[data-place="${id}"]`)!.click();
+
+  beforeEach(() => {
+    turns = [];
+    Object.assign(document, {
+      startViewTransition(change: () => Promise<void>) {
+        let end = () => {};
+        const finished = new Promise<void>((resolve) => { end = resolve; });
+        turns.push({ change, end });
+        return { ready: Promise.resolve(), finished };
+      }
+    });
+  });
+  afterEach(() => {
+    for (const { end } of turns) end();
+    Reflect.deleteProperty(document, 'startViewTransition');
+    delete root.dataset.turns;
+  });
+
+  it.each([['calendar', 'notes', 'after'], ['calendar', 'home', 'before']])('slides from %s to %s, as the buttons lie', async (from, to, way) => {
+    showAt(from);
+    tap(to);
+    const change = vi.fn(() => { leavePage(); showAt(to); arriveOnPage(); });
+    turnPage(change);
+    // The old page is still there for its picture.
+    expect([change.mock.calls.length, root.dataset.turns]).toEqual([0, way]);
+    await turns[0]!.change();
+    expect(change).toHaveBeenCalledOnce();
+    // It slides as a whole, so nothing in it moves or fades in by itself.
+    expect([names(), stopped]).toEqual([[], ['ws-stage, at its end']]);
+    turns[0]!.end();
+    await vi.waitFor(() => expect(root.dataset.turns).toBeUndefined());
+    leavePage();
+    showAt('home');
+    arriveOnPage();
+    expect(names()).toEqual(['page']);
+  });
+
+  it('is there at once from anywhere else, for the open place, and in a browser that cannot do it', () => {
+    const change = vi.fn();
+    showAt('calendar', '<button id="other"></button>');
+    document.querySelector<HTMLElement>('#other')!.click();
+    turnPage(change);
+    tap('calendar');
+    turnPage(change);
+    showAt('settings');
+    tap('notes');
+    turnPage(change);
+    showAt('home');
+    tap('notes');
+    calm = true;
+    turnPage(change);
+    calm = false;
+    Reflect.deleteProperty(document, 'startViewTransition');
+    turnPage(change);
+    expect([change.mock.calls.length, turns.length, root.dataset.turns]).toEqual([5, 0, undefined]);
+  });
+
+  it('waits a moment for a page that still loads, and not longer', async () => {
+    vi.useFakeTimers();
+    showAt('home');
+    tap('notes');
+    turnPage(() => { leavePage(); showAt('notes', '<div>Loading…</div>'); });
+    let isThere = false;
+    void turns[0]!.change().then(() => { isThere = true; });
+    await vi.advanceTimersByTimeAsync(140);
+    expect(isThere).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(isThere).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('goes on to the last one that was pressed, and only that one ends it', async () => {
+    showAt('home');
+    tap('calendar');
+    turnPage(() => showAt('calendar'));
+    showAt('calendar');
+    tap('home');
+    turnPage(() => showAt('home'));
+    expect(root.dataset.turns).toBe('before');
+    turns[0]!.end();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.dataset.turns).toBe('before');
+    turns[1]!.end();
+    await vi.waitFor(() => expect(root.dataset.turns).toBeUndefined());
+  });
 });

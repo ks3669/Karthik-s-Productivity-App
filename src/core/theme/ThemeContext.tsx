@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { cleanCalledName } from '../auth/calledName';
 import { STORAGE_KEYS, LOOK_KEY } from '../storage/keys';
 import { localStore } from '../storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
@@ -32,6 +33,8 @@ export interface AccountSettings {
   voiceLang: string;
   snowEffect: boolean;
   snowIntensity: SnowIntensity;
+  /** What to call them, once it was changed in Settings. Empty means by their username. See `nameFor`. */
+  callMe?: string;
   updatedAt: number;
 }
 
@@ -133,6 +136,7 @@ function normalizeAccountSettings(raw: Partial<AccountSettings> | null | undefin
       typeof raw?.voiceLang === 'string' && raw.voiceLang.trim() ? raw.voiceLang.trim() : 'en-US',
     snowEffect: raw?.snowEffect === true,
     snowIntensity: normalizeSnowIntensity(raw?.snowIntensity),
+    ...(typeof raw?.callMe === 'string' && { callMe: cleanCalledName(raw.callMe) }),
     updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : 0
   };
 }

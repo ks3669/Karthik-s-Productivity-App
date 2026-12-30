@@ -155,6 +155,23 @@ describe('creating an account', () => {
     expect(answer.headers['set-cookie']).toContain('pg_sb_rt=rt');
   });
 
+  it('saves what to call somebody with the account, cleaned, and tells it to nobody else', async () => {
+    const saved = () => JSON.parse(service.mock.lastCall![1].body as string).data;
+    says(200, { access_token: 'jwt', refresh_token: 'rt', expires_in: 3600, user: { id: 'u1', email: EMAIL, user_metadata: { username: 'maya', called: 'Maya M.', other: 'x' } } });
+    const answer = await ask({ action: 'signup', email: EMAIL, password: 'Password1!', username: 'maya', called: '  Maya\n M. ' });
+    expect(saved()).toEqual({ username: 'maya', called: 'Maya M.' });
+    expect((answer.body as { user: { user_metadata: object } }).user.user_metadata).toEqual({ username: 'maya', called: 'Maya M.' });
+    for (const called of [undefined, '', '  ', 7, ['Maya']]) {
+      await ask({ action: 'signup', email: EMAIL, password: 'Password1!', username: 'maya', called });
+      expect(saved()).toEqual({ username: 'maya' });
+    }
+
+    says(200, { id: 'u1', email: EMAIL });
+    const named = await ask({ action: 'set-username', username: 'maya', called: 'Maya' }, { authorization: 'Bearer sample' });
+    expect(saved()).toEqual({ username: 'maya', called: 'Maya' });
+    expect((named.body as { user: { user_metadata: object } }).user.user_metadata).toEqual({ username: 'maya', called: 'Maya' });
+  });
+
   it('says that the username is taken', async () => {
     says(500, { code: 500, error_code: 'unexpected_failure', msg: 'Database error saving new user' });
     const answer = await signUp();

@@ -1,5 +1,6 @@
 import { useState, type FormEventHandler, type RefObject } from 'react';
 import { AS_TYPED } from './asTyped';
+import { CalledField } from './CalledField';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { movesTo, type GuestWork } from './guestWork';
 import type { MailLink } from './mailLink';
@@ -18,6 +19,7 @@ export type Busy = false | 'signin' | 'resend' | 'other';
 
 /** Keep the fields mounted in AuthModal while the form is replaced by the mail prompt. */
 export function useAuthFields(isSignUp: boolean, waitingEmail?: string) {
+  const [called, setCalled] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
@@ -28,7 +30,7 @@ export function useAuthFields(isSignUp: boolean, waitingEmail?: string) {
   // A remembered tick is on only as long as the window is about its address.
   const migrateGuestData = movesTo(tick, waitingEmail ?? (isSignUp ? email : identifier)) && tick;
   return {
-    username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
+    called, setCalled, username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
     setTick, migrateGuestData, validPassword: strength.valid, missing
   };
 }
@@ -48,13 +50,14 @@ interface AuthFormProps extends FormState {
 
 export function AuthForm({ form, isSignUp, isCloud, isWrong, fields, busy, onSubmit }: AuthFormProps) {
   const {
-    username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
+    called, setCalled, username, setUsername, email, setEmail, identifier, setIdentifier, password, setPassword,
     validPassword, missing, migrateGuestData, setTick
   } = fields;
   return (
     <form ref={form} key={isSignUp ? 'up' : 'in'} onSubmit={onSubmit} className="auth-form">
       {isSignUp ? (
         <>
+          <CalledField value={called} onChange={setCalled} />
           <UsernameField value={username} onChange={setUsername} wrong={isWrong && !validateUsername(username).valid} />
           <label className="field-label">
             Email

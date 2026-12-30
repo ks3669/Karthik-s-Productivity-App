@@ -17,6 +17,13 @@ export function normalizeEmailInput(raw) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned) ? cleaned : '';
 }
 
+/** What somebody wants to be called: any letters, on one line. The same as `cleanCalledName` in the app. */
+export function normalizeCalledName(raw) {
+  if (typeof raw !== 'string') return '';
+  const oneLine = raw.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  return [...oneLine].slice(0, 40).join('').trim();
+}
+
 /**
  * Checks browser fetch metadata and explicit Origin vs Host header to reject
  * cross-site CSRF POSTs on cookie- or session-bearing endpoints.

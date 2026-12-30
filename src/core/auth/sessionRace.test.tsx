@@ -194,7 +194,7 @@ it('does not sign back in when a username is saved after another tab signs out',
   const save = hold<AuthUser>();
   vi.spyOn(supabase, 'updateSupabaseUsername').mockReturnValue(save.promise);
   let saving!: Promise<unknown>;
-  await act(async () => { saving = auth.completeUsernameSetup('renamed').catch((error) => error); });
+  await act(async () => { saving = auth.completeUsernameSetup('renamed', '').catch((error) => error); });
   await act(async () => receive({ type: 'signed-out', userId: 'first' }));
   await act(async () => save.finish(account('first')));
   expect(await saving).toBeInstanceOf(Error);

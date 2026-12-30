@@ -473,6 +473,35 @@ describe('waiting for the mail', () => {
   });
 });
 
+describe('what to call somebody', () => {
+  const about = 'What should we call you?';
+
+  it('is asked first, and goes along with the new account', async () => {
+    await signUpAs('ann');
+    expect([...host.querySelectorAll('input')].map((one) => one.autocomplete)).toEqual(['given-name', 'username', 'email', 'new-password', '']);
+    await type(about, '  Ann   Lee ');
+    await press('Create account');
+    expect(app.signUp).toHaveBeenCalledExactlyOnceWith({ called: 'Ann Lee', username: 'ann', email: 'ann@example.invalid', password: PASSWORD, migrateGuestData: false });
+  });
+
+  it('is still there after a mistake somewhere else, and is not asked when signing in', async () => {
+    app.signUp.mockRejectedValueOnce(new Error('User already registered'));
+    await signUpAs('ann');
+    await type(about, 'Ann');
+    await press('Create account');
+    expect(field(about).value).toBe('Ann');
+    await press('Sign in');
+    expect(field(about)).toBeUndefined();
+  });
+
+  it('can stay empty', async () => {
+    await signUpAs('ann');
+    expect(field(about).required).toBe(false);
+    await press('Create account');
+    expect(app.signUp.mock.calls[0]![0].called).toBeUndefined();
+  });
+});
+
 describe('a username that is taken', () => {
   const TAKEN = new AuthTrouble('taken', 'This username is taken. Please choose another one.');
   beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0.42));
@@ -699,8 +728,12 @@ it('asks for a name until there is one, and the only other way is signing out', 
   app.saveName.mockRejectedValueOnce(new Error('That username is already taken. Please choose another.'));
   await type('Username', ' ann ');
   await press('Save username');
-  expect(app.saveName).toHaveBeenCalledExactlyOnceWith('ann');
+  expect(app.saveName).toHaveBeenCalledExactlyOnceWith('ann', '');
   expect(words().textContent).toBe('That username is already taken. Please choose another.');
+  // Whoever comes with Google or Microsoft is asked here what to call them.
+  await type('What should we call you?', 'Ann ');
+  await press('Save username');
+  expect(app.saveName).toHaveBeenLastCalledWith('ann', 'Ann');
   await press('Sign out');
   expect(app.signOut).toHaveBeenCalledExactlyOnceWith('local');
 });

@@ -8,7 +8,7 @@ import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { askForDay, setPendingFocusTask } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
-import { arriveOnPage, leavePage } from './core/ui/glide';
+import { arriveOnPage, leavePage, turnPage } from './core/ui/glide';
 import {
   afterSteps, closeLeaves, followHistory, forgetClosed, layAgain, leaveLeaves, openLeaf, openLeaves, useDrawnLeaves, type Leaf
 } from './core/ui/leaves';
@@ -182,23 +182,27 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
-      const leaves = openLeaves();
-      if (target !== view) leavePage();
-      // Pressed again, a place shows itself, without what lay open on it.
-      else if (pushHash) closeLeaves();
-      if (target !== view) {
-        // Back and forward in the browser bring their own.
-        if (pushHash) leaveLeaves();
-        else forgetClosed();
-      }
-      setNavHistory((prev) => {
-        const cur = prev.stack[prev.index];
-        if (!cur || cur.view === target) return prev;
-        const before = [...prev.stack.slice(0, prev.index), pushHash ? { ...cur, leaves } : cur];
-        const nextStack = [...before, { view: target, leaves: [] }].slice(-25);
-        return { stack: nextStack, index: nextStack.length - 1 };
-      });
-      syncUrlHash(target, pushHash);
+      const go = () => {
+        const leaves = openLeaves();
+        if (target !== view) leavePage();
+        // Pressed again, a place shows itself, without what lay open on it.
+        else if (pushHash) closeLeaves();
+        if (target !== view) {
+          // Back and forward in the browser bring their own.
+          if (pushHash) leaveLeaves();
+          else forgetClosed();
+        }
+        setNavHistory((prev) => {
+          const cur = prev.stack[prev.index];
+          if (!cur || cur.view === target) return prev;
+          const before = [...prev.stack.slice(0, prev.index), pushHash ? { ...cur, leaves } : cur];
+          const nextStack = [...before, { view: target, leaves: [] }].slice(-25);
+          return { stack: nextStack, index: nextStack.length - 1 };
+        });
+        syncUrlHash(target, pushHash);
+      };
+      if (target !== view && pushHash) turnPage(go);
+      else go();
     },
     [syncUrlHash, view]
   );

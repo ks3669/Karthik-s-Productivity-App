@@ -110,9 +110,10 @@
   /* One line is fully round. Several lines are a soft box (--box). A list has no shape at all. */
   --round: 999px;
 
-  /* Soft and short: how long something comes, how long it goes, and the way it moves. */
+  /* Soft and short: how long something comes, how long it goes, how long it slides to its neighbour, and the way it moves. */
   --in: 0.26s;
   --out: 0.42s;
+  --slide: 0.3s;
   --soft: cubic-bezier(0.3, 0.6, 0.25, 1);
 
   /* What lies on what. The page itself stays below 20. What somebody opens lies above what comes by itself,

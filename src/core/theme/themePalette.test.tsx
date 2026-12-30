@@ -320,6 +320,19 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     });
   });
 
+  it('keeps what to call somebody when they choose another look, and nothing that is no name', async () => {
+    const saved = () => getLocalStorageJson<{ callMe?: unknown }>(STORAGE_KEYS.ACCOUNT_SETTINGS, {}).callMe;
+    for (const [callMe, kept] of [['  Ann  Lee ', 'Ann Lee'], ['', ''], [undefined, undefined], [{ name: 'Ann' }, undefined]]) {
+      localStorage.setItem(STORAGE_KEYS.ACCOUNT_SETTINGS, JSON.stringify({ palette: 'velvet', callMe }));
+      const host = document.createElement('div');
+      const root = createRoot(host);
+      await act(async () => root.render(<ThemeProvider activeView="home"><PaletteHarness /></ThemeProvider>));
+      await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'matcha')!.click());
+      expect(saved()).toEqual(kept);
+      await act(async () => root.unmount());
+    }
+  });
+
   it('gives the snow an edge on every light page and none on a dark one', () => {
     for (const { id } of THEME_PALETTE_OPTIONS) {
       const lightSnow = getSnowThemeStyle(id, 'light');

@@ -395,7 +395,7 @@ describe('oauthClient', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(completeUsernameSetup).toHaveBeenCalledWith('alex_unique');
+    expect(completeUsernameSetup).toHaveBeenCalledWith('alex_unique', '');
 
     await act(async () => {
       root.unmount();

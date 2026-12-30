@@ -703,8 +703,8 @@ async function pressing(browser, origin, errors) {
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
   }
 
-  // One press does it too, on every page. The narrow menu shows its sign with the words, as soon as the mouse or the
-  // keyboard is there. In a menu that stays open it is always there, and in the top line when the menu is away.
+  // One press does it too, on every page. The menu always shows its sign, also while it is narrow and nobody is near,
+  // and the top line has it when the menu is away.
   // While the sidebar lies over the page, only what is in it can be reached.
   const sign = name => button(name, page.locator('.ws-shell[data-expanded="false"], .ws-shell[data-expanded="true"] .ws-sidebar'));
   const mode = async (now, name, where) => {
@@ -720,7 +720,8 @@ async function pressing(browser, origin, errors) {
     document.querySelector('.ws-sidebar').getBoundingClientRect().width < 80 === narrow, narrow);
   await page.mouse.move(900, 300);
   await isNarrow(true);
-  await until(page, 'The narrow menu is quiet', () => getComputedStyle(document.querySelector('.ws-sidebar [aria-label="Dark mode"]')).opacity === '0');
+  await until(page, 'The narrow menu is quiet', () => [...document.querySelectorAll('.ws-sidebar .ws-nav-text')].every(words => getComputedStyle(words).opacity === '0'));
+  await mode('light', 'Dark mode', 'in the narrow menu');
   await page.locator('.ws-sidebar').hover();
   await isNarrow(false);
   await mode('light', 'Dark mode', 'in the menu under the mouse');

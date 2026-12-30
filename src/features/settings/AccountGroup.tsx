@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { AuthUser } from '../../core/auth/AuthAdapter';
 import { useAuth } from '../../core/auth/AuthContext';
+import { CALLED_MAX, cleanCalledName } from '../../core/auth/calledName';
 import { reasonOf } from '../../core/auth/reasonOf';
 import { sendSupabasePasswordReset } from '../../core/auth/supabaseAuthAdapter';
 import { AvatarEditor } from '../../core/avatar/AvatarEditor';
+import { useAppTheme } from '../../core/theme/ThemeContext';
 import { E2eeSettingsSection } from './E2eeSettingsSection';
 import { SettingRow, type Answer } from './SettingRow';
 
@@ -22,6 +24,40 @@ export function AccountGroup({ onBackHome }: { onBackHome: () => void }) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** The name that Home greets with. What was typed counts as soon as somebody goes on, or presses Enter. */
+function CalledRow({ user }: { user: AuthUser }) {
+  const { settings, updateAccountSettings } = useAppTheme();
+  const [typed, setTyped] = useState<string | null>(null);
+  const saved = settings.callMe ?? user.called ?? '';
+  const save = () => {
+    if (typed === null) return;
+    const callMe = cleanCalledName(typed);
+    if (callMe !== saved) updateAccountSettings({ callMe });
+    setTyped(null);
+  };
+  return (
+    <SettingRow name="What we call you" hint="Home greets you with it. Only you see it." saysName wide>
+      <input
+        type="text"
+        className="field settings-called"
+        aria-label="What we call you"
+        autoComplete="given-name"
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="words"
+        maxLength={CALLED_MAX}
+        placeholder={user.username}
+        value={typed ?? saved}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) save();
+        }}
+      />
+    </SettingRow>
   );
 }
 
@@ -69,6 +105,7 @@ function Account({ user, onBackHome }: { user: AuthUser; onBackHome: () => void 
         </button>
       </div>
 
+      <CalledRow user={user} />
       <SettingRow
         name="Sync"
         hint={

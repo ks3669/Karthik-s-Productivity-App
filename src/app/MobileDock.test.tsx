@@ -7,7 +7,7 @@ import { MobileDock } from './MobileDock';
 
 const items = [
   { id: 'home', mobileLabel: 'Home', icon: House },
-  { id: 'pomodoro', mobileLabel: 'Focus', icon: Timer }
+  { id: 'pomodoro', mobileLabel: 'Focus', icon: Timer, area: 'area-focus' }
 ] as const;
 let host: HTMLElement;
 let root: Root;
@@ -46,6 +46,22 @@ it('marks only the current page, and none of them while the account is open', as
   expect(current()).toEqual([focus]);
   await show({ activeView: 'settings' });
   expect(current()).toEqual([]);
+});
+
+it('has one light that slides to the open page, and goes out where it was when none of them is open', async () => {
+  const light = () => host.querySelector<HTMLElement>('.ws-dock-light')!;
+  const looks = () => [light().style.getPropertyValue('--at'), light().dataset.off, light().className.trim()];
+  await show();
+  const one = light();
+  expect(looks()).toEqual(['0', 'false', 'ws-dock-light']);
+  await show({ activeView: 'pomodoro' });
+  expect(looks()).toEqual(['1', 'false', 'ws-dock-light area-focus']);
+  await show({ activeView: 'settings' });
+  expect(looks()).toEqual(['1', 'true', 'ws-dock-light area-focus']);
+  // A new one would stand there at once.
+  expect(light()).toBe(one);
+  // Each button has its own column, because the light stands in the first one as well.
+  expect([...host.querySelectorAll('button')].map((button) => button.style.gridColumn)).toEqual(['1', '2']);
 });
 
 it('shows the time left on the focus button only while the timer runs', async () => {

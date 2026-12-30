@@ -7,6 +7,7 @@ import {
   type SignOutScope,
   type SignUpInput
 } from './AuthAdapter';
+import { cleanCalledName } from './calledName';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from './crypto';
 import { serverAnswer } from './serverAnswer';
 import { broadcastAuthEvent } from './sessionChannel';
@@ -22,7 +23,7 @@ interface SupabaseTokenPayload {
     id: string;
     email?: string;
     created_at?: string;
-    user_metadata?: { username?: string };
+    user_metadata?: { username?: string; called?: string };
   };
 }
 
@@ -311,12 +312,14 @@ function mapSupabaseUser(raw: SupabaseTokenPayload['user']): AuthUser | null {
   const rawUsername =
     typeof raw.user_metadata?.username === 'string' ? raw.user_metadata.username.trim() : '';
   const hasValidUsername = Boolean(rawUsername && validateUsername(rawUsername).valid);
+  const called = cleanCalledName(raw.user_metadata?.called);
   return {
     id: raw.id,
     email: raw.email,
     username: hasValidUsername ? rawUsername : raw.email.split('@')[0] ?? raw.email,
     createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
     provider: 'supabase',
+    ...(called && { called }),
     ...(hasValidUsername ? {} : { needsUsername: true })
   };
 }
@@ -403,7 +406,8 @@ export const supabaseAuthAdapter: AuthAdapter = {
       action: 'signup',
       email: eCheck.value,
       password: input.password,
-      username: uCheck.value
+      username: uCheck.value,
+      ...(input.called && { called: input.called })
     }).catch((err: unknown) => {
       // The question may have arrived even when the answer did not.
       const mayExist = err instanceof AuthTrouble ? err.kind === 'silent' : err instanceof TypeError && navigator.onLine !== false;
@@ -519,10 +523,10 @@ export async function dropSupabaseSessionCookie(): Promise<void> {
 }
 
 /**
- * Saves a chosen unique username for a newly created OAuth account via `/api/auth`.
+ * Saves a chosen unique username for a newly created OAuth account via `/api/auth`, and what to call its owner.
  * Preserves the current in-memory access token (no extra refresh round-trip).
  */
-export async function updateSupabaseUsername(username: string): Promise<AuthUser> {
+export async function updateSupabaseUsername(username: string, called = ''): Promise<AuthUser> {
   const check = validateUsername(username);
   if (!check.valid) {
     throw new Error(check.error || 'Invalid username.');
@@ -532,25 +536,26 @@ export async function updateSupabaseUsername(username: string): Promise<AuthUser
     throw new Error('Your session expired. Please sign in again.');
   }
   const data = await askAuthBff<{ user: SupabaseTokenPayload['user'] }>(
-    { action: 'set-username', username: check.value },
+    { action: 'set-username', username: check.value, ...(called && { called }) },
     token
   );
   if (!data.user) {
     throw new Error('Could not save username right now.');
   }
+  const names = { username: check.value, ...(called && { called }) };
   if (memorySession) {
     memorySession = {
       ...memorySession,
       user: {
         ...memorySession.user,
         ...data.user,
-        user_metadata: { username: check.value }
+        user_metadata: names
       }
     };
   }
   const mapped = mapSupabaseUser({
     ...data.user,
-    user_metadata: { username: check.value }
+    user_metadata: names
   });
   if (!mapped) {
     throw new Error('Could not read updated profile.');

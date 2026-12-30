@@ -4,8 +4,11 @@
  * that led to them. The white line does not fade. It glides to its new place, and only its words are new. A
  * big picture is there at once, because the bar above it has the colour of its sky.
  *
+ * The five places in the menu of a phone lie side by side instead (`turnPage`).
+ *
  * Nothing here decides what is shown. Without it, or with "reduce motion", the page simply changes.
  */
+import { flushSync } from 'react-dom';
 import { SOFT, comeFrom, still } from './grow';
 import { pressed } from './pressed';
 
@@ -39,6 +42,49 @@ function riseAround(kept: HTMLElement, page: HTMLElement, delay = 0, watch?: Mut
 
 let left: { place: DOMRect | null; by: HTMLElement | null } | null = null;
 
+/** The page that slides in right now, and whoever waits for it to stand there. */
+let turn: { arrived: () => void } | null = null;
+/** So long the old page stays for one that still loads. After that the new one slides in without its words. */
+const PATIENCE_MS = 150;
+
+/** Whether what was pressed in the menu of a phone lies after the place that is lit, or before it. */
+function wayInMenu(): 'after' | 'before' | null {
+  const button = pressed();
+  const places = [...(button?.closest('.ws-mobile-dock')?.querySelectorAll('[data-place]') ?? [])];
+  const from = places.findIndex((place) => place.hasAttribute('aria-current'));
+  const to = button ? places.indexOf(button) : -1;
+  return from < 0 || to < 0 || from === to ? null : to > from ? 'after' : 'before';
+}
+
+/**
+ * Changes the page. When that was asked for in the menu of a phone, the old page slides out on one side and the new one
+ * in from the other, as the buttons lie. The browser takes a picture of the old one for that, so it is really gone
+ * and nothing of it can be pressed or read out. A browser that cannot do so shows the new page as from everywhere else.
+ */
+export function turnPage(change: () => void): void {
+  const way = still() || !('startViewTransition' in document) ? null : wayInMenu();
+  if (!way) return change();
+  const root = document.documentElement;
+  const mine = { arrived: () => {} };
+  turn = mine;
+  root.dataset.turns = way;
+  const { ready, finished } = document.startViewTransition(() => {
+    const here = new Promise<void>((resolve) => {
+      mine.arrived = resolve;
+      window.setTimeout(resolve, PATIENCE_MS);
+    });
+    flushSync(change);
+    return here;
+  });
+  // Pressed again meanwhile, this one ends at once. That is no mistake.
+  ready.catch(() => {});
+  void finished.finally(() => {
+    if (turn !== mine) return;
+    turn = null;
+    delete root.dataset.turns;
+  });
+}
+
 /** Call this right before the page changes, or the room it has. The new one comes from what was pressed (`by`). */
 export function leavePage(by: HTMLElement | null = pressed()) {
   left = still() ? null : { place: look().place, by };
@@ -48,6 +94,15 @@ export function leavePage(by: HTMLElement | null = pressed()) {
 export function arriveOnPage() {
   const was = left;
   left = null;
+  if (turn) {
+    // It slides in as a whole. What fades in by itself would be missing on the way. What waits before it does so,
+    // like "Loading…", still waits.
+    for (const own of document.querySelector('.ws-stage')?.getAnimations({ subtree: true }) ?? []) {
+      if ('animationName' in own && own.animationName === 'fade-in' && !own.effect?.getTiming().delay) own.finish();
+    }
+    turn.arrived();
+    return;
+  }
   const { page, line, place } = look();
   if (!was || !page) return;
 

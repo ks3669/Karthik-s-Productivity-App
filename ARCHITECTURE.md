@@ -47,7 +47,9 @@ and other environmental inputs explicitly where practical. For example, Notes, G
 voice use the same reminder parser with a reference date. Search reads the same note and
 reminder types as the editors.
 
-Home is only the date, a greeting, how much there is today and one button. It names no task and receives everything
+Home is only the date, a greeting, how much there is today and one button. The greeting has the name somebody gave with
+the new account (`called`, saved with the sign-in and seen by nobody else), or the one they changed it to in Settings (`callMe`),
+or else their username, see `nameFor` in `src/core/auth/calledName.ts`. Home names no task and receives everything
 from `useSharedReminders` in `src/app`, so what lies behind it is loaded when somebody asks for it. Keep lazy page
 imports in the application layer so importing a shared hook does not pull the page into the startup bundle. The two
 cross-feature entry points are gmail/useEmailReview and pomodoro/provider. Review a new
@@ -76,8 +78,14 @@ only where it means something (a category, late, delete). What is used rarely si
 - A page, or a list or note that takes the place of another, comes in with `.fade-in` and puts a
   `ScrollPlace` inside. It never waits for the old one to fade away: that could leave the old one on
   the screen for good.
-- The narrow menu is the usual one. What is rarely pressed there, like the sign for light and dark, comes with its words
+- The narrow menu is the usual one. What is rarely pressed there, like the way in for guests, comes with its words
   under the mouse or the keyboard (`data-sidebar="auto"` in `src/app/shell.css`).
+- Light or dark is one press on every screen: always in the menu of a computer, and in the top line of Home on a phone or
+  tablet. It keeps the look somebody has chosen, and only turns it from day to night.
+- The five places in the menu of a phone lie side by side. The light behind the open one slides to the next one, and the
+  pages slide with it (`turnPage` in `src/core/ui/glide.ts`). The browser moves pictures of the two pages for that (a view
+  transition), so the old page is really gone, and the menu can be pressed all the time. Only a press in that menu does it. A
+  browser that cannot, and "reduce motion", simply show the page. `.github/quality/menu.mjs` presses all of it.
 - Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
 
 `.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,

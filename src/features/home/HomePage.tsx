@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useAuth } from '../../core/auth/AuthContext';
+import { nameFor } from '../../core/auth/calledName';
 import { useOptionalAppTheme } from '../../core/theme/ThemeContext';
 import { leafKey, openLeaf } from '../../core/ui/leaves';
 import { Sky } from '../../core/ui/Sky';
@@ -32,9 +33,11 @@ function greetingAt(hour: number): string {
 export function HomePage({ reminders, card, onPlanTomorrow, onAbout }: HomePageProps) {
   const { user, status } = useAuth();
   const { now, all, isRead } = reminders;
-  const hasPicture = (useOptionalAppTheme()?.settings.backdrop ?? 'picture') === 'picture';
+  const settings = useOptionalAppTheme()?.settings;
+  const hasPicture = (settings?.backdrop ?? 'picture') === 'picture';
   const { count, done, isFree } = useMemo(() => dayAtAGlance(all, now), [all, now]);
   const greeting = greetingAt(now.getHours());
+  const name = nameFor(user, settings?.callMe);
 
   const begin = () => {
     if (!card.run && card.offer) card.start(card.offer.ids);
@@ -56,7 +59,7 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout }: HomePageP
         <p className="home-date">
           {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </p>
-        <h1 className="home-greeting">{user?.username ? `${greeting}, ${user.username}` : greeting}</h1>
+        <h1 className="home-greeting">{name ? `${greeting}, ${name}` : greeting}</h1>
       </header>
       {/* Its room is there from the start, so nothing jumps when the reminders have been read. */}
       <div className="home-now">

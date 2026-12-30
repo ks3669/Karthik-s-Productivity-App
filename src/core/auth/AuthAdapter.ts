@@ -3,6 +3,8 @@ import type { GuestWork } from './guestWork';
 export interface AuthUser {
   id: string;
   username: string;
+  /** What to call them, as they said it with the new account. See `nameFor`. */
+  called?: string;
   email: string;
   createdAt: number;
   provider: 'local-encrypted' | 'supabase';
@@ -11,6 +13,8 @@ export interface AuthUser {
 
 export interface SignUpInput {
   username: string;
+  /** What to call them, if they said so. */
+  called?: string;
   email: string;
   password: string;
   migrateGuestData?: GuestWork;

@@ -18,7 +18,7 @@ import { Leaves } from './Leaves';
 import { LEAVES } from './prefetch';
 import { SharesReminders, useSharedReminders } from './SharedReminders';
 
-const auth = vi.hoisted(() => ({ user: null, status: 'guest' }));
+const auth = vi.hoisted(() => ({ user: null as { username: string; called?: string } | null, status: 'guest' }));
 vi.mock('../core/auth/AuthContext', async (original) => ({
   ...(await original<typeof import('../core/auth/AuthContext')>()),
   useAuth: () => auth
@@ -521,6 +521,22 @@ describe('Home with what is really saved', () => {
       await openHome();
       expect([hour, hello()]).toEqual([hour, words]);
       await leave();
+    }
+  });
+
+  it('greets with the name somebody gave with the new account, or else with the username', async () => {
+    const hello = async (user: typeof auth.user) => {
+      Object.assign(auth, { user, status: 'authenticated' });
+      await openHome();
+      const words = document.querySelector('h1')!.textContent;
+      await leave();
+      return words;
+    };
+    try {
+      expect(await hello({ username: 'ann.lee', called: 'Ann' })).toBe('Good morning, Ann');
+      expect(await hello({ username: 'ann.lee' })).toBe('Good morning, ann.lee');
+    } finally {
+      Object.assign(auth, { user: null, status: 'guest' });
     }
   });
 
