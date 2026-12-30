@@ -63,17 +63,20 @@ async function walk(browser, origin, screen, address, steps, more = {}) {
   for (const [name, act] of steps) {
     try {
       await act?.(page);
+      if (!screen.isMobile) await page.mouse.move(720, 4);
       await rest(page);
       await shoot(page, name);
     } catch (error) {
-      const chain = await page.evaluate(() => {
+      const chain = await page.locator('.leaf-place.is-top').ariaSnapshot({ timeout: 1000 }).catch(() => 'no leaf');
+      const count = await page.getByRole('button', { name: /Grading rules/, includeHidden: true }).count();
+      const way = await page.evaluate(() => {
         const ways = [];
-        for (let at = document.querySelector('.leaf-place.is-top .opened-note, .leaf-place.is-top .leaf-back'); at; at = at.parentElement) {
+        for (let at = document.querySelector('.leaf-place.is-top .opened-note'); at; at = at.parentElement) {
           ways.push(`${at.tagName}.${at.className}${at.inert ? '[INERT]' : ''}${at.getAttribute('aria-hidden') ? '[HIDDEN]' : ''}${getComputedStyle(at).visibility}`);
         }
         return ways.join(' < ');
       });
-      console.log(`NOPIC-CHAIN|${name}|${chain}`);
+      console.log(`NOPIC-CHAIN|${name}|${count}|${way}|${chain.replaceAll('\n', ' / ')}`);
       console.log(`NOPIC|${name}|${String(error.message).split('\n').slice(0, 3).join(' / ')}`);
       await shoot(page, `${name}-stuck`).catch(() => {});
     }

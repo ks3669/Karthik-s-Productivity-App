@@ -36,11 +36,11 @@ const middle = numbers => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.
 
 /** Watches every frame and says how long the longest took and how many came late. */
 const WATCH = () => {
-  window.watched = { frames: [], last: performance.now(), on: true };
+  const own = window.watched = { frames: [], last: performance.now(), on: true };
   const step = now => {
-    window.watched.frames.push(now - window.watched.last);
-    window.watched.last = now;
-    if (window.watched.on) requestAnimationFrame(step);
+    own.frames.push(now - own.last);
+    own.last = now;
+    if (own.on) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 };
@@ -60,7 +60,8 @@ async function openPhone(browser, origin, saved, now, slowness, isSlowNet) {
   await page.addInitScript(() => {
     window.long = 0;
     new PerformanceObserver(list => { for (const one of list.getEntries()) window.long += Math.max(0, one.duration - 50); }).observe({ type: 'longtask', buffered: true });
-    new PerformanceObserver(list => { window.largest = list.getEntries().at(-1).startTime; }).observe({ type: 'largest-contentful-paint', buffered: true });
+    new PerformanceObserver(list => { for (const one of list.getEntries()) if (one.name === 'first-contentful-paint') window.paint = one.startTime; }).observe({ type: 'paint', buffered: true });
+    new PerformanceObserver(list => { const one = list.getEntries().at(-1); window.largest = one.startTime; (window.which ??= []).push(`${one.element?.tagName}.${one.element?.className} ${Math.round(one.startTime)} ${one.size}`); }).observe({ type: 'largest-contentful-paint', buffered: true });
   });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
@@ -73,6 +74,7 @@ async function openPhone(browser, origin, saved, now, slowness, isSlowNet) {
   return { context, page, cdp, work, bytes: () => bytes, origin };
 }
 
+let whichLargest;
 async function load(browser, origin, saved, now) {
   const { context, page, bytes, work } = await openPhone(browser, origin, saved, now, 6, true);
   const begin = Date.now();
@@ -83,9 +85,10 @@ async function load(browser, origin, saved, now) {
   // Ready: the button that somebody presses first does something.
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1500);
-  const { first: paint, largest, long } = await page.evaluate(() => ({
-    first: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0, largest: window.largest ?? 0, long: window.long
+  const { first: paint, largest, long, which } = await page.evaluate(() => ({
+    first: window.paint ?? 0, largest: window.largest ?? 0, long: window.long, which: window.which
   }));
+  whichLargest = which;
   const { JSHeapUsedSize, TaskDuration, ScriptDuration } = await work();
   await context.close();
   return { seen, first, all: bytes(), paint, largest, long, memory: JSHeapUsedSize, task: TaskDuration * 1000, script: ScriptDuration * 1000 };
@@ -135,13 +138,15 @@ const STEPS = {
 export async function measure(browser, saved, now) {
   const sites = { main: await serve(buildMain()), here: await serve('dist') };
   const loads = { main: [], here: [] };
+  const largest = {};
   // One after the other, so a busy moment of the machine hits both.
   for (let round = 0; round < 5; round += 1) {
-    for (const name of ['main', 'here']) loads[name].push(await load(browser, sites[name].origin, saved, now));
+    for (const name of ['main', 'here']) { loads[name].push(await load(browser, sites[name].origin, saved, now)); largest[name] = whichLargest; }
   }
   for (const name of ['main', 'here']) {
     const all = Object.fromEntries(Object.keys(loads[name][0]).map(key => [key, Math.round(middle(loads[name].map(one => one[key])))]));
     console.log(`MEASURE|load|${name}|${JSON.stringify(all)}`);
+    console.log(`MEASURE|largest|${name}|${JSON.stringify(largest[name])}`);
   }
   for (const name of ['main', 'here', 'main', 'here']) {
     const said = await move(browser, sites[name].origin, saved, now, STEPS[name]);
