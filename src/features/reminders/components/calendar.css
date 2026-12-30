@@ -618,6 +618,7 @@
     width: calc(100% + 16px);
     margin-inline: -8px;
     padding-inline: 8px;
+    scroll-margin-block: 24px;
     transition: background-color 0.3s var(--soft);
   }
   .cal-line.cal-lit {

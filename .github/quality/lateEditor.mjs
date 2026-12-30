@@ -81,8 +81,8 @@ async function straightOn(browser, origin) {
   await line.press('Enter');
   await page.keyboard.type('Tomatoes by the wall ');
   assert.deepEqual([await title.inputValue(), await early.inputValue()], ['Ideas for spring', 'Tomatoes by the wall ']);
-  // All of it is saved already.
-  await page.reload();
+  // All of it is saved already. The editor is still held back, and Safari's engine would wait for it.
+  await page.reload({ waitUntil: 'commit' });
   await row('Ideas for spring').getByText('Tomatoes by the wall').click();
   await page.getByRole('button', { name: 'Edit note' }).click();
   await page.locator('textarea[aria-label="Note body"]:focus').waitFor();
