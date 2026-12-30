@@ -98,7 +98,7 @@
   }
   body:not([data-backdrop='picture']) .home > .home-now {
     margin-bottom: auto;
-    padding-bottom: 3vh;
+    padding-bottom: 6vh;
   }
   body:not([data-backdrop='picture']) .home-date {
     color: var(--pal-text-muted);
@@ -166,6 +166,10 @@
     margin: auto 0 0;
     padding-block: 24px 10px;
     color: var(--pal-text);
+  }
+
+  body:not([data-backdrop='picture']) .home > .home-footer-row {
+    margin-top: 0;
   }
 
   /* Too narrow for all three beside each other: the creator gets a line of its own. */

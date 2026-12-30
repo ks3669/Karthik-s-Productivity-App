@@ -83,6 +83,14 @@
     max-width: 44rem;
     margin-inline: auto;
   }
+  /* On weak wifi its words may need a while. */
+  .leaf-body:empty::before {
+    content: 'Loading…';
+    padding-block: 14px;
+    color: var(--pal-text-muted);
+    text-align: center;
+    animation: fade-in 0.18s 0.4s ease-out backwards;
+  }
   .leaf-title {
     margin: 0;
     font-family: var(--head);

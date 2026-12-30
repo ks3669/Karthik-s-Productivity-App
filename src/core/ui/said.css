@@ -10,8 +10,8 @@
     justify-content: center;
     pointer-events: none;
   }
-  /* In the browser's own kind of window, which scrolls by itself. */
-  .said-place:is(dialog > *) {
+  /* In the browser's own kind of window and in the page to start with, which scroll by themselves. */
+  .said-place:is(dialog > *, .start-page > *) {
     position: fixed;
   }
   /* On a phone a window stands at the bottom itself. The line comes right above it, so it never lies on

@@ -1,7 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {
-  onResetHome: () => void;
+  onResetHome?: () => void;
+  /** What stands there instead. Without it: a whole page that says so. */
+  instead?: ReactNode;
   children: ReactNode;
 }
 
@@ -25,6 +27,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   override render() {
+    if (this.state.hasError && this.props.instead) return this.props.instead;
     if (this.state.hasError) {
       return (
         <div className="page px-4 pb-10 text-center text-muted" style={{ paddingTop: '20dvh' }}>
@@ -35,7 +38,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               type="button"
               onClick={() => {
                 this.setState({ hasError: false, message: '' });
-                this.props.onResetHome();
+                this.props.onResetHome?.();
               }}
               className="btn"
             >

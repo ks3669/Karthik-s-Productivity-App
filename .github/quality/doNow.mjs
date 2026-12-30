@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { doubleTap, until } from './account.mjs';
-import { onTop, openToday, settled } from './leaves.mjs';
+import { onTop, openToday, settled, stepsAreMade } from './leaves.mjs';
 
 // "Start now" on Home. It opens one thing and two minutes of it, and nothing else is in sight: a late task first, then
 // the best batch, then the next task of today, and what has no day only when none of them is there. A missed meeting is
@@ -159,6 +159,7 @@ async function openGuest(browser, origin, screen, reminders) {
     },
     /** Opens another page, waits until Home is really gone, runs `there`, and comes back. */
     leaveAndComeBack: async (there = async () => {}) => {
+      await stepsAreMade(page);
       await page.goto(origin + '/#notes');
       await page.locator('.home').waitFor({ state: 'detached' });
       await there();
@@ -516,6 +517,19 @@ async function alertStaysInReach(browser, origin, screen) {
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     return hit === button || button.contains(hit);
   }), true, `${name}: the alert's button is on top`);
+  // What it lies on can be scrolled out from under it.
+  const under = await page.evaluate(async () => {
+    const words = [];
+    for (const button of document.querySelectorAll('.start-acts button')) {
+      const all = button.closest('.start-page');
+      all.scrollTop = all.scrollHeight;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(x + width / 2, y + height / 2))) words.push(button.textContent.trim());
+      all.scrollTop = 0;
+    }
+    return words;
+  });
+  assert.deepEqual(under, [], `${name}: no button stays under the alert`);
   await alert.getByRole('button', { name: 'Got it' }).click();
   await alert.waitFor({ state: 'detached' });
   assert.equal(await card.count(), 1, `${name}: what was up is still there after the alert was answered`);

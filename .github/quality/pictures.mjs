@@ -177,6 +177,11 @@ const WALKS = {
     await walk(browser, origin, COMPUTER, '/#notes', [
       ['c-note-full', page => page.getByText('Grading rules').first().click()], ['c-note-reminder', go(/^Open the reminder/)], ['c-list', go('Open in Reminders')]
     ]);
+    const TABLET = { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, ...ZONE };
+    await walk(browser, origin, TABLET, '/', [['t-home'], ['t-today', page => page.locator('.home-count').click()], ['t-calendar', async page => { await back(page); await tab('calendar')(page); }],
+      ['t-reminder', page => page.locator('[data-day="2026-12-30"] .cal-ev').first().click()], ['t-note', inTop(/Grading rules/)]]);
+    const WIDE_PHONE = { ...PHONE, viewport: { width: 844, height: 390 } };
+    await walk(browser, origin, WIDE_PHONE, '/', [['w-home'], ['w-calendar', tab('calendar')], ['w-start', async page => { await tab('home')(page); await go('Start now')(page); }]]);
     for (const palette of LOOKS) for (const mode of ['light', 'dark']) {
       await walk(browser, origin, { ...COMPUTER, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.6 }, '/', [
         [`look-${palette}-${mode}-home`], [`look-${palette}-${mode}-calendar`, tab('calendar')], [`look-${palette}-${mode}-reminder`, page => page.locator('[data-day="2026-12-30"] .cal-ev').first().click()]

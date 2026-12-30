@@ -93,7 +93,8 @@ export async function openGuest(browser, origin, screen, notes = saved(), prepar
   });
   await prepare(context);
   const page = await context.newPage();
-  await page.goto(origin + '/#notes');
+  // Not until everything has loaded: Safari's engine counts the editor to that, and some walks hold it back.
+  await page.goto(origin + '/#notes', { waitUntil: 'commit' });
   const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });
   await row(notes[0].title).waitFor();
   return {

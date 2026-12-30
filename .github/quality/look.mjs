@@ -218,8 +218,10 @@ async function staysInside(browser, origin, errors, phone = false) {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);
         continue;
       }
-      // Notes and reminders are one column in the middle of a wide page, and the calendar takes all of it. On a narrow one they begin like all others.
-      if (!['notes', 'reminder', 'calendar'].includes(view) || width < 960) starts.add(Math.round(first));
+      // Notes and reminders are one column in the middle of a wide page. The calendar takes all there is, also where the
+      // others have reached their full 760 points. On a narrow page they begin like all others.
+      const isOwn = view === 'calendar' ? width >= 808 : ['notes', 'reminder'].includes(view) && width >= 960;
+      if (!isOwn) starts.add(Math.round(first));
       if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);

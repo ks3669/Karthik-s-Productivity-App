@@ -11,6 +11,13 @@ export const settled = page => page.evaluate(async () => {
   for (let all = moving(); all.length; all = moving()) await Promise.all(all.map(one => one.finished.catch(() => {})));
 });
 
+/**
+ * Waits until the browser has made the steps back that belong to what was closed. Safari's engine makes them a moment
+ * later, and an address that is typed in between would be left again by them.
+ */
+export const stepsAreMade = page => page.waitForFunction(() =>
+  (history.state?.leaves?.length ?? 0) === document.querySelectorAll('.leaf-place, .start-page').length);
+
 /** From Home to the list of today, with the line to find or add anything and the next days. Also when it is open already. */
 export async function openToday(page) {
   const count = page.locator('.home-count');

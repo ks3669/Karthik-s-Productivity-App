@@ -310,32 +310,59 @@ async function aPictureOfEachFrame(browser, origin, screen) {
     const [frames, kinds] = [[], new Set()];
     const home = document.querySelector('.home').getBoundingClientRect().toJSON();
     let isStill = 0;
+    const skinNow = () => document.querySelector('.leaf-place .leaf-skin');
+    /** How large the sheet is at the first and at the last moment. A slow machine never draws exactly those. */
+    const [first, last] = [[], []];
+    const measureEnds = () => {
+      const moves = skinNow()?.getAnimations() ?? [];
+      for (const [size, at] of [[first, () => 0], [last, one => one.effect.getComputedTiming().endTime - 0.01]]) {
+        for (const one of moves) {
+          one.pause();
+          one.currentTime = at(one);
+        }
+        const { width, height } = skinNow().getBoundingClientRect();
+        size.push(width, height);
+      }
+      for (const one of moves) {
+        one.currentTime = 0;
+        one.play();
+      }
+    };
     const look = () => {
-      const skin = document.querySelector('.leaf-place .leaf-skin');
+      const skin = skinNow();
       for (const one of document.querySelector('.ws-stage').getAnimations({ subtree: true })) {
         if (one.effect.getComputedTiming().endTime > 5000) continue;
         for (const frame of one.effect.getKeyframes()) for (const what of Object.keys(frame)) kinds.add(what);
       }
       const box = skin?.getBoundingClientRect();
       frames.push(box ? [box.left, box.top, box.width, box.height].map(Math.round) : null);
-      isStill = String(frames.at(-1)) === String(frames.at(-2)) ? isStill + 1 : 0;
+      // A slow machine may need many frames before it begins to move.
+      const isOnItsWay = skin?.getAnimations().some(({ pending, playState }) => pending || playState === 'running');
+      isStill = !isOnItsWay && String(frames.at(-1)) === String(frames.at(-2)) ? isStill + 1 : 0;
       if (isStill > 12 || frames.length > 400) {
         const now = document.querySelector('.home').getBoundingClientRect().toJSON();
-        done({ from, frames, kinds: [...kinds], isInPlace: JSON.stringify(now) === JSON.stringify(home) });
+        done({ from, first, last, frames, kinds: [...kinds], isInPlace: JSON.stringify(now) === JSON.stringify(home) });
       } else requestAnimationFrame(look);
     };
     button.click();
-    requestAnimationFrame(look);
+    // What a press opens or closes is drawn right after it, before the next frame.
+    setTimeout(() => {
+      measureEnds();
+      requestAnimationFrame(look);
+    });
   }), selector);
   const SAFE = ['transform', 'opacity', 'borderRadius', 'transformOrigin', 'offset', 'computedOffset', 'easing', 'composite'];
   /** Every frame is at least as large as the one before, but for a pixel or two of rounding. */
   const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.995);
   const area = ([, , width, height]) => width * height;
+  /** As large as what was pressed, but for a pixel or two. */
+  const isLike = ({ width, height }, [wide, high]) => Math.abs(width - wide) <= 2 && Math.abs(height - high) <= 2;
 
   const opening = await watch('.home-count');
   await top.locator('.days').waitFor();
   const seen = opening.frames.filter(Boolean);
-  assert(area(seen[0]) < area(seen.at(-1)) * 0.5, `${name}: it begins small, at what was pressed: ${JSON.stringify(seen.slice(0, 3))}`);
+  assert(isLike(opening.from, opening.first), `${name}: it begins at what was pressed: ${JSON.stringify([opening.from, opening.first])}`);
+  assert(area(seen.at(-1)) > 100 * opening.from.width, `${name}: and ends as the page`);
   assert(grows(seen.map(area)), `${name}: it only grows: ${JSON.stringify(seen)}`);
   assert(opening.isInPlace, `${name}: Home does not move below it`);
   assert.deepEqual(opening.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nothing has to be laid out again on the way in`);
@@ -344,7 +371,7 @@ async function aPictureOfEachFrame(browser, origin, screen) {
   await nothingOpen();
   const left = closing.frames.filter(Boolean);
   assert(grows(left.map(area).reverse()), `${name}: it only shrinks: ${JSON.stringify(left)}`);
-  assert(area(left.at(-1)) < area(left[0]) * 0.5, `${name}: back to what it came from`);
+  assert(isLike(opening.from, closing.last), `${name}: back to what it came from: ${JSON.stringify([opening.from, closing.last])}`);
   assert.deepEqual(closing.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nor on the way out`);
   await done();
 }

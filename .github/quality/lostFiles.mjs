@@ -143,6 +143,32 @@ async function whatMoves({ browser, origin }) {
   await close();
 }
 
+/** The list of today and the page to start with are files of their own. When one does not come, Home is there again and says so. */
+async function whatOpens({ browser, origin }) {
+  for (const [file, button, inside] of [[/\/assets\/TodayPage-[^/]*\.js$/, '.home-count', '.today'], [/\/assets\/OpenedReminder-[^/]*\.js$/, '.today .row-title', '.opened']]) {
+    const { page, wifi, close } = await visit(browser, origin, file, Infinity, {
+      before: () => localStorage.setItem('karthik_playground_reminders_v1', JSON.stringify([
+        { id: 'cake', title: 'Pick up cake', tag: 'General', completed: false, createdAt: 1, subReminders: [], schedule: { date: new Date().toLocaleDateString('en-CA'), time: null, repeat: 'none' } }
+      ]))
+    });
+    if (button !== '.home-count') await page.locator('.home-count').click();
+    const from = page.locator(button).filter({ visible: true }).first();
+    await from.click();
+    // It asks a few times before it gives up, and says meanwhile that it is loading.
+    await page.waitForFunction(() => {
+      const sheet = document.querySelector('.leaf-place.is-top .leaf-body');
+      return sheet && !sheet.childElementCount && getComputedStyle(sheet, '::before').content.includes('Loading');
+    });
+    await page.getByText('That did not open. Check your connection and try again.').waitFor({ timeout: 20_000 });
+    await page.locator('.leaf-place').nth(button === '.home-count' ? 0 : 1).waitFor({ state: 'detached' });
+    wifi.times = 0;
+    await page.waitForTimeout(500);
+    await from.click();
+    await page.locator(inside).first().waitFor();
+    await close();
+  }
+}
+
 /** A browser extension puts a file of its own into the page, and that one does not come. Nobody may lose a word by it. */
 async function notOurs({ browser, origin }) {
   const { page, close } = await visit(browser, origin, /nothing-gets-lost/, 0, { before: () => {
@@ -175,6 +201,6 @@ async function appBreaks({ browser, origin }) {
 }
 
 export async function checkLostFiles(browser, origin) {
-  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, stylesOfTheFirstPage, whatMoves, notOurs, appBreaks].map(walk => walk({ browser, origin })));
+  await Promise.all([appItself, linkOfAMail, allAtOnce, appIsSlow, appNeverComes, styles, stylesOfAPage, stylesOfTheFirstPage, whatMoves, whatOpens, notOurs, appBreaks].map(walk => walk({ browser, origin })));
   console.log('On weak wifi the page asks again for the app, its styles and what moves, and nothing stays empty or invisible');
 }
