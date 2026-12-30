@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { App } from '../App';
 import { STORAGE_KEYS } from '../core/storage/keys';
 import { setActiveUserScopeId } from '../core/storage/scope';
+import { openLeaf } from '../core/ui/leaves';
 import { theWord } from '../core/ui/useSay';
 import type { ReminderItem } from '../domain/reminders/types';
 import { LEAVES, PAGES } from './prefetch';
@@ -45,6 +46,11 @@ const press = async (part: Element | null | undefined) => {
   if (!part) throw new Error(`Nothing to press in: ${document.body.textContent}`);
   await act(async () => (part as HTMLElement).click());
   await passTime();
+};
+/** The note that is open in Notes, with its button to change it. */
+const fullNote = () => {
+  const edit = document.querySelector('.ws-stage [aria-label="Edit note"]');
+  return edit && document.querySelector<HTMLElement>('.ws-stage-body .note-title')?.textContent;
 };
 const backWords = () => nameOf(top().querySelector('.leaf-back')!);
 const write = async (field: HTMLInputElement, words: string, key = 'Enter') => {
@@ -97,7 +103,8 @@ describe('from one thing to what belongs to it, and back', () => {
     await press(inTop('Open in Notes'));
     expect([leaves(), window.location.hash]).toEqual([[], '#notes']);
     await passTime(500);
-    expect(document.querySelector('.note-title, .open-note, .note-paper, h1, h2')).not.toBeNull();
+    // The note itself is open there, and can be changed with the next press.
+    expect(fullNote()).toBe('Kyber lesson');
 
     // One step back, and all of it lies there again.
     await act(async () => window.history.back());
@@ -119,6 +126,18 @@ describe('from one thing to what belongs to it, and back', () => {
     expect([leaves(), window.location.hash]).toEqual([[], '#reminder']);
     await passTime(2000);
     expect(document.querySelector('.just-found')?.textContent).toContain('Print worksheets');
+  });
+
+  it('leads from a note on top to the same one in Notes, also when Notes is already there', async () => {
+    await open('/#notes', { notes: [NOTE, { ...NOTE, id: 'other', title: 'Another one' }] });
+    await press([...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find((one) => nameOf(one).includes('Another one')));
+    await passTime(400);
+    expect(fullNote()).toBe('Another one');
+    act(() => openLeaf('note', 'lesson'));
+    await passTime(400);
+    await press(inTop('Open in Notes'));
+    await passTime(500);
+    expect([leaves(), window.location.hash, fullNote()]).toEqual([[], '#notes', 'Kyber lesson']);
   });
 
   it('comes back to the reminder when it is pressed in its own note, and never lies there twice', async () => {

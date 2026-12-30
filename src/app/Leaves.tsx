@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { setPendingHighlightTarget } from '../core/bridge/playgroundBridge';
+import { askToOpenNote, setPendingHighlightTarget } from '../core/bridge/playgroundBridge';
 import type { AppView } from '../core/theme/ThemeContext';
 import { openLeaf, useDrawnLeaves, useLeaves } from '../core/ui/leaves';
 import { useHomeLine } from './KeepsHomeLine';
@@ -65,7 +65,7 @@ export function Leaves({ focusMinutes, onNavigate }: LeavesProps) {
             id={id}
             title={reminders.all.find((one) => one.sourceNoteId === id)?.sourceNoteTitle}
             onOpenInNotes={(note) => {
-              setPendingHighlightTarget('notes', note);
+              askToOpenNote(note);
               onNavigate('notes');
             }}
           />

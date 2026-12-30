@@ -48,8 +48,8 @@ function weightOf(offer: Offer, reminders: readonly ReminderItem[]): number {
 }
 
 /**
- * For "Something easier": all there is to do today or on any day, the easiest first, without what is up (`ids`). One
- * whose time has passed is no way to begin, because it only asks whether it is done.
+ * For "Something easier": all there is to do today or on any day, the easiest first and several in a row last, without
+ * what is up (`ids`). One whose time has passed is no way to begin, because it only asks whether it is done.
  */
 export function easierOffers(reminders: readonly ReminderItem[], now: Date, ids: readonly string[]): Offer[] {
   const { today } = planDay(reminders, now);
@@ -62,7 +62,7 @@ export function easierOffers(reminders: readonly ReminderItem[], now: Date, ids:
     }));
   const any = pressing[0]?.kind === 'any' ? [] : ofAnyDay(groupByDay(reminders, now).anyDay);
   return [...pressing, ...rest, ...any]
-    .filter((offer) => !offer.missed && !ids.every((id) => offer.ids.includes(id)))
+    .filter((offer) => !offer.missed && String(offer.ids) !== String(ids))
     .map((offer) => ({ offer, weight: weightOf(offer, reminders) }))
     .sort((one, other) => one.weight - other.weight)
     .map(({ offer }) => offer);

@@ -308,9 +308,18 @@ onAccountLeft(() => {
   noteToOpen = null;
 });
 
+const NOTE_ASKED = 'playground:note-asked';
+
 /** Asks for a note to open, to read or to write in. Go to Notes after that. */
 export function askToOpenNote(id: string, isWriting = false): void {
   noteToOpen = { id, isWriting, askedAt: Date.now() };
+  window.dispatchEvent(new Event(NOTE_ASKED));
+}
+
+/** For Notes itself: somebody may ask while it is there already. */
+export function onNoteAsked(run: () => void): () => void {
+  window.addEventListener(NOTE_ASKED, run);
+  return () => window.removeEventListener(NOTE_ASKED, run);
 }
 
 /**

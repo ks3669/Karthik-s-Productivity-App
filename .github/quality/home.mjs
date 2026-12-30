@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { until } from './account.mjs';
 import { onTop, openToday, settled } from './leaves.mjs';
 import { openFilters } from './reminders.mjs';
 import { readableOnThePicture } from './sky.mjs';
@@ -584,18 +585,22 @@ async function theMoonAside(browser, origin) {
 async function theLightPicture(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
   await page.waitForLoadState('networkidle');
+  // The page says itself when its words are there, and the files come in the order in which they were asked for.
+  const order = [];
+  page.on('request', request => order.push(new URL(request.url()).pathname));
+  await page.exposeFunction('homeIsDrawn', () => { order.push('drawn'); });
   await page.addInitScript(() => {
     new MutationObserver((_, watch) => {
       if (!document.querySelector('.home h1')) return;
-      window.homeDrawnAt = performance.now();
+      window.homeIsDrawn();
       watch.disconnect();
     }).observe(document, { childList: true, subtree: true });
   });
   await page.reload();
   await page.locator('.sea-hills').waitFor();
-  const [asked, drawn] = await page.evaluate(() => [
-    performance.getEntriesByType('resource').find(({ name }) => /\/assets\/Sea-.*\.js$/.test(name))?.startTime, window.homeDrawnAt]);
-  assert(asked >= 0 && asked < drawn, `The picture is asked for before the page is drawn: ${asked}, ${drawn}`);
+  await until(() => order.includes('drawn'), 'Home is drawn');
+  const picture = order.findIndex(file => file.startsWith('/assets/Sea-'));
+  assert(picture >= 0 && picture < order.indexOf('drawn'), `The picture is asked for before the page is drawn: ${order.join(' ')}`);
   await page.evaluate(() => Promise.all(document.querySelector('.sea').getAnimations().map(({ finished }) => finished)));
   const heavy = await page.evaluate(looks => looks.flatMap(look => {
     document.body.dataset.themePalette = look;

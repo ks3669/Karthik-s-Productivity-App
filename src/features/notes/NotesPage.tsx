@@ -2,6 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useEffectEvent, useLayoutEffect,
 import { AnimatePresence } from 'motion/react';
 import {
   consumeNoteToOpen,
+  onNoteAsked,
   onPendingHighlightTarget,
   setPendingHighlightTarget
 } from '../../core/bridge/playgroundBridge';
@@ -191,6 +192,7 @@ export function NotesPage({ onOpenReminders }: { onOpenReminders: () => void }) 
   useLayoutEffect(() => {
     checkRequests();
   }, [notes]);
+  useEffect(() => onNoteAsked(() => checkRequests()), []);
 
   // Wait for the note itself: opening an unknown id would show nothing.
   const request = workspace?.original;

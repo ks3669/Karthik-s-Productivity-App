@@ -212,7 +212,7 @@ async function staysInside(browser, origin, errors, phone = false) {
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // On a page as wide as two, the timer stands in the middle.
-      if (view === 'pomodoro' && width === 1560) continue;
+      if (view === 'pomodoro' && width >= 1560) continue;
       // The picture on Home reaches from edge to edge. Where its words stand is looked at in home.mjs.
       if (view === 'home') {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);

@@ -58,7 +58,11 @@ async function openWindow(...how) {
   const { page, isRed } = opened;
   const dialog = page.getByRole('dialog');
   const field = name => dialog.getByLabel(name, { exact: true });
-  const places = () => placesIn(dialog);
+  // A window grows out of its button. Its parts have their places once it is there.
+  const places = async () => {
+    await settled(page);
+    return placesIn(dialog);
+  };
   return {
     ...opened, dialog, field,
     named: name => page.getByRole('dialog', { name, exact: true }).waitFor(),

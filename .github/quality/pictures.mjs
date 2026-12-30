@@ -83,6 +83,44 @@ async function walk(browser, origin, screen, address, steps, more = {}) {
   }
   await app.done().catch(error => console.log(`PAGEERROR|${address}|${String(error.message).slice(0, 900)}`));
 }
+/** Every transition in small steps, and a moment to look in between. */
+async function film(browser, origin, screen, address, name, steps) {
+  const app = await open(browser, origin, screen, false, address, { saved, now: NOW });
+  const { page } = app;
+  await rest(page, 1200);
+  // Once before, so that every part has been loaded.
+  for (const [act] of steps) {
+    await act(page);
+    await rest(page, 600);
+  }
+  let count = 0;
+  const shot = async (ms, isHeld) => {
+    const picture = (await page.screenshot({ type: 'jpeg', quality: 66 })).toString('base64');
+    const id = `film-${name}-${String(count++).padStart(3, '0')}-${isHeld ? 900 : ms}`;
+    for (let i = 0; i * 6000 < picture.length; i += 1) console.log(`PIC|${id}|${i}|${picture.slice(i * 6000, (i + 1) * 6000)}`);
+  };
+  const hold = at => page.evaluate(at => {
+    const all = document.getAnimations().filter(one => one.effect.getComputedTiming().endTime < 5000);
+    for (const one of all) {
+      one.pause();
+      one.currentTime = Math.min(at, one.effect.getComputedTiming().endTime - 1);
+    }
+    return Math.max(0, ...all.map(one => one.effect.getComputedTiming().endTime));
+  }, at);
+  await shot(0, true);
+  for (const [act, isBack] of steps) {
+    await act(page);
+    const end = Math.min(400, await hold(0));
+    for (let at = isBack ? 30 : 0; at < end; at += 40) {
+      await hold(at);
+      await shot(40);
+    }
+    await page.evaluate(() => document.getAnimations().forEach(one => one.effect.getComputedTiming().endTime < 5000 && one.finish()));
+    await rest(page, 300);
+    await shot(0, true);
+  }
+  await app.done().catch(() => {});
+}
 const named = (page, name) => page.getByRole('button', { name }).filter({ visible: true }).first();
 const go = name => page => named(page, name).click();
 const tab = name => page => page.locator(`[data-place="${name}"]`).filter({ visible: true }).first().click();
@@ -120,6 +158,18 @@ const WALKS = {
     ]);
   },
   rest: async (browser, origin) => {
+    const FILM = { ...PHONE, deviceScaleFactor: 1 };
+    const quick = selector => page => page.locator(selector).filter({ visible: true }).first().evaluate(one => one.click());
+    const away = quick('.leaf-place.is-top .leaf-back');
+    await film(browser, origin, FILM, '/#calendar', 'phone-calendar', [
+      [quick('[data-day="2026-12-31"]')], [quick('.leaf-place.is-top .row-title')], [quick('.leaf-place.is-top .opened-note')], [away, true], [away, true], [away, true]
+    ]);
+    await film(browser, origin, FILM, '/', 'phone-home', [
+      [quick('.home-count')], [quick('.leaf-place.is-top .days .row-title')], [away, true], [away, true], [quick('.home-start')], [quick('.start-stop'), true]
+    ]);
+    await film(browser, origin, { ...COMPUTER, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.7 }, '/#calendar', 'computer-calendar', [
+      [quick('[data-day="2026-12-30"] .cal-ev')], [quick('.leaf-place.is-top .opened-note')], [away, true], [away, true]
+    ]);
     await walk(browser, origin, PHONE, '/#notes', [
       ['p-notes'], ['p-note', page => page.getByText('Grading rules').first().click()], ['p-note-reminder', go(/^Open the reminder/)],
       ['p-list', async page => { await go('Open in Reminders')(page); }]

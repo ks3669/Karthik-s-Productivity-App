@@ -298,6 +298,18 @@ describe('"Something easier"', () => {
     expect(clock()).toBe('2:00');
   });
 
+  it('has several short ones in a row at the very end', async () => {
+    await draw([...CALLS, PLANTS, REPORT]);
+    await start(['plants']);
+    const seen: Array<string | null> = [];
+    for (let i = 0; i < 5; i += 1) {
+      await press('Something easier');
+      await settle();
+      seen.push(status()?.endsWith('of 3') ? `${title()}, ${status()}` : title());
+    }
+    expect(seen).toEqual(['Call the dentist', 'Call mom back', 'Call the plumber', 'Write the yearly report', 'Call the dentist, Just two minutes, 1 of 3']);
+  });
+
   it('is what Home begins with from then on', async () => {
     await draw([PLANTS, task('milk', 'Buy milk')]);
     await start();
