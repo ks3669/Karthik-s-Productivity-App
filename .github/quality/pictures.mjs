@@ -86,13 +86,14 @@ async function walk(browser, origin, screen, address, steps, more = {}) {
 const named = (page, name) => page.getByRole('button', { name }).filter({ visible: true }).first();
 const go = name => page => named(page, name).click();
 const tab = name => page => page.locator(`[data-place="${name}"]`).filter({ visible: true }).first().click();
+const inTop = name => page => page.locator('.leaf-place.is-top').getByRole('button', { name }).first().click();
 const back = page => page.locator('.leaf-place.is-top .leaf-back').click();
 
 const WALKS = {
   phone: async (browser, origin) => {
     await walk(browser, origin, PHONE, '/', [
       ['p-home'], ['p-today', page => page.locator('.home-count').click()],
-      ['p-today-reminder', go(/^Grade homework/)], ['p-today-note', go(/Grading rules/)],
+      ['p-today-reminder', go(/^Grade homework/)], ['p-today-note', inTop(/Grading rules/)],
       ['p-back-1', back], ['p-back-2', back], ['p-back-3', back],
       ['p-start', go('Start now')], ['p-start-menu', go('More ways')]
     ]);
@@ -106,8 +107,8 @@ const WALKS = {
   },
   computer: async (browser, origin) => {
     await walk(browser, origin, COMPUTER, '/', [
-      ['c-home'], ['c-today', page => page.locator('.home-count').click()], ['c-reminder', go(/^Grade homework/)], ['c-note', go(/Grading rules/)],
-      ['c-start', async page => { await back(page); await go('Start now')(page); }]
+      ['c-home'], ['c-today', page => page.locator('.home-count').click()], ['c-reminder', go(/^Grade homework/)], ['c-note', inTop(/Grading rules/)],
+      ['c-start', async page => { await back(page); await inTop('Start now')(page); }]
     ]);
     await walk(browser, origin, COMPUTER, '/#calendar', [
       ['c-calendar'], ['c-calendar-day', page => page.locator('[data-day="2026-12-31"] .cal-num').click()],
