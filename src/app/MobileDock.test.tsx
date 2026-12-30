@@ -3,25 +3,21 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { House, Timer } from 'lucide-react';
-import { saveAvatar } from '../core/avatar/Avatar';
-import { setActiveUserScopeId } from '../core/storage/scope';
 import { MobileDock } from './MobileDock';
 
 const items = [
   { id: 'home', mobileLabel: 'Home', icon: House },
   { id: 'pomodoro', mobileLabel: 'Focus', icon: Timer }
 ] as const;
-const photo = 'data:image/jpeg;base64,AAA=';
 let host: HTMLElement;
 let root: Root;
 const onNavigate = vi.fn();
 
 async function show(props: Partial<React.ComponentProps<typeof MobileDock>> = {}) {
   await act(async () => root.render(
-    <MobileDock items={items} activeView="home" settingsLabel="Guest settings"
-      onNavigate={onNavigate} {...props} />
+    <MobileDock items={items} activeView="home" onNavigate={onNavigate} {...props} />
   ));
-  return host.querySelector<HTMLButtonElement>('button:last-child')!;
+  return [...host.querySelectorAll('button')];
 }
 
 beforeEach(() => {
@@ -34,36 +30,22 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   onNavigate.mockClear();
-  setActiveUserScopeId(null);
-  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-it('gives guests a neutral icon that opens settings', async () => {
-  const profile = await show();
-  expect(host.querySelectorAll('button')).toHaveLength(3);
-  expect(profile.getAttribute('aria-label')).toBe('Guest settings');
-  expect(profile.textContent).toBe('Guest');
-  expect(profile.querySelector('.has-avatar')).toBeNull();
-  await act(async () => profile.click());
-  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('settings');
+it('has one button for each place, and leads there', async () => {
+  const [home, focus, other] = await show();
+  expect([home!.textContent, focus!.textContent, other]).toEqual(['Home', 'Focus', undefined]);
+  await act(async () => focus!.click());
+  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('pomodoro');
 });
 
-it('shows the account picture, follows changes and drops it on sign-out', async () => {
-  setActiveUserScopeId('alice');
-  const signedIn = { accountId: 'alice', settingsLabel: 'Account settings' };
-  const profile = await show(signedIn);
-  expect(profile.getAttribute('aria-label')).toBe('Account settings');
-  expect(profile.querySelector('.has-avatar svg')).not.toBeNull();
-  await act(async () => saveAvatar('alice', photo));
-  expect(profile.querySelector('img')?.getAttribute('src')).toBe(photo);
-  await act(async () => setActiveUserScopeId(null));
-  expect((await show()).querySelector('img')).toBeNull();
-});
-
-it('marks only the current page', async () => {
-  const profile = await show({ activeView: 'settings' });
-  expect([...host.querySelectorAll('[aria-current="page"]')]).toEqual([profile]);
+it('marks only the current page, and none of them while the account is open', async () => {
+  const current = () => [...host.querySelectorAll('[aria-current="page"]')];
+  const [, focus] = await show({ activeView: 'pomodoro' });
+  expect(current()).toEqual([focus]);
+  await show({ activeView: 'settings' });
+  expect(current()).toEqual([]);
 });
 
 it('shows the time left on the focus button only while the timer runs', async () => {
@@ -76,12 +58,13 @@ it('shows the time left on the focus button only while the timer runs', async ()
   expect(focus().hasAttribute('aria-label')).toBe(false);
 });
 
-it('flags a failed sync on the account button only while it lasts', async () => {
-  const signedIn = { accountId: 'alice', settingsLabel: 'Account settings' };
-  let profile = await show({ ...signedIn, syncIssue: true });
-  expect(profile.getAttribute('aria-label')).toBe('Account settings, sync issue');
-  expect(host.querySelectorAll('.ws-mobile-tab-alert')).toHaveLength(1);
-  profile = await show(signedIn);
-  expect(profile.getAttribute('aria-label')).toBe('Account settings');
-  expect(host.querySelector('.ws-mobile-tab-alert')).toBeNull();
+it('leads to the account on Home while a sync has failed, and says so', async () => {
+  const dots = () => host.querySelectorAll('.ws-alert-dot').length;
+  let [home] = await show({ activeView: 'pomodoro', syncIssue: true });
+  expect([home!.getAttribute('aria-label'), dots()]).toEqual(['Home, sync issue', 1]);
+  // On Home itself the button of the account has the dot.
+  [home] = await show({ syncIssue: true });
+  expect([home!.hasAttribute('aria-label'), dots()]).toEqual([false, 0]);
+  [home] = await show({ activeView: 'pomodoro' });
+  expect([home!.hasAttribute('aria-label'), dots()]).toEqual([false, 0]);
 });

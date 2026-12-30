@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
+import { forgetPlanned, plannedJustNow } from '../../../core/bridge/plannedDay';
 import type { PutDown } from '../../../domain/reminders/putDown';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { turnOf } from '../components/calendarModel';
@@ -87,13 +88,21 @@ export function useCarryInCalendar(
     const days = shell?.querySelector('.cal-in');
     const stage = shell?.closest('.ws-stage-body')?.getBoundingClientRect();
     if (!shell || !days || (stage && (hand.x < stage.left || hand.x > stage.right))) return null;
+    // The card of one day beside or below them is no place to put something down.
+    const card = shell.querySelector('.cal-card');
+    if (card && far(card, hand) === 0) return null;
     if (hand.y < days.getBoundingClientRect().top - 4) return shell.querySelector<HTMLElement>('.cal-any');
     const all = [...days.querySelectorAll<HTMLElement>('.cal-day')].map((day) => ({ day, way: far(day, hand) }));
     return all.reduce((nearest, one) => (one.way < nearest.way ? one : nearest)).day;
   };
 
   const [held, setHeld] = useState<Held | null>(null);
-  const [landed, setLanded] = useState<CalendarCarry['landed']>(null);
+  // What got its day in a note a moment ago has landed here as well.
+  const [landed, setLanded] = useState<CalendarCarry['landed']>(() => {
+    const planned = plannedJustNow();
+    return planned && { turn: `${planned.id}@${planned.day}`, isLit: true };
+  });
+  useEffect(forgetPlanned, []);
   const [side, setSide] = useState<CalendarCarry['side']>(0);
   /** Where the hand has pressed, the side it is at, and when that turns the calendar. */
   const turn = useRef({ from: 0, side: 0, at: 0 });

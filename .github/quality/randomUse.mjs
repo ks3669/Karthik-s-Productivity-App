@@ -43,12 +43,15 @@ function behindWindow() {
   const [windows, at] = [[...document.querySelectorAll('[aria-modal="true"], dialog[open]')], document.activeElement];
   if (!windows.length || at === document.body || at.closest('.alert-toast-stack') || windows.some(one => one.contains(at))) return null;
   const name = one => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') || one.querySelector('h2')?.textContent || one.textContent || '').trim().slice(0, 40)}"`;
-  return `${name(at)} behind ${windows.map(name).join(' and ')}`;
+  const around = [];
+  for (let part = at.parentElement; part && around.length < 3; part = part.parentElement) around.push(part.className || part.tagName);
+  return `${name(at)} in ${around.join(' in ')}${at.isConnected ? '' : ', which is gone'}, behind ${windows.map(name).join(' and ')}`;
 }
 
 /** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
-const pressAgain = go => go().catch(error => {
+const pressAgain = go => go().catch(async error => {
   if (!/Download is starting|canceled by policy check/.test(error.message)) throw error;
+  await new Promise(resolve => setTimeout(resolve, 400));
   return go();
 });
 

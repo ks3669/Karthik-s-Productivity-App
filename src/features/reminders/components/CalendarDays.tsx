@@ -1,8 +1,9 @@
+import { leafKey } from '../../../core/ui/leaves';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import { whileCarried } from '../carry/calendarPlace';
 import type { CalendarCarry } from '../carry/useCarryInCalendar';
 import { CalendarEntry, CalendarGap } from './CalendarEntry';
-import { MOST_ON_A_DAY, firstOf, specialFirst, turnOf, type CalendarDay, type CalendarView } from './calendarModel';
+import { MOST_ON_A_DAY, firstOf, specialFirst, turnOf, type CalendarDay, type CalendarView, type DoneByDay } from './calendarModel';
 import { dayLabel, howMany, weekdayName } from './calendarWords';
 
 interface EntriesProps extends CalendarCarry {
@@ -10,27 +11,33 @@ interface EntriesProps extends CalendarCarry {
   day: string | null;
   slot: number;
   items: readonly ListedReminder[];
+  /** What was done of it. It stands below the others, as far as there is room. */
+  done?: readonly ListedReminder[];
   /** Puts them in another order than that of the clock. */
   arrange?: typeof specialFirst;
   /** How many there is room for. */
   most: number;
+  /** Only dots, which cannot say how many more there are. */
+  isDots?: boolean;
   now: Date;
   isCut?: (item: ListedReminder) => boolean;
-  onEntry: (id: string) => void;
   /** Shows all of them. */
-  onMore: () => void;
+  onMore: (from: HTMLElement) => void;
 }
+
+const NONE: readonly ListedReminder[] = [];
 
 /** Reminders below each other, or as many as there is room for and how many more there are. */
 export function CalendarEntries({
   day,
   slot,
   items,
+  done = NONE,
   arrange = (all) => [...all],
   most,
+  isDots = false,
   now,
   isCut,
-  onEntry,
   onMore,
   inHand,
   held,
@@ -38,13 +45,14 @@ export function CalendarEntries({
 }: EntriesProps) {
   const here = whileCarried(day, items, inHand);
   const isHeld = held?.slot === slot;
-  if (here.items.length === 0 && !isHeld) return null;
+  if (here.items.length + done.length === 0 && !isHeld) return null;
   const isGap = (item: ListedReminder) => item.reminder.id === here.gap;
   const isLanded = (item: ListedReminder) => turnOf(item) === landed?.turn;
-  const { shown, more } = firstOf(arrange(here.items), most, (item) => isGap(item) || isLanded(item));
+  const all = [...arrange(here.items), ...done];
+  const { shown, more } = firstOf(all, most, (item) => isGap(item) || isLanded(item), !isDots);
   const line = (item: ListedReminder, className?: string) => (
     <li key={turnOf(item)} className={className}>
-      <CalendarEntry item={item} now={now} isCut={isCut?.(item) ?? false} onPress={() => onEntry(item.reminder.id)} />
+      <CalendarEntry item={item} now={now} isCut={isCut?.(item) ?? false} isDone={done.includes(item)} />
     </li>
   );
   const lines = shown.map((item) =>
@@ -60,9 +68,9 @@ export function CalendarEntries({
   return (
     <ul className="cal-items">
       {lines}
-      {more > 0 && (
+      {more > 0 && !isDots && (
         <li>
-          <button type="button" className="cal-more" tabIndex={-1} onClick={onMore}>
+          <button type="button" className="cal-more" tabIndex={-1} onClick={(event) => onMore(event.currentTarget)}>
             {more}
             <span> more</span>
           </button>
@@ -75,13 +83,15 @@ export function CalendarEntries({
 interface CalendarDaysProps extends CalendarCarry {
   view: CalendarView;
   days: readonly CalendarDay[];
+  done: DoneByDay;
   /** The first day of the month on show. Days of the months around it are paler. */
   month: Date;
   now: Date;
-  /** The day that is open below. */
+  /** On a phone the names of the days are one letter, and a day opens on its own. */
+  isNarrow: boolean;
+  /** The day that is open beside them. */
   openDay: string | null;
-  onDay: (iso: string) => void;
-  onEntry: (iso: string, id: string) => void;
+  onDay: (iso: string, from: HTMLElement) => void;
 }
 
 /** It may have more words than a day of the week shows. */
@@ -95,20 +105,23 @@ const always = () => true;
 export function CalendarDays({
   view,
   days,
+  done,
   month,
   now,
+  isNarrow,
   openDay,
   onDay,
-  onEntry,
   ...carried
 }: CalendarDaysProps) {
   const isMonth = view === 'month';
+  /** The day around a part of it. The page of a day grows out of all of it. */
+  const press = (iso: string, part: Element) => onDay(iso, part.closest<HTMLElement>('.cal-day')!);
   return (
     <>
       {isMonth &&
         days.slice(0, 7).map(({ date }, weekday) => (
           <span key={`weekday-${weekday}`} className="cal-dow" aria-hidden="true">
-            {weekdayName(date)}
+            {weekdayName(date, undefined, isNarrow ? 'narrow' : 'short')}
           </span>
         ))}
       {days.map((day, place) => {
@@ -125,9 +138,10 @@ export function CalendarDays({
           <div
             key={place}
             data-day={iso}
+            data-opens={isNarrow ? leafKey('day', iso) : undefined}
             className={['cal-day', ...Object.entries(is).flatMap(([name, isSo]) => (isSo ? [name] : []))].join(' ')}
             onClick={(event) => {
-              if (!(event.target as Element).closest('button')) onDay(iso);
+              if (!(event.target as Element).closest('button')) press(iso, event.currentTarget);
             }}
           >
             <div className="cal-day-head">
@@ -135,10 +149,11 @@ export function CalendarDays({
               <button
                 type="button"
                 className="cal-num"
-                aria-pressed={openDay === iso}
-                aria-label={dayLabel(day, view, now)}
+                aria-pressed={isNarrow ? undefined : openDay === iso}
+                aria-label={dayLabel(day, view, now, done.get(iso)?.length)}
                 data-tooltip={items.length > 0 ? howMany(items.length) : undefined}
-                onClick={() => onDay(iso)}
+                data-leaf-words
+                onClick={(event) => press(iso, event.currentTarget)}
               >
                 {date.getDate()}
               </button>
@@ -148,14 +163,15 @@ export function CalendarDays({
               day={iso}
               slot={place}
               items={items}
+              done={done.get(iso)}
               arrange={isMonth ? specialFirst : undefined}
-              most={MOST_ON_A_DAY[view]}
+              isDots={isMonth && isNarrow}
+              most={MOST_ON_A_DAY[isMonth && isNarrow ? 'dots' : view]}
               now={now}
               isCut={isMonth ? always : isLong}
-              onEntry={(id) => onEntry(iso, id)}
-              onMore={() => onDay(iso)}
+              onMore={(from) => press(iso, from)}
             />
-            {!isMonth && !isOver && here.items.length === 0 && (
+            {!isMonth && !isOver && here.items.length === 0 && !done.has(iso) && (
               <span className="cal-free" aria-hidden="true">
                 Free
               </span>

@@ -43,14 +43,25 @@
   --text-title--line-height: 2.25rem;
   --text-hero: 2rem;
   --text-hero--line-height: 2.5rem;
-  /* The greeting on Home, which stands alone in front of a picture. */
-  --text-hello: 2.375rem;
-  --text-hello--line-height: 2.875rem;
+  /* The greeting on Home, which stands alone in front of a picture, and below it the number of tasks. Both
+     grow with the window. */
+  --text-hello: clamp(min(2.875rem, 12.4vw), 1.4rem + 4.5vw, 5.5rem);
+  --text-hello--line-height: 1.06;
+  --text-count: clamp(1.25rem, 1.08rem + 0.72vw, 1.75rem);
+  --text-count--line-height: 1.35;
+  /* The month above the calendar and the number of one day, and the title of something that was opened. */
+  --text-grand: clamp(min(2.5rem, 11vw), 1.9rem + 1.6vw, 3.5rem);
+  --text-grand--line-height: 1.1;
+  --text-opened: clamp(min(2rem, 8.6vw), 1.75rem + 0.7vw, 2.375rem);
+  --text-opened--line-height: 1.15;
   /* Only for a running clock: inside a card, and on a page of its own. */
   --text-clock-sm: 1.75rem;
   --text-clock-sm--line-height: 2.375rem;
   --text-clock: min(3.5rem, 19vw);
   --text-clock--line-height: 4rem;
+  /* The two minutes on the page to start with. */
+  --text-clock-start: clamp(3.5rem, min(22vw, 13dvh), 6.5rem);
+  --text-clock-start--line-height: 1.1;
   /* The clock in front of the big picture, as big as the window allows. */
   --text-clock-xl: clamp(4rem, min(24vw, 18dvh), 13rem);
   --text-clock-xl--line-height: 1.12;
@@ -139,15 +150,13 @@ html {
     --text-hero--line-height: 2.125rem;
     --text-title: 1.4375rem;
     --text-title--line-height: 1.875rem;
-    --text-hello: 1.75rem;
-    --text-hello--line-height: 2.25rem;
   }
 }
 
 /* ---------- What all looks share ----------
    bg page · sidebar · card the white line, cards · card-alt quiet fill (--tint) · accent main action
    accent-soft what is chosen · danger lost for good · late honey, never red · ai what the app offers
-   by itself · area-1 to 3 the signs of Reminders, Notes and the timer, tile-1 to 3 the fill behind */
+   by itself · area-1 to 4 the signs of Reminders, Notes, the timer and the calendar, tile-1 to 4 the fill behind */
 
 body {
   color-scheme: light;
@@ -174,6 +183,8 @@ body {
      mouse it is a little stronger. */
   --chip: color-mix(in srgb, var(--pal-text) 3%, var(--pal-card-alt));
   --chip-lit: color-mix(in srgb, var(--pal-text) 5%, var(--pal-card-alt));
+  /* Around a small box that is almost as light as the page. */
+  --chip-line: color-mix(in srgb, var(--pal-text) 14%, transparent);
   /* Mild lines between things: in a list, and fainter still in a calendar. */
   --hair: color-mix(in srgb, var(--pal-text) 9%, transparent);
   --faint: color-mix(in srgb, var(--pal-text) 6%, transparent);
@@ -263,6 +274,7 @@ body[data-active-mode='dark'] {
 
   --edge: rgb(255 255 255 / 0.07);
   --chip: var(--pal-card-alt);
+  --chip-line: color-mix(in srgb, var(--pal-text) 7%, transparent);
   --chip-lit: color-mix(in srgb, var(--pal-text) 4%, var(--pal-card-alt));
   --lifted: color-mix(in srgb, var(--pal-text) 9%, var(--pal-card));
   --picked: color-mix(in srgb, var(--pal-text) 12%, var(--tint));
@@ -359,9 +371,11 @@ body[data-theme-palette='velvet'] {
   --area-1: #a6304a;
   --area-2: #7d5a12;
   --area-3: #3a2e78;
+  --area-4: #17686b;
   --tile-1: #f6e1e7;
   --tile-2: #f3e8cd;
   --tile-3: #e0daf3;
+  --tile-4: #d7eae9;
   --sun-top: #bcd3ea;
   --sun-mid: #e6dfec;
   --sun-low: #fdeada;
@@ -388,9 +402,11 @@ body[data-theme-palette='velvet'][data-active-mode='dark'] {
   --area-1: #ff9fa8;
   --area-2: #ecce97;
   --area-3: #b9adf5;
+  --area-4: #7fd0cb;
   --tile-1: #38222b;
   --tile-2: #352d22;
   --tile-3: #29243f;
+  --tile-4: #1a3436;
   --sun-top: #17142a;
   --sun-mid: #57406b;
   --sun-low: #e6a583;
@@ -420,9 +436,11 @@ body[data-theme-palette='monochrome'] {
   --area-1: #111111;
   --area-2: #111111;
   --area-3: #111111;
+  --area-4: #111111;
   --tile-1: #e6e6e6;
   --tile-2: #e6e6e6;
   --tile-3: #e6e6e6;
+  --tile-4: #e6e6e6;
   --sun-top: #e0e0e0;
   --sun-mid: #f0f0f0;
   --sun-low: #fcfcfc;
@@ -472,9 +490,11 @@ body[data-theme-palette='monochrome'][data-active-mode='dark'] {
   --area-1: #f1f1f1;
   --area-2: #f1f1f1;
   --area-3: #f1f1f1;
+  --area-4: #f1f1f1;
   --tile-1: #2b2b2b;
   --tile-2: #2b2b2b;
   --tile-3: #2b2b2b;
+  --tile-4: #2b2b2b;
   --sun-top: #0a0a0a;
   --sun-mid: #3f3f3f;
   --sun-low: #b9b9b9;
@@ -527,9 +547,11 @@ body[data-theme-palette='classic'] {
   --area-1: #a83d3f;
   --area-2: #8a5a0f;
   --area-3: #0b5270;
+  --area-4: #0c6a5d;
   --tile-1: #f6e2e0;
   --tile-2: #f8ebcf;
   --tile-3: #d3e7ef;
+  --tile-4: #cfeae3;
   --sun-top: #b2d7ea;
   --sun-mid: #d9ecf1;
   --sun-low: #fdefd6;
@@ -557,9 +579,11 @@ body[data-theme-palette='classic'][data-active-mode='dark'] {
   --area-1: #f7aca6;
   --area-2: #efcb85;
   --area-3: #93d2e8;
+  --area-4: #8fdcc2;
   --tile-1: #4a3238;
   --tile-2: #443b27;
   --tile-3: #17465a;
+  --tile-4: #1b4c48;
   --sun-top: #0a1d2b;
   --sun-mid: #2a5468;
   --sun-low: #f0b38b;
@@ -583,6 +607,11 @@ body[data-theme-palette='classic'] .ws-sidebar {
   --area-1: #ffb9b1;
   --area-2: #f4d28f;
   --area-3: #a5def1;
+  --area-4: #9be3cd;
+  --tile-1: rgb(255 185 177 / 0.2);
+  --tile-2: rgb(244 210 143 / 0.2);
+  --tile-3: rgb(165 222 241 / 0.2);
+  --tile-4: rgb(155 227 205 / 0.2);
 }
 
 /* Matcha Sage: soft leaf green, a little straighter, like a paper planner. */
@@ -605,9 +634,11 @@ body[data-theme-palette='matcha'] {
   --area-1: #a5492f;
   --area-2: #866010;
   --area-3: #2f6a49;
+  --area-4: #1b6473;
   --tile-1: #f4e2d6;
   --tile-2: #f3e9c9;
   --tile-3: #d8e8d3;
+  --tile-4: #d2e6e9;
   --sun-top: #cde3e0;
   --sun-mid: #e5eedb;
   --sun-low: #fbefcc;
@@ -635,9 +666,11 @@ body[data-theme-palette='matcha'][data-active-mode='dark'] {
   --area-1: #f0ab95;
   --area-2: #e6c97f;
   --area-3: #a3d6b2;
+  --area-4: #8accd6;
   --tile-1: #3d2b24;
   --tile-2: #38331f;
   --tile-3: #24402f;
+  --tile-4: #1e3c42;
   --sun-top: #101c19;
   --sun-mid: #3b5b49;
   --sun-low: #e8b983;
@@ -664,9 +697,11 @@ body[data-theme-palette='sandstone'] {
   --area-1: #a8403a;
   --area-2: #85590f;
   --area-3: #59682f;
+  --area-4: #226769;
   --tile-1: #f8e2dc;
   --tile-2: #f5e8ca;
   --tile-3: #e6ebd3;
+  --tile-4: #d9eae6;
   --sun-top: #d2dfe7;
   --sun-mid: #f3e6d6;
   --sun-low: #fde2b6;
@@ -693,9 +728,11 @@ body[data-theme-palette='sandstone'][data-active-mode='dark'] {
   --area-1: #f0a093;
   --area-2: #e3bf7c;
   --area-3: #c0cb92;
+  --area-4: #8fcabf;
   --tile-1: #422b26;
   --tile-2: #3d3220;
   --tile-3: #343823;
+  --tile-4: #24393a;
   --sun-top: #1d1512;
   --sun-mid: #6b3f33;
   --sun-low: #f0a565;
@@ -722,9 +759,11 @@ body[data-theme-palette='lavender'] {
   --area-1: #ad324a;
   --area-2: #80591a;
   --area-3: #5a47b5;
+  --area-4: #176a6e;
   --tile-1: #f8e1e8;
   --tile-2: #f4e9d1;
   --tile-3: #e5dff8;
+  --tile-4: #daeded;
   --sun-top: #c8ccf3;
   --sun-mid: #e6def6;
   --sun-low: #fde2e6;
@@ -751,9 +790,11 @@ body[data-theme-palette='lavender'][data-active-mode='dark'] {
   --area-1: #f093a4;
   --area-2: #e3c58a;
   --area-3: #ab9df1;
+  --area-4: #86cfcf;
   --tile-1: #402833;
   --tile-2: #383023;
   --tile-3: #322b50;
+  --tile-4: #213b41;
   --sun-top: #1a1630;
   --sun-mid: #5a4583;
   --sun-low: #ec9eb4;

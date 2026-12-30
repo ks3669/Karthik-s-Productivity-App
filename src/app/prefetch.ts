@@ -16,14 +16,28 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
   };
 }
 
+/** The calendar shows the same reminders, with all that can be done with them. So it is the same page. */
+const reminders = once(() => import('../features/reminders'));
+
 /** The pages that are files of their own. Load them only from here. */
 export const PAGES = {
   pomodoro: once(() => import('../features/pomodoro')),
-  reminder: once(() => import('../features/reminders')),
+  calendar: reminders,
+  reminder: reminders,
   notes: once(() => import('../features/notes')),
   settings: once(() => import('../features/settings/AccountSettingsPage')),
   about: once(() => import('../features/about/AboutPage'))
 };
+
+/** What opens on top of a page. Small files, so each is there almost at once. */
+export const LEAVES = {
+  today: once(() => import('../features/home/TodayPage')),
+  start: once(() => import('../features/home/StartPage')),
+  reminder: once(() => import('../features/reminders/OpenedReminder')),
+  note: once(() => import('../features/notes/OpenedNote'))
+};
+/** The search is not on the first screen either. */
+export const loadPalette = once(() => import('./CommandPalette'));
 
 /** Loads a page before it is asked for: when the mouse comes near, or a finger touches its button. */
 export async function prefetchService(view: AppView): Promise<void> {
@@ -38,8 +52,8 @@ export async function prefetchService(view: AppView): Promise<void> {
 }
 
 /**
- * Loads the page that somebody came for at once, and pages that they may open next only after it. On weak wifi it
- * would else have to share the connection with them.
+ * Loads the page that somebody came for at once, and what they may open next only after it, the small things first.
+ * On weak wifi it would else have to share the connection with them.
  */
 export function prefetchFrom(first: AppView): () => void {
   let isOver = false;
@@ -63,9 +77,11 @@ function prefetchAllIdle(): () => void {
   }
 
   // Only warm lightweight service chunks on idle; keep heavy Notes/TipTap strictly hover/tap-loaded.
-  const run = () => {
-    void prefetchService('pomodoro');
+  const run = async () => {
+    const soon = [LEAVES.start, LEAVES.today, loadPalette, LEAVES.reminder, LEAVES.note];
+    await Promise.allSettled(soon.map((load) => load()));
     void prefetchService('reminder');
+    void prefetchService('pomodoro');
   };
 
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {

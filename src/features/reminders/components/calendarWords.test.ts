@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import type { CalendarDay } from './calendarModel';
-import { dayLabel, dayTitle, hintFor, monthTitle, timeInDay, weekTitle, weekdayName } from './calendarWords';
+import { dayLabel, dayNames, dayTitle, hintFor, monthName, timeInDay, weekTitle, weekdayName } from './calendarWords';
 
 /** Wednesday December 23, 2026, 9:40. */
 const NOW = new Date(2026, 11, 23, 9, 40);
@@ -38,7 +38,8 @@ describe('the name of a week', () => {
     expect(weekTitle(day(12, 20), day(12, 26), 'en-GB')).toBe('20 to 26 Dec');
     expect(weekTitle(day(12, 20), day(12, 26), 'de')).toMatch(/^20\.\s?–\s?26\. Dez/);
     expect(weekTitle(day(12, 27), day(1, 2, 2027), 'de')).toMatch(/^27\. Dez\.? – 2\. Jan/);
-    expect(monthTitle(day(12, 1), 'de')).toBe('Dezember 2026');
+    expect(monthName(day(12, 1), 'de')).toBe('Dezember');
+    expect(dayNames(day(1, 8, 2027), NOW, 'de')).toEqual({ name: '8. Januar 2027', about: 'Freitag' });
     expect(weekdayName(day(12, 23), 'de')).toMatch(/^Mi/);
     expect(dayTitle(day(12, 23), NOW, {}, 'de')).toBe('Mittwoch, 23. Dezember');
   });
@@ -46,13 +47,14 @@ describe('the name of a week', () => {
 
 describe('the name of a day', () => {
   it('is the day in full, or short on a phone, and says another year', () => {
-    expect(monthTitle(day(12, 1), US)).toBe('December 2026');
+    expect(monthName(day(12, 1), US)).toBe('December');
+    expect([weekdayName(day(12, 23), US), weekdayName(day(12, 23), US, 'narrow')]).toEqual(['Wed', 'W']);
     expect(dayTitle(day(12, 23), NOW, {}, US)).toBe('Wednesday, December 23');
     expect(dayTitle(day(12, 23), NOW, { short: true }, US)).toBe('Wed, Dec 23');
     expect(dayTitle(day(1, 1, 2027), NOW, {}, US)).toBe('Friday, January 1, 2027');
   });
 
-  it('is what a screen reader hears, with the number of reminders', () => {
+  it('is what a screen reader hears, with the number of tasks', () => {
     const withItems = (date: Date, count: number, isToday = false): CalendarDay => ({
       iso: '',
       date,
@@ -60,14 +62,26 @@ describe('the name of a day', () => {
       isOver: false,
       items: Array(count).fill(listed())
     });
-    const inWeek = (one: CalendarDay, now = NOW) => dayLabel(one, 'week', now, US);
-    expect(inWeek(withItems(day(12, 23), 4, true))).toBe('Today Wed · Dec 23, 4 reminders');
-    expect(inWeek(withItems(day(12, 24), 1))).toBe('Tomorrow Thu · Dec 24, 1 reminder');
-    expect(inWeek(withItems(day(12, 25), 0))).toBe('Fri Dec 25, 0 reminders');
-    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, US)).toBe('Thursday, December 24, 2 reminders');
+    const inWeek = (one: CalendarDay, now = NOW) => dayLabel(one, 'week', now, 0, US);
+    expect(inWeek(withItems(day(12, 23), 4, true))).toBe('Today Wed · Dec 23, 4 tasks');
+    expect(inWeek(withItems(day(12, 24), 1))).toBe('Tomorrow Thu · Dec 24, 1 task');
+    expect(inWeek(withItems(day(12, 25), 0))).toBe('Fri Dec 25, 0 tasks');
+    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, 0, US)).toBe('Thursday, December 24, 2 tasks');
+    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, 1, US)).toBe('Thursday, December 24, 2 tasks, 1 done');
     // On the last day of a month, tomorrow is in the next one.
     const newYear = withItems(day(1, 1, 2027), 1);
-    expect(inWeek(newYear, new Date(2026, 11, 31, 23, 0))).toBe('Tomorrow Fri · Jan 1, 1 reminder');
+    expect(inWeek(newYear, new Date(2026, 11, 31, 23, 0))).toBe('Tomorrow Fri · Jan 1, 1 task');
+  });
+});
+
+describe('the card of a day', () => {
+  it('says how near it is, and else which day it is', () => {
+    const names = (date: Date) => Object.values(dayNames(date, NOW, US));
+    expect(names(day(12, 22))).toEqual(['Yesterday', 'Tuesday']);
+    expect(names(day(12, 23))).toEqual(['Today', 'Wednesday']);
+    expect(names(day(12, 24))).toEqual(['Tomorrow', 'Thursday']);
+    expect(names(day(12, 30))).toEqual(['December 30', 'Wednesday']);
+    expect(names(day(1, 1, 2027))).toEqual(['January 1, 2027', 'Friday']);
   });
 });
 

@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { BellPlus } from 'lucide-react';
 import {
   checklistWithoutReminders,
-  setPendingHighlightTarget,
   syncNoteChecklistToReminders,
   toggleLinkedReminderById
 } from '../../../core/bridge/playgroundBridge';
+import { leafKey, openLeaf } from '../../../core/ui/leaves';
 import { pressable } from '../../../core/ui/pressable';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { reminderWhen } from '../utils/reminderWhen';
@@ -16,11 +16,10 @@ interface LinkedRemindersProps {
   noteHtml: string;
   /** All of them. Nothing until they were read. */
   reminders?: ReminderItem[];
-  onOpenReminders: () => void;
 }
 
 /** The reminders made from this note, and an offer to make one of each open checklist item. */
-export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders, onOpenReminders }: LinkedRemindersProps) {
+export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders }: LinkedRemindersProps) {
   const [said, setSaid] = useState('');
 
   const linked = reminders?.filter((reminder) => reminder.sourceNoteId === noteId) ?? [];
@@ -42,12 +41,13 @@ export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders, onOpen
       {linked.length > 0 && <h2 className="section-label">Reminders from this note</h2>}
       {linked.map((reminder) => {
         const when = reminderWhen(reminder, new Date());
-        const open = () => {
-          setPendingHighlightTarget('reminder', reminder.id);
-          onOpenReminders();
-        };
         return (
-          <div key={reminder.id} className={`row-line hover-row note-linked${reminder.completed ? ' is-done' : ''}`}>
+          <div
+            key={reminder.id}
+            data-opens={leafKey('reminder', reminder.id)}
+            data-grows
+            className={`row-line hover-row note-linked${reminder.completed ? ' is-done' : ''}`}
+          >
             <input
               type="checkbox"
               className="tick"
@@ -56,7 +56,7 @@ export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders, onOpen
               aria-label={`Toggle linked reminder: ${reminder.title}`}
             />
             <div className="row-words">
-              <span className="row-title" aria-label={`Open reminder: ${reminder.title}`} {...pressable(open)}>
+              <span className="row-title" aria-label={`Open reminder: ${reminder.title}`} {...pressable(({ currentTarget }) => openLeaf('reminder', reminder.id, currentTarget.closest<HTMLElement>('.note-linked')))}>
                 {reminder.title}
               </span>
               {when && (

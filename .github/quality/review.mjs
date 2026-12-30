@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, REMINDERS, doubleTap, open, readable, standsStill, until } from './account.mjs';
+import { openToday } from './leaves.mjs';
 
 // What the Reminders page shows only now and then. "Your week": its numbers, its three offers with
 // their way back, that two quick presses let go of one and not of two, and that the page is exactly
@@ -151,10 +152,14 @@ async function finds(browser, origin) {
     'Meet the teacher tomorrow, 5:30 PM Add Names a day and a time', 'Return the books any day Today Add', 'Order new filters any day Add'
   ]);
   assert.equal(await findsOf(page).locator('.ai, .ai-stars').count(), 0, 'none of our models has found them');
-  await press('Calendar');
-  await page.getByLabel('Current Week Calendar').waitFor();
-  assert.equal(await rows.count(), 4, 'they stand above the calendar too');
-  await press('List');
+  // The calendar only shows the days. They wait on the list, and Home leads there.
+  await page.getByLabel('Reminders layout').getByRole('button', { name: 'Calendar', exact: true }).click();
+  await page.getByLabel('Month Calendar').waitFor();
+  assert.equal(await rows.count(), 0, 'nothing asks for an answer in the calendar');
+  await page.locator('.ws-nav').getByRole('button', { name: 'Home', exact: true }).click();
+  await (await openToday(page)).getByRole('button', { name: '4 reminders found in your mails, to keep or not' }).click();
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 4, 'they are all there');
 
   // It opens in place. Every letter counts at once and is still there after the page was loaded again.
   await button('Change it before adding: Meet the teacher').press('Enter');

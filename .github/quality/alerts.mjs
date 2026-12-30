@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { openFilters } from './reminders.mjs';
 
 // Reminder alerts must reach people inside the app whatever their browser says about
@@ -344,15 +345,15 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   await liesAbove(page.locator('.menu'), 'the ways to sort');
   await page.keyboard.press('Escape');
   await page.goto(origin + '/#home');
-  const find = page.getByRole('searchbox', { name: /^Search notes and reminders/ });
-  await find.waitFor();
-  // While a page fades in, for a quarter of a second, it is a layer of its own. Nobody types that fast.
-  // Still means that nothing on it fades, folds or scrolls any more.
+  const find = (await openToday(page)).getByRole('searchbox', { name: /^Search notes and reminders/ });
+  // While a page comes in, for a third of a second, it is a layer of its own. Nobody types that fast.
+  // Still means that nothing on it grows, fades, folds or scrolls any more.
   const isStill = () => page.waitForFunction(() => {
-    const body = document.querySelector('.ws-stage-body');
+    const body = document.querySelector('.leaf-place.is-top .leaf') ?? document.querySelector('.ws-stage-body');
     const was = window.lastScrollTop;
     window.lastScrollTop = body.scrollTop;
-    return was === body.scrollTop && !body.querySelector('.page').getAnimations({ subtree: true }).length;
+    return was === body.scrollTop && !document.querySelector('.ws-stage').getAnimations({ subtree: true })
+      .some(({ effect }) => effect.getComputedTiming().endTime < 5000);
   }, null, { polling: 100 });
   await isStill();
   await find.fill('task');
@@ -452,7 +453,7 @@ async function openFour(browser, origin, screen) {
   });
   const card = n => page.locator('.alert-toast-card:not(.alert-toast-summary)').filter({ hasText: `Due task ${n}` });
   await page.goto(origin + '/#home');
-  await page.getByRole('searchbox', { name: /^Search notes and reminders/ }).waitFor();
+  await page.locator('.home-count').waitFor();
   await card(4).waitFor();
   await page.clock.pauseAt(at(9, 40));
   /** Nothing in the box moves any more. */

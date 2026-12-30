@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, REMINDERS_BIN, SUMMARY, note, open, readable, until } from './account.mjs';
+import { settled } from './leaves.mjs';
 
 // What is on the Settings page is set once and then forgotten, so a row that gets lost is easily missed.
 // This names every row with its controls, as a guest and signed in, and then uses them: what each one
@@ -205,6 +206,7 @@ async function account(browser, origin) {
   await page.goto(`${origin}/#settings`);
 
   // The mail to reset the password. What went wrong stands where the explanation was, so nothing moves.
+  await settled(page);
   const height = () => row('Password').evaluate(one => one.getBoundingClientRect().height);
   const before = await height();
   server.mail = 'Please wait a minute before you ask again.';
@@ -223,6 +225,7 @@ async function account(browser, origin) {
   // A file that is no picture is refused without moving the pictures below.
   await press('Change profile picture');
   const pictures = page.locator('.picture-grid');
+  await settled(page);
   const top = (await pictures.boundingBox()).y;
   await page.locator('input[type=file]').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
   await isRed(page.getByRole('alert').getByText('Choose a readable JPG, PNG or WebP up to 10 MB.'));
@@ -231,7 +234,7 @@ async function account(browser, origin) {
 
   // Signing out everywhere tells the server so, and leaves for Home.
   await press('Sign out everywhere');
-  await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
+  await page.locator('.home-count').waitFor();
   await until(() => server.signouts.length, 'the server is told');
   assert.deepEqual(server.signouts, ['global']);
   await done();

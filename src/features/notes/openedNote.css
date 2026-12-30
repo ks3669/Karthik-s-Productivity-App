@@ -1,0 +1,9 @@
+/* One note that is open on its own, to be read. */
+@layer components {
+  .opened-page .note-body {
+    padding-bottom: 12px;
+  }
+  .opened-links {
+    margin-top: 24px;
+  }
+}

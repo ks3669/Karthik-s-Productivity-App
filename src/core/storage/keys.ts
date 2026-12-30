@@ -31,6 +31,8 @@ export const LOOK_KEY = 'karthik_playground_look_v1';
 
 /** Reminders on two pages side by side. It says nothing about anybody, so it stays with the device. */
 export const SPLIT_KEY = 'workspace.reminders.split';
+/** The calendar as weeks. Without it, it shows months. */
+export const WEEKS_KEY = 'workspace.calendar.weeks';
 
 export const DEJA_VU_DB = {
   NAME: 'karthik_pg_dejavu_v1',

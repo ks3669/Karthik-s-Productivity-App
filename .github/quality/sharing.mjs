@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { sharedWorld, signIn } from './sharedWorld.mjs';
 
 const SOUP = ['Fry onions slowly', 'Add red lentils', '', 'Taste before serving'];
@@ -101,7 +102,7 @@ async function inviting(browser, origin) {
   // Sam hears of it on Home, and reads the title, but not the note.
   const [share] = world.shares.keys();
   const sam = await sit(browser, origin, world, 'sam', { start: 'home' });
-  await sam.page.getByRole('button', { name: /New about your shared notes/ }).click();
+  await (await openToday(sam.page)).getByRole('button', { name: /New about your shared notes/ }).click();
   await sam.panel.getByText('Note invites 1').waitFor();
   await sam.panel.getByText('@mia · Invited you · Editor').waitFor();
   await sam.panel.getByText('Everyone on this note can see your username and picture if you accept.').waitFor();

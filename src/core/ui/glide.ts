@@ -1,19 +1,20 @@
 /**
  * From one page to the next. The frame stays, only the words change: the old ones are gone at once, so
- * two texts never lie on top of each other, and the new ones come up softly. The white line does not
- * fade. It glides to its new place, and only its words are new. A big picture is there at once, because
- * the bar above it has the colour of its sky.
+ * two texts never lie on top of each other, and the new ones come up softly, from the side of the button
+ * that led to them. The white line does not fade. It glides to its new place, and only its words are new. A
+ * big picture is there at once, because the bar above it has the colour of its sky.
  *
  * Nothing here decides what is shown. Without it, or with "reduce motion", the page simply changes.
  */
-const SOFT = 'cubic-bezier(0.3, 0.6, 0.25, 1)';
+import { SOFT, comeFrom, still } from './grow';
+import { pressed } from './pressed';
+
 const RISING: Keyframe[] = [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }];
 
 /** Only what a style sheet started. A part that code is moving would be left where it was stopped. */
 const settle = (part: Element) => {
   for (const own of part.getAnimations()) if ('animationName' in own) own.cancel();
 };
-const still = () => !Element.prototype.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const rise = (part: Element, delay = 0) => part.animate(RISING, { duration: 240, delay, easing: SOFT, fill: 'backwards' });
 
 /** The page on the screen, and its white line if that can be seen. */
@@ -36,11 +37,11 @@ function riseAround(kept: HTMLElement, page: HTMLElement, delay = 0, watch?: Mut
   }
 }
 
-let left: { place: DOMRect | null } | null = null;
+let left: { place: DOMRect | null; by: HTMLElement | null } | null = null;
 
-/** Call this right before the page changes, or the room it has. */
-export function leavePage() {
-  left = still() ? null : { place: look().place };
+/** Call this right before the page changes, or the room it has. The new one comes from what was pressed (`by`). */
+export function leavePage(by: HTMLElement | null = pressed()) {
+  left = still() ? null : { place: look().place, by };
 }
 
 /** Call this when the new page stands, but before it is painted. */
@@ -54,6 +55,7 @@ export function arriveOnPage() {
     settle(page);
     const picture = page.querySelector<HTMLElement>('.sky');
     if (picture) riseAround(picture, page);
+    else if (was.by) comeFrom(page, was.by);
     else rise(page);
     return;
   }

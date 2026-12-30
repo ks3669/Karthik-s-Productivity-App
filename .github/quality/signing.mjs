@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DESKTOP, NOTES, PASSPHRASE, note, open, readable, until } from './account.mjs';
+import { settled } from './leaves.mjs';
 
 // Signing in is the first thing a new person sees, and the window of the vault is the last thing
 // somebody sees before they give up on their notes. This goes through both with right and wrong answers:
@@ -57,7 +58,11 @@ async function openWindow(...how) {
   const { page, isRed } = opened;
   const dialog = page.getByRole('dialog');
   const field = name => dialog.getByLabel(name, { exact: true });
-  const places = () => placesIn(dialog);
+  // A window grows out of its button. Its parts have their places once it is there.
+  const places = async () => {
+    await settled(page);
+    return placesIn(dialog);
+  };
   return {
     ...opened, dialog, field,
     named: name => page.getByRole('dialog', { name, exact: true }).waitFor(),
@@ -212,6 +217,7 @@ async function signUp(browser, origin) {
   // The rules get shorter with every one that is met.
   const create = dialog.getByRole('button', { name: 'Create account', exact: true });
   const tick = async () => (await dialog.getByRole('checkbox').boundingBox()).y;
+  await settled(page);
   const place = await tick();
   await dialog.getByText('Needs 8 characters, a capital letter, a small letter, a number, a symbol like ! or #.', { exact: true }).waitFor();
   for (const [typed, words] of [['made', 'Still needs 8 characters, a capital letter, a number, a symbol like ! or #.'],
@@ -261,7 +267,7 @@ async function signUp(browser, origin) {
   await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
   assert.equal(await about.getByRole('button', { name: 'Create a free account' }).count(), 0, 'who has an account needs no other');
   await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
-  await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
+  await page.locator('.home-count').waitFor();
   await done();
 }
 
@@ -534,7 +540,7 @@ async function mailLinks(browser, origin) {
     for (const other of [OLD_LINK, linkOf('recovery'), linkOf('email_change')]) {
       await tab.goto('about:blank');
       await tab.goto(origin + other);
-      await tab.getByRole('group', { name: 'The next days', exact: true }).waitFor();
+      await tab.locator('.home-count').waitFor();
       assert.deepEqual([tab.url(), await leftIn(tab), await second.count(), await tab.locator('.ws-notice').count()], [`${origin}/`, [], 0, 0], other);
     }
     // Each of the four good links has opened a session as well. Our own server ends it, and nobody else sees a key.
@@ -764,6 +770,7 @@ async function phones(browser, origin) {
     const screen = { viewport: { width, height: 640 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' };
     const fits = async (page, inside, when) => {
       await page.locator(inside).waitFor();
+      await settled(page);
       assert.deepEqual(await page.evaluate(readable, inside), [], `${width} points wide, ${when}`);
     };
     const guest = await openWindow(browser, origin, screen, false, '/#notes');

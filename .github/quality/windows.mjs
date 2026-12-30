@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, REMINDERS, note, open, until } from './account.mjs';
+import { openToday } from './leaves.mjs';
 import { WINDOWS } from './windowList.mjs';
 
 // The keyboard in every window that lies on top of the app. Whoever cannot see the screen, or uses no mouse, is
@@ -26,6 +27,15 @@ const look = page => page.evaluate(() => {
   const name = (at.getAttribute('aria-label') || at.textContent || at.getAttribute('placeholder') || '').trim().slice(0, 40);
   return { isOpen: Boolean(top), isInside: Boolean(top?.contains(at)), isNative: top?.tagName === 'DIALOG',
     words: at === document.body ? 'nowhere' : `${at.tagName.toLowerCase()} "${name}"` };
+});
+/**
+ * What the app loads ahead, after its first page, has arrived with its styles. While they are on their way Safari's
+ * engine does not know yet that the page behind is off. Then it takes the keyboard to nowhere when anything there asks.
+ * So no part of the app may ask in that moment (`hasWindow`), and a walk asks only after it.
+ */
+const allHasArrived = page => page.waitForFunction(() => {
+  const styles = [...document.querySelectorAll('link[rel=stylesheet]')];
+  return styles.every(one => one.sheet) && ['OpenedNote', 'reminders', 'pomodoro'].every(file => styles.some(one => one.href.includes(`/assets/${file}-`)));
 });
 const start = (browser, origin, one, screen) =>
   open(browser, origin, screen, one.as !== 'guest', `/#${one.on}`, { saved, ...(one.as === 'nameless' && { username: '' }) });
@@ -55,9 +65,10 @@ async function keyboardIn(browser, origin, one, way) {
     .filter(one => one.checkVisibility() && !one.closest('[inert], .said-place')).map(one => one.getAttribute('aria-label') || one.textContent));
   if (isOn.length) wrong.push(`the page behind it is still on: ${isOn.slice(0, 3).join(', ')}`);
   // A page that has just loaded wants the keyboard. It does not get it from a window that lies on top.
+  await allHasArrived(page);
   await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')].find(one => one.checkVisibility()).focus());
   const still = await look(page);
-  if (!still.isInside) wrong.push(`the page behind it takes the keyboard to ${still.words}`);
+  if (!still.isInside) wrong.push(`the page behind it takes the keyboard to ${still.words}, from ${first.words}`);
   for (const key of ['Tab', 'Shift+Tab']) {
     const out = new Set();
     for (let i = 0; i < 14; i += 1) {
@@ -139,9 +150,9 @@ async function lateNote(browser, origin) {
   let arrive;
   const arrives = new Promise(resolve => { arrive = resolve; });
   const app = await page.evaluate(() => document.querySelector('script[type=module]').src);
-  await page.route(url => /\/assets\/index-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
+  await page.route(url => /\/assets\/(index|notes)-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
   await page.reload();
-  await page.getByRole('button', { name: /^Go on with/ }).click();
+  await (await openToday(page)).getByRole('button', { name: /^Go on with/ }).click();
   await page.getByRole('button', { name: 'Sign in or sign up' }).click();
   const password = page.getByRole('dialog').getByLabel('Password', { exact: true });
   await password.click();
@@ -151,7 +162,8 @@ async function lateNote(browser, origin) {
   await page.getByLabel('Note body').waitFor();
   await page.waitForTimeout(SETTLED);
   await page.keyboard.type('up-word');
-  assert.equal(await password.inputValue(), 'made-up-word', 'the password is written into its field');
+  const written = await password.inputValue();
+  assert.equal(written, 'made-up-word', `the password is written into its field: ${written}, the keyboard is on ${(await look(page)).words}`);
   assert(!JSON.stringify(await stored(NOTES)).includes('up-word'), 'and not into the note');
   await done();
 }

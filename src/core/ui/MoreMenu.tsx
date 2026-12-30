@@ -34,7 +34,7 @@ export function MoreMenu({ label, icon, className = 'icon-btn', align = 'end', w
   // on neither side of a button in the middle. Then it moves until all of it is on the page.
   useLayoutEffect(() => {
     if (!open || inPlace || !menu.current || !button.current) return;
-    const page = menu.current.closest('.ws-stage-body')?.getBoundingClientRect() ??
+    const page = menu.current.closest('.ws-stage-body, .leaf')?.getBoundingClientRect() ??
       { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
     const spot = button.current.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = menu.current;

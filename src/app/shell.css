@@ -142,8 +142,12 @@
     padding-top: 12px;
   }
 
-  /* The narrow rail shows icons. It opens over the page once the mouse rests on it, so passing by
-     on the way to the page does nothing. */
+  /* The narrow rail shows signs: the places, and below them the search and the account. It opens over the page once the
+     mouse rests on it, so passing by on the way to the page does nothing. Then everything else is there as well, and
+     nothing that could be seen before has moved. */
+  .ws-shell[data-sidebar='auto'] {
+    --rail: 72px;
+  }
   .ws-shell[data-sidebar='auto'] .ws-stage {
     grid-column: 2;
   }
@@ -151,11 +155,40 @@
     position: absolute;
     z-index: calc(var(--layer-said) + 1);
     inset: 0 auto 0 0;
+    padding: 20px 14px;
     transition: width 0.16s ease 0.25s, box-shadow 0.16s ease 0.25s;
     box-shadow: var(--pal-float);
   }
   .ws-shell[data-sidebar='auto'] .ws-sidebar > * {
-    width: calc(var(--side) - 16px);
+    width: calc(var(--side) - 28px);
+  }
+  .ws-shell[data-sidebar='auto'] :is(.ws-brand-row, .ws-brand) {
+    min-height: 44px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-brand {
+    gap: 13px;
+    padding-inline-start: 13px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-nav {
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar-footer {
+    gap: 8px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-nav-item {
+    gap: 12px;
+    min-height: 44px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-nav-item > svg {
+    width: 20px;
+    height: 20px;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-nav-item:not(.is-active) > svg {
+    color: currentColor;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-nav-item.is-active {
+    background: var(--tile, var(--pal-press));
   }
   .ws-shell[data-sidebar='auto'] :is(.ws-nav-text, .ws-nav-end, .ws-side-btn) {
     transition: opacity 0.12s ease 0.3s;
@@ -171,12 +204,36 @@
     transition-delay: 0s;
   }
   .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-item {
-    width: 40px;
+    width: 44px;
+  }
+  .ws-shell[data-sidebar='auto'] :is(.ws-mode, .auth-signin-btn) {
+    transition: opacity 0.12s ease 0.3s, background-color var(--out) var(--soft), color var(--out) var(--soft);
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) :is(.ws-mode, .auth-signin-btn) {
+    opacity: 0;
+    transition-delay: 0s;
+  }
+  /* The time that runs stands below its sign, and what waits stands on the corner of it. */
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-end:is(.is-time, .is-count) {
+    position: absolute;
+    inset: auto 0 1px;
+    margin: 0;
+    font-size: var(--text-2xs);
+    line-height: 1.2;
+    text-align: center;
+    opacity: 1;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-end.is-count {
+    inset: 4px 3px auto auto;
+    font-weight: 600;
+  }
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-item:has(.is-time) > svg {
+    transform: translateY(-5px);
   }
   .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .cn-count {
     position: absolute;
-    top: 1px;
-    left: 20px;
+    top: 3px;
+    left: 24px;
     min-width: 16px;
     height: 16px;
     padding-inline: 4px;
@@ -256,6 +313,13 @@
   }
   .ws-bar[data-scrolled='true'] {
     border-bottom-color: var(--pal-border);
+  }
+  /* While something lies open on the page (`LeafPlaces`), nothing of the page may lie above it. */
+  .ws-bar[inert] {
+    z-index: auto;
+  }
+  .ws-stage-body[inert] {
+    isolation: isolate;
   }
   .ws-bar-start,
   .ws-bar-end,
@@ -359,6 +423,11 @@
     grid-column: 2;
     min-width: 0;
   }
+  /* The page the app opens with is there at once. Nothing was here before that it could take the place of. */
+  .ws-stage-body[data-first='true'] > .page,
+  .ws-stage-body[data-first='true'] .home-now > * {
+    animation: none;
+  }
   /* Also a narrower page begins right below its name. */
   .ws-stage-body > .page {
     margin-inline: 0;
@@ -391,6 +460,23 @@
   /* A note is read line by line too. Its own rules may say otherwise. */
   :where(.ws-stage-body) .note-body {
     max-width: 45rem;
+  }
+
+  /* The calendar needs room for seven days and the card of one beside them. */
+  body[data-view='calendar'] {
+    --page-width: 96rem;
+  }
+  body[data-view='calendar'] .ws-shell:not([data-sidebar='dock']) :is(.ws-bar, .ws-stage-body, .snow) {
+    --least: 60px;
+    --left: max(var(--least), (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
+    --right: 0px;
+  }
+  body[data-view='calendar'] .ws-shell[data-sidebar='hidden'] :is(.ws-bar, .ws-stage-body, .snow) {
+    --least: 92px;
+    --right: 80px;
+  }
+  body[data-view='calendar'] .ws-shell:not([data-sidebar='dock']) .ws-bar {
+    min-height: 92px;
   }
 
   /* Home reaches from edge to edge, because its picture does. Its words keep to the middle by themselves.
@@ -499,6 +585,9 @@
     body[data-view='home'] {
       --page-width: 500rem;
     }
+    body[data-view='calendar'] {
+      --page-width: 72rem;
+    }
     .ws-stage {
       --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
       --right: 0px;
@@ -514,9 +603,6 @@
     .ws-bar-start:not(:empty) {
       padding-inline-end: 12px;
     }
-    .ws-bar .ws-brand {
-      padding: 0;
-    }
     .ws-stage-body {
       padding-bottom: 32px;
     }
@@ -529,9 +615,20 @@
       padding-inline-start: 4px;
     }
   }
+  /* The account on Home. Its picture begins where the page begins. */
+  .ws-account {
+    position: relative;
+    margin-inline-start: -8px;
+    color: var(--pal-text);
+  }
+  .ws-account > .ws-alert-dot {
+    top: 5px;
+    right: 5px;
+  }
   .ws-mobile-auth {
     display: flex;
     gap: 4px;
+    margin-inline-end: -12px;
   }
   /* On a small phone what stands in the top line moves closer together. */
   @media (max-width: 389px) {
@@ -542,17 +639,8 @@
       padding: 0;
     }
   }
-  /* Home has one button more there, and somebody without an account two others. */
-  @media (max-width: 399px) {
-    body[data-view='home'] .ws-bar:has(.ws-mobile-auth) .ws-brand > span {
-      display: none;
-    }
-  }
-  /* On a very small one the buttons are narrower too, and they need the room more than the app's name. */
+  /* On a very small one the buttons are narrower too. */
   @media (max-width: 349px) {
-    .ws-bar .ws-brand > span {
-      display: none;
-    }
     .ws-bar :is(.ws-bar-end, .page-actions, .menu-wrap) > .icon-btn {
       width: 36px;
     }
@@ -641,14 +729,12 @@
     height: 26px;
     border-radius: var(--round);
   }
-  .ws-mobile-tab.is-active > .ws-mobile-tab-icon:not(.has-avatar) {
+  .ws-mobile-tab.is-active > .ws-mobile-tab-icon {
     padding-inline: 15px;
     background: var(--tile, var(--pal-accent-soft));
   }
-  .ws-mobile-tab.is-active .has-avatar > :first-child {
-    box-shadow: 0 0 0 2px var(--pal-bg), 0 0 0 3.5px var(--pal-accent);
-  }
-  .ws-mobile-tab-alert {
+  /* Something is wrong, for example with the sync. It stands on the corner of a sign. */
+  .ws-alert-dot {
     position: absolute;
     top: 0;
     right: -3px;
@@ -657,5 +743,9 @@
     border: 1.5px solid var(--pal-bg);
     border-radius: 50%;
     background: var(--pal-danger);
+  }
+  .ws-nav-item > .ws-alert-dot {
+    inset: 8px auto auto 26px;
+    border-color: var(--pal-sidebar);
   }
 }

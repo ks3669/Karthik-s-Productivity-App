@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, useState, type ComponentProps } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveLeaves, openLeaves } from '../../../core/ui/leaves';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { Days } from './Days';
 
@@ -19,13 +20,13 @@ const LATE = task('Send the invoice', '2026-12-22', '17:00', { tag: 'Urgent' });
 const LUNCH = task('Lunch', TODAY, '12:30');
 const DENTIST = task('Dentist', TOMORROW, '14:30');
 
-const onOpen = vi.fn();
+const onOpenAll = vi.fn();
 const onNear = vi.fn();
 const tick = vi.fn();
 let root: Root | null = null;
 
 /** The days with a list that changes when something in it is ticked, as the real one does. */
-function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentProps<typeof Days>>) {
+function Page({ start }: { start: ReminderItem[] }) {
   const [all, setAll] = useState(start);
   const reminders = {
     now: NOW, all, order: {},
@@ -34,16 +35,22 @@ function Page({ start, ...more }: { start: ReminderItem[] } & Partial<ComponentP
       setAll((list) => list.map((other) => (other === one ? { ...one, completed: !one.completed } : other)));
     }
   };
-  return <Days reminders={reminders} onCard={more.onCard ?? null} onOpen={onOpen} onNear={onNear} />;
+  return <Days reminders={reminders} onOpenAll={onOpenAll} onNear={onNear} />;
 }
-async function show(start: ReminderItem[], more: Partial<ComponentProps<typeof Page>> = {}) {
+/** What was opened, and closes it again. */
+const opened = () => {
+  const keys = openLeaves().map(({ key }) => key);
+  act(leaveLeaves);
+  return keys;
+};
+async function show(start: ReminderItem[]) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await act(async () => root!.render(<Page start={start} {...more} />));
+  await act(async () => root!.render(<Page start={start} />));
 }
 const passTime = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-const list = (name: string) => document.querySelector(`[role="list"][aria-label="${name}"]`);
-const rows = (name = 'Today') => [...(list(name)?.querySelectorAll('[role="listitem"]') ?? [])];
+const list = (name: string) => document.querySelector(`[role="group"][aria-label="${name}"]`);
+const rows = (name = 'Today') => [...(list(name)?.querySelectorAll('.row') ?? [])];
 const read = (name?: string) => rows(name).map((row) => row.textContent!.trim());
 const circle = (title: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Toggle reminder: ${title}"]`);
 const words = (title: string) => [...document.querySelectorAll<HTMLElement>('.row-words')].find((one) => one.textContent!.startsWith(title))!;
@@ -55,9 +62,10 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.useFakeTimers();
-  [onOpen, onNear, tick].forEach((spy) => spy.mockClear());
+  [onOpenAll, onNear, tick].forEach((spy) => spy.mockClear());
 });
 afterEach(async () => {
+  act(leaveLeaves);
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = '';
@@ -70,18 +78,21 @@ describe('today and the next days on Home', () => {
     await show([LATE, LUNCH, DENTIST, task('Someday')]);
     expect(read()).toEqual(['Send the invoice since yesterday Urgent', 'Lunch 12:30 PM', 'Someday any day']);
     expect([...document.querySelectorAll('.is-late')].map((one) => one.textContent)).toEqual(['since yesterday']);
-    expect([headings(), document.querySelector('section')!.getAttribute('aria-label')]).toEqual([['Today'], 'Today and the next days']);
+    expect([headings(), document.querySelector('section')!.getAttribute('aria-label')]).toEqual([
+      ['From before', 'Afternoon', 'Any day'], 'Today and the next days'
+    ]);
   });
 
-  it('leaves out the one on the start card, and has no empty list when nothing else is left', async () => {
-    await show([LUNCH, DENTIST], { onCard: LUNCH });
+  it('has no empty list when nothing is left for today', async () => {
+    await show([DENTIST]);
     expect([list('Today'), headings()]).toEqual([null, []]);
     expect(nextDays()).toHaveLength(6);
   });
 
-  it('says that there is more than what is on the card', async () => {
-    await show([LATE, LUNCH], { onCard: LATE });
-    expect([headings(), read()]).toEqual([['Also today'], ['Lunch 12:30 PM']]);
+  it('opens the note of a reminder from its name, and not the reminder around it', async () => {
+    await show([task('Grade homework', TODAY, '15:00', { sourceNoteId: 'rules', sourceNoteTitle: 'Grading rules' })]);
+    await act(async () => document.querySelector<HTMLButtonElement>('.day-note')!.click());
+    expect(opened()).toEqual(['note:rules']);
   });
 
   it('names the next six days, and how much is planned for each', async () => {
@@ -104,10 +115,10 @@ describe('today and the next days on Home', () => {
     await look(1);
     expect(read('Friday, December 25')).toEqual(['Nothing planned yet.']);
     await look(1);
-    expect(headings()).toEqual(['Today']);
+    expect(headings()).toEqual(['Afternoon']);
     await look(0);
     await act(async () => document.querySelector<HTMLButtonElement>('.day-head button')!.click());
-    expect([headings(), nextDays().some((one) => one.getAttribute('aria-pressed') === 'true')]).toEqual([['Today'], false]);
+    expect([headings(), nextDays().some((one) => one.getAttribute('aria-pressed') === 'true')]).toEqual([['Afternoon'], false]);
     // Not even the keyboard gets into the list that nobody sees: it is not drawn at all then.
     expect(document.querySelectorAll('.day')).toHaveLength(1);
   });
@@ -148,16 +159,17 @@ describe('today and the next days on Home', () => {
   it('opens a reminder from its words, also a late one and one of tomorrow, by mouse and by keyboard', async () => {
     await show([LATE, LUNCH, DENTIST]);
     act(() => words('Send the invoice').click());
-    expect(onOpen).toHaveBeenLastCalledWith('Send the invoice');
+    expect(opened()).toEqual(['reminder:Send the invoice']);
     await look(0);
     act(() => words('Dentist').click());
-    expect(onOpen).toHaveBeenLastCalledWith('Dentist');
+    expect(opened()).toEqual(['reminder:Dentist']);
 
-    act(() => words('Lunch').focus());
-    expect(document.activeElement).toBe(words('Lunch'));
+    const lunch = words('Lunch').querySelector<HTMLElement>('[role="button"]')!;
+    act(() => lunch.focus());
+    expect(document.activeElement).toBe(lunch);
     expect(onNear).toHaveBeenCalled();
-    act(() => void words('Lunch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    expect(onOpen).toHaveBeenLastCalledWith('Lunch');
+    act(() => void lunch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(opened()).toEqual(['reminder:Lunch']);
     expect(tick).not.toHaveBeenCalled();
   });
 
@@ -165,8 +177,10 @@ describe('today and the next days on Home', () => {
     await show([task('Vitamins', null, null, { schedule: { date: '2026-12-01', time: '08:00', repeat: 'daily' } })]);
     await look(0);
     expect([read(), read('Tomorrow')]).toEqual([['Vitamins since 8:00 AM'], ['Vitamins 8:00 AM']]);
-    for (const line of document.querySelectorAll<HTMLElement>('.row-words')) act(() => line.click());
-    expect(onOpen.mock.calls).toEqual([['Vitamins'], ['Vitamins']]);
+    for (const line of document.querySelectorAll<HTMLElement>('.row-words')) {
+      act(() => line.click());
+      expect(opened()).toEqual(['reminder:Vitamins']);
+    }
     await act(async () => circle('Vitamins')!.click());
     await passTime(700);
     expect([read(), read('Tomorrow')]).toEqual([[], ['Nothing planned yet.']]);
@@ -177,7 +191,8 @@ describe('today and the next days on Home', () => {
     expect(read().at(-1)).toBe('2 more for any day');
     expect(rows().at(-1)!.querySelector('input')).toBeNull();
     act(() => words('2 more').click());
-    expect(onOpen).toHaveBeenLastCalledWith(undefined);
+    expect(onOpenAll).toHaveBeenCalledOnce();
+    expect(opened()).toEqual([]);
   });
 
   it('has something to tick for today, and nothing for tomorrow', async () => {

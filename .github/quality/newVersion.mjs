@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { openToday } from './leaves.mjs';
 
 // A release arrives while the app is open. All other walks block the service worker, the part of the app
 // that works offline and brings new versions. Here it is on, and a small server plays the live site.
@@ -86,6 +87,7 @@ async function checkWriting(browser, site) {
   const home = page.getByRole('searchbox', { name: /notes and reminders, or add one/ });
   const go = view => page.evaluate(name => { location.hash = name; }, view);
   await go('home');
+  await openToday(page);
   await home.fill('Ask Mia about');
   await go('reminder');
   await field.waitFor();
@@ -94,6 +96,7 @@ async function checkWriting(browser, site) {
   assert.equal(await release(page), '1', 'It waits for the sentence on Home');
   await hide(page, false);
   await go('home');
+  await openToday(page);
   assert.equal(await home.inputValue(), 'Ask Mia about');
   await home.fill('');
   await go('reminder');

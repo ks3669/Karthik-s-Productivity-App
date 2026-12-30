@@ -263,7 +263,7 @@
      both, and else right above. The end of the page can be scrolled out from under them, and so can
      what the keyboard is on. */
   .alert-toast-stack ~ .ws-shell .said-place,
-  .alert-toast-stack ~ .dialog-backdrop > .said-place {
+  .alert-toast-stack ~ :is(.dialog-backdrop, .start-page) > .said-place {
     bottom: calc(var(--alerts-high) + 32px);
   }
   .alert-toast-stack ~ .ws-shell .ws-stage-body {
@@ -272,7 +272,7 @@
   }
   @media (min-width: 1280px) {
     .alert-toast-stack ~ .ws-shell .said-place,
-    .alert-toast-stack ~ .dialog-backdrop > .said-place {
+    .alert-toast-stack ~ :is(.dialog-backdrop, .start-page) > .said-place {
       right: calc(var(--alerts-wide) + 34px);
       bottom: 22px;
     }
@@ -294,17 +294,31 @@
     display: none;
   }
 
+  /* The page to start with takes the whole window, and what comes due lies on it. Nothing in it moves for that, but
+     its end can be scrolled out from under the cards. */
+  .alert-toast-stack:has(~ .start-page) {
+    z-index: var(--layer-comes-by-window);
+  }
+  .alert-toast-stack ~ .start-page .start-main::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    width: 1px;
+    height: calc(var(--alerts-high) + 16px);
+  }
+
   /* Phones and touch tablets: right above the five buttons, which stay free. */
   @media (max-width: 959px), (hover: none), (pointer: coarse) {
     .alert-toast-stack {
       --edge-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
       --edge-below: calc(max(62px, 53px + env(safe-area-inset-bottom)) + 10px);
     }
-    /* Where a picture takes the whole window there are no five buttons. */
-    .alert-toast-stack:has(~ .ws-shell[data-sidebar='full']) {
+    /* Where a picture or the page to start with takes the whole window there are no five buttons. */
+    .alert-toast-stack:has(~ .ws-shell[data-sidebar='full'], ~ .start-page) {
       --edge-below: max(10px, env(safe-area-inset-bottom));
     }
-    .alert-toast-stack ~ .ws-shell .said-place {
+    .alert-toast-stack ~ .ws-shell .said-place,
+    .alert-toast-stack ~ .start-page > .said-place {
       right: 16px;
       bottom: calc(var(--alerts-high) + 18px);
     }

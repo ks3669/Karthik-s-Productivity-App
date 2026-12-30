@@ -6,7 +6,7 @@ import { evaluateDuplicateReminder } from '../../../domain/reminders/dedupe';
 import { scheduleWords } from '../../../domain/reminders/inWords';
 import { parseReminderDraft } from '../../../domain/reminders/parseReminder';
 import { updatedWords } from '../../../domain/reminders/saidWords';
-import { toIsoDate } from '../../../domain/reminders/schedule';
+import { createEmptySchedule, toIsoDate } from '../../../domain/reminders/schedule';
 import { addSpoken } from '../../../domain/reminders/spokenWords';
 import { isTooLong } from '../../../domain/reminders/title';
 import type {
@@ -38,10 +38,12 @@ type WaitingDuplicate = PendingDuplicateConflict & {
 interface Chosen {
   tag: ReminderTag | null;
   schedule: ReminderSchedule | null;
+  /** The day it was begun for, in the calendar. It counts when neither the words nor `schedule` name another. */
+  day: string | null;
   category: ReminderCategory | null;
   sourceNote: SourceNote | null;
 }
-const NOTHING_CHOSEN: Chosen = { tag: null, schedule: null, category: null, sourceNote: null };
+const NOTHING_CHOSEN: Chosen = { tag: null, schedule: null, day: null, category: null, sourceNote: null };
 
 type SavedReminders = Pick<ReturnType<typeof useReminders>, 'reminders' | 'addReminder'>;
 
@@ -54,6 +56,8 @@ interface DraftOptions {
   learnCategory: LearnCategory;
   /** Goes to Notes, where a new note opens by itself. Without it nobody is sent there. */
   openNotes?: () => void;
+  /** The line is empty again, because what stood in it was added. */
+  onTaken?: () => void;
 }
 
 /** Tells the model on this device what became of a category, so that it guesses better. */
@@ -75,7 +79,7 @@ const OFFER_MS = 8000;
  */
 export function useReminderDraft(
   saved: SavedReminders,
-  { say, light, changes, learnCategory, openNotes }: DraftOptions
+  { say, light, changes, learnCategory, openNotes, onTaken }: DraftOptions
 ) {
   const { reminders, addReminder } = saved;
   const [title, setTitle] = useState('');
@@ -93,8 +97,19 @@ export function useReminderDraft(
   };
   const [category, setCategory] = useState<ReminderCategory | null>(null);
   const [sourceNote, setSourceNote] = useState<SourceNote | null>(null);
-  const [schedule, setSchedule] = useState<ReminderSchedule | null>(null);
-  const chosen: Chosen = { tag, schedule, category, sourceNote };
+  const [schedule, chooseSchedule] = useState<ReminderSchedule | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  /** Taken away again, it has no day at all, also when it was begun for one. */
+  const setSchedule = (next: ReminderSchedule | null) => {
+    chooseSchedule(next);
+    if (!next) setDay(null);
+  };
+  /** Begins one for a day of the calendar. A day in its words still counts more. */
+  const startOn = (next: string | null) => {
+    chooseSchedule(null);
+    setDay(next);
+  };
+  const chosen: Chosen = { tag, schedule, day, category, sourceNote };
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const [duplicate, setDuplicate] = useState<WaitingDuplicate | null>(null);
@@ -189,13 +204,15 @@ export function useReminderDraft(
     setSourceNote(null);
     setSchedule(null);
     setScheduleOpen(false);
+    onTaken?.();
   };
 
   /** What the words mean. A day chosen in the calendar counts instead of the words. */
   const meant = useMemo(
-    () => (title.trim() && !schedule ? parseReminderDraft(title) : null),
-    [title, schedule]
+    () => (title.trim() && !schedule ? parseReminderDraft(title, undefined, day) : null),
+    [title, schedule, day]
   );
+  const begunFor = useMemo(() => (day ? { ...createEmptySchedule(), date: day } : null), [day]);
 
   const submissionFeedback = (cleanTitle: string, finalTitle: string) => {
     const feedback = categoryFeedback.current ?? null;
@@ -342,8 +359,9 @@ export function useReminderDraft(
     setSourceNote,
     schedule,
     setSchedule,
-    /** The day and time it gets: the chosen one, or what the words say. */
-    when: schedule ?? meant?.schedule ?? null,
+    startOn,
+    /** The day and time it gets: the chosen one, what the words say, or the day it was begun for. */
+    when: schedule ?? (meant ? meant.schedule : begunFor),
     scheduleOpen,
     setScheduleOpen,
     voice,
@@ -360,8 +378,8 @@ export function useReminderDraft(
 }
 
 /** An explicit schedule wins over one found in the words. */
-function prepareReminder(cleanTitle: string, { schedule, tag, category, sourceNote }: Chosen) {
-  const parsed = schedule ? null : parseReminderDraft(cleanTitle);
+function prepareReminder(cleanTitle: string, { schedule, day, tag, category, sourceNote }: Chosen) {
+  const parsed = schedule ? null : parseReminderDraft(cleanTitle, undefined, day);
   return {
     title: parsed?.title ?? cleanTitle,
     schedule: schedule ?? parsed?.schedule ?? null,

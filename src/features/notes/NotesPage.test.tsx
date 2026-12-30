@@ -523,6 +523,16 @@ describe('words in the white line, when somebody leaves', () => {
     expect(line().value).toBe('');
   });
 
+  it('leave the keyboard in a window on top when the note comes late', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog open><input aria-label="Password" /></dialog>');
+    field('Password').focus();
+    askToOpenNote('1', true);
+    await open([note('1', 'Trip')]);
+    await wait(300);
+    expect(isOpen()).toBe(true);
+    expect(document.activeElement).toBe(field('Password'));
+  });
+
   it.each([
     ['a note that Home asks for', () => askToOpenNote('1'), () => document.querySelector('.note-title')?.textContent === 'Trip'],
     ['a note that a search leads to', () => setPendingHighlightTarget('notes', '1'), () => row('Trip')?.classList.contains('just-found')]

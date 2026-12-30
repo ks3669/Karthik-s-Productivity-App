@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { answerRows, serverRows } from './serverRows.mjs';
 
 const CODES = 'karthik_pg_search_codes_v1';
@@ -77,7 +78,7 @@ export async function checkServerSearch(browser, origin) {
       assert.equal(state, right);
     };
     const search = async () => {
-      await page.locator('.ws-shell').waitFor();
+      await openToday(page);
       await page.locator('.universal-search-input').fill('check teeth');
       await results.waitFor();
     };
@@ -164,7 +165,7 @@ export async function checkServerSearch(browser, origin) {
       await second.getByLabel('New primary reminder').fill(title);
       await second.getByLabel('New primary reminder').press('Enter');
       await second.goto(origin + '/#home');
-      await second.getByText(title).first().waitFor();
+      await (await openToday(second)).getByText(title).first().waitFor();
     };
     const untilRead = async (title) => {
       for (let i = 0; i < 80 && !read.includes(title); i++) await second.waitForTimeout(100);

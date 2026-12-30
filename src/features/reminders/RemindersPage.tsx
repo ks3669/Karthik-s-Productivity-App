@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
 import { Ai } from '../../core/ui/Ai';
+import { FindBox } from '../../core/ui/FindBox';
+import { openLeaf } from '../../core/ui/leaves';
 import { Notice } from '../../core/ui/Notice';
 import { RecycleBinPanel } from '../../core/ui/RecycleBinPanel';
 import { ScrollPlace } from '../../core/ui/ScrollPlace';
@@ -12,7 +14,7 @@ import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { getCategoryAvoidanceHint } from '../../domain/reminders/avoidance';
 import { categoryOf, groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { getOverdueReminders } from '../../domain/reminders/overdue';
-import { createEmptySchedule } from '../../domain/reminders/schedule';
+import { toIsoDate } from '../../domain/reminders/schedule';
 import { startSprint, takeBackDone, type SprintState } from '../../domain/reminders/sprint';
 import type { ReminderCategory, ReminderItem } from '../../domain/reminders/types';
 import { buildWeeklyMirror } from '../../domain/reminders/weeklyMirror';
@@ -29,19 +31,24 @@ import {
   subscribeBgeState,
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
-import { AddReminder } from './components/AddReminder';
+import { AddReminder, AlertsOffer } from './components/AddReminder';
+import { CalendarHeader } from './components/CalendarHeader';
 import { DuplicateQuestion } from './components/DuplicateQuestion';
 import { FilterLine } from './components/FilterLine';
 import { ImportReview } from './components/ImportReview';
 import { ListHeading } from './components/ListHeading';
 import { LateOnes } from './components/LateOnes';
+import { PageMenu, type PageMenuProps } from './components/PageMenu';
 import { ReminderCard } from './components/ReminderCard';
 import { ReminderResults, type ListLayout } from './components/ReminderResults';
 import { RemindersHeader } from './components/RemindersHeader';
 import { ReminderTrashPreview } from './components/ReminderTrashPreview';
 import { ReminderWindows } from './components/ReminderWindows';
 import { WeeklyMirrorPanel } from './components/WeeklyMirrorPanel';
+import type { AddingAt } from './components/WeekAgendaView';
 import type { RenderRow } from './components/listLayouts';
+import { ANY_DAY } from './components/calendarModel';
+import { useCalendarOnShow } from './hooks/useCalendarOnShow';
 import { useCategorySweep, type CategoryModel } from './hooks/useCategorySweep';
 import { useLitRows } from './hooks/useLitRows';
 import { useNow } from './hooks/useNow';
@@ -49,7 +56,7 @@ import { useOwnOrder } from './hooks/useOwnOrder';
 import { useReminderChanges } from './hooks/useReminderChanges';
 import { useReminderDraft } from './hooks/useReminderDraft';
 import { useReminderFilters } from './hooks/useReminderFilters';
-import { useReminderLook } from './hooks/useReminderLook';
+import { useReminderLook, type ReminderPlace } from './hooks/useReminderLook';
 import { useReminders } from './hooks/useReminders';
 import { useRowPart } from './hooks/useRowPart';
 import { isInSight } from './utils/inSight';
@@ -93,17 +100,22 @@ const categoryModel: CategoryModel = {
   learnFrom: syncPersonalMemoriesFromReminders
 };
 
+const nowhere = () => {};
+
 /**
- * The Reminders page. Everything the page has to remember is held here, some of it in the hooks
- * next to it. The parts of the page only show it and say what was pressed. What comes from other
- * parts of the app, such as the category helper, is brought in here and nowhere else.
+ * The Reminders page, and the Calendar: the same reminders as a list or as days, with the same line to add one and
+ * the same things that can be done with each. Everything the page has to remember is held here, some of it in the
+ * hooks next to it. The parts of the page only show it and say what was pressed. What comes from other parts of the
+ * app, such as the category helper, is brought in here and nowhere else.
  */
 export function RemindersPage({
+  isCalendar = false,
+  onShow = nowhere,
   onLaunchPomodoro,
   renderFocusCard,
   onOpenNote,
   onOpenNotes
-}: {
+}: Partial<ReminderPlace> & {
   onLaunchPomodoro: () => void;
   /** Draws the card with the focus clock over this page. Without it "Focus" goes to the Focus Timer page. */
   renderFocusCard?: (card: {
@@ -138,7 +150,9 @@ export function RemindersPage({
   const scopeId = auth?.user?.id || 'guest';
   const emailFinds = useEmailReview();
 
-  const [weekOffset, setWeekOffset] = useState(0);
+  const calendar = useCalendarOnShow(now);
+  /** In the calendar the line to add one is only there when somebody wants it. */
+  const [addingAt, setAddingAt] = useState<AddingAt | null>(null);
   const [completedOpen, setCompletedOpen] = useState(false);
   /** A search shows at once what it finds among the finished ones. */
   const [foundOpen, setFoundOpen] = useState(true);
@@ -161,7 +175,8 @@ export function RemindersPage({
     light,
     changes,
     learnCategory: recordPersonalCategoryFeedback,
-    openNotes: onOpenNotes
+    openNotes: onOpenNotes,
+    onTaken: () => setAddingAt(null)
   });
   const filters = useReminderFilters({
     reminders,
@@ -171,7 +186,14 @@ export function RemindersPage({
     scopeId,
     modelReadyTick
   });
-  const view = useReminderLook(page, filters);
+  const view = useReminderLook(page, filters, { isCalendar, onShow });
+  // The menu leads from the list to the calendar and back. What was open on the one is nothing for the other.
+  const [wasCalendar, setWasCalendar] = useState(isCalendar);
+  if (wasCalendar !== isCalendar) {
+    setWasCalendar(isCalendar);
+    setBinOpen(false);
+    setAddingAt(null);
+  }
 
   useEffect(() => {
     if (binOpen) {
@@ -204,10 +226,9 @@ export function RemindersPage({
   );
 
   useEffect(() => {
-    document.title = binOpen
-      ? 'Recycle Bin · Reminders · Productivity Hub'
-      : 'Reminders · Productivity Hub';
-  }, [binOpen]);
+    const place = isCalendar ? 'Calendar' : 'Reminders';
+    document.title = binOpen ? `Recycle Bin · ${place} · Productivity Hub` : `${place} · Productivity Hub`;
+  }, [binOpen, isCalendar]);
 
   const late = useMemo(() => getOverdueReminders(activeReminders, now), [activeReminders, now]);
   const isSearching = filters.searchQuery.trim() !== '';
@@ -296,19 +317,37 @@ export function RemindersPage({
     say(`Done: ${words}`, { undo: () => saved.toggleSubReminder(id, step.id) });
   };
 
-  /** Begins a new reminder for a day that was pressed in the calendar. */
-  const addOn = (day: string | null) => {
-    draft.setSchedule(day ? { ...createEmptySchedule(), date: day } : null);
-    const line = page.current?.querySelector<HTMLElement>('.reminder-composer > input');
-    line?.focus({ preventScroll: true });
+  /** Words that were typed already stay in the line, for the next time it opens. */
+  const stopAdding = () => {
+    draft.startOn(null);
+    setAddingAt(null);
+  };
+  /** Begins a new reminder for a day of the calendar, on the page or on the day that lies open on it. */
+  const addOn = (day: string | null, at: AddingAt = 'page') => {
+    // The button of a day that lies open closes the line again. The one of the card may mean another day.
+    if (at !== 'page' && at === addingAt) return stopAdding();
+    draft.startOn(day);
+    setAddingAt(at);
+    if (at !== 'page') return;
     const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    line?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
+    page.current?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
+  };
+  /** The day that is looked at, or today when that one is over or nobody has chosen any. */
+  const dayToAdd = () => {
+    const today = toIsoDate(now);
+    const { chosen } = calendar;
+    if (chosen === ANY_DAY) return null;
+    return chosen && chosen > today ? chosen : today;
   };
 
   const remove = (reminder: ReminderItem) => {
     below.leave(reminder);
     changes.remove(reminder);
   };
+
+  /** In the calendar a row opens the reminder on its own, on top of the days. */
+  const openOn = (mode: Parameters<RenderRow>[1]) =>
+    isCalendar && mode !== 'active' ? (id: string, from: HTMLElement) => openLeaf('reminder', id, from) : undefined;
 
   const renderRow: RenderRow = (listed, mode, place, above, isInHand) => {
     const completed = mode === 'completed';
@@ -336,6 +375,7 @@ export function RemindersPage({
         canMove={Boolean(place) && mode === 'active' && filters.canMove && !rem.completed}
         isInHand={isInHand}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
+        onOpen={openOn(mode)}
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}
         isCategoryOpen={open === 'category'}
@@ -375,12 +415,107 @@ export function RemindersPage({
     );
   };
 
+  const menu: PageMenuProps = {
+    filterChoice: view.filterChoice,
+    sampleReminder: activeReminders[0],
+    alertsHelpOpen,
+    onAlertsHelp: setAlertsHelpOpen,
+    mirrorOpen,
+    onMirror: setMirrorOpen,
+    binCount: saved.trashedReminders.length,
+    onOpenBin: () => setBinOpen(true)
+  };
+  const addLine = (
+    <AddReminder draft={draft} now={now} reminders={reminders}>
+      <DuplicateQuestion
+        conflict={draft.duplicate}
+        line={draft.title}
+        reminders={reminders}
+        now={now}
+        onAsk={() => draft.setScheduleOpen(false)}
+        onKeepExisting={draft.answerDuplicate.keepExisting}
+        onUseIncoming={draft.answerDuplicate.takeNew}
+        onKeepBoth={draft.answerDuplicate.keepBoth}
+        onCancel={draft.answerDuplicate.cancel}
+      />
+      <SuggestionLine
+        title={draft.title}
+        reminders={reminders}
+        schedule={draft.schedule}
+        category={draft.category}
+        linkedNoteId={draft.sourceNote?.noteId}
+        getCategoryHint={(category) => getCategoryAvoidanceHint(reminders, category)?.message ?? null}
+        onTakeCategory={draft.takeCategory}
+        onDismissCategory={draft.dismissCategory}
+        onShowCategory={draft.rememberSuggestion}
+        onOpenNote={onOpenNote}
+        onLinkNote={draft.setSourceNote}
+        onAddAsStep={draft.addAsStep}
+      />
+    </AddReminder>
+  );
+  const lineInCalendar = <LineInCalendar onClose={stopAdding}>{addLine}</LineInCalendar>;
+  const look = { list: 'reminders fills one-column', split: 'reminders spread', agenda: 'reminders calendar' }[view.look];
+
+  const drawTop = () =>
+    isCalendar ? (
+      <CalendarHeader
+        calendar={calendar}
+        now={now}
+        isAdding={addingAt === 'page'}
+        onAdd={() => (addingAt === 'page' ? stopAdding() : addOn(dayToAdd()))}
+      >
+        {filters.canSearch && (
+          <FindBox isSign value={filters.searchQuery} onChange={filters.setSearchQuery} label="Search reminders" />
+        )}
+        <PageMenu {...menu} />
+      </CalendarHeader>
+    ) : (
+      <RemindersHeader
+        filters={filters}
+        view={view}
+        activeCount={activeReminders.length}
+        doneCount={completedReminders.length}
+        {...menu}
+      />
+    );
+  /** What wants something from somebody waits on the list. The calendar only shows the days. */
+  const drawWaiting = () =>
+    !isCalendar && (
+      <div className="rem-between">
+        <LateOnes
+          count={late.length}
+          onDoNow={() => setSprint(startSprint(late.map(({ id }) => id)))}
+          onMoveAll={(target) => changes.moveTogether(late, target)}
+        />
+        {sweepNotice && <SweepNotice {...sweepNotice} onClose={dismissSweepNotice} />}
+        {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
+          <ImportReview
+            items={emailFinds.reviewState.items}
+            now={now}
+            say={say}
+            onEdit={(id, change) => void emailFinds.updateCandidate(id, change)}
+            onAdd={emailFinds.approveCandidate}
+            onAddAll={emailFinds.approveAllCandidates}
+            onDismiss={emailFinds.dismissCandidate}
+            onDismissAll={emailFinds.clearReviewQueue}
+          />
+        )}
+      </div>
+    );
+  const drawLine = () => {
+    if (!isCalendar) return addLine;
+    if (addingAt === 'page') return lineInCalendar;
+    // The line has closed with the reminder it made, and this is about that one.
+    return !addingAt && draft.offersAlerts && <AlertsOffer onClose={draft.dismissAlertsOffer} />;
+  };
+
   return (
     <section
       ref={page}
-      className={binOpen ? 'page' : `page reminders ${view.look === 'list' ? 'fills one-column' : 'spread'}`}
+      className={binOpen ? 'page' : `page ${look}`}
       style={{ '--way-back': `${WAY_BACK_MS}ms` } as CSSProperties}
-      aria-label="Reminder"
+      aria-label={isCalendar ? 'Calendar' : 'Reminder'}
     >
       {binOpen ? (
         <RecycleBinPanel
@@ -403,49 +538,11 @@ export function RemindersPage({
         />
       ) : (
         <>
-          <ScrollPlace name="list" />
-          <RemindersHeader
-            filters={filters}
-            view={view}
-            activeCount={activeReminders.length}
-            doneCount={completedReminders.length}
-            sampleReminder={activeReminders[0]}
-            alertsHelpOpen={alertsHelpOpen}
-            onAlertsHelp={setAlertsHelpOpen}
-            mirrorOpen={mirrorOpen}
-            onMirror={setMirrorOpen}
-            binCount={saved.trashedReminders.length}
-            onOpenBin={() => setBinOpen(true)}
-          />
+          <ScrollPlace key={view.look === 'agenda' ? 'calendar' : 'list'} name={view.look === 'agenda' ? 'calendar' : 'list'} />
+          {drawTop()}
 
           <div className="rem-top" onMouseDown={keepKeyboard}>
-            <AddReminder draft={draft} now={now} reminders={reminders}>
-              <DuplicateQuestion
-                conflict={draft.duplicate}
-                line={draft.title}
-                reminders={reminders}
-                now={now}
-                onAsk={() => draft.setScheduleOpen(false)}
-                onKeepExisting={draft.answerDuplicate.keepExisting}
-                onUseIncoming={draft.answerDuplicate.takeNew}
-                onKeepBoth={draft.answerDuplicate.keepBoth}
-                onCancel={draft.answerDuplicate.cancel}
-              />
-              <SuggestionLine
-                title={draft.title}
-                reminders={reminders}
-                schedule={draft.schedule}
-                category={draft.category}
-                linkedNoteId={draft.sourceNote?.noteId}
-                getCategoryHint={(category) => getCategoryAvoidanceHint(reminders, category)?.message ?? null}
-                onTakeCategory={draft.takeCategory}
-                onDismissCategory={draft.dismissCategory}
-                onShowCategory={draft.rememberSuggestion}
-                onOpenNote={onOpenNote}
-                onLinkNote={draft.setSourceNote}
-                onAddAsStep={draft.addAsStep}
-              />
-            </AddReminder>
+            {drawLine()}
             <WeeklyMirrorPanel
               open={mirrorOpen}
               stats={weeklyMirror}
@@ -456,26 +553,7 @@ export function RemindersPage({
             />
           </div>
 
-          <div className="rem-between">
-            <LateOnes
-              count={late.length}
-              onDoNow={() => setSprint(startSprint(late.map(({ id }) => id)))}
-              onMoveAll={(target) => changes.moveTogether(late, target)}
-            />
-            {sweepNotice && <SweepNotice {...sweepNotice} onClose={dismissSweepNotice} />}
-            {auth?.status === 'authenticated' && emailFinds.reviewState.items.length > 0 && (
-              <ImportReview
-                items={emailFinds.reviewState.items}
-                now={now}
-                say={say}
-                onEdit={(id, change) => void emailFinds.updateCandidate(id, change)}
-                onAdd={emailFinds.approveCandidate}
-                onAddAll={emailFinds.approveAllCandidates}
-                onDismiss={emailFinds.dismissCandidate}
-                onDismissAll={emailFinds.clearReviewQueue}
-              />
-            )}
-          </div>
+          {drawWaiting()}
 
           {view.showsFilters && (
             <FilterLine filters={filters} onForgetOrder={isInOwnOrder ? changes.forgetOrder : undefined} />
@@ -493,9 +571,10 @@ export function RemindersPage({
               show: (id) => light([id])
             }}
             look={view.look}
-            weekOffset={weekOffset}
-            onChangeWeekOffset={setWeekOffset}
+            calendar={calendar}
             onAddOn={addOn}
+            addingAt={addingAt}
+            addLine={lineInCalendar}
             now={now}
             active={filters.active}
             completed={filters.completed}
@@ -539,6 +618,34 @@ export function RemindersPage({
       />
       {renderFocusCard?.({ asked: focusOn, reminders: activeReminders, onDone: doneInFocus })}
     </section>
+  );
+}
+
+/** The line to add one, in the calendar. It has the keyboard at once, and goes away with Escape or the button that opened it. */
+function LineInCalendar({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const line = box.current;
+    const from = document.activeElement;
+    line?.querySelector<HTMLElement>('.reminder-composer > input')?.focus({ preventScroll: true });
+    return () => {
+      if (line?.contains(document.activeElement) && from instanceof HTMLElement) from.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <div
+      ref={box}
+      className="cal-line-to-add fade-in"
+      onKeyDown={(event) => {
+        // The choice of a day and a question that are open in it hear Escape first.
+        const isBusy = box.current?.querySelector('.reminder-composer > .unfold.is-on, .doubles.is-on');
+        if (event.key !== 'Escape' || event.defaultPrevented || isBusy) return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      {children}
+    </div>
   );
 }
 

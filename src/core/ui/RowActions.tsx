@@ -35,7 +35,7 @@ export function RowActions({ actions, label }: { actions: RowAction[]; label: st
   // At the edge of the page or a window the names stand above the signs instead of behind them. This listens
   // to "over", because "enter" does not come when a new page appears under a mouse that stands still.
   const measure = ({ currentTarget: box }: SyntheticEvent<HTMLElement>) => {
-    const page = box.closest('.ws-stage-body, .dialog');
+    const page = box.closest('.ws-stage-body, .leaf-body, .dialog');
     const edge = page ? page.getBoundingClientRect().left + page.clientWidth : window.innerWidth;
     const longest = Math.max(...signs.map(({ label: text }) => text.length)) * LETTER + LETTER;
     setTight(box.getBoundingClientRect().right + longest > edge);

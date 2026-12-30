@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { open, PASSPHRASE } from './account.mjs';
 import { pictureStaysStill, waitsWithChosenColours } from './stillPicture.mjs';
 
@@ -92,7 +93,8 @@ export async function openGuest(browser, origin, screen, notes = saved(), prepar
   });
   await prepare(context);
   const page = await context.newPage();
-  await page.goto(origin + '/#notes');
+  // Not until everything has loaded: Safari's engine counts the editor to that, and some walks hold it back.
+  await page.goto(origin + '/#notes', { waitUntil: 'commit' });
   const row = title => page.locator('.note-library-card').filter({ has: page.getByText(title, { exact: true }) });
   await row(notes[0].title).waitFor();
   return {
@@ -191,7 +193,7 @@ async function leaving(browser, origin, screen) {
   // Another page of the app. Nothing opens there, and Home knows the note already.
   await write('call the ');
   await goTo('Home');
-  await page.locator('body[data-view="home"]').getByRole('button', { name: 'Go on with “Call the”', exact: true }).waitFor();
+  await (await openToday(page)).getByRole('button', { name: 'Go on with “Call the”', exact: true }).waitFor();
   assert.equal(await title.count(), 0);
   await goTo('Notes');
   await goOn('landlord', 'Call the landlord');

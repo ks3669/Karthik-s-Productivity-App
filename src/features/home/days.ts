@@ -1,4 +1,5 @@
 import { dueOn, planDay, type PlannedTask } from '../../domain/reminders/dayPlan';
+import { partOf, type DayPartId } from '../../domain/reminders/dayParts';
 import { clockTime, dayName, inSentence } from '../../domain/reminders/inWords';
 import { categoryOf, groupByDay, type ListedReminder } from '../../domain/reminders/listGroups';
 import { addDays, startOfDay } from '../../domain/reminders/occurrence';
@@ -24,6 +25,21 @@ export interface DayLine {
   /** "3:00 PM", "since yesterday", "any day". Empty when there is nothing to say. */
   when?: string;
   isLate?: boolean;
+  /** Where in today it stands. Not for the days after it. */
+  part?: PartOfList;
+}
+
+/** What is left from earlier days, then the parts of today by the clock, what fits any time of it, and any day. */
+export type PartOfList = 'before' | DayPartId | 'today' | 'any';
+const PARTS: ReadonlyArray<[PartOfList, string]> = [
+  ['before', 'From before'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening'], ['night', 'Night'],
+  ['today', 'Any time today'], ['any', 'Any day']
+];
+
+/** Today under small headings. Inside of one the lines keep the order they have. */
+export function inParts(lines: readonly DayLine[]): Array<{ name: string; lines: DayLine[] }> {
+  return PARTS.map(([part, name]) => ({ name, lines: lines.filter((line) => line.part === part) }))
+    .filter((group) => group.lines.length > 0);
 }
 
 /** One of the next days. */
@@ -43,6 +59,8 @@ export interface HomeDays {
 
 /** Today from far away: what the picture on Home says and shows of it. */
 export interface DayAtAGlance {
+  /** What is still open, in as few words as it takes: "6 tasks today". */
+  count: string;
   /** One sentence. */
   said: string;
   /** How much of today is done, from 0 to 1. The boat is as far as this. */
@@ -91,6 +109,14 @@ function withOwnKeys(lines: DayLine[]): DayLine[] {
 
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
+/** Never how many are done: that would be a score. */
+function countWords(left: number, isOnlyFromBefore: boolean, hasBegun: boolean): string {
+  if (left === 0) return hasBegun ? 'All done today' : 'Nothing planned today';
+  const tasks = `${left} ${left === 1 ? 'task' : 'tasks'}`;
+  if (isOnlyFromBefore) return `${tasks} left from before`;
+  return hasBegun ? `${tasks} left` : `${tasks} today`;
+}
+
 /** Says how the day looks, as a friend would: how much there is and when the next thing is, and never "overdue". */
 export function dayAtAGlance(reminders: unknown, now: Date): DayAtAGlance {
   const { earlier, today, nextUp, undatedCount } = planDay(reminders, now);
@@ -105,23 +131,17 @@ export function dayAtAGlance(reminders: unknown, now: Date): DayAtAGlance {
     if (nextUp?.minutes == null) return `${things} today.`;
     return `${things} today, ${left === 1 ? '' : 'the next '}at ${clockTime(nextUp.minutes)}.`;
   };
-  return { said: say(), done: done / Math.max(1, done + left), isFree: left + undatedCount === 0 };
+  return { count: countWords(left, today.length === 0, done > 0), said: say(), done: done / Math.max(1, done + left), isFree: left + undatedCount === 0 };
 }
 
 /**
- * The days on Home. Late ones come first, then the clock decides, or the order somebody gave by hand.
- * The one on the start card is not listed again. It only reads what it is given: `planDay` and
- * `groupByDay` decide what is late and for today, so that Home and the Reminders page never disagree.
+ * Today and the next days, behind the number on Home. Late ones come first, then the clock decides, or the order
+ * somebody gave by hand. It only reads what it is given: `planDay` and `groupByDay` decide what is late and for
+ * today, so that this and the Reminders page never disagree.
  */
-export function homeDays(
-  reminders: unknown,
-  now: Date,
-  { onCard = null, order = {} }: { onCard?: ReminderItem | null; order?: OwnOrder } = {}
-): HomeDays {
+export function homeDays(reminders: unknown, now: Date, order: OwnOrder = {}): HomeDays {
   const plan = planDay(reminders, now);
   const groups = daysInOwnOrder(groupByDay(reminders, now), order);
-  const isElsewhere = ({ reminder }: Placed) => reminder === onCard;
-
   const urgent = [...plan.earlier, ...plan.today].find(({ reminder }) => reminder.tag === 'Urgent');
   const next = plan.nextUp ?? plan.today.find((task) => !task.late);
   const named = new Set(
@@ -140,20 +160,23 @@ export function homeDays(
   });
   const more = (count: number, where: string): DayLine[] =>
     count > 0 ? [{ key: `more ${where}`, words: `${count} more ${where}` }] : [];
-  const unnamed = (tasks: PlannedTask[]) =>
-    tasks.filter((task) => !named.has(task.reminder) && !isElsewhere(task)).length;
+  const unnamed = (tasks: PlannedTask[]) => tasks.filter((task) => !named.has(task.reminder)).length;
+  const partFor = ({ day, minutes }: Placed): PartOfList =>
+    day === null ? 'any' : day < toIsoDate(now) ? 'before' : minutes === null ? 'today' : partOf(minutes);
+  const inPart = (part: PartOfList, some: DayLine[]): DayLine[] => some.map((line) => ({ ...line, part }));
 
-  const listed = groups.today.filter((item) => named.has(item.reminder) && !isElsewhere(item));
-  const lines = listed.map(lineOf);
+  const listed = groups.today.filter((item) => named.has(item.reminder));
+  const lines: DayLine[] = listed.map((item) => ({ ...lineOf(item), part: partFor(item) }));
   const afterThoseFromBefore = listed.map((item) => item.day! < toIsoDate(now)).lastIndexOf(true) + 1;
-  lines.splice(afterThoseFromBefore, 0, ...more(unnamed(plan.earlier), 'from before'));
-  lines.push(...more(unnamed(plan.today), 'today'));
+  lines.splice(afterThoseFromBefore, 0, ...inPart('before', more(unnamed(plan.earlier), 'from before')));
+  const lastPart = lines.map(({ part }) => part).filter((part) => part !== 'before').at(-1);
+  lines.push(...inPart(lastPart ?? 'today', more(unnamed(plan.today), 'today')));
 
-  const anyDay = groups.anyDay.filter((item) => !isElsewhere(item));
+  const { anyDay } = groups;
   const room = Math.max(1, WITH_ANY_DAY - lines.length);
   // A line that says "1 more" would take as much room as that one.
   const some = anyDay.length <= room + 1 ? anyDay : anyDay.slice(0, room);
-  lines.push(...some.map(lineOf), ...more(anyDay.length - some.length, 'for any day'));
+  lines.push(...inPart('any', [...some.map(lineOf), ...more(anyDay.length - some.length, 'for any day')]));
 
   const dayAhead = (_: unknown, at: number): DayAhead => {
     const date = addDays(startOfDay(now), at + 1);

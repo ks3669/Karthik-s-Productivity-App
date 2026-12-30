@@ -167,10 +167,12 @@ function watchThePaper() {
     const paper = document.querySelector('.ProseMirror[contenteditable=true]');
     if (!paper) end = 0;
     else {
-      end = Math.max(end, paper.getBoundingClientRect().bottom);
+      const { bottom, right } = paper.getBoundingClientRect();
+      end = Math.max(end, bottom);
       for (const part of document.querySelectorAll('.note-after :is(button, input, [role=button])')) {
-        const { top, height } = part.getBoundingClientRect();
-        if (height && top < end) window.onThePaper.push(`${part.textContent || part.ariaLabel}: ${Math.round(top)} of ${Math.round(end)}`);
+        const { top, left, height } = part.getBoundingClientRect();
+        // In a wide window it stands beside the paper, like in the margin of a book.
+        if (height && top < end && left < right) window.onThePaper.push(`${part.textContent || part.ariaLabel}: ${Math.round(top)} of ${Math.round(end)}`);
       }
     }
     requestAnimationFrame(look);

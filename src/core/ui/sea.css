@@ -9,10 +9,10 @@
   .sea {
     --isle: max(108px, min(25cqw, 52cqh));
     --boat: calc(var(--isle) * 0.25);
-    /* The sun or the moon: how big, and where its middle is. On a wide page beside the words, below the greeting,
-       which is as long as somebody's name, and then has two lines. */
+    /* The sun or the moon: how big, and where its middle is. On a wide page it stands beside the words, and further
+       out than a long name may reach (`.home-greeting`). */
     --orb: clamp(26px, 3.6cqw, 54px);
-    --orb-x: 79%;
+    --orb-x: 88%;
     --orb-y: max(28%, min(156px, 36%));
     position: absolute;
     inset: 0;

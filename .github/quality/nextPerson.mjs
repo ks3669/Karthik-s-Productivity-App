@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { DESKTOP, NOTES, PASSPHRASE, REMINDERS, note, open, until } from './account.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -208,12 +209,14 @@ async function halfTyped(browser, origin) {
     await paper.keyboard.type(`${word} words `);
     await line.getByRole('textbox', { name: 'Write a note' }).fill(`${word} note`);
     await go(other, 'home');
+    await openToday(other);
     await homeLine(other).fill(`${word} home`);
     await go(other, 'settings');
   };
   /** On Home nothing waits for the next one. */
   const homeIsEmpty = async words => {
     await go(other, 'home');
+    await openToday(other);
     assert.equal(await homeLine(other).inputValue(), '', 'the line on Home is empty');
     await nothingOf(other, words, false);
   };
@@ -298,6 +301,7 @@ async function samePersonWithAVault(browser, origin) {
 
   // A locked vault takes the pages away. The round is still hers when it opens. A sentence that is nowhere saved is gone.
   await go(page, 'home');
+  await openToday(page);
   await homeLine(page).fill('Quokka sentence');
   await go(page, 'settings');
   await press('Lock vault');
@@ -305,6 +309,7 @@ async function samePersonWithAVault(browser, origin) {
   await press('Unlock vault');
   await button('Lock vault').waitFor();
   await go(page, 'home');
+  await openToday(page);
   assert.equal(await homeLine(page).inputValue(), '', 'the vault has closed over it');
   await go(page, 'pomodoro');
   await clock(page, 'Pause "Quokka call"');

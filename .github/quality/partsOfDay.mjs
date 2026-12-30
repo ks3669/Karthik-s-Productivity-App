@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { toWeek } from './calendar.mjs';
 import { pictureStaysStill, waitsWithChosenColours } from './stillPicture.mjs';
 import { contrast } from './style.mjs';
 
@@ -163,9 +164,9 @@ async function twoPagesOnlyWhenAsked(browser, origin) {
 
 /** Compared as they are on the screen. The names of the colours alone are measured in style.mjs. */
 async function softBoxes(browser, origin) {
-  const { page, button, done } = await openGuest(browser, origin, LAPTOP, MANY);
-  await button('Calendar').click();
-  await page.locator('.cal-day .cal-ev').first().waitFor();
+  const { page, done } = await openGuest(browser, origin, LAPTOP, MANY);
+  await toWeek(page);
+  await page.locator('.cal-day:not(.is-past) .cal-ev').first().waitFor();
   const looks = await page.evaluate(palettes => {
     const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
     const seen = (...layers) => {
@@ -179,24 +180,29 @@ async function softBoxes(browser, origin) {
     return palettes.flatMap(palette => ['light', 'dark'].map(mode => {
       Object.assign(document.body.dataset, { themePalette: palette, activeMode: mode });
       const ground = getComputedStyle(document.body).getPropertyValue('--pal-bg').trim();
-      const boxes = ['.cal-any .cal-ev', '.cal-day .cal-ev'].map(where => getComputedStyle(document.querySelector(where)));
-      return { name: `${palette} ${mode}`, ground: seen(ground), boxes: boxes.map(box => seen(ground, box.backgroundColor)), round: boxes.map(box => parseFloat(box.borderRadius)) };
+      const boxes = ['.cal-any .cal-ev', '.cal-day:not(.is-past) .cal-ev'].map(where => getComputedStyle(document.querySelector(where)));
+      return { name: `${palette} ${mode}`, ground: seen(ground), boxes: boxes.map(box => seen(ground, box.backgroundColor)), lines: boxes.map(box => seen(ground, box.backgroundColor, box.boxShadow.match(/^(rgba?|color)\([^)]*\)/)[0])),
+        round: boxes.map(box => parseFloat(box.borderRadius)) };
     }));
   }, PALETTES);
   assert.equal(new Set(looks.map(({ ground }) => ground)).size, 12, 'All looks were really looked at');
-  for (const { name, ground, boxes, round } of looks) {
-    for (const box of boxes) assert(contrast(box, ground) >= 1.15, `${name}: the box can be seen, ${contrast(box, ground).toFixed(2)}`);
+  // A box is as light as a card. Where that is almost as light as the page, the line around it is what the eye sees.
+  for (const { name, ground, boxes, lines, round } of looks) {
+    boxes.forEach((box, at) => {
+      const seen = Math.max(contrast(box, ground), contrast(lines[at], ground));
+      assert(seen >= 1.15, `${name}: the box can be seen, ${seen.toFixed(2)}`);
+    });
     assert(round.every(size => size >= 6), `${name}: its corners are soft`);
   }
   // Each stands by itself.
-  const gaps = await page.locator('.cal-day .cal-items').first().evaluate(list => [...list.children].slice(1)
+  const gaps = await page.locator('.cal-day:not(.is-past) .cal-items').first().evaluate(list => [...list.children].slice(1)
     .map((one, at) => one.getBoundingClientRect().top - list.children[at].getBoundingClientRect().bottom));
   assert(gaps.length > 3 && gaps.every(gap => gap >= 3), `There is air between them: ${gaps}`);
   await done();
 
   // On a phone a box is as wide as its words and one line high, never a block across the page.
   const phone = await openGuest(browser, origin, PHONE, MANY);
-  await phone.button('Calendar').click();
+  await toWeek(phone.page);
   await phone.page.locator('.cal-day .cal-ev').first().waitFor();
   const snug = await phone.page.locator('.cal-any .cal-ev, .cal-day .cal-ev').evaluateAll(all => all.map(box => {
     const words = document.createRange();
@@ -215,10 +221,10 @@ async function softBoxes(browser, origin) {
 
 async function arrowsBeside(browser, origin) {
   const { page, button, done } = await openGuest(browser, origin, LAPTOP, FEW);
-  await button('Calendar').click();
+  await toWeek(page);
   const days = page.locator('.cal-day');
   await days.nth(6).waitFor();
-  const heading = () => page.locator('.cal-head h2').innerText();
+  const heading = () => page.locator('.page-title').innerText();
   const strength = side => page.locator(`.cal-edge.is-${side}`).evaluate(one => Number(getComputedStyle(one).opacity));
   const shows = async (side, isThere) => {
     for (let i = 0; i < 40 && (await strength(side) > 0.5) !== isThere; i += 1) await page.waitForTimeout(50);
@@ -231,7 +237,7 @@ async function arrowsBeside(browser, origin) {
     await page.mouse.down();
     await page.mouse.up();
   };
-  const turned = words => page.waitForFunction(words => document.querySelector('.cal-head h2').innerText === words, words);
+  const turned = words => page.waitForFunction(words => document.querySelector('.page-title').innerText === words, words);
 
   const first = await heading();
   await days.nth(3).hover();
@@ -245,7 +251,7 @@ async function arrowsBeside(browser, origin) {
   await shows('right', false);
 
   await press('right');
-  await turned('Dec 27 to Jan 2, 2027');
+  await turned('Dec 27 to Jan 2 2027');
   await press('left');
   await turned(first);
   // The same two are at the top. For the keyboard and for a screen reader they are there only once.
@@ -255,8 +261,7 @@ async function arrowsBeside(browser, origin) {
 
   // A finger never meets them by accident.
   const phone = await openGuest(browser, origin, PHONE, FEW);
-  await phone.button('Calendar').click();
-  await phone.page.locator('.cal-day').first().waitFor();
+  await toWeek(phone.page);
   assert.deepEqual(await phone.page.locator('.cal-edge').evaluateAll(all => all.map(one => [getComputedStyle(one).opacity, getComputedStyle(one).pointerEvents])), [['0', 'none'], ['0', 'none']]);
   await phone.done();
 }

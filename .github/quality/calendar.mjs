@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { onTop, settled } from './leaves.mjs';
 
-// The calendar: all reminders in a week or a month. What has no day waits on top, what is late is honey,
-// and a day that is pressed opens below with full rows, where everything can be done as in the list. The
-// workspace is a guest with made-up reminders and its own clock.
+// The calendar has a page of its own: all reminders in a month or a week. What has no day waits on top, and what is
+// late is honey. One day stands in full beside the days, where everything can be done as in the list. On a phone it
+// opens as a page. The workspace is a guest with made-up reminders and its own clock.
 
 /** Wednesday December 23, 2026, 9:40. The device is set to UTC. */
 const NOW = new Date(Date.UTC(2026, 11, 23, 9, 40));
@@ -40,31 +41,36 @@ function saveAsGuest([key, reminders]) {
 
 export const DESKTOP = { name: 'desktop', viewport: { width: 1280, height: 900 } };
 export const PHONE = { name: 'phone', viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
+/** Wide enough for the days, and not for a day beside them. That one stands below. */
+export const TABLET = { name: 'tablet', viewport: { width: 820, height: 760 }, hasTouch: true, isMobile: true };
 const WIDE = { name: 'wide', viewport: { width: 1920, height: 1000 } };
 
 export async function checkCalendar(browser, origin) {
-  // Each walk has a workspace of its own, so all of them can go at the same time.
-  await Promise.all([
-    aWeek(browser, origin, DESKTOP),
-    aWeek(browser, origin, PHONE),
-    aDay(browser, origin, DESKTOP),
-    aDay(browser, origin, PHONE),
-    aMonth(browser, origin, DESKTOP),
-    aMonth(browser, origin, PHONE),
-    onTwoPages(browser, origin, WIDE),
-    besideTheList(browser, origin, DESKTOP),
-    besideTheList(browser, origin, PHONE),
-    somethingNew(browser, origin, DESKTOP),
-    somethingNew(browser, origin, PHONE),
-    inOneGo(browser, origin, PHONE),
-    withKeys(browser, origin, DESKTOP),
-    withoutMovement(browser, origin, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' })
-  ]);
-  console.log('Calendar: the week, the month and a day that is opened, on a desktop, a phone and two pages, with a mouse, a finger and the keyboard passed');
+  const isChromium = browser.browserType().name() === 'chromium';
+  const walks = [
+    [aMonth, DESKTOP], [aMonth, PHONE], [aWeek, DESKTOP], [aWeek, PHONE], [aDay, DESKTOP], [aDay, TABLET], [aDay, PHONE],
+    [belowTheMonth, PHONE], [besideTheDays], [besideTheList, DESKTOP], [besideTheList, PHONE], [somethingNew, DESKTOP], [somethingNew, PHONE],
+    [inOneGo, TABLET], [withKeys, DESKTOP], [withoutMovement, { ...DESKTOP, name: 'without movement', reducedMotion: 'reduce' }],
+    // Only there a walk can pull a finger over the page.
+    ...(isChromium ? [[withAFinger, PHONE]] : [])
+  ];
+  // Each walk has a workspace of its own, so all of them can go at the same time. The other engines are slower.
+  await Promise.all(Array.from({ length: isChromium ? walks.length : 4 }, async () => {
+    for (let one; (one = walks.shift());) await one[0](browser, origin, one[1]);
+  }));
+  console.log('Calendar: the month, the week, a day in full, finding and adding, on a desktop, a tablet and a phone, with a mouse, a finger and the keyboard passed');
 }
 
-/** Opens the calendar for a guest, and gives the tools every walk uses. */
-export async function openCalendar(browser, origin, { name, ...screen }) {
+/** In the list of reminders one sign leads to the calendar, and in the calendar to the week. */
+export async function toWeek(page) {
+  await page.getByLabel('Reminders layout').getByRole('button', { name: 'Calendar', exact: true }).click();
+  await page.getByLabel('Month Calendar').waitFor();
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await page.getByLabel('Current Week Calendar').waitFor();
+}
+
+/** Opens the calendar for a guest, and gives the tools every walk uses. It begins with the month, unless `view` says something else. */
+export async function openCalendar(browser, origin, { name, ...screen }, view = 'week') {
   const errors = [];
   const left = [];
   const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'UTC', locale: 'en-US', ...screen });
@@ -82,17 +88,21 @@ export async function openCalendar(browser, origin, { name, ...screen }) {
   });
   const page = await context.newPage();
   await page.clock.install({ time: NOW });
-  await page.goto(origin + '/#reminder');
-  await page.getByLabel('New primary reminder').waitFor();
-  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
-  await page.getByLabel('Current Week Calendar').waitFor();
+  await page.goto(origin + '/#calendar');
+  await page.getByLabel('Month Calendar').waitFor();
+  if (view === 'week') {
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
+    await page.getByLabel('Current Week Calendar').waitFor();
+  }
 
+  const isPhone = name.includes('phone');
   const day = iso => page.locator(`.cal-day[data-day="${iso}"]`);
-  const picked = page.locator('.cal-opened.is-on .cal-picked');
+  /** The day in full: beside the days or below them, and on a phone on a page of its own. */
+  const picked = isPhone ? onTop(page).locator('.cal-page') : page.locator('.cal-card');
+  const button = words => page.getByRole('button', { name: words, exact: typeof words === 'string' });
   return {
-    page, name, day, picked,
-    button: words => page.getByRole('button', { name: words, exact: typeof words === 'string' }),
-    heading: () => page.locator('.cal-head h2').innerText(),
+    page, name, day, picked, isPhone, button,
+    heading: () => page.locator('.page-title').innerText(),
     entry: (iso, title) => day(iso).locator('.cal-ev').filter({ hasText: title }),
     /** Presses a day right above its lower edge, where nothing stands. */
     async pressBelow(iso) {
@@ -100,13 +110,25 @@ export async function openCalendar(browser, origin, { name, ...screen }) {
       const { x, y, width, height } = await day(iso).boundingBox();
       await page.mouse.click(x + width / 2, y + height - 4);
     },
-    /** What can be read on a day, line by line. */
-    on: async iso => (await day(iso).locator('.cal-items > li').allInnerTexts()).map(words => words.replace(/\s+/g, ' ').trim()),
-    /** The titles of the day that is open below. */
+    /** Presses the number of a day, and waits until that day is there in full. */
+    async openDay(iso, region) {
+      await day(iso).locator('.cal-num').click();
+      await page.getByRole('region', { name: region }).waitFor();
+      await settled(page);
+    },
+    /** On a phone the arrow at the top, else the cross of the day. */
+    async closeDay() {
+      await (isPhone ? onTop(page).locator('.leaf-back') : button('Close day reminders')).click();
+      await settled(page);
+    },
+    /** What can be read on a day, line by line. Safari's engine leaves out the space behind the sign for "this comes again". */
+    on: async iso => (await day(iso).locator('.cal-items > li').allInnerTexts())
+      .map(words => words.replace(/\s+/g, ' ').replace(/([AP]M)(?=[^ ])/, '$1 ').trim()),
+    /** The titles of the day in full. */
     rows: () => picked.locator('.row:not(.ghost) .row-title').allInnerTexts(),
     /** Waits until nothing opens, closes or turns any more, and the page has stopped to scroll there. */
     async rested() {
-      await page.waitForFunction(() => !document.querySelector('.cal-shell').getAnimations({ subtree: true }).some(one => one.playState === 'running'));
+      await settled(page);
       await page.evaluate(() => new Promise(done => {
         const stage = document.querySelector('.ws-stage-body');
         let was = -1, still = 0;
@@ -131,13 +153,12 @@ export async function openCalendar(browser, origin, { name, ...screen }) {
 }
 
 async function aWeek(browser, origin, screen) {
-  const { page, name, day, button, heading, on, entry, done } = await openCalendar(browser, origin, screen);
-  const isPhone = name === 'phone';
-  assert.equal(await heading(), isPhone ? 'Dec 20 to 26' : 'Dec 20 to 26, 2026');
+  const { page, name, isPhone, day, button, heading, on, entry, done } = await openCalendar(browser, origin, screen);
+  assert.equal(await heading(), 'Dec 20 to 26 2026');
   assert.deepEqual(await on('2026-12-22'), ['5 PM Send the invoice']);
   assert.deepEqual(await on('2026-12-23'), ['3 PM Call the dentist', 'Buy milk']);
   assert.deepEqual(await on('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train']);
-  assert.equal(await button('Today Wed · Dec 23, 2 reminders').count(), 1);
+  assert.equal(await button('Today Wed · Dec 23, 2 tasks').count(), 1);
   // What repeats has its sign on each of its days.
   assert.equal(await page.locator('.cal-week .again').count(), 3);
 
@@ -167,9 +188,9 @@ async function aWeek(browser, origin, screen) {
     const without = JSON.parse(localStorage.getItem(key)).filter(one => one.id !== 'cal-plants');
     localStorage.setItem(key, JSON.stringify(without));
   }, REMINDERS);
+  // The page and the look that was chosen are still there after a reload.
   await page.reload();
-  await page.getByLabel('New primary reminder').waitFor();
-  await button('Calendar').click();
+  await page.getByLabel('Current Week Calendar').waitFor();
   const free = day('2026-12-26').locator('.cal-free');
   const strength = () => free.evaluate(word => getComputedStyle(word).opacity);
   if (!isPhone) {
@@ -188,39 +209,41 @@ async function aWeek(browser, origin, screen) {
     await button('Next week').click();
   }
   assert.ok(places.every(({ x, y }) => Math.abs(x - places[0].x) < 1 && Math.abs(y - places[0].y) < 1), `${name}: the arrows stay in their place`);
-  const today = page.locator('.cal-head').getByRole('button', { name: 'Today', exact: true });
+  // The way back to today is there as long as another week is on show.
+  const today = page.getByRole('button', { name: 'Today', exact: true });
   await today.click();
-  assert.equal(await today.isDisabled(), true);
+  assert.equal(await today.count(), 0);
   assert.equal(await entry('2026-12-23', 'Buy milk').count(), 1);
   await done();
 }
 
 async function aDay(browser, origin, screen) {
-  const { page, name, picked, button, entry, on, rows, rested, saved, pressBelow, done } = await openCalendar(browser, origin, screen);
+  const { page, name, isPhone, picked, button, entry, on, rows, rested, saved, pressBelow, openDay, closeDay, done } = await openCalendar(browser, origin, screen);
   const isSeen = async () => {
     await rested();
     await page.waitForTimeout(350);
-    const [part, room] = [await picked.boundingBox(), await page.locator('.ws-stage-body').boundingBox()];
+    const [part, room] = [await picked.boundingBox(), await page.locator('.ws-stage').boundingBox()];
     assert.ok(part.y >= room.y - 1, `${name}: the heading of the day is in sight`);
     assert.ok(part.y + Math.min(part.height, 90) <= room.y + room.height, `${name}: the first row of the day is in sight`);
   };
+  const thursday = page.getByRole('region', { name: 'Reminders for Thursday, December 24' });
 
-  // A press anywhere on a day opens it, and another one closes it.
+  // A press anywhere on a day opens it. It closes with the same press, and on a phone with the way back.
   await pressBelow('2026-12-24');
-  await picked.waitFor();
+  await thursday.waitFor();
   assert.deepEqual(await rows(), ['Water the plants', 'Book the train']);
   await isSeen();
-  assert.equal(await page.getByRole('region', { name: 'Reminders for Thursday, December 24' }).count(), 1);
-  await button(/^Tomorrow Thu/).click();
-  await page.locator('.cal-picked').waitFor({ state: 'detached' });
+  if (isPhone) await closeDay();
+  else await button(/^Tomorrow Thu/).click();
+  await thursday.waitFor({ state: 'detached' });
 
   // Everything that can be done in the list can be done here. A new day counts at once, also for the days above.
-  await entry('2026-12-23', 'Buy milk').click();
+  await openDay('2026-12-23', 'Reminders for Wednesday, December 23');
   await isSeen();
   await picked.locator('[data-reminder-id="cal-milk"] button.row-when').click();
   await picked.locator('.when-words').getByRole('button', { name: 'Tomorrow', exact: true }).click();
   // Closing the whole day closes the words in it too.
-  await (name === 'phone' ? page.keyboard.press('Escape') : button('Close day reminders').click());
+  await closeDay();
   await entry('2026-12-24', 'Buy milk').waitFor();
   assert.deepEqual(await on('2026-12-23'), ['3 PM Call the dentist'], `${name}: it does not stand on its old day any more`);
   assert.deepEqual(await on('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train', 'Buy milk']);
@@ -228,26 +251,30 @@ async function aDay(browser, origin, screen) {
   await button('Undo').click();
   await entry('2026-12-23', 'Buy milk').waitFor();
 
-  // What is ticked is done and leaves its day, as soon as its circle does not take it back any more. The quiet
-  // line waits as long as the keyboard is on it.
-  await button(/^Tomorrow Thu/).click();
-  // The row moves while the day opens. A press that comes in the middle of it lands next to the circle.
-  await picked.waitFor();
-  await rested();
+  // What is ticked stays on its day to look back, and is quiet there. That comes as soon as its circle does not take it
+  // back any more. The quiet line waits as long as the keyboard is on it.
+  const quiet = entry('2026-12-24', 'Book the train').and(page.locator('.is-done'));
+  await openDay('2026-12-24', 'Reminders for Thursday, December 24');
   await picked.getByLabel('Toggle reminder: Book the train').click();
   await button('Undo').focus();
-  assert.equal(await entry('2026-12-24', 'Book the train').count(), 1, `${name}: nothing moves while it can be taken back`);
-  await entry('2026-12-24', 'Book the train').waitFor({ state: 'detached' });
+  assert.equal(await quiet.count(), 0, `${name}: nothing changes while it can be taken back`);
+  await quiet.waitFor({ state: 'attached' });
+  await picked.getByRole('heading', { name: 'Done', exact: true }).waitFor();
   await button('Undo').click();
-  await entry('2026-12-24', 'Book the train').waitFor();
+  await quiet.waitFor({ state: 'detached' });
+  assert.deepEqual(await on('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train']);
+  if (isPhone) await closeDay();
 
   // What has no day opens in the same way. The day closes with its week.
   await button(/^Any day/).click();
   await page.getByRole('region', { name: 'Reminders for any day' }).waitFor();
   assert.deepEqual(await rows(), ['Renew my passport', 'Call mom']);
-  await button(/^Today Wed/).click();
+  if (isPhone) return done();
+  await openDay('2026-12-23', 'Reminders for Wednesday, December 23');
   await button('Next week').click();
-  await page.locator('.cal-picked').waitFor({ state: 'detached' });
+  await button('Close day reminders').waitFor({ state: 'detached' });
+  // Then today is there again, as it is as long as nobody has pressed a day.
+  assert.equal(await picked.locator('h2').innerText(), 'Today');
   await done();
 }
 
@@ -256,11 +283,11 @@ async function aDay(browser, origin, screen) {
  * already stood there missed. A finger that comes down on the way has the page: nothing moves under it any more.
  */
 async function inOneGo(browser, origin, screen) {
-  const { page, name, button, entry, picked, rested, done } = await openCalendar(browser, origin, screen);
+  const { page, name, day, button, picked, rested, done } = await openCalendar(browser, origin, screen);
   await button('Next week').click();
   await rested();
   const stage = page.locator('.ws-stage-body');
-  const press = entry('2026-12-29', 'Read chapter 3');
+  const press = day('2026-12-29').locator('.cal-num');
   await press.scrollIntoViewIfNeeded();
   /** Presses it and notes on every frame how far the page is. With `touched` a finger comes down on the way. */
   const way = touched => press.evaluate((part, touched) => new Promise(done => {
@@ -287,7 +314,7 @@ async function inOneGo(browser, origin, screen) {
     requestAnimationFrame(look);
   }), touched);
   const { places, rests } = await way(false);
-  assert.ok(places.at(-1) - places[0] > 60, `${name}: the page moves to what has opened`);
+  assert.ok(places.at(-1) - places[0] > 60, `${name}: the page moves to what has opened: ${places}`);
   const moves = places.map((place, i) => place !== places[i - 1]);
   const [first, last] = [moves.indexOf(true, 1), moves.lastIndexOf(true)];
   assert.ok(Math.max(...rests.slice(first - 1, last)) < 6, `${name}: it does not rest and go on again: ${places}`);
@@ -295,7 +322,8 @@ async function inOneGo(browser, origin, screen) {
   await picked.locator('.row-title').getByText('Read chapter 1', { exact: true }).waitFor();
 
   await button('Close day reminders').click();
-  await picked.waitFor({ state: 'detached' });
+  await rested();
+  await stage.evaluate(part => { part.scrollTop = 0; });
   await rested();
   const touched = await way(true);
   assert.equal(touched.places.at(-1), touched.finger, `${name}: a finger on the way holds the page`);
@@ -303,130 +331,220 @@ async function inOneGo(browser, origin, screen) {
 }
 
 async function aMonth(browser, origin, screen) {
-  const { page, name, day, picked, button, heading, on, rows, rested, pressBelow, done } = await openCalendar(browser, origin, screen);
-  const isPhone = name === 'phone';
-  await button('Month').click();
-  await page.getByLabel('Month Calendar').waitFor();
+  const { page, name, isPhone, day, picked, button, heading, on, rows, rested, pressBelow, closeDay, done } = await openCalendar(browser, origin, screen, 'month');
   assert.equal(await heading(), 'December 2026');
+  assert.equal(await page.title(), 'Calendar · Productivity Hub');
   assert.equal(await page.locator('.cal-day').count(), 35);
   await rested();
   if (isPhone) {
-    // There is only room for dots, and for how many more there are.
-    assert.equal(await day('2026-12-29').locator('.dot:visible').count(), 2);
-    assert.equal(await day('2026-12-29').locator('.cal-words:visible').count(), 0);
-    assert.equal((await day('2026-12-29').locator('.cal-more').innerText()).trim(), '4');
+    // There is only room for dots. More than three of them say no more than three.
+    assert.equal(await day('2026-12-29').locator('.dot:visible').count(), 3);
+    assert.equal(await day('2026-12-23').locator('.dot:visible').count(), 2);
+    assert.equal(await page.locator('.cal-month :is(.cal-words, .cal-more):visible').count(), 0);
+    // A finger needs a place that is wide and high enough, also for the days that are empty.
+    const { width, height } = await day('2026-12-21').boundingBox();
+    assert.ok(width >= 44 && height >= 48, `${name}: a day is ${width} by ${height} px`);
   } else {
-    assert.deepEqual(await on('2026-12-29'), ['Read chapter 1', 'Read chapter 2', '4 more']);
+    assert.deepEqual(await on('2026-12-29'), ['Read chapter 1', 'Read chapter 2', 'Read chapter 3', '3 more']);
     // Every line is one line high, however long its words are.
     const heights = await page.locator('.cal-month .cal-ev').evaluateAll(all => [...new Set(all.map(one => Math.round(one.offsetHeight)))]);
     assert.equal(heights.length, 1, `${name}: all lines of a month have the same height, not ${heights}`);
+    // "3 more" leads to all of them.
+    await day('2026-12-29').locator('.cal-more').click();
+    await page.getByRole('region', { name: 'Reminders for Tuesday, December 29' }).waitFor();
+    assert.equal((await rows()).length, 6);
   }
   await pressBelow('2027-01-01');
-  await picked.waitFor();
+  await page.getByRole('region', { name: 'Reminders for Friday, January 1, 2027' }).waitFor();
   assert.deepEqual(await rows(), ['Water the plants', 'Pay rent']);
   await rested();
+  if (isPhone) await closeDay();
   // This day is in January too, so it stays open. In the month after that it does not.
   await button('Next month').click();
   assert.equal(await heading(), 'January 2027');
   await rested();
-  assert.equal(await picked.count(), 1);
+  if (!isPhone) assert.equal(await picked.locator('h2').innerText(), 'January 1, 2027');
   await button('Next month').click();
-  await page.locator('.cal-picked').waitFor({ state: 'detached' });
+  if (!isPhone) await button('Close day reminders').waitFor({ state: 'detached' });
   await button('Week').click();
   await page.getByLabel('Current Week Calendar').waitFor();
   await done();
 }
 
-/** The list and the calendar are two looks at the same reminders. What is searched for counts in both. */
-async function besideTheList(browser, origin, screen) {
-  const { page, name, button, heading, on, done } = await openCalendar(browser, origin, screen);
-  const titles = () => page.locator('.cal-title').allInnerTexts();
-  // The week stays where it is while somebody looks at the list. The calendar begins with a week again.
-  await button('Next week').click();
-  const next = await heading();
-  await button('Month').click();
-  await button('List').click();
-  await button('Calendar').click();
-  assert.equal(await heading(), next, `${name}: the week is still there after a look at the list`);
-
-  await page.getByRole('tab', { name: 'Urgent', exact: true }).click();
-  assert.deepEqual(await titles(), ['Renew my passport'], `${name}: a filter counts in the calendar too`);
-  await page.getByRole('tab', { name: 'All', exact: true }).click();
-  await page.getByLabel('Search reminders').fill('chapter 3');
-  await page.waitForFunction(() => document.querySelectorAll('.cal-title').length === 1);
-  assert.deepEqual(await on('2026-12-29'), ['Read chapter 3']);
-  await page.getByLabel('Search reminders').fill('nothing like this');
-  await page.waitForFunction(() => document.querySelectorAll('.cal-title').length === 0);
-  assert.equal(await page.locator('.cal-day').count(), 7);
+/** On a phone the days are dots. So the words of today stand below them, and what has no day is one line. */
+async function belowTheMonth(browser, origin, screen) {
+  const { page, name, button, rows, closeDay, done } = await openCalendar(browser, origin, screen, 'month');
+  const words = parts => parts.map(part => part.replace(/\s+/g, ' ').trim());
+  assert.deepEqual(words(await page.locator('.cal-below .cal-lines > li').allInnerTexts()),
+    ['Send the invoice since yesterday', 'Call the dentist 3:00 PM', 'Buy milk any time']);
+  await button('Today 3 tasks').click();
+  await page.getByRole('region', { name: 'Reminders for Wednesday, December 23' }).waitFor();
+  assert.deepEqual(await rows(), ['Send the invoice', 'Call the dentist', 'Buy milk'], `${name}: the page has what the line says`);
+  await closeDay();
+  await button('2 for any day').click();
+  await page.getByRole('region', { name: 'Reminders for any day' }).waitFor();
+  assert.deepEqual(await rows(), ['Renew my passport', 'Call mom']);
+  await closeDay();
   await done();
 }
 
-/** The days take both pages. The day that is open stands on the left one, where the white line is. */
-async function onTwoPages(browser, origin, screen) {
-  const { page, picked, button, rested, done } = await openCalendar(browser, origin, screen);
-  await button(/^Today Wed/).click();
-  await rested();
-  const [week, opened, line] = await Promise.all([page.locator('.cal-week'), picked, page.locator('.reminder-composer')].map(part => part.boundingBox()));
-  assert.ok(week.width > line.width * 1.8, `the days take both pages, not only ${week.width} px`);
-  assert.ok(opened.width <= line.width + 1, `the open day stays on the left page, and is not ${opened.width} px wide`);
+/** Where there is room the day stands beside the days and stays in sight, and else below them. */
+async function besideTheDays(browser, origin) {
+  for (const screen of [WIDE, DESKTOP, TABLET]) {
+    const { page, name, picked, rested, done } = await openCalendar(browser, origin, screen, 'month');
+    await rested();
+    const [days, card, stage] = await Promise.all([page.locator('.cal-in'), picked, page.locator('.ws-stage-body')].map(part => part.boundingBox()));
+    if (screen === TABLET) assert.ok(card.y >= days.y + days.height, `${name}: the day stands below the days`);
+    else assert.ok(card.x >= days.x + days.width && card.y < days.y + 60, `${name}: the day stands beside the days`);
+    assert.ok(card.x >= stage.x && card.x + card.width <= stage.x + stage.width, `${name}: all of it is on the page`);
+    assert.ok(days.width >= (screen === WIDE ? 1000 : 640), `${name}: the days have the room there is, and not only ${days.width} px`);
+    await done();
+  }
+}
+
+/** The list and the calendar are two looks at the same reminders. What is searched for counts in both. */
+async function besideTheList(browser, origin, screen) {
+  const { page, name, button, heading, done } = await openCalendar(browser, origin, screen);
+  const titles = () => page.locator('.cal-week .cal-title, .cal-any .cal-title').allInnerTexts();
+  const place = word => page.locator('.ws-nav, .ws-mobile-dock').getByRole('button', { name: word, exact: true });
+  // The week stays where it is while somebody looks at the list.
+  await button('Next week').click();
+  const next = await heading();
+  await place('Reminders').click();
+  await page.getByLabel('New primary reminder').waitFor();
+  await page.getByLabel('Reminders layout').getByRole('button', { name: 'Calendar', exact: true }).click();
+  await page.getByLabel('Current Week Calendar').waitFor();
+  assert.equal(await heading(), next, `${name}: the week is still there after a look at the list`);
+  assert.equal(await place('Calendar').getAttribute('aria-current'), 'page');
+
+  await button('More').click();
+  await page.locator('.menu').getByRole('button', { name: 'Filter and sort' }).click();
+  await page.getByRole('tab', { name: 'Urgent', exact: true }).click();
+  assert.deepEqual(await titles(), ['Renew my passport'], `${name}: a filter counts in the calendar too`);
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
+
+  // What is found stands in the days, and also in one list, so nobody has to look through weeks.
+  const found = page.getByRole('region', { name: 'Found reminders' });
+  const search = page.getByRole('searchbox', { name: 'Search reminders' });
+  await search.fill('chapter 3');
+  await found.getByRole('heading', { name: '1 task found' }).waitFor();
+  assert.deepEqual(await titles(), ['Read chapter 3']);
+  assert.equal((await found.locator('.cal-line').innerText()).replace(/\s+/g, ' ').trim(), 'Read chapter 3 Tuesday');
+  await search.fill('nothing like this');
+  await found.getByRole('heading', { name: 'Nothing found' }).waitFor();
+  assert.deepEqual(await titles(), []);
+  assert.equal(await page.locator('.cal-day').count(), 7);
+  await found.getByRole('button', { name: 'Add it' }).click();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).some(one => one.title === 'nothing like this'), REMINDERS);
+  await found.waitFor({ state: 'detached' });
   await done();
 }
 
 /** A day that is open can begin something new, and what is typed then gets that day. */
 async function somethingNew(browser, origin, screen) {
-  const { page, name, picked, button, entry, pressBelow, rested, done } = await openCalendar(browser, origin, screen);
-  /** Its words are shorter on a phone. */
-  const addButton = picked.locator('.grp').getByRole('button', { name: /^Add/ });
-  const add = async title => {
-    await addButton.click();
+  const { page, name, isPhone, picked, button, entry, openDay, closeDay, rested, done } = await openCalendar(browser, origin, screen);
+  const line = page.getByLabel('New primary reminder');
+  const add = async (opener, title) => {
+    await opener.click();
     await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'New primary reminder');
     await page.keyboard.type(title);
     await page.keyboard.press('Enter');
+    // It has done its work, and the days have their room again.
+    await line.waitFor({ state: 'detached' });
   };
+  const onDay = (isPhone ? onTop(page) : picked).getByRole('button', { name: 'Add something', exact: true });
   const scheduleOf = title => page.evaluate(([key, title]) =>
     JSON.parse(localStorage.getItem(key)).find(one => one.title === title).schedule ?? null, [REMINDERS, title]);
 
-  await pressBelow('2026-12-25');
-  await picked.waitFor();
-  await add('Bake a cake');
-  await entry('2026-12-25', 'Bake a cake').waitFor();
+  await openDay('2026-12-25', 'Reminders for Friday, December 25');
+  await add(onDay, 'Bake a cake');
+  await entry('2026-12-25', 'Bake a cake').waitFor({ state: 'attached' });
   assert.equal((await scheduleOf('Bake a cake')).date, '2026-12-25', `${name}: what is new gets the day that was open`);
+  await picked.locator('.row-title').getByText('Bake a cake', { exact: true }).waitFor();
+  // The words win over the day.
+  await add(onDay, 'Call Sam tomorrow at 3pm');
+  assert.deepEqual(await scheduleOf('Call Sam').then(({ date, time }) => [date, time]), ['2026-12-24', '15:00']);
+  if (isPhone) await closeDay();
   // Under "Any day" it gets none.
   await button(/^Any day/).click();
   await rested();
-  await add('Learn to juggle');
-  await page.locator('.cal-any .cal-title').getByText('Learn to juggle', { exact: true }).waitFor();
+  await add(onDay, 'Learn to juggle');
   assert.equal(await scheduleOf('Learn to juggle'), null, `${name}: what is new under “Any day” has no day`);
+  await page.locator('.cal-any .cal-title').getByText('Learn to juggle', { exact: true }).waitFor({ state: 'attached' });
+  await closeDay();
   // Nothing can be planned for a day that is over.
-  await button(/^Tue Dec 22/).click();
-  await page.getByRole('region', { name: 'Reminders for Tuesday, December 22' }).waitFor();
-  assert.equal(await addButton.count(), 0);
+  await openDay('2026-12-22', 'Reminders for Tuesday, December 22');
+  assert.equal(await onDay.count(), 0);
+  await closeDay();
+
+  // The round button at the top is for today. Pressed again it closes the line, and typed words wait in it.
+  const top = page.locator('.ws-bar').getByRole('button', { name: 'Add a reminder', exact: true });
+  await add(top, 'Post the letter');
+  assert.equal((await scheduleOf('Post the letter')).date, '2026-12-23');
+  await top.click();
+  await line.fill('Half a thought');
+  await top.click();
+  await line.waitFor({ state: 'detached' });
+  await top.click();
+  assert.equal(await line.inputValue(), 'Half a thought');
+  await line.press('Escape');
+  await line.waitFor({ state: 'detached' });
+  await done();
+}
+
+/** A finger that is pulled to the side turns the month, as every calendar on a phone does. Down it scrolls, and a press is still a press. */
+async function withAFinger(browser, origin, screen) {
+  const { page, name, day, heading, rested, picked, done } = await openCalendar(browser, origin, screen, 'month');
+  const device = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => device.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const pull = async (x, y) => {
+    const box = await day('2026-12-16').boundingBox();
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // Sent together: a pause at the start would be a finger that rests.
+    await Promise.all([touch('touchStart', from),
+      ...Array.from({ length: 8 }, (_, i) => touch('touchMove', { x: from.x + x * (i + 1) / 8, y: from.y + y * (i + 1) / 8 }))]);
+    await touch('touchEnd');
+    await rested();
+  };
+  await pull(-140, 6);
+  assert.equal(await heading(), 'January 2027', `${name}: to the left comes the next month`);
+  assert.equal(await picked.count(), 0, `${name}: and no day opens by it`);
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await rested();
+  await pull(140, -4);
+  assert.equal(await heading(), 'November 2026', `${name}: to the right the one before`);
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await rested();
+  await pull(10, -160);
+  assert.equal(await heading(), 'December 2026', `${name}: down and up is for scrolling`);
   await done();
 }
 
 async function withKeys(browser, origin, screen) {
   const { page, picked, button, entry, saved, done } = await openCalendar(browser, origin, screen);
   const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent);
+  const wednesday = 'Today Wed · Dec 23, 2 tasks';
   await button(/^Any day/).focus();
   await page.keyboard.press('Tab');
-  assert.equal(await focused(), 'Sun Dec 20, 0 reminders');
+  assert.equal(await focused(), 'Sun Dec 20, 0 tasks');
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab');
-  assert.equal(await focused(), 'Today Wed · Dec 23, 2 reminders');
+  assert.equal(await focused(), wednesday);
   await page.keyboard.press('Enter');
-  await picked.waitFor();
+  await button('Close day reminders').waitFor();
   assert.equal(await button(/^Today Wed/).getAttribute('aria-pressed'), 'true');
   for (let i = 0; i < 6 && await focused() !== 'Close day reminders'; i += 1) await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await page.locator('.cal-picked').waitFor({ state: 'detached' });
-  assert.equal(await focused(), 'Today Wed · Dec 23, 2 reminders', 'once closed, the keyboard is back at the day it came from');
+  await button('Close day reminders').waitFor({ state: 'detached' });
+  assert.equal(await focused(), wednesday, 'once closed, the keyboard is back at the day it came from');
 
   // Whoever cannot carry a reminder to another day chooses that day in its row.
   await page.keyboard.press('Enter');
   await picked.waitFor();
-  const change = 'Schedule reminder: Buy milk';
-  for (let i = 0; i < 30 && await focused() !== change; i += 1) await page.keyboard.press('Tab');
-  assert.equal(await focused(), change);
-  await page.keyboard.press('Enter');
+  for (const words of ['More for: Buy milk', 'Choose a date']) {
+    for (let i = 0; i < 40 && await focused() !== words; i += 1) await page.keyboard.press('Tab');
+    assert.equal(await focused(), words);
+    await page.keyboard.press('Enter');
+  }
   await page.waitForFunction(() => document.activeElement.textContent.trim() === 'Tomorrow');
   await page.keyboard.press('Enter');
   await entry('2026-12-24', 'Buy milk').waitFor();
@@ -435,18 +553,19 @@ async function withKeys(browser, origin, screen) {
 }
 
 async function withoutMovement(browser, origin, screen) {
-  const { page, picked, done } = await openCalendar(browser, origin, screen);
+  const { page, button, done } = await openCalendar(browser, origin, screen);
   /** Presses a button and says how much moves in the very next picture. */
   const movesAfter = selector => page.evaluate(async selector => {
     document.querySelector(selector).click();
     await new Promise(done => requestAnimationFrame(done));
-    const all = document.querySelector('.cal-shell').getAnimations({ subtree: true });
+    const all = document.querySelector('.ws-shell').getAnimations({ subtree: true });
     return all.filter(one => one.effect.getTiming().duration > 20).length;
   }, selector);
-  for (const selector of ['[aria-label="Next week"]', '[data-day="2026-12-29"] .cal-num', '[data-day="2026-12-28"] .cal-num', '.cal-range > :last-child']) {
+  for (const selector of ['[aria-label="Next week"]', '[data-day="2026-12-29"] .cal-num', '[data-day="2026-12-28"] .cal-num', '[aria-label="Add a reminder"]',
+    '[data-day="2026-12-29"] .cal-ev', '.leaf-place.is-top .leaf-back', '.cal-range > :last-child']) {
     assert.equal(await movesAfter(selector), 0, `nothing moves after ${selector} for somebody who asked for less movement`);
   }
   await page.getByLabel('Month Calendar').waitFor();
-  assert.equal(await picked.count(), 0);
+  assert.equal(await button('Close day reminders').count(), 0);
   await done();
 }

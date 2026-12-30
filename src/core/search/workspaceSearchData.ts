@@ -1,4 +1,3 @@
-import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
 import { createOriginalFinder } from '../../domain/notes/shareLinks';
 import type { NoteItem, TrashedNoteItem } from '../../domain/notes/types';
 import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
@@ -11,6 +10,7 @@ import {
 } from '../contributions/sharedSearchCache';
 import { STORAGE_KEYS } from '../storage/keys';
 import { isVisibleTrashItem } from '../storage/syncMerge';
+import { askAgain } from '../utils/askAgain';
 import type { CachedSharedNote } from '../contributions/sharedSearchCache';
 import { localStore } from '../storage/localStore';
 import type { SearchNote } from './noteCopies';
@@ -20,18 +20,18 @@ import {
   getScopedStorageKey
 } from '../storage/scope';
 
-function resolveGuestSeedNotes(loadedNotes: NoteItem[]): NoteItem[] {
-  if (loadedNotes.length > 0 || getActiveUserScopeId()) {
-    return loadedNotes;
-  }
+/**
+ * Somebody new who has not opened Notes yet can find the examples that wait there. They are long, so they are only
+ * fetched for them, and everybody else never has to wait for that.
+ */
+async function withExamples(notes: NoteItem[]): Promise<NoteItem[]> {
+  if (notes.length > 0 || getActiveUserScopeId()) return notes;
   try {
     const seedKey = getScopedStorageKey(STORAGE_KEYS.NOTES_SEED_VERSION);
-    if (window.localStorage.getItem(seedKey) === 'done') {
-      return loadedNotes;
-    }
-    return SEED_NOTES_10;
+    if (window.localStorage.getItem(seedKey) === 'done') return notes;
+    return (await askAgain(() => import('../../domain/notes/seedNotes'))).SEED_NOTES_10;
   } catch {
-    return loadedNotes;
+    return notes;
   }
 }
 
@@ -52,7 +52,7 @@ function withSharedCopies(notes: NoteItem[], trash: NoteItem[], entries: CachedS
 
 export function readInitialWorkspaceSearchDataSync(): WorkspaceSearchData {
   const rawNotes = getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES, []);
-  const localNotes = resolveGuestSeedNotes(Array.isArray(rawNotes) ? (rawNotes as NoteItem[]) : []);
+  const localNotes = Array.isArray(rawNotes) ? (rawNotes as NoteItem[]) : [];
   const trash = visibleTrash(getLocalStorageJson<unknown>(STORAGE_KEYS.NOTES_TRASH, []));
 
   const rawReminders = getLocalStorageJson<unknown>(STORAGE_KEYS.REMINDERS, null);
@@ -74,7 +74,7 @@ export async function loadWorkspaceSearchData(): Promise<WorkspaceSearchData> {
     localStore.get<TrashedNoteItem[]>(STORAGE_KEYS.NOTES_TRASH, [])
   ]);
 
-  const localNotes = resolveGuestSeedNotes(Array.isArray(loadedNotes) ? loadedNotes : []);
+  const localNotes = await withExamples(Array.isArray(loadedNotes) ? loadedNotes : []);
 
   return {
     ...withSharedCopies(localNotes, visibleTrash(loadedTrash), sharedEntries),

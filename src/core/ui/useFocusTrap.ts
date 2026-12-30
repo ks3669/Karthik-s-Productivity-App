@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react';
+import { comeFrom } from './grow';
+import { pressed } from './pressed';
 
 const TAKES_KEYBOARD = 'button, [href], input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
@@ -7,6 +9,8 @@ interface OpenWindow {
   /** Where the keyboard was in it. */
   last: Element | null;
   giveBack: (from: Element) => void;
+  /** It is meant to start on the window itself, and not on its first button. */
+  isOwn: boolean;
 }
 
 /** The windows that are open, the last one on top. One that fades away is not among them. */
@@ -14,6 +18,12 @@ const open: OpenWindow[] = [];
 
 /** It hears the keys, also while it fades with none below it. In a `<dialog>`, which lies over all, the browser does that. */
 const isInFront = (one: OpenWindow) => (open.at(-1) ?? one) === one && !document.querySelector('dialog[open]');
+
+/**
+ * Whether something lies on top of the page. The page is switched off then, but Safari still takes the keyboard away
+ * from a window when a text behind it asks for it, and the next letters would go nowhere. So nothing there may ask.
+ */
+export const hasWindow = () => open.length > 0 || document.querySelector('dialog[open]') !== null;
 
 /** On the page or in a window below. What lies on top of all, like a card of a reminder or a password manager, is not. */
 const isBehind = (part: Element) => Boolean(part.closest('.ws-shell')) || open.some(({ box }) => box.contains(part));
@@ -23,6 +33,9 @@ let handedOn: OpenWindow['giveBack'] | undefined;
 
 /** What is switched off now. */
 let off: Element[] = [];
+/** Something lies open on the page (`LeafPlaces`), so the page below it is off, but not the menu beside it. Those that
+    lie below another one are switched off there. */
+let isCovered = false;
 
 /**
  * Switches off all that lies behind the window on top, so that no key, press or late part of the app gets there.
@@ -34,8 +47,24 @@ export function switchOffBehind(): void {
   off = open.length
     ? [...document.querySelectorAll('.ws-shell > :not(.ws-stage), .ws-stage > :not(.said-place)'), ...open.slice(0, -1).map(({ box }) => box)]
         .filter((part) => !part.querySelector('dialog[open]'))
-    : [];
+    : isCovered
+      ? [...document.querySelectorAll('.ws-bar, .ws-stage-body')]
+      : [];
+  // One that was off before is switched on again by whoever did that.
+  off = off.filter((part) => !part.hasAttribute('inert'));
   off.forEach((part) => part.setAttribute('inert', ''));
+}
+
+/** Call it whenever something opens or closes on the page, once that is drawn. */
+export function coverPage(covered: boolean): void {
+  isCovered = covered;
+  switchOffBehind();
+}
+
+/** The card of a window comes out of the button that was pressed for it. One that takes the place of another just stands there. */
+function comeOut(box: HTMLElement): void {
+  const card = box.matches('dialog') ? box : box.querySelector<HTMLElement>('.dialog, .cmd-card');
+  if (card && !handedOn) comeFrom(card, pressed(), { small: 0.84 });
 }
 
 const partsIn = (box: HTMLElement) =>
@@ -67,9 +96,31 @@ export function takeKeyboard(part: HTMLElement): boolean {
 }
 
 /** Where it was, or at the start. A window in which nothing can be pressed right now has the keyboard itself. */
-function takeIn({ box, last }: OpenWindow): void {
-  const places = [last, ...(box.hasAttribute('tabindex') ? [box] : partsIn(box))];
+function takeIn({ box, last, isOwn }: OpenWindow): void {
+  const places = [last, ...(isOwn ? [box] : partsIn(box))];
   if (!places.some((part) => hasTaken(part))) takeKeyboard(box);
+}
+
+/** Nobody has the keyboard who could use it. The window itself only keeps it until something in it can take it. */
+function isWaiting({ box, isOwn }: OpenWindow): boolean {
+  const at = document.activeElement;
+  if (at === box) return !isOwn && partsIn(box).length > 0;
+  return !box.contains(at) && (!at || at === document.body || isBehind(at));
+}
+
+/**
+ * Safari gives the keyboard to nobody while the styles of another part of the app are on their way, and what somebody
+ * types would go nowhere. So a window that has just opened asks again until it has it, for three seconds at most.
+ */
+function insist(isMissing: () => boolean, take: () => void): () => void {
+  let left = 30;
+  const again = window.setInterval(() => {
+    left -= 1;
+    if (isMissing()) take();
+    // Once it is there, it is up to whoever sits in front of it.
+    if (left === 0 || !isMissing()) window.clearInterval(again);
+  }, 100);
+  return () => window.clearInterval(again);
 }
 
 /** After something on top is gone: the window below has the keyboard, unless a card over it does. */
@@ -104,8 +155,9 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
   useLayoutEffect(() => {
     const box = containerRef.current;
     if (!active || isLeaving || !box) return;
+    if (!own.current) comeOut(box);
     const giveBack = (document.activeElement === document.body && handedOn) || keyboardPlace();
-    const one = (own.current ??= { box, last: null, giveBack });
+    const one = (own.current ??= { box, last: null, giveBack, isOwn: box.hasAttribute('tabindex') });
     open.push(one);
     switchOffBehind();
     return () => {
@@ -122,7 +174,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     // A part of the page that came after the window is still on. It does not get the keyboard either.
     const onFocusIn = ({ target }: FocusEvent) => {
       if (!open.length || !isInFront(one) || !(target instanceof HTMLElement)) return;
-      if (box.contains(target)) one.last = target;
+      if (box.contains(target)) one.last = target === box && !one.isOwn ? null : target;
       else if (isBehind(target)) takeIn(one);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -157,6 +209,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     if (!one || isLeaving) return;
     if (one.box.contains(document.activeElement)) one.last = document.activeElement;
     else takeIn(one);
+    return insist(() => isInFront(one) && isWaiting(one), () => takeIn(one));
   }, [active, isLeaving]);
 }
 
@@ -166,6 +219,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
  */
 export function openModal(whole: HTMLDialogElement): void {
   whole.showModal();
+  comeOut(whole);
   // Another window may have switched off the page that this one is in.
   switchOffBehind();
   whole.addEventListener('close', () => { switchOffBehind(); backToFront(); }, { once: true });
@@ -175,6 +229,7 @@ export function openModal(whole: HTMLDialogElement): void {
   };
   begin();
   requestAnimationFrame(begin);
+  insist(() => whole.open && !whole.contains(document.activeElement), begin);
 }
 
 /**

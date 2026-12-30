@@ -1,33 +1,81 @@
-/* The calendar on the Reminders page: a week or a month, with very faint lines. Each reminder lies in a small
-   soft box of its own, no wider than its words. */
+/* The calendar: a month or a week with thin lines, and one day in full. What is over is only words with a dot. What is
+   still to come lies in a small white box of its own. */
 @layer components {
-  /* ---------- What is on show, and the way to other days ---------- */
-  .cal-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    min-height: 34px;
+  /* ---------- The top line: which month it is, the ways to others, and one button to add something ---------- */
+  .cal-name {
+    display: inline-block;
+    padding-block-end: 0.08em;
+    font-size: var(--text-grand);
+    line-height: var(--text-grand--line-height);
+    letter-spacing: -0.015em;
   }
-  .cal-head > h2 {
-    margin: 0;
-    font-family: var(--head);
-    font-size: var(--text-group);
-    line-height: var(--text-group--line-height);
-    font-weight: 600;
+  .cal-name.is-week {
+    font-size: var(--text-opened);
+    line-height: var(--text-grand);
   }
   .cal-year {
     color: var(--pal-text-muted);
+    font-size: var(--text-title);
     font-weight: 400;
+    letter-spacing: 0;
   }
-  .cal-ways {
-    display: flex;
-    align-items: center;
-    margin-inline: auto -8px;
+  .is-week > .cal-year {
+    font-size: var(--text-xl);
   }
-  .cal-range {
+  .cal-arrows {
     display: flex;
     gap: 2px;
-    margin-inline-end: 8px;
+  }
+  .cal-arrows > .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .cal-range > button {
+    min-height: 36px;
+    padding-inline: 18px;
+    font-size: var(--text-row);
+  }
+  .cal-add {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-inline-start: 8px;
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+  }
+  .cal-add:hover {
+    background: color-mix(in srgb, var(--pal-accent) 88%, var(--pal-bg));
+    color: var(--pal-accent-contrast);
+  }
+  .cal-add > svg {
+    transition: transform var(--in) var(--soft);
+  }
+  .cal-add[aria-expanded='true'] > svg {
+    transform: rotate(45deg);
+  }
+  .cal-tools,
+  .cal-tools-end {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .cal-tools {
+    min-height: 42px;
+    margin: -4px -8px 6px;
+  }
+  .cal-tools-end {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  /* Somebody who looks for something needs the line for the words. */
+  .cal-tools:has(.find:is(:focus-within, .has-words)) :is(.cal-arrows, .cal-range, .plain) {
+    display: none;
+  }
+  .cal-line-to-add {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   /* ---------- What has no day waits on top, where it is seen ---------- */
@@ -36,10 +84,13 @@
     display: flex;
     gap: 14px;
     min-height: 30px;
-    margin-top: 8px;
-    padding-block: 2px 10px;
+    padding-block: 2px 8px;
     font-size: var(--text-ui);
     line-height: 1.5rem;
+  }
+  /* Nothing waits, so nothing is said. Its room stays, because something can be carried there. */
+  .cal-any.is-empty {
+    visibility: hidden;
   }
   .cal-any-name {
     appearance: none;
@@ -73,6 +124,9 @@
   }
 
   /* ---------- The days ---------- */
+  .cal-main {
+    min-width: 0;
+  }
   .cal-in {
     position: relative;
     isolation: isolate;
@@ -82,28 +136,29 @@
   .cal-month {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    margin-top: 6px;
   }
   .cal-day {
     position: relative;
     min-width: 0;
-    min-height: max(190px, 100dvh - 660px);
     padding: 8px 0 12px;
-    border-inline-start: 1px solid var(--faint);
+    border-top: 1px solid var(--hair);
     font-size: var(--text-xs);
     line-height: 1.125rem;
     cursor: pointer;
     transition: opacity 0.2s var(--soft);
   }
-  .cal-week > .cal-day:first-child,
-  .cal-month > .cal-day:nth-child(7n + 1) {
+  .cal-week > .cal-day {
+    min-height: max(190px, 100dvh - 260px);
+    border-inline-start: 1px solid var(--faint);
+  }
+  .cal-week > .cal-day:first-child {
     border-inline-start-color: transparent;
   }
   .cal-day-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 28px;
+    min-height: 32px;
     margin-bottom: 4px;
     padding-inline: 9px 7px;
     color: var(--pal-text-muted);
@@ -113,29 +168,33 @@
     appearance: none;
     display: grid;
     place-items: center;
-    min-width: 26px;
-    height: 26px;
+    min-width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
     border-radius: var(--round);
     background: none;
     color: var(--pal-text);
     font: inherit;
-    font-weight: 500;
+    font-size: var(--text-month);
     font-variant-numeric: tabular-nums;
     transition: background-color 0.16s var(--soft);
+  }
+  .cal-day.is-past .cal-num {
+    color: var(--pal-text-muted);
   }
   .cal-day.is-today .cal-num {
     background: var(--pal-accent);
     color: var(--pal-accent-contrast);
+    font-weight: 600;
   }
-  /* The day that is open leads down to its rows. */
+  /* The day whose card is open beside the others. */
   .cal-day::after {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0;
-    background: linear-gradient(transparent, var(--wash) 86%, transparent);
+    background: var(--wash);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--in) var(--soft);
@@ -155,7 +214,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
-    margin-inline: 5px;
+    margin-inline: 4px;
   }
   .cal-free {
     display: block;
@@ -163,19 +222,20 @@
     color: var(--pal-text-muted);
   }
 
-  /* One reminder: a soft box around its words, and the same underlined time as in the list. */
+  /* One reminder: a small box around its words, and the same underlined time as in the list. */
   .cal-ev {
     appearance: none;
     position: relative;
     display: grid;
     grid-template-columns: 7px minmax(0, 1fr);
-    gap: 0 6px;
-    width: fit-content;
+    gap: 0 8px;
+    width: 100%;
     max-width: 100%;
-    padding: 3px 8px 3px 7px;
+    padding: 4px 8px;
     border: 0;
-    border-radius: 6px;
-    background: var(--chip);
+    border-radius: 8px;
+    background: var(--pal-card);
+    box-shadow: inset 0 0 0 1px var(--chip-line);
     transition: background-color 0.16s ease-out;
     color: inherit;
     font: inherit;
@@ -183,6 +243,25 @@
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
+  }
+  .cal-any .cal-ev {
+    width: fit-content;
+  }
+  /* What is over needs no box. It is still there, and it still opens. */
+  .is-past .cal-ev {
+    background: none;
+    box-shadow: none;
+    color: var(--pal-text-muted);
+  }
+  /* What was done is there to look back, and quieter than what is still open. */
+  .cal-ev.is-done {
+    background: none;
+    box-shadow: none;
+    color: var(--pal-text-muted);
+  }
+  .cal-day:not(.is-past) .cal-ev.is-done .cal-title {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
   }
   .cal-ev > .dot {
     margin-top: calc((1lh - 7px) / 2);
@@ -218,7 +297,7 @@
     appearance: none;
     display: block;
     width: 100%;
-    padding: 2px 8px 2px 21px;
+    padding: 2px 8px 2px 23px;
     border: 0;
     background: none;
     color: var(--pal-text-muted);
@@ -259,31 +338,30 @@
   }
 
   /* ---------- A month ---------- */
-  .cal-month {
-    margin-top: 2px;
-  }
   .cal-dow {
-    padding: 0 9px;
+    padding: 0 12px;
     color: var(--pal-text-muted);
     font-size: var(--text-ui);
-    line-height: 1.75rem;
+    line-height: 2rem;
   }
+  /* All weeks fit into the window, five or six of them, and not so high that they look empty. */
   .cal-month > .cal-day {
-    min-height: max(104px, (100dvh - 460px) / 6);
-    padding: 4px 0 6px;
-    border-top: 1px solid var(--faint);
+    min-height: clamp(104px, (100dvh - 236px) / 5, 172px);
+    padding: 5px 0 8px;
+  }
+  .cal-month[data-weeks='6'] > .cal-day {
+    min-height: clamp(104px, (100dvh - 236px) / 6, 172px);
   }
   .cal-month .cal-day-head {
     justify-content: flex-start;
-    margin-bottom: 1px;
+    margin-bottom: 2px;
     padding-inline: 3px;
   }
   .cal-month .cal-items {
     gap: 3px;
-    margin-inline: 4px;
   }
   .cal-month .cal-ev {
-    padding-block: 2px;
+    padding-block: 3px;
   }
   .cal-month .cal-words {
     overflow: hidden;
@@ -294,8 +372,9 @@
   .cal-month .cal-time {
     font-variant-numeric: tabular-nums;
   }
+  /* The days of the months around it step back, and can still be read. */
   .is-outside :is(.cal-num, .cal-ev, .cal-more) {
-    opacity: 0.55;
+    opacity: 0.75;
   }
   /* The words need all of the room here. What is late still says it, with its own words. */
   @container cal (max-width: 1100px) {
@@ -309,38 +388,284 @@
       color: var(--late);
     }
   }
-  @container cal (min-width: 1300px) {
+  @container cal (min-width: 860px) {
     .cal-day {
       font-size: var(--text-ui);
       line-height: 1.25rem;
     }
+    .cal-dow,
     .cal-day-head {
       font-size: var(--text-sm);
     }
   }
 
-  /* ---------- What was pressed, with full rows ---------- */
-  @container stage (min-width: 1560px) {
-    .cal-opened {
-      width: calc(50% - 44px);
+  /* ---------- One day in full: beside the days, or below them where there is less room ---------- */
+  .cal-card {
+    --row-pad: 9px;
+    --hang: 8px;
+    margin-top: 26px;
+    padding: 20px 22px 22px;
+    border-radius: calc(var(--box) + 4px);
+    background: var(--pal-card);
+    box-shadow: inset 0 0 0 1px var(--faint);
+  }
+  .cal-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .cal-card-head > h2,
+  .cal-found > h2 {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .cal-card-head > p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+  }
+  .cal-card-ends {
+    display: flex;
+    margin-inline-end: -8px;
+  }
+  .cal-part {
+    margin: 18px 0 2px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+  .cal-part + .row::before {
+    display: none;
+  }
+  /* When, and what belongs to it, stand below the words, so that these begin on one line from top to bottom. */
+  :is(.cal-card, .cal-page) .row:not(.sub) > .row-line .row-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    line-height: 1.375rem;
+  }
+  /* Of a category only its dot stands there, right before the time, also when that takes a whole line. So the dot has
+     its place in the margin. A screen reader says its name. */
+  :is(.cal-card, .cal-page) .row-info:has(> .rem-tag) {
+    padding-inline-start: 15px;
+  }
+  :is(.cal-card, .cal-page) .row-info > .row-when {
+    max-width: 100%;
+  }
+  :is(.cal-card, .cal-page) .rem-tag {
+    order: -1;
+    width: 15px;
+    margin-inline: -15px -12px;
+  }
+  :is(.cal-card, .cal-page) .rem-tag > .tag > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :is(.cal-card, .cal-page) .rem-note-link {
+    color: var(--area-2);
+  }
+
+  @container stage (min-width: 1120px) {
+    .cal-view {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(296px, 24cqw, 372px);
+      gap: 0 clamp(24px, 2.2cqw, 40px);
+      align-items: start;
+    }
+    /* It stays in sight, and its own rows scroll when the day is very long. */
+    .cal-card {
+      position: sticky;
+      top: 6px;
+      box-sizing: border-box;
+      max-height: calc(100dvh - 118px);
+      margin-top: 8px;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+    }
+    /* In a card this narrow what can be done with a row stands behind one button, as on a phone. */
+    .cal-card .row-actions {
+      display: none;
+    }
+    .cal-card .row-info > .row-more {
+      position: absolute;
+      top: var(--row-pad);
+      right: -8px;
+      display: block;
+    }
+    .cal-card .row-line:has(.row-info > .row-more) > .row-words {
+      padding-inline-end: 30px;
+    }
+    .cal-card .row-line:has(.row-info > .row-more) > .row-words > .row-what {
+      margin-inline-end: -30px;
+    }
+    .cal-card .hover-row:not(:hover, :has(:focus-visible, .row-more [aria-expanded='true'])) .row-more .icon-btn {
+      color: transparent;
+    }
+    .cal-card .rem-under {
+      padding-inline-start: 0;
+    }
+  }
+
+  /* ---------- The page of a day on a phone ---------- */
+  .cal-page {
+    --row-pad: 12px;
+  }
+  .cal-page-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 18px;
+    margin-bottom: 12px;
+  }
+  .cal-page-head > h1 {
+    display: contents;
+    font-family: var(--head);
+    font-size: var(--text-title);
+    line-height: 1.2;
+    font-weight: 600;
+  }
+  .cal-page-number {
+    grid-row: 1 / 3;
+    font-size: var(--text-clock);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: lining-nums;
+  }
+  .cal-page-number ~ span {
+    align-self: end;
+  }
+  .cal-page-head > p {
+    grid-column: 2;
+    align-self: start;
+    margin: 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-row);
+    line-height: 1.5rem;
+  }
+  .cal-page-head:not(:has(.cal-page-number)) > :is(h1 > span, p) {
+    grid-column: 1 / -1;
+  }
+
+  /* ---------- Short lines: a day below the month on a phone, and what was found ---------- */
+  .cal-below {
+    margin-top: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hair);
+  }
+  .cal-below > h2 {
+    margin: 0;
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    font-weight: 600;
+  }
+  .cal-below > h2 > button {
+    appearance: none;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--head);
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: start;
+  }
+  .cal-count {
+    color: var(--pal-text-muted);
+    font-family: var(--font-book);
+    font-size: var(--text-row);
+    font-weight: 400;
+  }
+  .cal-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cal-line,
+  .cal-any-line {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    text-align: start;
+  }
+  .cal-line > .dot {
+    flex: none;
+  }
+  .cal-line > [data-leaf-words] {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cal-line-when {
+    flex: none;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-line-when.is-late {
+    color: var(--late);
+  }
+  .cal-any-line {
+    justify-content: space-between;
+    margin-top: 6px;
+    border-top: 1px solid var(--hair);
+    border-radius: 0;
+    color: var(--pal-text-muted);
+  }
+  @media (hover: hover) {
+    .cal-line:hover > [data-leaf-words],
+    .cal-any-line:hover > span {
+      text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
     }
   }
 
   /* ---------- Phones ---------- */
   @media (max-width: 700px) {
+    /* The one button in the top line is as mild as the page. It is there for the thumb and not for the eye. */
+    .cal-add:is(*, :hover) {
+      background: var(--pal-accent-soft);
+      color: var(--pal-accent);
+    }
     /* One press changes the view, so only the other one is there. */
-    .cal-range > [aria-pressed='true']:not(:focus-visible) {
-      display: none;
-    }
     .cal-range {
-      margin-inline-end: 0;
+      padding: 0;
+      background: none;
     }
-    .cal-ways > .btn,
-    .cal-range > .word {
-      padding-inline: 8px;
+    .cal-range > button {
+      padding-inline: 10px;
+      font-size: var(--text-row);
     }
-    /* The year only takes room here. A month says it anyway. */
-    .cal-year {
+    .cal-range > [aria-pressed='true']:not(:focus-visible) {
       display: none;
     }
     .cal-any {
@@ -348,15 +673,16 @@
       padding-block: 4px 8px;
       font-size: var(--text-sm);
     }
+    .cal-any.is-empty {
+      display: none;
+    }
     .cal-any-name {
       min-height: 26px;
       font-size: var(--text-ui);
     }
     .cal-any > .cal-items {
-      margin-top: 4px;
-    }
-    .cal-any > .cal-items {
       gap: 10px 6px;
+      margin-top: 4px;
     }
     .cal-any .cal-more {
       padding-block: 3px;
@@ -379,11 +705,10 @@
     }
     .cal-week > .cal-day {
       display: grid;
-      grid-template-columns: 74px minmax(0, 1fr);
+      grid-template-columns: 82px minmax(0, 1fr);
       min-height: 0;
-      padding: 5px 0;
-      border: 0;
-      border-top: 1px solid var(--faint);
+      padding: 6px 0;
+      border-inline-start: 0;
       font-size: var(--text-sm);
       line-height: 1.375rem;
     }
@@ -398,19 +723,33 @@
       margin-inline: 0;
       padding-block: 4px;
     }
+    .cal-week .cal-ev {
+      width: fit-content;
+    }
+    .cal-week .is-past .cal-ev {
+      padding-inline-start: 0;
+    }
 
     /* A month has only room for dots. */
     .cal-dow {
       padding: 0;
       text-align: center;
     }
-    .cal-month > .cal-day {
-      min-height: 58px;
-      border-inline-start: 0;
+    .cal-month > .cal-day,
+    .cal-month[data-weeks='6'] > .cal-day {
+      min-height: clamp(50px, 7.2dvh, 62px);
+      padding: 4px 0;
+      border-top: 0;
     }
     .cal-month .cal-day-head {
       justify-content: center;
+      margin-bottom: 3px;
       padding: 0;
+    }
+    .cal-month .cal-num {
+      min-width: 36px;
+      height: 36px;
+      font-size: var(--text-snug);
     }
     .cal-month .cal-items {
       display: flex;
@@ -425,42 +764,24 @@
       width: auto;
       padding: 0;
       background: none;
+      box-shadow: none;
     }
     .cal-month .cal-ev > .dot {
       display: block;
       margin: 0;
     }
-    .cal-month :is(.cal-words, .cal-more > span) {
+    .cal-month .cal-words {
       display: none;
     }
-    .cal-month .cal-more {
-      padding: 0;
-      font-size: var(--text-2xs);
-      line-height: 0.5rem;
-    }
-    .cal-month :is(.cal-ev, .cal-more)::before {
+    .cal-month .cal-ev::before {
       position: static;
     }
-    .cal-month .cal-more::before {
-      content: '+';
+    /* A dot is too small to say that something new has come. */
+    .cal-month > .cal-day:has(> .cal-items > .cal-lit):not(.is-today) .cal-num {
+      background: var(--pal-accent-soft);
     }
     .cal-month > .cal-day:has(.is-late):not(.is-today) .cal-num {
       color: var(--late);
-    }
-  }
-  @media (max-width: 379px) {
-    .cal-count {
-      display: none;
-    }
-  }
-  /* The arrows must not move while somebody goes from week to week, so here the name never shares their line. */
-  @media (max-width: 389px) {
-    .cal-ways {
-      flex: 1 0 100%;
-      margin-inline-start: -8px;
-    }
-    .cal-ways > .btn {
-      margin-inline-end: auto;
     }
   }
 }

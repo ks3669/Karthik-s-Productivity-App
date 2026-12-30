@@ -15,7 +15,7 @@ const wordsOnIt = () => {
     pen.fillRect(0, 0, 1, 1);
     return '#' + [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3).map(part => part.toString(16).padStart(2, '0')).join('');
   };
-  for (const area of document.querySelectorAll('.home-top, .timer, .ws-bar')) {
+  for (const area of document.querySelectorAll('.home, .timer, .ws-bar')) {
     const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
     for (let text = walk.nextNode(); text; text = walk.nextNode()) {
       const part = text.parentElement;
@@ -66,7 +66,7 @@ export async function readableOnThePicture(page, sizes) {
       await page.evaluate(([look, mode, sky]) => Object.assign(document.body.dataset, { themePalette: look, activeMode: mode, sky }), [look, mode, sky]);
       const hidden = await page.addStyleTag({ content: '* { transition: none !important }' });
       const parts = await page.evaluate(wordsOnIt);
-      const alone = await page.addStyleTag({ content: ':is(.home-top, .timer) :not(.sky, .sky *), .ws-bar *, ::placeholder { color: transparent !important }' });
+      const alone = await page.addStyleTag({ content: ':is(.home, .timer) :not(.sky, .sky *), .ws-bar *, ::placeholder { color: transparent !important }' });
       const shot = await page.screenshot({ animations: 'disabled' });
       for (const style of [hidden, alone]) await style.evaluate(one => one.remove());
       const behind = await eyes.evaluate(coloursBehind, [shot.toString('base64'), parts]);

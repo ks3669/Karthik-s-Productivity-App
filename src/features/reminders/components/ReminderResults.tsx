@@ -7,8 +7,9 @@ import { daysInOwnOrder, type OwnOrder } from '../../../domain/reminders/ownOrde
 import type { ReminderCategory, ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInList } from '../carry/useCarryInList';
 import { useDayFolds } from '../hooks/useDayFolds';
+import type { CalendarOnShow } from '../hooks/useCalendarOnShow';
 import type { ReminderLook } from '../hooks/useReminderLook';
-import { WeekAgendaView } from './WeekAgendaView';
+import { WeekAgendaView, type AddingAt } from './WeekAgendaView';
 import { byCategory, byDay, byNow, byPartOfDay, inOneLine, nothing, type RenderRow } from './listLayouts';
 
 /** By day, only today from morning to night, by category, or one line after the other. */
@@ -19,10 +20,12 @@ interface ReminderResultsProps {
   page: RefObject<HTMLElement | null>;
   carrying: Omit<Parameters<typeof useCarryInList>[1], 'items' | 'now'>;
   look: ReminderLook;
-  weekOffset: number;
-  onChangeWeekOffset: (offset: number) => void;
+  /** For the calendar: what it shows, and where the line to add one is open. */
+  calendar: CalendarOnShow;
   /** Begins a new reminder for a day (YYYY-MM-DD), or for no day. */
-  onAddOn: (day: string | null) => void;
+  onAddOn: (day: string | null, at?: AddingAt) => void;
+  addingAt: AddingAt | null;
+  addLine: ReactNode;
   now: Date;
   active: ReminderItem[];
   completed: ReminderItem[];
@@ -59,9 +62,10 @@ export function ReminderResults({
   page,
   carrying,
   look,
-  weekOffset,
-  onChangeWeekOffset,
+  calendar,
   onAddOn,
+  addingAt,
+  addLine,
   now,
   active,
   completed,
@@ -127,16 +131,17 @@ export function ReminderResults({
           {heading && <div className="grp">{heading}</div>}
           <WeekAgendaView
             reminders={active}
+            finished={completed}
             now={now}
-            weekOffset={weekOffset}
-            onChangeWeekOffset={onChangeWeekOffset}
-            onLight={carrying.show}
+            calendar={calendar}
             onAddOn={onAddOn}
+            addingAt={addingAt}
+            addLine={addLine}
             carrying={carrying}
             ownOrder={ownOrder}
-            renderReminderCard={(reminder, place) =>
-              renderRow(reminder, 'agenda', place, place.day ? 'thisDay' : 'anyDay')
-            }
+            query={query}
+            nothingFound={<NothingHere {...{ words, isElsewhere, onLookEverywhere, onAddQuery }} />}
+            renderReminderCard={(reminder, place, above) => renderRow(reminder, reminder.completed ? 'completed' : 'agenda', place, above)}
           />
         </div>
       ) : (

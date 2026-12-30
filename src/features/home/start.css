@@ -1,0 +1,180 @@
+/* The page to start with: one thing in the colour of the button it grew out of, and two minutes. At night the whole
+   window in a light colour would be too bright for tired eyes, so there only the button has it. */
+@layer components {
+  .start-page {
+    --ground: var(--pal-accent);
+    --ink: var(--pal-accent-contrast);
+    position: fixed;
+    z-index: var(--layer-window);
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(20px, env(safe-area-inset-left));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    color: var(--ink);
+    text-align: center;
+    outline: none;
+  }
+  body[data-active-mode='dark'] .start-page {
+    --ground: color-mix(in srgb, var(--pal-accent) 9%, var(--pal-bg));
+    --ink: var(--pal-text);
+  }
+  .start-skin {
+    position: fixed;
+    inset: 0;
+    background: var(--ground);
+    transform-origin: 0 0;
+  }
+  /* The light that leaves while the two minutes go by. */
+  .start-page > .two-minute-light {
+    position: fixed;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 9%, transparent) 88%, transparent);
+  }
+  .start-bar {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    min-height: 58px;
+  }
+  .start-page .btn-ghost,
+  .start-page .menu-wrap > .icon-btn {
+    color: inherit;
+  }
+  .start-bar :is(.start-stop, .menu-wrap > .icon-btn) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .start-page .btn-ghost:hover:not(:disabled),
+  .start-page .menu-wrap > .icon-btn:is(:hover, [aria-expanded='true']) {
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+    color: inherit;
+  }
+  .start-page :focus-visible {
+    outline-color: currentColor;
+  }
+  .start-stop {
+    margin-inline-start: -12px;
+    padding-inline: 8px 16px;
+    font-size: var(--text-base);
+  }
+  .start-bar > .menu-wrap {
+    margin-inline-end: -8px;
+  }
+  .start-main {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: min(100%, 44rem);
+    margin-inline: auto;
+    padding-block: 12px 11vh;
+  }
+  .start-words {
+    width: 100%;
+    min-width: 0;
+  }
+  .start-state {
+    margin: 0 0 10px;
+    font-size: var(--text-base);
+  }
+  .start-title {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--text-grand);
+    line-height: var(--text-grand--line-height);
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    /* A very long one shows its beginning, or it would push the button off a phone. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+  .start-detail {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 12px;
+    margin: 12px 0 0;
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    overflow-wrap: anywhere;
+  }
+  .start-clock {
+    margin-top: 26px;
+    font-size: var(--text-clock-start);
+    line-height: var(--text-clock-start--line-height);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .start-acts {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    margin-top: 30px;
+  }
+  .start-done {
+    min-width: 166px;
+    min-height: 60px;
+    padding: 8px 38px;
+    background: var(--pal-accent-contrast);
+    color: var(--pal-accent);
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    font-weight: 600;
+  }
+  .start-done:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-accent) 10%, var(--pal-accent-contrast));
+  }
+  body[data-active-mode='dark'] .start-done {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+  }
+  body[data-active-mode='dark'] .start-done:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pal-accent) 88%, var(--pal-bg));
+  }
+  .start-else {
+    min-height: 44px;
+    padding-inline: 18px;
+    font-size: var(--text-base);
+  }
+  .start-move {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .start-or {
+    flex-basis: 100%;
+    font-size: var(--text-base);
+  }
+  /* A phone that lies on its side. */
+  @media (max-height: 480px) {
+    .start-main {
+      padding-bottom: 12px;
+    }
+    .start-clock {
+      margin-top: 6px;
+    }
+    .start-acts {
+      flex-flow: row wrap;
+      justify-content: center;
+      margin-top: 10px;
+    }
+    .start-done {
+      min-height: 48px;
+    }
+  }
+}
