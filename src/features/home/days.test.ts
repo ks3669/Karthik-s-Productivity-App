@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
-import { dayAtAGlance, homeDays, type DayLine } from './days';
+import { dayAtAGlance, homeDays, inParts, type DayLine } from './days';
 
 const TODAY = '2026-12-23';
 const TOMORROW = '2026-12-24';
@@ -65,21 +65,31 @@ describe('today on Home', () => {
     expect(today(all, NOW)).toEqual(['Weekly review, since Dec 21 *']);
   });
 
-  it('does not list what stands on the start card, and nothing else goes with it', () => {
-    const passport = task('Renew the passport', '2026-12-19');
-    const all = [passport, task('Lunch', TODAY, '12:30'), task('Someday')];
-    expect(today(all, NOW, { onCard: passport })).toEqual(['Lunch, 12:30 PM', 'Someday, any day']);
-    expect(today(all, NOW, { onCard: all[2] })).toEqual(['Renew the passport, since Dec 19 *', 'Lunch, 12:30 PM']);
-    // Damaged data can hold an id twice. Then only the one on the card is left out.
-    const twin = task('Lunch with Nora', TODAY, '13:00', { id: passport.id });
-    expect(today([passport, twin], NOW, { onCard: passport })).toEqual(['Lunch with Nora, 1:00 PM']);
+  it('stands under small headings from morning to night, between what is left from before and any day', () => {
+    const all = [
+      task('Someday'), task('Buy milk', TODAY), task('Party', TODAY, '21:30'), task('Dinner', TODAY, '18:00'), task('Lunch', TODAY, '12:30'),
+      task('Call the bank', TODAY, '15:00'), task('Stand-up', TODAY, '09:00'), task('Renew the passport', '2026-12-19')
+    ];
+    const parts = (...given: Parameters<typeof homeDays>) =>
+      inParts(homeDays(...given).today).map(({ name, lines }) => [name, ...lines.map(({ words }) => words)]);
+    expect(parts(all, NOW)).toEqual([
+      ['From before', 'Renew the passport'], ['Morning', 'Stand-up'], ['Afternoon', 'Lunch', 'Call the bank'], ['Evening', 'Dinner'],
+      ['Night', 'Party'], ['Any time today', 'Buy milk'], ['Any day', 'Someday']
+    ]);
+    // A part without anything has no heading, and what is only counted stands where it was left out.
+    const before = ['14', '15', '16', '17', '18'].map((day) => task(`From ${day}`, `2026-12-${day}`));
+    expect(parts([...before, ...hourly(13, 21)], NOW)).toEqual([
+      ['From before', 'From 16', 'From 17', 'From 18', '2 more from before'], ['Afternoon', 'At 13', 'At 14', 'At 15', 'At 16'],
+      ['Evening', 'At 17', 'At 18', 'At 19', 'At 20', '1 more today']
+    ]);
+    expect(parts([], NOW)).toEqual([]);
   });
 
   it('keeps the order somebody gave the day by hand on the Reminders page', () => {
     const all = [task('Stand-up', TODAY, '09:00'), task('Lunch', TODAY, '12:30'), task('Buy milk', TODAY), task('Dentist', TOMORROW, '14:30'), task('Pack', TOMORROW)];
     const order = { today: ['Buy milk', 'Stand-up', 'Lunch'], [`day:${TOMORROW}`]: ['Pack', 'Dentist'] };
-    expect(today(all, NOW, { order })).toEqual(['Buy milk', 'Stand-up, since 9:00 AM *', 'Lunch, 12:30 PM']);
-    expect(tomorrow(all, NOW, { order })).toEqual(['Pack', 'Dentist, 2:30 PM']);
+    expect(today(all, NOW, order)).toEqual(['Buy milk', 'Stand-up, since 9:00 AM *', 'Lunch, 12:30 PM']);
+    expect(tomorrow(all, NOW, order)).toEqual(['Pack', 'Dentist, 2:30 PM']);
   });
 
   it('leaves out what is done, and what comes later', () => {
@@ -94,11 +104,6 @@ describe('a day that is too long', () => {
     const all = [...before, task('Lunch', TODAY, '12:30')];
     expect(today(all, NOW)).toEqual([
       'From 16, since Dec 16 *', 'From 17, since Dec 17 *', 'From 18, since Dec 18 *', '2 more from before', 'Lunch, 12:30 PM'
-    ]);
-    // One of those that are only counted is on the start card. It is not counted as well.
-    expect(today(all, NOW, { onCard: before[0] })[3]).toBe('1 more from before');
-    expect(today(before, NOW, { onCard: before[4] })).toEqual([
-      'From 16, since Dec 16 *', 'From 17, since Dec 17 *', '2 more from before'
     ]);
   });
 
@@ -212,6 +217,20 @@ describe('today in one sentence', () => {
     ]);
   });
 
+  it('counts for Home what is still open, and never says how many are done', () => {
+    const count = (...all: ReminderItem[]) => dayAtAGlance(all, NOW).count;
+    expect(count(lunch)).toBe('1 task today');
+    expect(count(late, lunch, task('Buy milk', TODAY))).toBe('3 tasks today');
+    // What is left from before is waiting today as well.
+    expect(count(old, lunch)).toBe('2 tasks today');
+    expect(count(old, task('Taxes', '2026-12-20'))).toBe('2 tasks left from before');
+    expect(count(doneAt(23), lunch)).toBe('1 task left');
+    expect(count(doneAt(23))).toBe('All done today');
+    expect(count(doneAt(22))).toBe('Nothing planned today');
+    // Neither any day nor next week is today.
+    expect(count(task('Someday'), task('Rent', '2027-01-01'))).toBe('Nothing planned today');
+  });
+
   it('knows how much of today is done, for the boat, and whether nothing at all is open', () => {
     const glance = (...all: ReminderItem[]) => { const { done, isFree } = dayAtAGlance(all, NOW); return [done, isFree]; };
     expect(glance()).toEqual([0, true]);
@@ -235,7 +254,7 @@ describe('damaged data', () => {
     expect(today(odd, NOW)).toEqual(['Stand-up, 11:00 AM', 'Number for a date, any day', 'Untitled, any day']);
     for (const list of [null, undefined, 'x', {}, 7]) {
       expect([today(list, NOW), tomorrow(list, NOW)]).toEqual([[], ['Nothing planned yet.']]);
-      expect(dayAtAGlance(list, NOW)).toEqual({ said: 'Nothing planned for today.', done: 0, isFree: true });
+      expect(dayAtAGlance(list, NOW)).toEqual({ count: 'Nothing planned today', said: 'Nothing planned for today.', done: 0, isFree: true });
     }
   });
 
@@ -262,7 +281,7 @@ describe('damaged data', () => {
   it('changes nothing it is given', () => {
     const all = [task('b', TODAY), task('a', TODAY, '09:00'), task('c')];
     const before = structuredClone(all);
-    homeDays(all, NOW, { onCard: all[0], order: { today: ['b', 'a'] } });
+    homeDays(all, NOW, { today: ['b', 'a'] });
     expect(all).toEqual(before);
   });
 });

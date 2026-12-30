@@ -26,6 +26,8 @@ import {
   WORKSPACE_SERVICE_ORDER
 } from '../core/theme/workspaceServices';
 import { arriveOnPage, leavePage } from '../core/ui/glide';
+import { LeafPlaces } from '../core/ui/LeafPlaces';
+import { useLeaves, type LeafKind } from '../core/ui/leaves';
 import { HeaderSlotProvider } from '../core/ui/PageHeader';
 import { Said } from '../core/ui/Said';
 import { SEARCH_KEYS } from '../core/ui/searchKeys';
@@ -33,6 +35,7 @@ import { switchOffBehind } from '../core/ui/useFocusTrap';
 import { useSidebar } from '../core/ui/useSidebar';
 import { useEmailReview } from '../features/gmail/useEmailReview';
 import { usePomodoroContext } from '../features/pomodoro/provider';
+import { AccountButton } from './AccountButton';
 import { MobileDock } from './MobileDock';
 import { holdNewVersion } from './newVersion';
 import { prefetchService } from './prefetch';
@@ -73,6 +76,16 @@ const WORKSPACE_NAV: NavEntry[] = [
     area: WORKSPACE_SERVICE_AREAS[id]
   }))
 ];
+
+/** How each page is called on the way back to it. */
+const PAGE_NAMES: Record<AppView, string> = { ...WORKSPACE_SERVICE_LABELS, home: 'Home', settings: 'Settings', about: 'About' };
+/** What lies open belongs to one of the places, wherever it was opened. That one is lit in the menu. */
+const PLACE_OF: Record<LeafKind, AppView> = { today: 'reminder', start: 'reminder', reminder: 'reminder', note: 'notes', day: 'calendar' };
+
+function useLitPlace(page: AppView): AppView {
+  const top = useLeaves().at(-1);
+  return top ? PLACE_OF[top.kind] : page;
+}
 
 function BrandMark() {
   return (
@@ -160,12 +173,6 @@ function WorkspaceMenu({
         )}
       </div>
 
-      <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
-        <Search size={16} aria-hidden="true" />
-        <span className="ws-nav-text">Search</span>
-        <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
-      </button>
-
       <nav className="ws-nav" aria-label="Core tools">
         {WORKSPACE_NAV.map((item) => {
           const Icon = item.icon;
@@ -174,6 +181,7 @@ function WorkspaceMenu({
             <button
               key={item.id}
               type="button"
+              data-place={item.id}
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               className={`ws-nav-item ${item.area ?? ''}${active ? ' is-active' : ''}`}
@@ -194,6 +202,11 @@ function WorkspaceMenu({
       </nav>
 
       <div className="ws-sidebar-footer">
+        <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
+          <Search size={16} aria-hidden="true" />
+          <span className="ws-nav-text">Search</span>
+          <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
+        </button>
         <NotificationButton placement="sidebar" />
         {status === 'guest' && (
           <button type="button" className="ws-nav-item auth-signin-btn" onClick={() => openAuthModal('signin')}>
@@ -224,9 +237,11 @@ function WorkspaceMenu({
 }
 
 function WorkspaceHeader({
-  sidebar, activeView, scrolled, setHeaderSlot, canGoBack, canGoForward, onBack, onForward
+  sidebar, activeView, account, scrolled, setHeaderSlot, canGoBack, canGoForward, onBack, onForward
 }: Pick<AppShellProps, 'activeView' | 'canGoBack' | 'canGoForward' | 'onBack' | 'onForward'> & {
   sidebar: Sidebar;
+  /** The button to the account, for the page that has it. */
+  account: ReactNode;
   scrolled: boolean;
   setHeaderSlot: (node: HTMLElement | null) => void;
 }) {
@@ -259,12 +274,7 @@ function WorkspaceHeader({
             </button>
           </div>
         )}
-        {compact && activeView === 'home' && (
-          <span className="ws-brand">
-            <BrandMark />
-            <span>Productivity Hub</span>
-          </span>
-        )}
+        {compact && account}
       </div>
       <div className="ws-bar-page" ref={setHeaderSlot} />
       <div className="ws-bar-end">
@@ -294,7 +304,8 @@ function useFrame({ compact, mode, setOpen }: ReturnType<typeof useSidebar>, isP
 
 /**
  * The frame around every page: the sidebar on computers, the bar with five buttons on phones and
- * tablets, and one bar at the top that each page fills with its own name and actions.
+ * tablets, and one bar at the top that each page fills with its own name and actions. Above the page is the
+ * room for what is opened on it.
  */
 export function AppShell({
   activeView,
@@ -321,12 +332,13 @@ export function AppShell({
   useEffect(() => holdNewVersion('timer', pomo.isRunning), [pomo.isRunning]);
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
   const { mode } = sidebar;
+  const lit = useLitPlace(activeView);
   const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;
   const frame = useFrame(sidebar, activeView === 'pomodoro' && pomo.view === 'scene');
 
   /** Closing the menu gives its room to the page, and the page moves there as softly as to another one. */
   const chooseMenu = (choice: typeof mode) => {
-    leavePage();
+    leavePage(null);
     sidebar.choose(choice);
   };
   useLayoutEffect(arriveOnPage, [mode]);
@@ -345,7 +357,7 @@ export function AppShell({
 
           {frame !== 'dock' && frame !== 'full' && (
             <WorkspaceMenu
-              sidebar={sidebar} activeView={activeView} onNavigate={onNavigate} onSearch={onSearch}
+              sidebar={sidebar} activeView={lit} onNavigate={onNavigate} onSearch={onSearch}
               auth={auth} pendingGmailCount={pendingGmailCount} timeLeft={timeLeft}
               syncIssue={syncIssue} chooseMenu={chooseMenu}
             />
@@ -356,6 +368,14 @@ export function AppShell({
             <WorkspaceHeader
               sidebar={sidebar} activeView={activeView} scrolled={scrolled} setHeaderSlot={setHeaderSlot}
               canGoBack={canGoBack} canGoForward={canGoForward} onBack={onBack} onForward={onForward}
+              account={activeView === 'home' && (
+                <AccountButton
+                  accountId={isAuthenticated ? user?.id : undefined}
+                  label={isAuthenticated ? 'Account settings' : 'Guest settings'}
+                  syncIssue={syncIssue}
+                  onOpen={() => onNavigate('settings')}
+                />
+              )}
             />
 
             <div
@@ -369,15 +389,14 @@ export function AppShell({
               <WaitingWork />
               {children}
             </div>
+            <LeafPlaces page={PAGE_NAMES[activeView]} hasCards={frame !== 'dock'} />
             <Said />
           </div>
 
           {frame === 'dock' && (
             <MobileDock
               items={WORKSPACE_NAV}
-              activeView={activeView}
-              accountId={isAuthenticated ? user?.id : undefined}
-              settingsLabel={isAuthenticated ? 'Account settings' : 'Guest settings'}
+              activeView={lit}
               syncIssue={syncIssue}
               timeLeft={timeLeft}
               onNavigate={onNavigate}

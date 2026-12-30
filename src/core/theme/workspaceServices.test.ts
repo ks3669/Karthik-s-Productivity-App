@@ -6,8 +6,8 @@ import {
 } from './workspaceServices';
 
 describe('workspaceServices', () => {
-  it('orders Reminders first, Notes middle, and Focus Timer last', () => {
-    expect(WORKSPACE_SERVICE_ORDER).toEqual(['reminder', 'notes', 'pomodoro']);
+  it('orders the Calendar first, then Reminders and Notes, and Focus Timer last', () => {
+    expect(WORKSPACE_SERVICE_ORDER).toEqual(['calendar', 'reminder', 'notes', 'pomodoro']);
   });
 
   it('uses Focus Timer everywhere in user-facing labels (never Pomodoro)', () => {

@@ -1,0 +1,132 @@
+/* One reminder that is open on its own. */
+@layer components {
+  .opened {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .opened-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0 14px;
+  }
+  .opened-head > .tick {
+    width: 22px;
+    height: 22px;
+    margin-top: calc((var(--text-opened) * 1.15 - 22px) / 2);
+  }
+  .opened-head > .leaf-title {
+    flex: 1;
+    min-width: 0;
+  }
+  .opened-title {
+    border-radius: 4px;
+    text-decoration: line-through;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 2px;
+    transition: color 0.3s var(--soft), text-decoration-color 0.3s var(--soft);
+  }
+  .opened-title[role='button'] {
+    cursor: text;
+  }
+  .opened-title.is-edited {
+    outline: none;
+    box-shadow: 0 2px 0 -1px var(--pal-accent);
+  }
+  .opened.is-done .opened-title {
+    color: var(--pal-text-muted);
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  /* All below the title stands on the line of its words. */
+  .opened > :not(.opened-head, .opened-start) {
+    margin-inline-start: 36px;
+  }
+  .opened-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-row);
+  }
+  .opened-when {
+    appearance: none;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
+  .opened-when:disabled {
+    text-decoration: none;
+  }
+  .opened-when.is-late {
+    color: var(--late);
+  }
+  .opened-calendar.is-on {
+    margin-bottom: 8px;
+  }
+  .opened-part {
+    margin-top: 18px;
+  }
+  .opened-part > .section-label {
+    margin-bottom: 4px;
+  }
+  /* The steps begin where the words of the title begin. */
+  .opened .sub {
+    padding-inline-start: 0;
+  }
+  .opened .rem-under {
+    padding-inline-start: 0;
+  }
+  .opened-add {
+    margin-inline-start: -10px;
+  }
+  .opened-note {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    margin-top: 6px;
+    padding: 10px 14px 10px 16px;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--tile-2);
+    color: var(--pal-text);
+    font: inherit;
+    font-size: var(--text-row);
+    text-align: start;
+  }
+  .opened-note > svg {
+    flex: none;
+    color: var(--area-2);
+  }
+  .opened-note > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The way to begin stays in sight, however many steps there are. */
+  .opened-start {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-top: 28px;
+    background: linear-gradient(transparent, var(--ground) 26px);
+  }
+  .opened-start > .btn {
+    width: 100%;
+    min-height: 56px;
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    font-weight: 600;
+  }
+}

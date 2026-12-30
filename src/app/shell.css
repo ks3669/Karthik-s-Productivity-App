@@ -257,6 +257,13 @@
   .ws-bar[data-scrolled='true'] {
     border-bottom-color: var(--pal-border);
   }
+  /* While something lies open on the page (`LeafPlaces`), nothing of the page may lie above it. */
+  .ws-bar[inert] {
+    z-index: auto;
+  }
+  .ws-stage-body[inert] {
+    isolation: isolate;
+  }
   .ws-bar-start,
   .ws-bar-end,
   .ws-history {
@@ -393,6 +400,23 @@
     max-width: 45rem;
   }
 
+  /* The calendar needs room for seven days and the card of one beside them. */
+  body[data-view='calendar'] {
+    --page-width: 96rem;
+  }
+  body[data-view='calendar'] .ws-shell:not([data-sidebar='dock']) :is(.ws-bar, .ws-stage-body, .snow) {
+    --least: 60px;
+    --left: max(var(--least), (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
+    --right: 0px;
+  }
+  body[data-view='calendar'] .ws-shell[data-sidebar='hidden'] :is(.ws-bar, .ws-stage-body, .snow) {
+    --least: 92px;
+    --right: 80px;
+  }
+  body[data-view='calendar'] .ws-shell:not([data-sidebar='dock']) .ws-bar {
+    min-height: 92px;
+  }
+
   /* Home reaches from edge to edge, because its picture does. Its words keep to the middle by themselves.
      The sky begins behind the bar, so both look like one. */
   body[data-view='home'] {
@@ -499,6 +523,9 @@
     body[data-view='home'] {
       --page-width: 500rem;
     }
+    body[data-view='calendar'] {
+      --page-width: 72rem;
+    }
     .ws-stage {
       --left: max(0px, (100cqw - 2 * var(--gutter) - var(--page-width)) / 2);
       --right: 0px;
@@ -514,9 +541,6 @@
     .ws-bar-start:not(:empty) {
       padding-inline-end: 12px;
     }
-    .ws-bar .ws-brand {
-      padding: 0;
-    }
     .ws-stage-body {
       padding-bottom: 32px;
     }
@@ -529,9 +553,20 @@
       padding-inline-start: 4px;
     }
   }
+  /* The account on Home. Its picture begins where the page begins. */
+  .ws-account {
+    position: relative;
+    margin-inline-start: -8px;
+    color: var(--pal-text);
+  }
+  .ws-account > .ws-alert-dot {
+    top: 5px;
+    right: 5px;
+  }
   .ws-mobile-auth {
     display: flex;
     gap: 4px;
+    margin-inline-end: -12px;
   }
   /* On a small phone what stands in the top line moves closer together. */
   @media (max-width: 389px) {
@@ -542,17 +577,8 @@
       padding: 0;
     }
   }
-  /* Home has one button more there, and somebody without an account two others. */
-  @media (max-width: 399px) {
-    body[data-view='home'] .ws-bar:has(.ws-mobile-auth) .ws-brand > span {
-      display: none;
-    }
-  }
-  /* On a very small one the buttons are narrower too, and they need the room more than the app's name. */
+  /* On a very small one the buttons are narrower too. */
   @media (max-width: 349px) {
-    .ws-bar .ws-brand > span {
-      display: none;
-    }
     .ws-bar :is(.ws-bar-end, .page-actions, .menu-wrap) > .icon-btn {
       width: 36px;
     }
@@ -641,14 +667,12 @@
     height: 26px;
     border-radius: var(--round);
   }
-  .ws-mobile-tab.is-active > .ws-mobile-tab-icon:not(.has-avatar) {
+  .ws-mobile-tab.is-active > .ws-mobile-tab-icon {
     padding-inline: 15px;
     background: var(--tile, var(--pal-accent-soft));
   }
-  .ws-mobile-tab.is-active .has-avatar > :first-child {
-    box-shadow: 0 0 0 2px var(--pal-bg), 0 0 0 3.5px var(--pal-accent);
-  }
-  .ws-mobile-tab-alert {
+  /* Something is wrong, for example with the sync. It stands on the corner of a sign. */
+  .ws-alert-dot {
     position: absolute;
     top: 0;
     right: -3px;

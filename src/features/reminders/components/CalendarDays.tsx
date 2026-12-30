@@ -1,3 +1,4 @@
+import { leafKey } from '../../../core/ui/leaves';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import { whileCarried } from '../carry/calendarPlace';
 import type { CalendarCarry } from '../carry/useCarryInCalendar';
@@ -16,9 +17,8 @@ interface EntriesProps extends CalendarCarry {
   most: number;
   now: Date;
   isCut?: (item: ListedReminder) => boolean;
-  onEntry: (id: string) => void;
   /** Shows all of them. */
-  onMore: () => void;
+  onMore: (from: HTMLElement) => void;
 }
 
 /** Reminders below each other, or as many as there is room for and how many more there are. */
@@ -30,7 +30,6 @@ export function CalendarEntries({
   most,
   now,
   isCut,
-  onEntry,
   onMore,
   inHand,
   held,
@@ -44,7 +43,7 @@ export function CalendarEntries({
   const { shown, more } = firstOf(arrange(here.items), most, (item) => isGap(item) || isLanded(item));
   const line = (item: ListedReminder, className?: string) => (
     <li key={turnOf(item)} className={className}>
-      <CalendarEntry item={item} now={now} isCut={isCut?.(item) ?? false} onPress={() => onEntry(item.reminder.id)} />
+      <CalendarEntry item={item} now={now} isCut={isCut?.(item) ?? false} />
     </li>
   );
   const lines = shown.map((item) =>
@@ -62,7 +61,7 @@ export function CalendarEntries({
       {lines}
       {more > 0 && (
         <li>
-          <button type="button" className="cal-more" tabIndex={-1} onClick={onMore}>
+          <button type="button" className="cal-more" tabIndex={-1} onClick={(event) => onMore(event.currentTarget)}>
             {more}
             <span> more</span>
           </button>
@@ -78,10 +77,11 @@ interface CalendarDaysProps extends CalendarCarry {
   /** The first day of the month on show. Days of the months around it are paler. */
   month: Date;
   now: Date;
-  /** The day that is open below. */
+  /** On a phone the names of the days are one letter, and a day opens on its own. */
+  isNarrow: boolean;
+  /** The day that is open beside them. */
   openDay: string | null;
-  onDay: (iso: string) => void;
-  onEntry: (iso: string, id: string) => void;
+  onDay: (iso: string, from: HTMLElement) => void;
 }
 
 /** It may have more words than a day of the week shows. */
@@ -97,18 +97,20 @@ export function CalendarDays({
   days,
   month,
   now,
+  isNarrow,
   openDay,
   onDay,
-  onEntry,
   ...carried
 }: CalendarDaysProps) {
   const isMonth = view === 'month';
+  /** The day around a part of it. The page of a day grows out of all of it. */
+  const press = (iso: string, part: Element) => onDay(iso, part.closest<HTMLElement>('.cal-day')!);
   return (
     <>
       {isMonth &&
         days.slice(0, 7).map(({ date }, weekday) => (
           <span key={`weekday-${weekday}`} className="cal-dow" aria-hidden="true">
-            {weekdayName(date)}
+            {weekdayName(date, undefined, isNarrow ? 'narrow' : 'short')}
           </span>
         ))}
       {days.map((day, place) => {
@@ -125,9 +127,10 @@ export function CalendarDays({
           <div
             key={place}
             data-day={iso}
+            data-opens={isNarrow ? leafKey('day', iso) : undefined}
             className={['cal-day', ...Object.entries(is).flatMap(([name, isSo]) => (isSo ? [name] : []))].join(' ')}
             onClick={(event) => {
-              if (!(event.target as Element).closest('button')) onDay(iso);
+              if (!(event.target as Element).closest('button')) press(iso, event.currentTarget);
             }}
           >
             <div className="cal-day-head">
@@ -135,10 +138,11 @@ export function CalendarDays({
               <button
                 type="button"
                 className="cal-num"
-                aria-pressed={openDay === iso}
+                aria-pressed={isNarrow ? undefined : openDay === iso}
                 aria-label={dayLabel(day, view, now)}
                 data-tooltip={items.length > 0 ? howMany(items.length) : undefined}
-                onClick={() => onDay(iso)}
+                data-leaf-words
+                onClick={(event) => press(iso, event.currentTarget)}
               >
                 {date.getDate()}
               </button>
@@ -152,8 +156,7 @@ export function CalendarDays({
               most={MOST_ON_A_DAY[view]}
               now={now}
               isCut={isMonth ? always : isLong}
-              onEntry={(id) => onEntry(iso, id)}
-              onMore={() => onDay(iso)}
+              onMore={(from) => press(iso, from)}
             />
             {!isMonth && !isOver && here.items.length === 0 && (
               <span className="cal-free" aria-hidden="true">

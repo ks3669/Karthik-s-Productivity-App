@@ -1,4 +1,4 @@
-/* Home: what else is for today, and the next days as a row to press. */
+/* Today from morning to night, and the next days as a row to press. */
 @layer components {
   .days {
     --hang: 14px;
@@ -16,6 +16,20 @@
   }
   .day.is-away {
     visibility: hidden;
+  }
+  /* The parts of today. Small and quiet: they only say where one is. */
+  .day-part {
+    margin: 18px 0 2px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+  .day-part:first-child {
+    margin-top: 2px;
+  }
+  .day-part + .row::before {
+    display: none;
   }
   .day-head {
     display: flex;
@@ -41,18 +55,28 @@
     padding-block: var(--row-pad);
     cursor: pointer;
   }
-  .days .row-words:focus-visible {
+  .days .row-title:focus-visible {
     outline-color: transparent;
   }
-  .days .hover-row:has(> .row-words:focus-visible)::after {
+  .days .hover-row:has(> .row-words > .row-title:focus-visible)::after {
     --lit: color-mix(in srgb, var(--pal-accent) 16%, transparent);
   }
   .days .is-more .row-title {
     color: var(--pal-text-muted);
   }
-  /* With the space behind it, which a screen reader needs, the time is as far away as on every other page. */
-  .days .row-title {
-    padding-inline-end: 8px;
+  /* When, and the note behind it, stand below the words, so that these begin on one line from top to bottom. */
+  .days .row-info {
+    display: flex;
+    align-items: center;
+    line-height: 1.375rem;
+  }
+  .days .row-info > .dot {
+    margin-inline-end: -5px;
+  }
+  .day-note {
+    max-width: 100%;
+    min-width: 0;
+    color: var(--area-2);
   }
   /* Without circles the words begin at the edge, and so does the thin line. */
   .days .is-plain > .row + .row::before {

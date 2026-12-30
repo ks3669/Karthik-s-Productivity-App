@@ -20,11 +20,24 @@ export function weekTitle(first: Date, last: Date, language?: string): string {
   return format.resolvedOptions().locale.startsWith('en') ? title.replace(/\s*–\s*/, ' to ') : title;
 }
 
-/** "December 2026". */
-export const monthTitle = (month: Date, language?: string) =>
-  month.toLocaleDateString(language, { month: 'long', year: 'numeric' });
+/** "December". The year is said beside it, and quieter. */
+export const monthName = (month: Date, language?: string) => month.toLocaleDateString(language, { month: 'long' });
 
-export const weekdayName = (date: Date, language?: string) => date.toLocaleDateString(language, { weekday: 'short' });
+/** "Wed", or "W" where a phone has only room for that. */
+export const weekdayName = (date: Date, language?: string, weekday: 'short' | 'narrow' = 'short') =>
+  date.toLocaleDateString(language, { weekday });
+
+/** What a day is called on its card, and what stands below that: "Tomorrow" and "Thursday", "January 8" and "Friday". */
+export function dayNames(date: Date, now: Date, language?: string): { name: string; about: string } {
+  const away = (['Yesterday', 'Today', 'Tomorrow'] as const).find(
+    (_, at) => addDays(startOfDay(now), at - 1).getTime() === date.getTime()
+  );
+  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric';
+  return {
+    name: away ?? date.toLocaleDateString(language, { month: 'long', day: 'numeric', year }),
+    about: date.toLocaleDateString(language, { weekday: 'long' })
+  };
+}
 
 /** "Wednesday, December 23", or "Wed, Dec 23" where there is little room. Another year is said too. */
 export function dayTitle(date: Date, now: Date, { short = false } = {}, language?: string): string {
@@ -33,9 +46,9 @@ export function dayTitle(date: Date, now: Date, { short = false } = {}, language
   return date.toLocaleDateString(language, { weekday: length, month: length, day: 'numeric', year });
 }
 
-export const howMany = (count: number) => `${count} ${count === 1 ? 'reminder' : 'reminders'}`;
+export const howMany = (count: number) => `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
-/** What a screen reader hears: "Today Wed · Dec 23, 2 reminders", in a month "Wednesday, December 23, 2 reminders". */
+/** What a screen reader hears: "Today Wed · Dec 23, 2 tasks", in a month "Wednesday, December 23, 2 tasks". */
 export function dayLabel(
   { date, isToday, items }: CalendarDay,
   view: CalendarView,

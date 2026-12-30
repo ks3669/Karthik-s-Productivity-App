@@ -57,14 +57,14 @@ afterEach(async () => {
 });
 
 it('starts with a short list of places', () => {
-  expect(names()).toEqual(['Reminders', 'Notes', 'Focus Timer', 'Home', 'Settings']);
+  expect(names()).toEqual(['Calendar', 'Reminders', 'Notes', 'Focus Timer', 'Home', 'Settings']);
 });
 
 it('moves with the arrow keys, around the ends too, and Enter opens the marked line', async () => {
   expect(chosen()).toBe(0);
   await key('ArrowDown');
   expect(chosen()).toBe(1);
-  expect(host.querySelector('[role="status"]')?.textContent).toBe('Notes');
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Reminders');
   await key('ArrowUp');
   await key('ArrowUp');
   expect(chosen()).toBe(lines().length - 1);

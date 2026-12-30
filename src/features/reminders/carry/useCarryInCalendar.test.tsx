@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STORAGE_KEYS } from '../../../core/storage/keys';
+import { STORAGE_KEYS, WEEKS_KEY } from '../../../core/storage/keys';
 import { setActiveUserScopeId } from '../../../core/storage/scope';
+import { leaveLeaves, openLeaves } from '../../../core/ui/leaves';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { CalendarHeader } from '../components/CalendarHeader';
 import { WeekAgendaView } from '../components/WeekAgendaView';
+import { useCalendarOnShow } from '../hooks/useCalendarOnShow';
 import { useOwnOrder } from '../hooks/useOwnOrder';
 import { useReminderChanges } from '../hooks/useReminderChanges';
 import { useReminders } from '../hooks/useReminders';
@@ -50,18 +53,20 @@ function Page({ canMove = true }) {
   const own = useOwnOrder(saved.reminders, NOW);
   const say = (words: string, offers: { undo?: () => void } = {}) => void said.push({ words, ...offers });
   const { changes } = useReminderChanges(saved, { ...own, say });
-  const [week, setWeek] = useState(0);
+  const calendar = useCalendarOnShow(NOW);
   page = { saved };
   return (
-    <WeekAgendaView
-      reminders={saved.activeReminders}
-      now={NOW}
-      weekOffset={week}
-      onChangeWeekOffset={setWeek}
-      ownOrder={own.ownOrder}
-      carrying={canMove ? { onLift, onPutDown: changes.putDown, say } : undefined}
-      renderReminderCard={({ id, title }) => <div key={id} className="row">{title}</div>}
-    />
+    <>
+      <CalendarHeader calendar={calendar} now={NOW} isAdding={false} onAdd={() => {}}>{null}</CalendarHeader>
+      <WeekAgendaView
+        reminders={saved.activeReminders}
+        now={NOW}
+        calendar={calendar}
+        ownOrder={own.ownOrder}
+        carrying={canMove ? { onLift, onPutDown: changes.putDown, say } : undefined}
+        renderReminderCard={({ id, title }) => <div key={id} className="row">{title}</div>}
+      />
+    </>
   );
 }
 
@@ -73,6 +78,8 @@ const isMonth = () => stage.querySelector('.cal-month') !== null;
 function boxOf(this: Element) {
   if (this.matches('.cal-any')) return new DOMRect(100, 100, 700, 30);
   if (this.matches('.cal-in')) return new DOMRect(100, 200, 700, 500);
+  // One day in full stands below the others.
+  if (this.matches('.cal-card')) return new DOMRect(100, 760, 700, 100);
   const day = all('.cal-day').indexOf(this as HTMLElement);
   if (day < 0) return new DOMRect(0, 0, 900, 900);
   return new DOMRect(100 + (day % 7) * 100, 200 + Math.floor(day / 7) * 100, 100, isMonth() ? 100 : 500);
@@ -138,6 +145,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'], now: NOW });
   window.localStorage.clear();
+  // A week. The month has its own tests below.
+  window.localStorage.setItem(WEEKS_KEY, '1');
   setActiveUserScopeId(null);
   said = [];
   finger = false;
@@ -153,6 +162,7 @@ beforeEach(() => {
   HTMLElement.prototype.getAnimations = () => [];
 });
 afterEach(async () => {
+  act(leaveLeaves);
   await act(async () => root.unmount());
   vi.advanceTimersByTime(100);
   stage.remove();
@@ -285,7 +295,7 @@ describe('carrying in the calendar', () => {
     hand('pointerdown', entry('milk', '2026-12-23'));
     hand('pointerup', entry('milk', '2026-12-23'));
     press(entry('milk', '2026-12-23'));
-    expect(stage.querySelector('.cal-opened.is-on .cal-picked')).not.toBeNull();
+    expect(openLeaves().map(({ key }) => key)).toEqual(['reminder:milk']);
     // The number of a day and the free room in it are only for pressing.
     hand('pointerdown', placeOf('2026-12-24').querySelector('.cal-num')!);
     await goTo(600, 400);

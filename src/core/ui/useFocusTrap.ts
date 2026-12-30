@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react';
+import { comeFrom } from './grow';
+import { pressed } from './pressed';
 
 const TAKES_KEYBOARD = 'button, [href], input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
@@ -23,6 +25,8 @@ let handedOn: OpenWindow['giveBack'] | undefined;
 
 /** What is switched off now. */
 let off: Element[] = [];
+/** Something lies open on the page (`LeafPlaces`), so the page below it is off, but not the menu beside it. */
+let isCovered = false;
 
 /**
  * Switches off all that lies behind the window on top, so that no key, press or late part of the app gets there.
@@ -34,8 +38,24 @@ export function switchOffBehind(): void {
   off = open.length
     ? [...document.querySelectorAll('.ws-shell > :not(.ws-stage), .ws-stage > :not(.said-place)'), ...open.slice(0, -1).map(({ box }) => box)]
         .filter((part) => !part.querySelector('dialog[open]'))
-    : [];
+    : isCovered
+      ? [...document.querySelectorAll('.ws-bar, .ws-stage-body, .leaf-place:not(.is-top)')]
+      : [];
+  // One that was off before is switched on again by whoever did that.
+  off = off.filter((part) => !part.hasAttribute('inert'));
   off.forEach((part) => part.setAttribute('inert', ''));
+}
+
+/** Call it whenever something opens or closes on the page, once that is drawn. */
+export function coverPage(covered: boolean): void {
+  isCovered = covered;
+  switchOffBehind();
+}
+
+/** The card of a window comes out of the button that was pressed for it. One that takes the place of another just stands there. */
+function comeOut(box: HTMLElement): void {
+  const card = box.matches('dialog') ? box : box.querySelector<HTMLElement>('.dialog, .cmd-card');
+  if (card && !handedOn) comeFrom(card, pressed(), { small: 0.84 });
 }
 
 const partsIn = (box: HTMLElement) =>
@@ -104,6 +124,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
   useLayoutEffect(() => {
     const box = containerRef.current;
     if (!active || isLeaving || !box) return;
+    if (!own.current) comeOut(box);
     const giveBack = (document.activeElement === document.body && handedOn) || keyboardPlace();
     const one = (own.current ??= { box, last: null, giveBack });
     open.push(one);
@@ -166,6 +187,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
  */
 export function openModal(whole: HTMLDialogElement): void {
   whole.showModal();
+  comeOut(whole);
   // Another window may have switched off the page that this one is in.
   switchOffBehind();
   whole.addEventListener('close', () => { switchOffBehind(); backToFront(); }, { once: true });

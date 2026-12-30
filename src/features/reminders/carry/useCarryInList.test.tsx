@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import type { CalendarOnShow } from '../hooks/useCalendarOnShow';
 import { ReminderResults } from '../components/ReminderResults';
 import type { RenderRow } from '../components/listLayouts';
 
@@ -51,6 +52,10 @@ function boxOf(this: Element) {
   return new DOMRect(sideBySide ? index * 500 : 0, sideBySide ? 0 : above, sideBySide ? 480 : 980, heightOfAll([...this.children]));
 }
 
+/** What the calendar shows. Only the calendar itself reads it. */
+const MONTH: CalendarOnShow = {
+  view: 'month', offset: 0, chosen: null, show: vi.fn(), turnTo: vi.fn(), turn: vi.fn(), choose: vi.fn(), goTo: vi.fn()
+};
 const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderResults>[0]> = {}) =>
   act(() =>
     root.render(
@@ -58,8 +63,9 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         page={page}
         carrying={carrying}
         look="split"
-        weekOffset={0}
-        onChangeWeekOffset={vi.fn()}
+        calendar={MONTH}
+        addingAt={null}
+        addLine={null}
         onAddOn={vi.fn()}
         now={NOW}
         active={active}

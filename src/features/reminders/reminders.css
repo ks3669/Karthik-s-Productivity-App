@@ -13,8 +13,8 @@
   .reminders > .rows:has(> :is(.row, .rem-quiet):first-child) {
     margin-top: 10px;
   }
-  .rem-calendar {
-    margin-top: 18px;
+  .calendar > .rem-top:not(:empty) {
+    margin-bottom: 14px;
   }
   .rem-calendar > .grp {
     margin: 0 0 8px;
@@ -39,9 +39,6 @@
     }
     .reminders.spread.page > .rem-now {
       grid-row: 4;
-    }
-    .reminders.spread.page > .rem-calendar {
-      grid-area: 4 / 1 / auto / -1;
     }
     .reminders.spread.page > .rem-picks-line {
       grid-area: 1 / 2;

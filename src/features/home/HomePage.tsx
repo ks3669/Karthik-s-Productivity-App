@@ -1,39 +1,23 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
-import { Image } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useAuth } from '../../core/auth/AuthContext';
-import { setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
-import { NotificationButton } from '../../core/contributions/Contributions';
-import { useOptionalAppTheme, type AppView, type ServiceKey } from '../../core/theme/ThemeContext';
-import { PageHeader } from '../../core/ui/PageHeader';
+import { useOptionalAppTheme } from '../../core/theme/ThemeContext';
+import { leafKey, openLeaf } from '../../core/ui/leaves';
 import { Sky } from '../../core/ui/Sky';
-import { toIsoDate } from '../../domain/reminders/schedule';
-import { useEmailReview } from '../gmail/useEmailReview';
-import { Days } from './components/Days';
-import { DoNowCard } from './components/DoNowCard';
-import { Ideas } from './components/Ideas';
-import { UniversalSearchBar } from './components/UniversalSearchBar';
 import { dayAtAGlance } from './days';
-import { calmOffers } from './offers';
-import type { HomeLine } from './homeLine';
+import { Foot } from './components/Foot';
 import type { HomeReminders } from './reminders';
-import { useStartCard } from './useStartCard';
+import { secondsLeft, type StartRun } from './startRun';
+import type { StartCard } from './useStartCard';
 import './home.css';
-import './startCard.css';
-import './days.css';
-
-/** The menu comes a moment after the page. Until then its sign stands there already. */
-const BackdropMenu = lazy(() =>
-  import('./components/BackdropMenu').then((m) => ({ default: m.BackdropMenu }), () => ({ default: () => null }))
-);
 
 interface HomePageProps {
-  reminders: HomeReminders;
-  /** How long one round of the focus timer is. */
-  focusMinutes: number;
-  prefetchService: (service: ServiceKey) => void;
-  onSelect: (service: AppView) => void;
-  /** What is typed in the white line. It outlives the page. */
-  typed?: HomeLine;
+  reminders: Pick<HomeReminders, 'now' | 'all' | 'isRead'>;
+  /** What "Start now" begins with. */
+  card: StartCard;
+  /** Everything for today is done: to the calendar, at tomorrow. */
+  onPlanTomorrow: () => void;
+  onAbout: () => void;
 }
 
 function greetingAt(hour: number): string {
@@ -42,95 +26,77 @@ function greetingAt(hour: number): string {
 }
 
 /**
- * The first page. On top the day in one sentence, one good thing to begin with and the field for
- * everything else, in front of a picture. Below it what else is for today and the next days. The picture
- * takes all the room that the tasks do not need, so with few of them the page is never half empty.
+ * The first page: the date, a greeting, how much there is today, and one button to begin. No single task is named
+ * here. Whoever wants to see them presses the number, and everything else about today lies behind it.
  */
-export function HomePage({ reminders, focusMinutes, prefetchService, onSelect, typed }: HomePageProps) {
+export function HomePage({ reminders, card, onPlanTomorrow, onAbout }: HomePageProps) {
   const { user, status } = useAuth();
-  const { reviewState } = useEmailReview();
   const { now, all, isRead } = reminders;
   const hasPicture = (useOptionalAppTheme()?.settings.backdrop ?? 'picture') === 'picture';
-  const offers = useMemo(() => calmOffers(all, now), [all, now]);
-  const card = useStartCard(offers, reminders, toIsoDate(now));
-  const { said, done, isFree } = useMemo(() => dayAtAGlance(all, now), [all, now]);
-  // All of Home, from the greeting to the links at the bottom: what moves when a card comes or goes.
-  const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
+  const { count, done, isFree } = useMemo(() => dayAtAGlance(all, now), [all, now]);
   const greeting = greetingAt(now.getHours());
-  const toReview = status === 'authenticated' ? reviewState.items.length : 0;
-  const asksForIdeas = isRead && isFree && !card.offer && !card.run;
-  const todayLabel = now.toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric'
-  });
+
+  const begin = () => {
+    if (!card.run && card.offer) card.start(card.offer.ids);
+    openLeaf('start');
+  };
+  const openToday = () => openLeaf('today');
+
+  const main = (() => {
+    if (card.run) return { words: <GoOn run={card.run} />, press: begin };
+    if (card.offer) return { words: 'Start now', press: begin };
+    if (card.isHidden || !isFree) return null;
+    return done > 0 ? { words: 'Plan tomorrow', press: onPlanTomorrow } : { words: 'Plan today', press: openToday };
+  })();
 
   return (
-    <section
-      ref={setPageArea}
-      className={`page home${asksForIdeas ? ' is-free' : ''}`}
-      aria-label="Productivity Hub Home"
-    >
-      <PageHeader>
-        <Suspense fallback={<span className="icon-btn" aria-hidden="true"><Image size={18} /></span>}>
-          <BackdropMenu onMore={() => onSelect('settings')} />
-        </Suspense>
-      </PageHeader>
-
-      <div className="home-top">
-        {hasPicture && <Sky sailed={isRead ? done : 0} />}
-        <header className="hello">
-          <p className="home-date">{todayLabel}</p>
-          <h1 className="home-greeting">{user?.username ? `${greeting}, ${user.username}` : greeting}</h1>
-          {isRead && <p className="home-said">{said}</p>}
-        </header>
-
-        <DoNowCard
-          card={card}
-          reminders={reminders}
-          pageArea={pageArea}
-          prefetchService={prefetchService}
-          onOpenService={onSelect}
-        />
-
-        <UniversalSearchBar
-          reminders={all}
-          onNavigate={onSelect}
-          onAdd={reminders.add}
-          takenBack={reminders.takenBack}
-          typed={typed}
-        />
-        {asksForIdeas && <Ideas focusMinutes={focusMinutes} prefetchService={prefetchService} onSelect={onSelect} />}
-      </div>
-
-      <div className="home-below">
-        <NotificationButton placement="home" />
-        {toReview > 0 && (
-          <button type="button" className="btn plain is-strong home-mails" onClick={() => onSelect('reminder')}>
-            {toReview === 1 ? 'One reminder' : `${toReview} reminders`} found in your mails, to keep or not
-          </button>
-        )}
+    <section className="page home" aria-label="Productivity Hub Home">
+      {hasPicture && <Sky sailed={isRead ? done : 0} />}
+      <header className="hello">
+        <p className="home-date">
+          {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </p>
+        <h1 className="home-greeting">{user?.username ? `${greeting}, ${user.username}` : greeting}</h1>
+      </header>
+      {/* Its room is there from the start, so nothing jumps when the reminders have been read. */}
+      <div className="home-now">
         {isRead && (
-          <Days
-            reminders={reminders}
-            onCard={card.reminder}
-            onOpen={(id) => {
-              if (id) setPendingHighlightTarget('reminder', id);
-              onSelect('reminder');
-            }}
-            onNear={() => prefetchService('reminder')}
-          />
+          <>
+            <button type="button" className="home-count" data-opens={leafKey('today')} onClick={openToday}>
+              <span data-leaf-words>{count}</span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+            {main && (
+              <button type="button" className="btn btn-primary home-start" data-opens={leafKey('start')} onClick={main.press}>
+                {main.words}
+              </button>
+            )}
+          </>
         )}
       </div>
-
-      <footer className="home-footer-row">
-        <a href="/privacy.html" className="home-privacy-link">Privacy</a>
-        <button type="button" onClick={() => onSelect('about')} className="home-about-btn">
-          <img src="/karthik-creator.webp" alt="" aria-hidden="true" className="home-about-avatar" />
-          <span>About the creator</span>
-        </button>
-        <a href="/why-local-ai.html" className="home-privacy-link">Why our own AI</a>
-      </footer>
+      {/* Whoever does not know the app yet can read here what it does with their data. */}
+      {status === 'guest' && <Foot onAbout={onAbout} />}
     </section>
   );
 }
+
+/** Two minutes run while somebody looks at another page. The button says how long still. */
+function GoOn({ run }: { run: StartRun }) {
+  const [left, setLeft] = useState(() => secondsLeft(run, Date.now()));
+  const isTicking = run.kind === 'timer' && run.endsAt !== null && left > 0;
+  useEffect(() => {
+    setLeft(secondsLeft(run, Date.now()));
+    if (!isTicking) return;
+    const timer = window.setInterval(() => setLeft(secondsLeft(run, Date.now())), 500);
+    return () => window.clearInterval(timer);
+  }, [run, isTicking]);
+  if (!isTicking) return 'Go on';
+  return (
+    <>
+      Go on
+      <span className="home-left tabular-nums" aria-hidden="true">{clock(left)}</span>
+    </>
+  );
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

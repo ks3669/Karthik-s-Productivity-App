@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettlingList } from '../../../core/ui/SettlingList';
 import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
 import { ReminderCard } from './ReminderCard';
+import type { CalendarOnShow } from '../hooks/useCalendarOnShow';
 import { ReminderResults } from './ReminderResults';
 import type { RenderRow } from './listLayouts';
 
@@ -64,6 +65,10 @@ const row = (more: Partial<Parameters<typeof ReminderCard>[0]> = {}): RenderRow 
     );
   };
 
+/** What the calendar shows. Only the calendar itself reads it. */
+const MONTH: CalendarOnShow = {
+  view: 'month', offset: 0, chosen: null, show: vi.fn(), turnTo: vi.fn(), turn: vi.fn(), choose: vi.fn(), goTo: vi.fn()
+};
 const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderResults>[0]> = {}) =>
   act(() =>
     root.render(
@@ -71,8 +76,9 @@ const show = (active: ReminderItem[], more: Partial<Parameters<typeof ReminderRe
         page={{ current: box }}
         carrying={carrying}
         look="split"
-        weekOffset={0}
-        onChangeWeekOffset={nothing}
+        calendar={MONTH}
+        addingAt={null}
+        addLine={null}
         onAddOn={nothing}
         now={NOW}
         active={active}

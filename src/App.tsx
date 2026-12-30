@@ -1,22 +1,28 @@
 import { canLeaveSharedNote } from './core/contributions/workspace';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from './core/auth/AuthContext';
 import { AuthModal } from './core/auth/AuthModal';
 import { OAUTH_CALLBACK_PATH } from './core/auth/oauthClient';
 import { VaultBoundary } from './core/crypto/VaultUnlockModal';
-import { setPendingFocusTask, setPendingHighlightTarget } from './core/bridge/playgroundBridge';
+import { askForDay, setPendingFocusTask } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
 import { arriveOnPage, leavePage } from './core/ui/glide';
+import {
+  afterSteps, closeLeaves, followHistory, layAgain, leaveLeaves, openLeaf, openLeaves, useDrawnLeaves, type Leaf
+} from './core/ui/leaves';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
-import { CommandPalette } from './app/CommandPalette';
-import { HomeWithReminders } from './app/HomeWithReminders';
+import { Leaves } from './app/Leaves';
+import { SharesReminders, useSharedReminders } from './app/SharedReminders';
 import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
-import { PAGES, prefetchFrom, prefetchService } from './app/prefetch';
+import { PAGES, loadPalette, prefetchFrom } from './app/prefetch';
+import { addDays } from './domain/reminders/occurrence';
+import { toIsoDate } from './domain/reminders/schedule';
+import { HomePage } from './features/home';
 import type { FocusCardProps } from './features/pomodoro';
 import { PomodoroProvider, usePomodoroContext } from './features/pomodoro/provider';
 import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/alerts';
@@ -25,6 +31,8 @@ import { AlertToastStack, ReminderAlertsProvider } from './features/reminders/al
 const TooltipLayer = lazy(() =>
   askAgain(() => import('./core/ui/TooltipLayer')).then((m) => ({ default: m.TooltipLayer }), () => ({ default: () => null }))
 );
+/** Out of the first file as well: nobody searches before the page is there. */
+const CommandPalette = lazy(() => loadPalette().then((m) => ({ default: m.CommandPalette })));
 const PomodoroPage = lazy(() =>
   PAGES.pomodoro().then((m) => ({ default: m.PomodoroPage }))
 );
@@ -61,6 +69,7 @@ function FocusCardMissing({ asked, onOpenTimer }: FocusCardProps) {
 
 const VALID_VIEWS = new Set<AppView>([
   'home',
+  'calendar',
   'pomodoro',
   'reminder',
   'notes',
@@ -101,29 +110,69 @@ function PageArrived() {
   return null;
 }
 
-/** Home says how long a round of the focus timer is. Features may not use each other, so the app hands it over. */
-function HomeWithTimer(props: Omit<ComponentProps<typeof HomeWithReminders>, 'focusMinutes'>) {
+/**
+ * Home, and on any page what lies open on it. They share the reminders. Those stay for as long as the page does, so
+ * that an "Undo" in the quiet line still works after the part it was pressed in has closed.
+ */
+function HomeAndLeaves({ view, onNavigate }: { view: AppView; onNavigate: (view: AppView) => void }) {
+  const hasLeaves = useDrawnLeaves().length > 0;
+  const [usedOn, setUsedOn] = useState<AppView | null>(null);
+  if (hasLeaves && usedOn !== view) setUsedOn(view);
   const { durations } = usePomodoroContext();
-  return <HomeWithReminders {...props} focusMinutes={durations.focus} />;
+  if (view !== 'home' && !hasLeaves && usedOn !== view) return null;
+  return (
+    <SharesReminders>
+      {view === 'home' && <Home onNavigate={onNavigate} />}
+      {hasLeaves && <Leaves focusMinutes={durations.focus} onNavigate={onNavigate} />}
+    </SharesReminders>
+  );
+}
+
+function Home({ onNavigate }: { onNavigate: (view: AppView) => void }) {
+  const { reminders, card } = useSharedReminders();
+  return (
+    <HomePage
+      reminders={reminders}
+      card={card}
+      onPlanTomorrow={() => {
+        askForDay(toIsoDate(addDays(reminders.now, 1)));
+        onNavigate('calendar');
+      }}
+      onAbout={() => onNavigate('about')}
+    />
+  );
+}
+
+/** The search comes when it is asked for, and then stays, so that it can fade away. */
+function OnceAsked({ isAsked, children }: { isAsked: boolean; children: ReactNode }) {
+  const [wasAsked, setWasAsked] = useState(isAsked);
+  if (isAsked && !wasAsked) setWasAsked(true);
+  return wasAsked && <Suspense fallback={null}>{children}</Suspense>;
+}
+
+/** A page that was open, with what lay open on it when somebody went on. */
+interface Visit {
+  view: AppView;
+  leaves: readonly Leaf[];
 }
 
 export function App() {
-  const [navHistory, setNavHistory] = useState<{ stack: AppView[]; index: number }>(() => {
-    const initial = parseViewFromHash();
-    return { stack: [initial], index: 0 };
-  });
+  const [navHistory, setNavHistory] = useState<{ stack: Visit[]; index: number }>(() => ({
+    stack: [{ view: parseViewFromHash(), leaves: [] }],
+    index: 0
+  }));
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const view = navHistory.stack[navHistory.index] ?? 'home';
+  const view = navHistory.stack[navHistory.index]?.view ?? 'home';
   const canGoBack = navHistory.index > 0;
   const canGoForward = navHistory.index < navHistory.stack.length - 1;
 
   const syncUrlHash = useCallback((target: AppView, pushHash: boolean) => {
     if (!pushHash) return;
     const nextHash = target === 'home' ? '' : `#${target}`;
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash || window.location.pathname);
-    }
+    afterSteps(() => {
+      if (window.location.hash !== nextHash) window.history.pushState(null, '', nextHash || window.location.pathname);
+    });
   }, []);
 
   const navigateTo = useCallback(
@@ -133,11 +182,17 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
+      const leaves = openLeaves();
       if (target !== view) leavePage();
+      // Pressed again, a place shows itself, without what lay open on it.
+      else if (pushHash) closeLeaves();
+      // Back and forward in the browser bring their own.
+      if (target !== view && pushHash) leaveLeaves();
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
-        if (cur === target) return prev;
-        const nextStack = [...prev.stack.slice(0, prev.index + 1), target].slice(-25);
+        if (!cur || cur.view === target) return prev;
+        const before = [...prev.stack.slice(0, prev.index), pushHash ? { ...cur, leaves } : cur];
+        const nextStack = [...before, { view: target, leaves: [] }].slice(-25);
         return { stack: nextStack, index: nextStack.length - 1 };
       });
       syncUrlHash(target, pushHash);
@@ -145,31 +200,20 @@ export function App() {
     [syncUrlHash, view]
   );
 
-  const goBack = useCallback(() => {
-    if (!canLeaveSharedNote()) return;
+  /** To the page before or after this one, with what lay open on it. */
+  const step = useCallback((by: number) => {
+    const next = navHistory.stack[navHistory.index + by];
+    if (!next || !canLeaveSharedNote()) return;
     leavePage();
-    setNavHistory((prev) => {
-      if (prev.index <= 0) return prev;
-      const nextIndex = prev.index - 1;
-      const next = prev.stack[nextIndex];
-      if (!next) return prev;
-      syncUrlHash(next, true);
-      return { ...prev, index: nextIndex };
-    });
-  }, [syncUrlHash]);
+    leaveLeaves();
+    setNavHistory((prev) => ({ ...prev, index: prev.index + by }));
+    syncUrlHash(next.view, true);
+    if (next.leaves.length) layAgain(next.leaves);
+  }, [navHistory, syncUrlHash]);
+  const goBack = useCallback(() => step(-1), [step]);
+  const goForward = useCallback(() => step(1), [step]);
 
-  const goForward = useCallback(() => {
-    if (!canLeaveSharedNote()) return;
-    leavePage();
-    setNavHistory((prev) => {
-      if (prev.index >= prev.stack.length - 1) return prev;
-      const nextIndex = prev.index + 1;
-      const next = prev.stack[nextIndex];
-      if (!next) return prev;
-      syncUrlHash(next, true);
-      return { ...prev, index: nextIndex };
-    });
-  }, [syncUrlHash]);
+  useEffect(followHistory, []);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -211,11 +255,13 @@ export function App() {
                 <AlertToastStack onOpenReminders={() => navigateTo('reminder')} />
                 <AuthModal />
                 <Suspense fallback={null}><TooltipLayer /></Suspense>
-              <CommandPalette
-                open={paletteOpen}
-                onClose={() => setPaletteOpen(false)}
-                onNavigate={(v) => navigateTo(v)}
-              />
+              <OnceAsked isAsked={paletteOpen}>
+                <CommandPalette
+                  open={paletteOpen}
+                  onClose={() => setPaletteOpen(false)}
+                  onNavigate={(v) => navigateTo(v)}
+                />
+              </OnceAsked>
               <KeepsHomeLine>
               <ErrorBoundary onResetHome={() => navigateTo('home')}>
                 <AppShell
@@ -229,12 +275,7 @@ export function App() {
                 >
                   <Suspense fallback={<ViewFallback />}>
                     <PageStarts key={`top of ${view}`} />
-                    {view === 'home' && (
-                      <HomeWithTimer
-                        prefetchService={prefetchService}
-                        onSelect={(service) => navigateTo(service)}
-                      />
-                    )}
+                    <HomeAndLeaves view={view} onNavigate={navigateTo} />
                     {view === 'settings' && (
                       <AccountSettingsPage onBackHome={() => navigateTo('home')} />
                     )}
@@ -244,8 +285,10 @@ export function App() {
                     {view === 'pomodoro' && (
                       <PomodoroPage onOpenNotes={() => navigateTo('notes')} onBackHome={() => navigateTo('home')} />
                     )}
-                    {view === 'reminder' && (
+                    {(view === 'reminder' || view === 'calendar') && (
                       <RemindersPage
+                        isCalendar={view === 'calendar'}
+                        onShow={navigateTo}
                         onLaunchPomodoro={() => navigateTo('pomodoro')}
                         // Features may not use each other, so the app hands over the card with the clock.
                         renderFocusCard={(card) => (
@@ -253,10 +296,7 @@ export function App() {
                             <FocusCard {...card} onOpenTimer={() => navigateTo('pomodoro')} />
                           </Suspense>
                         )}
-                        onOpenNote={(noteId) => {
-                          setPendingHighlightTarget('notes', noteId);
-                          navigateTo('notes');
-                        }}
+                        onOpenNote={(noteId) => openLeaf('note', noteId)}
                         onOpenNotes={() => navigateTo('notes')}
                       />
                     )}

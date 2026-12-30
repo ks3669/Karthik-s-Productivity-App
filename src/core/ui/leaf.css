@@ -1,0 +1,143 @@
+/* What lies open on a page: a day, a reminder, a note, or the list of today. On a phone it takes the whole
+   page above the five buttons. On a computer it is a card in the middle, and the page can be seen behind it.
+
+   It is no layer of its own (no `z-index`), so a menu in it can lie above a reminder that comes in meanwhile. The
+   page below is one as long as it is covered, see `inert`. */
+@layer components {
+  .leaves {
+    display: contents;
+  }
+  .leaf-place {
+    position: absolute;
+    inset: 0;
+  }
+  .leaf-place:not(.is-top) {
+    z-index: auto;
+    isolation: isolate;
+  }
+  .leaf-shade {
+    display: none;
+  }
+  .leaf {
+    --ground: var(--pal-bg);
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    outline: none;
+  }
+  /* The sheet itself. It is empty, so it can be stretched without stretching any words. */
+  .leaf-skin {
+    position: absolute;
+    inset: 0;
+    background: var(--ground);
+    transform-origin: 0 0;
+  }
+  .leaf-bar {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 8px;
+    min-height: calc(58px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--gutter) 0;
+  }
+  .leaf-back {
+    min-width: 0;
+    color: var(--pal-text);
+  }
+  .leaf-back > svg {
+    flex: none;
+  }
+  .leaf-back > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .leaf-ends {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    margin-inline-end: -8px;
+  }
+  .leaf-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 6px var(--gutter) 32px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .leaf-body > * {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+  .leaf-title {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--text-opened);
+    line-height: var(--text-opened--line-height);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    overflow-wrap: anywhere;
+  }
+
+  /* The words of something that goes to its place in the menu, see `flyTo`. */
+  .flying {
+    position: fixed;
+    z-index: calc(var(--layer-said) + 2);
+    top: 0;
+    left: 0;
+    max-width: 15rem;
+    padding: 8px 16px;
+    overflow: hidden;
+    border-radius: var(--round);
+    background: var(--pal-accent);
+    box-shadow: var(--pal-float);
+    color: var(--pal-accent-contrast);
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* The card of a computer. */
+  .leaves[data-cards] .leaf-place:not([data-kind='today']) {
+    display: grid;
+    place-items: center;
+    padding: 40px 32px;
+  }
+  .leaves[data-cards] .leaf-place:not([data-kind='today']) > .leaf-shade {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background: var(--pal-scrim);
+  }
+  .leaves[data-cards] .leaf-place:not([data-kind='today']) > .leaf {
+    --gutter: 28px;
+    --ground: var(--above);
+    position: relative;
+    inset: auto;
+    width: min(100%, 35rem);
+    min-height: min(100%, 24rem);
+    max-height: 100%;
+  }
+  .leaves[data-cards] .leaf-place[data-kind='note'] > .leaf {
+    width: min(100%, 44rem);
+    min-height: min(100%, 30rem);
+  }
+  .leaves[data-cards] .leaf-place:not([data-kind='today']) > .leaf > .leaf-skin {
+    border-radius: calc(var(--box) + 6px);
+    box-shadow: var(--pal-float);
+  }
+  .leaves[data-cards] .leaf-place:not([data-kind='today']) .leaf-bar {
+    min-height: 60px;
+  }
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReminderFromText } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
@@ -33,8 +33,9 @@ function useIsRead(): boolean {
 }
 
 /**
- * The reminders for Home. It has no list of its own: it reads and changes the one of the Reminders page,
- * so both always say the same, with the same words and Undo. The app layer hands them over to it.
+ * The reminders for Home and for everything that opens on a page: today, and one reminder. It has no list of its own:
+ * it reads and changes the one of the Reminders page, so all of them always say the same, with the same words and
+ * Undo. The app layer hands them over.
  */
 export function useHomeReminders() {
   const now = useHomeNow();
@@ -99,5 +100,24 @@ export function useHomeReminders() {
     [changes, say]
   );
 
-  return { now, all, isRead, order, tick: changes.tick, move, finish, add, takenBack };
+  const { editReminderTitle, updateReminderSchedule, addSubReminder, toggleSubReminder, editSubReminderTitle } = saved;
+  /** What else can be done with one that is open. */
+  const edit = useMemo(
+    () => ({
+      rename: editReminderTitle,
+      schedule: updateReminderSchedule,
+      /** Says it once, when the calendar closes. Every press in it counted already. */
+      scheduledSince: changes.scheduledSince,
+      addStep: addSubReminder,
+      tickStep: toggleSubReminder,
+      renameStep: editSubReminderTitle,
+      removeStep: changes.removeStep,
+      remove: changes.remove
+    }),
+    [changes, editReminderTitle, updateReminderSchedule, addSubReminder, toggleSubReminder, editSubReminderTitle]
+  );
+
+  return { now, all, isRead, order, tick: changes.tick, move, finish, add, takenBack, edit };
 }
+
+export type SharedReminders = ReturnType<typeof useHomeReminders>;

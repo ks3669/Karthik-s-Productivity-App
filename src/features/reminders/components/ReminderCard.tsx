@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { CalendarClock, FileText, GripVertical, ListPlus, Tag, Timer, Trash2, Undo2, X, Zap } from 'lucide-react';
+import { leafKey } from '../../../core/ui/leaves';
+import { pressable } from '../../../core/ui/pressable';
 import { RowActions, type RowAction } from '../../../core/ui/RowActions';
 import { Unfold } from '../../../core/ui/Unfold';
 import {
@@ -53,6 +55,8 @@ interface ReminderCardProps {
   isInHand?: boolean;
   onTogglePrimary: (id: string) => void;
   onEditPrimaryTitle?: (id: string, nextTitle: string) => void;
+  /** Opens it on its own when its words are pressed, as in the calendar. There they are changed as well. */
+  onOpen?: (id: string, from: HTMLElement) => void;
   onDeletePrimary: (id: string) => void;
   onToggleSubComposer: (id: string) => void;
   onCloseSubComposer: () => void;
@@ -81,7 +85,7 @@ export function ReminderCard(props: ReminderCardProps) {
   const {
     reminder, isTicking = false, isOnItsWay = false, isHighlighted = false, onStopHighlight,
     isSubComposerOpen, isScheduleOpen, isCategoryOpen = false, canMove = false,
-    onTogglePrimary, onEditPrimaryTitle
+    onTogglePrimary, onEditPrimaryTitle, onOpen
   } = props;
   const [editing, setEditing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
@@ -95,6 +99,7 @@ export function ReminderCard(props: ReminderCardProps) {
     <div
       ref={row}
       data-reminder-id={id}
+      data-opens={onOpen && leafKey('reminder', id)}
       inert={isOnItsWay}
       onPointerEnter={() => {
         if (isHighlighted) onStopHighlight?.();
@@ -124,14 +129,18 @@ export function ReminderCard(props: ReminderCardProps) {
           onChange={() => onTogglePrimary(id)}
         />
         <div className="row-words">
-          <Rename
-            words={title}
-            label="Edit reminder title"
-            max={LONGEST_TITLE}
-            keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-            onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
-            onEditing={setEditing}
-          />{' '}
+          {onOpen ? (
+            <span className="row-title" {...pressable(() => onOpen(id, row.current!))}>{title}</span>
+          ) : (
+            <Rename
+              words={title}
+              label="Edit reminder title"
+              max={LONGEST_TITLE}
+              keys={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+              onSave={completed || !onEditPrimaryTitle ? undefined : (next) => onEditPrimaryTitle(id, next)}
+              onEditing={setEditing}
+            />
+          )}{' '}
           <RowInfo {...props} />
         </div>
       </div>
@@ -283,9 +292,10 @@ function RowInfo(props: ReminderCardProps) {
           onClick={() => onOpenNote(sourceNoteId)}
           title={`Open the note: ${reminder.sourceNoteTitle || 'Note'}`}
           className="tag rem-note-link"
+          data-opens={leafKey('note', sourceNoteId)}
         >
           <FileText size={12} aria-hidden="true" />
-          <span className="truncate">{reminder.sourceNoteTitle || 'Linked note'}</span>
+          <span className="truncate" data-leaf-words>{reminder.sourceNoteTitle || 'Linked note'}</span>
         </button>
       )}
       {completed && isRepeating && (

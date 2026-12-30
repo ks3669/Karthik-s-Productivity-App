@@ -11,7 +11,7 @@ export const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduc
  * it belongs to stays in sight as well. Returns how to call it off.
  */
 export function bringIntoSight(part: HTMLElement): () => void {
-  const page = part.closest<HTMLElement>('.ws-stage-body');
+  const page = part.closest<HTMLElement>('.ws-stage-body, .leaf-body');
   if (!page) return () => {};
   const from = page.scrollTop;
   const goal = () => {

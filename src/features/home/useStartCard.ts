@@ -1,73 +1,68 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { getActiveUserScopeId } from '../../core/storage/scope';
 import { useSay } from '../../core/ui/useSay';
+import { toIsoDate } from '../../domain/reminders/schedule';
 import { advanceSprint, startSprint, type SprintOutcome } from '../../domain/reminders/sprint';
 import { notTodayFor, rememberNotToday, type OneDay } from './components/notToday';
-import type { Offer } from './offers';
+import { calmOffers, easierOffers, type Offer } from './offers';
 import type { HomeReminders } from './reminders';
 import { nextRun, runSummary, useStartRun, type StartRun } from './startRun';
 
 const sameDay = (a: OneDay | null, b: OneDay) => a !== null && a.day === b.day && a.scope === b.scope;
 
 /**
- * What stands on the start card: one of the offers, or the one whose two minutes run. All of Home asks
- * here, because what is on the card is not listed below it again.
- *
- * `offers` come with the most pressing one first, and are empty when nothing is worth offering. `day` is
- * today as YYYY-MM-DD: "Hide until tomorrow" and "Pick another" hold until it changes.
+ * What "Start now" begins with: the best offer, or the one whose two minutes run. Home and the page to start with
+ * share one of these, so that both always mean the same and an "Undo" still works after the page has closed.
  */
-export function useStartCard(
-  offers: readonly Offer[],
-  { all, finish }: Pick<HomeReminders, 'all' | 'finish'>,
-  day: string
-) {
+export function useStartCard({ all, now, finish }: Pick<HomeReminders, 'all' | 'now' | 'finish'>) {
   const say = useSay();
-  const today: OneDay = { scope: getActiveUserScopeId(), day };
+  const today: OneDay = { scope: getActiveUserScopeId(), day: toIsoDate(now) };
+  const offers = useMemo(() => calmOffers(all, now), [all, now]);
   const [hiddenFor, setHiddenFor] = useState<OneDay | null>(notTodayFor);
-  /** The day the card was hidden on while it was up: a line then says where it went. */
-  const [goneFor, setGoneFor] = useState<OneDay | null>(null);
-  const [picked, setPicked] = useState<(OneDay & { key: string }) | null>(null);
+  const [picked, setPicked] = useState<(OneDay & { offer: Offer }) | null>(null);
+  /** What somebody asked something easier for. It does not come back until everything else was up once. */
+  const [passed, setPassed] = useState<ReadonlySet<string>>(new Set());
   const [run, keepRun] = useStartRun();
 
   const find = (id: string | undefined) => all.find((one) => one.id === id && !one.completed) ?? null;
   const running = run && find(run.id);
-  // What "Pick another" chose stays up for the day while it is still on offer. Otherwise the most
-  // pressing one is shown.
-  const pickedKey = sameDay(picked, today) ? picked?.key : undefined;
-  const chosen = offers.find((one) => one.key === pickedKey) ?? offers[0] ?? null;
-  const offer = running || sameDay(hiddenFor, today) ? null : chosen;
+  // What was chosen instead stays for the day, as long as it is still open. Otherwise the most pressing one comes.
+  const chosen = sameDay(picked, today) && picked?.offer.ids.every(find) ? picked.offer : offers[0] ?? null;
+  const isHidden = sameDay(hiddenFor, today);
+  const easier = useMemo(() => (run ? easierOffers(all, now, run.sprint.ids) : []), [run, all, now]);
 
   // One that was ticked or deleted somewhere else is passed over.
   useLayoutEffect(() => {
     if (run && !running && all.length > 0) keepRun(nextRun(run.sprint, all, new Date()));
   }, [run, running, all, keepRun]);
 
+  const start = (ids: string[]) => keepRun(nextRun(startSprint(ids), all, new Date()));
   const hide = (when: OneDay | null) => {
     rememberNotToday(when);
     setHiddenFor(when);
-    setGoneFor(when);
   };
 
   return {
-    /** What is offered, unless two minutes run. */
-    offer,
-    hasOthers: offers.length > 1,
+    /** What it would begin with, unless two minutes run. */
+    offer: running || isHidden ? null : chosen,
+    isHidden,
     run: running ? run : null,
-    /** The one reminder that is on the card. A group of several is not one, all of it stays listed. */
-    reminder: running ?? (offer && offer.kind !== 'batch' ? find(offer.ids[0]) : null),
-    wasHidden: !running && !offer && sameDay(goneFor, today),
-
-    pickAnother() {
-      const at = offers.findIndex((one) => one.key === offer?.key);
-      const next = offers[(at + 1) % offers.length];
-      if (next) setPicked({ ...today, key: next.key });
+    /** The one reminder that is up. */
+    reminder: running,
+    start,
+    /** For somebody who cannot get going with what is up. Undefined when there is nothing else. */
+    takeEasier: easier.length === 0 ? undefined : () => {
+      const nowPassed = new Set([...passed, ...(run?.sprint.ids ?? [])]);
+      const fresh = easier.find((offer) => !offer.ids.some((id) => nowPassed.has(id)));
+      const next = fresh ?? easier[0]!;
+      setPassed(fresh ? nowPassed : new Set(run?.sprint.ids));
+      setPicked({ ...today, offer: next });
+      start(next.ids);
     },
     hideForToday() {
+      keepRun(null);
       hide(today);
       say('Hidden until tomorrow', { undo: () => hide(null) });
-    },
-    start(ids: string[]) {
-      keepRun(nextRun(startSprint(ids), all, new Date()));
     },
     keepRun,
     /** Says what happened to the one that is up, and goes on with the next of the run. */

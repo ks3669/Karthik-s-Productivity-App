@@ -10,12 +10,13 @@ vi.mock('../../../core/ui/useTwoPages', () => ({ useTwoPages: () => hasRoom.now 
 let root: Root;
 let view: ReturnType<typeof useReminderLook>;
 type Filters = Parameters<typeof useReminderLook>[1];
-function Page({ filters }: { filters: Filters }) {
-  view = useReminderLook({ current: null }, filters);
+const onShow = vi.fn();
+function Page({ filters, isCalendar }: { filters: Filters; isCalendar: boolean }) {
+  view = useReminderLook({ current: null }, filters, { isCalendar, onShow });
   return null;
 }
 const NOTHING_CHOSEN: Filters = { filter: 'all', sort: 'day' };
-const open = (filters = NOTHING_CHOSEN) => act(() => root.render(<Page filters={filters} />));
+const open = (filters = NOTHING_CHOSEN, isCalendar = false) => act(() => root.render(<Page filters={filters} isCalendar={isCalendar} />));
 const openAgain = () => {
   act(() => root.unmount());
   root = createRoot(document.createElement('div'));
@@ -24,6 +25,7 @@ const openAgain = () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   hasRoom.now = true;
+  onShow.mockClear();
   window.localStorage.clear();
   root = createRoot(document.createElement('div'));
 });
@@ -37,8 +39,6 @@ it('begins with the plain list, and remembers the split screen on this device un
   expect(view.look).toBe('list');
   act(() => view.show('split'));
   expect(view.look).toBe('split');
-  act(() => view.show('agenda'));
-  expect(view.look).toBe('agenda');
   openAgain();
   expect(view.look).toBe('split');
   act(() => view.show('list'));
@@ -72,4 +72,36 @@ it('keeps the filters away from the plain list until somebody wants them or has 
   expect(view.showsFilters).toBe(false);
   act(() => view.show('split'));
   expect(view.showsFilters).toBe(true);
+});
+
+it('leads to the calendar and back, which is a place of its own in the menu', () => {
+  open();
+  act(() => view.show('agenda'));
+  expect(onShow).toHaveBeenLastCalledWith('calendar');
+  // The menu decides where somebody is, not this page.
+  expect(view.look).toBe('list');
+  open(NOTHING_CHOSEN, true);
+  expect(view.look).toBe('agenda');
+  act(() => view.show('split'));
+  expect(onShow).toHaveBeenLastCalledWith('reminder');
+  open();
+  expect(view.look).toBe('split');
+
+  // A link to a reminder has to be seen as a row. On the list nothing has to change for that.
+  onShow.mockClear();
+  act(() => view.showList());
+  expect(onShow).not.toHaveBeenCalled();
+  open(NOTHING_CHOSEN, true);
+  act(() => view.showList());
+  expect(onShow).toHaveBeenCalledExactlyOnceWith('reminder');
+});
+
+it('keeps the filters away from the calendar too, until they are asked for or in use', () => {
+  open(NOTHING_CHOSEN, true);
+  expect(view.showsFilters).toBe(false);
+  act(() => view.filterChoice!.open(true));
+  expect(view.showsFilters).toBe(true);
+  act(() => view.filterChoice!.open(false));
+  open({ filter: 'urgent', sort: 'day' }, true);
+  expect([view.showsFilters, view.filterChoice]).toEqual([true, undefined]);
 });

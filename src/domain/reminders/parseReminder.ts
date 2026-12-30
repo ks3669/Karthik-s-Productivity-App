@@ -2,7 +2,7 @@ import { titleFrom } from '../notes/title';
 import { isOver, onItsFirstDay } from './choosing';
 import { findWhen, takeOut } from './findWhen';
 import { addDays } from './occurrence';
-import { toIsoDate } from './schedule';
+import { createEmptySchedule, toIsoDate } from './schedule';
 import type { ReminderSchedule } from './types';
 
 /** Remove page markers and conversational filler from one line of captured text. */
@@ -65,9 +65,10 @@ const ASKED = /^\s*remind\s+me\s+(?:to|that|about)\s+(?=\S)/i;
 /**
  * Single canonical parser for typed and spoken reminders.
  * Returns both the title and the resolved schedule (with repeat + safe
- * next-day rollover when only a past clock time is typed).
+ * next-day rollover when only a past clock time is typed). `day` (YYYY-MM-DD) is the one it is for when the
+ * words name none, as when somebody writes on one day of the calendar.
  */
-export function parseReminderDraft(raw: string, refDate = new Date()): ParsedReminderDraft {
+export function parseReminderDraft(raw: string, refDate = new Date(), day: string | null = null): ParsedReminderDraft {
   const rawTitle = raw.replace(/\s+/g, ' ').trim();
   if (!rawTitle) {
     return { title: '', rawTitle: '', didStrip: false, schedule: null, tag: 'General' };
@@ -81,11 +82,13 @@ export function parseReminderDraft(raw: string, refDate = new Date()): ParsedRem
   const title = didStrip ? titleFrom(rest) : rawTitle;
   const tag = tagOf(rawTitle);
   const { date, time, repeat, weeklyDays } = when;
-  if (!date && !time && repeat === 'none') return { title, rawTitle, didStrip, schedule: null, tag };
+  if (!date && !time && repeat === 'none') {
+    return { title, rawTitle, didStrip, schedule: day ? { ...createEmptySchedule(), date: day } : null, tag };
+  }
 
   // Without a named day it begins with its next turn. The other rhythms know their days without one.
   const needsDay = time !== null || weeklyDays || repeat === 'weekly' || repeat === 'yearly';
-  const next = toIsoDate(addDays(refDate, isOver(time, refDate) ? 1 : 0));
-  const schedule = date || !needsDay ? when : onItsFirstDay({ ...when, date: next });
+  const next = day ?? toIsoDate(addDays(refDate, isOver(time, refDate) ? 1 : 0));
+  const schedule = date || !(needsDay || day) ? when : onItsFirstDay({ ...when, date: next });
   return { title, rawTitle, didStrip, schedule, tag };
 }

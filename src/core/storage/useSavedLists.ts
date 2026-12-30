@@ -10,6 +10,9 @@ const TYPING_PAUSE_MS = 2000;
 
 interface Lists<Item, Binned> { items: Item[]; bin: Binned[] }
 
+/** The open pages that show each list. There can be two, for example the calendar and one reminder that is open on it. */
+const showing = new Map<ListKey, Set<() => void>>();
+
 /**
  * A list and its Recycle Bin, as an open page shows them. A change is shown at once, and only the
  * difference is saved (`mergeChange` has the rules). What other tabs, other devices and other
@@ -24,6 +27,8 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
   const [loaded, setLoaded] = useState(false);
   const shown = useRef(lists);
   const owner = useRef(getActiveUserScopeId());
+  /** Reads the list again. The others call it when they have changed something. */
+  const reload = useRef<() => void>(() => {});
   // Not `Date.now()`, because somebody can set the clock of the computer.
   const typing = useRef({ id: '', at: -Infinity });
 
@@ -39,6 +44,7 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
     setLists(after);
     // A failed save is reported by the storage, and is part of the next one.
     await localStore.change(key, before, after).catch(() => {});
+    for (const other of showing.get(key) ?? []) if (other !== reload.current) other();
   }, [key]);
 
   useEffect(() => {
@@ -95,6 +101,10 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
     const onShow = (event: PageTransitionEvent) => {
       if (event.persisted) void load();
     };
+    const loadAgain = () => void load();
+    reload.current = loadAgain;
+    if (!showing.has(key)) showing.set(key, new Set());
+    showing.get(key)!.add(loadAgain);
     void load();
     window.addEventListener(listEvent(key), onUpdate);
     window.addEventListener('playground:storage-scope-changed', load);
@@ -102,6 +112,7 @@ export function useSavedLists<Item extends SyncIdItem, Binned extends SyncIdItem
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       mounted = false;
+      showing.get(key)?.delete(loadAgain);
       window.clearTimeout(pause);
       window.removeEventListener(listEvent(key), onUpdate);
       window.removeEventListener('playground:storage-scope-changed', load);

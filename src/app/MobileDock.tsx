@@ -1,5 +1,4 @@
-import { CircleUserRound, type LucideIcon } from 'lucide-react';
-import { AccountAvatar } from '../core/avatar/Avatar';
+import type { LucideIcon } from 'lucide-react';
 import type { AppView } from '../core/theme/ThemeContext';
 import { prefetchService } from './prefetch';
 
@@ -14,48 +13,40 @@ export interface DockItem {
 interface MobileDockProps {
   items: readonly DockItem[];
   activeView: AppView;
-  /** Signed-in account whose picture is shown. Guests get a neutral icon. */
-  accountId?: string;
-  settingsLabel: string;
-  /** Adds a warning dot, so a failed sync is noticed without opening settings. */
+  /** A failed sync. The account is on Home, so its button shows the way there, with a warning dot. */
   syncIssue?: boolean;
   /** Time left while the focus timer runs, shown in place of its name. */
   timeLeft?: string;
   onNavigate: (view: AppView) => void;
 }
 
-export function MobileDock({
-  items, activeView, accountId, settingsLabel, syncIssue = false, timeLeft, onNavigate
-}: MobileDockProps) {
-  const tabProps = (id: AppView, area = '') => ({
-    type: 'button' as const,
-    onPointerDown: () => prefetchService(id),
-    onClick: () => onNavigate(id),
-    'aria-current': activeView === id ? ('page' as const) : undefined,
-    className: `ws-mobile-tab ${area}${activeView === id ? ' is-active' : ''}`
-  });
-
+/** The five places of the app, on phones and touch tablets. */
+export function MobileDock({ items, activeView, syncIssue = false, timeLeft, onNavigate }: MobileDockProps) {
   return (
     <nav className="ws-mobile-dock" aria-label="Mobile navigation">
-      {items.map(({ id, mobileLabel, icon: Icon, area }) => {
+      {items.map(({ id, mobileLabel, icon: Icon, area = '' }) => {
         const running = id === 'pomodoro' ? timeLeft : undefined;
+        const hasIssue = syncIssue && id === 'home' && activeView !== 'home';
+        const isActive = activeView === id;
         return (
-          <button key={id} {...tabProps(id, area)} aria-label={running && `${mobileLabel}, ${running} left`}>
-            <span className="ws-mobile-tab-icon"><Icon size={21} strokeWidth={1.75} aria-hidden="true" /></span>
+          <button
+            key={id}
+            type="button"
+            data-place={id}
+            className={`ws-mobile-tab ${area}${isActive ? ' is-active' : ''}`}
+            aria-current={isActive ? 'page' : undefined}
+            aria-label={running ? `${mobileLabel}, ${running} left` : hasIssue ? `${mobileLabel}, sync issue` : undefined}
+            onPointerDown={() => void prefetchService(id)}
+            onClick={() => onNavigate(id)}
+          >
+            <span className="ws-mobile-tab-icon">
+              <Icon size={21} strokeWidth={1.75} aria-hidden="true" />
+              {hasIssue && <i className="ws-alert-dot" aria-hidden="true" />}
+            </span>
             <span className={running && 'tabular-nums'}>{running ?? mobileLabel}</span>
           </button>
         );
       })}
-      <button {...tabProps('settings')}
-        aria-label={syncIssue ? `${settingsLabel}, sync issue` : settingsLabel}>
-        <span className={`ws-mobile-tab-icon${accountId ? ' has-avatar' : ''}`}>
-          {accountId
-            ? <AccountAvatar uid={accountId} size={24} />
-            : <CircleUserRound size={21} strokeWidth={1.75} aria-hidden="true" />}
-          {syncIssue && <i className="ws-mobile-tab-alert" aria-hidden="true" />}
-        </span>
-        <span>{accountId ? 'Account' : 'Guest'}</span>
-      </button>
     </nav>
   );
 }

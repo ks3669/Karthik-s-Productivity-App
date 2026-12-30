@@ -57,6 +57,7 @@ interface PaletteAction {
 }
 
 const PLACE_HINTS: Record<ServiceKey, string> = {
+  calendar: 'Month and week',
   reminder: 'Tasks and alerts',
   notes: 'Write and find',
   pomodoro: 'Timed work and breaks'

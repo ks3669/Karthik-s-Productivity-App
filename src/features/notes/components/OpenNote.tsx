@@ -17,6 +17,7 @@ import type { Bin } from './BinItem';
 import { LinkedReminders } from './LinkedReminders';
 import type { Paper } from './NoteEditing';
 import { NoteMenu } from './NoteMenu';
+import { ToReminder } from './ToReminder';
 import { NoteText } from './NoteText';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
 
@@ -141,6 +142,7 @@ export function OpenNote({
             Invite
           </button>
         )}
+        {!isWriting && <ToReminder noteId={note.id} reminders={reminders} />}
         <button
           type="button"
           className={`btn note-edit${isWriting ? ' btn-primary' : ''}`}
@@ -228,7 +230,6 @@ export function OpenNote({
           noteTitle={noteTitle}
           noteHtml={text}
           reminders={reminders}
-          onOpenReminders={onOpenReminders}
         />
         {related.length > 0 && (
           <RelatedNotesPanel

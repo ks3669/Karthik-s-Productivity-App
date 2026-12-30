@@ -1,4 +1,5 @@
 import { Again } from '../../../core/ui/Again';
+import { leafKey, openLeaf } from '../../../core/ui/leaves';
 import { repeats } from '../../../domain/reminders/choosing';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import { hintFor, timeInDay } from './calendarWords';
@@ -8,7 +9,6 @@ interface CalendarEntryProps {
   now: Date;
   /** There is only room for the beginning of its words, so the hint says all of them. */
   isCut: boolean;
-  onPress: () => void;
 }
 
 /** Its dot and its words. `isReal` when it stands here, and not only the room for it. */
@@ -26,7 +26,7 @@ function EntryWords({ item, isReal = false }: { item: ListedReminder; isReal?: b
             {isRhythm && <Again />}
           </span>
         )}{' '}
-        <span className="cal-title">{title}</span>
+        <span className="cal-title" data-leaf-words>{title}</span>
         {item.day === null && tag && tag !== 'General' && <span className="cal-tag"> {tag}</span>}
       </span>
     </>
@@ -34,11 +34,13 @@ function EntryWords({ item, isReal = false }: { item: ListedReminder; isReal?: b
 }
 
 /**
- * One reminder in the calendar. It is for the mouse and the finger. With the keyboard one goes from day
- * to day, or it would take a press for every reminder of a month to get past it.
+ * One reminder in the calendar. A press opens it on its own. It is for the mouse and the finger. With the keyboard one
+ * goes from day to day, or it would take a press for every reminder of a month to get past it, and the card of the day
+ * has the same reminders.
  */
-export function CalendarEntry({ item, now, isCut, onPress }: CalendarEntryProps) {
+export function CalendarEntry({ item, now, isCut }: CalendarEntryProps) {
   const hint = hintFor(item, now, { isCut });
+  const { id } = item.reminder;
   return (
     <button
       type="button"
@@ -46,8 +48,8 @@ export function CalendarEntry({ item, now, isCut, onPress }: CalendarEntryProps)
       tabIndex={-1}
       data-tooltip={hint}
       aria-description={hint}
-      // The second press of a double click would close again what the first one has opened.
-      onClick={(event) => event.detail < 2 && onPress()}
+      data-opens={leafKey('reminder', id)}
+      onClick={(event) => openLeaf('reminder', id, event.currentTarget)}
     >
       <EntryWords item={item} isReal />
     </button>

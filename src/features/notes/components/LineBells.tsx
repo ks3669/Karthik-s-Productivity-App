@@ -5,7 +5,10 @@ import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import { Bell, BellPlus } from 'lucide-react';
 import { createReminderFromText, openReminders } from '../../../core/bridge/playgroundBridge';
+import { rememberPlanned } from '../../../core/bridge/plannedDay';
 import { bringBackReminder, putOnDay, removeReminder } from '../../../core/bridge/savedReminder';
+import { flyTo, placeInMenu } from '../../../core/ui/fly';
+import { pressed } from '../../../core/ui/pressed';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import { useSay } from '../../../core/ui/useSay';
 import { dayName } from '../../../domain/reminders/inWords';
@@ -140,6 +143,8 @@ export const LineBells = memo(function LineBells({ editor, isWriting, noteId, no
   const choose = (key: number, reminder: ReminderItem, day: string) => {
     const now = new Date();
     void putOnDay(reminder.id, day, now);
+    rememberPlanned(reminder.id, day);
+    flyTo(pressed(), reminder.title, placeInMenu('calendar'));
     setTold(dayName(day, now));
     window.setTimeout(() => close(key), CHOSEN_MS);
   };

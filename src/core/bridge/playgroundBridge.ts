@@ -48,6 +48,19 @@ export function consumePendingHighlightTarget(
   return hit;
 }
 
+let askedDay: { day: string; at: number } | null = null;
+
+/** The calendar opens at this day (YYYY-MM-DD), ready to add something for it. */
+export function askForDay(day: string): void {
+  askedDay = { day, at: Date.now() };
+}
+
+export function consumeAskedDay(): string | null {
+  const asked = askedDay;
+  askedDay = null;
+  return asked && Date.now() - asked.at < PENDING_MS ? asked.day : null;
+}
+
 /**
  * How long something that one page asked for waits for the other page to open. That happens right
  * after the press. A request older than this was never picked up (the page failed to load, say), and

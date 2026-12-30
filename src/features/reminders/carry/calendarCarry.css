@@ -26,6 +26,12 @@
     background: var(--pal-accent-soft);
   }
 
+  /* "Any day" is there while something could be put on it, also when nothing waits. */
+  .cal-carrying .cal-any.is-empty {
+    display: flex;
+    visibility: visible;
+  }
+
   /* The day under the hand is lit, and what is over steps back, because nothing can be put there. */
   .cal-carrying .cal-day.is-under {
     background: linear-gradient(var(--wash), transparent 90%);

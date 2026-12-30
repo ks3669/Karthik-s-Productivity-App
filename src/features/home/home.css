@@ -1,238 +1,114 @@
-/* Home: the date, a greeting and the day in one sentence, one good thing to begin with and the white line.
-   Behind them lies the picture. Below it is what else is for today, and the next days. */
+/* Home: the date, a greeting, how much there is today and one button to begin. Behind them lies the picture. There is
+   nothing else on it, so whoever is tired finds the button and whoever is not is not held up. */
 @layer components {
   .home {
-    --column: 47.5rem;
-    /* Between the words and the lower edge of the picture: here are the hills and the boat. */
-    --land: clamp(96px, 17vh, 210px);
     position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
     align-items: center;
-  }
-  .home > * {
-    width: 100%;
-  }
-  .home-top {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 6px var(--gutter) 0;
+    box-sizing: border-box;
+    padding: clamp(4px, 13vh - 48px, 110px) var(--gutter) 0;
     text-align: center;
   }
-  .home-top > * {
-    width: min(100%, var(--column));
+  .home > * {
+    width: min(100%, 72rem);
   }
-  .home-top > .sky {
+  .home > .sky {
     width: 100%;
   }
-  .home-date,
-  .home-said {
+  .home-date {
     margin: 0;
-    font-size: var(--text-sm);
-  }
-  .home-said {
-    font-size: var(--text-row);
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
   }
   .home-greeting {
-    margin: 2px 0;
+    margin: 10px 0 0;
     font-family: var(--head);
     font-size: var(--text-hello);
     line-height: var(--text-hello--line-height);
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: -0.022em;
     overflow-wrap: anywhere;
   }
-  .home .home-search {
-    text-align: start;
-  }
-  .home-ideas {
+  /* Room for the number and the button from the first moment on. */
+  .home-now {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 16px;
+    flex-direction: column;
+    align-items: center;
+    min-height: 158px;
+    margin-top: 20px;
   }
-  .home-ideas > .btn {
-    max-width: 100%;
+  .home-now > * {
+    animation: fade-in 0.24s ease-out;
   }
-  .home-ideas > .btn > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* ---------- With the picture ----------
-     It takes all the room that is left. So with few tasks it is big, and with many it is a strip. The
-     white line lies half on its lower edge. */
-  body[data-backdrop='picture'] .home > .home-top {
-    flex: 1 0 auto;
-  }
-  body[data-backdrop='picture'] .home > .home-top > .start-place {
-    margin-bottom: var(--land);
-  }
-  body[data-backdrop='picture'] .home > .home-top > .home-search {
-    margin-top: auto;
-    margin-bottom: -24px;
-  }
-  body[data-backdrop='picture'] .home > .home-top .pill {
-    box-shadow: inset 0 1px 0 var(--edge), var(--pal-fall);
-  }
-  body[data-backdrop='picture'] .home > .home-top .pill:has(> input:focus) {
-    box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent), var(--pal-fall);
-  }
-  body[data-backdrop='picture'] .home > .home-top > .home-ideas > .btn {
-    background: color-mix(in srgb, var(--pal-card) 72%, transparent);
-  }
-  body[data-backdrop='picture'] .home > .home-below {
-    padding-top: 24px;
-  }
-  /* With much room the words do not stick to the top. */
-  @media (min-height: 760px) {
-    body[data-backdrop='picture'] .home > .home-top > .hello {
-      padding-top: clamp(0px, 3vh, 40px);
-    }
-  }
-
-  /* Nothing is planned. The white line comes up to the greeting, and below it are three ways to begin. */
-  body[data-backdrop] .home.is-free > .home-top > .start-place {
-    margin: 0;
-  }
-  body[data-backdrop] .home.is-free > .home-top > .home-search {
-    width: min(100%, 38rem);
-    margin-block: 26px 0;
-  }
-  body[data-backdrop='picture'] .home.is-free > .home-top > .home-ideas {
-    margin-bottom: calc(var(--land) + 40px);
-  }
-  body[data-backdrop='picture'] .home.is-free > .home-top > .hello {
-    padding-top: clamp(0px, 9vh - 32px, 90px);
-  }
-  .is-free > .home-below {
-    padding-top: 4px;
-  }
-
-  /* ---------- Without it ----------
-     The same parts in the middle of the page, with as much room above as below. */
-  body:not([data-backdrop='picture']) .home > .home-top {
-    margin-top: auto;
-    padding-top: 14px;
-  }
-  body:not([data-backdrop='picture']) .home > .home-below {
-    margin-bottom: auto;
-  }
-  body:not([data-backdrop='picture']) .home .home-search {
-    margin-top: 16px;
-  }
-  body:not([data-backdrop='picture']) .home :is(.home-date, .home-said) {
-    color: var(--pal-text-muted);
-  }
-
-  .home-below {
-    box-sizing: border-box;
-    width: min(100%, var(--column) + 2 * var(--gutter));
-    padding: 0 var(--gutter);
-  }
-  .home-below > .cn-home {
-    margin-top: 14px;
-  }
-  .home-mails {
-    margin: 12px 0 0 -12px;
-    text-align: start;
-    white-space: normal;
-  }
-
-  /* ---------- The white line, and what falls open below it ---------- */
-  .home-search .universal-search-hint {
-    flex: none;
+  .home-count {
+    appearance: none;
     display: inline-flex;
     align-items: center;
-    min-height: 34px;
-    margin-inline-end: 12px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    white-space: nowrap;
-  }
-  .home-search button.universal-search-hint {
-    color: var(--ai);
-  }
-  .home-search .panel {
-    max-height: min(560px, calc(100dvh - 260px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-padding-block: 8px;
-    /* The page moves until this much is free below it. It still slides down a little while the page does. */
-    scroll-margin-bottom: 16px;
-  }
-  /* For a moment it still catches a second press, which would land on what lies below. */
-  .home-search .panel:not(.is-on) {
-    transition: opacity 0.18s var(--soft), transform 0.18s var(--soft), visibility 0s 0.35s;
-  }
-  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
-  .universal-result-btn:hover:not(.is-active) {
+    gap: 6px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 4px 12px 4px 20px;
+    border: 0;
+    border-radius: var(--round);
     background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-count);
+    line-height: var(--text-count--line-height);
+    transition: background-color var(--out) var(--soft);
   }
-  .universal-result-btn > span {
-    flex: 1;
-    min-width: 0;
+  .home-count:hover {
+    background: var(--pal-hover);
+    transition-duration: 0.12s;
   }
-  .found-line {
-    display: flex;
-    align-items: baseline;
-    gap: 0 12px;
+  .home-count > svg {
+    flex: none;
+    margin-top: 2px;
+    opacity: 0.62;
   }
-  .found-title,
-  .found-below {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .home-start {
+    min-width: 166px;
+    min-height: 60px;
+    margin-top: 28px;
+    padding: 8px 38px;
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    font-weight: 600;
   }
-  /* A long title gives way first, so the time can be read. */
-  .found-line > small {
-    max-width: 62%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .home-left {
+    margin-inline-start: 6px;
+    font-weight: 400;
   }
-  .found-below {
-    display: block;
-    line-height: 1.25rem;
+
+  /* Without the picture the same words stand in the middle of the page. */
+  body:not([data-backdrop='picture']) .home > .hello {
+    margin-top: auto;
   }
-  /* With large letters the few words before a found one fill a whole line on a phone, so it gets a second. */
-  @container stage (max-width: 16rem) {
-    .found-below {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      white-space: normal;
+  body:not([data-backdrop='picture']) .home > .home-now {
+    margin-bottom: auto;
+    padding-bottom: 6vh;
+  }
+  body:not([data-backdrop='picture']) .home-date {
+    color: var(--pal-text-muted);
+  }
+
+  @media (min-width: 960px) {
+    .home {
+      padding-top: clamp(4px, 15vh - 46px, 150px);
     }
   }
-  /* The icon stands beside the title, also when something is below that. */
-  .universal-result-btn {
-    flex-wrap: wrap;
-    align-items: flex-start;
-    align-content: center;
-  }
-  .universal-result-btn > svg {
-    margin-top: 3px;
-  }
-  .found-nothing {
-    margin: 0;
-    padding: 8px 12px 8px 39px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    overflow-wrap: anywhere;
-  }
-  /* What smart search has to say stands below the words, as quietly as the times. */
-  .home-search .smart-search-status {
-    padding: 10px 12px 6px 39px;
-    background: none;
-    color: var(--pal-text-muted);
-  }
-  .home-search .smart-search-status-btn {
-    color: inherit;
-  }
-  .home-search .smart-search-status > button:nth-of-type(1) {
-    color: var(--ai);
+  /* A phone that lies on its side. */
+  @media (max-height: 480px) {
+    .home-now {
+      min-height: 122px;
+      margin-top: 8px;
+    }
+    .home-start {
+      min-height: 52px;
+      margin-top: 12px;
+    }
   }
 
   /* ---------- Foot ---------- */
@@ -274,45 +150,12 @@
     border-radius: 50%;
     object-fit: cover;
   }
-
-  @media (max-width: 700px) {
-    .home {
-      --land: clamp(92px, 17vh, 170px);
-    }
-    /* No room next to the words. The panel offers the same. */
-    .home-search .universal-search-hint {
-      display: none;
-    }
-    .home-search .panel {
-      max-height: 52dvh;
-    }
-    .home-search .pill {
-      scroll-margin-top: 8px;
-    }
-    /* Here the words somebody looks for stay whole. Without room behind them the time goes below, as in every list. */
-    .found-line {
-      flex-wrap: wrap;
-    }
-    .found-line > small {
-      max-width: 100%;
-    }
-  }
-
-  /* Somebody who types here needs the line at the top, above the letters on the screen. This is the room below
-     the page that lets it go up there. It closes softly, and only after a press that closed it has landed. */
-  @media (max-width: 700px), (pointer: coarse) {
-    .home::after {
-      content: '';
-      position: absolute;
-      top: 100%;
-      width: 1px;
-      height: 0;
-      transition: height 0.25s var(--soft) 0.35s;
-    }
-    .home:has(.home-search :focus)::after {
-      height: calc(100dvh - 300px);
-      transition: none;
-    }
+  /* A guest has it on Home as well. It lies on the water, at the end of the picture. */
+  .home > .home-footer-row {
+    width: auto;
+    margin: auto 0 0;
+    padding-block: 24px 10px;
+    color: var(--pal-text);
   }
 
   /* Too narrow for all three beside each other: the creator gets a line of its own. */
@@ -325,7 +168,6 @@
       justify-self: center;
     }
   }
-
   @media (pointer: coarse) {
     .home-footer-row :is(a, button) {
       min-height: 40px;

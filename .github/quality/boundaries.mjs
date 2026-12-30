@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // Preserve the existing integrations, without opening up their entire folders.
 const contracts = new Set([
-  'features/home/HomePage.tsx -> features/gmail/useEmailReview',
+  'features/home/TodayPage.tsx -> features/gmail/useEmailReview',
   'features/reminders/RemindersPage.tsx -> features/gmail/useEmailReview',
   'features/reminders/RemindersPage.tsx -> features/smartSchedule/index',
   'features/settings/AccountSettingsPage.tsx -> features/pomodoro/provider'

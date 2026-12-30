@@ -8,7 +8,7 @@
   var hour = new Date().getHours();
   try {
     var h = (window.location.hash || '').replace(/^#/, '');
-    if (/^(pomodoro|reminder|notes|settings|about)$/.test(h)) view = h;
+    if (/^(calendar|pomodoro|reminder|notes|settings|about)$/.test(h)) view = h;
 
     var activeUid = window.localStorage.getItem('karthik_playground_active_uid_v1');
     // An account's own data is never readable here, only the colours it last used.

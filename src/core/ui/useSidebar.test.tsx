@@ -73,7 +73,7 @@ it('uses a drawer on wide touch screens and restores the desktop pin when input 
 });
 
 it.each([
-  [1440, null, 'pinned'],
+  [1440, null, 'auto'],
   [1100, null, 'auto'],
   [1440, 'auto', 'auto'],
   [1100, 'pinned', 'pinned']

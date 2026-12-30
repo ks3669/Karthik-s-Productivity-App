@@ -4,8 +4,8 @@ import { localStore } from '../storage/localStore';
 import { getLocalStorageJson, getPrivateAccountId } from '../storage/scope';
 import { isAccountLoaded } from '../storage/accountStore';
 
-export type AppView = 'home' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'about';
-export type ServiceKey = 'pomodoro' | 'reminder' | 'notes';
+export type AppView = 'home' | 'calendar' | 'pomodoro' | 'reminder' | 'notes' | 'settings' | 'about';
+export type ServiceKey = 'calendar' | 'pomodoro' | 'reminder' | 'notes';
 export type ThemeMode = 'light' | 'dark';
 /** What the person picked. `system` follows the phone or computer. */
 export type ModeChoice = ThemeMode | 'system';
