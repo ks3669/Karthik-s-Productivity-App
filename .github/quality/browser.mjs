@@ -46,7 +46,7 @@ import { checkWhen } from './when.mjs';
 import { checkWindows } from './windows.mjs';
 import { takePictures } from './pictures.mjs';
 
-const LOOKS = false;
+const LOOKS = true;
 
 // Keep the entry and its preloaded dependencies within Vite's default chunk budget.
 const html = readFileSync('dist/index.html', 'utf8');
