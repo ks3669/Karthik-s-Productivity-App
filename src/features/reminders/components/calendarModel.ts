@@ -41,16 +41,42 @@ export interface DayOnShow {
   items: readonly ListedReminder[];
   /** Left over from earlier days. Only today has these: it is where they are waiting now. */
   before: readonly ListedReminder[];
+  /** What was done of it. */
+  done: readonly ListedReminder[];
   isOver: boolean;
 }
 
+const NONE: readonly ListedReminder[] = [];
+export type DoneByDay = ReadonlyMap<string, readonly ListedReminder[]>;
+
+/**
+ * What was done, on the day it was for, or on the day it was done when it had none. So a day that is over still shows
+ * what there was. It is never counted: only what is open is.
+ */
+export function doneByDay(finished: readonly ReminderItem[]): DoneByDay {
+  const days = new Map<string, ListedReminder[]>();
+  for (const reminder of finished) {
+    const { schedule, completedAt } = reminder;
+    const day = schedule?.date || (completedAt ? toIsoDate(new Date(completedAt)) : null);
+    if (!day) continue;
+    const item: ListedReminder = { reminder, group: 'later', day, minutes: parseTimeMinutes(schedule?.time), late: false };
+    const others = days.get(day);
+    if (others) others.push(item);
+    else days.set(day, [item]);
+  }
+  for (const items of days.values()) items.sort((a, b) => (a.minutes ?? MINUTES_IN_DAY) - (b.minutes ?? MINUTES_IN_DAY));
+  return days;
+}
+
 /** One day on its own, wherever it is, also when the calendar shows another month. */
-export function dayOnShow(key: string, reminders: readonly ReminderItem[], now: Date, own: OwnOrder = {}): DayOnShow {
-  if (key === ANY_DAY) return { key, date: null, items: withoutDay(reminders, own), before: [], isOver: false };
+export function dayOnShow(
+  key: string, reminders: readonly ReminderItem[], now: Date, own: OwnOrder = {}, finished?: DoneByDay
+): DayOnShow {
+  if (key === ANY_DAY) return { key, date: null, items: withoutDay(reminders, own), before: NONE, done: NONE, isOver: false };
   const { iso, date, isToday, isOver, items } = fillDays([parseIsoDate(key)], reminders, now, own)[0]!;
   // The list and Home count these for today as well, so all three say the same number.
   const before = isToday ? groupByDay(reminders, now).today.filter(({ day }) => day !== null && day < iso) : [];
-  return { key, date, items, before, isOver };
+  return { key, date, items, before, done: finished?.get(key) ?? NONE, isOver };
 }
 
 /** The parts of a day, each with what stands in it by the clock. What has no time fits any of them. */
@@ -60,8 +86,8 @@ export function partsOfDay(items: readonly ListedReminder[]): Array<{ name: stri
     .filter((part) => part.items.length > 0);
 }
 
-/** How many a day shows. A phone shows the month as dots, but as many. */
-export const MOST_ON_A_DAY: Record<CalendarView, number> = { week: 12, month: 3 };
+/** How many a day shows, the line with "3 more" counted in. A phone has only room for some dots in a month. */
+export const MOST_ON_A_DAY: Record<CalendarView | 'dots', number> = { week: 12, month: 4, dots: 3 };
 /** How many without a day stand above the days. All of them are one press away. */
 export const MOST_ANY_DAY: Record<CalendarView | 'narrow', number> = { week: 16, month: 6, narrow: 6 };
 
@@ -159,15 +185,17 @@ export function specialFirst(items: readonly ListedReminder[]): ListedReminder[]
 
 /**
  * The first ones, and how many are left. A line with "1 more" would take as much room as the one. The one
- * that `isKept` says yes to is always among them.
+ * that `isKept` says yes to is always among them. Dots have no such line.
  */
 export function firstOf<Item>(
   items: readonly Item[],
   most: number,
-  isKept: (item: Item) => boolean = () => false
+  isKept: (item: Item) => boolean = () => false,
+  hasLine = true
 ): { shown: readonly Item[]; more: number } {
   if (items.length <= most) return { shown: items, more: 0 };
-  const hidden = items.slice(most - 1).find(isKept);
-  const shown = hidden ? [...items.slice(0, most - 2), hidden] : items.slice(0, most - 1);
+  const room = hasLine ? most - 1 : most;
+  const hidden = items.slice(room).find(isKept);
+  const shown = hidden ? [...items.slice(0, room - 1), hidden] : items.slice(0, room);
   return { shown, more: items.length - shown.length };
 }

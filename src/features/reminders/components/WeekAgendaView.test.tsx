@@ -220,16 +220,19 @@ describe('the calendar as a month', () => {
     expect(days()[0]).toBe('Sun Dec 27, 0 tasks');
   });
 
-  it('has room for three on a day, what comes daily last, and says the whole title in the hint', () => {
-    show([
+  it('has room for four on a day, what comes daily last, and says the whole title in the hint', () => {
+    const some = [
       daily('Water the plants', '08:00'),
       at('Train', '2026-12-24', '10:00'),
       reminder('Read', '2026-12-24'),
       reminder('Call the plumber', '2026-12-24')
-    ]);
-    expect(on('2026-12-24')).toEqual(['10 AM Train', 'Read', '2 more']);
+    ];
+    show(some);
+    expect(on('2026-12-24')).toEqual(['10 AM Train', 'Read', 'Call the plumber', '8 AM Water the plants']);
+    show([...some, reminder('Pack', '2026-12-24')]);
+    expect(on('2026-12-24')).toEqual(['10 AM Train', 'Read', 'Call the plumber', '2 more']);
     expect(on('2026-12-25')).toEqual(['8 AM Water the plants']);
-    expect(all('[data-day="2026-12-24"] .cal-ev').map((entry) => entry.dataset.tooltip)).toEqual(['Train · 10:00 AM', 'Read']);
+    expect(all('[data-day="2026-12-24"] .cal-ev').map((entry) => entry.dataset.tooltip)).toEqual(['Train · 10:00 AM', 'Read', 'Call the plumber']);
   });
 
   it('says which of the two is on show', () => {
@@ -397,6 +400,40 @@ describe('what has no day', () => {
   });
 });
 
+describe('what was done', () => {
+  const at9 = (day: string) => new Date(`${day}T09:00:00`).getTime();
+  const finished = [
+    reminder('Homework 2', '2026-12-02', { completed: true, completedAt: at9('2026-12-03') }),
+    reminder('Laundry', null, { completed: true, completedAt: at9('2026-12-05') }),
+    reminder('Stretch', '2026-12-23', { completed: true, completedAt: at9('2026-12-23') })
+  ];
+  const quiet = () => all('.cal-ev.is-done').map((entry) => [entry.closest<HTMLElement>('.cal-day')!.dataset.day, entry.textContent?.trim()]);
+
+  it('stays on its day to look back, below what is open, and is not counted as a task', () => {
+    show([reminder('Buy milk', '2026-12-23')], { finished });
+    expect(quiet()).toEqual([['2026-12-02', 'Homework 2'], ['2026-12-05', 'Laundry'], ['2026-12-23', 'Stretch']]);
+    expect(on('2026-12-23')).toEqual(['Buy milk', 'Stretch']);
+    expect(button('Wednesday, December 23, 1 task, 1 done')).toBeDefined();
+    expect(headings()).toEqual(['Today', 'Wednesday, 1 task', 'Any time', 'Done']);
+    press(button('Wednesday, December 2, 0 tasks, 1 done'));
+    expect(headings()).toEqual(['December 2', 'Wednesday, 1 done', 'Done']);
+    expect(card()).toEqual(['Reminders for Wednesday, December 2', 'Homework 2']);
+  });
+
+  it('says when it was done, and opens like any other', () => {
+    show([], { finished });
+    const [homework] = all('.cal-ev.is-done');
+    expect(homework.dataset.tooltip).toMatch(/^Homework 2 · done Dec 3/);
+    press(homework);
+    expect(openLeaves().map(({ key }) => key)).toEqual(['reminder:Homework 2']);
+  });
+
+  it('gives its room to what is open', () => {
+    show(['a', 'b', 'c', 'd'].map((id) => reminder(id, '2026-12-23')), { finished });
+    expect(on('2026-12-23')).toEqual(['a', 'b', 'c', '2 more']);
+  });
+});
+
 describe('with the keyboard', () => {
   it('goes from day to day, and not through every reminder of a month', () => {
     show([daily('Water the plants', '08:00'), reminder('Renew my passport'), ...Array.from({ length: 4 }, (_, i) => reminder(`Page ${i}`, '2026-12-24'))]);
@@ -471,6 +508,13 @@ describe('on a phone', () => {
     expect(all('.line').map((line) => line.closest('.cal-page') !== null)).toEqual([true]);
     press(top.querySelector('.leaf-back'));
     expect(openLeaves()).toEqual([]);
+  });
+
+  it('has at most three dots on a day, open ones first, and no number', () => {
+    show(['a', 'b', 'c', 'd', 'e'].map((id) => reminder(id, '2026-12-24')));
+    expect(all('[data-day="2026-12-24"] .dot')).toHaveLength(3);
+    expect(box.querySelector('.cal-more')).toBeNull();
+    expect(button('Thursday, December 24, 5 tasks')).toBeDefined();
   });
 
   it('has nothing to add on a day that is over', () => {

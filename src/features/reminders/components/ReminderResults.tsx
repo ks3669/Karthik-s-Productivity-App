@@ -131,6 +131,7 @@ export function ReminderResults({
           {heading && <div className="grp">{heading}</div>}
           <WeekAgendaView
             reminders={active}
+            finished={completed}
             now={now}
             calendar={calendar}
             onAddOn={onAddOn}
@@ -140,7 +141,7 @@ export function ReminderResults({
             ownOrder={ownOrder}
             query={query}
             nothingFound={<NothingHere {...{ words, isElsewhere, onLookEverywhere, onAddQuery }} />}
-            renderReminderCard={(reminder, place, above) => renderRow(reminder, 'agenda', place, above)}
+            renderReminderCard={(reminder, place, above) => renderRow(reminder, reminder.completed ? 'completed' : 'agenda', place, above)}
           />
         </div>
       ) : (

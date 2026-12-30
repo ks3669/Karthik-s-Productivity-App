@@ -2,13 +2,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import {
   ChevronLeft,
   ChevronRight,
+  CircleUserRound,
   House,
   LogIn,
   Moon,
   PanelLeft,
   PanelLeftClose,
   Search,
-  Settings,
   Sun,
   X
 } from 'lucide-react';
@@ -191,10 +191,10 @@ function WorkspaceMenu({
               <Icon size={16} aria-hidden="true" />
               <span className="ws-nav-text">{item.label}</span>
               {item.id === 'pomodoro' && timeLeft !== undefined && (
-                <span className="ws-nav-end tabular-nums">{timeLeft}</span>
+                <span className="ws-nav-end is-time tabular-nums">{timeLeft}</span>
               )}
               {item.id === 'reminder' && pendingGmailCount > 0 && (
-                <span className="ws-nav-end tabular-nums">{pendingGmailCount}</span>
+                <span className="ws-nav-end is-count tabular-nums">{pendingGmailCount}</span>
               )}
             </button>
           );
@@ -202,11 +202,6 @@ function WorkspaceMenu({
       </nav>
 
       <div className="ws-sidebar-footer">
-        <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
-          <Search size={16} aria-hidden="true" />
-          <span className="ws-nav-text">Search</span>
-          <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
-        </button>
         <NotificationButton placement="sidebar" />
         {status === 'guest' && (
           <button type="button" className="ws-nav-item auth-signin-btn" onClick={() => openAuthModal('signin')}>
@@ -215,6 +210,11 @@ function WorkspaceMenu({
           </button>
         )}
         <ModeButton placement="sidebar" />
+        <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
+          <Search size={16} aria-hidden="true" />
+          <span className="ws-nav-text">Search</span>
+          <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
+        </button>
         <button
           type="button"
           onMouseEnter={() => prefetchService('settings')}
@@ -226,10 +226,11 @@ function WorkspaceMenu({
           {status === 'authenticated' && user ? (
             <AccountAvatar uid={user.id} size={18} />
           ) : (
-            <Settings size={16} aria-hidden="true" />
+            <CircleUserRound size={16} aria-hidden="true" />
           )}
           <span className="ws-nav-text">Settings</span>
           {syncIssue && <span className="ws-nav-end is-late">Sync issue</span>}
+          {syncIssue && <i className="ws-alert-dot" aria-hidden="true" />}
         </button>
       </div>
     </aside>

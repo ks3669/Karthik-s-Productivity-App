@@ -154,6 +154,22 @@
   .find:focus-within > label {
     cursor: text;
   }
+  /* Where little should be in sight it is only a sign, until somebody looks for something. */
+  .find.is-sign:not(:focus-within, .has-words) {
+    width: 40px;
+    height: 40px;
+  }
+  .find.is-sign:not(:focus-within, .has-words, :hover) {
+    background: none;
+  }
+  .find.is-sign:not(:focus-within, .has-words) > label {
+    padding-inline: 11px;
+  }
+  .find.is-sign:not(:focus-within, .has-words) input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
   /* The same words once more, only to know how wide they are. */
   .find-words {
     position: absolute;

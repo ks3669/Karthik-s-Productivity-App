@@ -264,6 +264,16 @@
     box-shadow: none;
     color: var(--pal-text-muted);
   }
+  /* What was done is there to look back, and quieter than what is still open. */
+  .cal-ev.is-done {
+    background: none;
+    box-shadow: none;
+    color: var(--pal-text-muted);
+  }
+  .cal-day:not(.is-past) .cal-ev.is-done .cal-title {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
   .cal-ev > .dot {
     margin-top: calc((1lh - 7px) / 2);
   }
@@ -762,20 +772,11 @@
       display: block;
       margin: 0;
     }
-    .cal-month :is(.cal-words, .cal-more > span) {
+    .cal-month .cal-words {
       display: none;
     }
-    .cal-month .cal-more {
-      width: auto;
-      padding: 0;
-      font-size: var(--text-2xs);
-      line-height: 0.5rem;
-    }
-    .cal-month :is(.cal-ev, .cal-more)::before {
+    .cal-month .cal-ev::before {
       position: static;
-    }
-    .cal-month .cal-more::before {
-      content: '+';
     }
     /* A dot is too small to say that something new has come. */
     .cal-month > .cal-day:has(> .cal-items > .cal-lit):not(.is-today) .cal-num {

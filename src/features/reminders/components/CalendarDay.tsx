@@ -14,23 +14,28 @@ import { bringIntoSight } from './when/opened';
 export type RenderReminder = (reminder: ReminderItem, place: ListedReminder, above?: SaidAbove) => ReactNode;
 
 /** How it is called, and in one line what is in it: "Tomorrow" and "Thursday, 4 tasks". */
-function wordsFor({ date, items, before }: DayOnShow, now: Date) {
+function wordsFor({ date, items, before, done }: DayOnShow, now: Date) {
   const count = items.length + before.length;
-  if (!date) return { name: 'Any day', about: count > 0 ? `${howMany(count)} without a day` : 'Everything has its day' };
+  if (!date) return { name: 'Any day', about: count > 0 ? `${howMany(count)} without a day` : 'Everything has its day', said: '' };
   const { name, about } = dayNames(date, now);
-  return { name, about: count > 0 ? `${about}, ${howMany(count)}` : about };
+  const said = count > 0 ? howMany(count) : done.length > 0 ? `${done.length} done` : '';
+  return { name, about: [about, said].filter(Boolean).join(', '), said };
 }
 
 /** The rows of a day. Where the day has several parts, they stand under small headings from morning to night. */
 function Rows({ day, renderReminder }: { day: DayOnShow; renderReminder: RenderReminder }) {
-  const { date, items, before } = day;
+  const { date, items, before, done } = day;
   const parts = date ? partsOfDay(items) : [{ name: 'Any day', items: [...items] }];
-  const groups = [...(before.length > 0 ? [{ name: 'From before', items: before }] : []), ...parts];
+  const groups = [
+    ...(before.length > 0 ? [{ name: 'From before', items: before }] : []),
+    ...parts,
+    ...(done.length > 0 ? [{ name: 'Done', items: done }] : [])
+  ];
   const above = date ? 'thisDay' : 'anyDay';
   return (
     <SettlingList order={groups.map((group) => group.items.map(({ reminder }) => `${reminder.id}:${reminder.subReminders.length}`).join()).join(';')}>
       {groups.flatMap(({ name, items }) => [
-        groups.length > 1 && <h3 key={name} className="cal-part">{name}</h3>,
+        (groups.length > 1 || items === done) && <h3 key={name} className="cal-part">{name}</h3>,
         ...items.map((place) => renderReminder(place.reminder, place, items === before ? undefined : above))
       ])}
       {groups.length === 0 && (
@@ -97,10 +102,9 @@ interface DayPageProps extends Pick<DayCardProps, 'day' | 'now' | 'onAdd' | 'ren
 
 /** One day on a phone. It grows out of its place in the calendar, and its number becomes the title. */
 export function DayPage({ day, now, onAdd, addLine, renderReminder }: DayPageProps) {
-  const { name, about } = wordsFor(day, now);
+  const { name, about, said } = wordsFor(day, now);
   const { date } = day;
   const weekday = date?.toLocaleDateString(undefined, { weekday: 'long' });
-  const count = day.items.length + day.before.length;
   const isNear = name === 'Today' || name === 'Tomorrow' || name === 'Yesterday';
   const month = date?.toLocaleDateString(undefined, { month: 'long' });
   return (
@@ -123,7 +127,7 @@ export function DayPage({ day, now, onAdd, addLine, renderReminder }: DayPagePro
           ) : (
             <h1><span data-leaf-title>{name}</span></h1>
           )}
-          <p>{date ? [isNear ? name : month, count > 0 && howMany(count)].filter(Boolean).join(', ') : about}</p>
+          <p>{date ? [isNear ? name : month, said].filter(Boolean).join(', ') : about}</p>
         </header>
         {addLine}
         <Rows day={day} renderReminder={renderReminder} />

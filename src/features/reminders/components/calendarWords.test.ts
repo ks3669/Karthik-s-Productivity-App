@@ -62,11 +62,12 @@ describe('the name of a day', () => {
       isOver: false,
       items: Array(count).fill(listed())
     });
-    const inWeek = (one: CalendarDay, now = NOW) => dayLabel(one, 'week', now, US);
+    const inWeek = (one: CalendarDay, now = NOW) => dayLabel(one, 'week', now, 0, US);
     expect(inWeek(withItems(day(12, 23), 4, true))).toBe('Today Wed · Dec 23, 4 tasks');
     expect(inWeek(withItems(day(12, 24), 1))).toBe('Tomorrow Thu · Dec 24, 1 task');
     expect(inWeek(withItems(day(12, 25), 0))).toBe('Fri Dec 25, 0 tasks');
-    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, US)).toBe('Thursday, December 24, 2 tasks');
+    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, 0, US)).toBe('Thursday, December 24, 2 tasks');
+    expect(dayLabel(withItems(day(12, 24), 2), 'month', NOW, 1, US)).toBe('Thursday, December 24, 2 tasks, 1 done');
     // On the last day of a month, tomorrow is in the next one.
     const newYear = withItems(day(1, 1, 2027), 1);
     expect(inWeek(newYear, new Date(2026, 11, 31, 23, 0))).toBe('Tomorrow Fri · Jan 1, 1 task');

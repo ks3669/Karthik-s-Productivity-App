@@ -431,13 +431,13 @@ describe('at a side of the calendar', () => {
 
 describe('carrying in a month', () => {
   it('shows the one that was put on a full day, and turns to the next month', async () => {
-    await open([...SAVED, ...['a', 'b', 'c', 'd'].map((id) => reminder(id, '2026-12-29'))]);
+    await open([...SAVED, ...['a', 'b', 'c', 'd', 'e'].map((id) => reminder(id, '2026-12-29'))]);
     press(button('Month'));
     await lift('milk', '2026-12-23');
     await over('2026-12-29', 2);
-    expect(on('2026-12-29')).toEqual(['a', '----', '4 more']);
+    expect(on('2026-12-29')).toEqual(['a', 'b', '----', '4 more']);
     await drop();
-    expect(on('2026-12-29')).toEqual(['a', 'milk', '4 more']);
+    expect(on('2026-12-29')).toEqual(['a', 'b', 'milk', '4 more']);
 
     await lift('slides', '2026-12-23');
     await goTo(795, 600);

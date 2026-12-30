@@ -203,7 +203,7 @@ function Ways({ card, run, press, days, moveTo, keepGoing, nearTimer, focusMinut
               </div>
             </>
           )}
-          <div className="menu-line" />
+          {!isQuestion && <div className="menu-line" />}
           <button type="button" className="menu-item" onClick={press(card.hideForToday)}>
             <EyeOff size={16} aria-hidden="true" />
             <span>

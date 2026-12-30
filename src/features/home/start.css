@@ -153,6 +153,7 @@
     gap: 4px;
   }
   .start-or {
+    flex-basis: 100%;
     font-size: var(--text-base);
   }
   /* A phone that lies on its side. */

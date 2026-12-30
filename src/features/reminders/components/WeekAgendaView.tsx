@@ -13,7 +13,7 @@ import { useSwipe } from '../hooks/useSwipe';
 import { AnyDayLine, DayCard, DayLines, DayPage, Lines, type RenderReminder } from './CalendarDay';
 import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { SettlingCalendar } from './SettlingCalendar';
-import { ANY_DAY, MOST_ANY_DAY, dayOnShow, daysOnShow, fillDays, monthOnShow, withoutDay } from './calendarModel';
+import { ANY_DAY, MOST_ANY_DAY, dayOnShow, daysOnShow, doneByDay, fillDays, monthOnShow, withoutDay } from './calendarModel';
 import { howMany } from './calendarWords';
 import './calendar.css';
 
@@ -22,6 +22,8 @@ export type AddingAt = 'page' | string;
 
 interface WeekAgendaViewProps {
   reminders: readonly ReminderItem[];
+  /** What was done. It stays on its day, so somebody can look back. */
+  finished?: readonly ReminderItem[];
   now: Date;
   /** What it shows. The page has it, because its top line changes it. */
   calendar: CalendarOnShow;
@@ -44,6 +46,7 @@ interface WeekAgendaViewProps {
 /** Beside the days. A press turns the calendar, and so does something in the hand that is held there. */
 const SIDES = [[-1, 'is-left', 'Previous', ChevronLeft], [1, 'is-right', 'Next', ChevronRight]] as const;
 const NO_ORDER: OwnOrder = {};
+const NONE: readonly ReminderItem[] = [];
 
 /**
  * All reminders in a week or a month, and one day in full: beside the days on a computer, on a page of its own on a
@@ -51,6 +54,7 @@ const NO_ORDER: OwnOrder = {};
  */
 export function WeekAgendaView({
   reminders,
+  finished = NONE,
   now,
   calendar,
   onAddOn,
@@ -72,7 +76,11 @@ export function WeekAgendaView({
     [view, offset, reminders, now, ownOrder]
   );
   const anyDay = useMemo(() => withoutDay(reminders, ownOrder), [reminders, ownOrder]);
-  const shown = useMemo(() => dayOnShow(chosen ?? today, reminders, now, ownOrder), [chosen, today, reminders, now, ownOrder]);
+  const done = useMemo(() => doneByDay(finished), [finished]);
+  const shown = useMemo(
+    () => dayOnShow(chosen ?? today, reminders, now, ownOrder, done),
+    [chosen, today, reminders, now, ownOrder, done]
+  );
   const isSearching = query.trim() !== '';
   const found = useMemo(() => (isSearching ? inOneList(groupByDay(reminders, now)) : []), [isSearching, reminders, now]);
 
@@ -148,6 +156,7 @@ export function WeekAgendaView({
                 {...carry}
                 view={view}
                 days={days}
+                done={done}
                 month={monthOnShow(offset, now)}
                 now={now}
                 isNarrow={isNarrow}
@@ -198,7 +207,7 @@ export function WeekAgendaView({
       )}
 
       {pages.map(({ key, id }) => {
-        const day = dayOnShow(id, reminders, now, ownOrder);
+        const day = dayOnShow(id, reminders, now, ownOrder, done);
         return (
           <DayPage
             key={key}

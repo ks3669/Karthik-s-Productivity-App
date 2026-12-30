@@ -344,6 +344,10 @@ export function RemindersPage({
     changes.remove(reminder);
   };
 
+  /** In the calendar a row opens the reminder on its own, on top of the days. */
+  const openOn = (mode: Parameters<RenderRow>[1]) =>
+    isCalendar && mode !== 'active' ? (id: string, from: HTMLElement) => openLeaf('reminder', id, from) : undefined;
+
   const renderRow: RenderRow = (listed, mode, place, above, isInHand) => {
     const completed = mode === 'completed';
     // One that is held stands where it was, but it says what it is now.
@@ -370,7 +374,7 @@ export function RemindersPage({
         canMove={Boolean(place) && mode === 'active' && filters.canMove && !rem.completed}
         isInHand={isInHand}
         onEditPrimaryTitle={completed ? undefined : saved.editReminderTitle}
-        onOpen={mode === 'agenda' ? (id, from) => openLeaf('reminder', id, from) : undefined}
+        onOpen={openOn(mode)}
         isSubComposerOpen={!completed && open === 'step'}
         isScheduleOpen={open === 'date'}
         isCategoryOpen={open === 'category'}
@@ -461,7 +465,7 @@ export function RemindersPage({
         onAdd={() => (addingAt === 'page' ? stopAdding() : addOn(dayToAdd()))}
       >
         {filters.canSearch && (
-          <FindBox value={filters.searchQuery} onChange={filters.setSearchQuery} label="Search reminders" />
+          <FindBox isSign value={filters.searchQuery} onChange={filters.setSearchQuery} label="Search reminders" />
         )}
         <PageMenu {...menu} />
       </CalendarHeader>

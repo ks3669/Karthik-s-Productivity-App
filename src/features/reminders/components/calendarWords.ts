@@ -48,14 +48,15 @@ export function dayTitle(date: Date, now: Date, { short = false } = {}, language
 
 export const howMany = (count: number) => `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
-/** What a screen reader hears: "Today Wed · Dec 23, 2 tasks", in a month "Wednesday, December 23, 2 tasks". */
+/** What a screen reader hears: "Today Wed · Dec 23, 2 tasks", in a month "Wednesday, December 23, 2 tasks, 1 done". */
 export function dayLabel(
   { date, isToday, items }: CalendarDay,
   view: CalendarView,
   now: Date,
+  done = 0,
   language?: string
 ): string {
-  const count = howMany(items.length);
+  const count = [howMany(items.length), done > 0 && `${done} done`].filter(Boolean).join(', ');
   if (view === 'month') {
     return `${date.toLocaleDateString(language, { weekday: 'long', month: 'long', day: 'numeric' })}, ${count}`;
   }

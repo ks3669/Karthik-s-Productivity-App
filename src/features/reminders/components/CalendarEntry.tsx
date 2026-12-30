@@ -3,12 +3,15 @@ import { leafKey, openLeaf } from '../../../core/ui/leaves';
 import { repeats } from '../../../domain/reminders/choosing';
 import type { ListedReminder } from '../../../domain/reminders/listGroups';
 import { hintFor, timeInDay } from './calendarWords';
+import { doneWords } from '../../../domain/reminders/inWords';
 
 interface CalendarEntryProps {
   item: ListedReminder;
   now: Date;
   /** There is only room for the beginning of its words, so the hint says all of them. */
   isCut: boolean;
+  /** It was done. Then it is quiet, it is only there to look back, and it cannot be carried. */
+  isDone?: boolean;
 }
 
 /** Its dot and its words. `isReal` when it stands here, and not only the room for it. */
@@ -38,20 +41,20 @@ function EntryWords({ item, isReal = false }: { item: ListedReminder; isReal?: b
  * goes from day to day, or it would take a press for every reminder of a month to get past it, and the card of the day
  * has the same reminders.
  */
-export function CalendarEntry({ item, now, isCut }: CalendarEntryProps) {
-  const hint = hintFor(item, now, { isCut });
-  const { id } = item.reminder;
+export function CalendarEntry({ item, now, isCut, isDone = false }: CalendarEntryProps) {
+  const { id, title } = item.reminder;
+  const hint = isDone ? [isCut && title, doneWords(item.reminder, now)].filter(Boolean).join(' · ') : hintFor(item, now, { isCut });
   return (
     <button
       type="button"
-      className="cal-ev"
+      className={`cal-ev${isDone ? ' is-done' : ''}`}
       tabIndex={-1}
       data-tooltip={hint}
       aria-description={hint}
       data-opens={leafKey('reminder', id)}
       onClick={(event) => openLeaf('reminder', id, event.currentTarget)}
     >
-      <EntryWords item={item} isReal />
+      <EntryWords item={item} isReal={!isDone} />
     </button>
   );
 }
