@@ -84,8 +84,10 @@ only where it means something (a category, late, delete). What is used rarely si
   tablet. It keeps the look somebody has chosen, and only turns it from day to night.
 - The five places in the menu of a phone lie side by side. The light behind the open one slides to the next one, and the
   pages slide with it (`turnPage` in `src/core/ui/glide.ts`). The browser moves pictures of the two pages for that (a view
-  transition), so the old page is really gone, and the menu can be pressed all the time. Only a press in that menu does it. A
-  browser that cannot, and "reduce motion", simply show the page. `.github/quality/menu.mjs` presses all of it.
+  transition), so the old page is really gone, and the menu can be pressed all the time. Only a press in that menu does it.
+  An empty page never slides: a page that is loaded is there at once (`pageOf` in `src/app/prefetch.ts`), and one that
+  takes longer comes without it. A browser that cannot, and "reduce motion", simply show the page.
+  `.github/quality/menu.mjs` presses all of it.
 - Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
 
 `.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,
