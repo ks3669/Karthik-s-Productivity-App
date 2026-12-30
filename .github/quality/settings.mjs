@@ -225,6 +225,7 @@ async function account(browser, origin) {
   // A file that is no picture is refused without moving the pictures below.
   await press('Change profile picture');
   const pictures = page.locator('.picture-grid');
+  await settled(page);
   const top = (await pictures.boundingBox()).y;
   await page.locator('input[type=file]').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
   await isRed(page.getByRole('alert').getByText('Choose a readable JPG, PNG or WebP up to 10 MB.'));

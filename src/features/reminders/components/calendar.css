@@ -235,7 +235,7 @@
     border: 0;
     border-radius: 8px;
     background: var(--pal-card);
-    box-shadow: inset 0 0 0 1px var(--faint);
+    box-shadow: inset 0 0 0 1px var(--chip-line);
     transition: background-color 0.16s ease-out;
     color: inherit;
     font: inherit;

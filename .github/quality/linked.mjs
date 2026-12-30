@@ -53,10 +53,12 @@ async function start(browser, origin, screen, address) {
       assert.equal(await button.getAttribute('aria-label'), `Back to ${words}`, `${name}: it says where it leads`);
       await press(button);
     },
-    nothingOpen: () => page.locator('.leaf-place').waitFor({ state: 'detached' }),
+    nothingOpen: () => page.locator('.leaf-place').first().waitFor({ state: 'detached' }),
     corner: words => top.locator('.leaf-ends').getByRole('button', { name: words, exact: true }),
     view: () => page.evaluate(() => document.body.dataset.view),
-    count: () => page.locator('.leaf-place:not([inert])').count()
+    /** So many lie on top of each other, and each is one step in the history of the browser. */
+    areOpen: count => page.waitForFunction(count =>
+      document.querySelectorAll('.leaf-place').length === count && (history.state?.leaves ?? []).length === count, count)
   };
 }
 
@@ -178,11 +180,11 @@ async function fromANote(browser, origin, screen) {
 
 /** The back button of the browser and of a phone closes one after the other. A press beside a card does so too. */
 async function outAndBack(browser, origin, screen) {
-  const { page, name, isPhone, top, press, isOpen, nothingOpen, view, count, done } = await start(browser, origin, screen, '/#home');
+  const { page, name, isPhone, top, press, isOpen, nothingOpen, view, areOpen, done } = await start(browser, origin, screen, '/#home');
   await press(page.locator('.home-count'));
   await press(top.locator('.days .row-title').getByText('Buy bread', { exact: true }));
   await isOpen('Buy bread');
-  assert.equal(await count(), 2);
+  await areOpen(2);
   await page.goBack();
   await top.locator('.days').waitFor();
   await page.goBack();
@@ -195,7 +197,8 @@ async function outAndBack(browser, origin, screen) {
     await settled(page);
     await page.mouse.click(1200, 700);
     await top.locator('.days').waitFor();
-    assert.equal(await count(), 1, `${name}: a press beside the card closes the card`);
+    // A press beside the card closes the card.
+    await areOpen(1);
   }
   // The menu leads away from all of it at once.
   if (isPhone) await press(page.locator('.home-count'));

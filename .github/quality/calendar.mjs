@@ -508,8 +508,8 @@ async function withAFinger(browser, origin, screen) {
     const box = await day('2026-12-16').boundingBox();
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     // Sent together: a pause at the start would be a finger that rests.
-    const moves = Array.from({ length: 8 }, (_, i) => touch('touchMove', { x: from.x + x * (i + 1) / 8, y: from.y + y * (i + 1) / 8 }));
-    await Promise.all([touch('touchStart', from), ...moves]);
+    await Promise.all([touch('touchStart', from),
+      ...Array.from({ length: 8 }, (_, i) => touch('touchMove', { x: from.x + x * (i + 1) / 8, y: from.y + y * (i + 1) / 8 }))]);
     await touch('touchEnd');
     await rested();
   };

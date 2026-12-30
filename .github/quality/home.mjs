@@ -129,7 +129,7 @@ async function openWorkspace(browser, origin, reminders, time, others = {}) {
 async function openHome(page, origin) {
   await page.goto(origin + '/#home');
   await page.locator('.home-count').waitFor();
-  await page.locator('.leaf-place').waitFor({ state: 'detached' });
+  await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
 }
 /** Home, and the list of today that lies behind the number. */
 async function openDays(page, origin) {
@@ -500,7 +500,7 @@ async function thePicture(browser, origin) {
       `The next days stand in one row at ${width}: ${JSON.stringify(days)}`);
   }
   await onTop(page).locator('.leaf-back').click();
-  await page.locator('.leaf-place').waitFor({ state: 'detached' });
+  await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
 
   // In the evening the moon comes up, without anybody loading the page again.
   const sky = () => page.evaluate(() => [document.body.dataset.sky, getComputedStyle(document.querySelector('.sky')).backgroundImage]);

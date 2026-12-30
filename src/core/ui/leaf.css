@@ -62,6 +62,11 @@
     gap: 4px;
     margin-inline-end: -8px;
   }
+  /* The arrow to the full page has to be easy to hit, also with a mouse. */
+  .leaf-ends .icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
   .leaf-body {
     position: relative;
     display: flex;

@@ -170,6 +170,9 @@ const measure = () => {
     over: Math.max(0, ...line.slice(1).map(({ left }, before) => Math.round(line[before].right - left))),
     name: place(title).left, first: place(document.querySelector('.ws-stage-body > .page')).left, edge: place(body).left
   };
+  // Says what it is that sticks out, for whoever has to find it.
+  seen.out = seen.wide > 1 ? [...body.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > innerWidth + 1)
+    .map(part => part.getAttribute('class') || part.tagName).slice(0, 6) : [];
   bell.remove();
   return seen;
 };
@@ -204,8 +207,8 @@ async function staysInside(browser, origin, errors, phone = false) {
       // A window that has just changed its size gets its menu a moment later.
       await page.locator(width < 960 ? '.ws-mobile-dock' : isHidden ? '.ws-stage' : '.ws-sidebar').waitFor();
       await arrive(page, view);
-      const { wide, cut, over, name, first, edge } = await page.evaluate(measure);
-      assert(wide <= 1, `${view} is ${wide}px too wide at ${width}`);
+      const { wide, out, cut, over, name, first, edge } = await page.evaluate(measure);
+      assert(wide <= 1, `${view} is ${wide}px too wide at ${width}: ${out.join(' | ')}`);
       assert.equal(over, 0, `Nothing in the top line of ${view} lies over its neighbour at ${width}`);
       assert(cut <= 0, `The name of ${view} can be read at ${width}, ${cut}px are missing`);
       // On a page as wide as two, the timer stands in the middle.

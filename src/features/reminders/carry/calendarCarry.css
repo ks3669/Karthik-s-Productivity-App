@@ -78,7 +78,8 @@
       opacity: 1;
     }
     .cal-edge > svg {
-      padding: 6px;
+      /* In a narrow window the margin is narrower as well. */
+      padding: clamp(0px, (var(--out) - 14px) / 2, 6px);
       border-radius: 50%;
       box-sizing: content-box;
       transition: background-color 0.16s var(--soft);

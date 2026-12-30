@@ -47,7 +47,7 @@ function show(next: readonly Leaf[], isSoft = true) {
   const closed = isSoft ? stack.filter(({ key }) => !stays.has(key)) : NONE;
   // Whoever goes back several steps presses the same spot again and again, and that is meant. Not so where the
   // page itself, or what the page to start with was opened from, comes up under the finger.
-  if (isSoft && (next.length > stack.length || next.length === 0 || closed.some(({ kind }) => kind === 'start'))) ignoreSecond();
+  if (isSoft && (next.length > stack.length || closed.some(({ kind }) => kind === 'start' || !next.length))) ignoreSecond();
   leaving = [...leaving.filter(({ key }) => isSoft && !stays.has(key)), ...closed];
   stack = next;
   drawn = leaving.length ? [...stack, ...leaving] : stack;

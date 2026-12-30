@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { closeLeaf, leaveLeaves, openLeaf, openLeaves } from './leaves';
+import { closeLeaf, followHistory, leaveLeaves, openLeaf, openLeaves } from './leaves';
 import { ignoreSecond } from './pressed';
 
 const button = () => document.querySelector('button')!;
@@ -85,6 +85,21 @@ it('holds the page still under a double tap that opens or closes something, and 
   expect(openLeaves()).toEqual([]);
   tap(20, 20);
   expect(heard).toHaveBeenCalledTimes(3);
+});
+
+it('leaves every press alone when a page changes and nothing was open on it', () => {
+  const stop = followHistory();
+  tap(50, 50);
+  // The browser says this for each step in its history, also when another page just takes the place of one.
+  window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+  tap(50, 50);
+  expect(heard).toHaveBeenCalledTimes(2);
+  // Whoever has pressed somewhere else in between means the next one.
+  openLeaf('day', '2027-01-04');
+  tap(300, 300);
+  tap(50, 50);
+  expect(heard).toHaveBeenCalledTimes(4);
+  stop();
 });
 
 it('does not begin again what a double tap on “Done” has finished', () => {

@@ -164,7 +164,7 @@ async function toAnotherDay(browser, origin) {
   await entry('2026-12-24', 'Book the train').click();
   await page.locator('.leaf-place.is-top .leaf-title').getByText('Book the train', { exact: true }).waitFor();
   await page.locator('.leaf-place.is-top .leaf-back').click();
-  await page.locator('.leaf-place').waitFor({ state: 'detached' });
+  await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
   await openDay('2026-12-24', 'Reminders for Thursday, December 24');
   await lift('2026-12-23', 'Buy milk');
   await over('2026-12-24', 0.9);
@@ -261,7 +261,7 @@ async function fingerOn(page, looked) {
 
 /** The phone is a little lower than others, so that the page is long enough to scroll. */
 async function byFinger(browser, origin) {
-  const { page, name, all, entry, lines, card, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { ...PHONE.viewport, height: 740 } });
+  const { page, name, all, entry, lines, card, at, on, bring, looked, isSaved, says, undo, button, done } = await openWithHand(browser, origin, { ...PHONE, viewport: { ...PHONE.viewport, height: 620 } });
   const { touch, slide, rest, stage, scrolled } = await fingerOn(page, looked);
 
   // A finger that moves at once scrolls.
@@ -269,7 +269,7 @@ async function byFinger(browser, origin) {
   // Both are sent together. To wait for the answer in between would be a rest, and on a slow machine a long one.
   await Promise.all([touch('touchStart', from), slide(from, { x: from.x, y: from.y - 160 })]);
   assert.equal(await card(), '');
-  assert.ok(await scrolled() > 80, `${name}: the page scrolls under a finger that does not rest`);
+  assert.ok(await scrolled() > 80, `${name}: the page scrolls under a finger that does not rest, ${await scrolled()} of ${await stage.evaluate(part => part.scrollHeight - part.clientHeight)}`);
   await touch('touchEnd');
   const stop = () => stage.evaluate(part => { const was = part.scrollTop; part.scrollTop = 0; return was; });
   for (let i = 0; i < 20 && await stop() > 0; i += 1) await page.waitForTimeout(150);

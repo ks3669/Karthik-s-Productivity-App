@@ -181,12 +181,17 @@ async function softBoxes(browser, origin) {
       Object.assign(document.body.dataset, { themePalette: palette, activeMode: mode });
       const ground = getComputedStyle(document.body).getPropertyValue('--pal-bg').trim();
       const boxes = ['.cal-any .cal-ev', '.cal-day:not(.is-past) .cal-ev'].map(where => getComputedStyle(document.querySelector(where)));
-      return { name: `${palette} ${mode}`, ground: seen(ground), boxes: boxes.map(box => seen(ground, box.backgroundColor)), round: boxes.map(box => parseFloat(box.borderRadius)) };
+      return { name: `${palette} ${mode}`, ground: seen(ground), boxes: boxes.map(box => seen(ground, box.backgroundColor)), lines: boxes.map(box => seen(ground, box.backgroundColor, box.boxShadow.match(/^(rgba?|color)\([^)]*\)/)[0])),
+        round: boxes.map(box => parseFloat(box.borderRadius)) };
     }));
   }, PALETTES);
   assert.equal(new Set(looks.map(({ ground }) => ground)).size, 12, 'All looks were really looked at');
-  for (const { name, ground, boxes, round } of looks) {
-    for (const box of boxes) assert(contrast(box, ground) >= 1.15, `${name}: the box can be seen, ${contrast(box, ground).toFixed(2)}`);
+  // A box is as light as a card. Where that is almost as light as the page, the line around it is what the eye sees.
+  for (const { name, ground, boxes, lines, round } of looks) {
+    boxes.forEach((box, at) => {
+      const seen = Math.max(contrast(box, ground), contrast(lines[at], ground));
+      assert(seen >= 1.15, `${name}: the box can be seen, ${seen.toFixed(2)}`);
+    });
     assert(round.every(size => size >= 6), `${name}: its corners are soft`);
   }
   // Each stands by itself.

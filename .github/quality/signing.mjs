@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DESKTOP, NOTES, PASSPHRASE, note, open, readable, until } from './account.mjs';
+import { settled } from './leaves.mjs';
 
 // Signing in is the first thing a new person sees, and the window of the vault is the last thing
 // somebody sees before they give up on their notes. This goes through both with right and wrong answers:
@@ -212,6 +213,7 @@ async function signUp(browser, origin) {
   // The rules get shorter with every one that is met.
   const create = dialog.getByRole('button', { name: 'Create account', exact: true });
   const tick = async () => (await dialog.getByRole('checkbox').boundingBox()).y;
+  await settled(page);
   const place = await tick();
   await dialog.getByText('Needs 8 characters, a capital letter, a small letter, a number, a symbol like ! or #.', { exact: true }).waitFor();
   for (const [typed, words] of [['made', 'Still needs 8 characters, a capital letter, a number, a symbol like ! or #.'],

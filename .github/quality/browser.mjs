@@ -513,7 +513,7 @@ async function checkMain(browser, origin) {
     await page.setViewportSize({ width: 390, height: 844 });
     await onTop(page).locator('.leaf-back').click();
     const account = page.locator('.ws-bar').getByRole('button', { name: 'Account settings' });
-    await account.locator('.avatar').waitFor();
+    await account.locator('svg[viewBox="0 0 48 48"]').waitFor();
     await checkDock(page, 'signed-in phone');
     // Signing out lives in Settings, so no other view repeats it.
     for (const width of [390, 768, 1440]) {

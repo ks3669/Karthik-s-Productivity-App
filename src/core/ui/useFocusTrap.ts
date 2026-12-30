@@ -25,7 +25,8 @@ let handedOn: OpenWindow['giveBack'] | undefined;
 
 /** What is switched off now. */
 let off: Element[] = [];
-/** Something lies open on the page (`LeafPlaces`), so the page below it is off, but not the menu beside it. */
+/** Something lies open on the page (`LeafPlaces`), so the page below it is off, but not the menu beside it. Those that
+    lie below another one are switched off there. */
 let isCovered = false;
 
 /**
@@ -39,7 +40,7 @@ export function switchOffBehind(): void {
     ? [...document.querySelectorAll('.ws-shell > :not(.ws-stage), .ws-stage > :not(.said-place)'), ...open.slice(0, -1).map(({ box }) => box)]
         .filter((part) => !part.querySelector('dialog[open]'))
     : isCovered
-      ? [...document.querySelectorAll('.ws-bar, .ws-stage-body, .leaf-place:not(.is-top)')]
+      ? [...document.querySelectorAll('.ws-bar, .ws-stage-body')]
       : [];
   // One that was off before is switched on again by whoever did that.
   off = off.filter((part) => !part.hasAttribute('inert'));

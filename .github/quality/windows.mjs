@@ -140,7 +140,7 @@ async function lateNote(browser, origin) {
   let arrive;
   const arrives = new Promise(resolve => { arrive = resolve; });
   const app = await page.evaluate(() => document.querySelector('script[type=module]').src);
-  await page.route(url => /\/assets\/index-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
+  await page.route(url => /\/assets\/(index|notes)-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
   await page.reload();
   await (await openToday(page)).getByRole('button', { name: /^Go on with/ }).click();
   await page.getByRole('button', { name: 'Sign in or sign up' }).click();

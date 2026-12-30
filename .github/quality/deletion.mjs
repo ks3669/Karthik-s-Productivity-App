@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { answerRows, serverRows } from './serverRows.mjs';
+import { openToday } from './leaves.mjs';
 import { readDevice } from './storage.mjs';
 
 // Deletes synthetic accounts through the real screens. The mock server follows the same
@@ -153,8 +154,9 @@ async function withPassword(browser, origin) {
   device.cookie = server.start(ids.ann);
   server.sessions.get(device.cookie).fresh = false;
 
-  // Smart search has read this account's notes, so its codes have to go too.
+  // Smart search has read this account's notes, so its codes have to go too. It reads them where one can search.
   page = await device.open('home');
+  await openToday(page);
   await until(async () => (await page.evaluate(readDevice)).includes('karthik_pg_search_codes_v1:'), 'the notes are read for search');
   await page.close();
 

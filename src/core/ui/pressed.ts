@@ -45,7 +45,7 @@ function pressOf({ detail, clientX: x, clientY: y }: MouseEvent): Press | null {
 function isSecond(now: Press | null): boolean {
   if (!first || !now || first.isKey !== now.isKey) return false;
   if (now.isKey && key.isHeld) return true;
-  if (isWithin(SECOND_MS, first.at)) return now.isKey || Math.hypot(now.x - first.x, now.y - first.y) <= SECOND_PX;
+  if (isWithin(SECOND_MS, first.at) && (now.isKey || Math.hypot(now.x - first.x, now.y - first.y) <= SECOND_PX)) return true;
   first = null;
   return false;
 }

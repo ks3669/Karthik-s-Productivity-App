@@ -44,6 +44,10 @@
   .start-page .menu-wrap > .icon-btn {
     color: inherit;
   }
+  .start-bar :is(.start-stop, .menu-wrap > .icon-btn) {
+    min-width: 40px;
+    min-height: 40px;
+  }
   .start-page .btn-ghost:hover:not(:disabled),
   .start-page .menu-wrap > .icon-btn:is(:hover, [aria-expanded='true']) {
     background: color-mix(in srgb, var(--ink) 13%, transparent);

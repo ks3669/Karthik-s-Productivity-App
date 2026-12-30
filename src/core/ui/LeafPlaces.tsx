@@ -115,7 +115,7 @@ function Sheet({ leaf, isTop, isLeaving, name, back }: { leaf: Leaf; isTop: bool
       ref={whole}
       className={`leaf-place${isTop ? ' is-top' : ''}`}
       data-kind={kind}
-      inert={isLeaving}
+      inert={isLeaving || !isTop}
     >
       <div ref={shade} className="leaf-shade" onClick={closeLeaf} />
       <section ref={box} className="leaf" aria-label={name} tabIndex={-1}>
