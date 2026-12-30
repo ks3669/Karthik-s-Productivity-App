@@ -121,8 +121,9 @@ export async function openCalendar(browser, origin, { name, ...screen }, view = 
       await (isPhone ? onTop(page).locator('.leaf-back') : button('Close day reminders')).click();
       await settled(page);
     },
-    /** What can be read on a day, line by line. */
-    on: async iso => (await day(iso).locator('.cal-items > li').allInnerTexts()).map(words => words.replace(/\s+/g, ' ').trim()),
+    /** What can be read on a day, line by line. Safari's engine leaves out the space behind the sign for "this comes again". */
+    on: async iso => (await day(iso).locator('.cal-items > li').allInnerTexts())
+      .map(words => words.replace(/\s+/g, ' ').replace(/([AP]M)(?=[^ ])/, '$1 ').trim()),
     /** The titles of the day in full. */
     rows: () => picked.locator('.row:not(.ghost) .row-title').allInnerTexts(),
     /** Waits until nothing opens, closes or turns any more, and the page has stopped to scroll there. */

@@ -219,11 +219,15 @@ export function App() {
   useEffect(followHistory, []);
 
   useEffect(() => {
-    const onHashChange = () => {
-      navigateTo(parseViewFromHash(), false);
+    const follow = () => navigateTo(parseViewFromHash(), false);
+    // The browser says first that somebody went back, and a moment later that the page is another one. What lay open on
+    // a page comes back with the first, so the page does too. Else Safari shows it on the page that is being left.
+    window.addEventListener('popstate', follow);
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('popstate', follow);
+      window.removeEventListener('hashchange', follow);
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
   }, [navigateTo]);
 
   useEffect(() => {

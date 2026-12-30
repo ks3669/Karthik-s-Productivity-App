@@ -115,6 +115,21 @@ describe('from one thing to what belongs to it, and back', () => {
     expect([leaves(), window.location.hash]).toEqual([[], '#calendar']);
   });
 
+  it('comes back to the page together with what lay open on it, before the browser says that the page is another one', async () => {
+    const early = (event: Event) => event.stopImmediatePropagation();
+    window.addEventListener('hashchange', early, true);
+    await open('/#calendar');
+    await press(document.querySelector('[data-day="2026-12-30"] .cal-ev'));
+    await press(inTop('Kyber lesson'));
+    await press(inTop('Open in Notes'));
+    await passTime(500);
+    expect(document.body.dataset.view).toBe('notes');
+    await act(async () => window.history.back());
+    await passTime(200);
+    expect([leaves(), document.body.dataset.view]).toEqual([['Print worksheets', 'Kyber lesson'], 'calendar']);
+    window.removeEventListener('hashchange', early, true);
+  });
+
   it('goes the other way too: from the whole note with the arrow to its reminder, and on to the list', async () => {
     await open('/#notes');
     await press([...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find((one) => nameOf(one).includes('Kyber lesson')));
