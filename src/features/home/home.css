@@ -98,7 +98,7 @@
   }
   body:not([data-backdrop='picture']) .home > .home-now {
     margin-bottom: auto;
-    padding-bottom: 6vh;
+    padding-bottom: 3vh;
   }
   body:not([data-backdrop='picture']) .home-date {
     color: var(--pal-text-muted);

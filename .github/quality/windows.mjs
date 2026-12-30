@@ -58,7 +58,10 @@ async function keyboardIn(browser, origin, one, way) {
   // A page that has just loaded wants the keyboard. It does not get it from a window that lies on top.
   await page.evaluate(() => [...document.querySelectorAll('.ws-shell button')].find(one => one.checkVisibility()).focus());
   const still = await look(page);
-  if (!still.isInside) wrong.push(`the page behind it takes the keyboard to ${still.words}`);
+  if (!still.isInside) {
+    const coming = await page.evaluate(() => [...document.querySelectorAll('link[rel=stylesheet]')].filter(one => !one.sheet).length);
+    wrong.push(`the page behind it takes the keyboard to ${still.words}, from ${first.words}, with ${coming} styles on their way`);
+  }
   for (const key of ['Tab', 'Shift+Tab']) {
     const out = new Set();
     for (let i = 0; i < 14; i += 1) {
@@ -152,7 +155,8 @@ async function lateNote(browser, origin) {
   await page.getByLabel('Note body').waitFor();
   await page.waitForTimeout(SETTLED);
   await page.keyboard.type('up-word');
-  assert.equal(await password.inputValue(), 'made-up-word', 'the password is written into its field');
+  const written = await password.inputValue();
+  assert.equal(written, 'made-up-word', `the password is written into its field: ${written}, the keyboard is on ${(await look(page)).words}`);
   assert(!JSON.stringify(await stored(NOTES)).includes('up-word'), 'and not into the note');
   await done();
 }

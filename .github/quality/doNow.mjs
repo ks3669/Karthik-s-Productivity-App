@@ -244,7 +244,7 @@ async function somethingEasier(browser, origin, screen) {
   // Several at once come last. There the way out is the next one of them. What is over is no way to begin.
   await press(EASY);
   await titled('Call the dentist').waitFor();
-  assert.equal(await card.getByRole('status').innerText(), 'Just two minutes, 1 of 3');
+  assert.equal(await card.locator('.start-state').innerText(), 'Just two minutes, 1 of 3');
   assert.deepEqual((await shows()).buttons, ['Stop', 'More ways', 'Done', 'Skip']);
   assert.equal(await pageOpen(), 'home');
   assert.equal(await everything(), before, `${name}: looking for something easier changes nothing that is saved`);
@@ -253,7 +253,7 @@ async function somethingEasier(browser, origin, screen) {
   await closed();
   assert.equal(await main.innerText(), 'Start now');
   await start();
-  assert.equal(await card.getByRole('status').innerText(), 'Just two minutes, 1 of 3', `${name}: what was chosen stays`);
+  assert.equal(await card.locator('.start-state').innerText(), 'Just two minutes, 1 of 3', `${name}: what was chosen stays`);
   await close();
 }
 
@@ -262,7 +262,7 @@ async function aBatch(browser, origin, screen) {
   const { page, name, card, main, titled, start, press, tapTwice, closed, everything, stored, close } = await openGuest(browser, origin, screen,
     saved().filter(({ title }) => title.startsWith('Call')));
   const before = await everything();
-  const place = () => card.getByRole('status').innerText();
+  const place = () => card.locator('.start-state').innerText();
   await start();
   await titled('Call the dentist').waitFor();
   assert.equal(await place(), 'Just two minutes, 1 of 3');
@@ -292,7 +292,7 @@ async function missedMeeting(browser, origin, screen) {
   await start();
   assert.deepEqual(await shows(), { title: 'Team meeting', detail: 'Since 8:00 AM', buttons: ['Stop', 'More ways', 'Done', ...DAYS, EASY] },
     `${name}: a missed meeting is done or moves`);
-  assert.equal(await card.getByRole('status').innerText(), 'Is it done, or should it move?');
+  assert.equal(await card.locator('.start-state').innerText(), 'Is it done, or should it move?');
   assert.equal(await card.getByRole('timer').count(), 0, `${name}: and has no clock`);
   assert.equal(await everything(), before, `${name}: looking at it changes nothing`);
 
@@ -319,7 +319,7 @@ async function missedMeeting(browser, origin, screen) {
 async function missedInBatch(browser, origin, screen) {
   const { name, card, shows, titled, settle, start, press, stored, close } = await openGuest(browser, origin, screen, savedWithMissedCall());
   await start();
-  for (let i = 0; i < 6 && !(await card.getByRole('status').innerText()).endsWith('1 of 3'); i += 1) await press(EASY);
+  for (let i = 0; i < 6 && !(await card.locator('.start-state').innerText()).endsWith('1 of 3'); i += 1) await press(EASY);
   await titled('Call the dentist').waitFor();
   await settle();
   assert.equal(await card.getByRole('timer').count(), 0, `${name}: the missed call has no clock`);
@@ -351,7 +351,7 @@ async function twoMinutes(browser, origin, screen) {
   assert(await seconds() < left, `${name}: the clock went on while another page was open`);
 
   await more('Pause');
-  await card.getByRole('status').getByText('Paused').waitFor();
+  await card.locator('.start-state').getByText('Paused').waitFor();
   const paused = await seconds();
   await page.waitForTimeout(1300);
   assert.equal(await seconds(), paused, `${name}: a paused clock waits`);
@@ -365,7 +365,7 @@ async function twoMinutes(browser, origin, screen) {
 
   // When they are over, that is said, and nobody is thrown out.
   await page.clock.fastForward('02:05');
-  await card.getByRole('status').getByText('Two minutes are over. Well started.').waitFor();
+  await card.locator('.start-state').getByText('Two minutes are over. Well started.').waitFor();
   assert.equal(await seconds(), 0);
   assert.equal(await everything(), before, `${name}: none of it changes anything that is saved`);
   await press('Keep going, 25 minutes');

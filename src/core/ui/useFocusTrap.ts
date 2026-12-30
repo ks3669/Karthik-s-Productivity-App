@@ -17,6 +17,12 @@ const open: OpenWindow[] = [];
 /** It hears the keys, also while it fades with none below it. In a `<dialog>`, which lies over all, the browser does that. */
 const isInFront = (one: OpenWindow) => (open.at(-1) ?? one) === one && !document.querySelector('dialog[open]');
 
+/**
+ * Whether something lies on top of the page. The page is switched off then, but Safari still takes the keyboard away
+ * from a window when a text behind it asks for it, and the next letters would go nowhere. So nothing there may ask.
+ */
+export const hasWindow = () => open.length > 0 || document.querySelector('dialog[open]') !== null;
+
 /** On the page or in a window below. What lies on top of all, like a card of a reminder or a password manager, is not. */
 const isBehind = (part: Element) => Boolean(part.closest('.ws-shell')) || open.some(({ box }) => box.contains(part));
 

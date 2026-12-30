@@ -234,7 +234,8 @@ async function whatIsTyped(browser, origin, screen) {
   await press(top.getByRole('checkbox', { name: /Check the last page/ }));
   await until(async () => (await print()).subReminders[0].completed, `${name}: a step is ticked`);
   await press(top.getByText('Tomorrow, 10:00 AM', { exact: true }));
-  await top.getByRole('button', { name: /^Saturday, December 26/ }).or(top.locator('[data-date="2026-12-26"]')).first().click();
+  await press(top.getByRole('button', { name: 'Choose a date', exact: true }));
+  await press(top.locator('[data-date="2026-12-26"]'));
   await until(async () => (await print()).schedule.date === '2026-12-26', `${name}: another day`);
   assert.equal((await print()).schedule.time, '10:00', `${name}: at the same time`);
   await done();

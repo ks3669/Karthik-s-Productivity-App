@@ -770,6 +770,7 @@ async function phones(browser, origin) {
     const screen = { viewport: { width, height: 640 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' };
     const fits = async (page, inside, when) => {
       await page.locator(inside).waitFor();
+      await settled(page);
       assert.deepEqual(await page.evaluate(readable, inside), [], `${width} points wide, ${when}`);
     };
     const guest = await openWindow(browser, origin, screen, false, '/#notes');

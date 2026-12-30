@@ -707,12 +707,12 @@ async function pressing(browser, origin, errors) {
   const sign = name => button(name, page.locator('.ws-shell[data-expanded="false"], .ws-shell[data-expanded="true"] .ws-sidebar'));
   const mode = async (now, name, where) => {
     await becomes(() => page.evaluate(() => document.body.dataset.activeMode), now, `Light or dark ${where}`);
-    const seen = await sign(name).evaluate(sign => {
+    // It comes with the words of the menu, so on the very first frame it is not there yet.
+    await becomes(() => sign(name).evaluate(sign => {
       const { x, y, width, height } = sign.querySelector('svg').getBoundingClientRect();
       const top = document.elementFromPoint(x + width / 2, y + height / 2);
-      return { isThere: sign.checkVisibility({ opacityProperty: true }) && sign.contains(top), place: [x, y].map(Math.round) };
-    });
-    assert(seen.isThere, `"${name}" can be seen ${where}: ${JSON.stringify(seen)}`);
+      return sign.checkVisibility({ opacityProperty: true }) && sign.contains(top);
+    }), true, `"${name}" can be seen ${where}`);
   };
   const isNarrow = narrow => until(page, `The sidebar is ${narrow ? 'narrow' : 'open'}`, narrow =>
     document.querySelector('.ws-sidebar').getBoundingClientRect().width < 80 === narrow, narrow);
