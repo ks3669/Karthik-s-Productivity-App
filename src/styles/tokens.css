@@ -605,6 +605,10 @@ body[data-theme-palette='classic'] .ws-sidebar {
   --area-2: #f4d28f;
   --area-3: #a5def1;
   --area-4: #9be3cd;
+  --tile-1: rgb(255 185 177 / 0.2);
+  --tile-2: rgb(244 210 143 / 0.2);
+  --tile-3: rgb(165 222 241 / 0.2);
+  --tile-4: rgb(155 227 205 / 0.2);
 }
 
 /* Matcha Sage: soft leaf green, a little straighter, like a paper planner. */

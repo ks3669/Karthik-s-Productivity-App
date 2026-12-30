@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getActiveUserScopeId } from '../../core/storage/scope';
 import { useSay } from '../../core/ui/useSay';
 import { toIsoDate } from '../../domain/reminders/schedule';
@@ -31,10 +31,9 @@ export function useStartCard({ all, now, finish }: Pick<HomeReminders, 'all' | '
   const isHidden = sameDay(hiddenFor, today);
   const easier = useMemo(() => (run ? easierOffers(all, now, run.sprint.ids) : []), [run, all, now]);
 
-  // One that was ticked or deleted somewhere else is passed over.
-  useLayoutEffect(() => {
-    if (run && !running && all.length > 0) keepRun(nextRun(run.sprint, all, new Date()));
-  }, [run, running, all, keepRun]);
+  // One that was ticked or deleted somewhere else is passed over, before anybody sees that nothing is up. Else the page
+  // to start with would close, although the next of several is there.
+  if (run && !running && all.length > 0) keepRun(nextRun(run.sprint, all, now));
 
   const start = (ids: string[]) => keepRun(nextRun(startSprint(ids), all, new Date()));
   const hide = (when: OneDay | null) => {

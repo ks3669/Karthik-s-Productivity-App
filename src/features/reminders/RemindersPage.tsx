@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
 import { useOptionalAuth } from '../../core/auth/AuthContext';
 import { setPendingFocusTask, setPendingHighlightTarget } from '../../core/bridge/playgroundBridge';
 import { syncRecycleBinOnOpen } from '../../core/storage/trashSync';
@@ -318,18 +317,20 @@ export function RemindersPage({
     say(`Done: ${words}`, { undo: () => saved.toggleSubReminder(id, step.id) });
   };
 
+  /** Words that were typed already stay in the line, for the next time it opens. */
+  const stopAdding = () => {
+    draft.startOn(null);
+    setAddingAt(null);
+  };
   /** Begins a new reminder for a day of the calendar, on the page or on the day that lies open on it. */
   const addOn = (day: string | null, at: AddingAt = 'page') => {
+    // The button of a day that lies open closes the line again. The one of the card may mean another day.
+    if (at !== 'page' && at === addingAt) return stopAdding();
     draft.startOn(day);
     setAddingAt(at);
     if (at !== 'page') return;
     const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     page.current?.closest('.ws-stage-body')?.scrollTo({ top: 0, behavior: isStill ? 'auto' : 'smooth' });
-  };
-  /** Words that were typed already stay in the line, for the next time it opens. */
-  const stopAdding = () => {
-    draft.startOn(null);
-    setAddingAt(null);
   };
   /** The day that is looked at, or today when that one is over or nobody has chosen any. */
   const dayToAdd = () => {
@@ -615,7 +616,7 @@ export function RemindersPage({
   );
 }
 
-/** The line to add one, in the calendar. It has the keyboard at once, and goes away with Escape or its button. */
+/** The line to add one, in the calendar. It has the keyboard at once, and goes away with Escape or the button that opened it. */
 function LineInCalendar({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -637,10 +638,7 @@ function LineInCalendar({ onClose, children }: { onClose: () => void; children: 
         onClose();
       }}
     >
-      <div>{children}</div>
-      <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={onClose}>
-        <X size={16} aria-hidden="true" />
-      </button>
+      {children}
     </div>
   );
 }

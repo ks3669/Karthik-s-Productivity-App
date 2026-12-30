@@ -71,7 +71,7 @@ function Page({
   // Closing it is no "Stop": the clock goes on, and Home says so.
   useFocusTrap(whole, true, closeLeaf, isLeaving);
   useGrowing(leaf, isLeaving, whole, () => ({ box: whole.current!, skin: skin.current!, bar: bar.current!, body: body.current! }));
-  const { settled } = useSettled(run.id);
+  const settled = useSettled(run.id);
   const press = (what: () => void) => () => {
     if (!isLeaving && settled()) what();
   };

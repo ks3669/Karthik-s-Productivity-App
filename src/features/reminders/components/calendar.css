@@ -74,19 +74,8 @@
   }
   .cal-line-to-add {
     display: flex;
-    align-items: flex-start;
-    gap: 4px;
-  }
-  .cal-line-to-add > div {
-    display: flex;
-    flex: 1;
     flex-direction: column;
     gap: 8px;
-    min-width: 0;
-  }
-  .cal-line-to-add > .icon-btn {
-    flex: none;
-    margin-top: 5px;
   }
 
   /* ---------- What has no day waits on top, where it is seen ---------- */
