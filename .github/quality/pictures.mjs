@@ -1,3 +1,4 @@
+import { measure } from './measure.mjs';
 import { DESKTOP, NOTES, REMINDERS, open } from './account.mjs';
 
 // Pictures of the pages for the person who builds them, with made-up work only. They go into the log as text.
@@ -65,6 +66,14 @@ async function walk(browser, origin, screen, address, steps, more = {}) {
       await rest(page);
       await shoot(page, name);
     } catch (error) {
+      const chain = await page.evaluate(() => {
+        const ways = [];
+        for (let at = document.querySelector('.leaf-place.is-top .opened-note, .leaf-place.is-top .leaf-back'); at; at = at.parentElement) {
+          ways.push(`${at.tagName}.${at.className}${at.inert ? '[INERT]' : ''}${at.getAttribute('aria-hidden') ? '[HIDDEN]' : ''}${getComputedStyle(at).visibility}`);
+        }
+        return ways.join(' < ');
+      });
+      console.log(`NOPIC-CHAIN|${name}|${chain}`);
       console.log(`NOPIC|${name}|${String(error.message).split('\n').slice(0, 3).join(' / ')}`);
       await shoot(page, `${name}-stuck`).catch(() => {});
     }
@@ -125,6 +134,8 @@ const WALKS = {
 export async function takePictures(browser, origin, part) {
   const names = Object.keys(WALKS);
   const begin = Date.now();
-  await WALKS[names[(Number(String(part ?? '1').split('/')[0]) - 1) % names.length]](browser, origin);
+  const name = names[(Number(String(part ?? '1').split('/')[0]) - 1) % names.length];
+  await WALKS[name](browser, origin);
+  if (name === 'computer') await measure(browser, saved, NOW);
   console.log(`Pictures took ${Math.round((Date.now() - begin) / 1000)} s`);
 }
