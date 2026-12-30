@@ -193,7 +193,7 @@ export function AddReminder({
 }
 
 /** Right after a reminder with a day was added: this computer can say when it is time. */
-function AlertsOffer({ onClose }: { onClose: () => void }) {
+export function AlertsOffer({ onClose }: { onClose: () => void }) {
   const { permission, alertsEnabled, macBridgeConnected, enableAlerts } = useReminderAlerts();
   if (!alertsEnabled || getDesktopAlertsState(permission, macBridgeConnected) !== 'ask') return null;
   return (

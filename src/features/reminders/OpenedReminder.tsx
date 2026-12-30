@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronRight, FileText, Plus, Timer, Trash2 } from 'lucide-react';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { InLeaf } from '../../core/ui/LeafPlaces';
 import { closeLeaf, isOpenLeaf, leafKey, openLeaf } from '../../core/ui/leaves';
 import { MoreMenu } from '../../core/ui/MoreMenu';
 import { Unfold } from '../../core/ui/Unfold';
+import { useCloseOutside } from '../../core/ui/useCloseOutside';
 import { doneWords, scheduleWords, whenInFull } from '../../domain/reminders/inWords';
 import { groupByDay, inOneList } from '../../domain/reminders/listGroups';
 import { LONGEST_TITLE } from '../../domain/reminders/title';
@@ -91,14 +92,15 @@ export function OpenedReminder({ at, id, isLeaving, reminders, onStart, onOpenIn
         </>
       }
     >
-      <Words reminder={reminder} reminders={reminders} onStart={onStart} />
+      <Words reminder={reminder} reminders={reminders} isLeaving={isLeaving} onStart={onStart} />
     </InLeaf>
   );
 }
 
-function Words({ reminder, reminders: { now, all, tick, edit }, onStart }: {
+function Words({ reminder, reminders: { now, all, tick, edit }, isLeaving, onStart }: {
   reminder: ReminderItem;
   reminders: SharedReminders;
+  isLeaving: boolean;
   onStart: (id: string) => void;
 }) {
   const { id, title, completed, category, tag, schedule, subReminders: steps, sourceNoteId: note } = reminder;
@@ -120,6 +122,29 @@ function Words({ reminder, reminders: { now, all, tick, edit }, onStart }: {
     typed.current = '';
     setIsAdding(false);
   };
+  // As in the list: a press beside it or Escape closes what is open, and so does everything that leads away from here.
+  const isOpen = isAdding || before !== null;
+  const closeBoth = ({ isQuiet = false } = {}) => {
+    closeField();
+    if (isQuiet) setBefore(null);
+    else closeCalendar();
+  };
+  useCloseOutside(isOpen, (part) => part.matches('.sub-composer, .opened-calendar, .opened-when, .opened-add'), closeBoth);
+  const latest = useRef(closeBoth);
+  useLayoutEffect(() => {
+    latest.current = closeBoth;
+  });
+  useEffect(() => {
+    if (isLeaving) latest.current();
+  }, [isLeaving]);
+  useEffect(() => {
+    const leavePage = () => latest.current();
+    window.addEventListener('pagehide', leavePage, true);
+    return () => {
+      window.removeEventListener('pagehide', leavePage, true);
+      leavePage();
+    };
+  }, []);
 
   return (
     <div className={`opened reminders${completed ? ' is-done' : ''}`}>

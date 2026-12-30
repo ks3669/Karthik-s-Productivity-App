@@ -77,3 +77,14 @@ it('keeps the day of the week when something comes every week', () => {
     title: 'Water the plants', repeat: 'weekly', weeklyDays: [1]
   });
 });
+
+it('takes the day it was begun on, unless the words name another one', () => {
+  const ref = new Date(2026, 11, 22, 10, 0); // Tue Dec 22, 2026
+  const on = (words: string) => parseReminderDraft(words, ref, '2027-01-04').schedule;
+  expect(on('Buy milk')).toMatchObject({ date: '2027-01-04', time: null, repeat: 'none' });
+  // Eight in the morning is over today, but not on that day.
+  expect(on('Swim 8am')).toMatchObject({ date: '2027-01-04', time: '08:00' });
+  expect(on('Take vitamins daily')).toMatchObject({ date: '2027-01-04', repeat: 'daily' });
+  expect(on('Call Sam tomorrow')).toMatchObject({ date: '2026-12-23' });
+  expect(on('')).toBeNull();
+});

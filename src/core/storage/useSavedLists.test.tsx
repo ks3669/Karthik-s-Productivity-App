@@ -192,3 +192,24 @@ it('opens a damaged list, shows every entry that has something in it, and keeps 
   await act(async () => { await page.change(edit('1', { title: 'Renamed', updatedAt: 5 })); });
   expect(await read()).toEqual(['Without an id', 'With a number', 'Renamed']);
 });
+
+it('shows a change in every part of the page that has the same list open', async () => {
+  let beside: typeof page;
+  function Beside() {
+    beside = useSavedLists<Note, Note>(KEY, EXAMPLES);
+    return null;
+  }
+  const second = createRoot(document.createElement('div'));
+  await act(async () => second.render(<Beside />));
+  await act(async () => page.change(edit('1', { title: 'One, changed' })));
+  await wait();
+  expect(beside!.items.map(({ title }) => title)).toEqual(['One, changed', 'Two']);
+  await act(async () => beside.change(({ items }) => ({ items: items.slice(1), bin: [items[0]] })));
+  await wait();
+  expect([titles(), page.bin.map(({ title }) => title)]).toEqual([['Two'], ['One, changed']]);
+  // One that has closed is not told any more, and nothing is lost by that.
+  await act(async () => second.unmount());
+  await act(async () => page.change(edit('2', { title: 'Two, changed' })));
+  await wait();
+  expect(await read()).toEqual(['Two, changed']);
+});

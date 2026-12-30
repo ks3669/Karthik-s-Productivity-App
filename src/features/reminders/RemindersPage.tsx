@@ -31,7 +31,7 @@ import {
   subscribeBgeState,
   syncPersonalMemoriesFromReminders
 } from '../smartSchedule/index';
-import { AddReminder } from './components/AddReminder';
+import { AddReminder, AlertsOffer } from './components/AddReminder';
 import { CalendarHeader } from './components/CalendarHeader';
 import { DuplicateQuestion } from './components/DuplicateQuestion';
 import { FilterLine } from './components/FilterLine';
@@ -503,7 +503,12 @@ export function RemindersPage({
         )}
       </div>
     );
-  const drawLine = () => (isCalendar ? addingAt === 'page' && lineInCalendar : addLine);
+  const drawLine = () => {
+    if (!isCalendar) return addLine;
+    if (addingAt === 'page') return lineInCalendar;
+    // The line has closed with the reminder it made, and this is about that one.
+    return !addingAt && draft.offersAlerts && <AlertsOffer onClose={draft.dismissAlertsOffer} />;
+  };
 
   return (
     <section
@@ -632,8 +637,9 @@ function LineInCalendar({ onClose, children }: { onClose: () => void; children: 
       ref={box}
       className="cal-line-to-add fade-in"
       onKeyDown={(event) => {
-        // What is open in it, like the choice of a day, hears Escape first.
-        if (event.key !== 'Escape' || event.defaultPrevented || box.current?.querySelector('.unfold.is-on')) return;
+        // The choice of a day and a question that are open in it hear Escape first.
+        const isBusy = box.current?.querySelector('.reminder-composer > .unfold.is-on, .doubles.is-on');
+        if (event.key !== 'Escape' || event.defaultPrevented || isBusy) return;
         event.stopPropagation();
         onClose();
       }}
