@@ -613,6 +613,16 @@
     line-height: var(--text-row--line-height);
     text-align: start;
   }
+  /* Its words stand on the line of the others. Only the shade of one that is looked for reaches a little further. */
+  .cal-line {
+    width: calc(100% + 16px);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    transition: background-color 0.3s var(--soft);
+  }
+  .cal-line.cal-lit {
+    background: var(--pal-accent-soft);
+  }
   .cal-line > .dot {
     flex: none;
   }

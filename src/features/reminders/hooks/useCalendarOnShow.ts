@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { plannedJustNow } from '../../../core/bridge/plannedDay';
 import { WEEKS_KEY } from '../../../core/storage/keys';
 import { parseIsoDate, toIsoDate } from '../../../domain/reminders/schedule';
@@ -22,6 +22,8 @@ const keepView = (view: CalendarView) => {
 };
 
 export type CalendarOnShow = ReturnType<typeof useCalendarOnShow>;
+/** So long what somebody has asked for has a light. */
+const FOUND_MS = 3000;
 
 /** What the calendar shows: weeks or months, how far away from today, and the day somebody has pressed. */
 export function useCalendarOnShow(now: Date) {
@@ -35,12 +37,24 @@ export function useCalendarOnShow(now: Date) {
   /** A day as YYYY-MM-DD, `ANY_DAY`, or null as long as nobody has pressed one. */
   const [chosen, setChosen] = useState<string | null>(null);
   const offset = offsets[view];
+  /** The reminder that was asked for a moment ago, on its day. */
+  const [found, setFound] = useState<{ id: string; day: string } | null>(null);
+  useEffect(() => {
+    if (!found) return;
+    const timer = window.setTimeout(() => setFound(null), FOUND_MS);
+    return () => window.clearTimeout(timer);
+  }, [found]);
 
   const turnTo = (next: number) => {
     setOffsets((all) => ({ ...all, [view]: next }));
     // A day that is away now is closed for good, and does not come back with its week.
     if (chosen === null || chosen === ANY_DAY) return;
     if (!daysOnShow(view, next, now).some((date) => toIsoDate(date) === chosen)) setChosen(null);
+  };
+  /** Turns to a day and opens it. */
+  const goTo = (day: string) => {
+    setOffsets((all) => ({ ...all, [view]: offsetOf(view, parseIsoDate(day), now) }));
+    setChosen(day);
   };
   return {
     view,
@@ -55,10 +69,12 @@ export function useCalendarOnShow(now: Date) {
     turn: (way: number) => turnTo(offset + way),
     chosen,
     choose: setChosen,
-    /** Turns to a day and opens it. */
-    goTo: (day: string) => {
-      setOffsets((all) => ({ ...all, [view]: offsetOf(view, parseIsoDate(day), now) }));
-      setChosen(day);
+    goTo,
+    found,
+    /** Turns to one reminder on its day, and lights it. */
+    find: (id: string, day: string) => {
+      goTo(day);
+      setFound({ id, day });
     }
   };
 }

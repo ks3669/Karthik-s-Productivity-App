@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { askToOpenNote, setPendingHighlightTarget } from '../core/bridge/playgroundBridge';
+import { askForPlace, askToOpenNote, setPendingHighlightTarget } from '../core/bridge/playgroundBridge';
 import type { AppView } from '../core/theme/ThemeContext';
 import { ErrorBoundary } from '../core/ui/ErrorBoundary';
 import {
@@ -81,6 +81,10 @@ export function Leaves({ focusMinutes, onNavigate }: LeavesProps) {
               onOpenInList={(one) => {
                 setPendingHighlightTarget('reminder', one);
                 onNavigate('reminder');
+              }}
+              onShowInCalendar={(one, day) => {
+                askForPlace(one, day);
+                onNavigate('calendar');
               }}
               onOpenTimer={() => onNavigate('pomodoro')}
             />

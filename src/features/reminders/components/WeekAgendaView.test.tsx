@@ -577,6 +577,33 @@ describe('what comes from another page', () => {
   });
 });
 
+describe('one that somebody looks for', () => {
+  const found = { id: 'Call mom', day: '2026-12-29' };
+  const some = [reminder('Call mom', '2026-12-29'), reminder('Rest', '2026-12-29'), reminder('Pack', '2026-12-28')];
+  const lit = () => all('.cal-lit').map((line) => line.textContent?.trim());
+  const calendar = (more: object) => ({
+    view: 'month', offset: 0, chosen: found.day, show() {}, turnTo() {}, turn() {}, choose() {}, goTo() {}, find() {}, found, ...more
+  } as Props['calendar']);
+
+  it('has a light on its day, and among the others of a full day it is always there', () => {
+    const full = ['A', 'B', 'C', 'D', 'E'].map((title) => at(title, '2026-12-29', '08:00'));
+    show([...full, reminder('Call mom', '2026-12-29')], { calendar: calendar({}) });
+    expect(lit()).toEqual(['Call mom']);
+    // Without it nothing new gets a light.
+    show([...full, reminder('Call mom', '2026-12-29')], { calendar: calendar({ found: null }) });
+    expect(all('[data-day="2026-12-29"] .cal-title').map((title) => title.textContent)).toContain('Call mom');
+  });
+
+  it('has it on a phone in the lines below the month, and comes into sight there', () => {
+    isPhone = true;
+    const sight = vi.fn();
+    Element.prototype.scrollIntoView = sight;
+    show(some, { calendar: calendar({}) });
+    expect(all('.cal-line.cal-lit [data-leaf-words]').map((words) => words.textContent)).toEqual(['Call mom']);
+    expect(sight.mock.contexts).toEqual([box.querySelector('.cal-line.cal-lit')]);
+  });
+});
+
 describe('a search', () => {
   it('has all that was found in one list, wherever it is, and says when there is nothing', () => {
     show([reminder('Call mom', '2026-12-23'), reminder('Call the bank', '2027-03-02'), reminder('Call Ana')], { query: 'call' });

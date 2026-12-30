@@ -178,6 +178,68 @@ describe('from one thing to what belongs to it, and back', () => {
     expect(leaves()).toEqual([]);
   });
 
+  /** The month at the top of the calendar, and what has a light there. */
+  const lit = () => [
+    document.querySelector('.cal-name')?.textContent,
+    [...document.querySelectorAll('.cal-lit')].map((line) => line.closest('[data-day]')?.getAttribute('data-day'))
+  ];
+
+  it('goes from a reminder to its day in the calendar, wherever it was opened, and back to it', async () => {
+    const LATER = { ...PRINT, id: 'grades', title: 'Hand in grades', schedule: { ...PRINT.schedule!, date: '2027-02-10' } };
+    await open('/#notes', { reminders: [PRINT, LATER] });
+    act(() => openLeaf('reminder', 'grades'));
+    await passTime(400);
+    await press(inTop('Show in Calendar'));
+    await passTime(300);
+    expect([leaves(), window.location.hash, ...lit()]).toEqual([[], '#calendar', 'February 2027', ['2027-02-10']]);
+    // The light goes again, and the day stays open.
+    await passTime(3500);
+    expect(lit()).toEqual(['February 2027', []]);
+    expect(document.querySelector('.cal-card')?.textContent).toContain('Hand in grades');
+    await act(async () => window.history.back());
+    await passTime(300);
+    expect([leaves(), window.location.hash]).toEqual([['Hand in grades'], '#notes']);
+  });
+
+  it('turns the calendar that lies right below, also from the list, and never hides the one it leads to', async () => {
+    const LATER = { ...PRINT, id: 'grades', title: 'Hand in grades', schedule: { ...PRINT.schedule!, date: '2027-02-10' } };
+    await open('/#calendar', { reminders: [PRINT, LATER] });
+    await press(document.querySelector('[data-day="2026-12-30"] .cal-ev'));
+    await press(inTop('Kyber lesson'));
+    await press(inTop('Hand in grades'));
+    await press(inTop('Show in Calendar'));
+    await passTime(500);
+    expect([leaves(), window.location.hash, ...lit()]).toEqual([[], '#calendar', 'February 2027', ['2027-02-10']]);
+
+    // What somebody searched for would hide it. So the search goes.
+    const find = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await write(find(), 'grades', 'Shift');
+    expect(document.querySelector('.cal-found h2')?.textContent).toBe('1 task found');
+    act(() => openLeaf('reminder', 'print'));
+    await passTime(400);
+    await press(inTop('Show in Calendar'));
+    await passTime(500);
+    expect([find().value, ...lit()]).toEqual(['', 'December 2026', ['2026-12-30']]);
+
+    // The list is the same page inside, so the calendar hears of it there as well.
+    await act(async () => { window.location.hash = '#reminder'; });
+    await passTime(4000);
+    act(() => openLeaf('reminder', 'grades'));
+    await passTime(400);
+    await press(inTop('Show in Calendar'));
+    await passTime(500);
+    expect([window.location.hash, ...lit()]).toEqual(['#calendar', 'February 2027', ['2027-02-10']]);
+  });
+
+  it('has no way to a day where there is none, or where it is done', async () => {
+    await open('/', { reminders: [{ ...PRINT, schedule: null }, { ...PRINT, id: 'done', title: 'Old one', completed: true }] });
+    for (const id of ['print', 'done']) {
+      act(() => openLeaf('reminder', id));
+      await passTime(400);
+      expect([inTop('Open in Reminders') !== undefined, inTop('Show in Calendar')]).toEqual([true, undefined]);
+    }
+  });
+
   it('says so kindly when the note is gone', async () => {
     await open('/#calendar', { notes: [] });
     await press(document.querySelector('[data-day="2026-12-30"] .cal-ev'));

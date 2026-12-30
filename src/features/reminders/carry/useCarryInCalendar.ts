@@ -30,6 +30,8 @@ interface CalendarCarryOptions extends CalendarNow {
   carrying?: CalendarCarrying;
   /** Shows the next week or month, or the one before. */
   onTurn: (way: -1 | 1) => void;
+  /** One that somebody looks for, on its day. It gets the same light as one that has landed. */
+  found?: { id: string; day: string } | null;
 }
 
 /** So near to a side the calendar turns. A finger is not as exact as a mouse. */
@@ -80,7 +82,7 @@ function linesAt(place: Element, { x, y }: Hand, carried: string): { ids: string
  */
 export function useCarryInCalendar(
   calendar: RefObject<HTMLElement | null>,
-  { reminders, ownOrder, now, carrying, onTurn }: CalendarCarryOptions
+  { reminders, ownOrder, now, carrying, onTurn, found = null }: CalendarCarryOptions
 ): CalendarCarry {
   /** The place under the hand. Above the days it is "Any day", and everywhere else the nearest day. */
   const placeUnder = (hand: Hand): HTMLElement | null => {
@@ -103,6 +105,11 @@ export function useCarryInCalendar(
     return planned && { turn: `${planned.id}@${planned.day}`, isLit: true };
   });
   useEffect(forgetPlanned, []);
+  const [lastFound, setLastFound] = useState<typeof found>(null);
+  if (found !== lastFound) {
+    setLastFound(found);
+    if (found) setLanded({ turn: `${found.id}@${found.day}`, isLit: true });
+  }
   const [side, setSide] = useState<CalendarCarry['side']>(0);
   /** Where the hand has pressed, the side it is at, and when that turns the calendar. */
   const turn = useRef({ from: 0, side: 0, at: 0 });

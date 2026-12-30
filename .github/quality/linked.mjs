@@ -27,7 +27,7 @@ const saved = {
 
 export async function checkLinked(browser, origin) {
   for (const screen of [DESKTOP, PHONE]) {
-    await Promise.all([insideEachOther, toTheFullPage, fromHome, fromANote, outAndBack, whatIsTyped].map(walk => walk(browser, origin, screen)));
+    await Promise.all([insideEachOther, toTheFullPage, fromHome, fromANote, toItsDay, outAndBack, whatIsTyped].map(walk => walk(browser, origin, screen)));
   }
   await Promise.all([withKeys(browser, origin), withoutMovement(browser, origin), aPictureOfEachFrame(browser, origin, PHONE), aPictureOfEachFrame(browser, origin, DESKTOP)]);
   console.log('What belongs together opens on top of each other, goes back to where it came from, and leads to its full page, with a mouse, a finger, the keyboard and the back button passed');
@@ -175,6 +175,34 @@ async function fromANote(browser, origin, screen) {
   await back('Notes');
   await nothingOpen();
   await page.locator('.note-reader-body, .note-body').first().waitFor();
+  await done();
+}
+
+/** From a reminder to its day in the calendar. It has a light there for a moment, where one can see it, and back leads to the reminder. */
+async function toItsDay(browser, origin, screen) {
+  const { page, name, isPhone, top, press, isOpen, nothingOpen, view, done } = await start(browser, origin, screen, '/#notes');
+  await page.locator('.note-library-title').getByText('Kyber lesson', { exact: true }).click();
+  await press(page.locator('.ws-stage-body').getByRole('button', { name: 'Open reminder: Print the worksheets', exact: true }));
+  await isOpen('Print the worksheets');
+  await settled(page);
+  const sign = top.getByRole('button', { name: 'Show in Calendar', exact: true });
+  const [day, place] = [await top.locator('.opened-when').boundingBox(), await sign.boundingBox()];
+  assert(place.x >= day.x + day.width && place.x - day.x - day.width < 12 && Math.abs(place.y + place.height / 2 - day.y - day.height / 2) < 3,
+    `${name}: the sign stands right behind the day: ${JSON.stringify([day, place])}`);
+  const seen = page.waitForFunction(line => {
+    const lit = [...document.querySelectorAll(line)].find(one => one.textContent.includes('Print the worksheets'))?.getBoundingClientRect();
+    return lit && lit.top >= 0 && lit.bottom <= innerHeight && !document.querySelector('.leaf-place');
+  }, isPhone ? '.cal-line.cal-lit' : '.cal-day[data-day="2026-12-24"] > .cal-items > .cal-lit');
+  await press(sign);
+  await seen;
+  assert.equal(await view(), 'calendar');
+  // On a computer the whole day lies beside it, and on a phone it stands below the month.
+  await (isPhone ? page.locator('.cal-below').getByText('1 task', { exact: true }) : page.getByRole('region', { name: 'Reminders for Thursday, December 24' })).waitFor();
+  await page.goBack();
+  await isOpen('Print the worksheets');
+  assert.equal(await view(), 'notes', `${name}: back leads to the reminder, still open`);
+  await page.goBack();
+  await nothingOpen();
   await done();
 }
 
