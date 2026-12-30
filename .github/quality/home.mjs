@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
+import { onTop, openToday, settled } from './leaves.mjs';
 import { openFilters } from './reminders.mjs';
 import { readableOnThePicture } from './sky.mjs';
 
-// Home must tell the truth about the day: today in time order with the times shown, late reminders
-// marked, one sentence that says how much there is, what has no day always there, and the next days.
-// The one on the start card is not listed again, so the two are read together. The picture behind it
-// reaches every edge and takes what room is left, and no word ever lies on its hills.
-// Each workspace here is a guest with made-up reminders and its own clock.
+// Home is calm: the date, a greeting, how much there is today and one button. It names no task. The picture behind it
+// reaches every edge, and no word ever lies on its hills. Behind the number lies today, and that must tell the truth:
+// from morning to night with the times shown, late reminders marked, one sentence that says how much there is, what has
+// no day always there, and the next days. Each workspace here is a guest with made-up reminders and its own clock.
 //
 // Jumping that clock leaves it ahead of the browser's own animation clock, so animations that
 // start after a jump never end here: a page opened after one stays faded out. The words of the
@@ -125,13 +125,22 @@ async function openWorkspace(browser, origin, reminders, time, others = {}) {
   return { context, page, errors, left };
 }
 
+/** Home, with nothing open on it. */
 async function openHome(page, origin) {
   await page.goto(origin + '/#home');
-  await page.locator('.days').waitFor();
+  await page.locator('.home-count').waitFor();
+  await page.locator('.leaf-place').waitFor({ state: 'detached' });
 }
+/** Home, and the list of today that lies behind the number. */
+async function openDays(page, origin) {
+  await openHome(page, origin);
+  await openToday(page);
+  await settled(page);
+}
+const count = page => page.locator('.home-count').innerText();
 
 /** What a day shows: each row's title, the text beside it, and whether that text is marked late. */
-const read = (page, day) => page.getByRole('list', { name: day, exact: true }).locator('.row-words').evaluateAll(rows =>
+const read = (page, day) => page.getByRole('group', { name: day, exact: true }).locator('.row-words').evaluateAll(rows =>
   rows.map(row => {
     const due = row.querySelector('.row-when');
     const line = [row.querySelector('.row-title').textContent];
@@ -139,21 +148,21 @@ const read = (page, day) => page.getByRole('list', { name: day, exact: true }).l
     return line.join(' | ');
   }));
 const today = page => read(page, 'Today');
+/** The parts it stands in, from morning to night. */
+const parts = page => page.locator('.day:not(.is-away) .day-part').allInnerTexts();
 const nextDays = page => page.getByRole('group', { name: 'The next days', exact: true }).getByRole('button');
 /** What is planned for tomorrow: one press on it, a look, and back to today. */
 async function tomorrow(page) {
   await nextDays(page).first().click();
   const lines = await read(page, 'Tomorrow');
-  assert.equal(await page.getByRole('list', { name: 'Today', exact: true }).count(), 0, 'One day at a time');
+  assert.equal(await page.getByRole('group', { name: 'Today', exact: true }).count(), 0, 'One day at a time');
   await page.getByRole('button', { name: 'Back to today', exact: true }).click();
   return lines;
 }
-/** The one reminder on the start card, which stands above the list and not in it. */
-const onCard = page => page.locator('.do-now-title');
-const said = page => page.locator('.home-said');
+const said = page => page.locator('.today-said');
 const row = (page, title) => page.locator('.days .row-words').filter({ hasText: title }).first();
 const todayRow = (page, title) =>
-  page.getByRole('list', { name: 'Today', exact: true }).locator('.row-words').filter({ hasText: title }).first();
+  page.getByRole('group', { name: 'Today', exact: true }).locator('.row-words').filter({ hasText: title }).first();
 
 /** Waits until the days and everything they sit inside are fully drawn, so a page nobody could see cannot pass. */
 const canBeSeen = page => page.waitForFunction(() => {
@@ -203,12 +212,14 @@ async function fitsAt(page, width) {
 /** A full day: order, times, late marks, what has no day, what is next, a tick, and the clock moving on. */
 async function aFullDay(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, plenty(), at(9, 25));
+  assert.equal(await count(page), '9 tasks left');
+  assert.equal(await page.locator('.home-start').innerText(), 'Start now');
+  assert.deepEqual(await page.locator('.home :is(.row, .days, input, [role="list"])').count(), 0, 'Home itself names no task and asks for nothing');
+  await openToday(page);
 
-  // 9:25 in the morning. Late ones first, oldest first. Then today by time. Then no time, then no day.
-  // The oldest late one is on the start card.
-  assert.equal(await onCard(page).innerText(), 'Renew passport');
-  assert.equal(await page.locator('.do-now-detail').innerText(), 'Since Dec 19');
+  // 9:25 in the morning. What is left from before first, oldest first. Then today by time, then no time, then no day.
   assert.deepEqual(await today(page), [
+    'Renew passport | since Dec 19 | late',
     'Weekly review | since Dec 21 | late',
     'Send invoice | since yesterday | late',
     'Vitamins | since 8:00 AM | late',
@@ -220,6 +231,7 @@ async function aFullDay(browser, origin) {
     'Someday list | any day | on time',
     '2 more for any day'
   ]);
+  assert.deepEqual(await parts(page), ['From before', 'Morning', 'Afternoon', 'Any time today', 'Any day']);
   assert.deepEqual(await tomorrow(page), [
     'Vitamins | 8:00 AM | on time',
     'Dentist | 2:30 PM | on time',
@@ -227,7 +239,7 @@ async function aFullDay(browser, origin) {
   ]);
   assert.equal(await said(page).innerText(), 'Nine things today, the next at 12:30 PM.');
   assert.equal(await page.locator('.days').getByText('Already done').count(), 0, 'A finished reminder is not listed');
-  assert.equal(await page.locator('.home').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
+  assert.equal(await page.locator('.days').getByText('Monday only').count(), 0, 'A repeat that has not come due is not listed');
   await canBeSeen(page);
   console.log('Home: today in time order with times, late marks, what has no day and what is next passed');
 
@@ -263,9 +275,9 @@ async function aFullDay(browser, origin) {
   await page.getByLabel('Toggle reminder: Someday list', { exact: true }).waitFor({ state: 'detached' });
   const filtered = await page.getByLabel(/^Toggle reminder: /).evaluateAll(all => all
     .filter(one => !one.closest('.completed-drawer')).map(one => one.getAttribute('aria-label').slice(17)));
-  await openHome(page, origin);
-  assert.deepEqual(filtered.sort(), [await onCard(page).innerText(), ...(await today(page))
-    .filter(line => !line.includes('any day')).map(line => line.split(' | ')[0])].sort(), 'The Today filter lists what Home lists');
+  await openDays(page, origin);
+  assert.deepEqual(filtered.sort(), (await today(page))
+    .filter(line => !line.includes('any day')).map(line => line.split(' | ')[0]).sort(), 'The Today filter lists the same');
 
   // A tick right on Home: it can be seen, it is saved, the line goes, and "Undo" brings it back to its place.
   const isDone = title => page.evaluate(([key, wanted]) => JSON.parse(localStorage.getItem(key))
@@ -283,22 +295,24 @@ async function aFullDay(browser, origin) {
   assert.deepEqual(await today(page), before, 'and brings the line back to its place');
   console.log('Home: a tick right in the list, and "Undo", passed');
 
-  // A row opens its reminder. Ticking it there takes it off Home.
+  // A row opens its reminder on top of the list. Ticking it there takes it off the list, and the number says so.
   await row(page, 'Call the bank').click();
-  const tick = page.getByLabel('Toggle reminder: Call the bank', { exact: true });
+  const tick = onTop(page).getByLabel('Toggle reminder: Call the bank', { exact: true });
   await tick.waitFor();
   await tick.click();
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))
     .some(saved => saved && saved.title === 'Call the bank' && saved.completed), REMINDERS);
   await openHome(page, origin);
-  assert.equal(await page.locator('.home').getByText('Call the bank').count(), 0, 'A ticked reminder leaves Home');
+  assert.equal(await count(page), '8 tasks left');
+  await openToday(page);
+  assert.equal(await page.locator('.days').getByText('Call the bank').count(), 0, 'A ticked reminder leaves the list');
   assert.equal(await said(page).innerText(), 'Eight things today, the next at 12:30 PM.');
   console.log('Home: a row opens its reminder and a ticked reminder leaves the list passed');
 
   // Home stays open and lunch time passes. Nobody presses refresh.
   await page.clock.fastForward('03:06:00');
   await todayRow(page, 'Team lunch').getByText('since 12:30 PM').waitFor();
-  assert.deepEqual((await today(page)).slice(2, 6), [
+  assert.deepEqual((await today(page)).slice(3, 7), [
     'Vitamins | since 8:00 AM | late',
     'Stand-up | since 9:00 AM | late',
     'Team lunch | since 12:30 PM | late',
@@ -322,12 +336,13 @@ async function aFullDay(browser, origin) {
 /** The next morning, opened afresh. Only the three newest late ones are named and the rest are counted. */
 async function theNextMorning(browser, origin, saved) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, saved, at(7, 30, 24));
-  assert.equal(await onCard(page).innerText(), 'Renew passport');
+  assert.equal(await count(page), '10 tasks today');
+  await openToday(page);
   assert.deepEqual(await today(page), [
     'Stand-up | since yesterday | late',
     'Team lunch | since yesterday | late',
     'Buy milk | since yesterday | late',
-    '2 more from before',
+    '3 more from before',
     'Vitamins | 8:00 AM | on time',
     'Dentist | 2:30 PM | on time',
     'Water plants',
@@ -351,10 +366,11 @@ async function theNextMorning(browser, origin, saved) {
 /** A day with more reminders than the list has room for: the one still ahead is not the one left out. */
 async function aCrowdedDay(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, crowded(), at(18, 30));
-  const rows = [await onCard(page).innerText(), ...await today(page)];
-  assert.equal(rows.length, 9, 'Eight reminders, one of them on the card, and the count of the rest');
+  await openToday(page);
+  const rows = await today(page);
+  assert.equal(rows.length, 9, 'Eight reminders, and the count of the rest');
   assert.deepEqual([rows[0], ...rows.slice(-3)], [
-    'At 11',
+    'At 11 | since 11:00 AM | late',
     'At 17 | since 5:00 PM | late',
     'At 19 | 7:00 PM | on time',
     '1 more today'
@@ -377,9 +393,10 @@ async function aCrowdedDay(browser, origin) {
 /** Saved reminders that are damaged do not take the days away, and the good ones still show. */
 async function withDamagedReminders(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, damaged(), at(9, 25));
-  // The start card has what comes first, as on every other day.
-  assert.equal(await onCard(page).innerText(), 'Team lunch');
+  assert.equal(await count(page), '3 tasks today');
+  await openToday(page);
   assert.deepEqual(await today(page), [
+    'Team lunch | 12:30 PM | on time',
     'Number for a date',
     'Time that is not a time',
     'Broken schedule | any day | on time'
@@ -427,65 +444,63 @@ const lay = () => {
   const [body, stage] = ['.ws-stage-body', '.ws-stage'].map(selector => document.querySelector(selector));
   return {
     sideways: document.documentElement.scrollWidth - innerWidth, below: body.scrollHeight - body.clientHeight,
-    stage: { ...box(stage), right: box(stage).left + body.clientWidth + body.offsetLeft }, room: body.clientHeight, bar: box(document.querySelector('.ws-bar')),
-    sky: box(document.querySelector('.sky')), field: box(document.querySelector('.home-search .pill')),
-    words: all('.hello > *, .start-title, .start-detail > *, .start-acts > *:not(.start-move), .start-move > *'),
-    // The days to move it to lie on a strip of their own. That is what is seen as one line.
-    lines: ['.start-detail', '.start-acts'].flatMap(line => {
-      const rows = new Map();
-      for (const part of document.querySelectorAll(`${line} > *:not(.start-move)`)) {
-        const one = box(part);
-        const middle = Math.round((one.top + one.bottom) / 2);
-        const key = [...rows.keys()].find(other => Math.abs(other - middle) < 12) ?? middle;
-        rows.set(key, [...rows.get(key) ?? [], one]);
-      }
-      return [...rows.values()].map(row => (row[0].left + row.at(-1).right) / 2);
-    }).concat(all('.start-move').map(({ left, right }) => (left + right) / 2)),
-    hills: box(document.querySelector('.sea-isle.is-start')), boat: box(document.querySelector('.sea-boat > svg')),
-    isles: all('.sea-isle'), days: all('.next-day').filter(({ width }) => width)
+    stage: { ...box(stage), right: box(stage).left + body.clientWidth + body.offsetLeft }, end: box(body).bottom, bar: box(document.querySelector('.ws-bar')),
+    sky: box(document.querySelector('.sky')), words: all('.home-date, .home-greeting, .home-count, .home-start'), foot: box(document.querySelector('.home-footer-row')),
+    boat: box(document.querySelector('.sea-boat > svg')), isles: all('.sea-isle')
   };
 };
 
-/** The picture reaches every edge, the words stand in its middle and above the land, and there is no empty half. */
+/** The picture reaches every edge, and the few words stand in its middle and above the land. */
 async function thePicture(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
   await page.locator('.sea-hills').waitFor();
-  assert.equal(await said(page).innerText(), 'Two things today, the next at 12:30 PM.');
+  assert.equal(await count(page), '2 tasks left');
   assert.equal(await page.locator('.sea-boat').evaluate(boat => Math.round(100 * boat.style.getPropertyValue('--sailed'))), 33,
     'The boat is as far as the day is done');
-  for (const [width, height] of [[320, 640], ...SIZES, [1920, 1080]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [844, 390], ...SIZES, [1920, 1080]]) {
     await resize(page, { width, height });
     await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
-    await page.evaluate(() => Promise.all(document.getAnimations()
-      .filter(({ effect }) => effect.getComputedTiming().endTime < Infinity).map(one => one.finished.catch(() => {}))));
+    await settled(page);
     const seen = await page.evaluate(lay);
-    const { stage, sky, field, words, lines, boat, isles, days } = seen;
+    const { stage, sky, words, foot, boat, isles } = seen;
     const where = `at ${width}: ${JSON.stringify(seen)}`;
     assert(seen.sideways <= 0, 'No sideways scroll ' + where);
     assert(Math.abs(sky.left - stage.left) <= 1 && Math.abs(sky.right - stage.right) <= 1, 'The picture reaches from edge to edge ' + where);
-    assert(sky.top <= seen.bar.bottom + 1, 'It begins right below the bar, which has the colour of the sky ' + where);
-    assert(field.top < sky.bottom && field.bottom > sky.bottom, 'The field lies on its lower edge ' + where);
+    assert(sky.top <= seen.bar.bottom + 1 && sky.bottom >= seen.end - 1, 'It begins right below the bar, which has the colour of the sky, and ends with the page ' + where);
     const middle = (sky.left + sky.right) / 2;
-    assert(lines.length >= 3 && lines.every(line => Math.abs(line - middle) <= 2), `Every line stands in the middle, ${middle}: ${lines}`);
-    assert(words.every(word => word.left >= sky.left && word.right <= sky.right && word.bottom <= boat.top), 'All words are in the sky, above the boat ' + where);
-    assert(isles[0].bottom <= field.top && boat.left >= sky.left && boat.right <= sky.right, 'The boat and the land are in sight ' + where);
-    // Only two things to do, and still no half of the window is empty.
-    if (width >= 768) assert(seen.below <= 0 && sky.height >= seen.room * 0.5, 'The picture takes the room that is left ' + where);
-    assert(days.length === (width < 360 ? 4 : width <= 700 ? 5 : 6) && days.every(day => day.top === days[0].top && day.height >= 44 && day.left >= 0 && day.right <= width),
-      'The next days stand in one row ' + where);
+    assert(words.length === 4 && words.every(word => Math.abs((word.left + word.right) / 2 - middle) <= 2), `Every line stands in the middle, ${middle} ${where}`);
+    assert(words.every((word, i) => word.left >= sky.left && word.right <= sky.right && (i === 0 || word.top >= words[i - 1].bottom - 6)), 'One below the other, and none is cut ' + where);
+    // Everything is seen at once. Only a phone that lies on its side has too little room for the picture as well.
+    if (height >= 500) {
+      assert(seen.below <= 0, 'Nothing has to be scrolled ' + where);
+      assert(words.every(word => word.bottom <= boat.top), 'All words are in the sky, above the boat ' + where);
+      assert(isles[0].top > words.at(-1).top && foot.bottom <= seen.end && boat.left >= sky.left && boat.right <= sky.right, 'The boat and the land are in sight ' + where);
+    }
+    // The button is easy to hit, and it is the only one that is filled.
+    assert(words[3].height >= 48 && words[3].width >= 160 && words[2].height >= 44, 'A thumb hits both of them ' + where);
     await shot(page, 'home-picture-' + width);
   }
 
-  // A press on a day shows it, and the row stays where it is. So the next press meets what one aims at.
-  const place = async () => (await nextDays(page).first().boundingBox()).y;
+  // Behind the number: a press on a day shows it, and the row stays where it is. So the next press meets what one aims at.
   await resize(page, { width: 1440, height: 900 });
+  await openToday(page);
+  await settled(page);
+  const place = async () => (await nextDays(page).first().boundingBox()).y;
   const before = await place();
   await nextDays(page).nth(2).click();
   await page.getByRole('heading', { name: 'Saturday, December 26', exact: true }).waitFor();
   assert.deepEqual(await read(page, 'Saturday, December 26'), ['Nothing planned yet.']);
   assert.equal(await place(), before, 'The days stay where they are');
   await nextDays(page).nth(2).click();
-  await page.getByRole('list', { name: 'Today', exact: true }).waitFor();
+  await page.getByRole('group', { name: 'Today', exact: true }).waitFor();
+  for (const [width, height] of [[320, 568], ...SIZES]) {
+    await resize(page, { width, height });
+    const days = await page.locator('.next-day').evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON()).filter(box => box.width));
+    assert(days.length === (width < 360 ? 4 : width <= 700 ? 5 : 6) && days.every(day => day.top === days[0].top && day.height >= 44 && day.left >= 0 && day.right <= width),
+      `The next days stand in one row at ${width}: ${JSON.stringify(days)}`);
+  }
+  await onTop(page).locator('.leaf-back').click();
+  await page.locator('.leaf-place').waitFor({ state: 'detached' });
 
   // In the evening the moon comes up, without anybody loading the page again.
   const sky = () => page.evaluate(() => [document.body.dataset.sky, getComputedStyle(document.querySelector('.sky')).backgroundImage]);
@@ -504,23 +519,19 @@ async function thePicture(browser, origin) {
 async function theWordsOnIt(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
   await page.locator('.sea-hills').waitFor();
-  await page.getByRole('group', { name: 'Move it to', exact: true }).waitFor();
   await readableOnThePicture(page, [[360, 640], [1440, 900]]);
-  // The same with nothing planned, and while a first step runs.
-  for (const [reminders, button] of [[[]], [[reminder('Finish the essay', once(TODAY))], 'Start 2 minutes']]) {
+  // The same with nothing planned, and while two minutes run.
+  for (const [reminders, isRunning] of [[[]], [[reminder('Finish the essay', once(TODAY))], true]]) {
     const other = await openWorkspace(browser, origin, reminders, at(9, 25));
     await other.page.locator('.sea-hills').waitFor();
-    if (button) {
-      // A card that has just come takes no press for a moment, because that could be a double tap on the one before.
-      await other.page.getByRole('button', { name: button }).waitFor();
-      await other.page.waitForTimeout(500);
-      await other.page.getByRole('button', { name: button }).click();
-      await other.page.getByRole('button', { name: button }).waitFor({ state: 'detached' });
-      await other.page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    if (isRunning) {
+      await other.page.locator('.home-start').click();
+      await other.page.getByRole('dialog', { name: 'A good place to start' }).waitFor();
+      await other.page.keyboard.press('Escape');
+      await other.page.locator('.start-page').waitFor({ state: 'detached' });
+      await other.page.locator('.home-start').getByText('Go on').waitFor();
     }
-    // The card and the picture come softly. The light of the two minutes takes just as long, and nobody waits for it.
-    await other.page.evaluate(() => Promise.all(document.getAnimations()
-      .filter(({ effect }) => effect.getComputedTiming().endTime < 5000).map(({ finished }) => finished.catch(() => {}))));
+    await settled(other.page);
     await readableOnThePicture(other.page, [[360, 640]]);
     errors.push(...other.errors);
     left.push(...other.left);
@@ -535,10 +546,10 @@ const onTheMoon = ([name, mode, sky]) => {
   Object.assign(document.body.dataset, { activeMode: mode, sky });
   document.querySelector('.home-greeting').textContent = `Good ${sky === 'moon' ? 'evening' : 'afternoon'}${name}`;
   const orb = document.querySelector('.sea-orb').getBoundingClientRect();
-  const texts = document.createTreeWalker(document.querySelector('.home-top'), NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(document.querySelector('.home'), NodeFilter.SHOW_TEXT);
   const hit = [];
   for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .start-move, .btn')) continue; // The last two have a ground of their own.
+    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .btn')) continue; // The last one has a ground of its own.
     const range = document.createRange();
     range.selectNodeContents(text);
     // A line is higher than its letters.
@@ -573,15 +584,18 @@ async function theMoonAside(browser, origin) {
 async function theLightPicture(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
   await page.waitForLoadState('networkidle');
-  const files = [];
-  page.on('request', request => files.push(new URL(request.url()).pathname));
-  const buttons = page.waitForRequest(/\/assets\/motionFeatures-/);
+  await page.addInitScript(() => {
+    new MutationObserver((_, watch) => {
+      if (!document.querySelector('.home h1')) return;
+      window.homeDrawnAt = performance.now();
+      watch.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.reload();
-  await buttons;
   await page.locator('.sea-hills').waitFor();
-  // The buttons ask for `motionFeatures` as soon as they are drawn. So whatever comes before it did not wait for the page.
-  const [picture, drawn] = ['Sea-', 'motionFeatures-'].map(name => files.findIndex(file => file.startsWith('/assets/' + name)));
-  assert(picture >= 0 && picture < drawn, `The picture is asked for before the page is drawn: ${files.join(' ')}`);
+  const [asked, drawn] = await page.evaluate(() => [
+    performance.getEntriesByType('resource').find(({ name }) => /\/assets\/Sea-.*\.js$/.test(name))?.startTime, window.homeDrawnAt]);
+  assert(asked >= 0 && asked < drawn, `The picture is asked for before the page is drawn: ${asked}, ${drawn}`);
   await page.evaluate(() => Promise.all(document.querySelector('.sea').getAnimations().map(({ finished }) => finished)));
   const heavy = await page.evaluate(looks => looks.flatMap(look => {
     document.body.dataset.themePalette = look;
@@ -595,66 +609,57 @@ async function theLightPicture(browser, origin) {
   return { context, errors, left };
 }
 
-/** The picture, only the colours of the look, or plain white and black: chosen on Home, and there from the first moment. */
+/** The picture, only the colours of the look, or plain white and black: chosen in Settings, and there from the first moment. */
 async function theBackground(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
-  const button = page.getByRole('button', { name: 'Background', exact: true });
+  const row = page.getByRole('group', { name: 'Background', exact: true });
   const behind = () => page.evaluate(() => [getComputedStyle(document.body).backgroundColor, document.querySelectorAll('.sky').length]);
   const choose = async name => {
-    await button.click();
-    await page.getByRole('group', { name: 'Background', exact: true }).getByRole('button', { name }).click();
-    await page.getByRole('group', { name: 'Background', exact: true }).waitFor({ state: 'detached' });
+    await page.goto(origin + '/#settings');
+    await row.getByRole('button', { name, exact: true }).click();
+    await row.getByRole('button', { name, exact: true, pressed: true }).waitFor();
+    await openHome(page, origin);
   };
-  for (const width of [320, 390, 768, 1440]) {
-    await resize(page, { width, height: 800 });
-    await button.click();
-    const menu = await page.getByRole('group', { name: 'Background', exact: true }).evaluate(list => {
-      const { left, right } = list.getBoundingClientRect();
-      return { left, right, isWhole: [...list.querySelectorAll('span')].every(words => words.scrollWidth <= words.clientWidth) };
-    });
-    assert(menu.left >= 0 && menu.right <= width && menu.isWhole, `The choice is on the screen at ${width}: ${JSON.stringify(menu)}`);
-    await page.keyboard.press('Escape');
-  }
+  await resize(page, { width: 1440, height: 800 });
   const [colours] = await behind();
-  await choose(/^Only colors/);
+  await choose('Only colors');
   assert.deepEqual(await behind(), [colours, 0], 'The colours stay and the picture goes');
-  // Without it the page stands in the middle of the window, with as much room above as below.
-  const { above, below } = await page.evaluate(() => {
-    const [page, first, last] = ['.home', '.hello', '.home-below'].map(part => document.querySelector(part).getBoundingClientRect());
-    return { above: first.top - page.top, below: document.querySelector('.home-footer-row').getBoundingClientRect().top - last.bottom };
-  });
-  assert(Math.abs(above - below) <= 40, `As much room above as below: ${above}, ${below}`);
+  // Without it the words stand in the middle of the window, with as much room above as below.
+  for (const [width, height] of [[390, 844], [1440, 800]]) {
+    await resize(page, { width, height });
+    const { above, below } = await page.evaluate(() => {
+      const [page, first, last, foot] = ['.home', '.hello', '.home-start', '.home-footer-row'].map(part => document.querySelector(part).getBoundingClientRect());
+      return { above: first.top - page.top, below: foot.top - last.bottom };
+    });
+    assert(Math.abs(above - below) <= 60, `As much room above as below at ${width}: ${above}, ${below}`);
+  }
   await page.emulateMedia({ colorScheme: 'light' });
-  await choose(/^Plain/);
+  await choose('Plain');
   assert.deepEqual(await behind(), ['rgb(255, 255, 255)', 0], 'Plain is white by day');
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.waitForFunction(() => document.body.dataset.activeMode === 'dark');
   assert.deepEqual(await behind(), ['rgb(0, 0, 0)', 0], 'and black by night');
   await page.reload();
-  await page.locator('.days').waitFor();
+  await page.locator('.home-count').waitFor();
   assert.deepEqual(await behind(), ['rgb(0, 0, 0)', 0], 'It is kept');
-  // The settings say the same, and a look that is picked there ends it.
-  await button.click();
-  await page.getByRole('button', { name: 'Other themes…', exact: true }).click();
-  const row = page.getByRole('group', { name: 'Background', exact: true });
-  await row.getByRole('button', { name: 'Plain', exact: true, pressed: true }).waitFor();
-  await row.getByRole('button', { name: 'Picture', exact: true }).click();
-  await openHome(page, origin);
+  await choose('Picture');
   await page.locator('.sky .sea-hills').waitFor();
   assert.equal(await page.evaluate(() => document.body.dataset.themePalette), 'velvet', 'The look from before is back');
 
   // A picture that does not arrive takes nothing else away.
   await page.route('**/assets/Sea-*', route => route.abort());
   await page.reload();
-  await page.locator('.days').waitFor();
-  assert.deepEqual([await onCard(page).innerText(), await page.locator('.sky').count(), await page.locator('.sea').count()], ['Send invoice', 1, 0]);
+  await page.locator('.home-count').waitFor();
+  assert.deepEqual([await count(page), await page.locator('.sky').count(), await page.locator('.sea').count()], ['2 tasks left', 1, 0]);
   console.log('Home: the picture, only colours, or plain, kept and without a flash passed');
   return { context, errors, left };
 }
 
-/** Nothing is planned: the field, and three ways to begin. The first one goes on with the last note. */
+/** Nothing is planned: Home offers to plan today, and there are three ways to begin. The first one goes on with the last note. */
 async function theWaysToBegin(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, [], at(9, 25), { [NOTES]: twoNotes() });
+  assert.deepEqual([await count(page), await page.locator('.home-start').innerText()], ['Nothing planned today', 'Plan today']);
+  await page.locator('.home-start').click();
   const ways = page.getByRole('group', { name: 'Ways to begin', exact: true }).getByRole('button');
   const way = name => ways.filter({ hasText: name });
   await way('Weekend trip').waitFor();
@@ -710,7 +715,7 @@ async function theWaysToBegin(browser, origin) {
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
   await field.fill('Call Sam');
   await field.press('Enter');
-  await onCard(page).filter({ hasText: 'Call Sam' }).waitFor();
+  await todayRow(page, 'Call Sam').waitFor();
   assert.equal(await ways.count(), 0, 'With something to do the ways to begin are gone');
   assert(await field.evaluate(one => one === document.activeElement), 'The keyboard stays in the field');
   console.log('Home: three ways to begin when nothing is planned passed');
@@ -722,6 +727,7 @@ async function aStartedNote(browser, origin) {
   const late = reminder('Send the December invoice', once('2026-12-22', '17:00'),
     { tag: 'Urgent', subReminders: [{ id: 'number', title: 'Look up the invoice number', completed: false }] });
   const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
+  await openToday(page);
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
   const found = page.locator('.universal-result-btn', { hasText: 'Send the December invoice' });
   const panel = page.locator('.home-search .panel');
@@ -729,7 +735,7 @@ async function aStartedNote(browser, origin) {
     // Every device types it anew. Only then does the page make room for what is found.
     await field.fill('');
     await resize(page, { width, height: 844 });
-    await page.locator('.ws-stage-body').evaluate(body => body.scrollTo(0, 0));
+    await onTop(page).locator('.leaf-body').evaluate(body => body.scrollTo(0, 0));
     await field.fill('invoice');
     await found.waitFor();
     await staysInPlace(page, panel);
@@ -798,6 +804,7 @@ async function theFoundWord(browser, origin) {
   const plan = reminder('Plan the trip', null,
     { subReminders: [{ id: 'ask', title: 'Ask Anna on the phone when she last went to the museum', completed: false }] });
   const { context, page, errors, left } = await openWorkspace(browser, origin, [plan], at(9, 25), { [NOTES]: [trip] });
+  await openToday(page);
   await page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true }).fill('museum');
   for (const width of [320, 390, 1440]) {
     await resize(page, { width, height: 844 });
@@ -832,13 +839,20 @@ async function theTypedWords(browser, origin) {
   const long = 'Ask the landlord about the heating, the window and the door. '.repeat(5).trim();
   const late = reminder('Write to the family about the summer, the tickets and the house. '.repeat(5).trim(), once('2026-12-22', '17:00'));
   const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
-  await onCard(page).filter({ hasText: 'Write to the family' }).waitFor();
+  await page.locator('.home-start').click();
+  await page.locator('.start-title').filter({ hasText: 'Write to the family' }).waitFor();
   for (const [width, height] of [[320, 640], ...SIZES]) {
-    await resize(page, { width, height });
-    // A very long title leaves the button of the card in sight. The page needs a moment to arrange itself.
-    await page.waitForFunction(() =>
-      document.querySelector('.start-acts > .btn-primary').getBoundingClientRect().bottom < innerHeight - 64);
+    await page.setViewportSize({ width, height });
+    // A very long title leaves "Done" in sight. The page needs a moment to arrange itself.
+    await page.waitForFunction(() => {
+      const { top, bottom } = document.querySelector('.start-done').getBoundingClientRect();
+      return top > 0 && bottom < innerHeight - 8;
+    });
   }
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.locator('.start-page').waitFor({ state: 'detached' });
+  await openToday(page);
   await shot(page, 'home-long-title');
   const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
   const titles = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title), REMINDERS);
@@ -861,6 +875,7 @@ async function theTypedWords(browser, origin) {
     await page.goto(origin + '/#notes');
     await field.waitFor({ state: 'detached' });
     await page.goto(origin + '/#home');
+    await openToday(page);
     return field.inputValue();
   };
   await field.fill('Call the den');

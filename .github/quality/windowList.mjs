@@ -22,7 +22,9 @@ export const WINDOWS = [
   { name: 'Search', file: 'src/app/CommandPalette.tsx', on: 'reminder', by: [exactly('Search')], screens: ['desktop'] },
   { name: 'Sign in', file: 'src/core/auth/AuthModal.tsx', on: 'home', as: 'guest', by: [named(/^Sign in/)] },
   { name: 'Choose your username', file: 'src/core/auth/AuthModal.tsx', on: 'home', as: 'nameless', by: [], stays: true },
-  { name: 'Start now', file: 'src/features/home/StartPage.tsx', on: 'home', by: [exactly('Start now')] },
+  { name: 'Start now', file: 'src/features/home/StartPage.tsx', on: 'home', by: [exactly('Start now')],
+    // The clock goes on when it closes, and then the same button says "Go on".
+    back: page => page.locator('.home-start') },
   { name: 'Import a note', file: 'src/features/notes/components/ImportNoteModal.tsx', on: 'notes',
     by: [exactly('More'), page => page.locator('.notes-library-import-btn')], back: exactly('More') },
   { name: 'Diagram', file: 'src/features/notes/components/DiagramDialog.tsx', on: 'notes', by: [exactly('Diagram')],

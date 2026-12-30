@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { answerRows, serverRows } from './serverRows.mjs';
 
 /** A signed-in account's search index is reused after a reload, and nothing in it is readable. */
@@ -50,7 +51,7 @@ export async function checkSearchIndex(browser, origin) {
           ? new TextDecoder().decode(new Uint8Array(item.buffer, item.byteOffset, item.byteLength)) : item) };
     });
     const search = async () => {
-      await page.locator('.ws-shell').waitFor();
+      await openToday(page);
       await page.locator('.universal-search-hint').click();
       await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
       await page.locator('.universal-search-input').fill('space travel');

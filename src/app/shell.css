@@ -423,6 +423,11 @@
     grid-column: 2;
     min-width: 0;
   }
+  /* The page the app opens with is there at once. Nothing was here before that it could take the place of. */
+  .ws-stage-body[data-first='true'] > .page,
+  .ws-stage-body[data-first='true'] .home-now > * {
+    animation: none;
+  }
   /* Also a narrower page begins right below its name. */
   .ws-stage-body > .page {
     margin-inline: 0;

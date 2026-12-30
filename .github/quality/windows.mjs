@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, REMINDERS, note, open, until } from './account.mjs';
+import { openToday } from './leaves.mjs';
 import { WINDOWS } from './windowList.mjs';
 
 // The keyboard in every window that lies on top of the app. Whoever cannot see the screen, or uses no mouse, is
@@ -141,7 +142,7 @@ async function lateNote(browser, origin) {
   const app = await page.evaluate(() => document.querySelector('script[type=module]').src);
   await page.route(url => /\/assets\/index-[^/]*\.js$/.test(url.pathname) && url.href !== app, async route => { await arrives; await route.fallback(); });
   await page.reload();
-  await page.getByRole('button', { name: /^Go on with/ }).click();
+  await (await openToday(page)).getByRole('button', { name: /^Go on with/ }).click();
   await page.getByRole('button', { name: 'Sign in or sign up' }).click();
   const password = page.getByRole('dialog').getByLabel('Password', { exact: true });
   await password.click();

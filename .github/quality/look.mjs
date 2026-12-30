@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { openFilters } from './reminders.mjs';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -10,7 +11,7 @@ const NOTES = 'karthik_playground_notes_v1';
 const REMINDERS = 'karthik_playground_reminders_v1';
 const BIN = 'karthik_playground_reminders_trash_v1';
 const SETTINGS = 'karthik_playground_settings_v1';
-const PAGES = ['home', 'reminder', 'notes', 'pomodoro', 'settings', 'about'];
+const PAGES = ['home', 'calendar', 'reminder', 'notes', 'pomodoro', 'settings', 'about'];
 const lastWeek = Date.UTC(2026, 0, 5);
 
 const task = (text, done = false, inside = '') =>
@@ -214,8 +215,8 @@ async function staysInside(browser, origin, errors, phone = false) {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);
         continue;
       }
-      // Notes and reminders are one column in the middle of a wide page. On a narrow one they begin like all others.
-      if (!['notes', 'reminder'].includes(view) || width < 960) starts.add(Math.round(first));
+      // Notes and reminders are one column in the middle of a wide page, and the calendar takes all of it. On a narrow one they begin like all others.
+      if (!['notes', 'reminder', 'calendar'].includes(view) || width < 960) starts.add(Math.round(first));
       if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
     assert(starts.size <= 1, `Every page starts at the same place at ${width}: ${[...starts]}`);
@@ -318,7 +319,7 @@ async function roomForFingers(browser, origin, errors) {
     await still(page);
     const small = await page.evaluate(within => {
       const found = [];
-      for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .days .row-words, .grp > h2 > button, .ws-mobile-dock button')) {
+      for (const part of document.querySelector(within).querySelectorAll('.btn, .icon-btn, .chip, .seg > button, .menu-item, .tick, .switch, .field, .field-box > input, .note-editor li > label > input, .days .row-words, .grp > h2 > button, .ws-mobile-dock button, .home-count, .next-day, .cal-line, .cal-any-line, .cal-below h2 > button, .opened-when, .opened-note')) {
         if (part.disabled || !part.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
         part.scrollIntoView({ block: 'center', behavior: 'instant' });
         const { left, top, width, height } = part.getBoundingClientRect();
@@ -343,6 +344,23 @@ async function roomForFingers(browser, origin, errors) {
     if (view === 'notes') await page.locator('.note-library-card').first().waitFor();
     await tooSmall(view);
   }
+  // What opens on top of a page.
+  await page.goto(origin + '/#home');
+  await openToday(page);
+  await tooSmall('today', '.leaf-place.is-top');
+  await page.locator('.days .row-title').getByText('Reminder one', { exact: true }).tap();
+  await page.locator('.opened').waitFor();
+  await tooSmall('a reminder that is open', '.leaf-place.is-top');
+  await page.locator('.opened-start .btn').tap();
+  await page.locator('.start-page').waitFor();
+  await tooSmall('the page to start with', '.start-page');
+  await page.keyboard.press('Escape');
+  await page.locator('.start-page').waitFor({ state: 'detached' });
+  await page.goto(origin + '/#calendar');
+  await arrive(page, 'calendar');
+  await page.locator('.cal-day.is-today').tap();
+  await page.locator('.cal-page').waitFor();
+  await tooSmall('a day of the calendar', '.leaf-place.is-top');
   await page.goto(origin + '/#reminder');
   await openFilters(page);
   await tooSmall('the filters of the reminders');
@@ -680,8 +698,8 @@ async function pressing(browser, origin, errors) {
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before, 'The look did change');
   }
 
-  // One press does it too, on every page. Nobody has to look for its sign: it is always there, also in the
-  // narrow sidebar, and in the top line when the sidebar is away.
+  // One press does it too, on every page. The narrow menu shows its sign with the words, as soon as the mouse or the
+  // keyboard is there. In a menu that stays open it is always there, and in the top line when the menu is away.
   // While the sidebar lies over the page, only what is in it can be reached.
   const sign = name => button(name, page.locator('.ws-shell[data-expanded="false"], .ws-shell[data-expanded="true"] .ws-sidebar'));
   const mode = async (now, name, where) => {
@@ -694,20 +712,28 @@ async function pressing(browser, origin, errors) {
     assert(seen.isThere, `"${name}" can be seen ${where}: ${JSON.stringify(seen)}`);
   };
   const isNarrow = narrow => until(page, `The sidebar is ${narrow ? 'narrow' : 'open'}`, narrow =>
-    document.querySelector('.ws-sidebar').getBoundingClientRect().width < 60 === narrow, narrow);
+    document.querySelector('.ws-sidebar').getBoundingClientRect().width < 80 === narrow, narrow);
   await page.mouse.move(900, 300);
-  await mode('light', 'Dark mode', 'in the sidebar');
+  await isNarrow(true);
+  await until(page, 'The narrow menu is quiet', () => getComputedStyle(document.querySelector('.ws-sidebar [aria-label="Dark mode"]')).opacity === '0');
+  await page.locator('.ws-sidebar').hover();
+  await isNarrow(false);
+  await mode('light', 'Dark mode', 'in the menu under the mouse');
   await sign('Dark mode').click();
-  await mode('dark', 'Light mode', 'in the sidebar');
+  await mode('dark', 'Light mode', 'in the menu under the mouse');
+  await button('Keep sidebar open').click();
+  await page.mouse.move(900, 300);
+  await isNarrow(false);
+  await mode('dark', 'Light mode', 'in the menu that stays open');
+  await sign('Light mode').click();
+  await mode('light', 'Dark mode', 'in the menu that stays open');
   await button('Collapse sidebar').click();
   await page.mouse.move(900, 300);
   await isNarrow(true);
-  await mode('dark', 'Light mode', 'in the narrow sidebar');
-  await sign('Light mode').click();
-  await mode('light', 'Dark mode', 'in the narrow sidebar');
-  await page.mouse.move(900, 300);
   await button('Settings').focus();
   await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(), 'Dark mode');
   await page.keyboard.press('Enter');
   await mode('dark', 'Light mode', 'with the keyboard');
   assert.equal(await focused(), 'Light mode', 'The keyboard stays on it');

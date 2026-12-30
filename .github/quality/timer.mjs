@@ -401,7 +401,7 @@ async function theScene(browser, origin) {
   // There is no menu around the picture. So it has its own way back.
   await choose('Plain', 'Scene');
   await press('Back to Home');
-  await opens(page.getByRole('group', { name: 'The next days' }));
+  await opens(page.locator('.home-count'));
   await page.locator('.ws-sidebar').waitFor();
   await done();
 

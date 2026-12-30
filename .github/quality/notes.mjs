@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 import { open, PASSPHRASE } from './account.mjs';
 import { pictureStaysStill, waitsWithChosenColours } from './stillPicture.mjs';
 
@@ -191,7 +192,7 @@ async function leaving(browser, origin, screen) {
   // Another page of the app. Nothing opens there, and Home knows the note already.
   await write('call the ');
   await goTo('Home');
-  await page.locator('body[data-view="home"]').getByRole('button', { name: 'Go on with “Call the”', exact: true }).waitFor();
+  await (await openToday(page)).getByRole('button', { name: 'Go on with “Call the”', exact: true }).waitFor();
   assert.equal(await title.count(), 0);
   await goTo('Notes');
   await goOn('landlord', 'Call the landlord');

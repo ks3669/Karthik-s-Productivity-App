@@ -167,6 +167,21 @@ describe('what lies open on a page, in the real app', () => {
   });
 });
 
+it('has the page it opens with there at once. Only a page that takes the place of another comes in softly', async () => {
+  const isAtOnce = () => document.querySelector<HTMLElement>('.ws-stage-body')!.dataset.first === 'true';
+  const go = async (name: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>(`.ws-sidebar [aria-label="${name}"]`)!.click());
+    await passTime(50);
+  };
+  await open();
+  expect(isAtOnce()).toBe(true);
+  await go('Settings');
+  expect(isAtOnce()).toBe(false);
+  // Home is the first one again, and still it now comes after another.
+  await go('Home');
+  expect(isAtOnce()).toBe(false);
+});
+
 describe('an address with more than the name of a page behind the #', () => {
   // Usually `public/link-init.js` is faster. This is for the case that it did not arrive, or that the app was open before.
   const KEYS = '#access_token=made-up&refresh_token=made-up&type=signup';

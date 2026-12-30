@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 
 // "Every Monday" stays every Monday, whether it is said on the Reminders page or typed into Cmd+K or on Home.
 // It once became a single Monday, and the words for the rest were gone from the title as well.
@@ -99,8 +100,9 @@ export async function checkRepeats(browser, origin) {
   // Cmd+K opens Reminders after saving. Wait for that, or the app takes the test back there from Home.
   await palette.waitFor({ state: 'hidden' });
 
-  // Typed on Home. It is something to add, so Enter adds it.
+  // Typed above the list of today. It is something to add, so Enter adds it.
   await page.goto(origin + '/#home');
+  await openToday(page);
   const search = page.getByRole('searchbox').or(page.getByLabel('Search notes and reminders, or add a reminder')).first();
   await search.fill('Call the family every Sunday at 10am');
   await page.getByRole('button', { name: /^Remind me: Call the family/ }).getByText('Sunday, 10:00 AM, weekly', { exact: true }).waitFor();

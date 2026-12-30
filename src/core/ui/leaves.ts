@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { onAccountLeft } from '../storage/scope';
-import { pressed } from './pressed';
+import { ignoreSecond, pressed } from './pressed';
 
 /**
  * What lies open on top of a page: the list of today, one day, one reminder, one note, or the page to start
@@ -45,6 +45,9 @@ const leaf = (kind: LeafKind, id = ''): Leaf => ({ key: leafKey(kind, id), kind,
 function show(next: readonly Leaf[], isSoft = true) {
   const stays = new Set(next.map(({ key }) => key));
   const closed = isSoft ? stack.filter(({ key }) => !stays.has(key)) : NONE;
+  // Whoever goes back several steps presses the same spot again and again, and that is meant. Not so where the
+  // page itself, or what the page to start with was opened from, comes up under the finger.
+  if (isSoft && (next.length > stack.length || next.length === 0 || closed.some(({ kind }) => kind === 'start'))) ignoreSecond();
   leaving = [...leaving.filter(({ key }) => isSoft && !stays.has(key)), ...closed];
   stack = next;
   drawn = leaving.length ? [...stack, ...leaving] : stack;

@@ -11,7 +11,9 @@ import { checkDoNow } from './doNow.mjs';
 import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
 import { checkLateEditor } from './lateEditor.mjs';
+import { onTop, openToday } from './leaves.mjs';
 import { checkLineBells } from './lineBells.mjs';
+import { checkLinked } from './linked.mjs';
 import { openLiveSite } from './liveSite.mjs';
 import { checkLook } from './look.mjs';
 import { checkLostFiles } from './lostFiles.mjs';
@@ -43,6 +45,8 @@ import { checkTwoTabs } from './twoTabs.mjs';
 import { checkWhen } from './when.mjs';
 import { checkWindows } from './windows.mjs';
 import { takePictures } from './pictures.mjs';
+
+const LOOKS = false;
 
 // Keep the entry and its preloaded dependencies within Vite's default chunk budget.
 const html = readFileSync('dist/index.html', 'utf8');
@@ -270,10 +274,9 @@ async function checkMain(browser, origin) {
     assert.equal(await page.locator('.completed-drawer [aria-label^="Focus on reminder"]').count(), 0);
     await page.locator('.completed-drawer').getByLabel('Toggle reminder: Review release').click();
     await page.getByLabel('Focus on reminder: Review release').waitFor();
-    const layout = page.getByLabel('Reminders layout');
-    await layout.getByRole('button').nth(1).click();
-    await page.getByLabel('Current Week Calendar').waitFor();
-    await layout.getByRole('button', { name: 'List' }).click();
+    await page.getByLabel('Reminders layout').getByRole('button', { name: 'Calendar' }).click();
+    await page.getByLabel('Month Calendar').waitFor();
+    await page.locator('.ws-nav').getByRole('button', { name: 'Reminders', exact: true }).click();
     await page.getByLabel('Focus on reminder: Review release').click();
     await page.getByRole('button', { name: 'Open the Focus Timer' }).click();
     await page.locator('input[aria-label="Current focus task"]').waitFor();
@@ -300,6 +303,8 @@ async function checkMain(browser, origin) {
     await chip.getByRole('button', { name: /Enable smart categories/ }).click();
     await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
     await page.evaluate(() => { location.hash = 'home'; });
+    // The line to find or add anything stands above the list of today, behind the number on Home.
+    await openToday(page);
     const search = page.locator('.universal-search-input');
     const badge = page.locator('.universal-search-hint');
     await badge.getByText('Smart search', { exact: true }).waitFor();
@@ -318,6 +323,7 @@ async function checkMain(browser, origin) {
     await page.evaluate(() => localStorage.removeItem('karthik_pg_smart_categories_enabled_v1'));
     // With the model off, promise keyword search only and give phones the full width.
     await page.reload();
+    await openToday(page);
     await badge.getByText('Turn on smart search', { exact: true }).waitFor();
     assert.doesNotMatch(await search.getAttribute('placeholder'), /by meaning/);
     const desktop = page.viewportSize();
@@ -341,6 +347,7 @@ async function checkMain(browser, origin) {
     await page.keyboard.press('Escape');
     // The worker from the failed attempt lives on in this page, so begin a new one.
     await page.reload();
+    await openToday(page);
     await mockModel();
     await badge.click();
     await badge.getByText('Smart search', { exact: true }).waitFor();
@@ -473,7 +480,7 @@ async function checkMain(browser, origin) {
     await device.locator('.ws-mobile-dock').getByText('Reminders', { exact: true }).waitFor();
     await device.setViewportSize({ width: 390, height: 844 });
     assert(await device.locator('.ws-mobile-auth').getByRole('button', { name: 'Sign in' }).isVisible());
-    await device.locator('.ws-mobile-dock').getByRole('button', { name: 'Guest settings' }).tap();
+    await device.locator('.ws-bar').getByRole('button', { name: 'Guest settings' }).tap();
     await device.getByText('Guest session', { exact: true }).waitFor();
     await touch.close();
     await open('home');
@@ -497,14 +504,16 @@ async function checkMain(browser, origin) {
     assert.equal(await page.evaluate(() => localStorage.getItem('karthik_playground_supabase_session_v1')), null);
     // Previously bookmarked import links must resolve to the home page.
     await open('gmail');
+    await openToday(page);
     await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
     await page.getByRole('link', { name: 'Why our own AI', exact: true }).waitFor();
     assert.equal(await page.getByText('Gmail Import', { exact: true }).count(), 0);
     console.log('Signed-in local summary passed');
     const wide = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    const account = page.locator('.ws-mobile-dock').getByRole('button', { name: 'Account settings' });
-    await account.locator('.has-avatar').waitFor();
+    await onTop(page).locator('.leaf-back').click();
+    const account = page.locator('.ws-bar').getByRole('button', { name: 'Account settings' });
+    await account.locator('.avatar').waitFor();
     await checkDock(page, 'signed-in phone');
     // Signing out lives in Settings, so no other view repeats it.
     for (const width of [390, 768, 1440]) {
@@ -514,9 +523,8 @@ async function checkMain(browser, origin) {
     await page.setViewportSize({ width: 390, height: 844 });
     await account.click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
-    assert.equal(await account.getAttribute('aria-current'), 'page');
     await page.setViewportSize(wide);
-    console.log('Footer profile picture opens account settings');
+    console.log('The profile picture on Home opens account settings');
     await open('notes');
     await page.getByText(shared.title, { exact: true }).click();
     const paper = page.getByRole('article', { name: 'Shared note' });
@@ -556,7 +564,7 @@ async function checkMain(browser, origin) {
     await paper.getByRole('button', { name: 'See original version' }).click();
     await page.locator('.note-reader-body').getByText('Tomatoes and secret compost').waitFor();
     await open('home');
-    const lookup = page.getByRole('searchbox').first();
+    const lookup = (await openToday(page)).getByRole('searchbox').first();
     const results = page.locator('.universal-search-group').nth(1).locator('.universal-result-btn');
     const only = async (text, pill) => {
       await lookup.fill(text);
@@ -568,6 +576,7 @@ async function checkMain(browser, origin) {
     await results.click();
     await page.locator('.note-reader-body').getByText('secret compost').waitFor();
     await open('home');
+    await openToday(page);
     await only('penguin', 'Shared · @Pat');
     await results.click();
     await paper.getByText('Tomatoes and penguin').waitFor();
@@ -752,7 +761,7 @@ const WALKS = [
   checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders, checkPartsOfDay,
-  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows
+  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -762,7 +771,7 @@ const WALKS = [
 const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
-  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay
+  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;
@@ -794,7 +803,7 @@ async function showPages(name) {
   await Promise.all(pages.map((page, i) => page.screenshot({ path: `${process.env.PICTURES}/${name}-${i}.png`, timeout: 5000 }).catch(() => {})));
 }
 try {
-  if (!process.env.BROWSER) {
+  if (!process.env.BROWSER && LOOKS) {
     await takePictures(site.browser, site.origin, wanted[0]);
     // This run is only for looking, so it is never green.
     throw new Error('Only pictures were taken');

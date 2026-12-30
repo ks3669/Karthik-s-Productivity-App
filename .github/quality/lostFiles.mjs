@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openToday } from './leaves.mjs';
 
 // On weak wifi, like in a plane, a file gets lost on the way now and then. On the first visit nothing is stored yet.
 // One lost file was once enough for an empty page, a timer that was a black disc, or a window that nobody could see.
@@ -149,7 +150,7 @@ async function notOurs({ browser, origin }) {
       document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/not-ours.js' }));
     });
   } });
-  const line = page.getByPlaceholder('Find or add anything').first();
+  const line = (await openToday(page)).getByPlaceholder('Find or add anything').first();
   await line.fill('Buy a present for');
   await page.evaluate(() => new Promise(resolve => {
     const one = Object.assign(document.createElement('script'), { type: 'module', src: '/assets/not-there.js' });

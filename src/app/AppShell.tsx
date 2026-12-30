@@ -287,6 +287,14 @@ function WorkspaceHeader({
   );
 }
 
+/** Whether the page is still the one the app opened with. That one stands there at once and does not fade in. */
+function useIsFirstPage(page: AppView): boolean {
+  const [first] = useState(page);
+  const [isFirst, setIsFirst] = useState(true);
+  if (isFirst && page !== first) setIsFirst(false);
+  return isFirst && page === first;
+}
+
 /**
  * What stands around the page: a sidebar in one of its forms, the five buttons of a phone, or nothing. The
  * picture of the focus timer takes the whole window (`full`), and its page has the way back.
@@ -334,6 +342,7 @@ export function AppShell({
   const pendingGmailCount = status === 'authenticated' ? reviewState.items.length : 0;
   const { mode } = sidebar;
   const lit = useLitPlace(activeView);
+  const isFirstPage = useIsFirstPage(activeView);
   const timeLeft = pomo.isRunning ? pomo.formattedTime : undefined;
   const frame = useFrame(sidebar, activeView === 'pomodoro' && pomo.view === 'scene');
 
@@ -382,6 +391,7 @@ export function AppShell({
             <div
               ref={body}
               className="ws-stage-body"
+              data-first={isFirstPage}
               onScroll={(event) => {
                 if (event.target === body.current) setScrolled(event.currentTarget.scrollTop > 6);
               }}

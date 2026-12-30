@@ -142,7 +142,7 @@ async function longList(browser, origin) {
   await search.fill('');
 
   await page.locator('.rem-together').getByRole('button', { name: /Bank & Bills/ }).click();
-  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  await page.getByLabel('Reminders layout').getByRole('button', { name: 'Calendar', exact: true }).click();
   await page.locator('.rem-calendar').getByRole('button', { name: 'Do these now' }).click();
   await page.getByRole('dialog').getByText('Pay the electricity bill', { exact: true }).waitFor();
   // The sprint takes no answer in its first moment, so that a double tap does not answer twice.

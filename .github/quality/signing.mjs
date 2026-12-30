@@ -261,7 +261,7 @@ async function signUp(browser, origin) {
   await until(() => JSON.stringify([...server.rows]).includes('Garden plan'), 'the work of the guest comes along');
   assert.equal(await about.getByRole('button', { name: 'Create a free account' }).count(), 0, 'who has an account needs no other');
   await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
-  await page.getByRole('group', { name: 'The next days', exact: true }).waitFor();
+  await page.locator('.home-count').waitFor();
   await done();
 }
 
@@ -534,7 +534,7 @@ async function mailLinks(browser, origin) {
     for (const other of [OLD_LINK, linkOf('recovery'), linkOf('email_change')]) {
       await tab.goto('about:blank');
       await tab.goto(origin + other);
-      await tab.getByRole('group', { name: 'The next days', exact: true }).waitFor();
+      await tab.locator('.home-count').waitFor();
       assert.deepEqual([tab.url(), await leftIn(tab), await second.count(), await tab.locator('.ws-notice').count()], [`${origin}/`, [], 0, 0], other);
     }
     // Each of the four good links has opened a session as well. Our own server ends it, and nobody else sees a key.

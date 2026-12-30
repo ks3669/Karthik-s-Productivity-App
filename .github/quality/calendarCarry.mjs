@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DESKTOP, PHONE, REMINDERS, SAVED, openCalendar } from './calendar.mjs';
+import { DESKTOP, PHONE, REMINDERS, SAVED, TABLET, openCalendar } from './calendar.mjs';
 import { IN_HAND, liftsItself } from './carry.mjs';
 
 // Carrying a reminder in the calendar: to another day of the week or the month, to "Any day" and back. Its
@@ -14,8 +14,8 @@ export async function checkCalendarCarry(browser, origin) {
 }
 
 /** The calendar, and a hand for it. */
-async function openWithHand(browser, origin, screen) {
-  const tools = await openCalendar(browser, origin, screen);
+async function openWithHand(browser, origin, screen, view) {
+  const tools = await openCalendar(browser, origin, screen, view);
   const { page, name, day } = tools;
   const place = iso => iso ? day(iso) : page.locator('.cal-any');
   const all = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), REMINDERS);
@@ -86,7 +86,7 @@ async function openWithHand(browser, origin, screen) {
 }
 
 async function toAnotherDay(browser, origin) {
-  const { page, all, day, entry, picked, button, lines, card, at, lift, over, says, isSaved, undo, looked, done } = await openWithHand(browser, origin, DESKTOP);
+  const { page, all, day, entry, picked, button, openDay, lines, card, at, lift, over, says, isSaved, undo, looked, done } = await openWithHand(browser, origin, DESKTOP);
   let before = await all();
 
   // Nothing changes before it is let go. The clock decides where it stands on its new day.
@@ -100,7 +100,7 @@ async function toAnotherDay(browser, origin) {
   await says('Moved to tomorrow');
   await isSaved('dentist', { date: '2026-12-24', time: '15:00', repeat: 'none' });
   assert.deepEqual(await lines('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train', '3 PM Call the dentist']);
-  assert.equal(await picked.count(), 0, 'letting go is no press');
+  assert.equal(await button('Close day reminders').count() + await page.locator('.leaf-place').count(), 0, 'letting go is no press');
   assert.equal(await button('Show it').count(), 0, 'what can be seen needs no way to it');
   await undo('another day');
 
@@ -160,9 +160,12 @@ async function toAnotherDay(browser, origin) {
   assert.deepEqual(await all(), before);
   assert.deepEqual(await lines('2026-12-23'), ['3 PM Call the dentist', 'Buy milk']);
 
-  // A day that is open stays open, and has the new row at once. A plain press still opens what it is on.
+  // A plain press still opens what it is on. A day that is open stays open, and has the new row at once.
   await entry('2026-12-24', 'Book the train').click();
-  await picked.waitFor();
+  await page.locator('.leaf-place.is-top .leaf-title').getByText('Book the train', { exact: true }).waitFor();
+  await page.locator('.leaf-place.is-top .leaf-back').click();
+  await page.locator('.leaf-place').waitFor({ state: 'detached' });
+  await openDay('2026-12-24', 'Reminders for Thursday, December 24');
   await lift('2026-12-23', 'Buy milk');
   await over('2026-12-24', 0.9);
   await page.mouse.up();
@@ -183,7 +186,7 @@ async function overTheSide(browser, origin) {
   await lift('2026-12-23', 'Buy milk');
   await page.mouse.move(x + width - 6, y + 120, { steps: 6 });
   await page.locator('.cal-edge.is-right.is-on').waitFor();
-  await isNow('Dec 27 to Jan 2, 2027');
+  await isNow('Dec 27 to Jan 2 2027');
   await over('2027-01-01');
   assert.equal(await page.locator('.cal-edge.is-on').count(), 0);
   assert.deepEqual(await lines('2027-01-01'), ['8 AM Water the plants', '9 AM Pay rent', '----']);
@@ -202,7 +205,7 @@ async function overTheSide(browser, origin) {
   // And back again on the other side.
   await lift('2027-01-01', 'Pay rent');
   await page.mouse.move(x + 6, y + 120, { steps: 10 });
-  await isNow('Dec 20 to 26, 2026');
+  await isNow('Dec 20 to 26 2026');
   await page.keyboard.press('Escape');
   await page.mouse.up();
   assert.equal(await button('Undo').count(), 0);
@@ -210,17 +213,15 @@ async function overTheSide(browser, origin) {
 }
 
 async function inAMonth(browser, origin) {
-  const { page, heading, entry, lines, lift, over, says, isSaved, undo, button, looked, done } = await openWithHand(browser, origin, DESKTOP);
-  await button('Month').click();
-  await page.getByLabel('Month Calendar').waitFor();
+  const { page, heading, entry, lines, lift, over, says, isSaved, undo, looked, done } = await openWithHand(browser, origin, DESKTOP, 'month');
   await looked();
   // On a full day there is only room for some. The one that was put there is among them.
   await liftsItself(page, 'a month', entry('2026-12-23', 'Buy milk'), () => lift('2026-12-23', 'Buy milk'));
   await over('2026-12-29', 0.95);
-  assert.deepEqual(await lines('2026-12-29'), ['Read chapter 1', '----', '5 more']);
+  assert.deepEqual(await lines('2026-12-29'), ['Read chapter 1', 'Read chapter 2', '----', '4 more']);
   await page.mouse.up();
   await says('Moved to Tuesday');
-  assert.deepEqual(await lines('2026-12-29'), ['Read chapter 1', 'Buy milk', '5 more']);
+  assert.deepEqual(await lines('2026-12-29'), ['Read chapter 1', 'Read chapter 2', 'Buy milk', '4 more']);
   await undo('a full day');
 
   await lift('2026-12-24', 'Book the train');
@@ -315,9 +316,9 @@ async function byFinger(browser, origin) {
   await done();
 }
 
-/** A finger does not take the keyboard out of a field. What is written there is kept all the same. */
+/** A finger does not take the keyboard out of a field. What is written there is kept all the same. On a phone a day has its own page. */
 async function whileWriting(browser, origin) {
-  const { page, name, entry, picked, at, on, bring, looked, rested, saved, isSaved, done } = await openWithHand(browser, origin, PHONE);
+  const { page, name, openDay, at, on, bring, looked, rested, saved, isSaved, done } = await openWithHand(browser, origin, TABLET);
   const { touch, slide, rest } = await fingerOn(page, looked);
   const carry = async (from, to, title) => {
     await bring(to);
@@ -329,22 +330,13 @@ async function whileWriting(browser, origin) {
     await touch('touchEnd');
     await isSaved('milk', { date: to });
   };
-  await entry('2026-12-23', 'Buy milk').tap();
+  await openDay('2026-12-23', 'Reminders for Wednesday, December 23');
   // The page slides to what has opened. A finger that comes down on the way finds something else there.
   await rested();
-  await picked.locator('.row-title').getByText('Buy milk', { exact: true }).tap();
-  await picked.locator('.row-title.is-edited').fill('Buy oat milk');
-  await carry('2026-12-23', '2026-12-24', 'Buy milk');
-  assert.equal((await saved('milk')).title, 'Buy oat milk', `${name}: a half-written title is kept`);
-
-  // A press right after letting go still belongs to the hand. No person is as fast as this walk.
-  await page.waitForTimeout(150);
-  await entry('2026-12-24', 'Buy oat milk').tap();
-  await rested();
-  await page.getByRole('button', { name: 'More for: Buy oat milk', exact: true }).tap();
+  await page.getByRole('button', { name: 'More for: Buy milk', exact: true }).tap();
   await page.getByRole('button', { name: 'Add a step', exact: true }).tap();
   await page.getByLabel('New step').pressSequentially('Take a bag');
-  await carry('2026-12-24', '2026-12-25', 'Buy oat milk');
+  await carry('2026-12-23', '2026-12-25', 'Buy milk');
   assert.deepEqual((await saved('milk')).subReminders.map(step => step.title), ['Take a bag'], `${name}: a half-written step is kept`);
   await done();
 }

@@ -11,9 +11,6 @@ import './leaf.css';
 /** Said until the leaf has told its own name. */
 const FIRST_NAMES: Record<LeafKind, string> = { today: 'Today', day: 'Day', reminder: 'Reminder', note: 'Note', start: 'Start' };
 
-/** So long after it opened a second press still belongs to the first one. */
-const DOUBLE_MS = 450;
-
 interface Place {
   leaf: Leaf;
   body: HTMLElement;
@@ -101,10 +98,8 @@ function Sheet({ leaf, isTop, isLeaving, name, back }: { leaf: Leaf; isTop: bool
   const bar = useRef<HTMLElement>(null);
   const ends = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const since = useRef(0);
 
   useLayoutEffect(() => {
-    since.current = performance.now();
     setPlace(key, { leaf, body: body.current!, ends: ends.current!, since: performance.now() });
     return () => setPlace(key, null);
     // One key is always the same leaf.
@@ -121,10 +116,6 @@ function Sheet({ leaf, isTop, isLeaving, name, back }: { leaf: Leaf; isTop: bool
       className={`leaf-place${isTop ? ' is-top' : ''}`}
       data-kind={kind}
       inert={isLeaving}
-      // The second press of a double click was meant for what this came from.
-      onClickCapture={(event) => {
-        if (event.detail > 1 && performance.now() - since.current < DOUBLE_MS) event.stopPropagation();
-      }}
     >
       <div ref={shade} className="leaf-shade" onClick={closeLeaf} />
       <section ref={box} className="leaf" aria-label={name} tabIndex={-1}>

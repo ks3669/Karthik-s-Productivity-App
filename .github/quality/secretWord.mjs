@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, note, open, until } from './account.mjs';
+import { onTop, openToday } from './leaves.mjs';
 
 // One made-up word stands and is typed in every place of the app that takes words. Everything that leaves the
 // browser is watched: the word may only go where the person expects it. A new feature that sends words
@@ -64,7 +65,7 @@ async function useEverything({ page, button }) {
     await there.waitFor();
   };
   // It has another name when smart search is on.
-  const field = page.locator('.page').getByRole('searchbox').first();
+  const field = (await openToday(page)).getByRole('searchbox').first();
   await field.fill(WORD);
   await page.getByText(`Plan ${WORD}`).first().waitFor();
   await page.waitForTimeout(900);
@@ -76,6 +77,17 @@ async function useEverything({ page, button }) {
   await line.press('Enter');
   await page.getByLabel(`Toggle reminder: Buy ${WORD}`).waitFor();
   await line.fill(`Half ${WORD}`);
+
+  // The calendar has a line of its own, and a reminder that opens there takes steps.
+  await go('calendar', button('Add a reminder'));
+  await button('Add a reminder').click();
+  await line.fill(`Fetch ${WORD}`);
+  await line.press('Enter');
+  await page.locator('.cal-card .row-title').getByText(`Fetch ${WORD}`).click();
+  await onTop(page).getByRole('button', { name: 'Add a step' }).click();
+  await page.getByLabel('New step').fill(`Begin ${WORD}`);
+  await page.getByLabel('New step').press('Enter');
+  await onTop(page).getByText(`Begin ${WORD}`).waitFor();
 
   await go('notes', button('New note'));
   await page.getByRole('searchbox', { name: 'Search notes' }).fill(WORD);
@@ -90,7 +102,7 @@ async function useEverything({ page, button }) {
   await go('pomodoro', task);
   await task.fill(`Task ${WORD}`);
   await go('settings', page.getByRole('switch', { name: 'Snow' }));
-  await go('home', field);
+  await go('home', page.locator('.home-count'));
 }
 
 /** After a no, the word goes to the saved work of this person and nowhere else. After a yes, our own model may read it. */
