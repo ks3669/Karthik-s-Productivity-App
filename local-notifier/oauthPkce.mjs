@@ -219,7 +219,7 @@ export function toSafeOAuthClientSession(payload) {
           created_at: payload.user.created_at,
           user_metadata:
             typeof payload.user.user_metadata?.username === 'string'
-              ? { username: payload.user.user_metadata.username }
+              ? { username: payload.user.user_metadata.username, called: payload.user.user_metadata.called }
               : undefined
         }
       : undefined

@@ -127,7 +127,7 @@ export function DeleteAccount({ locked = false }: { locked?: boolean }) {
         <li><strong>Notes you own and shared disappear for everyone you shared them with.</strong></li>
         <li>Lines you typed in other people’s notes stay there, without a link to you. The owner may see one
           notice with your username, which is deleted once they have read it.</li>
-        <li>Your sign-in, email address and username are deleted. Changes that were not uploaded yet are lost.</li>
+        <li>Your sign-in, email address, username and the name we call you are deleted. Changes that were not uploaded yet are lost.</li>
       </ul>
       {!locked && (
         <div className="delete-account-row">

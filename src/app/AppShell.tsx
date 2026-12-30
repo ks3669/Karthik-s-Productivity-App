@@ -99,8 +99,8 @@ function BrandMark() {
 }
 
 /**
- * Light or dark with one press, always in sight: a line in the sidebar, and a sign in the top line when
- * the sidebar is away. It keeps its place on the page, so the keyboard stays on it.
+ * Light or dark with one press: in the menu of a computer, in the top line when that menu is away, and on Home in the top
+ * line of a phone or tablet. It keeps its place on the page, so the keyboard stays on it.
  */
 function ModeButton({ placement }: { placement: 'sidebar' | 'header' }) {
   const { mode, switchMode } = useAppTheme();
@@ -110,7 +110,7 @@ function ModeButton({ placement }: { placement: 'sidebar' | 'header' }) {
   return (
     <button
       type="button"
-      className={inSidebar ? 'ws-nav-item ws-mode' : 'icon-btn'}
+      className={inSidebar ? 'ws-nav-item ws-mode' : 'icon-btn ws-mode-sign'}
       title={inSidebar ? undefined : name}
       aria-label={name}
       onClick={switchMode}
@@ -279,8 +279,8 @@ function WorkspaceHeader({
       </div>
       <div className="ws-bar-page" ref={setHeaderSlot} />
       <div className="ws-bar-end">
-        {hidden && <ModeButton placement="header" />}
         {(compact || hidden) && <NotificationButton placement="header" />}
+        {(hidden || (compact && activeView === 'home')) && <ModeButton placement="header" />}
         {compact && activeView === 'home' && <AuthBadge className="ws-mobile-auth" />}
       </div>
     </header>

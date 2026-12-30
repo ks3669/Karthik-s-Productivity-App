@@ -214,11 +214,14 @@ describe('Auth cryptography, validation, and user isolation', () => {
       const vault = createLocalAuthVault(tmpDir);
       const created = await vault.signUp({
         username: 'karthik_cross',
+        called: ' Karthik ',
         email: 'Karthik.Cross@Example.com',
         password: 'Strong#Password2026'
       });
 
       expect(created.user.username).toBe('karthik_cross');
+      expect(created.user.called).toBe('Karthik');
+      expect(vault.getSession(created.sessionToken)?.called).toBe('Karthik');
       expect(created.sessionToken.length).toBeGreaterThan(20);
 
       // Sign in from a second browser using username OR email.

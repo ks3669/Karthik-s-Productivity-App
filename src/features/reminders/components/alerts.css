@@ -12,6 +12,10 @@
     min-width: 400px;
     max-width: 560px;
   }
+  /* While a page slides in (`turnPage`), a card that is there or comes stays on top of it. */
+  [data-turns] .alert-toast-stack {
+    view-transition-name: alerts;
+  }
   /* Where somebody has just pressed. A second press in a hurry lands here, and not on what came there:
      the page, a window, or the quiet line with its Undo. So it lies above all of them. */
   .alert-toast-rest {

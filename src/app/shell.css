@@ -142,7 +142,7 @@
     padding-top: 12px;
   }
 
-  /* The narrow rail shows signs: the places, and below them the search and the account. It opens over the page once the
+  /* The narrow rail shows signs: the places, and below them light or dark, the search and the account. It opens over the page once the
      mouse rests on it, so passing by on the way to the page does nothing. Then everything else is there as well, and
      nothing that could be seen before has moved. */
   .ws-shell[data-sidebar='auto'] {
@@ -206,10 +206,10 @@
   .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .ws-nav-item {
     width: 44px;
   }
-  .ws-shell[data-sidebar='auto'] :is(.ws-mode, .auth-signin-btn) {
+  .ws-shell[data-sidebar='auto'] .auth-signin-btn {
     transition: opacity 0.12s ease 0.3s, background-color var(--out) var(--soft), color var(--out) var(--soft);
   }
-  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) :is(.ws-mode, .auth-signin-btn) {
+  .ws-shell[data-sidebar='auto'] .ws-sidebar:not(:hover, :has(:focus-visible)) .auth-signin-btn {
     opacity: 0;
     transition-delay: 0s;
   }
@@ -625,6 +625,12 @@
     top: 5px;
     right: 5px;
   }
+  /* A finger leaves the button where it was, and a phone would go on showing it as if a mouse rested on it. */
+  @media (hover: none) {
+    .ws-mode-sign:hover:not(:active) {
+      background: none;
+    }
+  }
   .ws-mobile-auth {
     display: flex;
     gap: 4px;
@@ -683,6 +689,7 @@
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
   .ws-mobile-dock {
+    container: dock / inline-size;
     display: grid;
     flex: none;
     /* One column per button, so adding or removing one never leaves a gap.
@@ -698,7 +705,9 @@
   }
   .ws-mobile-tab {
     appearance: none;
+    position: relative;
     display: flex;
+    grid-row: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -713,6 +722,7 @@
     font-size: var(--text-dock);
     line-height: 1rem;
     touch-action: manipulation;
+    transition: color var(--in) var(--soft);
   }
   .ws-mobile-tab:focus-visible {
     outline-offset: -2px;
@@ -727,11 +737,73 @@
     display: grid;
     place-items: center;
     height: 26px;
-    border-radius: var(--round);
   }
-  .ws-mobile-tab.is-active > .ws-mobile-tab-icon {
-    padding-inline: 15px;
+  /* It stands in the first column and moves by the width of as many buttons as lie before the open one (`--at` of `--of`).
+     Not by a part of its own width: Safari rounds that to whole pixels, and at the last button it would stand beside it. */
+  .ws-dock-light {
+    display: grid;
+    grid-area: 1 / 1;
+    justify-items: center;
+    align-self: start;
+    padding-top: 4px;
+    pointer-events: none;
+    transform: translateX(calc(var(--at) * min(112px, 100cqi / var(--of))));
+    transition: transform var(--slide) var(--soft), opacity var(--in) var(--soft);
+  }
+  .ws-dock-light::before {
+    content: '';
+    width: 51px;
+    height: 26px;
+    border-radius: var(--round);
     background: var(--tile, var(--pal-accent-soft));
+  }
+  .ws-dock-light[data-off='true'] {
+    opacity: 0;
+  }
+  /* The pages lie side by side, in the order of the buttons (`turnPage`). Only the pictures of the two pages move. The
+     menu and what else lies around them stay as they are, and can be pressed all the time. */
+  [data-turns] {
+    view-transition-name: none;
+  }
+  [data-turns] .ws-stage {
+    view-transition-name: page;
+  }
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    animation: turn-to-left var(--slide) var(--soft) both;
+    mix-blend-mode: normal;
+  }
+  [data-turns='before']::view-transition-old(page) {
+    animation-name: turn-to-right;
+  }
+  ::view-transition-new(page) {
+    animation-name: turn-from-right;
+  }
+  [data-turns='before']::view-transition-new(page) {
+    animation-name: turn-from-left;
+  }
+  @keyframes turn-to-left {
+    to {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes turn-to-right {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes turn-from-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes turn-from-left {
+    from {
+      transform: translateX(-100%);
+    }
   }
   /* Something is wrong, for example with the sync. It stands on the corner of a sign. */
   .ws-alert-dot {

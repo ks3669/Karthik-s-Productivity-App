@@ -71,7 +71,7 @@ interface AuthContextValue {
   signUp: (input: SignUpInput) => Promise<void>;
   signIn: (input: SignInInput) => Promise<void>;
   startOAuth: (provider: OAuthProviderId, options?: { migrateGuestData?: GuestWork }) => Promise<void>;
-  completeUsernameSetup: (username: string) => Promise<void>;
+  completeUsernameSetup: (username: string, called: string) => Promise<void>;
   signOut: (scope?: SignOutScope) => Promise<void>;
   syncNow: () => Promise<void>;
   /** A message about the account itself, shown on every page. */
@@ -543,9 +543,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adapter, openWorkspace]
   );
 
-  const completeUsernameSetup = useCallback(async (username: string) => {
+  const completeUsernameSetup = useCallback(async (username: string, called: string) => {
     const startTicket = sessionTicketRef.current;
-    const updated = await updateSupabaseUsername(username);
+    const updated = await updateSupabaseUsername(username, called);
     if (startTicket !== sessionTicketRef.current) throw new Error(ACCOUNT_CHANGED);
     setUser(updated);
     setOauthError(null);

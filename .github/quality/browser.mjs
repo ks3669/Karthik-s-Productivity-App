@@ -17,6 +17,7 @@ import { checkLinked } from './linked.mjs';
 import { openLiveSite } from './liveSite.mjs';
 import { checkLook } from './look.mjs';
 import { checkLostFiles } from './lostFiles.mjs';
+import { checkMenu } from './menu.mjs';
 import { checkNewVersion } from './newVersion.mjs';
 import { checkNextButton } from './nextButton.mjs';
 import { checkNextPerson } from './nextPerson.mjs';
@@ -760,7 +761,8 @@ const WALKS = [
   checkMain, checkStorage, checkTwoTabs, checkAlerts, checkHome, checkNextButton, checkSprint, checkSuggestions, checkDoNow,
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders, checkPartsOfDay,
-  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked
+  checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked,
+  checkMenu
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -770,7 +772,8 @@ const WALKS = [
 const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
-  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar
+  checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar,
+  checkMenu
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

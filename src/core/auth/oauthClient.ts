@@ -15,7 +15,7 @@ export interface OAuthClientSession {
     id: string;
     email?: string;
     created_at?: string;
-    user_metadata?: { username?: string };
+    user_metadata?: { username?: string; called?: string };
   };
 }
 

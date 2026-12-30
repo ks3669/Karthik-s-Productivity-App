@@ -8,7 +8,7 @@ import { VaultBoundary } from './core/crypto/VaultUnlockModal';
 import { askForDay, setPendingFocusTask } from './core/bridge/playgroundBridge';
 import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
-import { arriveOnPage, leavePage } from './core/ui/glide';
+import { arriveOnPage, leavePage, turnPage } from './core/ui/glide';
 import {
   afterSteps, closeLeaves, followHistory, forgetClosed, layAgain, leaveLeaves, openLeaf, openLeaves, useDrawnLeaves, type Leaf
 } from './core/ui/leaves';
@@ -19,7 +19,7 @@ import { KeepsHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
-import { PAGES, loadPalette, prefetchFrom } from './app/prefetch';
+import { PAGES, loadPalette, pageOf, prefetchFrom } from './app/prefetch';
 import { addDays } from './domain/reminders/occurrence';
 import { toIsoDate } from './domain/reminders/schedule';
 import { HomePage } from './features/home';
@@ -33,24 +33,14 @@ const TooltipLayer = lazy(() =>
 );
 /** Out of the first file as well: nobody searches before the page is there. */
 const CommandPalette = lazy(() => loadPalette().then((m) => ({ default: m.CommandPalette })));
-const PomodoroPage = lazy(() =>
-  PAGES.pomodoro().then((m) => ({ default: m.PomodoroPage }))
-);
-const RemindersPage = lazy(() =>
-  PAGES.reminder().then((m) => ({ default: m.RemindersPage }))
-);
+const PomodoroPage = pageOf(PAGES.pomodoro, (m) => m.PomodoroPage);
+const RemindersPage = pageOf(PAGES.reminder, (m) => m.RemindersPage);
 const FocusCard = lazy<ComponentType<FocusCardProps>>(() =>
   import('./features/pomodoro').then((m) => ({ default: m.FocusCard }), () => ({ default: FocusCardMissing }))
 );
-const NotesPage = lazy(() =>
-  PAGES.notes().then((m) => ({ default: m.NotesPage }))
-);
-const AccountSettingsPage = lazy(() =>
-  PAGES.settings().then((m) => ({ default: m.AccountSettingsPage }))
-);
-const AboutPage = lazy(() =>
-  PAGES.about().then((m) => ({ default: m.AboutPage }))
-);
+const NotesPage = pageOf(PAGES.notes, (m) => m.NotesPage);
+const AccountSettingsPage = pageOf(PAGES.settings, (m) => m.AccountSettingsPage);
+const AboutPage = pageOf(PAGES.about, (m) => m.AboutPage);
 
 /**
  * The card could not be loaded, for example without a network. The list of reminders must not go down with it,
@@ -182,23 +172,27 @@ export function App() {
         return;
       }
       const target: AppView = VALID_VIEWS.has(nextView) ? nextView : 'home';
-      const leaves = openLeaves();
-      if (target !== view) leavePage();
-      // Pressed again, a place shows itself, without what lay open on it.
-      else if (pushHash) closeLeaves();
-      if (target !== view) {
-        // Back and forward in the browser bring their own.
-        if (pushHash) leaveLeaves();
-        else forgetClosed();
-      }
-      setNavHistory((prev) => {
-        const cur = prev.stack[prev.index];
-        if (!cur || cur.view === target) return prev;
-        const before = [...prev.stack.slice(0, prev.index), pushHash ? { ...cur, leaves } : cur];
-        const nextStack = [...before, { view: target, leaves: [] }].slice(-25);
-        return { stack: nextStack, index: nextStack.length - 1 };
-      });
-      syncUrlHash(target, pushHash);
+      const go = () => {
+        const leaves = openLeaves();
+        if (target !== view) leavePage();
+        // Pressed again, a place shows itself, without what lay open on it.
+        else if (pushHash) closeLeaves();
+        if (target !== view) {
+          // Back and forward in the browser bring their own.
+          if (pushHash) leaveLeaves();
+          else forgetClosed();
+        }
+        setNavHistory((prev) => {
+          const cur = prev.stack[prev.index];
+          if (!cur || cur.view === target) return prev;
+          const before = [...prev.stack.slice(0, prev.index), pushHash ? { ...cur, leaves } : cur];
+          const nextStack = [...before, { view: target, leaves: [] }].slice(-25);
+          return { stack: nextStack, index: nextStack.length - 1 };
+        });
+        syncUrlHash(target, pushHash);
+      };
+      if (pushHash) turnPage(go, target === 'home' ? undefined : PAGES[target]);
+      else go();
     },
     [syncUrlHash, view]
   );

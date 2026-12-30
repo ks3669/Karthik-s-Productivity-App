@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { PAGES, prefetchFrom, prefetchService } from './prefetch';
+import { Suspense, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { PAGES, pageOf, prefetchFrom, prefetchService } from './prefetch';
 
 const loads = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../features/settings/AccountSettingsPage', () => {
@@ -34,6 +37,23 @@ it('gives everybody who needs a page the same one, so that nobody draws it befor
   expect(PAGES.about()).toBe(first);
   await first;
   expect(PAGES.about()).toBe(first);
+});
+
+it('shows a page that is loaded already at once, and one that is not after "Loading…"', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const show = (page: Parameters<typeof createElement>[0]) => {
+    flushSync(() => root.render(createElement(Suspense, { fallback: 'Loading…' }, createElement(page))));
+    return host.textContent;
+  };
+  const words = () => 'Words';
+  await PAGES.about();
+  expect(show(pageOf(PAGES.about, () => words))).toBe('Words');
+  let arrive = () => {};
+  expect(show(pageOf(() => new Promise<void>((resolve) => { arrive = resolve; }), () => words))).toBe('Loading…');
+  arrive();
+  await vi.waitFor(() => expect(host.textContent).toBe('Words'));
+  root.unmount();
 });
 
 it('loads the page somebody came for, then its editor, and the other pages only after both', async () => {

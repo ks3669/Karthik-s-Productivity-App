@@ -87,15 +87,15 @@ export const opened = part => until(async () => (await part.first().innerText())
  * time for the clock of the page. With `google` the site offers that way too, and it is the address of
  * whoever signs in there.
  */
-export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', saved = {}, now, google, rows, late } = {}) {
+export async function open(browser, origin, screen, signedIn, address = '/#settings', { username = 'ann', called, saved = {}, now, google, rows, late } = {}) {
   const errors = [];
   const server = { rows: rows ?? serverRows({ [NOTES]: [note('cloud', 'Cloud plan')], ...saved }), fails: false, offline: false, slow: null,
-    auth: {}, asked: [], username, email: 'ann@example.invalid', mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
+    auth: {}, asked: [], username, called, email: 'ann@example.invalid', mail: 'sent', mails: [], pulls: [], signouts: [], vaults: 0 };
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...screen });
   context.setDefaultTimeout(8000);
   context.on('weberror', error => errors.push(error.error().message));
   let session = signedIn;
-  const user = () => ({ id: uid, email: server.email, user_metadata: { username: server.username } });
+  const user = () => ({ id: uid, email: server.email, user_metadata: { username: server.username, called: server.called } });
   const opened = () => ({ ok: true, access_token: 't', expires_at: Date.now() / 1000 + 3600, user: user() });
   await context.route('**/*', async route => {
     const request = route.request();
@@ -124,6 +124,7 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
         return json({ ok: true, confirmed: true });
       }
       if (action !== 'refresh') server.asked.push({ action, ...asked });
+      if (asked.called) server.called = asked.called;
       const answer = await server.auth[action];
       if (answer === 'offline') return route.abort();
       if (answer) return json(answer.at(-1), answer.length > 1 ? answer[0] : 200);

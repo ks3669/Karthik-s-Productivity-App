@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { uid } from '../utils/uid';
 import type { AuthAdapter, AuthUser, SignInInput, SignUpInput } from './AuthAdapter';
+import { cleanCalledName } from './calledName';
 import {
   deleteCookie,
   getCookie,
@@ -41,6 +42,7 @@ interface StoredAccountRecord {
 interface EncryptedProfilePayload {
   id: string;
   username: string;
+  called?: string;
   email: string;
   createdAt: number;
 }
@@ -157,6 +159,7 @@ export const localCryptoAuthAdapter: AuthAdapter = {
       return {
         id: profile.id,
         username: profile.username,
+        called: profile.called,
         email: profile.email,
         createdAt: profile.createdAt,
         provider: 'local-encrypted'
@@ -202,9 +205,11 @@ export const localCryptoAuthAdapter: AuthAdapter = {
     const createdAt = Date.now();
     const id = uid();
 
+    const called = cleanCalledName(input.called) || undefined;
     const profilePayload: EncryptedProfilePayload = {
       id,
       username: uCheck.value,
+      called,
       email: eCheck.value,
       createdAt
     };
@@ -225,6 +230,7 @@ export const localCryptoAuthAdapter: AuthAdapter = {
     return {
       id,
       username: uCheck.value,
+      called,
       email: eCheck.value,
       createdAt,
       provider: 'local-encrypted'
@@ -263,6 +269,7 @@ export const localCryptoAuthAdapter: AuthAdapter = {
     return {
       id: profile.id,
       username: profile.username,
+      called: profile.called,
       email: profile.email,
       createdAt: profile.createdAt,
       provider: 'local-encrypted'

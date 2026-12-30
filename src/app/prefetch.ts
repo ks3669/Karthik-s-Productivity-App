@@ -1,19 +1,43 @@
+import { lazy, type ComponentType } from 'react';
 import type { AppView } from '../core/theme/ThemeContext';
 import { askAgain } from '../core/utils/askAgain';
+
+/** Asks for a file, and knows what was in it from then on. */
+interface Load<T> {
+  (): Promise<T>;
+  there?: T;
+}
 
 /**
  * Everybody who needs a page at the same time waits for the same one. A second `import()` of it would not wait for its
  * styles, and the page would stand there without them. One that got lost is asked for again the next time.
  */
-function once<T>(load: () => Promise<T>): () => Promise<T> {
+function once<T>(load: () => Promise<T>): Load<T> {
   let coming: Promise<T> | null = null;
-  return () => {
-    coming ??= askAgain(load).catch((error: unknown) => {
-      coming = null;
-      throw error;
-    });
+  const ask: Load<T> = () => {
+    coming ??= askAgain(load).then(
+      (all) => (ask.there = all),
+      (error: unknown) => {
+        coming = null;
+        throw error;
+      }
+    );
     return coming;
   };
+  return ask;
+}
+
+/**
+ * A page out of its file. When that was loaded before, the page is there at once. React would else show "Loading…" for
+ * a moment the first time, and then keep it for 300 ms so that it does not flicker.
+ */
+export function pageOf<T, Props>(load: Load<T>, pick: (all: T) => ComponentType<Props>) {
+  return lazy(() => {
+    const { there } = load;
+    if (!there) return load().then((all) => ({ default: pick(all) }));
+    const page = { default: pick(there) };
+    return { then: (take: (its: typeof page) => void) => take(page) } as Promise<typeof page>;
+  });
 }
 
 /** The calendar shows the same reminders, with all that can be done with them. So it is the same page. */

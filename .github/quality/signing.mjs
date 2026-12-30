@@ -212,7 +212,8 @@ async function signUp(browser, origin) {
   assert.match(await about.getByRole('link', { name: 'View & Contribute on GitHub' }).getAttribute('href'), /^https:\/\/github\.com\/ks3669\//);
   await about.getByRole('button', { name: 'Create a free account' }).click();
   await named('Create your account');
-  assert.deepEqual(await helpers(), ['username', 'email', 'new-password']);
+  assert.deepEqual(await helpers(), ['given-name', 'username', 'email', 'new-password']);
+  await dialog.getByText('Your first name or a nickname, if you like. Only you see it.', { exact: true }).waitFor();
 
   // The rules get shorter with every one that is met.
   const create = dialog.getByRole('button', { name: 'Create account', exact: true });
@@ -246,13 +247,15 @@ async function signUp(browser, origin) {
   await field('Email').fill(EMAIL);
   server.auth.signup = [422, { error: 'User already registered' }];
   await refused('Create account', 'User already registered');
-  assert.deepEqual(server.asked, [{ action: 'signup', email: EMAIL, password: PASSWORD, username: 'ann' }]);
+  assert.deepEqual(server.asked, [{ action: 'signup', email: EMAIL, password: PASSWORD, username: 'ann' }], 'nobody has to say what to call them');
+  await dialog.getByRole('textbox', { name: /^What should we call you/ }).fill('  Ann   Lee ');
 
   // The address has to be confirmed first. One page says so, and signing in is one press with what was typed.
   server.auth.signup = SENT;
   await dialog.getByRole('checkbox').check();
   await choose('Create account');
   await named('Check your mail');
+  assert.deepEqual(server.asked.at(-1), { action: 'signup', email: EMAIL, password: PASSWORD, username: 'ann', called: 'Ann Lee' });
   await dialog.getByText('Do you have an account with this address already? Then no mail comes. Sign in instead.', { exact: true }).waitFor();
   assert.deepEqual([await redIn(dialog), await dialog.locator('input').count()], [[], 0], 'good news is not red, and there is nothing to fill in');
   await hasKeyboard(dialog.getByRole('button', { name: 'Sign in', exact: true }));
@@ -268,6 +271,7 @@ async function signUp(browser, origin) {
   assert.equal(await about.getByRole('button', { name: 'Create a free account' }).count(), 0, 'who has an account needs no other');
   await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
   await page.locator('.home-count').waitFor();
+  await page.locator('.home-greeting').getByText(/^Good (morning|afternoon|evening), Ann Lee$/).waitFor();
   await done();
 }
 
@@ -582,7 +586,7 @@ async function chooseName(browser, origin) {
   const { page, server, dialog, named, choose, refused, gone, hasKeyboard, done } =
     await openWindow(browser, origin, DESKTOP, true, '/#home', { username: '' });
   await named('Choose your username');
-  await dialog.getByText('People you share notes with see this name.').waitFor();
+  await dialog.getByText('People you share notes with see your username.').waitFor();
   const name = dialog.getByRole('textbox', { name: /^Username/ });
   await hasKeyboard(name);
   await page.keyboard.press('Escape');
@@ -595,10 +599,31 @@ async function chooseName(browser, origin) {
   await name.fill('ann');
   await refused('Save username', 'That username is already taken. Please choose another.');
   delete server.auth['set-username'];
+  await dialog.getByRole('textbox', { name: /^What should we call you/ }).fill('Ann');
   await name.fill('ann.lee');
   await page.keyboard.press('Enter');
   await gone();
-  assert.deepEqual(server.asked.at(-1), { action: 'set-username', username: 'ann.lee' });
+  assert.deepEqual(server.asked.at(-1), { action: 'set-username', username: 'ann.lee', called: 'Ann' });
+  const greets = name => page.locator('.home-greeting').getByText(new RegExp(`^Good (morning|afternoon|evening), ${name}$`)).waitFor();
+  await greets('Ann');
+  await page.goto(`${origin}/#settings`);
+  await page.getByText('@ann.lee', { exact: true }).waitFor();
+
+  // In Settings it can be changed, and taken out again. That is saved with the account.
+  const called = page.getByRole('textbox', { name: 'What we call you', exact: true });
+  assert.equal(await called.inputValue(), 'Ann');
+  await called.fill(' Annie ');
+  await called.press('Enter');
+  assert.equal(await called.inputValue(), 'Annie');
+  await until(() => JSON.stringify([...server.rows]).includes('"callMe":"Annie"'), 'the new name is saved in the account');
+  await page.goto(`${origin}/#home`);
+  await greets('Annie');
+  await page.reload();
+  await greets('Annie');
+  await page.goto(`${origin}/#settings`);
+  await called.fill('');
+  await page.goto(`${origin}/#home`);
+  await greets('ann.lee');
   await page.goto(`${origin}/#settings`);
   await page.getByText('@ann.lee', { exact: true }).waitFor();
 
