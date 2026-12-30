@@ -242,8 +242,10 @@ async function aDay(browser, origin, screen) {
   await isSeen();
   await picked.locator('[data-reminder-id="cal-milk"] button.row-when').click();
   await picked.locator('.when-words').getByRole('button', { name: 'Tomorrow', exact: true }).click();
-  // Closing the whole day closes the words in it too.
+  // Closing the whole day closes the words in it too. The quiet line waits as long as the keyboard is on it, however
+  // slowly the days are read here.
   await closeDay();
+  await button('Undo').focus();
   await entry('2026-12-24', 'Buy milk').waitFor();
   assert.deepEqual(await on('2026-12-23'), ['3 PM Call the dentist'], `${name}: it does not stand on its old day any more`);
   assert.deepEqual(await on('2026-12-24'), ['8 AM Water the plants', '10 AM Book the train', 'Buy milk']);
@@ -252,7 +254,7 @@ async function aDay(browser, origin, screen) {
   await entry('2026-12-23', 'Buy milk').waitFor();
 
   // What is ticked stays on its day to look back, and is quiet there. That comes as soon as its circle does not take it
-  // back any more. The quiet line waits as long as the keyboard is on it.
+  // back any more.
   const quiet = entry('2026-12-24', 'Book the train').and(page.locator('.is-done'));
   await openDay('2026-12-24', 'Reminders for Thursday, December 24');
   await picked.getByLabel('Toggle reminder: Book the train').click();

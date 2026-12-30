@@ -50,6 +50,8 @@ export async function pictureStaysStill(page) {
     const row = rows.nth(at);
     await row.hover({ position: { x: 60, y: 12 } });
     await page.waitForTimeout(120);
+    // The button of the row before goes as softly as it came, and Firefox tells it late that the mouse has left.
+    for (let tries = 0; tries < 30 && (await namesInSight(page)).length; tries++) await page.waitForTimeout(60);
     assert.deepEqual(await namesInSight(page), [], 'No button says its name before the mouse is on it');
     for (const sign of await row.locator('.row-actions > .icon-btn').all()) {
       await sign.hover();

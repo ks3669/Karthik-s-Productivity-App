@@ -358,7 +358,6 @@ async function aPictureOfEachFrame(browser, origin, screen) {
    * end Safari's engine tells an older size for a moment. It still shows the last one then, so only the way itself counts.
    */
   const grows = areas => areas.every((area, i) => i === 0 || area >= areas[i - 1] * 0.995);
-  const area = ([, , width, height]) => width * height;
   /** As large as what was pressed, but for a pixel or two. */
   const isLike = ({ width, height }, [wide, high]) => Math.abs(width - wide) <= 2 && Math.abs(height - high) <= 2;
 
@@ -366,7 +365,9 @@ async function aPictureOfEachFrame(browser, origin, screen) {
   await top.locator('.days').waitFor();
   const seen = opening.frames.filter(Boolean);
   assert(isLike(opening.from, opening.first), `${name}: it begins at what was pressed: ${JSON.stringify([opening.from, opening.first])}`);
-  assert(area(seen.at(-1)) > 100 * opening.from.width, `${name}: and ends as the page`);
+  const [wide, high] = opening.last;
+  assert(wide * high > 100 * opening.from.width, `${name}: and ends as the page: ${JSON.stringify(opening.last)}`);
+  await until(async () => isLike(await page.locator('.leaf-place .leaf-skin').boundingBox() ?? {}, opening.last), `${name}: and stays as large as that`);
   assert(grows(opening.moving), `${name}: it only grows: ${JSON.stringify([opening.moving, seen])}`);
   assert(opening.isInPlace, `${name}: Home does not move below it`);
   assert.deepEqual(opening.kinds.filter(kind => !SAFE.includes(kind)), [], `${name}: nothing has to be laid out again on the way in`);

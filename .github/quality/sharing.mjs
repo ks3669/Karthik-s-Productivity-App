@@ -6,6 +6,21 @@ const SOUP = ['Fry onions slowly', 'Add red lentils', '', 'Taste before serving'
 const soup = { id: 'soup', title: 'Lentil soup', html: SOUP.map(line => `<p>${line}</p>`).join(''), createdAt: 1, updatedAt: 2 };
 export const phone = width => ({ viewport: { width, height: 720 }, isMobile: true, hasTouch: true });
 
+/**
+ * Waits until something has not moved for half a second. What opens in the window brings itself into sight about a third
+ * of a second later, and then everything in it moves away from a finger that is just coming down.
+ */
+const rests = part => new Promise(done => {
+  let [place, since] = ['', Date.now()];
+  const look = () => {
+    const { x, y } = part.getBoundingClientRect();
+    if (`${x} ${y}` !== place) [place, since] = [`${x} ${y}`, Date.now()];
+    if (!part.isConnected || Date.now() - since > 500) done();
+    else requestAnimationFrame(look);
+  };
+  look();
+});
+
 /** One person at a computer or a phone, with the window about shared notes. */
 export async function sit(browser, origin, world, who, { start = 'notes', notes = [], ...screen } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'en-US', ...screen });
@@ -46,8 +61,13 @@ export async function sit(browser, origin, world, who, { start = 'notes', notes 
         await line(text).hover();
         return button(name).click();
       }
-      await line(text).getByRole('button', { name: /^More for/ }).tap();
-      await line(text).locator('.words').getByRole('button', { name: word, exact: true }).tap();
+      const words = line(text).locator('.words');
+      // Those of the press before may still be folding away.
+      await words.waitFor({ state: 'detached' });
+      for (const part of [line(text).getByRole('button', { name: /^More for/ }), words.getByRole('button', { name: word, exact: true })]) {
+        await part.evaluate(rests);
+        await part.tap();
+      }
     },
     /** Answers a question like somebody who has read it. While it still opens, its buttons move away from the hand. */
     async answer(words, name) {
