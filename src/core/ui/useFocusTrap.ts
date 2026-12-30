@@ -9,6 +9,8 @@ interface OpenWindow {
   /** Where the keyboard was in it. */
   last: Element | null;
   giveBack: (from: Element) => void;
+  /** It is meant to start on the window itself, and not on its first button. */
+  isOwn: boolean;
 }
 
 /** The windows that are open, the last one on top. One that fades away is not among them. */
@@ -94,9 +96,31 @@ export function takeKeyboard(part: HTMLElement): boolean {
 }
 
 /** Where it was, or at the start. A window in which nothing can be pressed right now has the keyboard itself. */
-function takeIn({ box, last }: OpenWindow): void {
-  const places = [last, ...(box.hasAttribute('tabindex') ? [box] : partsIn(box))];
+function takeIn({ box, last, isOwn }: OpenWindow): void {
+  const places = [last, ...(isOwn ? [box] : partsIn(box))];
   if (!places.some((part) => hasTaken(part))) takeKeyboard(box);
+}
+
+/** Nobody has the keyboard who could use it. The window itself only keeps it until something in it can take it. */
+function isWaiting({ box, isOwn }: OpenWindow): boolean {
+  const at = document.activeElement;
+  if (at === box) return !isOwn && partsIn(box).length > 0;
+  return !box.contains(at) && (!at || at === document.body || isBehind(at));
+}
+
+/**
+ * Safari gives the keyboard to nobody while the styles of another part of the app are on their way, and what somebody
+ * types would go nowhere. So a window that has just opened asks again until it has it, for three seconds at most.
+ */
+function insist(isMissing: () => boolean, take: () => void): () => void {
+  let left = 30;
+  const again = window.setInterval(() => {
+    left -= 1;
+    if (isMissing()) take();
+    // Once it is there, it is up to whoever sits in front of it.
+    if (left === 0 || !isMissing()) window.clearInterval(again);
+  }, 100);
+  return () => window.clearInterval(again);
 }
 
 /** After something on top is gone: the window below has the keyboard, unless a card over it does. */
@@ -133,7 +157,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     if (!active || isLeaving || !box) return;
     if (!own.current) comeOut(box);
     const giveBack = (document.activeElement === document.body && handedOn) || keyboardPlace();
-    const one = (own.current ??= { box, last: null, giveBack });
+    const one = (own.current ??= { box, last: null, giveBack, isOwn: box.hasAttribute('tabindex') });
     open.push(one);
     switchOffBehind();
     return () => {
@@ -150,7 +174,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     // A part of the page that came after the window is still on. It does not get the keyboard either.
     const onFocusIn = ({ target }: FocusEvent) => {
       if (!open.length || !isInFront(one) || !(target instanceof HTMLElement)) return;
-      if (box.contains(target)) one.last = target;
+      if (box.contains(target)) one.last = target === box && !one.isOwn ? null : target;
       else if (isBehind(target)) takeIn(one);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -185,6 +209,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     if (!one || isLeaving) return;
     if (one.box.contains(document.activeElement)) one.last = document.activeElement;
     else takeIn(one);
+    return insist(() => isInFront(one) && isWaiting(one), () => takeIn(one));
   }, [active, isLeaving]);
 }
 
@@ -204,6 +229,7 @@ export function openModal(whole: HTMLDialogElement): void {
   };
   begin();
   requestAnimationFrame(begin);
+  insist(() => whole.open && !whole.contains(document.activeElement), begin);
 }
 
 /**

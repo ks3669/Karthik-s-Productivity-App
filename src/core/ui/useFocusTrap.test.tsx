@@ -36,6 +36,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const Page = ({ children, row = true }: { children?: ReactNode; row?: boolean }) => (
@@ -263,6 +264,29 @@ describe('useFocusTrap', () => {
     await show(<Page><Window><button type="button" disabled>Save</button></Window></Page>);
     expect(document.activeElement?.getAttribute('role')).toBe('dialog');
     expect(key('Tab')).toBe(false);
+  });
+
+  it.each([
+    ['nobody', () => false],
+    ['only the window itself', (part: HTMLElement) => part.matches('[role=dialog]')]
+  ])('asks again until something in it has the keyboard, when Safari gives it to %s at first', async (_, canTake) => {
+    vi.useFakeTimers();
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const real = HTMLElement.prototype.focus;
+    let isLoading = true;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, how) {
+      if (!isLoading || canTake(this)) real.call(this, how);
+    });
+    await show(<Page><Window><button type="button">Close</button></Window></Page>);
+    await pass(500);
+    expect(document.activeElement).not.toBe(button('Close'));
+    isLoading = false;
+    await pass(100);
+    expect(at()).toBe('Close');
+    // From then on it is left alone, like after a press on the words of the window.
+    button('Close').blur();
+    await pass(5000);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('with two windows only the one on top hears a key', async () => {
