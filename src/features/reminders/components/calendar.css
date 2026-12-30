@@ -450,10 +450,18 @@
     align-items: center;
     line-height: 1.375rem;
   }
-  /* Of a category only its dot stands there, in front of the time. A screen reader says its name. */
+  /* Of a category only its dot stands there, right before the time, also when that takes a whole line. So the dot has
+     its place in the margin. A screen reader says its name. */
+  :is(.cal-card, .cal-page) .row-info:has(> .rem-tag) {
+    padding-inline-start: 15px;
+  }
+  :is(.cal-card, .cal-page) .row-info > .row-when {
+    max-width: 100%;
+  }
   :is(.cal-card, .cal-page) .rem-tag {
     order: -1;
-    margin-inline-end: -5px;
+    width: 15px;
+    margin-inline: -15px -12px;
   }
   :is(.cal-card, .cal-page) .rem-tag > .tag > span {
     position: absolute;

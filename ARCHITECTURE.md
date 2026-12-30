@@ -47,8 +47,9 @@ and other environmental inputs explicitly where practical. For example, Notes, G
 voice use the same reminder parser with a reference date. Search reads the same note and
 reminder types as the editors.
 
-Home receives prefetchService and the length of a focus round from App. Keep lazy page imports in the application layer
-so importing a shared hook does not pull the page into the startup bundle. The two
+Home is only the date, a greeting, how much there is today and one button. It names no task and receives everything
+from `useSharedReminders` in `src/app`, so what lies behind it is loaded when somebody asks for it. Keep lazy page
+imports in the application layer so importing a shared hook does not pull the page into the startup bundle. The two
 cross-feature entry points are gmail/useEmailReview and pomodoro/provider. Review a new
 entry point for cycles and bundle impact before adding it to the architecture test.
 
@@ -66,7 +67,7 @@ only where it means something (a category, late, delete). What is used rarely si
 - Behind Home lies a picture (`src/core/ui/Sky.tsx`). The Scene of the Focus Timer is the same one in the
   whole window, and there `AppShell` leaves out the menu (`data-sidebar="full"`). It is drawn with the tokens
   of the look: `--sun-…` from four in the morning, `--moon-…` from five in the afternoon. A new look needs
-  both, for light and for dark. People can turn it off on Home (`backdrop` in the settings), so nothing may be
+  both, for light and for dark. People can turn it off in Settings (`backdrop`), so nothing may be
   said by the picture alone. It has to stay light for cheap phones: no `filter` and no `opacity` on anything big.
 - `src/styles/controls.css` holds the shared pieces: buttons, menus, fields, dialogs, rows. Use them
   and `src/core/ui` (`PageHeader`, `MoreMenu`, `Dialog`, `Notice`, `RowActions`) before writing new ones.
@@ -75,6 +76,8 @@ only where it means something (a category, late, delete). What is used rarely si
 - A page, or a list or note that takes the place of another, comes in with `.fade-in` and puts a
   `ScrollPlace` inside. It never waits for the old one to fade away: that could leave the old one on
   the screen for good.
+- The narrow menu is the usual one. What is rarely pressed there, like the sign for light and dark, comes with its words
+  under the mouse or the keyboard (`data-sidebar="auto"` in `src/app/shell.css`).
 - Words on buttons and labels: only the first word has a capital, except names (Focus Timer, Recycle Bin).
 
 `.github/quality/style.mjs` stops a colour outside the tokens, a size without a name, `!important`,
@@ -82,6 +85,28 @@ a class with two homes, and text too faint to read in any of the looks. `.github
 the words that stand on the picture. `.github/quality/look.mjs`
 opens the built site and stops a flash of the wrong colours, sideways scrolling, notes whose text or
 cursor changes by itself, places too small for a finger, and a press that does more than it should.
+
+## What opens on top of a page
+
+Today, one day, one reminder, one note and the page to start with open on top of the page they were pressed on, and
+inside of each other. We call them leaves. `src/core/ui/leaves.ts` knows which are open, and `openLeaf` adds one.
+
+- Each leaf is one step in the history of the browser. So the back button of a phone closes the one on top, and
+  somebody who goes from a leaf to a page finds the leaf again on the way back. After a reload the page has none.
+- A leaf grows out of what was pressed and shrinks back into it (`grow.ts`). Put `data-opens={leafKey(…)}` on what
+  leads to one, `data-leaf-words` on the words in it that become its title, and `data-leaf-title` on that title. Only
+  `transform`, `opacity` and corners are moved, so nothing is laid out again on a slow phone. With "reduce motion" things
+  simply are there, and nothing may depend on a movement that has ended.
+- `LeafPlaces` draws the sheets, the way back and the keyboard. A feature fills one with `InLeaf`, whose `ends` are the
+  buttons in the top corner. The arrow there leads to the full page of what is open. `src/app/Leaves.tsx` puts the leaves
+  of all features side by side, because features do not know each other.
+- `ignoreSecond` in `pressed.ts` lets the second half of a double tap do nothing where something else came up under
+  the finger.
+
+The calendar is the page of the reminders in another form (`isCalendar`), so a filter, a search and half a sentence count
+in both. A day stands beside the days where there is room, and is a leaf on a phone.
+
+`.github/quality/linked.mjs` walks along all of these ways and looks at every frame of one.
 
 ## Verification
 
