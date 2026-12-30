@@ -20,7 +20,8 @@ export function useStartCard({ all, now, finish }: Pick<HomeReminders, 'all' | '
   const offers = useMemo(() => calmOffers(all, now), [all, now]);
   const [hiddenFor, setHiddenFor] = useState<OneDay | null>(notTodayFor);
   const [picked, setPicked] = useState<(OneDay & { offer: Offer }) | null>(null);
-  /** What somebody asked something easier for. It does not come back until everything else was up once. */
+  /** What somebody asked something easier for. It does not come back until everything else was up once, also several
+   *  in a row, which are something else than each of them alone. */
   const [passed, setPassed] = useState<ReadonlySet<string>>(new Set());
   const [run, keepRun] = useStartRun();
 
@@ -51,10 +52,11 @@ export function useStartCard({ all, now, finish }: Pick<HomeReminders, 'all' | '
     start,
     /** For somebody who cannot get going with what is up. Undefined when there is nothing else. */
     takeEasier: easier.length === 0 ? undefined : () => {
-      const nowPassed = new Set([...passed, ...(run?.sprint.ids ?? [])]);
-      const fresh = easier.find((offer) => !offer.ids.some((id) => nowPassed.has(id)));
+      const up = String(run?.sprint.ids);
+      const nowPassed = new Set([...passed, up]);
+      const fresh = easier.find((offer) => !nowPassed.has(String(offer.ids)));
       const next = fresh ?? easier[0]!;
-      setPassed(fresh ? nowPassed : new Set(run?.sprint.ids));
+      setPassed(fresh ? nowPassed : new Set([up]));
       setPicked({ ...today, offer: next });
       start(next.ids);
     },

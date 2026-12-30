@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActiveUserScopeId } from '../storage/scope';
 import {
-  afterSteps, closeLeaf, closeLeaves, followHistory, isOpenLeaf, layAgain, leafIsGone, leaveLeaves, openLeaf, openLeaves, originOf
+  afterSteps, closeLeaf, closeLeaves, followHistory, forgetClosed, isOpenLeaf, layAgain, leafIsGone, leaveLeaves, openLeaf, openLeaves, originOf,
+  useDrawnLeaves
 } from './leaves';
 
 const keys = () => openLeaves().map(({ key }) => key);
@@ -17,6 +20,7 @@ let stop: () => void;
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   window.history.pushState(null, '', '/#calendar');
   stop = followHistory();
 });
@@ -26,6 +30,7 @@ afterEach(async () => {
   stop();
   setActiveUserScopeId(null);
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -97,6 +102,25 @@ describe('what lies open on a page', () => {
     expect([keys(), written()]).toEqual([['day:2026-12-31', 'reminder:print'], ['day:2026-12-31', 'reminder:print']]);
     await back();
     expect(keys()).toEqual(['day:2026-12-31']);
+  });
+
+  it('takes one that still shrinks away along with the page it lay on', async () => {
+    let drawn: string[] = [];
+    const root = createRoot(document.createElement('div'));
+    const Shows = () => {
+      drawn = useDrawnLeaves().map(({ key }) => key);
+      return null;
+    };
+    await act(async () => root.render(createElement(Shows)));
+    act(() => openLeaf('today'));
+    act(() => closeLeaf());
+    expect(drawn).toEqual(['today:']);
+    act(() => forgetClosed());
+    expect(drawn).toEqual([]);
+    act(() => openLeaf('today'));
+    act(() => forgetClosed());
+    expect(drawn).toEqual(['today:']);
+    act(() => root.unmount());
   });
 
   it('begins without any after a reload, and reads nothing odd from the history', async () => {

@@ -512,6 +512,8 @@ async function checkMain(browser, origin) {
     const wide = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
     await onTop(page).locator('.leaf-back').click();
+    // The button to the account comes up right under the way back. A press on it this soon would be a double tap.
+    await page.waitForTimeout(400);
     const account = page.locator('.ws-bar').getByRole('button', { name: 'Account settings' });
     await account.locator('svg[viewBox="0 0 48 48"]').waitFor();
     await checkDock(page, 'signed-in phone');

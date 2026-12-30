@@ -10,7 +10,7 @@ import { ThemeProvider, type AppView } from './core/theme/ThemeContext';
 import { AppShell } from './app/AppShell';
 import { arriveOnPage, leavePage } from './core/ui/glide';
 import {
-  afterSteps, closeLeaves, followHistory, layAgain, leaveLeaves, openLeaf, openLeaves, useDrawnLeaves, type Leaf
+  afterSteps, closeLeaves, followHistory, forgetClosed, layAgain, leaveLeaves, openLeaf, openLeaves, useDrawnLeaves, type Leaf
 } from './core/ui/leaves';
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { Leaves } from './app/Leaves';
@@ -186,8 +186,11 @@ export function App() {
       if (target !== view) leavePage();
       // Pressed again, a place shows itself, without what lay open on it.
       else if (pushHash) closeLeaves();
-      // Back and forward in the browser bring their own.
-      if (target !== view && pushHash) leaveLeaves();
+      if (target !== view) {
+        // Back and forward in the browser bring their own.
+        if (pushHash) leaveLeaves();
+        else forgetClosed();
+      }
       setNavHistory((prev) => {
         const cur = prev.stack[prev.index];
         if (!cur || cur.view === target) return prev;

@@ -132,6 +132,13 @@ export const closeLeaves = () => closeTo(0);
 export function leaveLeaves(): void {
   if (stack.length || leaving.length) show(NONE, false);
 }
+/** The page below them has changed. Those that were still shrinking had their place on the one before. */
+export function forgetClosed(): void {
+  if (!leaving.length) return;
+  leaving = NONE;
+  drawn = stack;
+  tell();
+}
 /** The way back to a page brings back what lay on it, one step after the other. */
 export function layAgain(leaves: readonly Leaf[]): void {
   afterSteps(() => leaves.forEach((_, at) => window.history.pushState(written(leaves.slice(0, at + 1)), '')));

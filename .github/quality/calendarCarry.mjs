@@ -325,7 +325,7 @@ async function whileWriting(browser, origin) {
     await rested();
     const start = await at(from, title);
     await rest(start);
-    await slide(start, { ...await on(to), x: start.x });
+    await slide(start, await on(to));
     await looked();
     await touch('touchEnd');
     await isSaved('milk', { date: to });

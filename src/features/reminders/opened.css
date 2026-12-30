@@ -85,7 +85,9 @@
   .opened .rem-under {
     padding-inline-start: 0;
   }
+  /* A little below the last step, so that a finger finds each of the two. */
   .opened-add {
+    margin-block-start: 6px;
     margin-inline-start: -10px;
   }
   .opened-note {

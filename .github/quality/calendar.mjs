@@ -547,10 +547,11 @@ async function withKeys(browser, origin, screen) {
   // Whoever cannot carry a reminder to another day chooses that day in its row.
   await page.keyboard.press('Enter');
   await picked.waitFor();
-  const change = 'Schedule reminder: Buy milk';
-  for (let i = 0; i < 40 && await focused() !== change; i += 1) await page.keyboard.press('Tab');
-  assert.equal(await focused(), change);
-  await page.keyboard.press('Enter');
+  for (const words of ['More for: Buy milk', 'Choose a date']) {
+    for (let i = 0; i < 40 && await focused() !== words; i += 1) await page.keyboard.press('Tab');
+    assert.equal(await focused(), words);
+    await page.keyboard.press('Enter');
+  }
   await page.waitForFunction(() => document.activeElement.textContent.trim() === 'Tomorrow');
   await page.keyboard.press('Enter');
   await entry('2026-12-24', 'Buy milk').waitFor();

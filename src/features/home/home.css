@@ -30,6 +30,16 @@
     font-weight: 600;
     letter-spacing: -0.022em;
     overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  /* Beside the words stands the sun or the moon. A long name goes on in a second line before it gets there. */
+  @media (orientation: landscape) {
+    @container stage (min-width: 701px) {
+      .home-greeting {
+        max-width: 71cqw;
+        margin-inline: auto;
+      }
+    }
   }
   /* Room for the number and the button from the first moment on. */
   .home-now {

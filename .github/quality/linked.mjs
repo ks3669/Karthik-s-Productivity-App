@@ -163,7 +163,7 @@ async function fromHome(browser, origin, screen) {
 async function fromANote(browser, origin, screen) {
   const { page, name, top, press, isOpen, back, nothingOpen, view, done } = await start(browser, origin, screen, '/#notes');
   await page.locator('.note-library-title').getByText('Kyber lesson', { exact: true }).click();
-  const linked = page.locator('.ws-stage-body').getByRole('button', { name: 'Print the worksheets', exact: true });
+  const linked = page.locator('.ws-stage-body').getByRole('button', { name: 'Open reminder: Print the worksheets', exact: true });
   await linked.waitFor();
   await press(linked);
   await isOpen('Print the worksheets');
