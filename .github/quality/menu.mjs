@@ -29,7 +29,7 @@ const start = async (browser, origin, { name, ...how }, more = {}) => {
   return {
     ...app, name, place,
     isOn: view => page.locator(`body[data-view="${view}"] .ws-stage-body > .page`).waitFor(),
-    /** The light lies behind the sign of this place, and has the same middle. Safari rounds what was moved, by up to 1.5 px. */
+    /** The light lies behind the sign of this place, and has the same middle. */
     isLit: id => until(() => page.evaluate(id => {
       const middle = (part, pseudo) => {
         const { left, width, top } = part.getBoundingClientRect();
@@ -37,7 +37,7 @@ const start = async (browser, origin, { name, ...how }, more = {}) => {
       };
       const light = document.querySelector('.ws-dock-light');
       const [a, b] = [middle(light, true), middle(document.querySelector(`[data-place="${id}"] .ws-mobile-tab-icon`))];
-      return getComputedStyle(light).opacity === '1' && Math.abs(a.x - b.x) <= 1.5 && Math.abs(a.y - b.y) <= 1;
+      return getComputedStyle(light).opacity === '1' && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
     }, id), `${name}: the light is behind ${id}`)
   };
 };

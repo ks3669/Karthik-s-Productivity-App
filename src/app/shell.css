@@ -689,6 +689,7 @@
 
   /* ---------- The five buttons on phones and touch tablets ---------- */
   .ws-mobile-dock {
+    container: dock / inline-size;
     display: grid;
     flex: none;
     /* One column per button, so adding or removing one never leaves a gap.
@@ -737,7 +738,8 @@
     place-items: center;
     height: 26px;
   }
-  /* It is as wide as one button and stands in the first column, so its place is a number of its own widths. */
+  /* It stands in the first column and moves by the width of as many buttons as lie before the open one (`--at` of `--of`).
+     Not by a part of its own width: Safari rounds that to whole pixels, and at the last button it would stand beside it. */
   .ws-dock-light {
     display: grid;
     grid-area: 1 / 1;
@@ -745,7 +747,7 @@
     align-self: start;
     padding-top: 4px;
     pointer-events: none;
-    transform: translateX(calc(var(--at) * 100%));
+    transform: translateX(calc(var(--at) * min(112px, 100cqi / var(--of))));
     transition: transform var(--slide) var(--soft), opacity var(--in) var(--soft);
   }
   .ws-dock-light::before {

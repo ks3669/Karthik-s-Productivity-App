@@ -32,7 +32,7 @@ function DockLight({ items, activeView }: Pick<MobileDockProps, 'items' | 'activ
   return (
     <i
       className={`ws-dock-light ${items[last]?.area ?? ''}`}
-      style={{ '--at': last } as CSSProperties}
+      style={{ '--at': last, '--of': items.length } as CSSProperties}
       data-off={now < 0}
       aria-hidden="true"
     />
