@@ -111,7 +111,9 @@
     line-height: 1.35;
     letter-spacing: 0;
   }
+  /* So many words also get the room of a smaller clock, and the empty room below the buttons. */
   .start-title[data-fit='4'] {
+    max-height: max(7.5rem, 100dvh - 25.5rem + 11vh - 12px - var(--text-clock));
     font-size: var(--text-base);
     line-height: 1.4;
     letter-spacing: 0;
@@ -134,6 +136,13 @@
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+  }
+  .start-main:has([data-fit='4']) {
+    padding-bottom: 12px;
+  }
+  .start-main:has([data-fit='4']) > .start-clock {
+    margin-top: 18px;
+    font-size: var(--text-clock);
   }
   .start-main > .kind-line {
     margin-top: 4px;

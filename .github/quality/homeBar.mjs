@@ -90,7 +90,8 @@ async function addsAndAsks(browser, origin, screen) {
   await inSight(app, 'what the words become');
   await line.press('Enter');
   await isSaved('Visit grandma', '2027-01-01', '15:00');
-  assert.equal(await line.inputValue(), '');
+  // The words leave the line once they are saved, not before.
+  await until(async () => await line.inputValue() === '', `${name}: the line is empty again`);
   await until(async () => JSON.stringify(await place()) === JSON.stringify(before), `${name}: Home is as it was`);
   if (screen === COMPUTER) await hasKeyboard(line);
 

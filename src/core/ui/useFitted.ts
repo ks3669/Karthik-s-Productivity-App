@@ -18,11 +18,11 @@ export function useFitted<Box extends HTMLElement>(words: string, onFit?: (box: 
     if (!one) return;
     const isField = one instanceof HTMLTextAreaElement;
     const fit = () => {
-      const room = parseFloat(getComputedStyle(one).maxHeight) || Infinity;
       if (isField) one.style.height = 'auto';
       for (let size = 0; size <= SMALLEST; size += 1) {
         one.dataset.fit = String(size);
-        if (one.scrollHeight <= room) break;
+        // The smallest letters can have more room than the others, so it is asked for each time.
+        if (one.scrollHeight <= (parseFloat(getComputedStyle(one).maxHeight) || Infinity)) break;
       }
       if (isField) one.style.height = `${one.scrollHeight}px`;
       tell.current?.(one);

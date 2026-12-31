@@ -383,11 +383,13 @@ async function allItsWords(browser, origin) {
       // Only 400 letters and more on a phone are scrolled, in their own place.
       if (words.length < 400 || width > 900) assert(hidden <= 1, `${at}: all words are in sight, ${hidden} pixels are not`);
       assert(size >= 14, `${at}: and big enough to read`);
-      if (words.length < 400) for (const part of [page.locator('#timerDisplay'), button('Resume')]) {
-        assert(await part.evaluate(one => {
+      // The ring is drawn over the time, so the whole clock is asked for.
+      if (words.length < 400) for (const part of [page.locator('.timer-dial'), button('Resume')]) {
+        assert.deepEqual(await part.evaluate(one => {
           const { left, right, top, bottom } = one.getBoundingClientRect();
-          return top >= 0 && bottom <= innerHeight && one.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-        }), `${at}: the clock and its button are in reach`);
+          const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          return top >= 0 && bottom <= innerHeight && one.contains(above) ? [] : [one.className, top, bottom, above?.outerHTML.slice(0, 120)];
+        }), [], `${at}: the clock and its button are in reach`);
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll`);
       await done();

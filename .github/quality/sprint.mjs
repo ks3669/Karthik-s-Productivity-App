@@ -290,7 +290,8 @@ async function nothingJumps(browser, origin, width) {
   await answer(alone, 'Add time');
   assert.equal(await height(alone, 'the lengths to add'), before, `${width} wide: and when the five lengths come up`);
   await answer(alone, 'Add 5 minutes');
-  await alone.getByText(/^6:\d\d$/).waitFor();
+  // The first of the two minutes may not have lost a second yet.
+  await alone.getByText(/^(6:\d\d|7:00)$/).waitFor();
   await answer(alone, 'Park it');
   await alone.waitFor({ state: 'detached' });
   assert.equal((await stored('sprint-mom')).completed, false, 'Putting it aside ticked nothing');

@@ -559,6 +559,7 @@ const onTheMoon = ([name, mode, sky]) => {
   const hit = [];
   for (let text = texts.nextNode(); text; text = texts.nextNode()) {
     if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .btn')) continue; // The last one has a ground of its own.
+    if (getComputedStyle(text.parentElement).visibility === 'hidden') continue; // What the line found is only there while somebody types.
     const range = document.createRange();
     range.selectNodeContents(text);
     // A line is higher than its letters.

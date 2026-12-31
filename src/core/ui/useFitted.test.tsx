@@ -44,6 +44,17 @@ it('keeps short words big, and makes long ones only as small as they have to be'
   expect(part().dataset.fit).toBe('0');
 });
 
+it('takes the room that the styles give each size', () => {
+  document.head.insertAdjacentHTML('beforeend', '<style>h2 { max-height: 100px } h2[data-fit="3"] { max-height: 160px }</style>');
+  heights = [500, 400, 300, 150, 120];
+  function Styled() {
+    return <h2 ref={useFitted<HTMLHeadingElement>('Long')}>Long</h2>;
+  }
+  act(() => root.render(<Styled />));
+  expect(part().dataset.fit).toBe('3');
+  document.head.innerHTML = '';
+});
+
 it('stops at the smallest size, where the rest is scrolled', () => {
   heights = [900, 800, 700, 600, 500];
   act(() => root.render(<Title words="Endless" />));
