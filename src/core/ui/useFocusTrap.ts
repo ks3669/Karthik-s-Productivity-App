@@ -114,13 +114,14 @@ function isWaiting({ box, isOwn }: OpenWindow): boolean {
  */
 function insist(isMissing: () => boolean, take: () => void): () => void {
   let left = 30;
-  const again = window.setInterval(() => {
+  // Not through `window`. The page of a test can be gone before the last look.
+  const again = setInterval(() => {
     left -= 1;
     if (isMissing()) take();
     // Once it is there, it is up to whoever sits in front of it.
-    if (left === 0 || !isMissing()) window.clearInterval(again);
+    if (left === 0 || !isMissing()) clearInterval(again);
   }, 100);
-  return () => window.clearInterval(again);
+  return () => clearInterval(again);
 }
 
 /** After something on top is gone: the window below has the keyboard, unless a card over it does. */
