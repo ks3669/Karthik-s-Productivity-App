@@ -232,6 +232,20 @@ export function useReminders() {
     [save]
   );
 
+  /** Takes back what was added by mistake, however many. It is as if they never were, so they are not in the bin. */
+  const takeBackAdded = useCallback(
+    (ids: ReadonlySet<string>) =>
+      save(({ items, bin }) => {
+        const now = Date.now();
+        // The other devices have to hear of it.
+        const gone = items
+          .filter(({ id }) => ids.has(id))
+          .map(({ id, title }) => ({ id, title, deletedAt: now, purged: true, purgedAt: now }) as TrashedReminderItem);
+        return { items: items.filter(({ id }) => !ids.has(id)), bin: [...gone, ...bin] };
+      }),
+    [save]
+  );
+
   const advanceRecurringReminder = useCallback(
     (id: string) => {
       persist((prev) =>
@@ -488,6 +502,7 @@ export function useReminders() {
     applyCategoriesBatch,
     rescheduleReminders,
     undoReschedule,
+    takeBackAdded,
     advanceRecurringReminder,
     toggleReminder,
     moveReminderToTrash,

@@ -63,6 +63,7 @@ it('loads the page somebody came for, then its editor, and the other pages only 
   // What opens on a page comes before the other pages. These files are small.
   for (const [file, name] of Object.entries({
     '../features/home/TodayPage': 'today', '../features/home/StartPage': 'start', './CommandPalette': 'search',
+    '../features/home/components/FindRest': 'the line',
     '../features/reminders/OpenedReminder': 'one reminder', '../features/notes/OpenedNote': 'one note'
   })) vi.doMock(file, page(name));
   vi.doMock('../features/pomodoro', page('timer'));
@@ -81,9 +82,9 @@ it('loads the page somebody came for, then its editor, and the other pages only 
     await new Promise((done) => setTimeout(done, 50));
     expect(order).toEqual(['editor']);
     arrive();
-    await vi.waitFor(() => expect(order).toHaveLength(8));
-    expect(order.slice(1, 6).sort()).toEqual(['one note', 'one reminder', 'search', 'start', 'today']);
-    expect(order.slice(6).sort()).toEqual(['reminders', 'timer']);
+    await vi.waitFor(() => expect(order).toHaveLength(9));
+    expect(order.slice(1, 7).sort()).toEqual(['one note', 'one reminder', 'search', 'start', 'the line', 'today']);
+    expect(order.slice(7).sort()).toEqual(['reminders', 'timer']);
     stop();
   } finally {
     vi.unstubAllGlobals();

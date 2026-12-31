@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FoundPanel } from './FoundPanel';
@@ -9,8 +9,9 @@ let panel: HTMLElement;
 /** How each fading ends: it is over, or it was stopped because the panel opened again. */
 let fades: { end: () => void; stop: () => void }[];
 
+const box = createRef<HTMLDivElement>();
 const show = (open: boolean, line = '') =>
-  act(async () => root.render(<FoundPanel open={open} words={line}>{line && <p>{line}</p>}</FoundPanel>));
+  act(async () => root.render(<FoundPanel open={open} words={line} box={box}>{line && <p>{line}</p>}</FoundPanel>));
 const seen = () => [panel.classList.contains('is-on'), panel.textContent];
 
 beforeEach(async () => {

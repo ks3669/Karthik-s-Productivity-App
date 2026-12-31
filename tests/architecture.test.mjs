@@ -72,7 +72,7 @@ it('keeps the pink stars for what one of our models decided', () => {
     // Search by meaning: our model on our server, or the small one on the device.
     'src/app/CommandPalette.tsx',
     'src/features/home/components/FoundPanel.tsx',
-    'src/features/home/components/UniversalSearchBar.tsx',
+    'src/features/home/components/SmartHint.tsx',
     // The categories it gave to older reminders.
     'src/features/reminders/RemindersPage.tsx',
     // Only the group that was found by meaning.

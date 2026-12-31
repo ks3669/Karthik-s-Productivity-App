@@ -3,7 +3,7 @@ import { nowAndAhead } from '../../../domain/reminders/dayParts';
 import { foldLater, type ListedReminder, type ListGroups } from '../../../domain/reminders/listGroups';
 import { anyDayInSight, fitDay, type FoldId } from '../../../domain/reminders/roomForDay';
 import { toIsoDate } from '../../../domain/reminders/schedule';
-import { useNarrow } from './useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 
 /** What the bar, the white line and the edge below the list take, and how high a row is. On a phone most have two lines. */
 const ROOM = { wide: { taken: 145, row: 50 }, narrow: { taken: 200, row: 66 } };

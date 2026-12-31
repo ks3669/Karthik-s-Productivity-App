@@ -3,7 +3,8 @@ import { createWorkspaceSearch, type UniversalNoteHit, type UniversalReminderHit
 import { SEED_NOTES_10 } from '../../domain/notes/seedNotes';
 import { createEmptySchedule } from '../../domain/reminders/schedule';
 import type { ReminderItem, ReminderSchedule } from '../../domain/reminders/types';
-import { foundLines, needsDone } from './foundLines';
+import { readReminder } from '../../domain/reminders/readReminder';
+import { dayLines, foundLines, needsDone } from './foundLines';
 
 /** Wednesday December 23, 2026, twenty to ten in the morning. */
 const NOW = new Date(2026, 11, 23, 9, 40);
@@ -105,22 +106,37 @@ describe('the lines below the white line', () => {
   });
 
   it('offer to add the words with the day and time in them, in the words of Cmd+K', () => {
-    expect(add('Call Sam Friday 3pm')).toBe('Remind me: Call Sam | Friday, 3:00 PM');
-    expect(add('Buy stamps tomorrow')).toBe('Remind me: Buy stamps | Tomorrow');
-    expect(add('Water the plants every Monday')).toBe('Remind me: Water the plants | Monday, weekly');
+    expect(add('Call Sam Friday 3pm')).toBe('Call Sam | Friday, 3:00 PM');
+    expect(add('Buy stamps tomorrow')).toBe('Buy stamps | Tomorrow');
+    expect(add('Water the plants every Monday')).toBe('Water the plants | Monday, weekly');
     // Without a day it counts for today.
-    expect(add('  Buy stamps ')).toBe('Remind me: Buy stamps | Today');
+    expect(add('  Buy stamps ')).toBe('Buy stamps | Today');
     expect(add('b')).toBeNull();
     expect(add('   ')).toBeNull();
   });
 
-  it('offer to write a note, with the title that it gets', () => {
+  it('offer to add it on the day that somebody pressed instead', () => {
+    const read = { ...readReminder('Call Sam Friday 3pm', NOW), date: '2026-12-26' };
+    expect(foundLines('Call Sam Friday 3pm', NOTHING, NOW, [], read).first).toMatchObject({ title: 'Call Sam', side: 'Saturday, 3:00 PM' });
+  });
+
+  it('offer to write it as a note, always in the same words', () => {
     const write = (words: string) => foundLines(words, NOTHING, NOW, []).offers.at(-1);
-    expect(write('  call   the plumber ')).toEqual({ id: 'write', kind: 'write', title: 'Start a note: Call the plumber' });
-    expect(write('iPhone case')!.title).toBe('Start a note: iPhone case');
-    // Only a reminder takes the day out of the words.
-    expect(write('Call Sam Friday 3pm')!.title).toBe('Start a note: Call Sam Friday 3pm');
+    expect(write('  call   the plumber ')).toEqual({ id: 'write', kind: 'write', title: 'Write it as a note' });
+    expect(write('Call Sam Friday 3pm')!.title).toBe('Write it as a note');
     expect(write('b')).toBeUndefined();
+  });
+
+  it('lead to a day in the calendar, and show the first things of it with their time', () => {
+    const on = (id: string, time: string | null, more: Partial<ReminderItem> = {}): ReminderItem => ({
+      id, title: id, tag: 'General', completed: false, subReminders: [], schedule: { ...createEmptySchedule(), date: '2026-12-25', time }, ...more
+    });
+    const lines = (saved: ReminderItem[]) => dayLines('2026-12-25', saved).map(({ kind, title, side }) => `${kind} ${title} | ${side}`);
+    expect(lines([])).toEqual(['day Open this day | nothing yet']);
+    expect(lines([on('Lunch', '12:30')])).toEqual(['day Open this day | 1 thing', 'reminder Lunch | 12:30 PM']);
+    const many = ['a', 'b', 'c', 'd', 'e'].map((id, at) => on(id, `1${at}:00`));
+    expect(lines([on('Tidy up', null), ...many])).toHaveLength(5);
+    expect(lines([on('Tidy up', null)])[1]).toBe('reminder Tidy up | any time');
   });
 });
 
@@ -130,7 +146,7 @@ describe('the first line, which is what Enter does', () => {
     const { first, reminders, notes, offers } = foundLines(
       words, { reminders: (found.reminders ?? []).map(reminder), notes: (found.notes ?? []).map(note) }, NOW, []
     );
-    return [...(first ? [first] : []), ...reminders, ...notes, ...offers].map(({ title }) => title);
+    return [...(first ? [first] : []), ...reminders, ...notes, ...offers].map(({ kind, title }) => (kind === 'add' ? `Add: ${title}` : title));
   };
   const opens = (words: string, title: string) => {
     const [asReminder] = lines(words, { reminders: [{ title, exact: true }] }), [asNote] = lines(words, { notes: [{ title, exact: true }] });
@@ -153,11 +169,11 @@ describe('the first line, which is what Enter does', () => {
   });
 
   it('adds when the words only stand somewhere else, when it is done, or when it only fits by its meaning', () => {
-    const added = 'Remind me: Buy milk';
+    const added = 'Add: Buy milk';
     expect(lines('Buy milk', { reminders: [{ title: 'Go shopping', subMatch: 'Sub-task: Buy milk', exact: true }] })[0]).toBe(added);
     expect(lines('Buy milk', { notes: [{ title: 'Monday', excerpt: 'Buy milk', exact: true }] })[0]).toBe(added);
     // To buy it again is a new task. The done one still stands below.
-    expect(lines('Buy milk', { reminders: [{ title: 'Buy milk', completed: true, exact: true }] })).toEqual([added, 'Buy milk', 'Start a note: Buy milk']);
+    expect(lines('Buy milk', { reminders: [{ title: 'Buy milk', completed: true, exact: true }] })).toEqual([added, 'Buy milk', 'Write it as a note']);
     expect(lines('Buy milk', { reminders: [{ title: 'Buy milk', related: true }], notes: [{ title: 'Buy milk', related: true }] })[0]).toBe(added);
   });
 
@@ -171,10 +187,10 @@ describe('the first line, which is what Enter does', () => {
     const reminders = [{ id: 'r1', title: 'Call about the recipe', partial: true }, { id: 'r2', title: 'Soup for Sam', partial: true }];
     const notes = [{ id: 'n1', title: 'Tea', exact: true }, { id: 'n2', title: 'Soup recipe', exact: true }, { id: 'n3', title: 'Recipe: lentil soup', exact: true }];
     expect(lines('soup recipe', { reminders, notes })).toEqual([
-      'Soup recipe', 'Call about the recipe', 'Soup for Sam', 'Tea', 'Recipe: lentil soup', 'Remind me: Soup recipe', 'Start a note: Soup recipe'
+      'Soup recipe', 'Call about the recipe', 'Soup for Sam', 'Tea', 'Recipe: lentil soup', 'Add: Soup recipe', 'Write it as a note'
     ]);
     expect(lines('soup recipe', { reminders, notes: notes.slice(0, 1) })).toEqual([
-      'Remind me: Soup recipe', 'Call about the recipe', 'Soup for Sam', 'Tea', 'Start a note: Soup recipe'
+      'Add: Soup recipe', 'Call about the recipe', 'Soup for Sam', 'Tea', 'Write it as a note'
     ]);
     // Of several that are called that, it is the one the search has first.
     expect(lines('soup', { reminders: reminders.map(({ id, title }) => ({ id, title, exact: true })), notes })[0]).toBe('Soup for Sam');

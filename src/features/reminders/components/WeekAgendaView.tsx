@@ -8,14 +8,14 @@ import { toIsoDate } from '../../../domain/reminders/schedule';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import { useCarryInCalendar, type CalendarCarrying } from '../carry/useCarryInCalendar';
 import type { CalendarOnShow } from '../hooks/useCalendarOnShow';
-import { useNarrow } from '../hooks/useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 import { useSwipe } from '../hooks/useSwipe';
 import { AnyDayLine, DayCard, DayLines, DayPage, Lines, type RenderReminder } from './CalendarDay';
 import { CalendarDays, CalendarEntries } from './CalendarDays';
 import { SettlingCalendar } from './SettlingCalendar';
 import { ANY_DAY, MOST_ANY_DAY, dayOnShow, daysOnShow, doneByDay, fillDays, monthOnShow, withoutDay } from './calendarModel';
 import { howMany } from './calendarWords';
-import { isStill } from './when/opened';
+import { isStill } from '../../../core/ui/isStill';
 import './calendar.css';
 
 /** Where the line to add one is open: on the page, or on the day that lies on it (the key of its leaf). */

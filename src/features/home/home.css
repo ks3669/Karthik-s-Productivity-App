@@ -96,7 +96,7 @@
   body:not([data-backdrop='picture']) .home > .hello {
     margin-top: auto;
   }
-  body:not([data-backdrop='picture']) .home > .home-now {
+  body:not([data-backdrop='picture']) .home > .home-bar {
     margin-bottom: auto;
     padding-bottom: 6vh;
   }
@@ -119,6 +119,16 @@
       min-height: 52px;
       margin-top: 12px;
     }
+  }
+
+  /* While something is found the line goes up (homeBar.css), and the words make way for it. */
+  .home > :is(.hello, .home-now, .home-footer-row) {
+    transition: opacity 0.2s var(--soft), visibility 0s;
+  }
+  .home:has(> .home-bar[data-up]) > :is(.hello, .home-now, .home-footer-row) {
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0.2s;
   }
 
   /* ---------- Foot ---------- */

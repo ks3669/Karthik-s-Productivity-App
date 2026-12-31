@@ -3,9 +3,6 @@ import { isMoving, slidePage } from '../../../../core/ui/slidePage';
 /** The line that something opened in, with all that belongs to it: a row, or the line to add one. */
 export const homeOf = (part: Element) => part.closest('.row, .pill') ?? part;
 
-/** Somebody asked their computer or phone for less movement. */
-export const isStill = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-
 /**
  * What opens near the lower edge comes into sight, along with the opening and not after it. The line
  * it belongs to stays in sight as well. Returns how to call it off.

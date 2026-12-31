@@ -13,7 +13,8 @@ import { theWord } from '../core/ui/useSay';
 import type { ReminderItem } from '../domain/reminders/types';
 import { HomePage } from '../features/home';
 import { rememberNotToday } from '../features/home/components/notToday';
-import { KeepsHomeLine } from './KeepsHomeLine';
+import { KeepsHomeLine, useHomeLine } from './KeepsHomeLine';
+import { useFound } from './useFound';
 import { Leaves } from './Leaves';
 import { LEAVES } from './prefetch';
 import { SharesReminders, useSharedReminders } from './SharedReminders';
@@ -45,10 +46,12 @@ const settle = () => passTime(350);
 
 function Page() {
   const { reminders, card } = useSharedReminders();
+  const found = useFound();
+  const typed = useHomeLine();
   useEffect(followHistory, []);
   return (
     <>
-      <HomePage reminders={reminders} card={card} onPlanTomorrow={onPlanTomorrow} onAbout={() => {}} />
+      <HomePage reminders={reminders} card={card} onPlanTomorrow={onPlanTomorrow} onAbout={() => {}} onNavigate={onNavigate} found={found} typed={typed} />
       <LeafPlaces page="Home" />
       <Leaves focusMinutes={25} onNavigate={onNavigate} />
       <Said />
@@ -109,7 +112,7 @@ const said = () => document.querySelector('.today-said')?.textContent ?? null;
 const circle = (words: string) => document.querySelector<HTMLInputElement>(`.days input[aria-label="Toggle reminder: ${words}"]`);
 const ideas = () => [...document.querySelectorAll('[aria-label="Ways to begin"] button')].map((one) => one.textContent);
 const mails = () => document.querySelector<HTMLButtonElement>('.home-mails');
-const field = () => document.querySelector<HTMLInputElement>('.universal-search-input')!;
+const field = () => document.querySelector<HTMLInputElement>('.today .universal-search-input')!;
 const type = (words: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words);
@@ -324,7 +327,7 @@ describe('Home with what is really saved', () => {
     await openHome(task('Buy milk'), task('Dentist', TOMORROW, '14:30'));
     expect([count(), start()]).toEqual(['Nothing planned today', 'Start now']);
     await begin();
-    expect([title(), acts()]).toEqual(['Buy milk', ['Done']]);
+    expect([title(), acts()]).toEqual(['Buy milk', ['Done', 'Add time']]);
     await press('Done');
     await passTime(500);
     expect(theWord.now()!.words).toBe('Done: Buy milk');
@@ -348,7 +351,7 @@ describe('Home with what is really saved', () => {
   it('asks only whether it is done or moves, once the time of a task has passed', async () => {
     await openHome(task('Team meeting', TODAY, '10:30'));
     await begin();
-    expect([title(), acts(), document.querySelector('[role="timer"]')?.textContent]).toEqual(['Team meeting', ['Done'], '2:00']);
+    expect([title(), acts(), document.querySelector('[role="timer"]')?.textContent]).toEqual(['Team meeting', ['Done', 'Add time'], '2:00']);
     await more('Hide until tomorrow');
     await undo();
     await passTime(16 * 60_000);
@@ -553,10 +556,12 @@ describe('Home with what is really saved', () => {
     expect(found.find((words) => words!.includes('Repot'))).toContain('Friday');
     // A done one is struck through for the eyes. Somebody who hears the page is told as well.
     expect(found.find((words) => words!.includes('Sell'))).toContain('Done, Dec 21');
-    // One step down, because to do it again is a new task and stands first.
+    // Below what the words can become, because to do it again is a new task and stands first.
     await type('sell the old');
-    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-    expect(document.querySelector('.home-search .sr-only[role="status"]')!.textContent).toBe('Sell the old plants, Done, Dec 21');
+    for (let step = 0; step < 2; step += 1) {
+      await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    }
+    expect(document.querySelector('.today .home-search .sr-only[role="status"]')!.textContent).toBe('Sell the old plants, Done, Dec 21');
   });
 
   it('shows at once what was typed into its line, and what was added or ticked somewhere else', async () => {

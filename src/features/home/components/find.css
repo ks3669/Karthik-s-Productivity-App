@@ -1,0 +1,69 @@
+/* The one line to find something or to add it, also with pasted lines in it. What falls open below it comes later
+   (found.css). */
+@layer components {
+  .home-search .universal-search-hint {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    margin-inline-end: 12px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+  .home-search button.universal-search-hint {
+    color: var(--ai);
+  }
+  /* Many pasted lines stand here as one thing. */
+  .find-list {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 32px;
+    padding-inline-start: 12px;
+    border-radius: var(--round);
+    background: var(--pal-accent-soft);
+    font-size: var(--text-row);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .find-list > svg {
+    flex: none;
+    opacity: 0.7;
+  }
+  .find-list > button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-inline-start: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+  }
+  .find-list > button:hover {
+    background: var(--pal-hover);
+  }
+  @media (max-width: 700px) {
+    /* No room next to the words. The panel offers the same. */
+    .home-search .universal-search-hint {
+      display: none;
+    }
+    .home-search .pill {
+      scroll-margin-top: 8px;
+    }
+  }
+  @media (pointer: coarse) {
+    .find-list,
+    .find-list > button {
+      min-height: 40px;
+    }
+    .find-list > button {
+      width: 40px;
+    }
+  }
+}

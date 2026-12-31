@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createReminderFromText } from '../../core/bridge/playgroundBridge';
+import { createReminders } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getLocalStorageJson } from '../../core/storage/scope';
 import { useSay, type SayOptions } from '../../core/ui/useSay';
 import { withDay } from '../../domain/reminders/choosing';
 import { DEFAULT_REMINDERS } from '../../domain/reminders/defaultReminders';
+import { readReminder } from '../../domain/reminders/readReminder';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import type { ReminderItem } from '../../domain/reminders/types';
 import { useOwnOrder } from './hooks/useOwnOrder';
@@ -14,6 +15,8 @@ import { useReminders } from './hooks/useReminders';
 import { useHomeNow } from './useHomeNow';
 
 const NONE: ReminderItem[] = [];
+/** So many lines are read in one go. */
+const READ_AT_ONCE = 250;
 const readSaved = () => localStore.get<ReminderItem[]>(STORAGE_KEYS.REMINDERS, NONE);
 
 /**
@@ -86,10 +89,13 @@ export function useHomeReminders() {
   /** The typed words of a reminder that was taken back. A new object each time, also for the same words. */
   const [takenBack, setTakenBack] = useState<{ words: string } | null>(null);
 
-  /** Saves the typed words as a reminder. False when that did not work, so that they can stay. */
+  /**
+   * Saves the typed words as a reminder. `read` is what became of them after somebody pressed a day or a time. False
+   * when that did not work, so that they can stay.
+   */
   const add = useCallback(
-    async (words: string): Promise<boolean> => {
-      const added = await createReminderFromText(words).catch(() => undefined);
+    async (words: string, read = readReminder(words)): Promise<boolean> => {
+      const [added] = await createReminders([read]).catch(() => []);
       if (added) {
         afterUndo.current = () => setTakenBack({ words });
         changes.added(added);
@@ -98,6 +104,27 @@ export function useHomeReminders() {
       return Boolean(added);
     },
     [changes, say]
+  );
+
+  const { takeBackAdded } = saved;
+  /** Saves each line as a reminder, thousands of them too. All of them can be taken back with one press. */
+  const addMany = useCallback(
+    async (lines: readonly string[]): Promise<boolean> => {
+      const read = [];
+      for (const line of lines) {
+        read.push(readReminder(line));
+        // The page stays alive meanwhile.
+        if (read.length % READ_AT_ONCE === 0) await new Promise((resolve) => { window.setTimeout(resolve); });
+      }
+      const added = await createReminders(read).catch(() => []);
+      if (added.length === 0) {
+        say('That was not saved. Your lines are still here');
+        return false;
+      }
+      say(`${added.length.toLocaleString('en-US')} reminders added`, { undo: () => takeBackAdded(new Set(added.map(({ id }) => id))) });
+      return true;
+    },
+    [say, takeBackAdded]
   );
 
   const { editReminderTitle, updateReminderSchedule, addSubReminder, toggleSubReminder, editSubReminderTitle } = saved;
@@ -117,7 +144,7 @@ export function useHomeReminders() {
     [changes, editReminderTitle, updateReminderSchedule, addSubReminder, toggleSubReminder, editSubReminderTitle]
   );
 
-  return { now, all, isRead, order, tick: changes.tick, move, finish, add, takenBack, edit };
+  return { now, all, isRead, order, tick: changes.tick, move, finish, add, addMany, takenBack, edit };
 }
 
 export type SharedReminders = ReturnType<typeof useHomeReminders>;

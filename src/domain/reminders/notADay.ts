@@ -37,7 +37,7 @@ const EXAM_THINGS =
 export const isOtherThing = (name: string, behind: string) =>
   (/^sun$/i.test(name) && SUN_THINGS.test(behind)) || (name === 'SAT' && EXAM_THINGS.test(behind));
 
-const UNITS =
+export const UNITS =
   /^\s*(?:cups?|glass(?:es)?|bottles?|slices?|pieces?|portions?|pills?|tablets?|capsules?|doses?|drops?|(?:tea|table)?spoons?|tsp|tbsp|kg|kilos?|g|grams?|mg|lbs?|pounds?|oz|ounces?|ml|l|lit(?:er|re)s?|pints?|quarts?|gallons?|inch(?:es)?|feet|foot|ft|yards?|miles?|km|cm|mm|m|hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|dozen|marathon|price|off|full|done)(?!\p{L})/iu;
 const PART_OF =
   /^\s*(?:of|the|an?|my|our|your|his|her|their|daily|weekly|monthly|every|each|today|tomorrow|tonight|now)(?!\p{L})/iu;

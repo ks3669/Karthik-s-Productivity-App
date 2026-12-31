@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { nameLeaf } from '../../../core/ui/leaves';
 import { PageHeader } from '../../../core/ui/PageHeader';
 import type { CalendarOnShow } from '../hooks/useCalendarOnShow';
-import { useNarrow } from '../hooks/useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 import { daysOnShow, monthOnShow, type CalendarView } from './calendarModel';
 import { monthName, weekTitle } from './calendarWords';
 

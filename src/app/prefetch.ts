@@ -60,6 +60,8 @@ export const LEAVES = {
   reminder: once(() => import('../features/reminders/OpenedReminder')),
   note: once(() => import('../features/notes/OpenedNote'))
 };
+/** What falls open below the line on Home. The line itself is there from the first moment on. */
+export const loadFound = once(() => import('../features/home/components/FindRest'));
 /** The search is not on the first screen either. */
 export const loadPalette = once(() => import('./CommandPalette'));
 
@@ -91,7 +93,8 @@ export function prefetchFrom(first: AppView): () => void {
   };
 }
 
-function prefetchAllIdle(): () => void {
+/** Runs it when nothing else is to do, and never for somebody who asked their browser to save data. */
+export function whenIdle(run: () => void): () => void {
   const conn =
     typeof navigator !== 'undefined'
       ? (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
@@ -99,14 +102,6 @@ function prefetchAllIdle(): () => void {
   if (conn?.saveData) {
     return () => {};
   }
-
-  // Only warm lightweight service chunks on idle; keep heavy Notes/TipTap strictly hover/tap-loaded.
-  const run = async () => {
-    const soon = [LEAVES.start, LEAVES.today, loadPalette, LEAVES.reminder, LEAVES.note];
-    await Promise.allSettled(soon.map((load) => load()));
-    void prefetchService('reminder');
-    void prefetchService('pomodoro');
-  };
 
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
     const id = (
@@ -126,3 +121,12 @@ function prefetchAllIdle(): () => void {
   const timerId = globalThis.setTimeout(run, 600);
   return () => globalThis.clearTimeout(timerId);
 }
+
+/** Only warm lightweight service chunks on idle; keep heavy Notes/TipTap strictly hover/tap-loaded. */
+const prefetchAllIdle = () =>
+  whenIdle(async () => {
+    const soon = [LEAVES.start, loadFound, LEAVES.today, loadPalette, LEAVES.reminder, LEAVES.note];
+    await Promise.allSettled(soon.map((load) => load()));
+    void prefetchService('reminder');
+    void prefetchService('pomodoro');
+  });

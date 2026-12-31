@@ -5,7 +5,7 @@ import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { takeKeyboard } from '../../../core/ui/useFocusTrap';
 import type { BatchCluster } from '../../../domain/reminders/batchMode';
 import type { ReminderFilters } from '../hooks/useReminderFilters';
-import { useNarrow } from '../hooks/useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 
 /** So many groups stand in the line itself. All others wait behind "more". */
 const IN_LINE = 2;

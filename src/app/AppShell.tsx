@@ -8,7 +8,6 @@ import {
   Moon,
   PanelLeft,
   PanelLeftClose,
-  Search,
   Sun,
   X
 } from 'lucide-react';
@@ -25,6 +24,7 @@ import {
   WORKSPACE_SERVICE_MOBILE_LABELS,
   WORKSPACE_SERVICE_ORDER
 } from '../core/theme/workspaceServices';
+import { FindSign } from '../core/ui/FindSign';
 import { arriveOnPage, leavePage } from '../core/ui/glide';
 import { LeafPlaces } from '../core/ui/LeafPlaces';
 import { useLeaves, type LeafKind } from '../core/ui/leaves';
@@ -211,7 +211,7 @@ function WorkspaceMenu({
         )}
         <ModeButton placement="sidebar" />
         <button type="button" className="ws-nav-item" onClick={onSearch} aria-label="Search">
-          <Search size={16} aria-hidden="true" />
+          <FindSign size={16} aria-hidden="true" />
           <span className="ws-nav-text">Search</span>
           <span className="kbd ws-nav-end">{SEARCH_KEYS}</span>
         </button>

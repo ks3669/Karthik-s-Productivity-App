@@ -64,6 +64,15 @@ describe('a note that is started on another page', () => {
     expect((await saved())[0]).toMatchObject({ title: `W${'w'.repeat(159)}`, html: '' });
   });
 
+  it('keeps every pasted line as a line, with the first one as its title', async () => {
+    await startNote('\nChapter 1: Lattices\r\n\r\n  a <b> b\n\nChapter 2\n');
+    expect((await saved())[0]).toMatchObject({ title: 'Chapter 1: Lattices', html: '<p>  a &lt;b&gt; b</p><p></p><p>Chapter 2</p>' });
+    // One that is too long for a title stands in the note as well.
+    const long = `${'word '.repeat(60)}end`;
+    await startNote(`${long}\nnext`);
+    expect((await saved())[0].html).toBe(`<p>${long}</p><p>next</p>`);
+  });
+
   it('is nothing without words', async () => {
     expect(await startNote('   ')).toBeNull();
     expect(await saved()).toEqual([trip]);

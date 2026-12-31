@@ -28,6 +28,9 @@ function setInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/** The one behind "Yes, make 5,000". */
+const onAddMany = vi.fn<(lines: readonly string[]) => Promise<boolean>>();
+
 /** The notes of somebody who has deleted the starter ones. */
 function noNotes() {
   window.localStorage.setItem(STORAGE_KEYS.NOTES, '[]');
@@ -58,7 +61,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} onAddMany={onAddMany} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]');
@@ -109,7 +112,7 @@ describe('UniversalSearchBar', () => {
     const root = createRoot(host);
 
     await act(async () => {
-      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} onAddMany={onAddMany} />);
     });
 
     const input = host.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
@@ -156,7 +159,7 @@ describe('UniversalSearchBar', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} />);
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={vi.fn()} onAdd={vi.fn()} onAddMany={onAddMany} />);
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
@@ -182,7 +185,7 @@ describe('UniversalSearchBar', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={vi.fn()} onAddMany={onAddMany} />));
     await act(async () => setInputValue(host.querySelector('input')!, 'teeth'));
     const action = () => host.querySelector<HTMLButtonElement>('.smart-search-status-btn');
     expect(action()!.textContent).toBe('Turn on smart search');
@@ -230,7 +233,7 @@ describe('the white line, with the keyboard and for adding', () => {
     onNavigate.mockReset();
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} onAddMany={onAddMany} />));
     await act(async () => input().focus());
   });
 
@@ -246,7 +249,7 @@ describe('the white line, with the keyboard and for adding', () => {
   it('goes through all lines with the arrow keys, round and round, and Enter opens the lit one', async () => {
     await type('call');
     expect(lines()).toHaveLength(4);
-    expect(lines().slice(2)).toEqual(['Remind me: Call', 'Start a note: Call']);
+    expect(lines().slice(2)).toEqual(['Remind me: Call', 'Write it as a note']);
     const seen = [lit()];
     for (let i = 0; i < 4; i += 1) {
       await key('ArrowDown');
@@ -254,7 +257,7 @@ describe('the white line, with the keyboard and for adding', () => {
     }
     expect(seen).toEqual([...lines(), lines()[0]]);
     await key('ArrowUp');
-    expect(lit()).toBe('Start a note: Call');
+    expect(lit()).toBe('Write it as a note');
     await key('ArrowUp');
     expect(lit()).toBe('Remind me: Call');
     // A screen reader hears which one it is, and when.
@@ -303,7 +306,7 @@ describe('the white line, with the keyboard and for adding', () => {
     await act(async () => root.unmount());
     window.localStorage.clear();
     root = createRoot(host);
-    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} />));
+    await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} onAddMany={onAddMany} />));
     for (const words of ['Buy milk', 'Pay rent', 'Water the plants', 'Practice guitar', 'Call mom']) {
       await type(words);
       expect(lines().length, words).toBeGreaterThan(2);
@@ -368,7 +371,7 @@ describe('the white line, with the keyboard and for adding', () => {
   it('puts a note that is called that above the reminders with some of the words', async () => {
     await has([saved('a', 'Call the plumber'), saved('b', 'Call mom')], [{ id: 'n', title: 'Mom’s soup recipe', html: '<p>Carrots</p>' }]);
     await type('soup recipe mom');
-    expect(lines()).toEqual(['Mom’s soup recipe', 'Call mom', 'Remind me: Soup recipe mom', 'Start a note: Soup recipe mom']);
+    expect(lines()).toEqual(['Mom’s soup recipe', 'Call mom', 'Remind me: Soup recipe mom', 'Write it as a note']);
     expect(lit()).toBe('Mom’s soup recipe');
     // The picture says what it is, but only to the eyes.
     expect(host.querySelector('.is-active')!.closest('[role="group"]')!.getAttribute('aria-label')).toBe('Note');
@@ -433,7 +436,7 @@ describe('the white line, with the keyboard and for adding', () => {
 
   it('gives the words back when what was added is taken back', async () => {
     const show = (takenBack: { words: string } | null) => act(async () =>
-      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} takenBack={takenBack} />));
+      root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} onAddMany={onAddMany} takenBack={takenBack} />));
     await type('2 tickets for Mia tomorrow');
     await key('Enter');
     expect(input().value).toBe('');
@@ -483,7 +486,7 @@ describe('the white line, with the keyboard and for adding', () => {
     const leave = () => act(async () => root.unmount());
     const comeBack = async () => {
       root = createRoot(host);
-      await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} typed={typed} />));
+      await act(async () => root.render(<UniversalSearchBar reminders={[]} onNavigate={onNavigate} onAdd={onAdd} onAddMany={onAddMany} typed={typed} />));
     };
     beforeEach(async () => {
       typed = homeLine();
@@ -538,7 +541,7 @@ describe('the white line, with the keyboard and for adding', () => {
     const choose = async (words: string) => {
       await type(words);
       await key('ArrowUp');
-      expect(lit()).toMatch(/^Start a note: /);
+      expect(lit()).toBe('Write it as a note');
     };
     const passTime = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 
@@ -568,7 +571,7 @@ describe('the white line, with the keyboard and for adding', () => {
       await choose('call the plumber');
       await key('Enter');
       await passTime();
-      expect([input().value, isOpen(), lit()]).toEqual(['call the plumber', true, 'Start a note: Call the plumber']);
+      expect([input().value, isOpen(), lit()]).toEqual(['call the plumber', true, 'Write it as a note']);
       expect(theWord.now()?.words).toBe('That was not saved. Your words are still here');
       expect(onNavigate).not.toHaveBeenCalled();
       storage.mockRestore();
