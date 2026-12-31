@@ -38,7 +38,7 @@ export function DataGroup() {
     <SettingGroup name="Your data">
       <SettingRow
         name="Backup"
-        hint="Download all your notes and reminders in one file."
+        hint="Download all your notes and reminders in one file. Statements are exported on the Finance page."
         answer={backupAnswer}
         wide
       >
@@ -89,6 +89,18 @@ function ReloadFromCloud({ uid }: { uid: string }) {
   );
 }
 
+/**
+ * Deletes the statements of a guest. A Finance page that is open in this tab or in another one still shows them. So it
+ * hears that something has changed, and reads what is left.
+ */
+async function clearGuestFinance() {
+  await localStore.remove(STORAGE_KEYS.FINANCE);
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel('finance-saved');
+  channel.postMessage({ from: null });
+  channel.close();
+}
+
 /** For guests only. It stands apart from the rest, like deleting the account. */
 export function ClearGuestWorkspace() {
   const say = useSay();
@@ -96,20 +108,21 @@ export function ClearGuestWorkspace() {
     await localStore.remove(STORAGE_KEYS.BRIEFING_CACHE);
     await localStore.remove(STORAGE_KEYS.REMINDERS);
     await localStore.remove(STORAGE_KEYS.NOTES);
+    await clearGuestFinance();
     // The timer comes last. When it goes, another tab reads both again.
     await localStore.remove(STORAGE_KEYS.POMODORO_HISTORY);
     await localStore.remove(STORAGE_KEYS.POMODORO_STATE);
     window.dispatchEvent(new CustomEvent('playground:storage-scope-changed'));
-    say('Your reminders and notes here are deleted');
+    say('Your reminders, notes and statements here are deleted');
   };
   return (
     <SettingQuestion
       apart
       name="Clear guest workspace"
-      hint="Deletes the guest reminders and notes on this device and sets the timer and today's minutes back. The Recycle Bin stays as it is."
+      hint="Deletes the guest reminders, notes and statements on this device and sets the timer and today's minutes back. The Recycle Bin stays as it is."
       press="Clear data"
       question="This cannot be undone."
-      yes="Delete reminders and notes"
+      yes="Delete all of it"
       no="Keep them"
       working="Deleting…"
       danger

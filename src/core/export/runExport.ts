@@ -1,5 +1,6 @@
 import { collectExportBundle } from './collectExportData';
 import { missingInPdf, wordsIn } from './pdfLetters';
+import { saveFile } from './saveFile';
 import type { ExportFormat, ExportScope } from './types';
 
 function buildFileName(scope: ExportScope, format: ExportFormat, customBase?: string): string {
@@ -20,18 +21,6 @@ function buildFileName(scope: ExportScope, format: ExportFormat, customBase?: st
     return `note-${slug}-${dateStamp}.${format}`;
   }
   return `notes-${dateStamp}.${format}`;
-}
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export interface Exported {
@@ -65,6 +54,6 @@ export async function runExport(
   }
 
   const name = buildFileName(scope, format, options?.singleNoteTitle);
-  triggerDownload(blob, name);
+  saveFile(blob, name);
   return { name, missing: format === 'pdf' ? missingInPdf(wordsIn(bundle)) : [] };
 }
