@@ -56,6 +56,7 @@ export function TodayPage({ at, reminders, focusMinutes, prefetchService, onNavi
           reminders={all}
           onNavigate={onNavigate}
           onAdd={reminders.add}
+          onAddMany={reminders.addMany}
           takenBack={reminders.takenBack}
           typed={typed}
         />

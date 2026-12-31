@@ -139,6 +139,8 @@ async function openDays(page, origin) {
   await settled(page);
 }
 const count = page => page.locator('.home-count').innerText();
+/** The line behind the number. Home below it has one as well, and both hold the same words. */
+const lineOfToday = page => page.locator('.today').getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
 
 /** What a day shows: each row's title, the text beside it, and whether that text is marked late. */
 const read = (page, day) => page.getByRole('group', { name: day, exact: true }).locator('.row-words').evaluateAll(rows =>
@@ -215,7 +217,9 @@ async function aFullDay(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, plenty(), at(9, 25));
   assert.equal(await count(page), '9 tasks left');
   assert.equal(await page.locator('.home-start').innerText(), 'Start now');
-  assert.deepEqual(await page.locator('.home :is(.row, .days, input, [role="list"])').count(), 0, 'Home itself names no task and asks for nothing');
+  assert.deepEqual(await page.locator('.home :is(.row, .days, [role="list"])').count(), 0, 'Home itself names no task');
+  assert.deepEqual(await page.locator('.home :is(input, textarea)').evaluateAll(all => all.map(one => [one.placeholder, one.value])),
+    [['Find anything, or add it, like “call mom Friday 3 PM”', '']], 'There is one line to type in, and it asks for nothing');
   await openToday(page);
 
   // 9:25 in the morning. What is left from before first, oldest first. Then today by time, then no time, then no day.
@@ -446,7 +450,7 @@ const lay = () => {
   return {
     sideways: document.documentElement.scrollWidth - innerWidth, below: body.scrollHeight - body.clientHeight,
     stage: { ...box(stage), right: box(stage).left + body.clientWidth + body.offsetLeft }, end: box(body).bottom, bar: box(document.querySelector('.ws-bar')),
-    sky: box(document.querySelector('.sky')), words: all('.home-date, .home-greeting, .home-count, .home-start'), foot: box(document.querySelector('.home-footer-row')),
+    sky: box(document.querySelector('.sky')), words: all('.home-date, .home-greeting, .home-count, .home-start'), line: box(document.querySelector('.home .pill')), foot: box(document.querySelector('.home-footer-row')),
     boat: box(document.querySelector('.sea-boat > svg')), isles: all('.sea-isle')
   };
 };
@@ -463,7 +467,7 @@ async function thePicture(browser, origin) {
     await page.locator(width < 960 ? '.ws-mobile-dock' : '.ws-sidebar').waitFor();
     await settled(page);
     const seen = await page.evaluate(lay);
-    const { stage, sky, words, foot, boat, isles } = seen;
+    const { stage, sky, words, line, foot, boat, isles } = seen;
     const where = `at ${width}: ${JSON.stringify(seen)}`;
     assert(seen.sideways <= 0, 'No sideways scroll ' + where);
     assert(Math.abs(sky.left - stage.left) <= 1 && Math.abs(sky.right - stage.right) <= 1, 'The picture reaches from edge to edge ' + where);
@@ -471,10 +475,14 @@ async function thePicture(browser, origin) {
     const middle = (sky.left + sky.right) / 2;
     assert(words.length === 4 && words.every(word => Math.abs((word.left + word.right) / 2 - middle) <= 2), `Every line stands in the middle, ${middle} ${where}`);
     assert(words.every((word, i) => word.left >= sky.left && word.right <= sky.right && (i === 0 || word.top >= words[i - 1].bottom - 6)), 'One below the other, and none is cut ' + where);
+    // The line stands below the button, with a little air, and is no wider than one can read.
+    const air = line.top - words[3].bottom;
+    assert(Math.abs((line.left + line.right) / 2 - middle) <= 2 && line.left >= sky.left + 8 && line.width <= 760 && line.height >= 48 && air >= 12 && air <= 60, 'The line stands below the button ' + where);
     // Everything is seen at once. Only a phone that lies on its side has too little room for the picture as well.
     if (height >= 500) {
       assert(seen.below <= 0, 'Nothing has to be scrolled ' + where);
-      assert(words.every(word => word.bottom <= boat.top), 'All words are in the sky, above the boat ' + where);
+      assert(line.bottom <= boat.top, 'All words are in the sky, and the line too, above the boat ' + where);
+      assert(line.bottom <= foot.top + 1, 'The line stands above the foot ' + where);
       assert(isles[0].top > words.at(-1).top && foot.bottom <= seen.end && boat.left >= sky.left && boat.right <= sky.right, 'The boat and the land are in sight ' + where);
     }
     // The button is easy to hit, and it is the only one that is filled.
@@ -550,7 +558,7 @@ const onTheMoon = ([name, mode, sky]) => {
   const texts = document.createTreeWalker(document.querySelector('.home'), NodeFilter.SHOW_TEXT);
   const hit = [];
   for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .btn')) continue; // The last one has a ground of its own.
+    if (!text.data.trim() || text.parentElement.closest('.sky, .sr-only, .btn, .pill')) continue; // The last two have a ground of their own.
     const range = document.createRange();
     range.selectNodeContents(text);
     // A line is higher than its letters.
@@ -572,6 +580,15 @@ async function theMoonAside(browser, origin) {
       for (const words of await page.evaluate(onTheMoon, [name, mode, sky])) hits.push(`${width}, ${mode}, ${sky}: ${words}`);
   }
   assert.deepEqual(hits, [], 'No words lie on the sun or the moon');
+  // A name takes a second line on a phone. The line to type in still stands above the boat, also between the bars of a browser.
+  for (const [width, height] of [[360, 640], [375, 667], [390, 664], [390, 844], [430, 740]]) {
+    await resize(page, { width, height });
+    const [line, boat] = await page.evaluate(() => {
+      document.querySelector('.home-greeting').textContent = 'Good afternoon, Karthik';
+      return ['.home .pill', '.sea-boat > svg'].map(part => document.querySelector(part).getBoundingClientRect().toJSON());
+    });
+    assert(line.bottom <= boat.top, `The line stands above the boat at ${width} and ${height}: ${line.bottom}, ${boat.top}`);
+  }
   await resize(page, { width: 5120, height: 1440 });
   await page.waitForFunction(() => Math.abs(document.querySelector('.sky').getBoundingClientRect().right - innerWidth) <= 1);
   console.log('Home: the moon keeps clear of long names, and a very wide window is full, passed');
@@ -633,7 +650,7 @@ async function theBackground(browser, origin) {
   for (const [width, height] of [[390, 844], [1440, 800]]) {
     await resize(page, { width, height });
     const { above, below } = await page.evaluate(() => {
-      const [page, first, last, foot] = ['.home', '.hello', '.home-start', '.home-footer-row'].map(part => document.querySelector(part).getBoundingClientRect());
+      const [page, first, last, foot] = ['.home', '.hello', '.home .pill', '.home-footer-row'].map(part => document.querySelector(part).getBoundingClientRect());
       return { above: first.top - page.top, below: foot.top - last.bottom };
     });
     assert(Math.abs(above - below) <= 60, `As much room above as below at ${width}: ${above}, ${below}`);
@@ -717,7 +734,7 @@ async function theWaysToBegin(browser, origin) {
   await page.goBack();
 
   // The first thing somebody types takes their place, and the field keeps the keyboard.
-  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  const field = lineOfToday(page);
   await field.fill('Call Sam');
   await field.press('Enter');
   await todayRow(page, 'Call Sam').waitFor();
@@ -733,9 +750,9 @@ async function aStartedNote(browser, origin) {
     { tag: 'Urgent', subReminders: [{ id: 'number', title: 'Look up the invoice number', completed: false }] });
   const { context, page, errors, left } = await openWorkspace(browser, origin, [late, ...few()], at(9, 25));
   await openToday(page);
-  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  const field = lineOfToday(page);
   const found = page.locator('.universal-result-btn', { hasText: 'Send the December invoice' });
-  const panel = page.locator('.home-search .panel');
+  const panel = page.locator('.today .universal-search-results');
   for (const width of [320, 390, 1440]) {
     // Every device types it anew. Only then does the page make room for what is found.
     await field.fill('');
@@ -773,12 +790,12 @@ async function aStartedNote(browser, origin) {
     assert(width < 700 || all.y + all.height <= 844, `At ${width} all that was found is in sight: ${JSON.stringify(all)}`);
     await shot(page, 'home-found-' + width);
   }
-  const offer = page.getByRole('button', { name: 'Start a note: Lunch with the plumber', exact: true });
+  const offer = page.getByRole('button', { name: 'Write it as a note', exact: true });
   await field.fill('lunch  with the plumber');
   await offer.waitFor();
-  // The two that were found only have one of these words each, so they come after what was typed. The note is always last.
-  assert.deepEqual(await page.locator('.universal-result-btn .found-title').allInnerTexts(),
-    ['Remind me: Lunch with the plumber', 'Send the December invoice', 'Team lunch', 'Start a note: Lunch with the plumber']);
+  // The two that were found only have one of these words each, so they come after what these can become.
+  assert.deepEqual(await page.locator('.universal-result-btn .found-title').evaluateAll(all => all.map(one => one.textContent)),
+    ['Remind me: Lunch with the plumber', 'Write it as a note', 'Send the December invoice', 'Team lunch']);
   for (const [width, height] of [[320, 640], ...SIZES]) {
     await resize(page, { width, height });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No sideways scroll at ' + width);
@@ -787,8 +804,8 @@ async function aStartedNote(browser, origin) {
     assert(box.height >= 32 && box.x >= 0 && box.x + box.width <= width && Math.floor(box.y + box.height) <= height, `The line can be reached at ${width}`);
     await shot(page, 'home-write-' + width);
   }
-  // One step up from the first line is the last one.
-  await field.press('ArrowUp');
+  // One step down from the first line.
+  await field.press('ArrowDown');
   await field.press('Enter');
   await writingIn(page, 'Lunch with the plumber');
   await page.keyboard.type('Ask about the tap.');
@@ -810,7 +827,7 @@ async function theFoundWord(browser, origin) {
     { subReminders: [{ id: 'ask', title: 'Ask Anna on the phone when she last went to the museum', completed: false }] });
   const { context, page, errors, left } = await openWorkspace(browser, origin, [plan], at(9, 25), { [NOTES]: [trip] });
   await openToday(page);
-  await page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true }).fill('museum');
+  await lineOfToday(page).fill('museum');
   for (const width of [320, 390, 1440]) {
     await resize(page, { width, height: 844 });
     for (const size of [100, 200]) {
@@ -859,7 +876,7 @@ async function theTypedWords(browser, origin) {
   await page.locator('.start-page').waitFor({ state: 'detached' });
   await openToday(page);
   await shot(page, 'home-long-title');
-  const field = page.getByRole('searchbox', { name: 'Search notes and reminders, or add one', exact: true });
+  const field = lineOfToday(page);
   const titles = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(({ title }) => title), REMINDERS);
   const before = await titles();
   for (const [words, title = words] of [
@@ -869,10 +886,10 @@ async function theTypedWords(browser, origin) {
     await field.fill(words);
     await page.getByRole('button', { name: `Remind me: ${title}` }).waitFor();
     await field.press('Enter');
-    await page.waitForFunction(() => document.querySelector('.universal-search-input').value === '');
+    await page.waitForFunction(() => document.querySelector('.today .universal-search-input').value === '');
     assert.deepEqual(await titles(), [title, ...before], `"${words}" is saved as it was typed`);
     await page.locator('.said').getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.waitForFunction(typed => document.querySelector('.universal-search-input').value === typed, words);
+    await page.waitForFunction(typed => document.querySelector('.today .universal-search-input').value === typed, words);
     assert.deepEqual(await titles(), before, '"Undo" takes it away again');
   }
   // Half a sentence waits while somebody looks something up, and what was added is not there again.
@@ -886,12 +903,12 @@ async function theTypedWords(browser, origin) {
   await field.fill('Call the den');
   assert.equal(await lookUp(), 'Call the den', 'Half a sentence is still there');
   await field.press('Enter');
-  await page.waitForFunction(() => document.querySelector('.universal-search-input').value === '');
+  await page.waitForFunction(() => document.querySelector('.today .universal-search-input').value === '');
   assert.equal(await lookUp(), '', 'What was added is used');
 
   await field.fill(long.repeat(2));
   const first = page.locator('.universal-result-btn').first();
-  assert.match(await first.innerText(), /^Start a note: Ask the landlord/);
+  assert.match(await first.innerText(), /^Write it as a note/);
   assert.equal(await page.getByRole('button', { name: /^Remind me: / }).count(), 0, 'Only a note has room for all of it');
   await field.press('Enter');
   await writingIn(page, 'Ask the landlord about the heating, the window and the door. Ask the landlord…');

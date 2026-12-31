@@ -2,12 +2,15 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { ChevronLeft, EyeOff, Hourglass, Pause, Play, Sunrise } from 'lucide-react';
 import { setPendingFocusTask } from '../../core/bridge/playgroundBridge';
 import type { AppView } from '../../core/theme/ThemeContext';
+import { AddTime } from '../../core/ui/AddTime';
 import { Overlay } from '../../core/ui/Dialog';
+import { KindLine } from '../../core/ui/KindLine';
 import { useGrowing } from '../../core/ui/LeafPlaces';
 import { closeLeaf, closeLeaves, isOpenLeaf, type Leaf } from '../../core/ui/leaves';
 import { MoreMenu } from '../../core/ui/MoreMenu';
 import { Said } from '../../core/ui/Said';
 import { TwoMinuteLight } from '../../core/ui/TwoMinuteLight';
+import { useFitted } from '../../core/ui/useFitted';
 import { useFocusTrap } from '../../core/ui/useFocusTrap';
 import { suggestStarterStep } from '../../domain/reminders/avoidance';
 import { daysToOffer } from '../../domain/reminders/choosing';
@@ -17,7 +20,7 @@ import type { ReminderItem } from '../../domain/reminders/types';
 import { Urgent } from './components/Urgent';
 import { useSettled } from './components/useSettled';
 import type { HomeReminders } from './reminders';
-import { restOrGoOn, secondsLeft, TWO_MINUTES, type StartRun } from './startRun';
+import { restOrGoOn, secondsLeft, TWO_MINUTES, withMinutes, type StartRun } from './startRun';
 import type { StartCard } from './useStartCard';
 import './start.css';
 
@@ -54,10 +57,12 @@ export function StartPage(props: StartPageProps) {
   return up && <Page {...props} {...up} />;
 }
 
-function stateWords(isQuestion: boolean, isOver: boolean, isResting: boolean): string {
-  if (isQuestion) return 'Is it done, or should it move?';
-  if (isOver) return 'Two minutes are over. Well started.';
-  return isResting ? 'Paused' : 'Just two minutes';
+function stateWords({ kind, endsAt, length }: StartRun, isOver: boolean): string {
+  if (kind === 'decide') return 'Is it done, or should it move?';
+  const isShort = length === TWO_MINUTES;
+  if (isOver) return isShort ? 'Two minutes are over. Well started.' : 'Time is up. Well started.';
+  if (endsAt === null) return 'Paused';
+  return isShort ? 'Just two minutes' : `${Math.round(length / 60_000)} minutes in all`;
 }
 
 function Page({
@@ -90,7 +95,8 @@ function Page({
   const { ids, index } = run.sprint;
   const isSeveral = ids.length > 1;
   const place = isSeveral ? `${Math.max(index, ids.indexOf(run.id)) + 1} of ${ids.length}` : '';
-  const state = stateWords(isQuestion, isOver, isResting);
+  const state = stateWords(run, isOver);
+  const title = useFitted<HTMLHeadingElement>(reminder.title);
   const isUsual = !isQuestion && !isOver && !isResting;
   const step = reminder.subReminders?.find((one) => !one.completed)?.title ?? suggestStarterStep(reminder);
   const [item] = useMemo(() => inOneList(groupByDay([reminder], now)), [reminder, now]);
@@ -120,7 +126,12 @@ function Page({
         <div ref={skin} className="start-skin" />
         {!isQuestion && !isOver && (
           // Not from `left`: when the next of several comes up, that is for a moment still the clock of the one before.
-          <TwoMinuteLight key={`${run.id} ${run.sprint.index}`} isResting={isResting} gone={TWO_MINUTES / 1000 - secondsLeft(run, Date.now())} />
+          <TwoMinuteLight
+            key={`${run.id} ${run.sprint.index} ${run.length}`}
+            isResting={isResting}
+            whole={run.length / 1000}
+            gone={run.length / 1000 - secondsLeft(run, Date.now())}
+          />
         )}
         <header ref={bar} className="start-bar">
           <button type="button" className="btn btn-ghost start-stop" onClick={press(() => card.keepRun(null))}>
@@ -135,7 +146,7 @@ function Page({
             <p role="status" className={`start-state${isUsual && !isSeveral ? ' sr-only' : ''}`}>
               {[state, place].filter(Boolean).join(', ')}
             </p>
-            <h2 id={titleId} className="start-title do-now-title">{reminder.title}</h2>
+            <h2 ref={title} id={titleId} className="start-title do-now-title">{reminder.title}</h2>
             <p className="start-detail do-now-detail">
               {isQuestion
                 ? item && whenInFull(item, now)
@@ -144,9 +155,12 @@ function Page({
             </p>
           </div>
           {!isQuestion && (
-            <span className="start-clock" role="timer" aria-live="off" aria-label="Time left">
-              {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-            </span>
+            <>
+              <span className="start-clock" role="timer" aria-live="off" aria-label="Time left">
+                {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+              </span>
+              <KindLine />
+            </>
           )}
           <Acts {...{ card, run, press, days, moveTo, keepGoing, nearTimer, focusMinutes, now, isOver, titleId }} onDone={() => tick(reminder)} />
         </div>
@@ -222,6 +236,11 @@ function Acts({
   card, run, press, days, moveTo, keepGoing, nearTimer, focusMinutes, now, isOver, titleId, onDone
 }: ActsProps & { titleId: string; onDone: () => void }) {
   const isQuestion = run.kind === 'decide';
+  const addMinutes = (minutes: number) => {
+    const longer = withMinutes(run, minutes, Date.now());
+    if (longer !== run) card.keepRun(longer);
+    return (longer.length - run.length) / 60_000;
+  };
   return (
     <div className="start-acts">
       <button
@@ -248,15 +267,19 @@ function Acts({
           ))}
         </span>
       )}
-      {run.sprint.ids.length > 1 ? (
-        <button type="button" className="btn btn-ghost start-else" onClick={press(() => card.goOn(run, 'skipped'))}>
-          Skip
-        </button>
-      ) : card.takeEasier && (
-        <button type="button" className="btn btn-ghost start-else" onClick={press(card.takeEasier)}>
-          Something easier
-        </button>
-      )}
+      <div className="start-more">
+        {/* A new one for each that comes up: its "Undo" is only for the clock it was pressed at. */}
+        {!isQuestion && <AddTime key={`${run.id} ${run.sprint.index}`} onAdd={addMinutes} />}
+        {run.sprint.ids.length > 1 ? (
+          <button type="button" className="btn btn-ghost start-else" onClick={press(() => card.goOn(run, 'skipped'))}>
+            Skip
+          </button>
+        ) : card.takeEasier && (
+          <button type="button" className="btn btn-ghost start-else" onClick={press(card.takeEasier)}>
+            Something easier
+          </button>
+        )}
+      </div>
     </div>
   );
 }

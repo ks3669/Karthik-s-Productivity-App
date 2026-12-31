@@ -20,7 +20,7 @@ const timer = (taskLabel, focus, completedFocusSessions) => ({
 });
 const reminder = (id, title) => ({ id, title, tag: 'General', completed: false, createdAt: 1, subReminders: [], schedule: null });
 
-const homeLine = tab => tab.getByRole('searchbox', { name: /notes and reminders, or add one/ });
+const homeLine = tab => tab.locator('.today').getByRole('searchbox', { name: /notes and reminders, or add one/ });
 
 export async function checkNextPerson(browser, origin) {
   await Promise.all([

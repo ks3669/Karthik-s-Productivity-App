@@ -102,8 +102,7 @@ export async function checkRepeats(browser, origin) {
 
   // Typed above the list of today. It is something to add, so Enter adds it.
   await page.goto(origin + '/#home');
-  await openToday(page);
-  const search = page.getByRole('searchbox').or(page.getByLabel('Search notes and reminders, or add a reminder')).first();
+  const search = (await openToday(page)).getByRole('searchbox');
   await search.fill('Call the family every Sunday at 10am');
   await page.getByRole('button', { name: /^Remind me: Call the family/ }).getByText('Sunday, 10:00 AM, weekly', { exact: true }).waitFor();
   await search.press('Enter');

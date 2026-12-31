@@ -6,8 +6,9 @@
     --gap: 22px;
     /* The screen without its frame: the edges of the phone, the bar, the five buttons and the air. */
     --high: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 158px);
-    /* The clock leaves room for the white line, the buttons and the rounds, so nobody has to scroll. */
-    --rest: calc(132px + 2 * var(--gap) + var(--switch, 0px) + var(--below, 0px) + var(--keys, 0px));
+    /* The clock leaves room for the white line, the kind words, the buttons and the rounds, so nobody has to scroll.
+       A long reminder takes more lines, and says how much that is (TaskLine.tsx). */
+    --rest: calc(196px + var(--line-more, 0px) + 2 * var(--gap) + var(--switch, 0px) + var(--below, 0px) + var(--keys, 0px));
     --full: min(16.5rem, 70vw);
     --dial: min(var(--full), max(10.5rem, var(--high) - var(--rest)));
     display: flex;
@@ -24,13 +25,34 @@
     --ring-colour: var(--pal-accent);
   }
 
+  /* What it is for, with all of its words. They get smaller until they fit into their room (useFitted.ts). */
+  .timer > .pill > textarea {
+    --row: 1.375rem;
+    display: block;
+    height: 36px;
+    min-height: 36px;
+    max-height: max(6.5rem, 34dvh);
+    padding-block: calc((36px - var(--row)) / 2);
+    overflow-y: auto;
+    resize: none;
+    line-height: var(--row);
+    overflow-wrap: anywhere;
+  }
+  .timer > .pill > textarea:is([data-fit='2'], [data-fit='3']) {
+    --row: 1.3125rem;
+    font-size: var(--text-row);
+  }
+  .timer > .pill > textarea[data-fit='4'] {
+    --row: 1.1875rem;
+    font-size: var(--text-sm);
+  }
   /* The clock rests a little above the middle of the screen. Its place is worked out from the top and
      from its full size. So what comes in below, like the question after a round, never moves its top. */
   .timer-room {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-top: max(16px, (var(--high) - 240px - var(--switch, 0px) - var(--full)) / 2);
+    padding-top: max(16px, (var(--high) - 304px - var(--line-more, 0px) - var(--switch, 0px) - var(--full)) / 2);
   }
   .timer-side {
     display: contents;
@@ -112,6 +134,18 @@
     font-size: var(--text-ui);
   }
 
+  .timer-kind {
+    min-height: var(--text-sm--line-height);
+    margin-top: 12px;
+    text-align: center;
+  }
+  /* On a low phone the buttons keep their place right below the clock, and the kind words come last. */
+  @media (max-width: 700px) and (max-height: 700px) {
+    .timer:not([data-view='scene']) .timer-kind {
+      order: 1;
+    }
+  }
+
   /* The main button stands exactly below the clock, whatever the words beside it are. */
   .timer-buttons {
     display: grid;
@@ -137,6 +171,17 @@
     .timer-buttons > .btn {
       min-height: 46px;
     }
+  }
+
+  .timer .add-time {
+    margin-top: 4px;
+    color: var(--pal-text-muted);
+  }
+  .timer .add-times {
+    color: var(--pal-text);
+  }
+  .timer .add-time + .timer-today {
+    margin-top: 4px;
   }
 
   .timer-today {
@@ -216,8 +261,11 @@
       flex-direction: column;
       align-items: center;
     }
-    .timer-buttons {
+    .timer-kind {
       margin-top: 0;
+    }
+    .timer-buttons {
+      margin-top: 12px;
     }
   }
 
@@ -239,7 +287,10 @@
     /* What lies over the lower edge, or comes in there: cards of reminders, and the question after a round. */
     --cards: 0px;
     --question: 0px;
-    --shore: max(var(--tall) * 0.34, var(--cards) + var(--question) + 124px);
+    --acts: 172px;
+    --shore: max(var(--tall) * 0.34, var(--cards) + var(--question) + var(--acts));
+    /* What the clock with its words leaves of the sky for the task. */
+    --title-room: max(4.5rem, var(--tall) - var(--shore) - var(--switch, 0px) - var(--text-clock-xl) * 1.12 - 76px);
     position: relative;
     flex: 1 0 auto;
     align-items: center;
@@ -265,26 +316,57 @@
   .timer[data-view='scene'] > .pill > svg {
     color: var(--pal-text);
   }
-  .timer[data-view='scene'] > .pill > input {
-    padding-inline-end: 32px;
+  .timer[data-view='scene'] > .pill > textarea {
+    --row: var(--text-xl--line-height);
+    max-height: var(--title-room);
+    margin-inline-end: 32px;
     font-family: var(--head);
     font-size: var(--text-xl);
     text-align: center;
+    text-wrap: balance;
   }
-  .timer[data-view='scene'] > .pill > input::placeholder {
+  .timer[data-view='scene'] > .pill > textarea::placeholder {
     color: var(--pal-text);
   }
+  /* Smaller words get a wider line, so that a long reminder does not become a tower. */
+  .timer[data-view='scene'] > .pill > textarea[data-fit='1'] {
+    --row: 1.5625rem;
+    font-size: var(--text-group);
+  }
+  .timer[data-view='scene'] > .pill > textarea[data-fit='2'] {
+    --row: 1.4375rem;
+    font-size: var(--text-base);
+  }
+  .timer[data-view='scene'] > .pill > textarea[data-fit='3'] {
+    --row: 1.3125rem;
+    font-size: var(--text-row);
+  }
+  .timer[data-view='scene'] > .pill > textarea[data-fit='4'] {
+    --row: 1.1875rem;
+    font-size: var(--text-sm);
+  }
+  .timer[data-view='scene'] > .pill:has(> [data-fit='1']) {
+    width: min(100%, 36rem);
+  }
+  .timer[data-view='scene'] > .pill:has(> :is([data-fit='2'], [data-fit='3'], [data-fit='4'])) {
+    width: min(100%, 44rem);
+  }
+  @media (min-width: 701px) {
+    .timer.page[data-view='scene'] {
+      --title-room: min(9.5rem, max(4.5rem, var(--tall) - var(--shore) - var(--text-clock-xl) * 1.12 - 76px));
+    }
+  }
   /* While the clock runs the task is only a title. */
-  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> input:is(:focus, :placeholder-shown))) {
+  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> textarea:is(:focus, :placeholder-shown))) {
     background: none;
     box-shadow: none;
   }
-  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> input:is(:focus, :placeholder-shown))) > svg {
+  .timer[data-view='scene'][data-running='true'] > .pill:not(:has(> textarea:is(:focus, :placeholder-shown))) > svg {
     visibility: hidden;
   }
   .timer[data-view='scene'] .timer-place {
     margin-bottom: auto;
-    padding-bottom: max(8px, var(--tall) * 0.15 - var(--cards) * 0.6 - var(--question));
+    padding-bottom: max(8px, var(--tall) * 0.15 - var(--cards) * 0.6 - var(--question) - var(--line-more, 0px));
     text-align: center;
   }
   .timer[data-view='scene'] .timer-clock {
@@ -295,13 +377,16 @@
     color: var(--pal-text);
     font-size: var(--text-sm);
   }
+  .timer[data-view='scene'] .timer-kind {
+    margin-top: 4px;
+  }
   .timer[data-view='scene'] .timer-side {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 10px;
     box-sizing: border-box;
     min-height: var(--shore);
     padding-block: 12px calc(max(12px, env(safe-area-inset-bottom)) + var(--cards));
@@ -312,7 +397,7 @@
   .timer[data-view='scene'] .timer-buttons > .btn {
     min-height: 46px;
   }
-  .timer[data-view='scene'] .timer-buttons > .btn-ghost {
+  .timer[data-view='scene'] :is(.timer-buttons > .btn-ghost, .add-time > .btn, .add-times) {
     background: color-mix(in srgb, var(--pal-card) 62%, transparent);
     color: var(--pal-text);
   }
@@ -337,14 +422,36 @@
       padding-inline-end: calc(var(--gutter) + var(--alerts-wide, 0px));
     }
   }
+  /* Low and wide: "Add time" stands beside the other buttons, and the rounds below all of them. */
+  @media (max-height: 560px) and (min-width: 600px) {
+    .timer.page[data-view='scene'] {
+      --acts: 124px;
+    }
+    .timer[data-view='scene'] .timer-side {
+      flex-flow: row wrap;
+      align-content: center;
+      gap: 8px 10px;
+    }
+    .timer[data-view='scene'] .timer-side > :is(.timer-today, .timer-done) {
+      flex-basis: 100%;
+      justify-content: center;
+    }
+  }
   .timer[data-view='scene'] :is(.timer-side, .timer-modes, .pill) {
     transition: opacity 0.5s var(--soft);
   }
-  .timer[data-quiet='away'] :is(.timer-side, .timer-modes, .pill:has(> input:placeholder-shown)) {
+  .timer[data-quiet='away'] :is(.timer-side, .timer-modes, .pill:has(> textarea:placeholder-shown)) {
     opacity: 0;
   }
   .timer:is([data-quiet='away'], [data-quiet='back']) :is(.timer-side, .timer-modes, .pill) {
     pointer-events: none;
+  }
+
+  /* An iPhone makes the whole page bigger when somebody writes in smaller letters than these. */
+  @media (pointer: coarse) {
+    .timer > .pill > textarea:focus:is([data-fit='2'], [data-fit='3'], [data-fit='4']) {
+      font-size: var(--text-base);
+    }
   }
 
   /* Which view is on. A phone has no room for the first word, but it stands in the name of the button. */

@@ -426,6 +426,34 @@ it('makes a paused round longer and lets a reset forget its length', async () =>
   expect(timer).toMatchObject({ remainingSeconds: 1500, totalSeconds: 1500 });
 });
 
+it('takes minutes back again, but only ones that were added, and never the end of the round', async () => {
+  await mount();
+  let added = 0;
+  const add = (minutes: number) => act(() => { added = timer.addMinutes(minutes); });
+  add(-5);
+  expect([added, timer.totalSeconds]).toEqual([0, 1500]);
+  act(() => timer.startRound('Tax papers', 2));
+  add(10);
+  expect([added, timer.remainingSeconds]).toEqual([10, 720]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  add(-10);
+  expect([added, timer.remainingSeconds, timer.totalSeconds]).toEqual([-10, 60, 120]);
+  add(5);
+  await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
+  add(-5);
+  expect([added, timer.remainingSeconds, timer.isRunning]).toEqual([0, 180, true]);
+});
+
+it('makes no round longer than three hours, and adds nothing to a break', async () => {
+  await mount();
+  const added: number[] = [];
+  for (const minutes of [60, 60, 60, 5]) act(() => { added.push(timer.addMinutes(minutes)); });
+  expect([added, timer.totalSeconds]).toEqual([[60, 60, 35, 0], 180 * 60]);
+  act(() => timer.switchMode('short'));
+  act(() => { added.push(timer.addMinutes(5)); });
+  expect([added.at(-1), timer.totalSeconds]).toEqual([0, 300]);
+});
+
 it('ignores a damaged length', async () => {
   localStorage.setItem(getScopedStorageKey(STORAGE_KEYS.POMODORO_STATE), JSON.stringify({
     durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 1500, roundMinutes: -4

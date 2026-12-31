@@ -10,7 +10,7 @@ export type Quiet = 'here' | 'away' | 'back';
 
 /** Whoever has a menu or a question open, or writes, is not looking at the picture. */
 const isBusy = () =>
-  Boolean(document.querySelector('.menu, dialog[open], [role=dialog]')) ||
+  Boolean(document.querySelector('.menu, .add-times, dialog[open], [role=dialog]')) ||
   Boolean(document.activeElement?.matches('input, textarea, select'));
 
 /**

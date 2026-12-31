@@ -121,6 +121,23 @@ one reminder on its day and lights it, from any page and also when the calendar 
 
 `.github/quality/linked.mjs` walks along all of these ways and looks at every frame of one.
 
+## The line that finds and adds
+
+Home has one line to type in, and the list of today has the same one (`FindBar.tsx`). The line is in the first file, so
+nobody waits to type. What falls open below it (`FindRest.tsx`) needs the whole search and comes later: when nothing else
+is to do, or with the first press. An Enter that comes too early counts as soon as it is there. Both lines hold the same
+words (`homeLine.ts`), and while something lies open on Home its own one is quiet.
+
+- `src/features/home/fits.ts` decides what the words can become and in which order. Enter does the first line, and that
+  is never something that was only found by its meaning.
+- A day or a time that does not exist, like Jan 38 or 3:80, is found in `src/domain/reminders/slips.ts`. It is asked for,
+  and everything else is kept. It is never saved by Enter alone.
+- Many pasted lines (`pasted.ts`) stay lines. They are one note first. More than twenty reminders at once are asked about.
+- While something is found, the line on Home goes up and the greeting makes way (`HomeBar.tsx`), so all of it has room, also
+  above the letters on the screen of a phone.
+
+`.github/quality/homeBar.mjs` types all of it in real browsers.
+
 ## Verification
 
 A new version of the app never loads an open page again while somebody would lose something. It waits

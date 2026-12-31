@@ -20,15 +20,16 @@ import {
   turnedPage,
   weeksOf,
   type CalendarPage
-} from '../../../../domain/reminders/calendarPages';
-import { placeOf, repeats, withDay } from '../../../../domain/reminders/choosing';
-import { loadOfDays, loadWords } from '../../../../domain/reminders/dayLoad';
-import { dayTitle } from '../../../../domain/reminders/inWords';
-import { occursOnDate } from '../../../../domain/reminders/occurrence';
-import { parseIsoDate, toIsoDate } from '../../../../domain/reminders/schedule';
-import type { ReminderItem, ReminderSchedule } from '../../../../domain/reminders/types';
+} from '../../../domain/reminders/calendarPages';
+import { placeOf, repeats, withDay } from '../../../domain/reminders/choosing';
+import { loadOfDays, loadWords } from '../../../domain/reminders/dayLoad';
+import { dayTitle } from '../../../domain/reminders/inWords';
+import { occursOnDate } from '../../../domain/reminders/occurrence';
+import { parseIsoDate, toIsoDate } from '../../../domain/reminders/schedule';
+import type { ReminderItem, ReminderSchedule } from '../../../domain/reminders/types';
+import { isStill } from '../isStill';
 import { MonthChoice } from './MonthChoice';
-import { isStill } from './opened';
+import './dayGrid.css';
 
 interface DayGridProps {
   value: ReminderSchedule | null;
@@ -37,6 +38,10 @@ interface DayGridProps {
   reminders?: readonly ReminderItem[];
   /** The one that gets the day. It does not count, or its own day would look fuller because of it. */
   reminderId?: string;
+  /** The month it opens at, as YYYY-MM, while no day is chosen. Else it begins with this week. */
+  month?: string;
+  /** It is the answer to a question, so the keyboard comes in here (`data-first-answer`). */
+  isAsking?: boolean;
   onChange: (next: ReminderSchedule) => void;
 }
 
@@ -52,10 +57,13 @@ const isPointing = ({ pointerType }: PointerEvent) =>
  * longer the more is on it, so a full day shows before it is chosen. The name on top leads to every
  * other month.
  */
-export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGridProps) {
+export function DayGrid({ value, now, reminders, reminderId, month, isAsking = false, onChange }: DayGridProps) {
   const today = toIsoDate(now);
   const { day: chosen } = placeOf(value, now);
-  const [page, setPage] = useState<CalendarPage>(() => (chosen ? pageWith(chosen, now) : null));
+  const [page, setPage] = useState<CalendarPage>(() => {
+    if (chosen) return pageWith(chosen, now);
+    return month && month > today.slice(0, 7) ? month : null;
+  });
   /** The year whose months are offered, or null while the days are there. */
   const [year, setYear] = useState<number | null>(null);
   /** The day the keyboard went to, and the one the mouse or the keyboard is on right now. */
@@ -81,7 +89,8 @@ export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGrid
     [reminders, reminderId, weeks, now]
   );
   // The keyboard comes in at one day and goes on from there with the arrows.
-  const entry = [reached, chosen, today].find((day) => day && isOnPage(day, page, now)) ?? weeks[0]?.[0];
+  const first = page && `${page}-01`;
+  const entry = [reached, chosen, ...(isAsking ? [first, today] : [today, first])].find((day) => day && isOnPage(day, page, now));
   const told = pointed ?? chosen;
   /** A day with its year is written short, or it would not fit below the calendar. */
   const inOneLine = (day: string) => dayTitle(day, now, { short: dayTitle(day, now).endsWith(day.slice(0, 4)) });
@@ -201,6 +210,7 @@ export function DayGrid({ value, now, reminders, reminderId, onChange }: DayGrid
                     aria-selected={day === chosen}
                     aria-current={day === today ? 'date' : undefined}
                     tabIndex={day === entry ? 0 : -1}
+                    data-first-answer={(isAsking && day === entry) || undefined}
                     onClick={(event) => press(day, event.detail)}
                   >
                     <b>{dayNumber(day)}</b>

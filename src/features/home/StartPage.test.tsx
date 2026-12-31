@@ -151,7 +151,7 @@ describe('the page to start with', () => {
   it('has one thing, the clock and "Done", and saves nothing', async () => {
     await draw([PLANTS]);
     await start();
-    expect([title(), status(), clock(), names()]).toEqual(['Water the plants', 'Just two minutes', '2:00', ['Done']]);
+    expect([title(), status(), clock(), names()]).toEqual(['Water the plants', 'Just two minutes', '2:00', ['Done', 'Add time']]);
     const page = document.querySelector('.start-page')!;
     expect([page.getAttribute('role'), page.getAttribute('aria-modal'), page.getAttribute('aria-label')]).toEqual(['dialog', 'true', 'A good place to start']);
     expect(await menu()).toEqual([
@@ -168,7 +168,7 @@ describe('the page to start with', () => {
     await passTime(118_000);
     expect(status()).toBe('Just two minutes');
     await passTime(1000);
-    expect([clock(), status(), light(), names()]).toEqual(['0:00', 'Two minutes are over. Well started.', null, ['Done', 'Keep going, 25 minutes']]);
+    expect([clock(), status(), light(), names()]).toEqual(['0:00', 'Two minutes are over. Well started.', null, ['Done', 'Keep going, 25 minutes', 'Add time']]);
   });
 
   it('waits while it is paused', async () => {
@@ -281,7 +281,7 @@ describe('several small things, one after the other', () => {
   it('come in their order, and at the end it says what happened', async () => {
     await draw(CALLS);
     await start();
-    expect([title(), status(), names()]).toEqual(['Call the dentist', 'Just two minutes, 1 of 3', ['Done', 'Skip']]);
+    expect([title(), status(), names()]).toEqual(['Call the dentist', 'Just two minutes, 1 of 3', ['Done', 'Add time', 'Skip']]);
     await press('Done');
     await settle();
     expect([title(), status()]).toEqual(['Call mom back', 'Just two minutes, 2 of 3']);
@@ -345,7 +345,7 @@ describe('"Something easier"', () => {
   it('is not there when there is nothing else', async () => {
     await draw([PLANTS, MEETING]);
     await start(['plants']);
-    expect(names()).toEqual(['Done']);
+    expect(names()).toEqual(['Done', 'Add time']);
   });
 });
 

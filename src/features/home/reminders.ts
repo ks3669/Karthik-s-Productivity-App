@@ -1,4 +1,5 @@
 import type { OwnOrder } from '../../domain/reminders/ownOrder';
+import type { ReadReminder } from '../../domain/reminders/readReminder';
 import type { ReminderItem } from '../../domain/reminders/types';
 
 /**
@@ -20,8 +21,13 @@ export interface HomeReminders {
   move: (reminder: ReminderItem, day: string) => void;
   /** The last of several things that belong together. The words are said behind the change, or alone without one. */
   finish: (words: string, change?: () => void) => void;
-  /** Saves the words as a reminder and says so. False when that did not work, so that they can stay. */
-  add: (words: string) => Promise<boolean>;
+  /**
+   * Saves the words as a reminder and says so. False when that did not work, so that they can stay. `read` is what
+   * became of the words when somebody chose the day or the time.
+   */
+  add: (words: string, read?: ReadReminder) => Promise<boolean>;
+  /** One reminder for each line, and one "Undo" for all of them. */
+  addMany: (lines: readonly string[]) => Promise<boolean>;
   /** The typed words of a reminder that was just taken back with "Undo". */
   takenBack?: { words: string } | null;
 }

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { House, Moon, Palette, Plus, Search, Settings, Snowflake, UserRound, X, type LucideIcon } from 'lucide-react';
+import { House, Moon, Palette, Plus, Settings, Snowflake, UserRound, X, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import {
   createReminderFromText,
@@ -20,6 +20,7 @@ import {
 } from '../core/theme/ThemeContext';
 import { WORKSPACE_SERVICE_ICONS, WORKSPACE_SERVICE_LABELS, WORKSPACE_SERVICE_ORDER } from '../core/theme/workspaceServices';
 import { Ai } from '../core/ui/Ai';
+import { FindSign } from '../core/ui/FindSign';
 import { fadesFrom } from '../core/ui/motionStart';
 import { useFocusTrap } from '../core/ui/useFocusTrap';
 import { noteTitleFrom } from '../domain/notes/title';
@@ -317,7 +318,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         >
           <div ref={cardRef} className="cmd-card">
             <div className="pill cmd-line">
-              <Search size={18} aria-hidden="true" />
+              <FindSign size={18} aria-hidden="true" />
               <input
                 ref={inputRef}
                 type="text"

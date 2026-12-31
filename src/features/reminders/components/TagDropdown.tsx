@@ -1,7 +1,7 @@
 import { Check, Flag, X } from 'lucide-react';
 import type { ReminderTag } from '../../../domain/reminders/types';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
-import { useNarrow } from '../hooks/useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 
 const TAGS: ReminderTag[] = ['General', 'Today', 'Urgent'];
 

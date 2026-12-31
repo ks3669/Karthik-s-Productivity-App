@@ -167,7 +167,7 @@ describe('a quick sprint', () => {
     // The late task with no time of day gets the timer.
     expect(dialogName()).toBe('Quick sprint, task 2 of 2: Water the plants');
     expect(clock()).toBe('2:00');
-    expect(buttons()).toEqual(['Done', 'Pause', 'Keep going (25m)', 'Skip', 'Stop sprint']);
+    expect(buttons()).toEqual(['Done', 'Pause', 'Keep going (25m)', 'Add time', 'Skip', 'Stop sprint']);
 
     press('Done');
     expect(log).toEqual(['move m tomorrow', 'done p']);

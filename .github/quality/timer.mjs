@@ -32,7 +32,7 @@ const SAVED = [
 
 export async function checkTimer(browser, origin) {
   // Two at a time. More open pages would only make each other slow.
-  await Promise.all([[smallScreens, theScene], [theClock, theRounds, theLine, calmMotion]].map(async walks => {
+  await Promise.all([[smallScreens, theScene, allItsWords], [theClock, theRounds, theLine, moreTime, calmMotion]].map(async walks => {
     for (const walk of walks) await walk(browser, origin);
   }));
   console.log('Focus Timer: the clock, its keys, breaks, own lengths, sounds, rounds, focus log, reminders and the scene passed');
@@ -341,6 +341,62 @@ async function theLine(browser, origin) {
   await done();
 }
 
+/** Some things take longer. One button opens the five lengths, and the clock goes on with what was chosen. */
+async function moreTime(browser, origin) {
+  const { page, button, press, kind, later, said, shows, done } = await openGuest(browser, origin, DESKTOP);
+  await page.locator('.timer .kind-line').getByText('Little by little, it gets done.').waitFor();
+  await press('Start');
+  await later(MINUTE);
+  await press('Add time');
+  assert.deepEqual(await page.locator('.add-times button').allInnerTexts(), ['5', '10', '15', '30', '60']);
+  await later(400);
+  await press('Add 10 minutes');
+  assert.equal(await shows(), 'Focus 34:00 Focusing Pause 97%', 'Ten minutes more, and the clock goes on');
+  await said('10 minutes added');
+  await press('Undo');
+  assert.equal(await shows(), 'Focus 24:00 Focusing Pause 96%', 'and they can be taken back');
+  // Escape closes the lengths and leaves the clock alone.
+  await later(400);
+  await press('Add time');
+  await page.keyboard.press('Escape');
+  await button('Add time').waitFor();
+  assert.equal(await shows(), 'Focus 24:00 Focusing Pause 96%');
+  await kind('Short break');
+  assert.equal(await button('Add time').count(), 0, 'A break is as long as it is');
+  assert.equal(await page.locator('.timer .kind-line').count(), 0);
+  await done();
+}
+
+/** However long the reminder is, all of its words are in sight in both views, and the clock and its button are in reach. */
+async function allItsWords(browser, origin) {
+  const sentence = 'Think about taking the context outside of the window, and what that means for the chapter on memory. ';
+  for (const [width, height] of [[390, 844], [375, 667], [1280, 800], [1710, 970]]) for (const view of ['plain', 'scene']) {
+    for (const words of [sentence.trim(), sentence.repeat(2).trim(), sentence.repeat(4).trim()]) {
+      const at = `${width} × ${height}, ${view}, ${words.length} letters`;
+      const timer = { durations: { focus: 25, short: 5, long: 15 }, currentMode: 'focus', remainingSeconds: 90, view, soundEnabled: false, taskLabel: words };
+      const { page, line, button, later, opens, done } =
+        await openGuest(browser, origin, { viewport: { width, height }, ...(width < 900 && TOUCH) }, { timer, reminders: [] });
+      await opens(line);
+      await button('Resume').waitFor();
+      await later(500);
+      const { hidden, size } = await line.evaluate(one => ({ hidden: one.scrollHeight - one.clientHeight, size: parseFloat(getComputedStyle(one).fontSize) }));
+      // Only 400 letters and more on a phone are scrolled, in their own place.
+      if (words.length < 400 || width > 900) assert(hidden <= 1, `${at}: all words are in sight, ${hidden} pixels are not`);
+      assert(size >= 14, `${at}: and big enough to read`);
+      if (words.length < 400) for (const part of [page.locator('#timerDisplay'), button('Resume')]) {
+        assert.deepEqual(await part.evaluate(its => {
+          const one = its.closest('.timer-dial') ?? its; // The ring is drawn over the time.
+          const { left, right, top, bottom } = one.getBoundingClientRect();
+          const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          return top >= 0 && bottom <= innerHeight && one.contains(above) ? [] : [one.className, top, bottom, above?.outerHTML.slice(0, 120)];
+        }), [], `${at}: the clock and its button are in reach`);
+      }
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${at}: no sideways scroll`);
+      await done();
+    }
+  }
+}
+
 /** Small screens, also a phone in the browser with its bars, one on its side, and a window at 200 percent. */
 const SMALL = [[320, 568], [375, 553], [390, 664], [844, 390], [720, 450]];
 
@@ -526,7 +582,7 @@ async function theSceneOn(browser, origin, [width, height]) {
   };
   await opens(page.locator('.sea-boat > svg').first());
   await fillsTheWindow(page, `at ${at}`);
-  await reach(['Back to Home', 'View: Scene', 'Timer settings', 'Full screen', 'Resume', 'Reset', 'Skip'], 'in the scene');
+  await reach(['Back to Home', 'View: Scene', 'Timer settings', 'Full screen', 'Resume', 'Reset', 'Skip', 'Add time'], 'in the scene');
   assert.equal(await page.locator('[role=tab]').evaluateAll(tabs => tabs.filter(tab => tab.checkVisibility()).length), 3, `${at}: one switch`);
   const parts = await page.locator('.ws-bar button').evaluateAll(all => all.filter(one => one.checkVisibility())
     .map(one => one.getBoundingClientRect()).map(({ left, right }) => [Math.round(left), Math.round(right)]).sort((one, other) => one[0] - other[0]));

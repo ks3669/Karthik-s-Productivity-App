@@ -1,5 +1,6 @@
 import { beginningOf, noteTitleFrom } from '../../domain/notes/title';
-import { readReminder } from '../../domain/reminders/readReminder';
+import { isSeveral } from '../../domain/reminders/pasted';
+import { readReminder, type ReadReminder } from '../../domain/reminders/readReminder';
 import { fitTitle } from '../../domain/reminders/title';
 import type { ReminderItem, RepeatFrequency } from '../../domain/reminders/types';
 import { escapeHtml } from '../security/sanitizeHtml';
@@ -171,19 +172,20 @@ export async function createReminderFromText(
 ): Promise<ReminderItem | undefined> {
   const cleanedRaw = rawText.replace(/\s+/g, ' ').trim();
   if (!cleanedRaw) return undefined;
-  const { title, tag, ...when } = readReminder(cleanedRaw);
-  const [made] = await createScheduledRemindersBatch([
-    {
-      title,
-      ...when,
-      tag: tag === 'General' ? 'Today' : tag,
-      ...(sourceNote
-        ? { sourceNoteId: sourceNote.noteId, sourceNoteTitle: sourceNote.noteTitle }
-        : {})
-    }
-  ]);
+  const [made] = await createReminders([readReminder(cleanedRaw)], sourceNote);
   return made;
 }
+
+/**
+ * Saves reminders whose words were read already, for example after somebody pressed another day for them. Gives back
+ * the ones that are in the list now. One without a mark is for today, as everything that is written on Home.
+ */
+export const createReminders = (all: readonly ReadReminder[], sourceNote?: { noteId: string; noteTitle?: string }): Promise<ReminderItem[]> =>
+  createScheduledRemindersBatch(all.map((read) => ({
+    ...read,
+    tag: read.tag === 'General' ? ('Today' as const) : read.tag,
+    ...(sourceNote && { sourceNoteId: sourceNote.noteId, sourceNoteTitle: sourceNote.noteTitle })
+  })));
 
 /**
  * Extracts unchecked TipTap checklist items (`data-type="taskItem"`) from note HTML.
@@ -356,20 +358,29 @@ export function consumeNoteToOpen(isThere: (id: string) => boolean): { id: strin
   return isOld ? null : { id: asked.id, isWriting: asked.isWriting };
 }
 
+/** Pasted lines stay lines. The first one is the title, and is only in the note as well when it is too long for one. */
+function asNote(words: string): { title: string; html: string } {
+  const lines = isSeveral(words) ? words.trim().split(/\r\n?|\n/) : [words.trim()];
+  const { title, isLonger } = noteTitleFrom(lines[0] ?? '');
+  const below = isLonger ? lines : lines.slice(1);
+  // An empty line between the title and the rest is there already.
+  while (!isLonger && below[0]?.trim() === '') below.shift();
+  return { title, html: below.map((line) => `<p>${escapeHtml(line.trimEnd())}</p>`).join('') };
+}
+
 /**
  * Saves a new note with these words as its title, or in the note itself when there are many. Go to
  * Notes after that: it opens there, ready to write in. Gives back the id of the note, or null when
  * there were no words or it was not saved.
  */
 export async function startNote(words: string): Promise<string | null> {
-  const { title, isLonger } = noteTitleFrom(words);
+  const { title, html } = asNote(words);
   if (!title) return null;
   const readNotes = async () => {
     const saved = await localStore.get<MinimalNote[]>(NOTES_STORAGE_KEY, []);
     return Array.isArray(saved) ? saved : [];
   };
   const now = Date.now();
-  const html = isLonger ? `<p>${escapeHtml(words.trim())}</p>` : '';
   const note: MinimalNote = { id: uid(), title, html, createdAt: now, updatedAt: now };
   const items = await readNotes();
   const list = [note, ...items];

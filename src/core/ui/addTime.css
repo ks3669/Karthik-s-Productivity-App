@@ -1,0 +1,45 @@
+/* "Add time" and the five lengths that come in its place. Both are equally high, so nothing around them moves. */
+@layer components {
+  .add-time {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .add-time > .btn {
+    min-height: 44px;
+    padding-inline: 16px;
+    font-size: var(--text-sm);
+  }
+  .add-times {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    border-radius: var(--round);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    animation: fade-in var(--in) var(--soft);
+  }
+  .add-times > svg {
+    flex: none;
+  }
+  .add-times > button {
+    appearance: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--round);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    transition: background-color var(--in) var(--soft);
+  }
+  .add-times > button:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+}

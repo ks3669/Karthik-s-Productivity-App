@@ -5,7 +5,7 @@ import { Unfold } from '../../../core/ui/Unfold';
 import { useCloseOutside } from '../../../core/ui/useCloseOutside';
 import { addWhen, scheduleWords } from '../../../domain/reminders/inWords';
 import { REMINDER_CATEGORY_LABELS, type ReminderItem } from '../../../domain/reminders/types';
-import { useNarrow } from '../hooks/useNarrow';
+import { useNarrow } from '../../../core/ui/useNarrow';
 import type { ReminderDraft } from '../hooks/useReminderDraft';
 import { getDesktopAlertsState } from '../utils/alertPlan';
 import { useReminderAlerts } from './ReminderAlertsContext';

@@ -10,6 +10,7 @@ import { checkDeletion } from './deletion.mjs';
 import { checkDoNow } from './doNow.mjs';
 import { checkFocusCard } from './focusCard.mjs';
 import { checkHome } from './home.mjs';
+import { checkHomeBar } from './homeBar.mjs';
 import { checkLateEditor } from './lateEditor.mjs';
 import { onTop, openToday } from './leaves.mjs';
 import { checkLineBells } from './lineBells.mjs';
@@ -277,7 +278,7 @@ async function checkMain(browser, origin) {
     await page.locator('.ws-nav').getByRole('button', { name: 'Reminders', exact: true }).click();
     await page.getByLabel('Focus on reminder: Review release').click();
     await page.getByRole('button', { name: 'Open the Focus Timer' }).click();
-    await page.locator('input[aria-label="Current focus task"]').waitFor();
+    await page.locator('[aria-label="Current focus task"]').waitFor();
     await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');
     console.log('Reminders to focus timer passed');
 
@@ -303,12 +304,12 @@ async function checkMain(browser, origin) {
     await page.evaluate(() => { location.hash = 'home'; });
     // The line to find or add anything stands above the list of today, behind the number on Home.
     await openToday(page);
-    const search = page.locator('.universal-search-input');
-    const badge = page.locator('.universal-search-hint');
+    const search = page.locator('.today .universal-search-input');
+    const badge = page.locator('.today .universal-search-hint');
     await badge.getByText('Smart search', { exact: true }).waitFor();
     assert.match(await search.getAttribute('placeholder'), /by meaning/);
     await search.fill('launch plans');
-    const related = page.locator('.universal-search-results');
+    const related = page.locator('.today .universal-search-results');
     await related.getByText('Local release check', { exact: true }).waitFor();
     await related.getByText('Related by meaning', { exact: true }).waitFor();
     await search.fill('unrelated');
@@ -332,7 +333,7 @@ async function checkMain(browser, origin) {
     // Phones have no badge, so the results offer the same switch. A failure can be retried in place.
     await page.setViewportSize({ width: 390, height: 850 });
     await search.fill('launch plans');
-    const status = page.locator('.universal-search-results .smart-search-status');
+    const status = related.locator('.smart-search-status');
     await mockModel(true);
     await status.getByRole('button', { name: 'Turn on smart search' }).click();
     await status.getByRole('button', { name: 'Try again' }).waitFor();
@@ -565,7 +566,7 @@ async function checkMain(browser, origin) {
     await page.locator('.note-reader-body').getByText('Tomatoes and secret compost').waitFor();
     await open('home');
     const lookup = (await openToday(page)).getByRole('searchbox').first();
-    const results = page.locator('.universal-search-group').nth(1).locator('.universal-result-btn');
+    const results = page.locator('.today').getByRole('group', { name: /^Notes?\b/ }).locator('.universal-result-btn');
     const only = async (text, pill) => {
       await lookup.fill(text);
       await results.filter({ hasText: pill }).waitFor();
@@ -762,7 +763,7 @@ const WALKS = [
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders, checkPartsOfDay,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked,
-  checkMenu
+  checkMenu, checkHomeBar
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -773,7 +774,7 @@ const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
   checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar,
-  checkMenu
+  checkMenu, checkHomeBar
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

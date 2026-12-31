@@ -1,4 +1,4 @@
-import { MONTH_NAMES, SHORT_MONTH_NAMES, toIsoDate } from '../../../../domain/reminders/schedule';
+import { MONTH_NAMES, SHORT_MONTH_NAMES, toIsoDate } from '../../../domain/reminders/schedule';
 
 interface MonthChoiceProps {
   year: number;

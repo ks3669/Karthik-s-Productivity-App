@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Search, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { FindSign } from './FindSign';
 
 interface FindBoxProps {
   value: string;
@@ -23,7 +24,7 @@ export function FindBox({ value, onChange, label, isSign = false }: FindBoxProps
   return (
     <div className={`find${isSign ? ' is-sign' : ''}${value ? ' has-words' : ''}`} style={{ '--words': `${room}px` } as CSSProperties}>
       <label>
-        <Search size={isSign ? 17 : 14} aria-hidden="true" />
+        <FindSign size={isSign ? 17 : 14} aria-hidden="true" />
         <input
           ref={input}
           type="search"

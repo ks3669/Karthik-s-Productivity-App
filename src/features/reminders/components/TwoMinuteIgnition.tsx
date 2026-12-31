@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import { AddTime } from '../../../core/ui/AddTime';
 import { TwoMinuteLight } from '../../../core/ui/TwoMinuteLight';
 import { suggestStarterStep } from '../../../domain/reminders/avoidance';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { LONGEST_ROUND } from '../../../domain/round';
 import { StepWindow } from './StepWindow';
 
 const IGNITION_SECONDS = 120;
@@ -38,6 +40,8 @@ export function TwoMinuteIgnition({
 }: TwoMinuteIgnitionProps) {
   const [remaining, setRemaining] = useState(IGNITION_SECONDS);
   const [running, setRunning] = useState(true);
+  /** How long the clock is in all: the two minutes, and what somebody added to them. */
+  const [whole, setWhole] = useState(IGNITION_SECONDS);
 
   const firstOpenSub = reminder.subReminders.find((s) => !s.completed);
   const starterLabel = firstOpenSub ? firstOpenSub.title : suggestStarterStep(reminder);
@@ -54,7 +58,17 @@ export function TwoMinuteIgnition({
       if (left <= 0) setRunning(false);
     }, 250);
     return () => window.clearInterval(id);
-  }, [running, finished]);
+  }, [running, finished, whole]);
+
+  const addMinutes = (minutes: number) => {
+    const added = Math.min(minutes * 60, LONGEST_ROUND * 60 - whole);
+    if (added === 0 || remaining + added <= 0 || whole + added < IGNITION_SECONDS) return 0;
+    setWhole(whole + added);
+    setRemaining(remaining + added);
+    // One that was over goes on with them.
+    if (finished) setRunning(true);
+    return added / 60;
+  };
 
   return (
     <StepWindow
@@ -66,7 +80,7 @@ export function TwoMinuteIgnition({
       name={sprint ? `Quick sprint · ${sprint.position} of ${sprint.total}` : '2-Minute Ignition'}
       title={reminder.title}
       detail={`First tiny step: ${starterLabel}`}
-      light={!finished && <TwoMinuteLight isResting={!running} />}
+      light={!finished && <TwoMinuteLight key={whole} isResting={!running} whole={whole} gone={whole - remaining} />}
       isFirst={!sprint || sprint.position === 1}
       onClose={onClose}
       ways={
@@ -90,7 +104,7 @@ export function TwoMinuteIgnition({
           {finished
             ? 'You started. Keep going or call it a win?'
             : running
-              ? 'Just 2 minutes. Everything else can wait.'
+              ? `${whole === IGNITION_SECONDS ? 'Just 2 minutes' : 'One thing'}. Everything else can wait.`
               : 'Paused'}
         </p>
       </div>
@@ -123,6 +137,7 @@ export function TwoMinuteIgnition({
           </button>
         )}
       </div>
+      <AddTime className="ignition-time" onAdd={addMinutes} />
     </StepWindow>
   );
 }

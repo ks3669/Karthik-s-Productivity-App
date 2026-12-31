@@ -1,0 +1,228 @@
+/* What falls open below the line: the days, what the words can become, what was found, and a question when something
+   looks like a mistake. */
+@layer components {
+  .universal-search-results {
+    max-height: min(560px, calc(100dvh - 260px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
+    /* The page moves until this much is free below it. It still slides down a little while the page does. */
+    scroll-margin-bottom: 16px;
+  }
+  /* For a moment it still catches a second press, which would land on what lies below. */
+  .universal-search-results:not(.is-on) {
+    transition: opacity 0.18s var(--soft), transform 0.18s var(--soft), visibility 0s 0.35s;
+  }
+  /* The shade is on the line that Enter runs. The mouse picks it by moving, and never lights up a second one. */
+  .universal-result-btn:hover:not(.is-active) {
+    background: none;
+  }
+  .universal-result-btn > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .found-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0 12px;
+  }
+  .found-title,
+  .found-below {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A long title gives way first, so the time can be read. */
+  .found-line > small {
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .found-below {
+    display: block;
+    line-height: 1.25rem;
+  }
+  /* With large letters the few words before a found one fill a whole line on a phone, so it gets a second. */
+  @container stage (max-width: 16rem) {
+    .found-below {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+  }
+  /* The icon stands beside the title, also when something is below that. */
+  .universal-result-btn {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: center;
+  }
+  .universal-result-btn > svg {
+    margin-top: 3px;
+  }
+  .universal-result-btn > .found-enter {
+    margin-inline-end: 0;
+    opacity: 0.8;
+  }
+  .found-group + .found-group {
+    margin-top: 8px;
+  }
+  .found-group > .section-label {
+    margin: 0;
+    padding: 4px 12px 2px 8px;
+  }
+  .found-nothing {
+    margin: 0;
+    padding: 8px 12px 8px 39px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    overflow-wrap: anywhere;
+  }
+  /* What smart search has to say stands below the words, as quietly as the times. */
+  .universal-search-results .smart-search-status {
+    padding: 10px 12px 6px 39px;
+    background: none;
+    color: var(--pal-text-muted);
+  }
+  .universal-search-results .smart-search-status-btn {
+    color: inherit;
+  }
+  .universal-search-results .smart-search-status > button:nth-of-type(1) {
+    color: var(--ai);
+  }
+
+  /* ---------- Seven days ---------- */
+  .found-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    margin-bottom: 8px;
+  }
+  .found-day {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: 7px 0 6px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    transition: background-color var(--out) var(--soft), color var(--out) var(--soft);
+  }
+  .found-day > span {
+    color: var(--pal-text-muted);
+  }
+  .found-day > b {
+    font-size: var(--text-group);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5rem;
+  }
+  .found-day:hover {
+    background: var(--pal-hover);
+    transition-duration: 0.12s;
+  }
+  .found-day[aria-pressed='true'],
+  .found-day[aria-pressed='true'] > span {
+    background: var(--pal-accent);
+    color: var(--pal-accent-contrast);
+  }
+  .found-dots {
+    display: flex;
+    gap: 4px;
+    min-height: 6px;
+  }
+  .found-dots > .dot {
+    width: 6px;
+    height: 6px;
+  }
+  .found-day[aria-pressed='true'] .dot {
+    background: currentColor;
+  }
+
+  /* ---------- A question ---------- */
+  .found-question {
+    padding: 8px 12px 4px;
+  }
+  .found-asks {
+    margin: 0;
+    font-size: var(--text-group);
+    font-weight: 600;
+    line-height: 1.75rem;
+    overflow-wrap: anywhere;
+  }
+  .found-kept {
+    display: flex;
+    gap: 7px;
+    margin: 2px 0 0;
+    color: var(--pal-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    overflow-wrap: anywhere;
+  }
+  .found-kept > svg {
+    flex: none;
+    margin-top: 4px;
+    color: var(--pal-ok);
+  }
+  .found-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .found-answers > .btn {
+    min-height: 38px;
+    padding-inline: 18px;
+    font-size: var(--text-sm);
+  }
+  .found-question > :is(.when-cal, .field) {
+    margin-top: 12px;
+  }
+  .found-question > .when-cal {
+    width: 100%;
+  }
+  .found-question > .field {
+    display: block;
+    max-width: 22rem;
+    min-height: 40px;
+  }
+  .found-question > .found-hint {
+    min-height: 1.25rem;
+    margin: 4px 0 0 14px;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    line-height: 1.25rem;
+  }
+  .found-keep {
+    margin: 6px 0 4px -14px;
+  }
+
+  @media (max-width: 700px) {
+    .universal-search-results {
+      max-height: 52dvh;
+    }
+    /* Here the words somebody looks for stay whole. Without room behind them the time goes below, as in every list. */
+    .found-line {
+      flex-wrap: wrap;
+    }
+    .found-line > small {
+      max-width: 100%;
+    }
+    /* Enter is a key on the screen here, and the line needs the room. */
+    .universal-result-btn > .found-enter {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .found-answers > .btn,
+    .found-question > .field,
+    .found-keep {
+      min-height: 44px;
+    }
+  }
+}

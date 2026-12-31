@@ -15,11 +15,12 @@ import {
 import { scrollPageToTop } from './core/ui/ScrollPlace';
 import { Leaves } from './app/Leaves';
 import { SharesReminders, useSharedReminders } from './app/SharedReminders';
-import { KeepsHomeLine } from './app/KeepsHomeLine';
+import { KeepsHomeLine, useHomeLine } from './app/KeepsHomeLine';
 import { ErrorBoundary } from './core/ui/ErrorBoundary';
 import { loadMotion } from './core/ui/motionStart';
 import { askAgain } from './core/utils/askAgain';
 import { PAGES, loadPalette, pageOf, prefetchFrom } from './app/prefetch';
+import { useFound } from './app/useFound';
 import { addDays } from './domain/reminders/occurrence';
 import { toIsoDate } from './domain/reminders/schedule';
 import { HomePage } from './features/home';
@@ -120,6 +121,8 @@ function HomeAndLeaves({ view, onNavigate }: { view: AppView; onNavigate: (view:
 
 function Home({ onNavigate }: { onNavigate: (view: AppView) => void }) {
   const { reminders, card } = useSharedReminders();
+  const found = useFound();
+  const typed = useHomeLine();
   return (
     <HomePage
       reminders={reminders}
@@ -129,6 +132,9 @@ function Home({ onNavigate }: { onNavigate: (view: AppView) => void }) {
         onNavigate('calendar');
       }}
       onAbout={() => onNavigate('about')}
+      onNavigate={onNavigate}
+      found={found}
+      typed={typed}
     />
   );
 }

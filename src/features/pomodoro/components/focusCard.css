@@ -26,6 +26,16 @@
     margin: 2px 0;
     overflow-wrap: anywhere;
   }
+  .focus-card.has-long-title > .dialog-title {
+    font-size: var(--text-base);
+    line-height: 1.375rem;
+  }
+  .focus-card.is-longest > .dialog-title {
+    max-height: 38dvh;
+    overflow-y: auto;
+    font-size: var(--text-sm);
+    line-height: 1.1875rem;
+  }
   .focus-in > .section-label {
     grid-area: 1 / 2;
   }
@@ -70,6 +80,13 @@
   .focus-acts > .btn {
     min-height: 40px;
     font-size: var(--text-sm);
+  }
+  .focus-acts .add-time {
+    min-height: 40px;
+  }
+  .focus-acts .add-time > .btn {
+    min-height: 40px;
+    padding-inline: 12px;
   }
   .focus-acts > .btn-primary {
     margin-inline-end: 4px;

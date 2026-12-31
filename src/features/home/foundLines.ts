@@ -1,15 +1,19 @@
 import { splitTextByMatchedTerms, type UniversalNoteHit, type UniversalReminderHit } from '../../core/search/searchEngine';
-import { heardSchedule, readReminder } from '../../domain/reminders/readReminder';
-import { noteTitleFrom } from '../../domain/notes/title';
-import { scheduleWords, whenFound } from '../../domain/reminders/inWords';
+import { dueOn } from '../../domain/reminders/dayPlan';
+import { heardSchedule, readReminder, type ReadReminder } from '../../domain/reminders/readReminder';
+import { clockTime, scheduleWords, whenFound } from '../../domain/reminders/inWords';
+import { parseIsoDate } from '../../domain/reminders/schedule';
 import { isTooLong } from '../../domain/reminders/title';
 import type { ReminderItem } from '../../domain/reminders/types';
 
 /** One line below the white line on Home: something that was found, or an offer to do something with the words. */
 export interface FoundLine {
   id: string;
-  kind: 'reminder' | 'note' | 'add' | 'write';
+  /** `day` leads to a day of the calendar, and `many` makes a reminder of every pasted line. */
+  kind: 'reminder' | 'note' | 'add' | 'write' | 'day' | 'many';
   title: string;
+  /** What the heading above says to the eyes. Somebody who hears the page hears it with the line. */
+  spoken?: string;
   /** The words that were searched for and are in the line. */
   terms?: string[];
   isDone?: boolean;
@@ -97,6 +101,27 @@ function noteLine(hit: UniversalNoteHit): FoundLine {
   };
 }
 
+/** To write a note about it. What it will be called is what stands in the line above. */
+export const AS_NOTE: FoundLine = { id: 'write', kind: 'write', title: 'Write it as a note' };
+
+/** So many of a day are named. The others are in the calendar, one press away. */
+const OF_A_DAY = 4;
+const things = (count: number) => (count === 0 ? 'nothing yet' : count === 1 ? '1 thing' : `${count} things`);
+
+/** For somebody who typed only a day: the way into the calendar, and what is there already. */
+export function dayLines(day: string, saved: readonly ReminderItem[]): [FoundLine, ...FoundLine[]] {
+  const due = dueOn(saved, parseIsoDate(day));
+  return [
+    { id: `day-${day}`, kind: 'day', title: 'Open this day', side: things(due.length) },
+    ...due.slice(0, OF_A_DAY).map(({ reminder, minutes }): FoundLine => ({
+      id: `reminder-${reminder.id}`,
+      kind: 'reminder',
+      title: reminder.title.trim() || 'Untitled',
+      side: minutes === null ? 'any time' : clockTime(minutes)
+    }))
+  ];
+}
+
 /**
  * Everything that fits what was typed, in its order. Enter always does the first line: it adds what was
  * typed, unless something is called that. To open something by mistake loses the typed words, and to add
@@ -108,7 +133,8 @@ export function foundLines(
   typed: string,
   found: { reminders: UniversalReminderHit[]; notes: UniversalNoteHit[] },
   now: Date,
-  saved: readonly ReminderItem[]
+  saved: readonly ReminderItem[],
+  heard: ReadReminder = readReminder(typed.trim(), now)
 ): {
   /** What Enter does. A single letter is nothing to add, so it can be missing then. */
   first: FoundLine | null;
@@ -127,11 +153,9 @@ export function foundLines(
   const offers: FoundLine[] = [];
   // Somebody who pastes a whole page wants a note, and only there is room for all of it.
   if (words.length > 1 && !isTooLong(words)) {
-    const heard = readReminder(words, now);
-    const side = scheduleWords(heardSchedule(heard, now), now);
-    offers.push({ id: 'add', kind: 'add', title: `Remind me: ${heard.title}`, side });
+    offers.push({ id: 'add', kind: 'add', spoken: 'Remind me: ', title: heard.title, side: scheduleWords(heardSchedule(heard, now), now) });
   }
-  if (words.length > 1) offers.push({ id: 'write', kind: 'write', title: `Start a note: ${noteTitleFrom(words).title}` });
+  if (words.length > 1) offers.push(AS_NOTE);
 
   const hits = [...found.reminders, ...found.notes];
   const called = hits.filter((hit) => isCalled(hit, wordsOf(words)));

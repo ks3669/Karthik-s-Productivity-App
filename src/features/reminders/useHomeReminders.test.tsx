@@ -175,6 +175,43 @@ describe('the reminders on Home', () => {
     expect(await saved()).toEqual(['Task theirs', 'Task a']);
   });
 
+  it('keeps a day and a time that somebody pressed for the words', async () => {
+    await open([]);
+    await act(async () => void (await home.add('Call Sam Jan 38 3pm', { title: 'Call Sam', date: '2027-01-08', time: '15:00', tag: 'General' })));
+    await wait();
+    expect(home.all).toEqual([expect.objectContaining({ title: 'Call Sam', schedule: expect.objectContaining({ date: '2027-01-08', time: '15:00' }) })]);
+  });
+
+  it('makes a reminder of every line, thousands of them too, and takes all of them back with one press', async () => {
+    await open([reminder('a')]);
+    const lines = Array.from({ length: 1200 }, (_, at) => (at === 1 ? 'Call Sam Friday 3pm' : `Read page ${at + 1}`));
+    let isSaved = false;
+    await act(async () => { isSaved = await home.addMany(lines); });
+    await wait();
+    expect([isSaved, home.all.length, said()]).toEqual([true, 1201, '1,200 reminders added']);
+    expect(titles().slice(0, 3)).toEqual(['Read page 1', 'Call Sam', 'Read page 3']);
+    expect(home.all[1].schedule).toMatchObject({ date: '2026-12-25', time: '15:00' });
+    // One that was added since stays.
+    await act(async () => void (await home.add('Buy stamps')));
+    await act(async () => void (await home.addMany(['One', 'Two'])));
+    await wait();
+    await undo();
+    expect(titles().slice(0, 2)).toEqual(['Buy stamps', 'Read page 1']);
+    expect((await inStore()).length).toBe(1202);
+    // They are not in the bin, and another device does not bring them back.
+    const bin = await localStore.get<Array<{ title: string; purged?: boolean }>>(STORAGE_KEYS.REMINDERS_TRASH, []);
+    expect(bin.map(({ title, purged }) => [title, purged])).toEqual([['One', true], ['Two', true]]);
+  });
+
+  it('says it when the lines could not be saved, and saves none of them', async () => {
+    await open([reminder('a')]);
+    vi.spyOn(localStore, 'change').mockRejectedValue(new Error('The storage is full.'));
+    let isSaved = true;
+    await act(async () => { isSaved = await home.addMany(['One', 'Two']); });
+    await wait();
+    expect([isSaved, titles(), said()]).toEqual([false, ['Task a'], 'That was not saved. Your lines are still here']);
+  });
+
   it('says that words without a day count for today', async () => {
     await open([]);
     await act(async () => { await home.add('Buy stamps'); });

@@ -1,4 +1,5 @@
 import { inFrontOf, isAmount, isFraction, isNone, isOtherThing, type Around } from './notADay';
+import { readTime } from './readTime';
 import { parseIsoDate, toIsoDate } from './schedule';
 import type { RepeatFrequency } from './types';
 
@@ -39,7 +40,7 @@ export interface Phrase extends Meaning {
 
 export const MONTH =
   'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 export const DAY =
   'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat(?!\\s+nav)|sun';
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -56,7 +57,7 @@ const PARTS: Record<string, string> = {
 };
 /** These words only say when together with what follows, so they go with it. */
 const DUE = 'due\\s+(?:by\\s+|on\\s+)?|by\\s+|before\\s+';
-const BY = `(?:${DUE}|on\\s+)`;
+export const BY = `(?:${DUE}|on\\s+)`;
 /** What can stand between two days: "mon wed", "Mon/Wed", "Tuesday and Thursday", "Monday to Friday". */
 const NEXT = '(?:\\s*[,/&+–—-]\\s*(?:(?:and|or)\\s+)?|\\s+(?:(?:and|or|to|thru|through)\\s+)?)';
 const OTHER_DAYS = `(?:${NEXT}(?:${DAY}))*`;
@@ -130,6 +131,16 @@ function everyWeekOn(days: number[]): Pick<Meaning, 'repeat' | 'weeklyDays'> {
   if (days.length === 7) return { repeat: 'daily' };
   return String(days) === String(WORKDAYS) ? { repeat: 'weekdays' } : { repeat: 'weekly', weeklyDays: days };
 }
+
+const A_DAY = `(?:${DAY}|today|tomorrow|tmrw|tonight|${PART})`;
+/** In front of a time without am or pm: a day belongs to it, also one of the calendar like "Jan 10" and "1/10". */
+const BESIDE_A_DAY = new RegExp(`(?:^|[\\s,;:([])(?:${A_DAY}|(?:${MONTH})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2})[\\s,–—-]+$`, 'i');
+const DAY_BEHIND = new RegExp(`^[\\s,]+(?:on\\s+)?(?:${A_DAY}|${MONTH})(?![\\p{L}\\p{N}])`, 'iu');
+/** "John 3:15", "won 3:10", "in 4:30", "a ratio of 16:10": two numbers with a colon that are no time of day. */
+export const NO_CLOCK =
+  /\b(?:in|under|within|for|sub|took|lasts?|lasted|won|lost|beat|score[ds]?|ratio|aspect|pace|versions?|tracks?|verses?|chapters?|psalms?|proverbs|genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|job|ecclesiastes|isaiah|jeremiah|ezekiel|daniel|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|hebrews|james|peter|jude|revelation|surah|quran|gita)(?:\s+of)?\s+$/i;
+
+export const HAS_FORMAT = /^\s+(?:ratio|scale|model|aspect|format|monitor|screen|display|video|pace|split)(?!\p{L})/iu;
 
 const RHYTHMS: Record<string, RepeatFrequency> = {
   day: 'daily',
@@ -252,6 +263,16 @@ const RULES: Rule[] = [
       return { date, isCalendar: true, clarity: before ? 'clear' : 'named' };
     }
   ],
+  // On 15 January, 15th of Jan 2027. "2 mar" alone can be anything, and so can "5 may".
+  [
+    `(${BY})?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH})\\.?(?:,?\\s+(20\\d{2}))?`,
+    ([, before, day, month, year], now, { behind }) => {
+      if (!month || (!year && /^\s+\d{1,2}(?:st|nd|rd|th)?(?![\d:/]|\s*[ap]\.?m)/i.test(behind))) return null;
+      const date = calendarDay(now, monthOf(month), Number(day), year ? Number(year) : undefined);
+      const isPlainWord = !before && !year && /^(?:may|mar|march)$/.test(month);
+      return date ? { date, isCalendar: true, clarity: before ? 'clear' : isPlainWord ? 'maybe' : 'named' } : null;
+    }
+  ],
   // Times. From five to six it begins at five.
   [
     `(?:from\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(?:([ap])\\.?m\\.?)?\\s*[-–—]\\s*${CLOCK}`,
@@ -268,6 +289,18 @@ const RULES: Rule[] = [
     ([, before, hours, minutes, half]) => {
       const time = clock(hours, minutes, half);
       return time ? { time, clarity: before ? 'clear' : 'named' } : null;
+    }
+  ],
+  // 3:30 without am or pm, as it stands on a clock. One like 3:16 is as often a verse or a score, so it needs its day.
+  [
+    '((?:at|@|by|before|around)\\s*)?(\\d{1,2}:[0-5]\\d)(?!\\s*[ap]\\.?m)',
+    ([, word, digits], _, { before, behind }) => {
+      const time = readTime(digits ?? '');
+      if (!time || NO_CLOCK.test(before) || HAS_FORMAT.test(behind)) return null;
+      const isRound = /[05]$/.test(digits!);
+      if (word) return { time, clarity: 'clear' };
+      if (!isRound && !BESIDE_A_DAY.test(before) && !DAY_BEHIND.test(behind)) return null;
+      return { time, clarity: isRound ? 'named' : 'maybe' };
     }
   ],
   [`(?:in\\s+(?:the\\s+)?|this\\s+|by\\s+)(${PART})`, ([, part]) => ({ ...partOf(part), clarity: 'clear' })],

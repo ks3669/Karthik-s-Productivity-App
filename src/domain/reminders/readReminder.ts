@@ -1,5 +1,5 @@
 import { titleFrom } from '../notes/title';
-import { takeOut, urgentAt } from './findWhen';
+import { findWhen, takeOut, urgentAt } from './findWhen';
 import { parseReminderDraft } from './parseReminder';
 import { toIsoDate } from './schedule';
 import type { ReminderSchedule, RepeatFrequency } from './types';
@@ -44,3 +44,21 @@ export function heardSchedule({ date, time, repeat, weeklyDays }: ReadReminder, 
 
 /** Whether the words also said when, so that they are more than a name. */
 export const saysWhen = ({ date, time, repeat }: ReadReminder) => Boolean(date || time || repeat);
+
+/** Whether the words name a day of their own, or a rhythm. A time alone does not: that is for today or tomorrow. */
+export function namesDay(words: string, now: Date): boolean {
+  const { date, repeat } = findWhen(words, now);
+  return date !== null || repeat !== 'none';
+}
+
+/** Whether the words say when and nothing else: "Friday", "jan 10 3pm". No words at all are the same here. */
+export function isOnlyWhen(typed: string, now: Date): boolean {
+  const words = typed.replace(/\s+/g, ' ').trim();
+  return !/[\p{L}\p{N}]/u.test(takeOut(words, findWhen(words, now).places));
+}
+
+/** The day that was typed when nothing else was: "Friday", "jan 10". Such words look for a day, and are nothing to do. */
+export function dayAlone(typed: string, now: Date): string | null {
+  const { date, time, repeat } = findWhen(typed.trim(), now);
+  return date && !time && repeat === 'none' && isOnlyWhen(typed, now) ? date : null;
+}

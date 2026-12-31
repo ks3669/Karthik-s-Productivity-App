@@ -1,6 +1,6 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 import type { CalendarView } from './calendarModel';
-import { isStill } from './when/opened';
+import { isStill } from '../../../core/ui/isStill';
 
 interface SettlingCalendarProps {
   /** The calendar around it. */

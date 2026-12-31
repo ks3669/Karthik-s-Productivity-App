@@ -1,7 +1,7 @@
 /* The frame around every page. */
 @layer components {
   .ws-shell {
-    --side: 232px;
+    --side: 14.5rem;
     --rail: 56px;
     --gutter: 32px;
     position: relative;
@@ -13,6 +13,11 @@
     overflow: hidden;
     /* Also not by the browser itself, when the keyboard goes to something outside. */
     overflow: clip;
+  }
+  /* Opened over the page it has one button more beside its name. The name needs that much room on top, also in the
+     bigger letters of a wide screen. */
+  .ws-shell:is([data-sidebar='auto'], [data-sidebar='hidden']) {
+    --side: 16.5rem;
   }
   .ws-shell[data-sidebar='auto'] {
     grid-template-columns: var(--rail) minmax(0, 1fr);
@@ -78,6 +83,10 @@
   }
   .ws-brand-mark {
     flex: none;
+  }
+  .ws-brand > .ws-nav-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .ws-side-btn {
     width: 28px;

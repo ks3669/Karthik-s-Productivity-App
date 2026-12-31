@@ -84,7 +84,7 @@ async function checkWriting(browser, site) {
   await later(page, 5);
   assert.equal(await release(page), '1', 'Nothing changes while somebody looks at it');
   // Half a sentence on Home waits too, although another page is open.
-  const home = page.getByRole('searchbox', { name: /notes and reminders, or add one/ });
+  const home = page.locator('.today').getByRole('searchbox', { name: /notes and reminders, or add one/ });
   const go = view => page.evaluate(name => { location.hash = name; }, view);
   await go('home');
   await openToday(page);

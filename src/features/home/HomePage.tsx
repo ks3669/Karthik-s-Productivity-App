@@ -1,24 +1,32 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useAuth } from '../../core/auth/AuthContext';
 import { nameFor } from '../../core/auth/calledName';
-import { useOptionalAppTheme } from '../../core/theme/ThemeContext';
+import { useOptionalAppTheme, type AppView } from '../../core/theme/ThemeContext';
 import { leafKey, openLeaf } from '../../core/ui/leaves';
 import { Sky } from '../../core/ui/Sky';
 import { dayAtAGlance } from './days';
+import type { FindRestProps } from './components/FindBar';
 import { Foot } from './components/Foot';
+import { HomeBar } from './components/HomeBar';
+import type { HomeLine } from './homeLine';
 import type { HomeReminders } from './reminders';
 import { secondsLeft, type StartRun } from './startRun';
 import type { StartCard } from './useStartCard';
 import './home.css';
 
 interface HomePageProps {
-  reminders: Pick<HomeReminders, 'now' | 'all' | 'isRead'>;
+  reminders: Pick<HomeReminders, 'now' | 'all' | 'isRead' | 'add' | 'addMany' | 'takenBack'>;
   /** What "Start now" begins with. */
   card: StartCard;
   /** Everything for today is done: to the calendar, at tomorrow. */
   onPlanTomorrow: () => void;
   onAbout: () => void;
+  onNavigate: (view: AppView) => void;
+  /** What falls open below the line. Null until it is there, and asked for when somebody comes near. */
+  found: { Rest: ComponentType<FindRestProps> | null; near: () => void };
+  /** What is typed in the line. It outlives the page. */
+  typed?: HomeLine;
 }
 
 function greetingAt(hour: number): string {
@@ -28,9 +36,10 @@ function greetingAt(hour: number): string {
 
 /**
  * The first page: the date, a greeting, how much there is today, and one button to begin. No single task is named
- * here. Whoever wants to see them presses the number, and everything else about today lies behind it.
+ * here. Whoever wants to see them presses the number, and everything else about today lies behind it. The line below the
+ * button finds everything and takes everything, for whoever came with something in mind.
  */
-export function HomePage({ reminders, card, onPlanTomorrow, onAbout }: HomePageProps) {
+export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate, found, typed }: HomePageProps) {
   const { user, status } = useAuth();
   const { now, all, isRead } = reminders;
   const settings = useOptionalAppTheme()?.settings;
@@ -77,6 +86,7 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout }: HomePageP
           </>
         )}
       </div>
+      <HomeBar reminders={reminders} onNavigate={onNavigate} found={found} typed={typed} />
       {/* Whoever does not know the app yet can read here what it does with their data. */}
       {status === 'guest' && <Foot onAbout={onAbout} />}
     </section>

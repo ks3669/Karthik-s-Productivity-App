@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setActiveUserScopeId } from '../../core/storage/scope';
 import { advanceSprint, startSprint } from '../../domain/reminders/sprint';
 import type { ReminderItem } from '../../domain/reminders/types';
-import { nextRun, restOrGoOn, runSummary, secondsLeft, TWO_MINUTES, useStartRun, type StartRun } from './startRun';
+import { nextRun, restOrGoOn, runSummary, secondsLeft, TWO_MINUTES, useStartRun, withMinutes, type StartRun } from './startRun';
 
 const NOW = new Date(2026, 11, 23, 10, 15);
 const task = (id: string, more: Partial<ReminderItem> = {}) =>
@@ -30,6 +30,35 @@ describe('two minutes', () => {
     expect([resting.endsAt, secondsLeft(resting, later(30)), secondsLeft(resting, later(900))]).toEqual([null, 90, 90]);
     const goingOn = restOrGoOn(resting, later(900));
     expect([secondsLeft(goingOn, later(900)), secondsLeft(goingOn, later(990))]).toEqual([90, 0]);
+  });
+});
+
+describe('more time', () => {
+  const run = nextRun(startSprint(['a']), [task('a')], NOW)!;
+
+  it('comes on top of what is left, and can be taken back', () => {
+    const longer = withMinutes(run, 10, later(30));
+    expect([secondsLeft(longer, later(30)), secondsLeft(longer, later(90)), longer.length]).toEqual([690, 630, 720_000]);
+    expect(secondsLeft(withMinutes(longer, -10, later(60)), later(60))).toBe(60);
+    // The device's clock was set back: never more than the clock is long.
+    expect(secondsLeft(longer, later(-3600))).toBe(720);
+  });
+
+  it('makes one go on that was over, and lets one rest that is paused', () => {
+    const again = withMinutes(run, 5, later(500));
+    expect([secondsLeft(again, later(500)), secondsLeft(again, later(560))]).toEqual([300, 240]);
+    const resting = withMinutes(restOrGoOn(run, later(30)), 5, later(900));
+    expect([resting.endsAt, secondsLeft(resting, later(5000))]).toEqual([null, 390]);
+    expect(secondsLeft(restOrGoOn(resting, later(5000)), later(5010))).toBe(380);
+  });
+
+  it('ends at three hours, and never takes away what has passed', () => {
+    const hours = [60, 60, 60, 60].reduce((longer, minutes) => withMinutes(longer, minutes, later(0)), run);
+    expect(hours.length).toBe(180 * 60_000);
+    expect(withMinutes(hours, 5, later(0))).toBe(hours);
+    const longer = withMinutes(run, 5, later(0));
+    expect(withMinutes(longer, -5, later(200))).toBe(longer);
+    expect(withMinutes(run, -5, later(0))).toBe(run);
   });
 });
 

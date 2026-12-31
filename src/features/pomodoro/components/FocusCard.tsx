@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { Check, Maximize2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
+import { AddTime } from '../../../core/ui/AddTime';
 import { Dialog, Overlay } from '../../../core/ui/Dialog';
+import { KIND_LINE } from '../../../core/ui/KindLine';
 import { MoreMenu } from '../../../core/ui/MoreMenu';
 import { useSay } from '../../../core/ui/useSay';
 import { clockTime } from '../../../domain/reminders/inWords';
@@ -196,9 +198,11 @@ export function FocusCard({ asked, reminders, onDone, onOpenTimer }: FocusCardPr
           ),
           title,
           detail: until(),
-          say: 'One thing. Everything else can wait.',
+          say: KIND_LINE,
+          isKind: true,
           acts: [{ words: 'Done', run: done }, pause],
-          menu: [{ words: '+5 minutes', run: () => pomo.addMinutes(5) }, list, stop]
+          more: <AddTime onAdd={pomo.addMinutes} />,
+          menu: [list, stop]
         };
       default:
         return task && {
@@ -270,6 +274,8 @@ interface CardProps {
   title: string;
   detail: string;
   say: string;
+  /** It is the quiet line for somebody who is in the middle of something. */
+  isKind?: boolean;
   /** What stands in the ring. Without it there is a tick: the time is over. */
   time?: string;
   spoken?: string;
@@ -280,13 +286,20 @@ interface CardProps {
   /** Stands in front of the others, for a button that is more than a press. */
   main?: ReactNode;
   acts: Act[];
+  /** Stands behind them. */
+  more?: ReactNode;
   menu?: Act[];
   onClose: () => void;
   onOpenTimer?: () => void;
 }
 
+/** All words of a long reminder are on the card, in smaller letters, so that it still fits a phone. */
+const lengthOf = (title: string) => (title.length > 220 ? ' has-long-title is-longest' : title.length > 80 ? ' has-long-title' : '');
+
 /** Only draws what it is told. So while it fades away it still shows what it showed. */
-function Card({ view, name, title, detail, say, time, spoken, left, isPale, isAtOnce, main, acts, menu, onClose, onOpenTimer }: CardProps) {
+function Card({
+  view, name, title, detail, say, isKind, time, spoken, left, isPale, isAtOnce, main, acts, more, menu, onClose, onOpenTimer
+}: CardProps) {
   const answers = useRef<HTMLDivElement>(null);
   const since = useRef({ view, at: 0 });
   if (since.current.view !== view) since.current = { view, at: Date.now() };
@@ -301,11 +314,11 @@ function Card({ view, name, title, detail, say, time, spoken, left, isPale, isAt
   }, [view]);
 
   return (
-    <Dialog title={title} className="is-island focus-card" onClose={onClose}>
+    <Dialog title={title} className={`is-island focus-card${lengthOf(title)}`} onClose={onClose}>
       <div className="focus-in" data-view={view}>
         <p className="section-label">{name}</p>
         <p className="focus-detail">{detail}</p>
-        <p id="focus-hold-hint" className="focus-say" role="status">
+        <p id="focus-hold-hint" className={`focus-say${isKind ? ' kind-line' : ''}`} role="status">
           {say}
         </p>
         <div className="focus-dial" role="timer" aria-live="off">
@@ -325,6 +338,7 @@ function Card({ view, name, title, detail, say, time, spoken, left, isPale, isAt
               {words}
             </button>
           ))}
+          {more}
         </div>
         <div className="focus-ways">
           {onOpenTimer && (

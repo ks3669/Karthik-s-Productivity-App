@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { defaultAvatar, validAvatar } from '../avatar/avatarModel';
+import { FindSign } from '../ui/FindSign';
 import { explain, isActive, names, rpc, type Access, type CopyGroup, type Invitation, type Snapshot } from './api';
 import { More, Trouble } from './parts';
 
@@ -91,7 +91,7 @@ export function Invite({ uid, note, joined, busy, send, cancel }: Props) {
         <>
           <label className="field-label" htmlFor="cn-recipient">Who would you like to invite?</label>
           <div className="field-box">
-            <Search size={17} aria-hidden="true" />
+            <FindSign size={17} aria-hidden="true" />
             <input
               id="cn-recipient"
               autoFocus
