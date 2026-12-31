@@ -104,28 +104,42 @@
     font-weight: 400;
   }
 
-  /* The words fill the middle there. Beside the number and the button is room, however many lines the greeting has. */
-  @media (max-width: 700px), (orientation: portrait) {
+  /* The words fill the middle there. Beside the number and the button is room, also with a greeting of several lines. */
+  @media (orientation: portrait) {
+    .home {
+      --moon: 205px;
+    }
+  }
+  @media (max-width: 700px) {
     .home {
       --moon: 170px;
     }
   }
   /* On a phone the date stands in the line of the bar, between its signs. */
-  @media (max-width: 700px) and (min-height: 481px) {
-    body[data-backdrop='picture'] .home:not(.ws-notice ~ .home) .home-date {
+  @media (min-width: 341px) and (max-width: 700px) and (min-height: 481px) {
+    body[data-backdrop='picture'] .home:not(.ws-notice ~ *) .home-date {
       position: relative;
       top: calc(var(--up-by) - var(--down) - 43px);
     }
   }
+  @media (max-width: 389px) and (min-height: 481px) {
+    body[data-backdrop='picture'] .home-date {
+      font-size: var(--text-base);
+    }
+  }
 
-  /* Without the picture there is room above and below on every screen. */
+  /* Without the picture they stand in the middle of the page, and go up by making room below them. That takes only what
+     is free, so no word gets lost in a low window. */
   :where(body:not([data-backdrop='picture'])) .home {
-    --up-by: var(--most);
+    --up-by: 0px;
   }
   body:not([data-backdrop='picture']) .home > .hello {
     margin-top: auto;
   }
   body:not([data-backdrop='picture']) .home > .home-bar {
+    box-sizing: border-box;
+    flex: 1 0 auto;
+    max-height: calc(var(--tall) + 192px + 6vh);
     margin-bottom: auto;
     padding-bottom: 6vh;
   }
@@ -151,6 +165,12 @@
     }
     .home-start {
       margin-top: 20px;
+    }
+  }
+  /* On the narrowest phones no date fits between the signs. */
+  @media (max-width: 340px) {
+    .home {
+      --up-by: min(var(--most), var(--down));
     }
   }
   /* A phone that lies on its side. */

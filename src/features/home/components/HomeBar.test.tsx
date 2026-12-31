@@ -188,5 +188,18 @@ describe('the line on Home', () => {
       await act(async () => void view.dispatchEvent(new Event('resize')));
       expect(room()).toEqual([true, '-462px', '400px']);
     });
+
+    it('stays below the bar, though the page itself reaches up behind it', async () => {
+      small(true);
+      seen(900);
+      stand(560, 56);
+      await show(FindRest);
+      const page = bar().closest('.home')!.parentElement!;
+      page.style.paddingTop = '58px';
+      await act(async () => input().focus());
+      await type('milk');
+      expect(room()).toEqual([true, '-436px', '662px']);
+      page.style.paddingTop = '';
+    });
   });
 });

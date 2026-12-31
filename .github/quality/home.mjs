@@ -483,6 +483,11 @@ async function thePicture(browser, origin) {
       return words.getBoundingClientRect().toJSON();
     });
     assert(date.top >= 0 && signs.every(one => one.right <= date.left || one.left >= date.right || one.bottom <= date.top + 4), `The date is free ${JSON.stringify([date, signs])} ${where}`);
+    // The line has the place where the button was: everything went up by as much as lies between the two.
+    if (height >= 800) {
+      const up = await page.locator('.home-now').evaluate(one => -parseFloat(getComputedStyle(one).top));
+      assert(Math.abs(line.top - words[3].top - up) <= 6, `The line stands where the button was: ${up} ${where}`);
+    }
     // The line stands below the button, with a little air, and is no wider than one can read.
     const air = line.top - words[3].bottom;
     assert(Math.abs((line.left + line.right) / 2 - middle) <= 2 && line.left >= sky.left + 8 && line.width <= 760 && line.height >= 48 && air >= 12 && air <= 60, 'The line stands below the button ' + where);
@@ -654,15 +659,15 @@ async function theBackground(browser, origin) {
   const [colours] = await behind();
   await choose('Only colors');
   assert.deepEqual(await behind(), [colours, 0], 'The colours stay and the picture goes');
-  // Without it there is room above and below. The line to type in stands where the button would be in the middle, so all
-  // of them are 96px higher than the middle.
-  for (const [width, height] of [[390, 844], [1440, 800]]) {
+  // Without it the words stand in the middle of the window. The line to type in has the place of the button there, so all
+  // of them are 96px higher. In a low window they only go as far up as there is room, and none is cut.
+  for (const [width, height] of [[390, 844], [1440, 800], [390, 664], [360, 640], [1024, 600]]) {
     await resize(page, { width, height });
     const { above, below } = await page.evaluate(() => {
       const [page, first, last, foot] = ['.home', '.hello', '.home .pill', '.home-footer-row'].map(part => document.querySelector(part).getBoundingClientRect());
       return { above: first.top - page.top, below: foot.top - last.bottom };
     });
-    assert(above > 0 && Math.abs(below - above - 192) <= 60, `The line stands in the middle at ${width}: ${above}, ${below}`);
+    assert(above >= 0 && (height < 800 || Math.abs(below - above - 192) <= 60), `The line stands in the middle at ${width}, ${height}: ${above}, ${below}`);
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await choose('Plain');
