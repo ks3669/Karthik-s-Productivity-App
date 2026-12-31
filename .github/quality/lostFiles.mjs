@@ -16,24 +16,32 @@ const isStyled = page => page.waitForFunction(() => {
   return home && getComputedStyle(home).display === 'flex';
 });
 
+/** Runs in the page, each time it is loaded. The empty page before the first one keeps nothing. */
+function countLoads() {
+  try {
+    sessionStorage.setItem('page-loads', Number(sessionStorage.getItem('page-loads')) + 1);
+  } catch { /* That is the empty one. */ }
+}
+
 /**
- * A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it, and `loads` how
- * often the page itself was loaded. The first script can be asked for once more after the app is there: parts that are
+ * A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it, and `loads` says
+ * how often the page itself was loaded. The first script can be asked for once more after the app is there: parts that are
  * loaded ahead name it as something they need, and Safari's engine asks for it again then.
  */
 async function visit(browser, origin, file, times, { before, address = '/#home', answer = route => route.continue() } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
   context.setDefaultTimeout(10_000);
+  await context.addInitScript(countLoads);
   if (before) await context.addInitScript(before);
   const page = await context.newPage();
-  const wifi = { asked: 0, loads: 0, times, answer };
-  page.on('request', request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) wifi.loads += 1; });
+  const wifi = { asked: 0, times, answer };
   await page.route(file, route => {
     wifi.asked += 1;
     return wifi.asked <= wifi.times ? route.abort('connectionreset') : wifi.answer(route);
   });
   await page.goto(origin + address, { waitUntil: 'commit' });
-  return { page, wifi, close: () => context.close() };
+  const loads = () => page.evaluate(() => Number(sessionStorage.getItem('page-loads')));
+  return { page, wifi, loads, close: () => context.close() };
 }
 
 /** Runs in the page: writes down each notice when it appears. Some stand there for half a second, too short to look for them. */
@@ -51,19 +59,19 @@ const wroteDown = async (page, words) => {
 };
 
 async function appItself({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
+  const { page, loads, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
   await page.locator('.home h1').waitFor();
   await isStyled(page);
-  assert.equal(wifi.loads, 3, 'It was loaded again for each time that the app got lost, and not once more');
+  assert.equal(await loads(), 3, 'It was loaded again for each time that the app got lost, and not once more');
   await wroteDown(page, 'Weak connection. Trying again…');
   await close();
 }
 
 /** Somebody presses the link in a mail, and the app gets lost at that moment. What the link said still has to be told. */
 async function linkOfAMail({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
+  const { page, loads, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
   await page.getByText(/^This link is too old or was used already\./).waitFor();
-  assert.equal(wifi.loads, 2);
+  assert.equal(await loads(), 2);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
