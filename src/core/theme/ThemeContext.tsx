@@ -65,8 +65,8 @@ export const THEME_PALETTE_OPTIONS: PaletteCatalogEntry[] = [
     lightLabel: 'Paper',
     darkLabel: 'Ink',
     description: 'White by day, black by night, and greys. No colour asks for attention.',
-    lightSwatches: ['#ffffff', '#ececec', '#111111'],
-    darkSwatches: ['#000000', '#202020', '#ffffff']
+    lightSwatches: ['#ffffff', '#ebebf0', '#000000'],
+    darkSwatches: ['#000000', '#2c2c2e', '#ffffff']
   },
   {
     id: 'classic',
