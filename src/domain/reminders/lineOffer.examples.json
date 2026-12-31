@@ -1,0 +1,4596 @@
+{
+ "about": "Made-up lines of notes, each with what a careful person would do: offer a reminder, stay silent, or either. For lineOffer.test.ts. The two blind sets were written by somebody who did not know the rule.",
+ "now": "2026-12-23T09:00",
+ "whenBuilt": {
+  "offer": 288,
+  "found": 206,
+  "silent": 422,
+  "wrong": 0
+ },
+ "lines": [
+  {
+   "words": "Call the dentist tomorrow 3pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Dentist Friday 3pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Send Pia the draft by Friday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Pay rent on Jan 1",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Mom's birthday Jan 12",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Team meeting tomorrow 10am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Flight to Austin Mar 3 6:15am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Submit the grades by Monday 5pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Renew passport next week",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Email Prof. Otte tomorrow morning",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Pick up the parcel at 5pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Water the plants every Monday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Take out the trash every Tuesday evening",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "remind me to call mom",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Remind me to call mom on Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Don't forget to bring the charger",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Remember to sign the form by Friday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "TODO: update the syllabus",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Todo: grade lab 3 tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Need to pay the electricity bill by Dec 30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Have to return the library books on Saturday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Friday: call the landlord",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Lunch with Sam on Thursday at noon",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Oil change Saturday 10am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "CS 396 assignment due Jan 15",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Grade the midterms by Jan 8",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Check the oven in 20 minutes",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Call mom tonight",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Doctor appointment Jan 5 at 2:30pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Start the laundry at 6pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Print the tickets tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Meet Ravi at 4pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Parent teacher conference Thursday 6pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Yoga class every Wed 7am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Car registration due by Jan 31",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Dinner with the Patels Saturday 7pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Interview with Nadia Jan 4 10am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Hand in exercise sheet 5 on Tuesday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Reply to Dieter by tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Please call the bank tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Vet appointment for Milo next Friday 9am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Exam Feb 19 8:30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Take the car to the garage on Monday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Order new glasses this weekend",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "I need to book the flights by Friday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "We have to send the invoice tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Must renew the car insurance by Jan 15",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Should call grandma on Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Ask Bram about the second talk tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Bring the signed form on Monday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Back up the laptop tonight",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Follow up with the recruiter next week",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Standup every weekday 9:30am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Gym every Monday and Thursday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Rent due Jan 1",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Lab 4 due Friday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Haircut Saturday 11am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Wedding anniversary Feb 14",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Passport photos tomorrow 2pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Zoom with advisor Jan 6 at 3pm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Text Priya tomorrow at 8am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Cancel the gym membership by Dec 31",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Sale ends Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Library books due Dec 28",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Remind me about the oil change next Friday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Do not forget to lock the lab",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Don't forget mom's birthday on Jan 12",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "To do: fix the projector",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "To-do: laundry tomorrow",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Pay the credit card on the 5th",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Need to pay the electricity bill by the 30th",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Send Pia the draft by Friday",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "get the logo as a file tomorrow",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "ask about opening hours on Monday",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Milk and eggs today 6pm",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Renew the domain on Jan 3",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Grade quiz 2 by Sunday night",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Call the plumber tomorrow",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Summer party July 4",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Pay the deposit by Friday",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "new outline to her before the 15th",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Book the venue tomorrow",
+   "kind": "number",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Send invitations on Jan 5",
+   "kind": "number",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Call the dentist Jan 38",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Remind me to pay rent at 3:80",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Pay Sam on Feb 30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Submit the report on June 31",
+   "kind": "box",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Email the committee by 25:00",
+   "kind": "plain",
+   "label": "offer",
+   "set": "first"
+  },
+  {
+   "words": "Called the dentist yesterday, they open at 8",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Met Ravi on Friday, he liked the draft",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Sat 3 Jan: came home, water under the sink, floor already soft.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Mon: called the insurance, 40 min music, then a Mr Falk.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Tue: plumber, says the hose of the dishwasher was cracked, bill 164",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "He comes Thursday between 9 and 13",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Petra is leaving at the end of March",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Mara is on holiday 27 Jan to 7 Feb",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "The meeting room is double booked every Thursday, somebody should talk to the people from the 2nd floor",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "The gym is closed every Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Finished 21:40, I took the leftover cake home.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Should I call the dentist tomorrow?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "What time is the meeting on Friday?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Buy tickets for Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Prepare the Friday report",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Watch Freaky Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Sun cream for the trip",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Read chapter 3/4",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "John 3:16",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Ratio 16:10 monitor",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "The 3pm train was late again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "We talked about the launch on Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "I think the deadline is tomorrow",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "It rained all day today",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Great lecture today, learned about RSA",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Meeting notes Dec 23",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Journal Dec 23",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Standup Dec 23",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Call mom",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Dentist",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "need to buy milk",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "I have to say, the cake was great",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "We must have met in 2019",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Remember the Alamo",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Yesterday I called mom at 5pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Paid rent on Jan 1",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Sent the draft to Pia on Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Booked the hotel for March 3",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Open Mon-Fri 9am-5pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Office hours: Tue and Thu 2-4pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Lecture mon 9am, lab wed 11am",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Class moved from Friday to Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Due date was Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Tomorrow",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Friday 3pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Notes from Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Today was exhausting",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Tonight we celebrate",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Today I learned that TipTap has decorations",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Tomorrow is another day",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Next week will be busy",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "See you tomorrow",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Good morning",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Store opens at 9am",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Library closes at 6pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Sunset at 5:20pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "The store opens at 9am",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Lab report was due Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Homework: read pages 48 to 55",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Called at 10, he picked up on the third try.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Opening hours: 9am-5pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Take 1/2 cup of flour",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Bake at 350 for 25 minutes",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Mix in 2 eggs and stir for 5 minutes",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Simmer for 20 minutes, then rest",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "RSA was invented in 1977",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Kyber round 3 finished in 2022",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Shor's algorithm breaks RSA in polynomial time",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Key size 3072 bits by 2030 per NIST",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Chapter 5 covers lattices, exam on that",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Midterm average was 78 on Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Students asked for an extension until Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "She needs an answer until the end of next week",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Petra tells the team on Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Devin sets up the sender records on Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Oskar tells the two who are still waiting",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Next sync same time, Devin brings cake because he lost the bet",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Plot 9 is free from March",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Black Friday deals start at midnight",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Meeting Friday 3pm",
+   "kind": "other",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Call the dentist tomorrow 3pm",
+   "kind": "other",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Call me tomorrow at 5pm",
+   "kind": "other",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Buy soil",
+   "kind": "box",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Warm jackets",
+   "kind": "box",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Calvin cycle: in the stroma, uses ATP + NADPH to build sugar from CO2",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Mara: finished the new settings page, waiting for texts",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "8 to 10 interviews are enough",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Wage statement is there",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "The shredder can be borrowed again, key at Harald's",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Handys bleiben zu Hause",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Morgen um 10 Zahnarzt anrufen",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Llamar al dentista mañana a las 3",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Buy 38 dec 24 lights",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Dec 100 pushups",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "We may 50 percent",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Half marathon training plan week 3/4",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Budget: 12/31 final numbers",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Password hint is on the yellow note",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "https://example.com/meeting?date=friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Email from sam@friday.com about Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "\"Call me tomorrow\" she said",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Movie night: The Day After Tomorrow",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Listen to Blue Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Monday blues",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Every day I write three pages",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "As of today the price is 4.50",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Last Friday was great",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Next Friday would be the 2nd anniversary of the lab",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Weather tomorrow: rain",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Mood today: tired",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Dinner tonight was amazing",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Slept badly last night",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Woke up at 6am",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Ran 5k this morning",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Gym at 6am felt great",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Coffee with Maya tomorrow?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Maybe call the bank on Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "If it rains tomorrow we stay home",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Not sure if the party is on Saturday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Prof said the exam might move to Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Thursday's lecture covered Kyber",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "3pm-ish coffee",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Around 3pm the power went out",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "At 9am the server crashed again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Server crashed at 9am",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Meeting moved to 3pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Demo went well on Tuesday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Talk by Dr. Lee on Friday was cancelled",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Paper accepted Dec 30!",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Grades posted Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Shipped Dec 22",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Don't forget how good this felt",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Reminder to self: be kind",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "TODO list for the semester",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Things to do: laundry, dishes, taxes",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Call mom tom",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Dentist was fine. Next visit in June.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "tomorrow never dies",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Build 12:75 failed on main",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Build 12:75 failed on main",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Score was 3:80 at half time",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Jan 38 units sold in the north",
+   "kind": "plain",
+   "label": "silent",
+   "set": "first"
+  },
+  {
+   "words": "Summer party 4 July, music by the son of plot 7",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "exam is on 19 feb at 8:30 in the sports hall, one handwritten sheet is allowed, both sides",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Take 1/2 tablet in the morning",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Version 2.3 ships Friday",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Deadline extended to Jan 20",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "register officially at the latest in April",
+   "kind": "bullet",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Lunch at noon with the team",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Friday's meeting: bring slides",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Order arrives Friday",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Package delivered tomorrow",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Call mom tomorrow and",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Dentist was fine. Next checkup Jun 12 at 9am.",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Remember to breathe",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "Devin brings cake Friday",
+   "kind": "plain",
+   "label": "either",
+   "set": "first"
+  },
+  {
+   "words": "put up the closing-early sign thurs morning",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "book the hall for the bake sale by Friday",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Saturday's concert tickets",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Shop log, Sat 19 Dec: opened 9:00, first sale 9:25, card reader went down from 1 to 1:40, closed at 6 with 41 transactions. Busiest hour was 11 to 12.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "wrap presents tonight",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "ask Bao whether the Thursday slot is still free",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "1/2 lb ground coffee",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Q4 mileage log to the bookkeeper next week",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Passport expired on 3 March 2025",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Jan 3 — renew car registration online",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Black Friday order has to go in by Nov 20",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sunday roast leftovers are in the blue tub",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "by Thursday get the permission slips signed",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Diffie–Hellman was published in 1976; RSA followed in 1977",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "should I take the Tuesday seminar or the one that meets at 8am?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Talked to the dean's office this morning. They're fine with the new lab fee but want it in writing, so I need to send the one-page justification by Monday at noon. Copy Farah on it.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "what if we closed Mondays in January?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "call mom",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "compression socks for 12 hr shifts",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "the 28th or 29th — brunch with the cousins, tbc",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "remeber to ask Dr. Feld about the dosage change",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "sign up for spring classes — registration opens Jan 4 at 8am",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Rate is 65/hr, day rate 480, rush jobs +25%",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "aspect ratio 16:9 for the banner, 4:5 for the feed post",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "note to self, DO NOT forget Sam's inhaler for the trip",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Rx refill ready after 2pm today, pick it up on the way home",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Rome to Florence train takes 1h32, runs every 30 min",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Piano tuner Tuesday between 1 and 3, I need to be home to let him in",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Aunt Bea's 80th — Jan 9",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "study group tonite 6pm lib room 204",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Reading response for Lit 220 — due midnight Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "next week sometime — sit down with Tomas about his late labs",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "need to renew my license in 2 weeks, forms are in the blue folder",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "accountant — phone her on the 4th",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tuesday's lab went badly, half the class hadn't installed Racket",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Dr. said come back in 6 weeks for the follow-up",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Scrub in, 2 full minutes minimum",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Handover from nights: bed 3 febrile at 02:00, paracetamol given 02:15, settled by 4. Family were told on the phone at 7 and will come in after lunch.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Office hours: Mon 2–4, Wed 11–12 (same as on the syllabus)",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "order more gift bags before sat, we're down to one box",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "mon 9: budget numbers to the board, bring printed copies",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "First reason I was late: the 8:05 never showed",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "take meds at 9pm",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "submit conference abstract — deadline 18 Jan, 23:59",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Return the library books by the 29th",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Stocktake on New Year's Eve after closing",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Day 3 (Sat): hike to the falls, start by 8",
+   "kind": "number",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "tickets for Saturday's matinee are in my email under 'Orpheum'",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Vet says Pepper's stitches look good. Cone stays on another week and I have to bring her back in on Jan 4 at 9:20 to get them out. No baths until then.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "boxing day: drive to Gran's, leave by 9",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "new stethoscope tubing",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Parent-teacher conference Jan 12, 4:15",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "night shift starts 19:00 tonight, swap badge with Renata before",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "New Year's menu: lentil soup, braised cabbage, cornbread",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "read ch. 7",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "don't forget phone charger + adapter",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "chase the unpaid Larkin invoice tmrw",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Landed 6:40am, customs took an hour, hostel by 9",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "ask about the 30-day return window",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "2 cups flour, 1/2 tsp salt",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "dont forget passport photos",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "office printer is fixed as of Monday",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sold 14 candles and the big wreath on Tuesday, best day this month",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "mail the rebate form by Dec 15",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Jan 2: post the first week's reading",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "handover notes for bed 12 before I leave at 7",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "grab the cake from Sweet Finch at 4",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "regrout the shower",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "fix bike light",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "checked the smoke alarms on the 1st — all fine",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "need to ring the school tommorow re: Milo's allergy form",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "ask about the scholarship",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "mtg w/ landlord thurs 10am re: deposit",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "passport renewal (expires in June)",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "3:10 to Yuma",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Lecture 12 (Nov 19): one-time pad, perfect secrecy",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "send Priyanka the logo files monday first thing",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "dry cleaning tomorrow before 6",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Black Friday was up 18% on last year",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Friday I'm in Love — The Cure",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Christmas eve — collect the ham from Dorsey's before they shut at noon",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "change furnace filter first of the month",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Preheat oven to 425, rack in the middle",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "by fri — finish the peer reviews (3 left)",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Landlord says the roofers start Jan 11, we don't need to be in",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "RSVP to Callie's wedding by Jan 10",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "slept 6h, mood 5/10, no headache",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Dec 21 — shortest day. Walked to the reservoir and back before dark.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "invoice Hollis & Co by end of the month",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "The electrician comes back Monday to finish the panel",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "tonight — take the turkey out of the freezer!!",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Slides for the Jan 12 talk are at 40 already, way too many",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "ask Rob if he finished the Monday deliveries",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Warranty on the dishwasher runs out Jan 20",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "take the car in for inspection next Tue",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tomorrow at 10 get the rental van from the depot",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Day 2 in Porto. Up at 7, walked the bridge before the crowds, pastel de nata at 9 and again at 4. The tram museum closes at 5 so we missed it — maybe that's fine.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Midterm covers chapters 1–6, the final on May 12 is cumulative",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "9V battery for the smoke alarm",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "pick up Noor from swimming at 5:30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Office hours moved, need to email section B by Thursday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "1/2 cup sugar, 2 eggs, 1 tsp vanilla — double it for the big pan",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "day after tmrw: fasting bloods at the clinic, nothing after midnight",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "schedule mammogram — call after the holidays",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "fridge temp log every morning at 7",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Have to submit the visa form by Jan 4 or the slot is gone",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Vitals at 14:00 — BP 118/76, HR 72, temp 36.8",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "check out is 11 on the 27th, set an alarm",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "remind me: thank-you cards for the baby shower",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Coffee with Ines, Sat 11, the place by the station",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "return the drill to Hamid this weekend",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "TA will grade the quizzes over the weekend",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "replace the 40W bulb in the hall",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sat: 4 sales, Sun: closed, Mon: 9 sales",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Grandma always said never start a trip on a Friday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "send TA assignments out Monday",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Mon/Wed/Fri: lecture, Tue: lab, Thu: recitation",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Baby napped 9:10–10:40 and 1:30–2:15",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Alarm went off at 6 and I ignored it until 7:20",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "sunday: meal prep for the whole week",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tues — woke at 4 again, couldn't get back to sleep",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Week of Dec 14: 31 orders, 2 returns",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "drop off donation bags Sat morning",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "physio thurs 4:45",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "It took 45 min to get to the airport at 5am, would be double at 8",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Yesterday at 3pm the boiler made that noise again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Psalm 118:24, 'This is the day' — pastor read it on Sunday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "What I spent in December so far: 212 on gifts, 96 on the train home, 48.50 at the pharmacy on the 9th, and about 30 a week on coffee, which is the embarrassing part.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "email prof about extension today",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Chill the dough 1 hour, or overnight if it's for Sunday",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "fix the squeaky hinge on the pantry door",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Emailed the registrar on the 14th, no reply as of today",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "farmers market Saturday? need eggs anyway",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Shelf is 31 1/2 in wide, bracket holes at 4 and 27",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Recycling is collected every other Wednesday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Pediatrician's line is open Mon–Fri 8 to 5, after-hours number is on the fridge",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "exam average was 71, down from 78 in the fall",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Deadline was Friday. Missed it. Told them Monday, they were fine about it.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "text the sitter by noon",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Been thinking about how the week went. Monday I was sharp, Tuesday I crashed after lunch, and by Thursday I was running on fumes. The pattern is obviously the late nights, not the workload.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "sew the cape for the Halloween parade by Oct 28",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "paint: 2.5 L covers about 30 m², two coats",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "EOD: send revised syllabus to the dept chair",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Thesis draft to Dr. Amari due Jan 22",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "size 10-12 school jumper, navy",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tonight: pack the carry-on",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "electric bill — due the 28th",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Client wants three concepts instead of two and is paying for the extra. First round is due to them Thursday by end of day, so tonight is sketching and tomorrow is cleanup.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "fed starter 8am / 8pm, doubled by noon",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "ideas for Ezra's party: bowling, trampoline park, backyard movie",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Daylight saving ended Nov 1, still not used to it getting dark at 5",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Mix ratio is 3:1 sand to cement for the patio slabs",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sale ends Jan 3",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "renew BLS cert before Jan 31",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "garbage day is Thursday this week because of the holiday",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Why do I always feel worse on Sundays?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "buy stamps",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Prof said the Battle of Hastings was 14 October 1066, will be on the quiz",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Submit expense claims by Dec 18",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "CS 210 meets Tue/Thu 9:30–10:45 in Hale 114",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "tmrw 7am run w/ Kel, meet at the bridge",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "covering Dee's Sat night shift, 7pm start",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sunrise 7:52, sunset 4:31 today",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Thursday football is Kai's favourite part of the week",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Market is Thursdays and Sundays in the old square, cash only",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Called the gas company on Monday, they never rang back",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Thurs: half day",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "flu clinic sign up closes Friday, put my name down",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "that song is 'Sunday Morning' — the Velvet Underground one, not Maroon 5",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Grades for CS 210 must be in by noon on the 30th",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "car service booked for the 6th at 8",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "book train to Kraków by tomorrow, prices jump after",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "9:30 bedtime is too late for Milo, he's wrecked by Thursday",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "follow up with the printer on Tues if the proofs still haven't come",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "John 3:16 for the card? or maybe Psalm 23:4",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Sand, prime, then two coats — wait 4 hours between",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Breakfast is served 7–10, the rooftop bar opens at 5",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Would Friday be too soon to ask her?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Coach emailed: practices move to Wednesdays at 6 starting in January, games stay on Saturdays. Carpool rota to follow. I'm probably driving the first one.",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "chimney sweep at 8 tmrw – move the couch tonight",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Got the kettle for 24.99, it was 39 on Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "oat milk, eggs, the good butter",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "find the Friday folder",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "car insurance renews Jan 9 (auto-pay)",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Brine the bird 12 hours, pat dry, roast 20 min per pound",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "book club is the 15th at Mara's",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "estimated tax payment due jan 15!!",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Proof the dough overnight, shape in the morning, bake at 9 if you want it for brunch",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "In the staff meeting they said the new charting system goes live on the 4th",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Marcus is picking the kids up on Thursday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Friday was a mess, the whole ward was short two people",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "15:30 call with the Berlin client",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Weighed in at 81.4 this morning, down 0.6 since Sunday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Visiting hours on 4 West are 11am to 8pm",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "remind me to defrost the freezer",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "write rec letter for Aiko, due Jan 8",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "anyway, by Wednesday the swelling had gone down and I stopped worrying",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "flight to Lisbon Jan 5 — online check in the day before, do it!",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "print boarding passes tonight",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Maybe next year I'll actually run the half marathon",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "The landlord's email says rent goes up on March 1 and that the heating is included until then. Nothing about the parking space, which is the part I actually care about.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tomorrow is going to be a long one.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Early-bird registration ends Nov 30",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Have to be at the consulate 9:15 sharp on Monday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Bus 14 leaves the depot at :05 and :35 past every hour",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "update portfolio",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "order desk copies of the textbook by Dec 30",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "9 to 5 is on the karaoke list, also Manic Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Thinking I should finally see someone about my shoulder. The clinic takes walk-ins before 10 on weekdays, so maybe Monday, if it's still bad after the weekend.",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "at 3 call Mr. Okafor back about the quote",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "back up the laptop tonight before the update",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Section 2 was quieter than usual yesterday. Asked them at 10:15 why closures capture variables and got silence, then one very good answer from the back. Should cold call less.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "pay rent on the 1st",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "finish problem set 6 before tuesday's section",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Rovers won 3-1 on Saturday, Jonah scored twice",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tuesdays with Morrie — borrowed from Lena",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "bank deposit before 3 tomorrow",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Dr. Osei covers the clinic on Wednesdays",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "exchange currency before the 5th",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "hand in timesheet by 5 today",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "lab report 3 due the 8th at 5pm",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "3 Nov: knee felt fine on the stairs for the first time",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Mrs. Dalton in 14 asked if someone could sit with her when her daughter calls from abroad. I said I would — it's at 3 this afternoon, right after the med round.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "reorder receipt rolls monday",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "The Tuesday crowd tips better than the weekend crowd",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Kids' swim lessons are Saturdays at 9 this term",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "Easter is March 28 in 2027",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "passport, adapter, sunscreen, the green notebook",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "remind me to cancel the streaming thing before it renews",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Library hours over break: 10–4 weekdays, closed weekends",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Recital is Sunday at 2, be there by 1:30 with the cello",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Proverbs 3:5-6 for the bookmark",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "call insurance about the claim, before Thursday",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "don't let me forget to thank Mrs. Abara for the casserole",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "put the bins out every monday night",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "the Friday report still has last quarter's numbers in it",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "call the plumber tmrw morning about the upstairs leak",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Tuesday 10:30 – advising appointment with Prof. Lindqvist",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Wed 16 Dec — ran 8k, 5:42 pace, legs heavy",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Deb said she'll send the contract tomorrow",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Jan 1 is a public holiday, banks closed",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "8:00 vitals, 9:00 meds round, 10:30 doctors' round",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Bake at 375 for 25 min, then rest 10 before slicing",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "client paid the March invoice 3 weeks late",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "new espresso machine",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Lecture 9 recap: the quantum Fourier transform is the engine inside Shor. Covered period finding until 10:40, ran out of time for the circuit, pushed it to the Tuesday slides.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Log in to the portal, click Spring 2027, pick section 02",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Meeting notes: Hale wants the rollout done by March, Priya disagreed, nothing decided",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Is 6am too early to mow?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "week 3: recursion, week 4: higher-order functions",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Last Thursday's lecture ran 10 minutes over because of the projector",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Speaker on Thursday made the point that most churn happens in week 2",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Monday's quiz was too long, cut two questions next time",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "Hana is covering the till on Saturday so I'm off",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "print the Jan 12 handout",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "the post office on Elm shuts at 4:30 on Saturdays",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "So the plan for the move: boxes arrive Saturday, truck is booked for the 2nd at 8am, and I have to call the utility company before then to switch the account over. Don't forget the forwarding address form.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "get snacks for thurs game night",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 1"
+  },
+  {
+   "words": "notes from the Dec 9 faculty meeting are in the shared drive",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 1"
+  },
+  {
+   "words": "change the window display before New Year",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 1"
+  },
+  {
+   "words": "Thursday's delivery was short two cases again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "practice driving test route sat morning w/ dad",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "printer ink (black only)",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "the 6am class is always full, the 7 never is",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Remind me to ask Dr. Feng about the dosage",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "So the inspection was Monday at 10 and it went better than I expected. The inspector flagged the water heater strap and one outlet in the garage, that's it. Buyers seemed relieved. Honestly so was I.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "submit abstract to the regional conf by 1/15",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Tues 9am – staging consult at the Whitfield house",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "soundcheck ran long yesterday, cut 2 songs",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "safety meeting w/ all leads thurs 6am sharp",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sunday crossword book",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "eye exam Dec 12",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "flight to Denver 6:05am Sat — leave the house by 4",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "vaccine clinic shift Sat 8–2",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Groceries",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Long night. Got in at 6:45 for the 7 o'clock handoff and the day nurse was already gone, which, fine. Three admits before midnight. I keep thinking about the man in 14 who asked what day it was and when I said Tuesday he laughed and said it's been Tuesday all week.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Metformin 500 — take with food, usually morning and evening",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Change furnace filter every 1st of the month",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "first frost was Oct 28 this year, a week earlier than last",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Tomorrow, and Tomorrow, and Tomorrow — Gabrielle Zevin (Ms. Park's rec)",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call Aunt Ruth back tonight",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "tomorrow at 13:00 go to DMV for ID card",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "my English teacher says 'by Friday' means before Friday ends, not before Friday starts",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call the school nurse before 8 tomorrow",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "bake at 375 for 20 minutes, rotate halfway",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "new sneakers for Theo",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "need to think about whether",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "open 24/7 except Christmas Day",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "the 5:15 train was packed again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "We were out of the 10 mg tabs from Tuesday to Friday last week",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Marisol's bachelorette was the 12th — photos are up",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "tomorrow: sleep in, then maybe the hardware store",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "ch. 4 figures",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Jan 38 — closing on the Delgado house, confirm w/ title co",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "physical therapy every Tuesday and Thursday 7am thru Feb",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "pay Visa bill by the 27th",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "I must to call landlord on Friday about the heater not working",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "book hotel for the Feb gig in Asheville this week",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "weekly: back up the test database Fridays",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "24-hr cold medicine",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "text Uncle Bo (weekend?)",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Got my scores back Dec 18 — 1410!!",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "last night was definately the best service we've had since summer",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Rehearsal dinner walkthrough Friday Jan 8, 3pm at the vineyard",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "renew nursing license — due 1/31",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call went ok this morning. He's still thinking about the offer.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "duct tape, zip ties, gaff tape",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Talked to the venue and they need final headcount by Jan 4. I still don't have RSVPs from the groom's side. So: call Teresa tomorrow at 10 and get numbers.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call the co-op about the seed order first thing Monday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Book club picked 'The Thursday Murder Club' for January",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "call grandma tonight after 7, she goes to bed early",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Calves usually come late February here",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Advisor said the committee usually meets the first Tuesday of the month",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "dog food (the salmon one)",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "email Jess",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call the roofer about unit 3B tommorow morning",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "From the minutes: 'Budget vote postponed to the January meeting.'",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "they want an answer by monday. i don't know what to tell them",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Pastor's sermon Sunday was on Luke 2, really good",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Renew the food pantry permit by Jan 10",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Parent-teacher conf for Milo – Jan 12, 5:40pm, room 14",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Test results came back at 4:30 — all negative, thank god",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sign and return field trip form by fri",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "does anyone actually read the Monday newsletter?",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Closed on the Ramirez duplex Monday — commission hits in ~10 days",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Preheat oven to 425",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Email from landlord says water will be off Thursday 9–12",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "bug only shows on Fridays?? coincidence prob",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Don't forget: Mom's birthday call Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "met with Dr. Osei Tuesday — she liked the framing",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "drop Pepper at the kennel by 6 on the 30th",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "dose given 0200, tolerated well",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "transcript request to State by Dec 31",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "call electrician",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "pls remind me to defrost the turkey",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Order more amoxicillin suspension by EOD",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "book the van for the craft fair by the 30th",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Friday Night Lights season 2 — still not as good as s1",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Take the brisket out of the smoker at 4",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Remember when dad used to make pancakes every Sunday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Paid the deposit on the 3rd",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "last oil change was at 84,300 in October",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "pick up Moose and Clover at 11:30 today, owner back late",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "gym tmrw?",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "idea: a 'tomorrow box' by the door for stuff that has to leave the house",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "mail the christmas cards today!!! post office closes at 4:30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "quarterly estimated tax payment due Jan 15",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "the Abara wedding went off w/o a hitch saturday, only the cake was late",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "dont forget to bring the charts to handoff at 0645",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "tomorrow — get quotes from 2 more caterers",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "the 14th — Dad's 70th",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Saturday Night Fever is on at the Rialto all month",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "morning glory muffin mix",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "dermatology appt wendsday the 30th 2:45",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Remind me in two weeks to check if the refund came",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "my sister flies to Lisbon on the 4th, lucky her",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "stamps",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "phone charger",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Maybe a newsletter? Monthly? Who would read it",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "thank-you notes",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "choir practice every Wednesday 7pm starting Jan 6",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Schedule from the camp flyer: drop-off 8:30, lunch 12, pick-up 3:30",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "tell Marcus by friday if I can cover his Sunday double",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "simmer 45 min, then rest 10",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sept 31 — renew the food handler card",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "shift starts 1900 Sat & Sun this week, not 1930",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "send the setlist to the venue by Thursday",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Imelda: will send the vendor list by Friday",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "load truck 12 by 4:30 for the overnight run",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "DOT physical next Friday 8am, bring med card",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "birthday gift for Nana",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "He always calls at 8 on the dot. Tonight he didn't.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Tuesdays with Morrie — reread it? maybe",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Took Dad to his cardiology appt Friday, they're adjusting his meds",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "pick up prescription — ready after 2 today",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Monday's staff meeting covered the new PTO policy",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Tank threw up twice on Monday's walk, told the owner",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "5-hour energy x2",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "we open at 11 and the first ticket never comes before 11:20",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "send the final cover art to the publisher by friday noon",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Friday playlist",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "prep 40 lbs of onions before friday service",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "renew car registration before Jan 31",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "check tire pressure before leaving at 5am",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "W-2",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "library books due back the 2nd",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "pick up the twins from daycare at 3 today (early closing)",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "send thumbnails to art director Mon",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "thesis proposal defense feb 30 at 2pm - confirm room w/ Maribel",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Mass times: Sat 5pm, Sun 8, 10, 12",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "the sellers moved out on the 15th, house is empty now",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "remind me to swap shifts w/ Denise",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Email syllabus to dept chair by Jan 4",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Rain all day tomorrow according to the radio",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "street sweeping is the 2nd Tuesday",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Monday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Pharmacy hours: M–F 9–7, Sat 9–2, closed Sun",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Bring the amp to Dale's repair shop Tues, he closes at 5",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "call the",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "The 10:15 from Chicago was 3 hours late so we missed soundcheck",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sunday 8:45 – set up chairs in fellowship hall b4 the 10:00",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Don't forget how good this felt.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Meeting notes 12/21: Raj proposed moving the launch, nobody objected",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Twins slept through till 5:40 this morning!!",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Inception, then Groundhog Day",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "fix the gate latch",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "orthodontist thurs 7 jan 4:15 — both boys",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Grandpa planted these the spring of '74",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "In my country the shops close at 2 for rest and open again at 5",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "call time for the shoot was 6am, wrapped at 9pm, never again",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "prom is may 15 and i already hate my dress",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Order came in wrong again: 6 cases romaine, we asked for 4",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "feed Olive at 5 (Hendersons away till Monday)",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "to do someday: learn to weld",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "store opens 7am weekdays, 8 on weekends",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sat 6.2 / Sun rest / Mon 4 easy — felt strong all three",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "passport",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "new word: 'fortnight' = two weeks",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "cake tasting w/ the Hendry couple Sat Jan 9 at 11",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "meds at 8 and 8 — set something so i stop forgetting the night one",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "2nd shift ran 14 short on Tuesday and still hit the numbers",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "retest the login bug on build 4.2.1 before standup tmrw",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "haircut sat 3ish",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Buy-one-get-one on feed ended Saturday, missed it",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Why is the 3pm slump so real",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "committee draft due to Dr. Okafor by Jan 8",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "ask about refund next time I'm in",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Thurs: call the mill about the late hay delivery",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "In 1987 I taught my first class on a Monday in September and was terrified.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "water plants — every few days",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "it's 2am and I'm reorganizing my pencils instead of drawing",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Yesterday I learn new word: 'appointment'. Is same like 'meeting' but with doctor.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Wednesday Addams costume worked, Zoe won 2nd place",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "favorite line: 'Saturday's child works hard for a living'",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "order chick feed by Sat noon (store closes)",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Check the calving heifers again at midnight",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "worked a double sat, feet are done",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "and then she just",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "check the freezer temps at 2am and log them",
+   "kind": "number",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sam's recital is Saturday at 2 — I said I'd try to make it",
+   "kind": "bullet",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sunday Bloody Sunday in drop D sounds huge, could work as an encore",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Drove 11 hrs yesterday, Amarillo to Memphis",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Check cleared Monday, $1,840",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "last night's show in Omaha started 40 min late bc of the PA",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Text from Bri: 'running late, be there 6:15'",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "meet Ravi at the depot 25:00 tonight for the trailer handoff",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "9 to 5 isn't a schedule it's a hostage situation",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Class today was about present perfect. 'I have lived here for three months.' Teacher says we use it when the time is not finished. I think I understand but when I speak I forget everything. On Monday I said 'I am here since October' and nobody corrected me.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "interview w/ Greenleaf Logistics Tues Dec 29 10am (zoom)",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Half the class skipped Friday's section. Can't blame them, it was the day before break.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "He said he'd call me back Thursday. We'll see.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Every Monday: take the bins out before 7",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "grade the final essays by thursday night",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "delivered 14 pallets to dock 3 by 9:40",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Tomorrow is my day off and I plan to do absolutely nothing",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Dana out Thurs–Mon (her words: 'do not call me')",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "grades for problem set 6 due to the registrar by 5pm Tuesday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "We played to maybe 30 people last night in a room built for 300. Load-out at 1am, drove till 4, slept in the van outside a Waffle House. Tomorrow is supposedly a day off but it never really is. I still wouldn't trade it.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "submit timesheet every other Friday by noon",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "file bug report for the checkout crash before 3pm triage",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "night light for the twins' room",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "milk",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Call utilities to transfer service by the 30th",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Night 3 of 4. Mr. H in bed 12 finally slept after 2am.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Take 2 tablets every 6 hours as needed (copied from the label)",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "remind me to cancel the free trial",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "The bride's mother called at 6:45 this morning. Again.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "note to self because i keep forgetting — the dissertation formatting check has to be submitted to the grad school by 4pm on january 11 and they do NOT accept late ones, Priya learned that the hard way.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "bug 3312 only reproduces after 5pm UTC, weird",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Mom lands at 4:50 Thursday, terminal B",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "call the fish guy tmrw b4 10, we're out of halibut again",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Section 4 meets MWF 10:10 in Baker 201",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "payroll runs on the 1st and 15th",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Q: do students even use the Tuesday review session?",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "she said the bus comes at 7:10 and 7:40 on weekdays",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Sprint retro notes — what went well: the Thursday bug bash caught 11 issues before release. What didn't: nobody updated the test plan after Tuesday's scope change, so we tested the wrong flow for a day and a half. Kudos to Imani for noticing.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "should probably call the accountant at some point this week",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "need to drop the rent checks at the bank by 3 today",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "vet for Biscuit monday 9:30 - bring stool sample",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Let dough rise 1 hour or until doubled",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "take cat to groomer 12/28 at 1",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "why does every client email at 11pm on a sunday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Dream last night: I was late for an exam at 8 and couldn't find the room",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "confirm florist delivery window tmrw AM",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Counsel Mrs. Alvarado on her new warfarin dose when she picks up at 4",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Thinking about how my grandmother baked every Saturday morning, bread at 6, pies by 9, and how the whole house smelled like yeast until Sunday. I can't even get dinner on the table by 7. Maybe that's fine. Different times.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "is it weird to miss a job you hated",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Meeting moved to 3.",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "AA batteries",
+   "kind": "box",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Coupon expires 12/31",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "swap to winter tires Tues 8am",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "\"Never put off till tomorrow what you can do today\" — on the breakroom wall, ugh",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "load in 4pm sat at the Orpheum, soundcheck 5:30",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Finished the mural sketch at 3am. hate it less than yesterday",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Costco run this weekend probably",
+   "kind": "box",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "tenant in 1C pays on the 5th, always on time",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "so tired. the kind of tired where coffee makes it worse",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Turn left at the 24-hour diner, second house",
+   "kind": "number",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "gas was 3.15 this morning, up from 2.59",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "onions, shallots, 2 qt stock",
+   "kind": "bullet",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "tomorrow 10 o'clock go to bank for open account, bring ID and lease paper",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "FAFSA has to be in by Jan 15!!",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "ideas for the spring menu: ramp pesto, pea shoots, something w/ rhubarb",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "English class registration tomorrow 6pm at library",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "The Tuesday crew is so much faster than the weekend crew it's embarrassing",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Showing at 412 Marlowe Ct tomorrow 2pm, bring lockbox key",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "meet w/ advisor Mon 11am about the scholarship essay",
+   "kind": "bullet",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "milk eggs the good bread",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "don't forget the extension cords for the nativity set Sunday",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "what if chapter 3 is actually the intro",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "restock the narcan kits friday",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "sunset's at 4:38 now. brutal.",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Forgot to clock out Monday, told payroll",
+   "kind": "plain",
+   "label": "silent",
+   "set": "blind 2"
+  },
+  {
+   "words": "Dr. Whitaker's office called while I was at pickup and left a voicemail saying they had a cancellation for the 29th at 8:10 if I want it, otherwise it's March. I don't know if I can get anyone to watch the boys that early. Maybe.",
+   "kind": "plain",
+   "label": "either",
+   "set": "blind 2"
+  },
+  {
+   "words": "open house at the Pruitt listing Sun 1–3",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "drop off donation boxes at St. Brendan's Thursday before noon",
+   "kind": "box",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Lab meeting presentation — my turn — Jan 14, 10am",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "ok so the plumber can only come between 8 and 10 on Monday which means I need to be at the duplex by 7:45 to let him in. also bring the spare key for the basement. don't forget the spare key.",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Water the tomato starts every morning this week",
+   "kind": "plain",
+   "label": "offer",
+   "set": "blind 2"
+  },
+  {
+   "words": "Finish slides for Monday's 9am review",
+   "kind": "number",
+   "label": "either",
+   "set": "blind 2"
+  }
+ ]
+}
