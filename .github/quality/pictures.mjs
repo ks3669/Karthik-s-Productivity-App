@@ -15,7 +15,7 @@ export async function takePictures(browser, origin) {
   };
   const jobs = [];
   for (const [device, screen] of [['computer', COMPUTER], ['narrow', NARROW], ['phone', PHONE], ['small', SMALL]])
-    for (const [look, palette, mode] of [['light', 'velvet', 'light'], ['dark', 'velvet', 'dark'], ['plain', 'monochrome', 'light'], ['matcha', 'matcha', 'light']]) {
+    for (const [look, palette, mode] of [['light', 'velvet', 'light'], ['dark', 'velvet', 'dark'], ['plain', 'monochrome', 'light'], ['black', 'monochrome', 'dark'], ['matcha', 'matcha', 'light']]) {
       if ((device === 'narrow' || device === 'small') && look !== 'light') continue;
       jobs.push(async () => {
         const { page, read, write, putCursor, press, done } = await openNotes(browser, origin, { ...screen, colorScheme: mode }, week());
@@ -28,6 +28,7 @@ export async function takePictures(browser, origin) {
         await read('This week');
         await write();
         await putCursor('toy cipher');
+        await page.keyboard.press('Control+End');
         for (const line of ['Send Pia the draft tomorrow 4pm', 'Dentist Monday 10:30am', 'Pay rent on Jan 38']) {
           await page.keyboard.press('Enter');
           await page.keyboard.type(line);

@@ -5,9 +5,12 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     gap: 0 10px;
-    padding-block: 6px;
+    padding-block: 4px;
+    --answer: 28px;
   }
+  /* The first line stands as high as the words in the buttons beside it. */
   .smart-words {
+    padding-block: calc((var(--answer) - var(--text-row--line-height)) / 2);
     font-size: var(--text-row);
     line-height: var(--text-row--line-height);
     overflow-wrap: anywhere;
@@ -28,12 +31,12 @@
     margin-inline-end: -7px;
   }
   .smart-answers > .btn {
-    min-height: 28px;
+    min-height: var(--answer);
     padding: 3px 9px;
   }
   .smart-answers > .icon-btn {
-    width: 28px;
-    height: 28px;
+    width: var(--answer);
+    height: var(--answer);
   }
   .smart-question {
     grid-column: 1 / -1;
@@ -46,15 +49,21 @@
     line-height: 1.5rem;
   }
   @media (pointer: coarse) {
-    .smart-answers > :is(.btn, .icon-btn) {
-      min-width: 44px;
-      min-height: 44px;
+    .smart-line {
+      padding-block: 0;
+      --answer: 44px;
+    }
+    .smart-answers > .btn {
+      min-width: var(--answer);
     }
   }
   /* Beside the words of the note it is narrow. There the answers stand below. */
   @container stage (min-width: 1160px) {
     .smart-line {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .smart-words {
+      padding-bottom: 0;
     }
     .smart-answers {
       margin-inline-start: -9px;
