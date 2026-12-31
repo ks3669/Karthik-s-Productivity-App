@@ -379,9 +379,18 @@ async function allItsWords(browser, origin) {
       await opens(line);
       await button('Resume').waitFor();
       await later(500);
-      const { hidden, size } = await line.evaluate(one => ({ hidden: one.scrollHeight - one.clientHeight, size: parseFloat(getComputedStyle(one).fontSize) }));
+      const seen = () => line.evaluate(one => {
+        const { fontSize, maxHeight } = getComputedStyle(one);
+        return { hidden: one.scrollHeight - one.clientHeight, size: parseFloat(fontSize), fit: one.dataset.fit, height: one.style.height, maxHeight };
+      });
+      // The words are fitted anew in the next picture that is drawn. On a busy machine that takes a moment.
+      let { hidden, size, ...how } = await seen();
+      for (let i = 0; hidden > 1 && i < 40; i += 1) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        ({ hidden, size, ...how } = await seen());
+      }
       // Only 400 letters and more on a phone are scrolled, in their own place.
-      if (words.length < 400 || width > 900) assert(hidden <= 1, `${at}: all words are in sight, ${hidden} pixels are not`);
+      if (words.length < 400 || width > 900) assert(hidden <= 1, `${at}: all words are in sight, ${hidden} pixels are not: ${JSON.stringify(how)}`);
       assert(size >= 14, `${at}: and big enough to read`);
       if (words.length < 400) for (const part of [page.locator('#timerDisplay'), button('Resume')]) {
         assert.deepEqual(await part.evaluate(its => {

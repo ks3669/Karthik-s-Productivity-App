@@ -28,14 +28,17 @@ export function useFitted<Box extends HTMLElement>(words: string, onFit?: (box: 
       tell.current?.(one);
     };
     fit();
-    // The words also break anew when the menu beside the page opens, or a phone is turned.
+    // The words also break anew when the menu beside the page opens, or a phone is turned. And the room gets smaller
+    // when something else comes in, like a card of a reminder, or when the styles arrive after the words.
     const around = one.parentElement;
-    let width = around?.clientWidth;
-    const watch = typeof ResizeObserver === 'undefined' || !around ? null : new ResizeObserver(() => {
-      if (around.clientWidth === width) return;
-      width = around.clientWidth;
+    const room = () => `${around?.clientWidth} ${getComputedStyle(one).maxHeight}`;
+    let last = room();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (room() === last) return;
       fit();
+      last = room();
     });
+    watch?.observe(one);
     if (around) watch?.observe(around);
     window.addEventListener('resize', fit);
     return () => {
