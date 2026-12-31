@@ -32,7 +32,7 @@ export async function until(isTrue, words) {
     if (await isTrue()) return;
     await new Promise(resolve => setTimeout(resolve, 60));
   }
-  assert.fail(words);
+  assert.fail(typeof words === 'function' ? await words() : words);
 }
 /**
  * Stops the clock of the page a moment from now. On a busy machine that moment can be over before the page hears of it,
@@ -179,7 +179,8 @@ export async function open(browser, origin, screen, signedIn, address = '/#setti
   await page.locator('.ws-shell, .gate').first().waitFor();
   const button = name => page.getByRole('button', { name, exact: true });
   const row = name => page.getByRole('group', { name, exact: true });
-  const hasKeyboard = part => until(() => part.evaluate(one => one === document.activeElement), `the keyboard is on ${part}`);
+  const hasKeyboard = part => until(() => part.evaluate(one => one === document.activeElement),
+    async () => `the keyboard is on ${part}, not on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`);
   return {
     page, server, button, row, hasKeyboard, until,
     press: name => button(name).click(),

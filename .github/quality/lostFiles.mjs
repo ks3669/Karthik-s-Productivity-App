@@ -16,13 +16,18 @@ const isStyled = page => page.waitForFunction(() => {
   return home && getComputedStyle(home).display === 'flex';
 });
 
-/** A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it. */
+/**
+ * A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it, and `loads` how
+ * often the page itself was loaded. The first script can be asked for once more after the app is there: parts that are
+ * loaded ahead name it as something they need, and Safari's engine asks for it again then.
+ */
 async function visit(browser, origin, file, times, { before, address = '/#home', answer = route => route.continue() } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
   context.setDefaultTimeout(10_000);
   if (before) await context.addInitScript(before);
   const page = await context.newPage();
-  const wifi = { asked: 0, times, answer };
+  const wifi = { asked: 0, loads: 0, times, answer };
+  page.on('request', request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) wifi.loads += 1; });
   await page.route(file, route => {
     wifi.asked += 1;
     return wifi.asked <= wifi.times ? route.abort('connectionreset') : wifi.answer(route);
@@ -49,7 +54,7 @@ async function appItself({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
   await page.locator('.home h1').waitFor();
   await isStyled(page);
-  assert.equal(wifi.asked, 3);
+  assert.equal(wifi.loads, 3, 'It was loaded again for each time that the app got lost, and not once more');
   await wroteDown(page, 'Weak connection. Trying again…');
   await close();
 }
@@ -58,7 +63,7 @@ async function appItself({ browser, origin }) {
 async function linkOfAMail({ browser, origin }) {
   const { page, wifi, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
   await page.getByText(/^This link is too old or was used already\./).waitFor();
-  assert.equal(wifi.asked, 2);
+  assert.equal(wifi.loads, 2);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
