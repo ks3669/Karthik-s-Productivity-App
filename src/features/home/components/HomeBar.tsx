@@ -13,7 +13,7 @@ interface HomeBarProps {
   typed?: HomeLine;
 }
 
-/** The line below the button on Home. Whoever just begins to type there is in it already. */
+/** The line in the middle of Home. Whoever just begins to type there is in it already. */
 export function HomeBar({ reminders, onNavigate, found, typed }: HomeBarProps) {
   const place = useRef<HTMLDivElement>(null);
   const [isFinding, setIsFinding] = useState(false);
@@ -40,13 +40,14 @@ export function HomeBar({ reminders, onNavigate, found, typed }: HomeBarProps) {
   );
 }
 
-/** What was found needs so much room below the line on a big screen. */
-const NEEDS = 460;
+/** So much room below the line there is at least for what is found, and more than the second one it never takes. */
+const NEEDS = [320, 560] as const;
 const EDGE = 8;
 
 /**
- * Makes room for what is found. The line stands in the lower half of the page, and on a phone the letters cover that.
- * There it goes up to the top. On a big screen it goes up only as far as it has to, and in a tall window not at all.
+ * Makes room for what is found. The line stands in the middle of the page, and on a phone the letters cover all that is
+ * below it. There it goes up to the top. On a big screen it stays where it is, with everything below it. Only when that
+ * needs more room, like a whole month to pick a day from, does it go up, and only as far as it has to.
  */
 function useRoom(place: RefObject<HTMLDivElement | null>, isFinding: boolean) {
   useLayoutEffect(() => {
@@ -56,6 +57,7 @@ function useRoom(place: RefObject<HTMLDivElement | null>, isFinding: boolean) {
     if (!isFinding || !bar || !line || !page) return;
     const seen = window.visualViewport;
     const isSmall = window.matchMedia?.('(max-width: 700px), (pointer: coarse)').matches;
+    let up = 0;
     const make = () => {
       // Its place on the page. Only the white part of it goes up.
       const own = line.getBoundingClientRect();
@@ -64,20 +66,30 @@ function useRoom(place: RefObject<HTMLDivElement | null>, isFinding: boolean) {
       const start = around.top + (parseFloat(getComputedStyle(page).paddingTop) || 0);
       const top = Math.max(start, seen?.offsetTop ?? 0) + EDGE;
       const end = Math.min(around.bottom, (seen?.offsetTop ?? 0) + (seen?.height ?? window.innerHeight)) - EDGE;
-      const goal = isSmall ? top : Math.max(top, Math.min(own.top, end - NEEDS - own.height));
-      const up = Math.min(0, Math.round(goal - own.top));
+      const found = bar.querySelector('.universal-search-results')?.scrollHeight ?? 0;
+      const needs = Math.min(Math.max(found, NEEDS[0]), NEEDS[1]) + EDGE;
+      const goal = isSmall ? top : Math.max(top, Math.min(own.top, end - needs - own.height));
+      // With the next letter less may be found. The line does not go down again under somebody who types.
+      up = Math.min(up, Math.round(goal - own.top));
       bar.style.setProperty('--up', `${up}px`);
       bar.style.setProperty('--room', `${Math.max(160, Math.round(end - (own.bottom + up) - EDGE))}px`);
       bar.toggleAttribute('data-up', up < 0);
     };
-    make();
     // The letters on the screen come in and go, and a phone is turned.
+    const again = () => {
+      up = 0;
+      make();
+    };
+    make();
+    const more = new MutationObserver(make);
+    more.observe(bar, { childList: true, subtree: true });
     const parts = [seen, window].filter((part) => part !== null && part !== undefined);
-    parts.forEach((part) => part.addEventListener('resize', make));
-    seen?.addEventListener('scroll', make);
+    parts.forEach((part) => part.addEventListener('resize', again));
+    seen?.addEventListener('scroll', again);
     return () => {
-      parts.forEach((part) => part.removeEventListener('resize', make));
-      seen?.removeEventListener('scroll', make);
+      more.disconnect();
+      parts.forEach((part) => part.removeEventListener('resize', again));
+      seen?.removeEventListener('scroll', again);
       bar.removeAttribute('data-up');
     };
   }, [place, isFinding]);

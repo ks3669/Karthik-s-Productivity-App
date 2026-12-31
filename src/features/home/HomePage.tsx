@@ -37,8 +37,8 @@ function greetingAt(hour: number): string {
 
 /**
  * The first page: the date, a greeting, how much there is today, and one button to begin. No single task is named
- * here. Whoever wants to see them presses the number, and everything else about today lies behind it. The line below the
- * button finds everything and takes everything, for whoever came with something in mind.
+ * here. Whoever wants to see them presses the number, and everything else about today lies behind it. The line in the
+ * middle finds everything and takes everything, for whoever came with something in mind.
  */
 export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate, found, typed }: HomePageProps) {
   const { user, status } = useAuth();
@@ -91,8 +91,8 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate,
         )}
       </div>
       <HomeBar reminders={reminders} onNavigate={onNavigate} found={found} typed={typed} />
-      {/* Whoever does not know the app yet can read here what it does with their data. */}
-      {status === 'guest' && <Foot onAbout={onAbout} />}
+      {/* As much room as above the line. Whoever does not know the app yet can read here what it does with their data. */}
+      <div className="home-below">{status === 'guest' && <Foot onAbout={onAbout} />}</div>
     </section>
   );
 }

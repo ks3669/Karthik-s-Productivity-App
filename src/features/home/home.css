@@ -1,27 +1,54 @@
-/* Home: the date, a greeting, how much there is today, one button to begin, and the line to type in. Behind them lies the
-   picture. There is nothing else on it, so whoever is tired finds the button and whoever is not is not held up. */
+/* Home: the date, a greeting, how much there is today, one button to begin, and in the middle the line to type in. Behind
+   them lies the picture. There is nothing else on it, so whoever is tired finds the button and whoever is not is not held up. */
 @layer components {
   .home {
-    /* How far down the words would begin with the button in the middle, and how far all of them go up from there: the
-       line to type in stands in that place. In a low window the date only goes up until it is beside the signs of the
-       bar, which is 43px above the page. */
-    --down: clamp(4px, 13vh - 48px, 110px);
-    --most: 96px;
-    --up-by: min(var(--most), var(--down) + 43px);
-    /* The middle of the sun or the moon, below the bar: beside the words, further out than a long name may reach. */
-    --moon: max(20%, min(120px, 30%));
+    /* The line to type in stands in the middle of the window, and everything else above it. Below it is as much room as
+       above, for what is found and what can be added. Between the greeting and the line lies the number with its
+       button, with a little air on both sides. */
+    --air: 20px;
+    --number: 158px;
+    --gap: 10px;
+    /* So far the words go up into the line of the bar, which is 58px high, when a window is low. */
+    --reach: 0px;
+    /* The middle of the sun or the moon, below the bar: beside the number and the button, and further out than a long
+       name may reach. */
+    --moon: max(20%, min(120px, 30%), 50% - 205px);
     position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
     align-items: center;
     box-sizing: border-box;
-    padding: var(--down) var(--gutter) 0;
+    padding: 0 var(--gutter);
     text-align: center;
   }
-  .home > :is(.hello, .home-now, .home-bar) {
+  /* First the part below the line gets as much room as lies above it without the greeting. What is free after that goes
+     in equal parts to the greeting and below the line, and so the line stays in the middle. In a low window the greeting
+     keeps the room that its words need, and the line stands a little lower. */
+  .home > .hello {
+    display: flex;
+    flex: 1 0 0px;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-top: calc(-1 * var(--reach));
+  }
+  .home::after {
+    content: '';
+    flex: 1 0 0px;
+    order: 1;
+  }
+  .home > .home-below {
+    display: flex;
+    flex: 100000 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    order: 2;
+    max-height: calc(var(--air) + var(--number) + var(--gap) + 58px + env(safe-area-inset-top) - var(--reach));
+  }
+  .home > :is(.home-now, .home-bar) {
     position: relative;
-    top: calc(-1 * var(--up-by));
+    flex: none;
   }
   .home > * {
     width: min(100%, 72rem);
@@ -58,8 +85,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-height: 158px;
-    margin-top: 20px;
+    min-height: var(--number);
+    margin-top: var(--air);
   }
   .home-now > * {
     animation: fade-in 0.24s ease-out;
@@ -107,80 +134,69 @@
   /* The words fill the middle there. Beside the number and the button is room, also with a greeting of several lines. */
   @media (orientation: portrait) {
     .home {
-      --moon: 205px;
+      --moon: max(205px, 50% - 170px);
     }
   }
   @media (max-width: 700px) {
     .home {
-      --moon: 170px;
+      --moon: max(170px, 50% - 165px);
     }
   }
-  /* On a phone the date stands in the line of the bar, between its signs. */
+  /* The page begins behind the bar. In a low window the date stands there, beside its signs. */
+  @media (min-width: 341px) and (min-height: 481px) {
+    .home:not(.ws-notice ~ *) {
+      --reach: 43px;
+    }
+  }
+  /* On a phone it always does, between the signs. The greeting begins below it. */
   @media (min-width: 341px) and (max-width: 700px) and (min-height: 481px) {
-    body[data-backdrop='picture'] .home:not(.ws-notice ~ *) .home-date {
-      position: relative;
-      top: calc(var(--up-by) - var(--down) - 43px);
+    .home:not(.ws-notice ~ *) {
+      --reach: 5px;
+    }
+    .home:not(.ws-notice ~ *) .home-date {
+      position: absolute;
+      top: -43px;
+      right: var(--gutter);
+      left: var(--gutter);
     }
   }
   @media (max-width: 389px) and (min-height: 481px) {
-    body[data-backdrop='picture'] .home-date {
+    .home-date {
       font-size: var(--text-base);
     }
   }
 
-  /* Without the picture they stand in the middle of the page, and go up by making room below them. That takes only what
-     is free, so no word gets lost in a low window. */
-  :where(body:not([data-backdrop='picture'])) .home {
-    --up-by: 0px;
-  }
-  body:not([data-backdrop='picture']) .home > .hello {
-    margin-top: auto;
-  }
-  body:not([data-backdrop='picture']) .home > .home-bar {
-    box-sizing: border-box;
-    flex: 1 0 auto;
-    max-height: calc(var(--tall) + 192px + 6vh);
-    margin-bottom: auto;
-    padding-bottom: 6vh;
-  }
   body:not([data-backdrop='picture']) .home-date {
     color: var(--pal-text-muted);
   }
 
-  @media (min-width: 960px) {
+  /* A low window on a computer, or a tablet on its side. The words stand closer together there, so that the line still
+     stands in the middle. */
+  @media (min-width: 701px) and (max-height: 740px) {
     .home {
-      --down: clamp(4px, 15vh - 46px, 150px);
+      --air: 14px;
+      --number: 134px;
+    }
+    .home-start {
+      margin-top: 18px;
     }
   }
   /* A short phone, also a longer one with the bars of its browser. The words stand closer together, so that the boat
      can be seen below them. */
   @media (max-width: 700px) and (max-height: 700px) {
     .home {
-      --down: 8px;
-      --most: 86px;
-    }
-    .home-now {
-      min-height: 140px;
-      margin-top: 12px;
+      --air: 12px;
+      --number: 140px;
     }
     .home-start {
       margin-top: 20px;
     }
   }
-  /* On the narrowest phones no date fits between the signs. */
-  @media (max-width: 340px) {
-    .home {
-      --up-by: min(var(--most), var(--down));
-    }
-  }
   /* A phone that lies on its side. */
   @media (max-height: 480px) {
     .home {
-      --up-by: 0px;
-    }
-    .home-now {
-      min-height: 122px;
-      margin-top: 8px;
+      --air: 8px;
+      --number: 122px;
     }
     .home-start {
       min-height: 52px;
@@ -188,17 +204,12 @@
     }
   }
 
-  /* Something is said above them, and that comes first. */
-  .home:is(.ws-notice ~ *) {
-    --up-by: 0px;
-  }
-
-  /* ---------- The line below the button ---------- */
+  /* ---------- The line in the middle ---------- */
   /* It is quieter than the button until somebody is in it. */
   .home > .home-bar {
     --tall: 62px;
     width: min(100%, 42rem);
-    margin-top: 10px;
+    margin-top: var(--gap);
     text-align: start;
   }
   .home-bar .pill {
@@ -238,10 +249,10 @@
   .home-bar[data-up] .pill {
     transform: translateY(var(--up));
   }
-  .home > :is(.hello, .home-now, .home-footer-row) {
+  .home > :is(.hello, .home-now, .home-below) {
     transition: opacity 0.2s var(--soft), visibility 0s;
   }
-  .home:has(> .home-bar[data-up]) > :is(.hello, .home-now, .home-footer-row) {
+  .home:has(> .home-bar[data-up]) > :is(.hello, .home-now, .home-below) {
     opacity: 0;
     visibility: hidden;
     transition-delay: 0s, 0.2s;
@@ -257,9 +268,11 @@
   }
   /* The smallest phones, and a phone that lies on its side. */
   @media (max-height: 620px) {
+    .home {
+      --gap: 0px;
+    }
     .home > .home-bar {
       --tall: 50px;
-      margin-top: 0;
     }
     .home-bar .universal-search-input {
       height: 40px;
@@ -306,18 +319,14 @@
     object-fit: cover;
   }
   /* A guest has it on Home as well. It lies on the water, at the end of the picture. */
-  .home > .home-footer-row {
-    width: auto;
-    margin: auto 0 0;
+  .home-below > .home-footer-row {
+    margin: 0;
     padding-block: 24px 10px;
     color: var(--pal-text);
   }
 
-  body:not([data-backdrop='picture']) .home > .home-footer-row {
-    margin-top: 0;
-  }
   @media (max-height: 620px) {
-    .home > .home-footer-row {
+    .home-below > .home-footer-row {
       padding-top: 10px;
     }
   }

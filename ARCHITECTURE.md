@@ -133,10 +133,11 @@ words (`homeLine.ts`), and while something lies open on Home its own one is quie
 - A day or a time that does not exist, like Jan 38 or 3:80, is found in `src/domain/reminders/slips.ts`. It is asked for,
   and everything else is kept. It is never saved by Enter alone.
 - Many pasted lines (`pasted.ts`) stay lines. They are one note first. More than twenty reminders at once are asked about.
-- The line stands in the middle of Home, where the button was before it, and the words stand above it. In a low window the
-  page reaches up behind the bar (`--up-by` in `home.css`), and on a phone the date stands in that line.
-- While something is found, the line on Home goes up and the greeting makes way (`HomeBar.tsx`), so all of it has room, also
-  above the letters on the screen of a phone.
+- The line stands in the middle of Home, between the upper edge and the buttons of a phone. Everything else stands above
+  it, and the room below it is free for what is found (`home.css`). Where the words need more than half of a low window,
+  they reach up behind the bar (`--reach`) and the line stands a little lower. On a phone the date is always up there.
+- While something is found, the line on Home goes up to the top of a phone and the greeting makes way (`HomeBar.tsx`), so all
+  of it has room above the letters. On a big screen the line stays, unless what is found does not fit below it.
 
 `.github/quality/homeBar.mjs` types all of it in real browsers.
 
@@ -161,8 +162,10 @@ stars. Nothing is made before somebody presses, and nothing is asked before that
 
 A new version of the app never loads an open page again while somebody would lose something. It waits
 (`public/sw-wait.js`) until the page says that nothing half-typed or open is left and nobody looks
-(`src/app/newVersion.ts`). Something new that would end when the page loads again, like a sound, calls
-`holdNewVersion`. `.github/quality/newVersion.mjs` plays a release in a real browser.
+(`src/app/newVersion.ts`). A phone stops an app that is out of sight and opens it again without loading it. So when
+somebody comes back, the page asks for a new version itself, and takes it before they touch anything.
+Something new that would end when the page loads again, like a sound, calls `holdNewVersion`.
+`.github/quality/newVersion.mjs` plays a release in a real browser.
 
 On weak wifi a file can get lost on the way. A script in `index.html` asks again for the app and for styles,
 and `src/core/utils/askAgain.ts` for a part that is loaded later: put it around the `import()` of a new one.
