@@ -105,7 +105,9 @@ async function reading(browser, origin) {
     }), parts);
   };
   // A note that is shared opens as its shared version. The own one is one press further.
-  await mia.page.locator('.note-library-card').filter({ hasText: TITLE }).first().locator('.row-title').click();
+  // Who shares it comes from the server a moment after the list. Until then the row still opens the own one.
+  await mia.page.locator('.note-library-card').filter({ hasText: TITLE, has: mia.page.getByTitle('About your private original') })
+    .first().locator('.row-title').click();
   await mia.paper.getByRole('button', { name: 'See original version' }).click();
   await mia.page.locator('.note-body p').first().waitFor();
   const ownSheet = await sheet('.note-title', '.note-body p');
