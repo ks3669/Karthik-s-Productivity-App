@@ -1,0 +1,720 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY_FINANCE, type FinanceData, type Guess, type Transaction } from '../../domain/finance/types';
+
+const saved = new Map<string, unknown>();
+let canSave = true;
+let guesses: (lines: ReadonlyArray<{ description: string }>) => Promise<Guess[]> = async (lines) => lines.map(() => ({}));
+
+vi.mock('../../core/storage/onlyHere', () => ({ canSaveHere: () => canSave }));
+vi.mock('../../core/storage/localStore', async (original) => ({
+  ...(await original<object>()),
+  localStore: {
+    get: async (key: string, fallback: unknown) => (saved.has(key) ? saved.get(key) : fallback),
+    set: async (key: string, value: unknown) => { saved.set(key, value); }
+  }
+}));
+let guesser: { is: string; offline?: boolean } = { is: 'ready' };
+const heard = new Set<() => void>();
+vi.mock('./guess', () => ({ guesserState: () => guesser, onGuesserState: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); }, guessLines: (lines: ReadonlyArray<{ description: string }>) => guesses(lines), forgetGuesser: () => {} }));
+// The parts of Finance that lead to the rest of the app have tests of their own.
+vi.mock('./links', () => ({ FinanceMenu: () => null, ReminderOffers: () => null, RowLinks: () => null, SeriesReminder: ({ name }: { name: string }) => <i data-reminder={name} />, useHasOffers: () => false }));
+
+const { FinancePage } = await import('./FinancePage');
+const { forgetFinance } = await import('./store');
+const { Said } = await import('../../core/ui/Said');
+const KEY = 'karthik_playground_finance_v1';
+const SAMPLE = readFileSync('src/domain/finance/read/samples/checking-three-months.csv', 'utf8');
+const LINES = SAMPLE.trim().split('\n').length - 1;
+
+let root: Root;
+let host: HTMLElement;
+
+const settle = () => act(async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => { setTimeout(resolve); }); });
+async function open(data?: FinanceData) {
+  if (data) saved.set(KEY, data);
+  await act(async () => root.render(<><FinancePage onShow={() => {}} /><Said /></>));
+  await settle();
+}
+const now = () => (saved.get(KEY) ?? EMPTY_FINANCE) as FinanceData;
+const text = (part: Element | null | undefined) => (part?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const said = () => text(document.querySelector('.said-words'));
+const status = () => text(document.querySelector('.finance-top [role=status]'));
+const nameOf = (part: Element) => part.getAttribute('aria-label') ?? text(part);
+const button = (name: string | RegExp, inside: ParentNode = document) =>
+  [...inside.querySelectorAll('button')].find((one) => (typeof name === 'string' ? nameOf(one) === name : name.test(nameOf(one))));
+async function press(part: Element | undefined | null) {
+  expect(part).toBeTruthy();
+  await act(async () => (part as HTMLElement).click());
+  await settle();
+}
+async function type(field: Element | null | undefined, value: string) {
+  expect(field).toBeTruthy();
+  const proto = field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
+    field!.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+  await settle();
+}
+/** Leaves a field, as a press somewhere else does. */
+const leave = async (field: Element | null | undefined) => {
+  await act(async () => field!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+  await settle();
+};
+async function choose(name: string, words: string) {
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  const file = { name, size: words.length, arrayBuffer: async () => new TextEncoder().encode(words).buffer };
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+  await settle();
+}
+const dialog = () => document.querySelector('[role=dialog]');
+const lines = () => [...document.querySelectorAll('.finance-day .finance-line')];
+const heading = () => text(document.querySelector('#finance-lines'));
+const bars = () => [...document.querySelectorAll('.finance-bars button')];
+const field = (label: string) => {
+  const own = [...document.querySelectorAll('label')].find((one) => text(one).startsWith(label));
+  return own?.htmlFor ? document.getElementById(own.htmlFor) : own?.querySelector('input, select');
+};
+
+const row = (id: string, date: string, description: string, amount: number, more: Partial<Transaction> = {}): Transaction =>
+  ({ id, accountId: 'a', importId: 'i', date, description, amount, ...more });
+const by = (company: string, category: Transaction['category'], who: Transaction['companyBy']): Partial<Transaction> =>
+  ({ company, companyBy: who, category, categoryBy: who });
+const small: FinanceData = {
+  ...EMPTY_FINANCE,
+  accounts: [{ id: 'a', name: 'Checking', kind: 'checking', lastDigits: '4417' }, { id: 'b', name: 'Card', kind: 'card' }],
+  imports: [{ id: 'i', accountId: 'a', fileName: 'december.csv', at: 1, lines: 8, from: '2026-11-03', to: '2026-12-20', read: true }],
+  rows: [
+    row('n1', '2026-11-03', 'SQ *CORNER CUP COFFEE AUSTIN TX', -500, by('Corner Cup Coffee', 'Restaurants', 'model')),
+    row('d1', '2026-12-01', 'OAKRIDGE RENT', -145000, by('Oakridge Rent', 'Housing', 'list')),
+    row('d2', '2026-12-04', 'SQ *CORNER CUP COFFEE AUSTIN TX', -450, by('Corner Cup Coffee', 'Restaurants', 'model')),
+    row('d3', '2026-12-11', 'BRIGHTWATER PAYROLL', 214836, by('Brightwater', 'Income', 'rule')),
+    row('d4', '2026-12-12', 'NETFLIX.COM', -1549, by('Netflix', 'Subscriptions', 'list')),
+    row('d5', '2026-12-19', 'REGAL METROPOLITAN AUSTIN TX', -1800, { ...by('Regal', 'Entertainment', 'you'), accountId: 'b' }),
+    row('d6', '2026-12-19', 'REGAL METROPOLITAN AUSTIN TX', -1800, { ...by('Regal', 'Entertainment', 'you'), accountId: 'b' }),
+    row('d7', '2026-12-20', 'ZQX HOLDINGS 88213', -2200)
+  ]
+};
+
+beforeEach(() => {
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  saved.clear();
+  forgetFinance();
+  canSave = true;
+  guesser = { is: 'ready' };
+  guesses = async (all) => all.map(() => ({}));
+  host = document.createElement('div');
+  host.id = 'root';
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('the empty page', () => {
+  it('says what this is, offers one button, and says where statements stay', async () => {
+    await open();
+    expect(host.textContent).toContain('See where your money goes.');
+    expect(host.textContent).toContain('Your statements stay on this device. They are never uploaded.');
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+    expect(document.querySelector('.finance-sum')).toBeNull();
+  });
+});
+
+describe('taking in a file', () => {
+  it('says what was found, saves nothing before the yes, and then shows the newest month', async () => {
+    await open();
+    await choose('checking.csv', SAMPLE);
+    expect(text(dialog())).toContain(`${LINES} lines from Oct 1 to Dec 31, 2026.`);
+    expect(text(dialog())).toContain('Stays in this browser. Not saved to your account.');
+    expect(now().rows).toHaveLength(0);
+    await type(field('Name of the account'), 'Everyday');
+    await press(button(`Import ${LINES} lines`));
+    expect(dialog()).toBeNull();
+    expect(now().rows).toHaveLength(LINES);
+    expect(now().accounts.map(({ name }) => name)).toEqual(['Everyday']);
+    expect(said()).toBe(`Imported ${LINES} lines`);
+    expect(document.querySelector<HTMLSelectElement>('.finance-month select')?.value).toBe('2026-12');
+    // The way back takes out the lines and the account that came with them.
+    await press(button('Undo'));
+    expect(now()).toMatchObject({ rows: [], accounts: [], imports: [] });
+  });
+
+  it('leaves the keyboard on its button while a file is read', async () => {
+    await open();
+    const start = document.querySelector<HTMLButtonElement>('.finance-empty button')!;
+    start.focus();
+    let arrive = () => {};
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    const words = new Promise<ArrayBuffer>((resolve) => { arrive = () => resolve(new TextEncoder().encode(SAMPLE).buffer as ArrayBuffer); });
+    Object.defineProperty(input, 'files', { configurable: true, value: [{ name: 'a.csv', size: 9, arrayBuffer: () => words }] });
+    const chooser = vi.spyOn(input, 'click');
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(text(start)).toBe('Reading the file…');
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(start);
+    await press(start);
+    expect(chooser).not.toHaveBeenCalled();
+    await act(async () => arrive());
+    await settle();
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('knows a file that is already here', async () => {
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    await choose('checking again.csv', SAMPLE);
+    expect(text(dialog())).toContain('All of them are already here.');
+    expect(button(/^Import \d/)).toBeUndefined();
+    // For a new account every line is new.
+    await type(field('Account'), 'new');
+    expect(button(`Import ${LINES} lines`)).toBeTruthy();
+    await press(button('Cancel'));
+    expect(now().rows).toHaveLength(LINES);
+  });
+
+  it('takes a file that is dropped on the page, and leaves dragged words alone', async () => {
+    await open();
+    const drag = async (name: string, data: object) => {
+      const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer: data });
+      await act(async () => void document.body.dispatchEvent(event));
+      await settle();
+      return event;
+    };
+    expect((await drag('dragover', { types: ['text/plain'], files: [] })).defaultPrevented).toBe(false);
+    const file = { name: 'checking.csv', size: SAMPLE.length, arrayBuffer: async () => new TextEncoder().encode(SAMPLE).buffer };
+    const data = { types: ['Files'], files: [file], items: [{ kind: 'file' }] };
+    await drag('dragenter', data);
+    await drag('dragover', data);
+    expect(text(document.querySelector('.finance-drop'))).toBe('Let go to read this file on your device');
+    // Without this the browser would leave the app and show the file.
+    expect((await drag('drop', data)).defaultPrevented).toBe(true);
+    expect(document.querySelector('.finance-drop')).toBeNull();
+    expect(text(dialog())).toContain(`${LINES} lines from Oct 1 to Dec 31, 2026.`);
+  });
+
+  it('shows the words of a problem and changes nothing', async () => {
+    await open(small);
+    await choose('photo.csv', 'this is no statement');
+    expect(text(document.querySelector('[role=alert]')).length).toBeGreaterThan(20);
+    expect(dialog()).toBeNull();
+    await choose('empty.csv', '');
+    expect(text(document.querySelector('[role=alert]'))).toContain('This file is empty.');
+    expect(now()).toBe(small);
+  });
+
+  it('keeps nothing half when the device cannot save', async () => {
+    await open();
+    await choose('checking.csv', SAMPLE);
+    canSave = false;
+    await press(button(`Import ${LINES} lines`));
+    expect(text(dialog()?.querySelector('[role=alert]'))).toBe('Could not be saved on this device. Nothing was changed.');
+    expect(said()).toBe('');
+    expect(saved.size).toBe(0);
+    // The window can still be used, and says nothing old while it tries again.
+    expect(document.activeElement).not.toBe(document.body);
+    canSave = true;
+    await press(button(`Import ${LINES} lines`));
+    expect(dialog()).toBeNull();
+    expect(said()).toBe(`Imported ${LINES} lines`);
+  });
+
+  it('reads the companies afterwards, says so meanwhile, and does it once', async () => {
+    let finish = () => {};
+    const asked: number[] = [];
+    guesses = (all) => new Promise((resolve) => {
+      asked.push(all.length);
+      finish = () => resolve(all.map(() => ({ company: 'Shop', companyBy: 'model', category: 'Shopping', categoryBy: 'model' })));
+    });
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe(`Reading ${LINES} lines on this device…`);
+    expect(lines().length).toBeGreaterThan(0);
+    await act(async () => finish());
+    await settle();
+    expect(status()).toBe('');
+    expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
+    expect(asked).toEqual([LINES]);
+  });
+
+  it('says it when the companies cannot be read, and the lines stay', async () => {
+    guesses = async () => { throw new Error('no file'); };
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe('Companies and categories could not be read.');
+    expect(now().rows).toHaveLength(LINES);
+    // What was saved can still be taken back, and then nothing is missing any more.
+    expect(said()).toBe(`Imported ${LINES} lines`);
+    await press(button('Undo'));
+    expect(now().rows).toEqual([]);
+    expect(button('Try again')).toBeUndefined();
+  });
+
+  it('says that the model is loading only when that takes a while', async () => {
+    let finish = () => {};
+    guesser = { is: 'loading' };
+    guesses = (all) => new Promise((resolve) => { finish = () => resolve(all.map(() => ({}))); });
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe(`Reading ${LINES} lines on this device…`);
+    await act(async () => new Promise((resolve) => { setTimeout(resolve, 520); }));
+    expect(status()).toBe('Loading our model onto this device…');
+    guesser = { is: 'ready' };
+    await act(async () => heard.forEach((listener) => listener()));
+    expect(status()).toBe(`Reading ${LINES} lines on this device…`);
+    await act(async () => finish());
+    await settle();
+    expect(status()).toBe('');
+  });
+
+  it('reads the lines after all when somebody asks again', async () => {
+    guesser = { is: 'failed', offline: true };
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe('No internet. Companies and categories are still missing.');
+    guesser = { is: 'ready' };
+    guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
+    await press(button('Try again'));
+    expect(status()).toBe('');
+    expect(button('Try again')).toBeUndefined();
+    expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
+  });
+
+  it('keeps what the bank itself said when the models did not come, and tries again when Finance is opened again', async () => {
+    let asked = 0;
+    guesser = { is: 'failed', offline: true };
+    guesses = async (all) => {
+      asked += 1;
+      return all.map(() => ({ category: 'Income', categoryBy: 'rule' }));
+    };
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe('No internet. Companies and categories are still missing.');
+    expect(now().rows.every(({ category }) => category === 'Income')).toBe(true);
+    expect(asked).toBe(1);
+    guesser = { is: 'ready' };
+    await act(async () => root.render(null));
+    await open();
+    expect(asked).toBe(2);
+    await act(async () => root.render(null));
+    await open();
+    expect(asked).toBe(2);
+  });
+
+  it('asks before a backup takes the place of what is here', async () => {
+    await open(small);
+    const backup = JSON.stringify({ ...small, rows: small.rows.slice(0, 2) });
+    await choose('finance-backup.json', backup);
+    const question = document.querySelector('[aria-label="Restore a backup"]');
+    expect(text(question)).toContain('This backup has 2 lines');
+    expect(text(question)).toContain('It replaces the 8 lines');
+    await press(button('Cancel'));
+    expect(now()).toBe(small);
+    await choose('finance-backup.json', backup);
+    await press(button('Replace'));
+    expect(now().rows).toHaveLength(2);
+    await press(button('Undo'));
+    expect(now().rows).toHaveLength(8);
+  });
+});
+
+describe('one month', () => {
+  it('writes in, out and left like a sum', async () => {
+    await open(small);
+    expect([...document.querySelectorAll('.finance-sum .finance-number')].map(text)).toEqual(['$2,148.36', '$1,527.99', '$620.37']);
+  });
+
+  it('goes from month to month, and only to those with lines', async () => {
+    await open(small);
+    expect(button('No later month')?.getAttribute('aria-disabled')).toBe('true');
+    await press(button('No later month'));
+    expect(heading()).toBe('All lines');
+    expect(lines()).toHaveLength(7);
+    await press(button('Back to November 2026'));
+    expect(lines()).toHaveLength(1);
+    expect(button('No earlier month')?.getAttribute('aria-disabled')).toBe('true');
+    await type(document.querySelector('.finance-month select'), '2026-12');
+    expect(lines()).toHaveLength(7);
+  });
+
+  it('gives stars to what a model said, and to nothing else', async () => {
+    await open(small);
+    const starred = lines().filter((line) => line.querySelector('.ai-stars'));
+    expect(starred.map((line) => text(line.querySelector('.row-title')))).toEqual(['Corner Cup Coffee']);
+    expect(text(starred[0]?.querySelector('.ai'))).toBe('Restaurants');
+    expect(document.querySelectorAll('.ai-stars')).toHaveLength(1);
+  });
+
+  it('says once what the stars mean, and only where there are some', async () => {
+    const words = 'The stars mark what our model guessed. Open a line to change it.';
+    await open({ ...small, rows: small.rows.map((one) => ({ ...one, companyBy: 'model', categoryBy: 'model' })) });
+    expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
+    await press(lines()[1]);
+    expect(text(document.querySelector('.finance')).split(words)).toHaveLength(2);
+    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    expect(text(document.querySelector('.finance'))).not.toContain(words);
+  });
+
+  it('marks money that came in, and says nothing where nobody knows the company', async () => {
+    await open(small);
+    const pay = lines().find((line) => text(line).startsWith('Brightwater'));
+    expect(text(pay?.querySelector('.finance-number'))).toBe('+$2,148.36');
+    const riddle = lines()[0]!;
+    expect(text(riddle)).toMatch(/^Zqx Holdings.*\$22\.00$/i);
+    expect(riddle.querySelector('.tag')).toBeNull();
+  });
+});
+
+describe('what a bar or a filter shows', () => {
+  it('leads from a bar to its lines and back', async () => {
+    await open(small);
+    const entertainment = bars().find((bar) => text(bar).startsWith('Entertainment'));
+    await press(entertainment);
+    expect(heading()).toBe('Entertainment');
+    expect(lines()).toHaveLength(2);
+    expect(document.activeElement?.id).toBe('finance-lines');
+    expect(text(document.querySelector('.finance-head [role=status]'))).toBe('2 lines, $36.00');
+    await press(button('Show all lines'));
+    expect(heading()).toBe('All lines');
+    expect(lines()).toHaveLength(7);
+  });
+
+  it('leads from every bar to lines that add up to it', async () => {
+    await open(small);
+    for (const at of bars().keys()) {
+      const amount = text(bars()[at]!.querySelector('.finance-number'));
+      await press(bars()[at]);
+      expect(text(document.querySelector('.finance-head [role=status]'))).toContain(amount);
+      await press(button('Show all lines'));
+    }
+  });
+
+  it('finds by words, by category and by account', async () => {
+    await open(small);
+    await type(document.querySelector('input[type=search]'), 'netflix');
+    expect(lines()).toHaveLength(1);
+    await press(button('Show all lines'));
+    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'Housing');
+    expect(lines()).toHaveLength(1);
+    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    expect(host.textContent).toContain('No line fits.');
+    await press(button('Show all lines'));
+    await type(document.querySelector('.finance-choice[aria-label=Account]'), 'b');
+    expect(lines()).toHaveLength(2);
+  });
+});
+
+describe('an opened line', () => {
+  const openCoffee = async () => {
+    await open(small);
+    await press(lines().find((line) => text(line).startsWith('Corner Cup')));
+  };
+
+  it('has the words of the bank, the account, and how often it was there', async () => {
+    await openCoffee();
+    const more = text(document.querySelector('.finance-more'));
+    expect(more).toContain('SQ *CORNER CUP COFFEE AUSTIN TX');
+    expect(more).toContain('Checking ··4417');
+    await press(button('2 times, $9.50 in all'));
+    expect(heading()).toBe('Corner Cup Coffee in 2026');
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('learns another category for every line of the merchant, and takes it back', async () => {
+    await openCoffee();
+    await type(field('Category'), 'Entertainment');
+    const coffee = () => now().rows.filter(({ description }) => description.includes('CORNER CUP'));
+    expect(coffee().map(({ category }) => category)).toEqual(['Entertainment', 'Entertainment']);
+    expect(coffee().every(({ categoryBy }) => categoryBy !== 'model')).toBe(true);
+    expect(now().rules).toHaveLength(1);
+    expect(said()).toBe('Entertainment, also for 1 other line');
+    await press(button('Undo'));
+    expect(coffee().map(({ category }) => category)).toEqual(['Restaurants', 'Restaurants']);
+    expect(now().rules).toEqual([]);
+  });
+
+  it('saves a name and a note when somebody is done with the field', async () => {
+    await openCoffee();
+    const [company, note] = [field('Company'), field('Your note')];
+    await type(company, 'Corner Cup');
+    expect(now().rows.find(({ id }) => id === 'd2')?.company).toBe('Corner Cup Coffee');
+    await leave(company);
+    expect(now().rows.find(({ id }) => id === 'd2')).toMatchObject({ company: 'Corner Cup', companyBy: 'you' });
+    await type(note, 'with Ann');
+    await leave(note);
+    expect(now().rows.find(({ id }) => id === 'd2')?.note).toBe('with Ann');
+  });
+
+  it('lets a wrong name from the list be put right once, also for the lines of the next file', async () => {
+    const wrong = by('Valley Electric', 'Bills & Utilities', 'list');
+    const bill = (id: string, date: string) => row(id, date, 'CEDAR VALLEY ELECTRIC BILL PMT PPD ID: 0000024680', -11820, wrong);
+    guesses = async (all) => all.map(({ description }) => (description.includes('CEDAR VALLEY') ? { company: 'Valley Electric', companyBy: 'list' } : {}));
+    await open({ ...small, rows: [bill('p1', '2025-04-21'), bill('p2', '2025-05-21')] });
+    await press(lines()[0]);
+    await type(field('Company'), 'Cedar Valley Electric');
+    await leave(field('Company'));
+    expect(now().rows.map(({ company }) => company)).toEqual(['Cedar Valley Electric', 'Cedar Valley Electric']);
+    expect(said()).toBe('Cedar Valley Electric, also for 1 other line');
+
+    await choose('chase.csv', SAMPLE);
+    await press(button(/^Import [\d,]+ lines$/));
+    const bills = now().rows.filter(({ description }) => description.includes('CEDAR VALLEY'));
+    expect(bills.length).toBeGreaterThan(2);
+    expect(new Set(bills.map(({ company }) => company))).toEqual(new Set(['Cedar Valley Electric']));
+  });
+
+  it('takes a wrong name out of this line, so that the words of the bank stand there again', async () => {
+    await openCoffee();
+    await type(field('Company'), '  ');
+    await leave(field('Company'));
+    const line = now().rows.find(({ id }) => id === 'd2');
+    expect(line?.company).toBeUndefined();
+    expect(line?.companyBy).toBe('you');
+    expect(now().rows.find(({ id }) => id === 'n1')?.company).toBe('Corner Cup Coffee');
+    expect(said()).toBe('Company taken out');
+  });
+
+  it('saves what was typed when the page goes away in the middle', async () => {
+    await openCoffee();
+    await type(field('Your note'), 'half a thought');
+    await act(async () => root.render(null));
+    await settle();
+    expect(now().rows.find(({ id }) => id === 'd2')?.note).toBe('half a thought');
+  });
+});
+
+describe('things to look at', () => {
+  it('says nothing about two small tickets for the same film', async () => {
+    await open(small);
+    expect(document.querySelector('.finance-check')).toBeNull();
+  });
+
+  it('shows a payment that looks taken twice, without stars, until somebody says it is fine', async () => {
+    await open({ ...small, rows: small.rows.map((one) => (one.company === 'Regal' ? { ...one, amount: -4820 } : one)) });
+    const look = document.querySelector('.finance-check');
+    expect(text(look)).toContain('Regal, twice $48.20');
+    expect(look?.querySelector('.ai')).toBeNull();
+    await press(look?.querySelector('.finance-line'));
+    expect(lines()).toHaveLength(2);
+    await press(button(/^This is fine: Regal/));
+    expect(document.querySelector('.finance-check')).toBeNull();
+    expect(now().rows.filter(({ fine }) => fine?.includes('duplicate')).map(({ id }) => id)).toEqual(['d5', 'd6']);
+    await press(button('Undo'));
+    expect(document.querySelector('.finance-check')).not.toBeNull();
+  });
+});
+
+describe('more charts', () => {
+  it('waits behind a heading, and leads to months and days', async () => {
+    await open(small);
+    expect(document.querySelector('.finance-months')).toBeNull();
+    await press(button(/^More charts/));
+    expect(button('December 2026: $2,148.36 in, $1,527.99 out')?.getAttribute('aria-current')).toBe('true');
+    const slider = document.querySelector('[role=slider]')!;
+    const key = (name: string) => act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    await key('Home');
+    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Dec 1, $1,450.00, $0.00 in November');
+    await key('Enter');
+    await settle();
+    expect(heading()).toBe('Spent on Dec 1');
+    await press(button(/^November 2026:/));
+    expect(document.querySelector<HTMLSelectElement>('.finance-month select')?.value).toBe('2026-11');
+  });
+});
+
+describe('a small month beside a large one', () => {
+  it('still has a column that can be seen, and nothing has none', async () => {
+    const rows = [row('o', '2026-10-15', 'STATE TREASURY REFUND', 81200, by('State Treasury', 'Income', 'list')), row('n', '2026-11-12', 'WIRE', -123456789)];
+    await open({ ...small, rows });
+    await press(button(/^More charts/));
+    const heights = [...document.querySelectorAll('.finance-months rect')].map((one) => parseFloat(one.getAttribute('height')!));
+    expect(heights).toHaveLength(4);
+    expect(heights[0]).toBeGreaterThanOrEqual(1);
+    expect(heights[1]).toBe(0);
+    expect(heights[2]).toBe(0);
+    expect(heights[3]).toBeGreaterThan(50);
+  });
+});
+
+describe('what comes back', () => {
+  it('names each charge of the month, leads to its lines, and has a place for its reminder', async () => {
+    const months = ['08', '09', '10', '11', '12'];
+    const rows = months.map((month) => row(month, `2026-${month}-12`, 'NETFLIX.COM', -1549, by('Netflix', 'Subscriptions', 'list')));
+    await open({ ...small, rows });
+    await press(button(/^More charts/));
+    const costs = [...document.querySelectorAll('.finance-costs li')];
+    expect(costs.map((cost) => text(cost.querySelector('button')))).toEqual(['Netflix taken Dec 12 $15.49']);
+    expect(costs[0]?.querySelector('[data-reminder=Netflix]')).not.toBeNull();
+    await press(costs[0]?.querySelector('button'));
+    expect(heading()).toBe('Netflix');
+    expect(lines()).toHaveLength(5);
+  });
+});
+
+describe('a month that is shorter than the one before', () => {
+  it('never offers a day that the month does not have', async () => {
+    const rows = [row('j', '2026-01-31', 'OAKRIDGE RENT', -5000), row('f', '2026-02-03', 'OAKRIDGE RENT', -7000)];
+    await open({ ...small, rows });
+    await press(button(/^More charts/));
+    const slider = document.querySelector('[role=slider]')!;
+    expect(slider.getAttribute('aria-valuemax')).toBe('28');
+    await act(async () => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+    expect(slider.getAttribute('aria-valuetext')).toBe('Up to Feb 28, $70.00, $0.00 in January');
+  });
+});
+
+describe('imports and accounts', () => {
+  it('takes one import out again, after a question', async () => {
+    await open(small);
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    expect(host.textContent).toContain('8 lines from Nov 3 to Dec 20, 2026');
+    await press(button('Remove this import: december.csv'));
+    expect(now()).toBe(small);
+    await press(button('Remove'));
+    expect(now().rows).toHaveLength(0);
+    // The account of the file goes with it. The other one never had this file and stays.
+    expect(now().accounts.map(({ id }) => id)).toEqual(['b']);
+    expect(said()).toBe('Removed 8 lines');
+    await press(button('Undo'));
+    expect(now().rows).toHaveLength(8);
+    expect(now().accounts.map(({ id }) => id)).toContain('a');
+  });
+
+  it('gives an account another name', async () => {
+    await open(small);
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await type(field('Account ··4417'), 'Everyday');
+    await leave(field('Account ··4417'));
+    expect(now().accounts[0]?.name).toBe('Everyday');
+  });
+});
+
+describe('the keyboard goes on when the pressed button is gone', () => {
+  const at = () => nameOf(document.activeElement!);
+  /** As a key does it: the button has the keyboard when it is pressed. */
+  const key = async (name: string | RegExp) => {
+    const one = button(name);
+    one?.focus();
+    expect(document.activeElement).toBe(one);
+    await press(one);
+  };
+
+  it('through the question before an import is removed, to the next file and to the words that none is left', async () => {
+    const second = { ...small.imports[0]!, id: 'j', accountId: 'b', fileName: 'card.csv', at: 2 };
+    await open({ ...small, imports: [...small.imports, second], rows: small.rows.map((one) => (one.accountId === 'b' ? { ...one, importId: 'j' } : one)) });
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await key('Remove this import: december.csv');
+    expect(at()).toBe('Keep');
+    await key('Keep');
+    expect(at()).toBe('Remove this import: december.csv');
+    await key('Remove this import: december.csv');
+    await key('Remove');
+    expect(at()).toBe('Remove this import: card.csv');
+    await key('Remove this import: card.csv');
+    await key('Remove');
+    expect(at()).toBe('Imports and accounts');
+    expect(text(document.activeElement)).toBe('No statement was imported yet.');
+  });
+
+  it('stays on the question when the import could not be removed', async () => {
+    await open(small);
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await key('Remove this import: december.csv');
+    canSave = false;
+    await key('Remove');
+    expect(at()).toBe('Remove');
+    expect(said()).toBe('Could not be saved on this device. Nothing was changed.');
+    expect(now()).toBe(small);
+  });
+
+  it('from a payment that is fine to the next one, and then to what comes below', async () => {
+    const twice = (id: string, name: string, date: string) => [1, 2].map((n) => row(id + n, date, `${name} AUSTIN TX`, -4820, by(name, 'Shopping', 'list')));
+    await open({ ...small, rows: [...twice('x', 'Harbor Outfitters', '2026-12-19'), ...twice('y', 'Lakewood Books', '2026-12-11')] });
+    expect(document.querySelectorAll('.finance-check')).toHaveLength(2);
+    await key(/^This is fine: /);
+    expect(at()).toMatch(/^This is fine: /);
+    await key(/^This is fine: /);
+    expect(at()).toBe('Where it went');
+  });
+
+  it('to the first line that was not there before, and back to the heading', async () => {
+    const many = Array.from({ length: 60 }, (_, n) => row(`m${n}`, `2026-12-${String(28 - Math.floor(n / 10)).padStart(2, '0')}`, `SHOP ${'ABCDEFGHIJ'[n % 10]}`, -100 - n));
+    await open({ ...small, rows: many });
+    expect(lines()).toHaveLength(30);
+    await key('Show all 60 lines');
+    expect(lines()).toHaveLength(60);
+    expect(document.activeElement).toBe(lines()[30]);
+    await type(document.querySelector('.finance-choice[aria-label=Category]'), 'none');
+    await key('Show all lines');
+    expect(at()).toBe('All lines');
+  });
+
+  it('to the question about a backup, which is read out, and away from it again', async () => {
+    await open(small);
+    await choose('finance.json', JSON.stringify(small));
+    const question = document.activeElement!;
+    expect(nameOf(question)).toBe('Restore a backup');
+    expect(text(document.getElementById(question.getAttribute('aria-describedby')!))).toMatch(/^This backup has 8 lines .* It replaces the 8 lines that are here now/);
+    canSave = false;
+    await key('Replace');
+    expect(text(document.querySelector('.finance-restore [role=alert]'))).toBe('Could not be saved on this device. Nothing was changed.');
+    expect(at()).toBe('Replace');
+    await key('Cancel');
+    expect(at()).toBe('Finance');
+  });
+});
+
+describe('what cannot be saved', () => {
+  it('stays in the field, and leaving the field again saves it', async () => {
+    await open(small);
+    await press(lines()[1]);
+    const note = field('Your note') as HTMLInputElement;
+    canSave = false;
+    await type(note, 'for the flat');
+    await leave(note);
+    expect(said()).toBe('Could not be saved on this device. Nothing was changed.');
+    expect(note.value).toBe('for the flat');
+    expect(now()).toBe(small);
+    canSave = true;
+    await leave(note);
+    expect(now().rows.some((one) => one.note === 'for the flat')).toBe(true);
+  });
+
+  it('is asked for again when the companies were read but could not be saved', async () => {
+    guesses = async (all) => { canSave = false; return all.map(() => ({ company: 'Shop', companyBy: 'model' })); };
+    await open();
+    await choose('checking.csv', SAMPLE);
+    await press(button(`Import ${LINES} lines`));
+    expect(status()).toBe('Companies and categories could not be saved on this device.');
+    guesses = async (all) => all.map(() => ({ company: 'Shop', companyBy: 'model' }));
+    canSave = true;
+    await press(button('Try again'));
+    expect(status()).toBe('');
+    expect(now().rows.every(({ company }) => company === 'Shop')).toBe(true);
+  });
+});
+
+it('draws a day with far too many lines in parts', async () => {
+  await open({ ...small, rows: Array.from({ length: 2000 }, (_, n) => row(`m${n}`, '2026-12-12', 'SHOP', -100 - n)) });
+  expect(lines()).toHaveLength(100);
+  expect(button('Show all 2,000 lines')).toBeTruthy();
+});
