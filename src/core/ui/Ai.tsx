@@ -27,9 +27,8 @@ export function Stars() {
 }
 
 /**
- * Words for what one of our models decided: the search model on our server, or the small one on the
- * device with its categories and its memory. Never for a rule, a list of words or counting, so that
- * nobody has to ask whether it is real. Only the words are pink: no box, no card.
+ * Words for what the app offers by itself: what one of our models decided, or what it read in the person's own words,
+ * like a reminder in a note. Never for something they asked for with a press. Only the words are pink: no box, no card.
  */
 export function Ai({ children }: { children: ReactNode }) {
   return (

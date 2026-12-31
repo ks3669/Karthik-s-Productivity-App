@@ -1,0 +1,63 @@
+/* What a note offers as reminders. It stands below the words, or beside them in a wide window, and waits there. */
+@layer components {
+  .smart-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 10px;
+    padding-block: 6px;
+  }
+  .smart-words {
+    font-size: var(--text-row);
+    line-height: var(--text-row--line-height);
+    overflow-wrap: anywhere;
+  }
+  .smart-title {
+    margin-inline-end: 12px;
+  }
+  .smart-when {
+    display: inline-block;
+    color: var(--pal-text-muted);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .smart-answers {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-end: -7px;
+  }
+  .smart-answers > .btn {
+    min-height: 28px;
+    padding: 3px 9px;
+  }
+  .smart-answers > .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .smart-question {
+    grid-column: 1 / -1;
+  }
+  .smart-question .found-question {
+    padding-inline: 0;
+  }
+  .smart-question .found-asks {
+    font-size: var(--text-row);
+    line-height: 1.5rem;
+  }
+  @media (pointer: coarse) {
+    .smart-answers > :is(.btn, .icon-btn) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+  /* Beside the words of the note it is narrow. There the answers stand below. */
+  @container stage (min-width: 1160px) {
+    .smart-line {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .smart-answers {
+      margin-inline-start: -9px;
+    }
+  }
+}

@@ -39,6 +39,7 @@ import { checkSettings } from './settings.mjs';
 import { checkSharedNote } from './sharedNote.mjs';
 import { checkSharing } from './sharing.mjs';
 import { checkSigning } from './signing.mjs';
+import { checkSmartAdd } from './smartAdd.mjs';
 import { checkStorage, readDevice } from './storage.mjs';
 import { checkTimer } from './timer.mjs';
 import { checkTurns } from './turns.mjs';
@@ -763,7 +764,7 @@ const WALKS = [
   checkLook, checkTimer, checkSettings, checkSigning, checkNextPerson, checkCarry, checkCalendar, checkOpenNote, checkWhen,
   checkLineBells, checkServerSearch, checkSharing, checkSharedNote, checkDeletion, checkNotes, checkFewAndMany, checkReminders, checkPartsOfDay,
   checkRepeats, checkReview, checkSearchIndex, checkCalendarCarry, checkTurns, checkFocusCard, checkTwoDevices, checkSignals, checkNewVersion, checkSecretWord, checkRandomUse, checkLostFiles, checkLateEditor, checkWindows, checkLinked,
-  checkMenu, checkHomeBar
+  checkMenu, checkHomeBar, checkSmartAdd
 ];
 /**
  * These also run in Firefox and in WebKit, the engine of Safari (`BROWSER=webkit`). The others need tools that only
@@ -774,7 +775,7 @@ const EVERYWHERE = [
   checkNewVersion, checkTwoDevices, checkSignals, checkTwoTabs, checkSecretWord, checkRandomUse, checkReminders, checkSharing, checkServerSearch,
   checkSearchIndex, checkSettings, checkRepeats, checkTurns, checkWhen, checkReview, checkFocusCard, checkSprint, checkDoNow, checkNextButton,
   checkLostFiles, checkLateEditor, checkWindows, checkFewAndMany, checkPartsOfDay, checkLinked, checkCalendar,
-  checkMenu, checkHomeBar
+  checkMenu, checkHomeBar, checkSmartAdd
 ];
 const wanted = process.argv.slice(2);
 const all = (process.env.BROWSER ?? 'chromium') === 'chromium' ? WALKS : EVERYWHERE;

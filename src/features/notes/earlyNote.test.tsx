@@ -133,6 +133,16 @@ describe('Notes before the editor has arrived', () => {
     expect(page.stored()[0]?.html).toBe('<p>かばん</p>');
   });
 
+  it('offers a reminder for a line that was written in the plain field', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 9) });
+    await page.open([page.note('1', 'Trip', { createdAt: 5 })]);
+    await page.press(page.row('Trip'));
+    await page.press(page.button('Edit note'));
+    await page.type(early(), 'Text of Trip\nCall the dentist tomorrow 3pm');
+    await page.press(page.button('Done'));
+    expect(page.all('.smart-words').map((one) => one.textContent)).toEqual(['Call the dentistTomorrow, 3:00 PM']);
+  });
+
   it('says that lists and headings have to wait, and then begins to write there', async () => {
     await page.open([page.note('1', 'Trip', { html: '<ul><li><p>Tea</p></li></ul>' })]);
     await page.press(page.row('Trip'));
