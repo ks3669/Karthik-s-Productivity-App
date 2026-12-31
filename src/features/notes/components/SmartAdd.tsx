@@ -46,6 +46,19 @@ export function SmartAdd({ offers, readAgain, onAnswer, noteId, noteTitle, remin
   const say = useSay();
   const [asked, setAsked] = useState<string | null>(null);
   const isSaving = useRef(false);
+  const whole = useRef<HTMLElement>(null);
+
+  // The button that was pressed is gone with its line. The keyboard goes on to the next one.
+  const count = offers.length;
+  const wasInside = useRef(false);
+  useEffect(() => {
+    if (wasInside.current) whole.current?.querySelector<HTMLElement>('.smart-yes')?.focus({ preventScroll: true });
+    wasInside.current = false;
+  }, [count]);
+  const answer = (key: string, isYes: boolean) => {
+    wasInside.current = Boolean(whole.current?.contains(document.activeElement));
+    onAnswer(key, isYes);
+  };
 
   const save = async (key: string, read: ReadReminder) => {
     if (isSaving.current) return;
@@ -59,7 +72,7 @@ export function SmartAdd({ offers, readAgain, onAnswer, noteId, noteTitle, remin
       rememberPlanned(made.id, made.schedule.date);
       flyTo(button, made.title, placeInMenu('calendar'));
     }
-    onAnswer(key, true);
+    answer(key, true);
     const now = new Date();
     say(saysWhen(read) ? `Added ${addWhen(heardSchedule(read, now), now)}` : 'Added to Reminders', {
       undo: () => void removeReminder(made.id),
@@ -76,7 +89,7 @@ export function SmartAdd({ offers, readAgain, onAnswer, noteId, noteTitle, remin
 
   if (offers.length === 0) return null;
   return (
-    <section className="note-after-part smart-add ai-near" aria-label="Smart add">
+    <section ref={whole} className="note-after-part smart-add ai-near" aria-label="Smart add">
       <h2 className="section-label">
         <Ai>Smart add</Ai>
       </h2>
@@ -88,7 +101,7 @@ export function SmartAdd({ offers, readAgain, onAnswer, noteId, noteTitle, remin
           isWriting={isWriting}
           reminders={reminders}
           onPress={() => press(offer)}
-          onNo={() => onAnswer(offer.key, false)}
+          onNo={() => answer(offer.key, false)}
           onSave={(read) => void save(offer.key, read)}
           onBack={() => setAsked(null)}
         />

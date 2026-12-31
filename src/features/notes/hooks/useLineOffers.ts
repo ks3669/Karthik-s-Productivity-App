@@ -46,7 +46,9 @@ const textOf = ({ title, html }: NoteItem): Text => ({ title, html: html || '' }
 
 function linesOf({ title, html }: Text): NoteLine[] {
   const words = title.replace(/\s+/g, ' ').trim();
-  const inText = html.length > LONGEST_NOTE ? [] : noteLines(normalizeLegacyNoteHtml(html));
+  // Nothing of it is shown, so only the checklists of old notes have to be brought into today's form.
+  const today = html.includes('note-check-row') ? normalizeLegacyNoteHtml(html) : html;
+  const inText = html.length > LONGEST_NOTE ? [] : noteLines(today);
   return words ? [{ words, kind: 'title' }, ...inText] : inText;
 }
 
@@ -70,9 +72,16 @@ function visitOf(note: NoteItem): Visit {
   visit.noes = 0;
   const isNew = !before && Date.now() - (note.createdAt ?? 0) < JUST_NOW_MS;
   if (isNew) sort(visit, linesOf({ title: note.title, html: '' }), true);
-  sort(visit, linesOf(textOf(note)), false);
   visits.set(note.id, visit);
   return visit;
+}
+
+/** What waits when the note is opened. Mostly nothing does, and then its text is not even read. */
+function waitingAtFirst(visit: Visit, text: Text): NoteLine[] {
+  if (visit.mine.size === 0) return [];
+  const lines = linesOf(text);
+  sort(visit, lines, false);
+  return waitingIn(visit, lines);
 }
 
 /** The names of the reminders that need no second one: all open ones, and what was done and came from this note. */
@@ -100,8 +109,10 @@ const isPaste = (before: string, after: string) =>
  */
 export function useLineOffers(note: NoteItem, reminders: readonly ReminderItem[] | undefined, isWriting: boolean) {
   const [visit] = useState(() => visitOf(note));
-  const [waiting, setWaiting] = useState(() => waitingIn(visit, linesOf(textOf(note))));
+  const [waiting, setWaiting] = useState(() => waitingAtFirst(visit, textOf(note)));
   const text = useRef<Text>(textOf(note));
+  /** The note as it was before the first letter. It is read together with what was typed, in the first pause. */
+  const old = useRef<Text | null>(null);
   const typedLast = useRef<Text[]>([]);
   const wasPasted = useRef(false);
   const pause = useRef(0);
@@ -114,28 +125,36 @@ export function useLineOffers(note: NoteItem, reminders: readonly ReminderItem[]
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
   const shown = useMemo(() => offers.filter(({ key }) => !only || only.has(key)).slice(0, MOST), [offers, only]);
 
+  /** Sorts everything up to this moment. */
   const read = () => {
     window.clearTimeout(pause.current);
+    if (old.current) sort(visit, linesOf(old.current), false);
+    old.current = null;
     const lines = linesOf(text.current);
     sort(visit, lines, !wasPasted.current);
     wasPasted.current = false;
     return lines;
   };
   const look = () => setWaiting(waitingIn(visit, read()));
+  const hasTyped = () => typedLast.current.length > 0;
 
   const lookNow = useEffectEvent(look);
   const readNow = useEffectEvent(read);
   useEffect(() => {
-    if (!isWriting) lookNow();
+    if (!isWriting && hasTyped()) lookNow();
   }, [isWriting]);
   // Whoever closes the note right after the last word finds the offer when they come back.
-  useEffect(() => () => void readNow(), []);
+  useEffect(() => () => {
+    if (hasTyped()) readNow();
+  }, []);
 
   // It was changed in another tab or on another device. Nobody typed that here.
   const changedElsewhere = useEffectEvent((title: string, html: string) => {
     if ([text.current, ...typedLast.current].some((one) => one.title === title && one.html === html)) return;
-    sort(visit, linesOf(text.current), !wasPasted.current);
+    const isRead = hasTyped() || visit.mine.size > 0;
+    if (isRead) read();
     text.current = { title, html };
+    if (!isRead) return;
     sort(visit, linesOf(text.current), false);
     look();
   });
@@ -143,9 +162,10 @@ export function useLineOffers(note: NoteItem, reminders: readonly ReminderItem[]
 
   const typed = (patch: Partial<Text>) => {
     const next = { ...text.current, ...patch };
+    if (!hasTyped()) old.current = text.current;
     if (isPaste(text.current.html, next.html)) {
       // What was written before that is still somebody's own.
-      sort(visit, linesOf(text.current), !wasPasted.current);
+      read();
       wasPasted.current = true;
     }
     typedLast.current = [...typedLast.current, next].slice(-LAST_TYPED);
