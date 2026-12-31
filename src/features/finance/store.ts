@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { subscribeE2eeState } from '../../core/crypto/e2eeSession';
+import { onVaultLocking, subscribeE2eeState } from '../../core/crypto/e2eeSession';
+import { copyNameOf, saveBeforeLock, type CopyName } from '../../core/storage/accountStore';
 import { inTurn } from '../../core/storage/inTurn';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
@@ -17,12 +18,16 @@ import { EMPTY_FINANCE, type FinanceData } from '../../domain/finance/types';
  */
 const KEY = STORAGE_KEYS.FINANCE;
 
+/** Finance as it is on the device, and which copy that is. */
+interface Copy { data: FinanceData; name?: CopyName }
 /** `unreadable`: something is saved, but this version cannot read it. Then `data` is empty and nothing is saved over it. */
-interface Held { data: FinanceData; unreadable: boolean }
+interface Held extends Copy { unreadable: boolean }
 
 /** Null until it was read for the person who is here now. */
 let held: Held | null = null;
 let reading: Promise<FinanceData> | null = null;
+/** What is on its way to the device right now. */
+let saving: Copy | null = null;
 /** Goes up when what is just being read does not count any more. */
 let round = 0;
 const listeners = new Set<() => void>();
@@ -49,17 +54,17 @@ function asFinance(value: unknown): FinanceData {
 }
 
 /** The copy on the device. Fails when there is one that cannot be read. */
-async function readSaved(): Promise<FinanceData> {
-  const value = await localStore.get<unknown>(KEY, null);
-  if (value === null) return EMPTY_FINANCE;
+async function readSaved(): Promise<Copy> {
+  const value = await localStore.get<object | null>(KEY, null);
+  if (value === null) return { data: EMPTY_FINANCE, name: null };
   // The same data stays the same object, so the page has nothing to draw again.
-  return held && sameJson(held.data, value) ? held.data : asFinance(value);
+  return { data: held && sameJson(held.data, value) ? held.data : asFinance(value), name: copyNameOf(value) };
 }
 
 function read(): Promise<FinanceData> {
   const [mine, who] = [(round += 1), getActiveUserScopeId()];
   reading = readSaved()
-    .then((data): Held => ({ data, unreadable: false }), (): Held => ({ data: EMPTY_FINANCE, unreadable: true }))
+    .then((copy): Held => ({ ...copy, unreadable: false }), (): Held => ({ data: EMPTY_FINANCE, unreadable: true }))
     .then((found) => {
       if (mine !== round) return who === getActiveUserScopeId() ? loadFinance() : EMPTY_FINANCE;
       hold(found);
@@ -90,23 +95,62 @@ export function loadFinance(): Promise<FinanceData> {
 }
 
 type Change = (now: FinanceData) => FinanceData;
+/** A change that somebody asked for and that did not have its turn yet. `saved` when it did not need one any more. */
+interface Asked { change: Change; saved?: Promise<boolean> }
+const waiting = new Set<Asked>();
 
-async function save(change: (now: FinanceData) => FinanceData | Promise<FinanceData>, write: (data: FinanceData) => Promise<void>): Promise<boolean> {
+// The vault locks, and in a moment nothing can be read or encrypted any more. What fields have just saved, and what still
+// waits for its turn, goes on top of the newest copy this tab knows, and all of it is encrypted now.
+onVaultLocking((uid) => {
+  const newest = saving ?? (held?.unreadable ? null : held);
+  if (!newest || !waiting.size || uid !== getActiveUserScopeId()) return;
+  let { data } = newest;
+  const taken = [...waiting].filter((one) => {
+    try {
+      data = one.change(data);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const saved = saveBeforeLock(uid, KEY, data, newest.name).catch(() => false);
+  for (const one of taken) {
+    waiting.delete(one);
+    one.saved = saved;
+  }
+  void saved.then((isSaved) => {
+    if (!isSaved) return;
+    tellTabsOf(uid);
+    // The vault can be open again by now, and the page may have read the copy before this one.
+    if (uid === getActiveUserScopeId() && (held || reading)) void read();
+  });
+});
+
+type Write = (data: FinanceData) => Promise<void>;
+
+/** `isDone` tells that the change is not needed any more when its turn comes. */
+async function save(change: (now: FinanceData) => FinanceData | Promise<FinanceData>, write: Write, isDone = () => false): Promise<boolean> {
   const who = getActiveUserScopeId();
   // Somebody else can be here by now, or the vault was locked.
-  const canGoOn = () => who === getActiveUserScopeId() && canSaveHere(KEY);
+  const canGoOn = () => who === getActiveUserScopeId() && canSaveHere(KEY) && !isDone();
   try {
     return await inTurn(KEY, async () => {
       if (!canGoOn()) return false;
       const before = await readSaved();
       if (!canGoOn()) return false;
-      const after = await change(before);
+      const changed = change(before.data);
+      // Without a break where there is nothing to wait for: the vault could lock between a change and its encryption.
+      const data = changed instanceof Promise ? await changed : changed;
       if (!canGoOn()) return false;
-      if (after !== before) {
-        await write(after);
-        tellTabsOf(who);
+      if (data === before.data) {
+        hold({ ...before, unreadable: false });
+        return true;
       }
-      if (canGoOn()) hold({ data: after, unreadable: false });
+      const written = write(data);
+      const copy = saving = { data, name: copyNameOf(data) };
+      await written.finally(() => { saving = null; });
+      tellTabsOf(who);
+      if (canGoOn()) hold({ ...copy, unreadable: false });
       return true;
     });
   } catch {
@@ -117,10 +161,18 @@ async function save(change: (now: FinanceData) => FinanceData | Promise<FinanceD
 
 /**
  * Changes what is saved. `change` gets the newest copy and returns a new one; returning the same one changes nothing.
- * Gives false when it was not saved on this device, and then nothing has changed. It never throws.
+ * Gives false when it was not saved on this device, and then nothing has changed. It never throws. What is asked for
+ * before the vault locks, even while it does (`playground:before-vault-lock`), is still saved.
  */
-export function changeFinance(change: Change): Promise<boolean> {
-  return save(change, (data) => localStore.set(KEY, data));
+export async function changeFinance(change: Change): Promise<boolean> {
+  const mine: Asked = { change };
+  waiting.add(mine);
+  const isSaved = await save((now) => {
+    waiting.delete(mine);
+    return change(now);
+  }, (data) => localStore.set(KEY, data), () => mine.saved !== undefined);
+  waiting.delete(mine);
+  return mine.saved ?? isSaved;
 }
 
 /** Deletes all of it, also what cannot be read. After that Finance begins anew. Gives false when it is still there. */
@@ -205,4 +257,5 @@ export function useFinance(): { data: FinanceData; loaded: boolean; unreadable: 
 export function forgetFinance(): void {
   held = null;
   reading = null;
+  saving = null;
 }

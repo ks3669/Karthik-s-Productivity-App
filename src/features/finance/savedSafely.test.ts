@@ -252,21 +252,104 @@ describe('with a vault', () => {
     expect(large().get(slotOf(ANN))).not.toBe(before);
     expect(names(await tab.loadFinance())).toEqual(['one']);
 
-    const late = tab.changeFinance(add('too late'));
+    // Asked for before it locked, so it still counts.
+    const late = tab.changeFinance(add('just in time'));
     await tab.lockVaultForUser(ANN);
-    expect(await late).toBe(false);
+    expect(await late).toBe(true);
     expect(tab.getAccountValue(ANN, KEY)).toBeUndefined();
     expect(names(await tab.loadFinance())).toEqual([]);
     expect(await tab.changeFinance(add('two'))).toBe(false);
     expect(await tab.deleteFinance()).toBe(false);
 
     await tab.storeUnlockedDek(ANN, keyring, dek);
-    expect(names(await tab.loadFinance())).toEqual(['one']);
+    expect(names(await tab.loadFinance())).toEqual(['one', 'just in time']);
     expect(await tab.changeFinance(add('two'))).toBe(true);
     // Without the vault's key the copy cannot be opened, not even with the key of the account.
     const next = await openTab(ANN);
     expect(names(await next.loadFinance())).toEqual([]);
     expect(await next.changeFinance(add('three'))).toBe(false);
+  });
+
+  /** A tab with an open vault and one import, and a way to do something in the last moment before the vault locks. */
+  const openWithVault = async () => {
+    const tab = await openTab(ANN);
+    const { keyring, dek } = await tab.createVaultKeyring('synthetic example phrase');
+    const unlock = () => tab.storeUnlockedDek(ANN, keyring, dek);
+    await unlock();
+    expect(await tab.changeFinance(add('one'))).toBe(true);
+    const lock = async (last: () => void = () => {}) => {
+      window.addEventListener('playground:before-vault-lock', last, { once: true });
+      await tab.lockVaultForUser(ANN);
+    };
+    return { tab, unlock, lock, keyring, dek };
+  };
+
+  it('saves what fields save while it locks, encrypted for the vault', async () => {
+    const { tab, unlock, lock } = await openWithVault();
+    const last: Array<Promise<boolean>> = [];
+    await lock(() => last.push(tab.changeFinance(add('two')), tab.changeFinance(() => { throw new Error('made up'); }), tab.changeFinance(add('three'))));
+    expect(await Promise.all(last)).toEqual([true, false, true]);
+    expect(names(await tab.loadFinance())).toEqual([]);
+    expect(everything()).not.toContain('RENT FOR');
+    expect(names(await (await openTab(ANN)).loadFinance())).toEqual([]);
+    await unlock();
+    expect(names(await tab.loadFinance())).toEqual(['one', 'two', 'three']);
+  });
+
+  it('loses nothing and saves nothing twice, whenever it locks while changes are in line', async () => {
+    const { tab, unlock, lock } = await openWithVault();
+    const expected = ['one'];
+    for (let moments = 0; moments < 14; moments += 1) {
+      const asked = ['a', 'b', 'c'].map((name) => `${name}${moments}`);
+      const saved = asked.map((name) => tab.changeFinance(add(name)));
+      for (let at = 0; at < moments; at += 1) await new Promise((resolve) => { setTimeout(resolve); });
+      const last: Array<Promise<boolean>> = [];
+      await lock(() => last.push(tab.changeFinance(add(`last${moments}`))));
+      // Open again at once, so the page reads while the last copy may still be on its way.
+      await unlock();
+      void tab.loadFinance();
+      expect(await Promise.all([...saved, ...last])).toEqual([true, true, true, true]);
+      expected.push(...asked, `last${moments}`);
+      await rest();
+      expect(names(await tab.loadFinance())).toEqual(expected);
+    }
+  });
+
+  it('never takes the place of something newer that this tab did not hear of', async () => {
+    const { tab, unlock, lock, keyring, dek } = await openWithVault();
+    const other = await openTab(ANN);
+    await other.storeUnlockedDek(ANN, keyring, dek);
+    // Encrypting again changes no content, so after that this tab still knows the newest.
+    other.protectAgain(ANN);
+    await other.accountSettled();
+    const last: Array<Promise<boolean>> = [];
+    await lock(() => last.push(tab.changeFinance(add('two'))));
+    expect(await last.pop()).toBe(true);
+    await unlock();
+    expect(names(await tab.loadFinance())).toEqual(['one', 'two']);
+
+    for (const channel of channels) channel.postMessage = () => {};
+    expect(await other.changeFinance(add('three'))).toBe(true);
+    await lock(() => last.push(tab.changeFinance(add('four'))));
+    expect(await last.pop()).toBe(false);
+    await unlock();
+    expect(names(await tab.loadFinance())).toEqual(['one', 'two', 'three']);
+
+    await other.deleteFinance();
+    await lock(() => last.push(tab.changeFinance(add('five'))));
+    expect(await last.pop()).toBe(false);
+    expect(large().has(slotOf(ANN))).toBe(false);
+  });
+
+  it('says so when the last change does not reach the device', async () => {
+    const { tab, unlock, lock } = await openWithVault();
+    large().isFull = true;
+    const last: Array<Promise<boolean>> = [];
+    await lock(() => last.push(tab.changeFinance(add('two'))));
+    expect(await Promise.all(last)).toEqual([false]);
+    large().isFull = false;
+    await unlock();
+    expect(names(await tab.loadFinance())).toEqual(['one']);
   });
 });
 

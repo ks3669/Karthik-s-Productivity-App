@@ -80,7 +80,8 @@ it('removes them also when they were changed right before the account goes', asy
   void tab.changeFinance((now) => ({ ...now, rows: [...now.rows, ...statement('LATE').rows] }));
   tab.setActiveUserScopeId(null);
   await tab.forgetAccount(ANN);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  // In turns, not in milliseconds: the late change needs a fixed number of steps, however busy the machine is.
+  for (let turn = 0; turn < 40; turn += 1) await new Promise((resolve) => { setTimeout(resolve); });
   expect(everything()).not.toContain(ANN);
   expect((await tab.loadFinance()).rows).toEqual([]);
 });

@@ -94,6 +94,8 @@ export interface Transaction extends StatementLine {
   id: string;
   accountId: string;
   importId: string;
+  /** Other imports that had this line as well, in the order they came. It goes only with the last of them. */
+  alsoIn?: string[];
   /** The company as people call it: 'Netflix'. Empty when nobody knows. */
   company?: string;
   companyBy?: SaidBy;

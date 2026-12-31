@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readStatement } from './index';
+import { EMPTY_FINANCE } from '../types';
+import { addStatement, OWN_HEADER, readBackup, readStatement } from './index';
 import { MOST_LINES, TOO_LONG } from './lines';
 
 const problem = (text: string, name = 'statement.csv') => {
@@ -93,17 +94,36 @@ describe('statements with something wrong in them', () => {
     const file = readStatement(`<OFX>${line('0', '-5.00')}${line('0', '-6.00')}${line('9', '-7.00')}</OFX>`, 'a.qfx');
     expect('problem' in file ? file : file.lines.map(({ bankId }) => bankId)).toEqual([undefined, undefined, '9']);
   });
+
+  it('keeps two shops apart when the bank makes its number of the day and the amount', () => {
+    const line = (name: string) => `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>-5.00<FITID>20261201-500<NAME>${name}</STMTTRN>`;
+    const file = (...names: string[]) => readStatement(`<OFX>${names.map(line).join('')}</OFX>`, 'a.qfx');
+    const [both, twice] = [file('CORNER CUP', 'MAPLE PARKING'), file('CORNER CUP', 'CORNER CUP')];
+    if ('problem' in both || 'problem' in twice) throw new Error('It could not be read.');
+    const first = addStatement(EMPTY_FINANCE, both, 'a', 'a.qfx', 1);
+    expect(first.data.rows.map(({ description }) => description)).toEqual(['CORNER CUP', 'MAPLE PARKING']);
+    expect(addStatement(first.data, both, 'a', 'a.qfx', 2).added).toBe(0);
+    // The same number, day, amount and words is the same payment, as before.
+    expect(addStatement(EMPTY_FINANCE, twice, 'a', 'a.qfx', 1).added).toBe(1);
+  });
 });
 
+/** The time that this process itself has worked. What the machine does for others meanwhile does not count. */
+function workTime(): number {
+  const { process } = globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } };
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+}
+
 /**
- * Whether something is done within this many milliseconds. A busy machine gets three tries: it can make one of them slow,
- * but what takes longer and longer with the length of a file is too slow each time.
+ * Whether something is done within this many milliseconds of work. There are three tries, because a busy machine also
+ * works more slowly. But what takes longer and longer with the length of a file is too slow each time.
  */
 function doneWithin(limit: number, run: () => void): boolean {
   return [1, 2, 3].some(() => {
-    const start = performance.now();
+    const start = workTime();
     run();
-    return performance.now() - start < limit;
+    return workTime() - start < limit;
   });
 }
 
@@ -141,6 +161,34 @@ describe('very long and hostile files', () => {
     ['open texts', `<OFX>${'<a><![CDATA['.repeat(200_000)}`],
     ['signs that are never finished', `<OFX><STMTTRN><NAME>${'&#'.repeat(1_000_000)}</STMTTRN>`]
   ])('is not slowed down by %s', (_, text) => expect(doneWithin(2_000, () => problem(text))).toBe(true));
+
+  it.each([['payments sent by a bank', 'DES: ID: '.repeat(2_500)], ['dots', `${'.'.repeat(20_000)}x`], ['one long word', 'x'.repeat(20_000)]])(
+    'never lets a description made of %s get longer than those of a bank', (_, words) => {
+      const files = [
+        readStatement(`${OWN_HEADER}\n2026-12-01,${words},,Unclear,-5.00,Everyday,${words}`, 'finance.csv'),
+        readStatement(`${KNOWN}\n12/01/2026,${words},-5.00,9.00`, 'a.csv'),
+        readStatement(`<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>-5.00<NAME>${words}</STMTTRN></OFX>`, 'a.qfx')
+      ];
+      for (const file of files) {
+        if ('problem' in file) throw new Error(file.problem);
+        expect(file.lines[0]!.description.length).toBeGreaterThan(990);
+        expect(file.lines[0]!.description.length).toBeLessThanOrEqual(1_000);
+        const { data } = addStatement({ ...EMPTY_FINANCE, accounts: [{ id: 'a', name: 'Everyday', kind: 'checking' }] }, file, 'a', 'a', 1);
+        expect(readBackup(JSON.stringify(data))).toEqual(data);
+        const longer = { ...data, rows: data.rows.map((row) => ({ ...row, description: words })) };
+        expect(readBackup(JSON.stringify(longer))).toMatchObject({ problem: expect.stringContaining('rows 1, description') });
+      }
+      // What the person wrote about a payment is theirs, so it can be much longer.
+      expect(files[0]).toMatchObject({ lines: [{ memo: words.slice(0, 20_000) }] });
+      // Many of them in one file take no longer than any other file.
+      const row = `12/01/2026,${words.slice(0, 1_000)},-5.00,9.00`;
+      const many = [KNOWN, ...Array.from({ length: 2_000 }, () => row)].join('\n');
+      expect(doneWithin(2_000, () => {
+        const file = readStatement(many, 'a.csv');
+        if (!('problem' in file)) addStatement(addStatement(EMPTY_FINANCE, file, 'a', 'a', 1).data, file, 'a', 'b', 2);
+      })).toBe(true);
+    }
+  );
 
   it('never throws, whatever is cut out of a real file or put into it', () => {
     let seed = 42;

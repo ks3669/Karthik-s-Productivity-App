@@ -73,6 +73,16 @@ describe('our own backup', () => {
     for (const value of ['true', 1, null]) expect(readBackup(changed('imports.0.read', value))).toEqual({ problem: expect.stringContaining('imports 1, read') });
   });
 
+  it('keeps which other imports had a line, and refuses one that is not there', () => {
+    const twice = addStatement(full, story, 'a', 'b.csv', 2);
+    const text = JSON.stringify(twice.data);
+    expect(twice.data.rows[0]!.alsoIn).toEqual([twice.importId]);
+    expect(readBackup(text)).toEqual(twice.data);
+    for (const wrong of ['["nobody"]', '"x"', '[1]', `["${twice.importId}","${twice.importId}"]`, `["${full.imports[0]!.id}"]`]) {
+      expect(readBackup(text.replace(`["${twice.importId}"]`, wrong))).toEqual({ problem: expect.stringContaining('rows 1, alsoIn') });
+    }
+  });
+
   it('asks for the newest app when the backup is newer', () => {
     expect(readBackup(changed('version', 2))).toEqual({ problem: expect.stringContaining('newer version of the app') });
   });

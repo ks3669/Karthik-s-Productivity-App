@@ -1,6 +1,7 @@
 import { CATEGORIES } from '../types';
 import type { Account, FileProblem, FinanceData, ImportRecord, OwnRule, SeriesMark, Transaction } from '../types';
 import { readDay } from './day';
+import { LONGEST_TEXT, LONGEST_WORDS } from './lines';
 
 /**
  * A backup comes from outside, so nothing in it is believed. Every field is looked at, and only the fields we know are
@@ -22,13 +23,12 @@ const fieldsOf = (value: unknown, where: string): Fields =>
 /** The value of a field that is really in the file. What every object has by birth does not count. */
 const field = (fields: Fields, name: string): unknown => (Object.hasOwn(fields, name) ? fields[name] : undefined);
 
-/** The most of anything in one backup, and the longest text. A person never gets near them. */
+/** The most of anything in one backup. A person never gets near it. */
 const MOST = 500_000;
-const LONGEST_TEXT = 20_000;
 
-function text(fields: Fields, name: string, where: string, mayBeEmpty = false): string {
+function text(fields: Fields, name: string, where: string, mayBeEmpty = false, longest = LONGEST_TEXT): string {
   const value = field(fields, name);
-  if (typeof value !== 'string' || value.length > LONGEST_TEXT || (!value && !mayBeEmpty)) return wrong(`${where}, ${name}`);
+  if (typeof value !== 'string' || value.length > longest || (!value && !mayBeEmpty)) return wrong(`${where}, ${name}`);
   return value;
 }
 
@@ -89,6 +89,13 @@ const fine: Check<Array<(typeof fineOnes)[number]>> = (fields, name, where) => {
   return value.map((it) => fineOnes.find((known) => known === it) ?? wrong(`${where}, ${name}`));
 };
 
+/** The other imports of a line. Whether they are there is looked at once all of them are known. */
+const otherImports: Check<string[]> = (fields, name, where) => {
+  const value = field(fields, name);
+  if (!Array.isArray(value) || value.length > MOST) return wrong(`${where}, ${name}`);
+  return value.map((it) => (typeof it === 'string' ? it : wrong(`${where}, ${name}`)));
+};
+
 /** Reads one list of the backup, each item with `read`. `where` names the item in the words for the person. */
 function list<T>(data: Fields, name: string, read: (fields: Fields, where: string) => T): T[] {
   const value = field(data, name);
@@ -129,11 +136,11 @@ const rowOf = (fields: Fields, where: string): Transaction => ({
   accountId: text(fields, 'accountId', where),
   importId: text(fields, 'importId', where),
   date: day(fields, 'date', where),
-  description: text(fields, 'description', where, true),
+  description: text(fields, 'description', where, true, LONGEST_WORDS),
   amount: whole(fields, 'amount', where),
   ...maybe<Omit<Transaction, 'id' | 'accountId' | 'importId' | 'date' | 'description' | 'amount'>>(fields, where, {
     memo: anyText, checkNumber: anyText, balance: whole, bankId: anyText, company: anyText, companyBy: saidBy,
-    category, categoryBy: saidBy, note: anyText, noteId: anyText, fine
+    category, categoryBy: saidBy, note: anyText, noteId: anyText, fine, alsoIn: otherImports
   })
 });
 
@@ -157,9 +164,11 @@ function dataOf(value: unknown): FinanceData {
   const knownImports = names(imports, 'imports');
   names(rows, 'rows');
   imports.forEach(({ accountId }, at) => knownAccounts.has(accountId) || wrong(`imports ${at + 1}, accountId`));
-  rows.forEach(({ accountId, importId }, at) => {
+  rows.forEach(({ accountId, importId, alsoIn = [] }, at) => {
     if (!knownAccounts.has(accountId)) wrong(`rows ${at + 1}, accountId`);
     if (!knownImports.has(importId)) wrong(`rows ${at + 1}, importId`);
+    const isRight = new Set([importId, ...alsoIn]).size === alsoIn.length + 1 && alsoIn.every((id) => knownImports.has(id));
+    if (!isRight) wrong(`rows ${at + 1}, alsoIn`);
   });
   return { version: 1, accounts, imports, rows, rules: list(data, 'rules', ruleOf), series: list(data, 'series', markOf) };
 }

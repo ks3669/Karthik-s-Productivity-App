@@ -4,7 +4,7 @@ import type { Columns, Role } from './columns';
 import { isDay, readDay, writesDayFirst } from './day';
 import { isWellsFargo, layoutOf, OWN, WELLS_FARGO } from './layouts';
 import type { Layout } from './layouts';
-import { checkOf, finish, formatOf, lastDigitsOf, memoText, MOST_LINES, oneLine, severalAccounts, TOO_LONG } from './lines';
+import { checkOf, finish, formatOf, lastDigitsOf, LONGEST_TEXT, LONGEST_WORDS, memoText, MOST_LINES, oneLine, severalAccounts, TOO_LONG } from './lines';
 import { below, isBlank, readMoney } from './money';
 import { MARKS_OF_BANKS, OUR_MARKS, splitRows } from './rows';
 import type { Row } from './rows';
@@ -169,12 +169,13 @@ function memoOf(cell: string, description: string): string | undefined {
 /** Our own export puts one ' in front of a text that a spreadsheet would run as a formula, also where one stands already. */
 const withoutGuard = (cell: string) => cell.replace(/^'(?='*[=+\-@\t\r])/, '');
 
-/** The words of a row. From our own export they come back as they were, letter by letter. */
+/** The words of a row. From our own export they come back as they were, letter by letter: no description of ours is longer. */
 function wordsOf(reading: Reading, row: Row): { description: string; memo?: string } {
   const first = cellOf(reading, row, 'description');
   const second = cellOf(reading, row, 'memo');
   if (reading.layout?.bank === OWN) {
-    return { description: first.trim() ? withoutGuard(first) : 'No description', ...(second.trim() ? { memo: withoutGuard(second) } : {}) };
+    const description = first.trim() ? withoutGuard(first).slice(0, LONGEST_WORDS) : 'No description';
+    return { description, ...(second.trim() ? { memo: withoutGuard(second).slice(0, LONGEST_TEXT) } : {}) };
   }
   const description = oneLine(first) || oneLine(second) || oneLine(cellOf(reading, row, 'type')) || 'No description';
   const memo = memoOf(second, description);

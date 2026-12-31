@@ -9,8 +9,13 @@ export const TOO_LONG =
 export const severalAccounts = (count: number) =>
   `This file holds ${count} accounts. Download each account as a file of its own, so that they stay apart.`;
 
+/** The words of a payment are never longer, whoever wrote the file. What looks at them later would take too long. */
+export const LONGEST_WORDS = 1_000;
+/** No other text is longer than this, also not what a person wrote. A backup with a longer one would be refused. */
+export const LONGEST_TEXT = 20_000;
+
 /** A text of the file on one line and without signs that nobody can see. Everything else stays as the bank wrote it. */
-export const oneLine = (text: string) => text.slice(0, 1_000).replace(/[\t\n\r\p{Zl}\p{Zp}]+/gu, ' ').replace(/\p{Cc}/gu, '').trim();
+export const oneLine = (text: string) => text.slice(0, LONGEST_WORDS).replace(/[\t\n\r\p{Zl}\p{Zp}]+/gu, ' ').replace(/\p{Cc}/gu, '').trim();
 
 /** The second text of a line, without the advertising that US Bank puts in front of it in every file. */
 export const memoText = (text: string) => oneLine(text).replace(/^download from usbank\.com\.?\s*/i, '');

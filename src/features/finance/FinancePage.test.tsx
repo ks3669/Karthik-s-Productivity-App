@@ -9,12 +9,28 @@ const saved = new Map<string, unknown>();
 let canSave = true;
 let guesses: (lines: ReadonlyArray<{ description: string }>) => Promise<Guess[]> = async (lines) => lines.map(() => ({}));
 
-vi.mock('../../core/storage/onlyHere', () => ({ canSaveHere: () => canSave }));
+/** What was imported in this browser without an account. */
+let guest: FinanceData | undefined;
+vi.mock('../../core/storage/onlyHere', () => ({
+  canSaveHere: () => canSave,
+  readGuestCopy: async () => guest,
+  takeGuestCopy: async (key: string, value: unknown) => {
+    if (isFull) throw new Error('full');
+    saved.set(key, value);
+    guest = undefined;
+  }
+}));
+/** The device has no room: reading goes on, saving and deleting fail. */
+let isFull = false;
 vi.mock('../../core/storage/localStore', async (original) => ({
   ...(await original<object>()),
   localStore: {
     get: async (key: string, fallback: unknown) => (saved.has(key) ? saved.get(key) : fallback),
-    set: async (key: string, value: unknown) => { saved.set(key, value); }
+    set: async (key: string, value: unknown) => { saved.set(key, value); },
+    remove: async (key: string) => {
+      if (isFull) throw new Error('full');
+      saved.delete(key);
+    }
   }
 }));
 let guesser: { is: string; offline?: boolean } = { is: 'ready' };
@@ -25,6 +41,7 @@ vi.mock('./links', () => ({ FinanceMenu: () => null, ReminderOffers: () => null,
 
 const { FinancePage } = await import('./FinancePage');
 const { forgetFinance } = await import('./store');
+const { setActiveUserScopeId } = await import('../../core/storage/scope');
 const { Said } = await import('../../core/ui/Said');
 const KEY = 'karthik_playground_finance_v1';
 const SAMPLE = readFileSync('src/domain/finance/read/samples/checking-three-months.csv', 'utf8');
@@ -107,6 +124,9 @@ beforeEach(() => {
   saved.clear();
   forgetFinance();
   canSave = true;
+  isFull = false;
+  guest = undefined;
+  setActiveUserScopeId(null);
   guesser = { is: 'ready' };
   guesses = async (all) => all.map(() => ({}));
   host = document.createElement('div');
@@ -596,6 +616,31 @@ describe('imports and accounts', () => {
     expect(now().accounts.map(({ id }) => id)).toContain('a');
   });
 
+  it('leaves the lines that another file also has, says so, and counts only what went', async () => {
+    const later = { id: 'j', accountId: 'a', fileName: 'winter.csv', at: 2, lines: 1, from: '2026-12-01', to: '2026-12-31', read: true };
+    const both: FinanceData = {
+      ...small,
+      imports: [...small.imports, later],
+      rows: [...small.rows.map((one) => (one.id === 'd1' ? { ...one, note: 'for the flat', alsoIn: ['j'] } : one)), row('own', '2026-12-30', 'ONLY IN WINTER', -100, { importId: 'j' })]
+    };
+    await open(both);
+    await press(button('More'));
+    await press(button('Imports and accounts'));
+    await press(button('Remove this import: december.csv'));
+    expect(text(document.querySelector('.finance-answers span'))).toBe('Remove its lines and what you wrote about them? Lines that another file also has stay.');
+    await press(button('Remove'));
+    expect(now().rows.map(({ id, importId, note }) => [id, importId, note])).toEqual([['d1', 'j', 'for the flat'], ['own', 'j', undefined]]);
+    expect(said()).toBe('Removed 7 lines');
+    expect(host.textContent).toContain('2 lines from Dec 1 to Dec 31, 2026');
+    // Now no other file has them, so the question does not say it any more.
+    await press(button('Remove this import: winter.csv'));
+    expect(text(document.querySelector('.finance-answers span'))).toBe('Remove its lines and what you wrote about them?');
+    await press(button('Undo'));
+    expect(now().rows.map(({ id }) => id).sort()).toEqual(both.rows.map(({ id }) => id).sort());
+    expect(now().rows.find(({ id }) => id === 'd1')).toEqual(both.rows.find(({ id }) => id === 'd1'));
+    expect(now().imports).toEqual(expect.arrayContaining(both.imports));
+  });
+
   it('gives an account another name', async () => {
     await open(small);
     await press(button('More'));
@@ -717,4 +762,93 @@ it('draws a day with far too many lines in parts', async () => {
   await open({ ...small, rows: Array.from({ length: 2000 }, (_, n) => row(`m${n}`, '2026-12-12', 'SHOP', -100 - n)) });
   expect(lines()).toHaveLength(100);
   expect(button('Show all 2,000 lines')).toBeTruthy();
+});
+
+describe('what is saved but cannot be read', () => {
+  const newer = { version: 2, books: [] };
+  const alert = () => text(document.querySelector('[role=alert] .notice-text'));
+  const openNewer = () => open(newer as unknown as FinanceData);
+
+  it('is said in words, and nothing can be imported over it', async () => {
+    await openNewer();
+    expect(alert()).toMatch(/^Your saved statements cannot be read right now\. Nothing was deleted\./);
+    expect(document.querySelector('.finance-empty')).toBeNull();
+    expect(button(/Import/)).toBeUndefined();
+    expect(button('More')).toBeUndefined();
+    // A file that is dropped on the page is not taken either.
+    const file = { name: 'a.csv', size: SAMPLE.length, arrayBuffer: async () => new TextEncoder().encode(SAMPLE).buffer };
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [file] } });
+    await act(async () => document.dispatchEvent(drop));
+    await settle();
+    expect(drop.defaultPrevented).toBe(true);
+    expect(dialog()).toBeNull();
+    expect(saved.get(KEY)).toBe(newer);
+  });
+
+  it('can be deleted after a question, and then Finance begins anew', async () => {
+    await openNewer();
+    const key = async (name: string) => { button(name)!.focus(); await press(button(name)); };
+    await key('Delete them');
+    expect(alert()).toMatch(/This cannot be undone\.$/);
+    expect(document.activeElement).toBe(button('Keep it'));
+    await key('Keep it');
+    expect(document.activeElement).toBe(button('Delete them'));
+    expect(saved.get(KEY)).toBe(newer);
+
+    await key('Delete them');
+    isFull = true;
+    await key('Delete everything');
+    expect(said()).toBe('That did not work. Nothing was deleted');
+    expect(saved.get(KEY)).toBe(newer);
+    isFull = false;
+    await key('Delete everything');
+    expect(saved.has(KEY)).toBe(false);
+    expect(said()).toBe('All finance data is deleted');
+    expect(button('Import statement')).toBeTruthy();
+    expect(nameOf(document.activeElement!)).toBe('Finance');
+  });
+});
+
+describe('statements that were imported without an account', () => {
+  const offer = () => button('Move them');
+  const signIn = () => setActiveUserScopeId('aaaaaaaa-0000-4000-8000-000000000001');
+
+  it('are offered to somebody who signed in, without a word of what is in them, and move with one press', async () => {
+    guest = small;
+    signIn();
+    await open();
+    const page = text(document.querySelector('.finance'));
+    expect(page).toContain('They are never uploaded.');
+    expect(page).toContain('without an account are still in this browser');
+    expect(page).not.toMatch(/4417|december|Checking|\$|8/);
+    isFull = true;
+    offer()!.focus();
+    await press(offer());
+    expect(text(document.querySelector('.finance-empty [role=alert]'))).toBe('Could not be saved on this device. Nothing was changed.');
+    expect(guest).toBe(small);
+    isFull = false;
+    await press(offer());
+    expect(lines()).toHaveLength(7);
+    expect(now().rows).toEqual(small.rows);
+    expect(guest).toBeUndefined();
+    expect(said()).toBe('Statements moved');
+    expect(nameOf(document.activeElement!)).toBe('Finance');
+  });
+
+  it('are not offered to a guest, to somebody with statements of their own, or when there are none', async () => {
+    guest = small;
+    await open();
+    expect(offer()).toBeUndefined();
+    signIn();
+    await open(small);
+    expect(lines()).toHaveLength(7);
+    expect(offer()).toBeUndefined();
+    guest = undefined;
+    saved.clear();
+    forgetFinance();
+    await act(async () => root.render(null));
+    await open();
+    expect(document.querySelector('.finance-empty')).not.toBeNull();
+    expect(offer()).toBeUndefined();
+  });
 });

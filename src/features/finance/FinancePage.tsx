@@ -10,6 +10,7 @@ import type { Account } from '../../domain/finance/types';
 import { toIsoDate } from '../../domain/reminders/schedule';
 import { AccountsView } from './AccountsView';
 import { useSave } from './change';
+import { EmptyPage } from './EmptyPage';
 import { FinanceTop } from './FinanceTop';
 import { ImportWindow } from './ImportWindow';
 import { MonthChooser } from './MonthChooser';
@@ -19,6 +20,7 @@ import { useReading, type NotRead, type Reading } from './reading';
 import { RestoreQuestion } from './RestoreQuestion';
 import { ALL, forNewMonth, pick } from './shown';
 import { useFinance } from './store';
+import { Unreadable } from './Unreadable';
 import { useDrop } from './useDrop';
 import { useGoesOn } from './useGoesOn';
 import { spanOf, useImport, withFile, type Found } from './useImport';
@@ -43,24 +45,27 @@ function keepClear({ target }: FocusEvent) {
 
 /** Statements somebody imported, what they spent on, and what comes back every month. */
 export function FinancePage({ onShow }: FinancePageProps) {
-  const { data, loaded } = useFinance();
+  const { data, loaded, unreadable } = useFinance();
   const say = useSay();
   const save = useSave(say);
   const today = toIsoDate(new Date());
   /** The accounts and their files stand in place of the month. */
-  const [isAccounts, setIsAccounts] = useState(false);
+  const [isOnAccounts, setIsAccounts] = useState(false);
+  const isAccounts = isOnAccounts && !unreadable;
   const [chosen, setChosen] = useState('');
   const [shown, setShown] = useState(ALL);
   const chooser = useRef<HTMLInputElement>(null);
   const { found, backup, problem, isBusy, open, close, forgetProblem } = useImport();
-  const isOver = useDrop((file) => void open(file));
+  // Nothing can be saved over what cannot be read, so no file is taken in either.
+  const isOver = useDrop((file) => { if (!unreadable) void open(file); }) && !unreadable;
   const reading = useReading(data, loaded);
   const page = useRef<HTMLElement>(null);
   const goesOn = useGoesOn();
-  /** What stood at the top goes away with its answer. */
+  /** For what goes away with its answer: a line at the top, or the empty page. */
+  const toPage = () => goesOn(() => page.current);
   const andOn = (answer: () => void) => () => {
     answer();
-    goesOn(() => page.current);
+    toPage();
   };
 
   useEffect(() => {
@@ -96,7 +101,7 @@ export function FinancePage({ onShow }: FinancePageProps) {
     <section ref={page} tabIndex={-1} className="page one-column finance area-5" aria-label="Finance" onFocus={keepClear}>
       <FinanceTop
         data={data}
-        loaded={loaded}
+        loaded={loaded && !unreadable}
         isAccounts={isAccounts}
         shown={() => pick(data.rows, month, shown)}
         onAccounts={setIsAccounts}
@@ -119,7 +124,10 @@ export function FinancePage({ onShow }: FinancePageProps) {
       <div key={String(isAccounts)} className="fade-in">
         <ScrollPlace name={isAccounts ? 'finance-accounts' : 'list'} />
         {isAccounts && <AccountsView data={data} save={save} />}
-        {!isAccounts && loaded && isEmpty && <EmptyPage isBusy={isBusy} onChoose={choose} />}
+        {unreadable && <Unreadable onDeleted={toPage} />}
+        {!isAccounts && !unreadable && loaded && isEmpty && (
+          <EmptyPage data={data} isBusy={isBusy} onChoose={choose} onMoved={toPage} />
+        )}
         {!isAccounts && !isEmpty && (
           <>
             <div className="finance-top">
@@ -176,19 +184,5 @@ function HowItGoes({ isBusy, reading }: { isBusy: boolean; reading: Reading }) {
         </button>
       )}
     </>
-  );
-}
-
-/** Before the first file: what this is, the way to begin, and what happens to a statement. */
-function EmptyPage({ isBusy, onChoose }: { isBusy: boolean; onChoose: () => void }) {
-  return (
-    <div className="finance-empty">
-      <p>See where your money goes. Download a statement from the website of your bank (CSV, QFX or OFX) and import it here.</p>
-      {/* Not `disabled`: that takes the keyboard away, and after the window it would be nowhere. */}
-      <button type="button" className="btn btn-lg btn-primary" aria-disabled={isBusy} onClick={isBusy ? undefined : onChoose}>
-        {isBusy ? 'Reading the file…' : 'Import statement'}
-      </button>
-      <p className="finance-quiet">Your statements stay on this device. They are never uploaded.</p>
-    </div>
   );
 }

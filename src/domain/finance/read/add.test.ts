@@ -42,7 +42,8 @@ describe('taking in a file', () => {
       const first = add(EMPTY, file);
       const second = add(first.data, file, 'a', 2);
       expect([second.added, second.already]).toEqual([0, file.lines.length]);
-      expect(second.data.rows).toEqual(first.data.rows);
+      // Only which file had them as well is new.
+      expect(second.data.rows).toEqual(first.data.rows.map((row) => ({ ...row, alsoIn: [second.importId] })));
       expect(second.importId).not.toBe(first.importId);
     }
   });
@@ -92,6 +93,14 @@ describe('taking in a file', () => {
     const { data } = add(EMPTY, fileOf({ ...coffee, bankId: '1' }, { ...coffee, amount: -500, bankId: '2' }));
     const next = fileOf({ ...coffee, date: '2027-01-04', bankId: '1' }, { ...coffee, date: '2027-01-05', amount: -900, bankId: '2' });
     expect(add(data, next).added).toBe(2);
+    // Also when the same number has the same amount only days later: somebody else has that money.
+    const [parking, coffeeAgain] = [{ ...coffee, date: '2026-12-05', bankId: '1', description: 'MAPLE PARKING AUSTIN TX' }, { ...coffee, bankId: '1', description: 'CORNER CUP AUSTIN TX' }];
+    const first = add(EMPTY, fileOf(coffeeAgain)).data;
+    expect(add(first, fileOf(parking)).added).toBe(1);
+    // It stays the same payment with something in front, with other words for the kind of payment, or without a name.
+    for (const description of ['SQ *CORNER CUP', 'POS PURCHASE CORNER CUP COFFEE', 'CORNERCUP 0042', 'DEBIT CARD PURCHASE', '0042']) {
+      expect(add(first, fileOf({ ...parking, description })).added).toBe(0);
+    }
   });
 
   it('sees that a bank gave all lines new numbers', () => {
@@ -118,7 +127,8 @@ describe('taking in a file', () => {
   it('keeps what a person added to a line', () => {
     const { data } = add(EMPTY, months);
     const noted = { ...data, rows: data.rows.map((row, at) => (at === 3 ? { ...row, note: 'for Sam', category: 'Pets' as const, categoryBy: 'you' as const } : row)) };
-    expect(add(noted, months).data.rows).toEqual(noted.rows);
+    const again = add(noted, months, 'a', 2);
+    expect(again.data.rows).toEqual(noted.rows.map((row) => ({ ...row, alsoIn: [again.importId] })));
   });
 
   it('sorts by day and keeps the order of the file within a day', () => {
@@ -149,6 +159,55 @@ describe('taking a file out again', () => {
     expect(sums(removeImport(frozen(both.data), both.importId))).toEqual(sums(one.data));
     expect(removeImport(both.data, both.importId)).toEqual(one.data);
     expect(removeImport(removeImport(both.data, both.importId), one.importId)).toEqual(EMPTY);
+  });
+
+  /** January to March, then March to May. Each day has one line, and March stands in both files. */
+  const monthsOf = (...some: string[]) => fileOf(...some.map((month): StatementLine => ({ date: `2026-${month}-10`, description: `SHOP ${month}`, amount: -100 })));
+  const days = (data: FinanceData) => data.rows.map(({ date }) => date.slice(5, 7)).join(' ');
+  const linesOf = (data: FinanceData) => data.imports.map(({ id, lines }) => [id, lines]);
+
+  it('keeps the lines that another file had as well, whichever goes first', () => {
+    const one = add(EMPTY, monthsOf('01', '02', '03'));
+    const two = add(one.data, monthsOf('03', '04', '05'), 'a', 2);
+    expect(linesOf(two.data)).toEqual([[one.importId, 3], [two.importId, 2]]);
+
+    const withoutOne = removeImport(frozen(two.data), one.importId);
+    expect(days(withoutOne)).toBe('03 04 05');
+    // March belongs to the second file from now on, so the number of its lines is right again.
+    expect(linesOf(withoutOne)).toEqual([[two.importId, 3]]);
+    expect(withoutOne.rows.every((row) => row.importId === two.importId && !('alsoIn' in row))).toBe(true);
+    expect(removeImport(withoutOne, two.importId)).toEqual(EMPTY);
+
+    const withoutTwo = removeImport(frozen(two.data), two.importId);
+    expect(withoutTwo).toEqual(one.data);
+    expect(removeImport(withoutTwo, one.importId)).toEqual(EMPTY);
+  });
+
+  it('keeps a line that three files had until the last of them goes, with all that was said about it', () => {
+    const one = add(EMPTY, monthsOf('03'));
+    const noted: FinanceData = { ...one.data, rows: one.data.rows.map((row) => ({ ...row, note: 'for Sam', category: 'Pets', categoryBy: 'you' })) };
+    const two = add(noted, monthsOf('03'), 'a', 2);
+    const three = add(two.data, monthsOf('03'), 'a', 3);
+    const left = removeImport(removeImport(three.data, two.importId), one.importId);
+    expect(left.rows).toEqual([{ ...noted.rows[0], importId: three.importId }]);
+    expect(removeImport(left, three.importId).rows).toEqual([]);
+  });
+
+  it('knows the same for lines that a bank gave numbers, and for two files of a different kind', () => {
+    for (const [first, second] of [[december, december], [months, december], [december, months]] as const) {
+      const one = add(EMPTY, first);
+      const two = add(one.data, second, 'a', 2);
+      const left = removeImport(two.data, one.importId);
+      expect(sums(left).sort()).toEqual(second.lines.map(({ date, amount }) => `${date} ${amount}`).sort());
+    }
+  });
+
+  it('has the lines read under their new import when the old one was not read yet', () => {
+    const one = add(EMPTY, monthsOf('03'));
+    const two = add(one.data, monthsOf('03', '04'), 'a', 2);
+    const mark = (isRead: (id: string) => boolean): FinanceData => ({ ...two.data, imports: two.data.imports.map((it) => ({ ...it, read: isRead(it.id) })) });
+    expect(removeImport(mark((id) => id === two.importId), one.importId).imports).toMatchObject([{ id: two.importId, read: false }]);
+    expect(removeImport(mark(() => true), one.importId).imports).toMatchObject([{ id: two.importId, read: true }]);
   });
 
   it('gives the lines the same ids when the file comes back', () => {

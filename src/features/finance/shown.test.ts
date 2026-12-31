@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { keyOf } from '../../domain/finance/find';
+import { keyOf, thisMonth, whereItWent } from '../../domain/finance/find';
 import type { Transaction } from '../../domain/finance/types';
 import { ALL, forNewMonth, isAll, pick, shownWords, type Shown } from './shown';
 
@@ -57,4 +57,26 @@ it('keeps a category for the next month, but not a day or a merchant', () => {
   expect(forNewMonth({ ...ALL, category: 'Pets' }).category).toBe('Pets');
   expect(forNewMonth({ ...ALL, only: { by: 'in' } }).only).toEqual({ by: 'in' });
   expect(forNewMonth({ ...ALL, only: { by: 'day', day: '2026-12-01' } }).only).toBeNull();
+});
+
+it('shows behind In, Out and each bar exactly the lines that add up to it, also when more came back than was spent', () => {
+  // The example of the review: $20 was spent on shopping and $100 came back, so $80 came in and nothing went out.
+  const shop = { company: 'Harbor Outfitters', category: 'Shopping' as const };
+  const month = [row('bought', '2026-12-02', -2000, shop), row('back', '2026-12-09', 10000, { ...shop, description: 'HARBOR OUTFITTERS REFUND' })];
+  const lines = (all: Transaction[], shown: Partial<Shown>) => pick(all, '2026-12', { ...ALL, ...shown });
+  const sum = (all: Transaction[], shown: Partial<Shown>) => lines(all, shown).reduce((cents, { amount }) => cents + amount, 0);
+  expect(thisMonth(month, '2026-12')).toMatchObject({ in: 8000, out: 0 });
+  expect(lines(month, { only: { by: 'in' } }).map(({ id }) => id)).toEqual(['back', 'bought']);
+  expect(lines(month, { only: { by: 'out' } })).toEqual([]);
+  // The day still shows what was bought on it.
+  expect(lines(month, { only: { by: 'day', day: '2026-12-02' } }).map(({ id }) => id)).toEqual(['bought']);
+
+  // And together with all the other lines of the month.
+  const all = [...rows, ...month];
+  const { in: came, out } = thisMonth(all, '2026-12');
+  expect(sum(all, { only: { by: 'in' } })).toBe(came);
+  expect(-sum(all, { only: { by: 'out' } })).toBe(out);
+  for (const { category, amount } of whereItWent(all, '2026-12')) {
+    expect(-sum(all, { only: { by: 'bar', name: 'x', categories: [category ?? 'Unclear'] } })).toBe(amount);
+  }
 });

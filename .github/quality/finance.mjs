@@ -264,6 +264,7 @@ async function oneStatement(browser, origin, screen, signedIn) {
   await page.locator('.leaf-place').first().waitFor({ state: 'detached' });
 
   await anotherPerson(app, signedIn, before);
+  if (!signedIn && screen === PHONE) await guestIsBen(app, before);
   if (!signedIn) await deletedAgain(app);
   assert.deepEqual([...new Set(went.wrong)], [], `${name}: nothing of the statement leaves the device`);
   assert(went.files.length > 0, 'requests are seen');
@@ -349,7 +350,28 @@ async function anotherPerson(app, signedIn, before) {
   assert.deepEqual(await exported(app), before, `${name}: whoever it belongs to finds it again`);
 }
 
-/** A guest deletes it. On a phone on the page itself, on a computer with everything else in Settings. Then it is nowhere on this device. */
+/**
+ * The guest was Ben, before he signed in. The page offers him what lies here, and nothing moves before he says so. Then
+ * it is his, encrypted like all statements of an account, and a guest has none any more.
+ */
+async function guestIsBen(app, before) {
+  const { page, go, press, button, name, signIn, signOut, nothingLeft } = app;
+  await signIn('ben@example.invalid');
+  await go('Finance', button('Move them'));
+  await nothingLeft(`${name}: the offer shows nothing of the statement`);
+  await press(button('Move them'));
+  await isRead(app);
+  assert.deepEqual(await exported(app), before, `${name}: everything has moved to the account`);
+  // The reminder stayed with the guest, so it is offered to him anew.
+  await button('Add reminder: Netflix').waitFor();
+  await signOut();
+  await go('Finance', page.getByText('They are never uploaded.'));
+  await nothingLeft(`${name}: the guest has none any more, and the device keeps it encrypted`, true);
+  await signIn('ben@example.invalid');
+  await go('Finance', page.locator('.finance-day .finance-line').first());
+}
+
+/** It is deleted. On a phone by Ben on the page itself, on a computer by the guest with everything else in Settings. Then it is nowhere on this device. */
 async function deletedAgain({ page, press, name, toast, go, nothingLeft }) {
   if (name === 'phone') {
     await press(page.getByRole('button', { name: 'More', exact: true }));

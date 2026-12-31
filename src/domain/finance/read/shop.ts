@@ -39,8 +39,11 @@ const NOBODY = list(
 const wordsIn = (text: string) =>
   text.slice(0, 200).toUpperCase().replace(/\bX+\d*\b/g, ' ').split(/[^A-Z&']+/).filter((word) => /[A-Z]/.test(word));
 
+/** The words of a text that can name somebody. */
+export const namesIn = (text: string) => wordsIn(text).filter((word) => word.length > 1 && !NOBODY.has(word));
+
 const isKind = (text: string) => KINDS.has(wordsIn(text).join(' '));
-const namesShop = (text: string) => wordsIn(text).some((word) => word.length > 1 && !NOBODY.has(word));
+const namesShop = (text: string) => namesIn(text).length > 0;
 
 interface Words {
   description: string;

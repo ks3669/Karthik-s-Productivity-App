@@ -165,9 +165,10 @@ function lineOf(fields: Fields, usual: Usual): StatementLine | string {
 function withoutSharedIds(lines: readonly StatementLine[]): StatementLine[] {
   const seen = new Map<string, string>();
   const shared = new Set<string>();
-  for (const { bankId, date, amount } of lines) {
+  for (const { bankId, date, amount, description, memo } of lines) {
     if (!bankId) continue;
-    const what = `${date} ${amount}`;
+    // some banks make the number of the day and the amount, and then two shops have the same one
+    const what = `${date} ${amount} ${description} ${memo}`;
     if ((seen.get(bankId) ?? what) !== what) shared.add(bankId);
     seen.set(bankId, what);
   }

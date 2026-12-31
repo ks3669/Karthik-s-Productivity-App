@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ignoreSecond } from '../../core/ui/pressed';
 import { removeImport } from '../../domain/finance/read';
 import type { Account, FinanceData, ImportRecord } from '../../domain/finance/types';
@@ -20,10 +20,13 @@ export function AccountsView({ data, save }: AccountsViewProps) {
   const rows = () => [...(whole.current?.querySelectorAll<HTMLElement>('.finance-check') ?? [])];
   const remove = async (taken: ImportRecord, row: HTMLElement | null) => {
     const at = row ? rows().indexOf(row) : 0;
-    if (!(await save((now) => withoutImport(now, taken), `Removed ${count(taken.lines, 'line')}`))) return;
+    const words = (before: FinanceData, after: FinanceData) => `Removed ${count(before.rows.length - after.rows.length, 'line')}`;
+    if (!(await save((now) => withoutImport(now, taken), words))) return;
     // The next file, or the last one, or the words that there is none.
     goesOn(() => (rows()[at] ?? rows().at(-1))?.querySelector('button') ?? whole.current);
   };
+  // A line that two files have goes only with the last of them.
+  const shared = useMemo(() => new Set(data.rows.flatMap(({ importId, alsoIn }) => (alsoIn ? [importId, ...alsoIn] : []))), [data.rows]);
   return (
     <div ref={whole} role="group" aria-label="Imports and accounts" tabIndex={-1} className="finance-accounts">
       {!data.accounts.length && <p className="empty">No statement was imported yet.</p>}
@@ -32,6 +35,7 @@ export function AccountsView({ data, save }: AccountsViewProps) {
           key={account.id}
           account={account}
           imports={data.imports.filter(({ accountId }) => accountId === account.id).sort((a, b) => b.at - a.at)}
+          shared={shared}
           save={save}
           onRemove={remove}
         />
@@ -45,11 +49,13 @@ type Remove = (taken: ImportRecord, row: HTMLElement | null) => Promise<void>;
 interface AccountPartProps {
   account: Account;
   imports: ImportRecord[];
+  /** The imports with lines that another file has as well. */
+  shared: ReadonlySet<string>;
   save: Save;
   onRemove: Remove;
 }
 
-function AccountPart({ account, imports, save, onRemove }: AccountPartProps) {
+function AccountPart({ account, imports, shared, save, onRemove }: AccountPartProps) {
   const name = useDraft(account.name, (words) =>
     save((now) => ({ ...now, accounts: now.accounts.map((one) => (one.id === account.id ? { ...one, name: words } : one)) }))
   );
@@ -69,7 +75,7 @@ function AccountPart({ account, imports, save, onRemove }: AccountPartProps) {
       </label>
       <div className="rows" role="list">
         {imports.map((one) => (
-          <ImportRow key={one.id} taken={one} onRemove={onRemove} />
+          <ImportRow key={one.id} taken={one} isShared={shared.has(one.id)} onRemove={onRemove} />
         ))}
       </div>
     </section>
@@ -83,7 +89,7 @@ function withoutImport(data: FinanceData, taken: ImportRecord): FinanceData {
   return { ...left, accounts: left.accounts.filter(({ id }) => id !== taken.accountId) };
 }
 
-function ImportRow({ taken, onRemove }: { taken: ImportRecord; onRemove: Remove }) {
+function ImportRow({ taken, isShared, onRemove }: { taken: ImportRecord; isShared: boolean; onRemove: Remove }) {
   const [isAsking, setIsAsking] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const goesOn = useGoesOn();
@@ -108,7 +114,7 @@ function ImportRow({ taken, onRemove }: { taken: ImportRecord; onRemove: Remove 
       </div>
       {isAsking ? (
         <div className="finance-answers" role="group" aria-label={`Remove ${fileName}?`}>
-          <span>Remove its lines and what you wrote about them?</span>
+          <span>Remove its lines and what you wrote about them?{isShared && ' Lines that another file also has stay.'}</span>
           <button type="button" className="btn btn-danger" onClick={() => void onRemove(taken, row.current)}>Remove</button>
           <button type="button" className="btn btn-ghost" data-first onClick={() => ask(false)}>Keep</button>
         </div>

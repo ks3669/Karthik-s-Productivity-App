@@ -1,4 +1,4 @@
-import { countedAs, keyOf, plainName } from '../../domain/finance/find';
+import { countedAs, keyOf, plainName, sidesOf } from '../../domain/finance/find';
 import type { Account, Category, Day, Transaction } from '../../domain/finance/types';
 import { accountWords, dayWords, monthOf, yearOf } from './words';
 
@@ -39,12 +39,13 @@ export const isGuessedKind = (row: Transaction): boolean => row.categoryBy === '
 
 export const nameOf = (row: Transaction): string => row.company || plainName(row.description);
 
-function fits(row: Transaction, only: Only, month: string): boolean {
+function fits(row: Transaction, only: Only, month: string, sideOf: typeof countedAs): boolean {
   if (only.by === 'merchant') return yearOf(row.date) === only.year && keyOf(row) === only.key;
   if (only.by === 'rows') return only.ids.includes(row.id);
   if (monthOf(row.date) !== month) return false;
-  // The same rules as for the numbers of the charts, so what a bar leads to adds up to the bar.
-  const counted = countedAs(row);
+  // The same rules as for the numbers of the charts, so what a bar leads to adds up to the bar. A day is only a part of
+  // the month, and a purchase of that day stands there also when more came back for it later.
+  const counted = only.by === 'day' ? countedAs(row) : sideOf(row);
   if (only.by === 'in') return counted.as === 'in';
   if (counted.as !== 'out') return false;
   if (only.by === 'day') return row.date === only.day;
@@ -61,9 +62,10 @@ function hasWords(row: Transaction, words: string[]): boolean {
 export function pick(rows: readonly Transaction[], month: string, { find, account, category, only }: Shown): Transaction[] {
   // '$1,204.50' is found as well as '1204.50'.
   const words = find.toLowerCase().replace(/\$|(?<=\d),(?=\d{3})/g, '').split(/\s+/).filter(Boolean);
+  const sideOf = only ? sidesOf(rows, month) : countedAs;
   return rows
     .filter((row) =>
-      (only ? fits(row, only, month) : monthOf(row.date) === month) &&
+      (only ? fits(row, only, month, sideOf) : monthOf(row.date) === month) &&
       (!account || row.accountId === account) &&
       (!category || (knownCategory(row) ?? NO_CATEGORY) === category) &&
       (!words.length || hasWords(row, words)))

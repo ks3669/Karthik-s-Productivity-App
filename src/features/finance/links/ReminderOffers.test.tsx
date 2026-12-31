@@ -44,7 +44,13 @@ function Page({ series }: { series: Series[] }) {
     </>
   );
 }
-const rest = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+/**
+ * Waits in turns of the browser, not in milliseconds: saving takes a fixed number of steps, and each step gets its turn
+ * however busy the machine is. Forty turns are never shorter than the 20 ms this waited before.
+ */
+const rest = () => act(async () => {
+  for (let turn = 0; turn < 40; turn += 1) await new Promise((resolve) => { setTimeout(resolve); });
+});
 const show = async (...series: Series[]) => {
   await act(async () => root.render(<Page series={series} />));
   await rest();
