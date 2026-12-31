@@ -43,7 +43,7 @@ async function start(browser, origin, { name, ...how }, more = {}) {
     ...app, name, line, panel, field,
     day: words => panel.locator('.found-day').filter({ hasText: words }),
     lit: () => panel.locator('.found-day[aria-pressed="true"]').getAttribute('aria-label'),
-    first: () => panel.locator('.universal-result-btn.is-active .found-line').innerText().then(words => words.replace(/\s+/g, ' ')),
+    first: () => panel.locator('.universal-result-btn.is-active .found-line').evaluate(line => [...line.children].map(one => one.textContent).join(' ')),
     /** What is saved under this name, and when it is. */
     isSaved: (title, date, time = null) => until(() => page.evaluate(([key, title, date, time]) => JSON.parse(localStorage.getItem(key))
       .some(one => one.title === title && one.schedule?.date === date && (one.schedule?.time ?? null) === time), [REMINDERS, title, date, time]), `${name}: "${title}" is saved for ${date} ${time}`),
@@ -160,7 +160,8 @@ async function manyLines(browser, origin, screen) {
     await line.evaluate((field, count) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', Array.from({ length: count }, (_, at) => `Read page ${at + 1}`).join('\n'));
-      field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      // Firefox gives a made-up ClipboardEvent no words. So this one only looks like it.
+      field.dispatchEvent(Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData }));
     }, count);
     await page.locator('.find-list').getByText(`${count.toLocaleString('en-US')} lines`, { exact: true }).waitFor();
     await panel.locator('.universal-result-btn').first().waitFor();
