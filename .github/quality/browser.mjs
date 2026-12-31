@@ -808,7 +808,6 @@ async function showPages(name) {
 }
 try {
   if (process.env.BROWSER === 'webkit') await drawHomeOnce();
-  if (!process.env.BROWSER && part === 1) await (await import('./pictures.mjs')).takePictures(site.browser, site.origin);
   // Each walk opens several pages of its own. With all of them together a page on a small machine needs
   // longer to load than a walk waits for it, so only a few run side by side.
   await Promise.all(Array.from({ length: 3 }, async () => {
