@@ -1,0 +1,19 @@
+{
+  "from": "reader-w192+100k+real150k",
+  "bar": 0.3,
+  "reader": {
+    "path": "/finance/reader-1.bin",
+    "bytes": 1052628,
+    "sha256": "2b54bd9f69939d78a680c9aa45a0bef8d4ea7b8ed7c572d405bc61fbd9bb4193"
+  },
+  "names": {
+    "path": "/finance/names-1.bin",
+    "bytes": 670568,
+    "sha256": "70fe7113f4bf38737155ea7cd8db05d90a1a9c39c936d2cc77e0ef9a4a23f239"
+  },
+  "companies": {
+    "path": "/finance/companies-1.txt",
+    "bytes": 742480,
+    "sha256": "c602b945cec6698b76b53b67bc506262a14162274c3f3723a5a510155096f8b4"
+  }
+}
