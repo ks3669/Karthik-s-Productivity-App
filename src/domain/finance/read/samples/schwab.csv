@@ -1,0 +1,5 @@
+"Date","Status","Type","CheckNumber","Description","Withdrawal","Deposit","RunningBalance"
+"12/31/2026","Pending","VISA","","OLD MILL TAQUERIA","$12.50","",""
+"12/21/2026","Posted","VISA","","GREENLEAF MARKET 04 AUSTIN","$84.12","","$1,729.25"
+"12/18/2026 as of 12/17/2026","Posted","CHECK","1043","Check Paid #1043","$225.00","","$1,813.37"
+"12/11/2026","Posted","ACH","","BRIGHTWATER LOGISTICS PAYROLL","","$2,148.36","$2,038.37"

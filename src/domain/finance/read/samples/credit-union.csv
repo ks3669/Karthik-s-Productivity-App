@@ -1,0 +1,14 @@
+Account Name : Everyday Checking
+Account Number : XXXXXX9034
+Date Range : 12/01/2026-12/31/2026
+Transaction Number,Date,Description,Memo,Amount Debit,Amount Credit,Balance,Check Number,Fees
+"420",12/28/2026,"Point Of Sale Withdrawal","GREENLEAF MARKET 04 AUSTIN TXUS",-84.12,,1645.13,,
+"419",12/21/2026,"ATM Withdrawal","400 MAPLE ST AUSTIN TXUS",-60.00,,1729.25,,
+"418",12/19/2026,"Point Of Sale Withdrawal","BLUE LANTERN NOODLES AUSTIN TXUS",-18.50,,1789.25,,
+"417",12/19/2026,"Point Of Sale Withdrawal","CORNER CUP COFFEE AUSTIN TXUS",-18.50,,1807.75,,
+"416",12/18/2026,"External Withdrawal","NETFLIX.COM - PAYMENT",-15.49,,1826.25,,
+"415",12/16/2026,"Withdrawal Transfer","TO SHARE 0001",-100.00,,1841.74,,
+"414",12/15/2026,"Check",,-225.00,,1941.74,1043,
+"413",12/12/2026,"Point Of Sale Deposit","HARBOR OUTFITTERS 0112 AUSTIN TXUS",,59.00,2166.74,,
+"412",12/11/2026,"External Deposit","BRIGHTWATER LOGISTICS - PAYROLL",,2148.36,2107.74,,
+"411",12/10/2026,"Point Of Sale Withdrawal Pine","STREET BIKES 12 OAK AVE AUSTIN TXUS",-40.62,,-40.62,,
