@@ -48,9 +48,12 @@ function behindWindow() {
   return `${name(at)} in ${around.join(' in ')}${at.isConnected ? '' : ', which is gone'}, behind ${windows.map(name).join(' and ')}`;
 }
 
-/** Safari's engine gives up on the way to a page when a download starts in the same moment. A person would press again. */
+/**
+ * Safari's engine gives up on the way to a page when a download starts in the same moment, or never says that it has
+ * arrived. A person would press again. A page that really hangs does so the second time too.
+ */
 const pressAgain = go => go().catch(async error => {
-  if (!/Download is starting|canceled by policy check/.test(error.message)) throw error;
+  if (!/Download is starting|canceled by policy check|Timeout/.test(error.message)) throw error;
   await new Promise(resolve => setTimeout(resolve, 400));
   return go();
 });
@@ -106,8 +109,8 @@ async function use(browser, origin, seed) {
       assert.equal(behind, null, 'the keyboard is in the window that is open');
     }
     // After all that, the app opens and shows something.
-    await page.goto('about:blank');
-    await page.goto(`${origin}/#home`);
+    await pressAgain(() => page.goto('about:blank'));
+    await pressAgain(() => page.goto(`${origin}/#home`));
     await page.locator('.ws-shell, .gate').first().waitFor();
     await app.done();
   } catch (error) {

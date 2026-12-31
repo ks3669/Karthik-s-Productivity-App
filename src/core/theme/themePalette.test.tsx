@@ -99,19 +99,27 @@ describe('Settings & 6 Named Light/Dark Theme Palettes', () => {
     }
   });
 
+  const css = readFileSync('src/styles/tokens.css', 'utf8');
+  const colours = (selector: string, names: string[]) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start, selector).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('}', start));
+    return names.map((name) => block.match(new RegExp(`--pal-${name}: (#\\w+);`))?.[1]);
+  };
+
   it('shows the real colours in the little samples in Settings', () => {
-    const css = readFileSync('src/styles/tokens.css', 'utf8');
-    const colours = (selector: string) => {
-      const start = css.indexOf(`\n${selector} {`);
-      expect(start, selector).toBeGreaterThan(-1);
-      const block = css.slice(start, css.indexOf('}', start));
-      return ['bg', 'card-alt', 'accent'].map((name) => block.match(new RegExp(`--pal-${name}: (#\\w+);`))?.[1]);
-    };
     for (const { id, lightSwatches, darkSwatches } of THEME_PALETTE_OPTIONS) {
       const body = `body[data-theme-palette='${id}']`;
-      expect(colours(body), id).toEqual(lightSwatches);
-      expect(colours(`${body}[data-active-mode='dark']`), id).toEqual(darkSwatches);
+      expect(colours(body, ['bg', 'card-alt', 'accent']), id).toEqual(lightSwatches);
+      expect(colours(`${body}[data-active-mode='dark']`, ['bg', 'card-alt', 'accent']), id).toEqual(darkSwatches);
     }
+  });
+
+  // Apple publishes six greys for light and six for dark. Cards wear the one nearest to the page, Gray (6).
+  it("keeps the black and white look on Apple's white, black and grey", () => {
+    const body = "body[data-theme-palette='monochrome']";
+    expect(colours(body, ['bg', 'card', 'text'])).toEqual(['#ffffff', '#f2f2f7', '#000000']);
+    expect(colours(`${body}[data-active-mode='dark']`, ['bg', 'card', 'text'])).toEqual(['#000000', '#1c1c1e', '#ffffff']);
   });
 
   describe('on a device that is light by day and dark by night', () => {
