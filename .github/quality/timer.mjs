@@ -383,9 +383,9 @@ async function allItsWords(browser, origin) {
       // Only 400 letters and more on a phone are scrolled, in their own place.
       if (words.length < 400 || width > 900) assert(hidden <= 1, `${at}: all words are in sight, ${hidden} pixels are not`);
       assert(size >= 14, `${at}: and big enough to read`);
-      // The ring is drawn over the time, so the whole clock is asked for.
-      if (words.length < 400) for (const part of [page.locator('.timer-dial'), button('Resume')]) {
-        assert.deepEqual(await part.evaluate(one => {
+      if (words.length < 400) for (const part of [page.locator('#timerDisplay'), button('Resume')]) {
+        assert.deepEqual(await part.evaluate(its => {
+          const one = its.closest('.timer-dial') ?? its; // The ring is drawn over the time.
           const { left, right, top, bottom } = one.getBoundingClientRect();
           const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
           return top >= 0 && bottom <= innerHeight && one.contains(above) ? [] : [one.className, top, bottom, above?.outerHTML.slice(0, 120)];

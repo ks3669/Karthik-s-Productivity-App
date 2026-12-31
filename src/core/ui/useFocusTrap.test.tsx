@@ -349,4 +349,7 @@ it('openModal takes the keyboard when the browser puts it nowhere, also a moment
   whole.open = false;
   await frame();
   expect(document.activeElement).toBe(document.body);
+  // Also not when it looks once more, after a tenth of a second. The page of this test has to be there until then.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(document.activeElement).toBe(document.body);
 });
