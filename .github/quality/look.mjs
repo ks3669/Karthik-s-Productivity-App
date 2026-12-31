@@ -11,7 +11,7 @@ const NOTES = 'karthik_playground_notes_v1';
 const REMINDERS = 'karthik_playground_reminders_v1';
 const BIN = 'karthik_playground_reminders_trash_v1';
 const SETTINGS = 'karthik_playground_settings_v1';
-const PAGES = ['home', 'calendar', 'reminder', 'notes', 'pomodoro', 'settings', 'about'];
+const PAGES = ['home', 'calendar', 'reminder', 'notes', 'pomodoro', 'finance', 'settings', 'about'];
 const lastWeek = Date.UTC(2026, 0, 5);
 
 const task = (text, done = false, inside = '') =>
@@ -218,9 +218,9 @@ async function staysInside(browser, origin, errors, phone = false) {
         assert.equal(first, edge, `Home begins at the edge at ${width}`);
         continue;
       }
-      // Notes and reminders are one column in the middle of a wide page. The calendar takes all there is, also where the
+      // Notes, reminders and Finance are one column in the middle of a wide page. The calendar takes all there is, also where the
       // others have reached their full 760 points. On a narrow page they begin like all others.
-      const isOwn = view === 'calendar' ? width >= 808 : ['notes', 'reminder'].includes(view) && width >= 960;
+      const isOwn = view === 'calendar' ? width >= 808 : ['notes', 'reminder', 'finance'].includes(view) && width >= 960;
       if (!isOwn) starts.add(Math.round(first));
       if (view !== 'about') assert(Math.abs(name - first) <= 1, `The name of ${view} stands above its first word at ${width}: ${name}, ${first}`);
     }
@@ -665,7 +665,7 @@ async function pressing(browser, origin, errors) {
   // A double press on "Clear data" asks, and the question stays. Another press takes it back. Only the answer deletes.
   await button('Settings').click();
   const kept = () => page.evaluate(key => (localStorage.getItem(key) ?? '').includes('Note 25'), NOTES);
-  const answer = button('Delete reminders and notes');
+  const answer = button('Delete all of it');
   await button('Clear data').dblclick();
   await page.waitForTimeout(300);
   await answer.click({ trial: true });

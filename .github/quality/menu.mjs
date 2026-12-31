@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { NOTES, REMINDERS, note, open, until } from './account.mjs';
 import { settled } from './leaves.mjs';
 
-// The menu below the page, on a phone and a tablet. Its five places lie side by side: the light slides from the old one
+// The menu below the page, on a phone and a tablet. Its six places lie side by side: the light slides from the old one
 // to the new one, and the pages slide with it. And on Home one press makes everything dark or light, in the look
 // somebody has chosen. This presses all of it with a finger, also in a hurry, and with "reduce motion".
 
@@ -59,7 +59,7 @@ async function oneTapToDark(browser, origin, screen) {
     await isOn('home');
     await becomes('dark', 'after loading the page again');
     // The other pages keep their top line for themselves.
-    for (const view of ['calendar', 'reminder', 'notes', 'pomodoro']) {
+    for (const view of ['calendar', 'reminder', 'notes', 'pomodoro', 'finance']) {
       await place(view).tap();
       await isOn(view);
       assert.equal(await button('Light mode').count(), 0, `${name}: ${view} has no sign for it`);
@@ -104,17 +104,17 @@ async function sideBySide(browser, origin, screen) {
   await isLit('home');
   const slides = await watchTurns(page);
   // A finger is on each button before it is lifted again, and the page loads meanwhile. Here it has the time to do so.
-  for (const view of ['calendar', 'reminder', 'notes', 'pomodoro']) await place(view).dispatchEvent('pointerdown');
+  for (const view of ['calendar', 'reminder', 'notes', 'pomodoro', 'finance']) await place(view).dispatchEvent('pointerdown');
   await until(() => page.evaluate(async () => {
-    const files = performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/assets\/(notes|pomodoro|reminders)-[^/]+\.js$/.test(name));
+    const files = performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/assets\/(finance|notes|pomodoro|reminders)-[^/]+\.js$/.test(name));
     await Promise.all(files.map(file => import(file)));
-    return ['notes', 'pomodoro', 'reminders'].every(page => files.some(file => file.includes(`/${page}-`)));
+    return ['finance', 'notes', 'pomodoro', 'reminders'].every(page => files.some(file => file.includes(`/${page}-`)));
   }), `${name}: the other pages are loaded`);
   await page.waitForTimeout(500);
   const isOver = count => until(() => page.evaluate(count => window.turns.length === count && window.turns.every(({ isOver }) => isOver) &&
     !document.documentElement.dataset.turns, count), `${name}: ${count} times the pages have slid and come to rest`);
   let count = 0;
-  for (const [view, way] of [['notes', 'after'], ['calendar', 'before'], ['pomodoro', 'after'], ['home', 'before']]) {
+  for (const [view, way] of [['notes', 'after'], ['calendar', 'before'], ['pomodoro', 'after'], ['finance', 'after'], ['home', 'before']]) {
     await place(view).tap();
     await isOn(view);
     await isLit(view);
@@ -143,7 +143,7 @@ async function sideBySide(browser, origin, screen) {
   await isLit('home');
   if (slides) await isOver(count + 3);
 
-  // Settings is none of the five. The light goes out, and on the way back it is where it was.
+  // Settings is none of the six. The light goes out, and on the way back it is where it was.
   await button('Guest settings').tap();
   await isOn('settings');
   await until(() => page.evaluate(() => getComputedStyle(document.querySelector('.ws-dock-light')).opacity === '0'), `${name}: the light is out on Settings`);

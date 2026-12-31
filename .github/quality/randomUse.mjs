@@ -61,7 +61,7 @@ const pressAgain = go => go().catch(async error => {
 async function use(browser, origin, seed) {
   const roll = dice(seed);
   const [screen, signedIn] = [[DESKTOP, PHONE][roll(2)], !roll(2)];
-  const app = await open(browser, origin, { ...screen, reducedMotion: 'reduce' }, signedIn, `/#${['home', 'reminder', 'notes', 'pomodoro', 'settings'][roll(5)]}`);
+  const app = await open(browser, origin, { ...screen, reducedMotion: 'reduce' }, signedIn, `/#${['home', 'reminder', 'notes', 'pomodoro', 'settings', 'finance'][roll(6)]}`);
   const { page } = app;
   page.on('dialog', dialog => void (roll(2) ? dialog.accept() : dialog.dismiss()).catch(() => {}));
   page.on('popup', other => void other.close());

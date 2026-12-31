@@ -269,8 +269,8 @@ async function clearedByAGuest(browser, origin) {
 
   await go(other, 'settings');
   await other.getByRole('button', { name: 'Clear data', exact: true }).click();
-  await other.getByRole('button', { name: 'Delete reminders and notes', exact: true }).click();
-  await other.locator('.said-words').getByText('Your reminders and notes here are deleted').waitFor();
+  await other.getByRole('button', { name: 'Delete all of it', exact: true }).click();
+  await other.locator('.said-words').getByText('Your reminders, notes and statements here are deleted').waitFor();
   await go(other, 'pomodoro');
   for (const one of [page, other]) {
     await clock(one, '25:00 Start ""');
