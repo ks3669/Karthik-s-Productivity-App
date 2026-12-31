@@ -128,6 +128,10 @@ async function manyAreFolded(browser, origin) {
 
     // To finish one opens and closes nothing by itself.
     await page.getByLabel('Toggle reminder: Morning 1', { exact: true }).click();
+    // The row stays for six seconds, to be taken back. On a busy machine the clock of the page needs longer for them than
+    // a walk waits, so it is turned.
+    await page.getByTitle('Press again to take it back').waitFor();
+    await page.clock.runFor(6100);
     await page.getByLabel('Toggle reminder: Morning 1', { exact: true }).and(page.locator('.rows *')).waitFor({ state: 'detached' });
     assert.deepEqual(await groups(), folded, 'The list stays as it was');
     await page.getByText(`${20 - inSight} more without a day`, { exact: true }).click();
