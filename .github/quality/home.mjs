@@ -463,7 +463,8 @@ const lay = () => {
  */
 function inTheMiddle({ line, end, first }, width, height, enough = 740) {
   const off = (line.top + line.bottom) / 2 - end / 2;
-  const isLow = height < enough && first.top <= 60 && off > 0 && off <= 110;
+  // A phone that lies on its side has not even room for the words, so the page can be scrolled there.
+  const isLow = height < enough && first.top <= 60 && off > 0 && (off <= 110 || height < 500);
   assert(Math.abs(off) <= 2 || isLow, `The line stands in the middle at ${width} and ${height}, not ${off}px beside it: ${JSON.stringify({ line, end, first })}`);
 }
 
