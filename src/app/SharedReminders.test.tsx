@@ -447,6 +447,14 @@ describe('Home with what is really saved', () => {
     expect(today()).toEqual(['Write the report since yesterday']);
   });
 
+  it('writes the day short on the picture of a phone, where it stands between the signs of the bar', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener() {}, removeEventListener() {} }));
+    await openHome();
+    const day = document.querySelector('.home-date')?.textContent;
+    vi.unstubAllGlobals();
+    expect(day).toBe('Wed, Dec 23');
+  });
+
   it('ticks a line of today, saves that, says it, and brings it back', async () => {
     await openHome(task('Water the plants', '2026-12-22'), task('Buy milk', TODAY), task('Lunch', TODAY, '12:30'));
     await openToday();

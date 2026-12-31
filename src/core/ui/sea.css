@@ -10,10 +10,10 @@
     --isle: max(108px, min(25cqw, 52cqh));
     --boat: calc(var(--isle) * 0.25);
     /* The sun or the moon: how big, and where its middle is. On a wide page it stands beside the words, and further
-       out than a long name may reach (`.home-greeting`). */
+       out than a long name may reach (`.home-greeting`). Home says itself how high (`--moon`). */
     --orb: clamp(26px, 3.6cqw, 54px);
     --orb-x: 88%;
-    --orb-y: max(28%, min(156px, 36%));
+    --orb-y: var(--moon, max(28%, min(156px, 36%)));
     position: absolute;
     inset: 0;
     animation: fade-in 0.6s ease-out;
@@ -259,15 +259,15 @@
       transform: translateY(1.5px) rotate(0.8deg);
     }
   }
-  /* On a phone or an upright tablet the words fill the middle: the sun and the moon keep to the corner, beside the
-     date, which is short, or stay at the hills. */
+  /* On a phone or an upright tablet the words fill the middle: the sun and the moon keep to the edge, or stay at the
+     hills. */
   @container sky (max-width: 700px) or (orientation: portrait) {
     .sea-trail > i:nth-child(even) {
       display: none;
     }
     .sea {
       --orb-x: 91%;
-      --orb-y: clamp(20px, 4.2%, 40px);
+      --orb-y: var(--moon, clamp(20px, 4.2%, 40px));
     }
     body[data-active-mode='dark']:not([data-sky='moon']) .sea {
       --orb-x: 66%;

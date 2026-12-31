@@ -5,6 +5,7 @@ import { nameFor } from '../../core/auth/calledName';
 import { useOptionalAppTheme, type AppView } from '../../core/theme/ThemeContext';
 import { leafKey, openLeaf } from '../../core/ui/leaves';
 import { Sky } from '../../core/ui/Sky';
+import { useNarrow } from '../../core/ui/useNarrow';
 import { dayAtAGlance } from './days';
 import type { FindRestProps } from './components/FindBar';
 import { Foot } from './components/Foot';
@@ -46,6 +47,9 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate,
   const hasPicture = (settings?.backdrop ?? 'picture') === 'picture';
   const { count, done, isFree } = useMemo(() => dayAtAGlance(all, now), [all, now]);
   const greeting = greetingAt(now.getHours());
+  // On the picture of a phone it stands in the bar, between two signs.
+  const isShort = useNarrow() && hasPicture;
+  const length = isShort ? 'short' : 'long';
   const name = nameFor(user, settings?.callMe);
 
   const begin = () => {
@@ -66,7 +70,7 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate,
       {hasPicture && <Sky sailed={isRead ? done : 0} />}
       <header className="hello">
         <p className="home-date">
-          {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          {now.toLocaleDateString(undefined, { weekday: length, month: length, day: 'numeric' })}
         </p>
         <h1 className="home-greeting">{name ? `${greeting}, ${name}` : greeting}</h1>
       </header>

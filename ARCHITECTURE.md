@@ -133,6 +133,8 @@ words (`homeLine.ts`), and while something lies open on Home its own one is quie
 - A day or a time that does not exist, like Jan 38 or 3:80, is found in `src/domain/reminders/slips.ts`. It is asked for,
   and everything else is kept. It is never saved by Enter alone.
 - Many pasted lines (`pasted.ts`) stay lines. They are one note first. More than twenty reminders at once are asked about.
+- The line stands in the middle of Home, where the button was before it, and the words stand above it. In a low window the
+  page reaches up behind the bar (`--up-by` in `home.css`), and on a phone the date stands in that line.
 - While something is found, the line on Home goes up and the greeting makes way (`HomeBar.tsx`), so all of it has room, also
   above the letters on the screen of a phone.
 
