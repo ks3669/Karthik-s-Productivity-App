@@ -468,6 +468,17 @@ function inTheMiddle({ line, end, first }, width, height, enough = 740) {
   assert(Math.abs(off) <= 2 || isLow, `The line stands in the middle at ${width} and ${height}, not ${off}px beside it: ${JSON.stringify({ line, end, first })}`);
 }
 
+/** On a phone the date is in the line of the bar, and touches none of the signs there. */
+async function theDateIsFree(page, width) {
+  const signs = await page.locator('.ws-bar :is(button, a)').evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON()).filter(one => one.width));
+  const date = await page.locator('.home-date').evaluate(one => {
+    const words = document.createRange();
+    words.selectNodeContents(one);
+    return words.getBoundingClientRect().toJSON();
+  });
+  assert(date.top >= 0 && signs.every(one => one.right <= date.left || one.left >= date.right || one.bottom <= date.top + 4), `The date is free at ${width}: ${JSON.stringify([date, signs])}`);
+}
+
 /** The picture reaches every edge, and the few words stand in its middle and above the land. */
 async function thePicture(browser, origin) {
   const { context, page, errors, left } = await openWorkspace(browser, origin, few(), at(9, 25));
@@ -488,14 +499,7 @@ async function thePicture(browser, origin) {
     const middle = (sky.left + sky.right) / 2;
     assert(words.length === 4 && words.every(word => Math.abs((word.left + word.right) / 2 - middle) <= 2), `Every line stands in the middle, ${middle} ${where}`);
     assert(words.every((word, i) => word.left >= sky.left && word.right <= sky.right && (i === 0 || word.top >= words[i - 1].bottom - 6)), 'One below the other, and none is cut ' + where);
-    // On a phone the date is in the line of the bar, and touches none of the signs there.
-    const signs = await page.locator('.ws-bar :is(button, a)').evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON()).filter(one => one.width));
-    const date = await page.locator('.home-date').evaluate(one => {
-      const words = document.createRange();
-      words.selectNodeContents(one);
-      return words.getBoundingClientRect().toJSON();
-    });
-    assert(date.top >= 0 && signs.every(one => one.right <= date.left || one.left >= date.right || one.bottom <= date.top + 4), `The date is free ${JSON.stringify([date, signs])} ${where}`);
+    await theDateIsFree(page, width);
     inTheMiddle({ line, end: seen.end, first: words[width <= 700 && width > 340 ? 1 : 0] }, width, height);
     // The line stands below the button, with a little air, and is no wider than one can read.
     const air = line.top - words[3].bottom;
@@ -671,6 +675,7 @@ async function theBackground(browser, origin) {
   // The line stands in the middle there too, also below a name that takes a second line.
   for (const [width, height] of [[390, 844], [430, 932], [820, 1180], [1440, 800], [1366, 768], [1920, 1080], [390, 664], [360, 640], [1366, 650], [1024, 600]]) {
     await resize(page, { width, height });
+    await theDateIsFree(page, width);
     for (const greeting of ['Good morning', 'Good morning, Karthik']) {
       const seen = await page.evaluate(greeting => {
         document.querySelector('.home-greeting').textContent = greeting;

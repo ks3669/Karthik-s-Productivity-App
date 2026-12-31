@@ -159,6 +159,9 @@
       right: var(--gutter);
       left: var(--gutter);
     }
+    .home:not(.ws-notice ~ *) .home-greeting {
+      margin-top: 0;
+    }
   }
   @media (max-width: 389px) and (min-height: 481px) {
     .home-date {

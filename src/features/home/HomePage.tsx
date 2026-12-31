@@ -47,9 +47,8 @@ export function HomePage({ reminders, card, onPlanTomorrow, onAbout, onNavigate,
   const hasPicture = (settings?.backdrop ?? 'picture') === 'picture';
   const { count, done, isFree } = useMemo(() => dayAtAGlance(all, now), [all, now]);
   const greeting = greetingAt(now.getHours());
-  // On the picture of a phone it stands in the bar, between two signs.
-  const isShort = useNarrow() && hasPicture;
-  const length = isShort ? 'short' : 'long';
+  // On a phone it stands in the bar, between two signs.
+  const length = useNarrow() ? 'short' : 'long';
   const name = nameFor(user, settings?.callMe);
 
   const begin = () => {
