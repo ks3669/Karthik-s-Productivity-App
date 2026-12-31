@@ -1,5 +1,5 @@
-/* What falls open below the line: the days, what the words can become, what was found, and a question when something
-   looks like a mistake. */
+/* What falls open below the line: the days, what the words can become, and what was found. A question about something
+   that looks like a mistake has its own styles in `core/ui/when/question.css`. */
 @layer components {
   .universal-search-results {
     max-height: min(560px, calc(100dvh - 260px));
@@ -144,64 +144,6 @@
     background: currentColor;
   }
 
-  /* ---------- A question ---------- */
-  .found-question {
-    padding: 8px 12px 4px;
-  }
-  .found-asks {
-    margin: 0;
-    font-size: var(--text-group);
-    font-weight: 600;
-    line-height: 1.75rem;
-    overflow-wrap: anywhere;
-  }
-  .found-kept {
-    display: flex;
-    gap: 7px;
-    margin: 2px 0 0;
-    color: var(--pal-text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    overflow-wrap: anywhere;
-  }
-  .found-kept > svg {
-    flex: none;
-    margin-top: 4px;
-    color: var(--pal-ok);
-  }
-  .found-answers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 14px;
-  }
-  .found-answers > .btn {
-    min-height: 38px;
-    padding-inline: 18px;
-    font-size: var(--text-sm);
-  }
-  .found-question > :is(.when-cal, .field) {
-    margin-top: 12px;
-  }
-  .found-question > .when-cal {
-    width: 100%;
-  }
-  .found-question > .field {
-    display: block;
-    max-width: 22rem;
-    min-height: 40px;
-  }
-  .found-question > .found-hint {
-    min-height: 1.25rem;
-    margin: 4px 0 0 14px;
-    color: var(--pal-text-muted);
-    font-size: var(--text-ui);
-    line-height: 1.25rem;
-  }
-  .found-keep {
-    margin: 6px 0 4px -14px;
-  }
-
   @media (max-width: 700px) {
     .universal-search-results {
       max-height: 52dvh;
@@ -216,13 +158,6 @@
     /* Enter is a key on the screen here, and the line needs the room. */
     .universal-result-btn > .found-enter {
       display: none;
-    }
-  }
-  @media (pointer: coarse) {
-    .found-answers > .btn,
-    .found-question > .field,
-    .found-keep {
-      min-height: 44px;
     }
   }
 }
