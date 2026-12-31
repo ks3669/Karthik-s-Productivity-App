@@ -65,14 +65,16 @@ it('keeps feature internals and app wiring out of lower layers', () => {
 
 const sources = ts.sys.readDirectory('src', ['.ts', '.tsx']).filter(path => !/\.(test|spec|d)\.tsx?$/.test(path));
 
-// Whoever sees them believes that a model did it, so a rule, a list of words or counting has no stars.
-it('keeps the pink stars for what one of our models decided', () => {
+// They stand for what the app offers by itself. Whatever somebody asked for with a press has none, and neither has counting.
+it('keeps the pink stars for what the app offers by itself', () => {
   const users = sources.filter((path) => imports(path, readFileSync(path, 'utf8')).some((from) => from.endsWith('/ui/Ai')));
   expect(users.sort()).toEqual([
     // Search by meaning: our model on our server, or the small one on the device.
     'src/app/CommandPalette.tsx',
     'src/features/home/components/FoundPanel.tsx',
     'src/features/home/components/SmartHint.tsx',
+    // Reminders that a note offers. Rules read them in the person's own words, and Smart add wears the stars all the same.
+    'src/features/notes/components/SmartAdd.tsx',
     // The categories it gave to older reminders.
     'src/features/reminders/RemindersPage.tsx',
     // Only the group that was found by meaning.
