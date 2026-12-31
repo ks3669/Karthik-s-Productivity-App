@@ -521,19 +521,18 @@ async function allItsWords(browser, origin, screen) {
   for (const title of ['Call mom', sentence.trim(), sentence.repeat(2).trim(), sentence.repeat(4).trim()]) {
     const { name, card, start, close } = await openGuest(browser, origin, screen, [open('now-long', title)]);
     await start();
-    const { isWhole, size, reach } = await card.locator('.start-title').evaluate(one => {
-      const { width } = one.getBoundingClientRect();
+    const { hidden, size, reach } = await card.locator('.start-title').evaluate(one => {
       const isIn = part => {
         const box = part.getBoundingClientRect();
         return box.top >= 0 && box.bottom <= innerHeight && part.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
       };
       return {
-        isWhole: one.scrollHeight <= one.clientHeight + 1 && one.scrollWidth <= Math.ceil(width),
+        hidden: [one.scrollHeight - one.clientHeight, one.scrollWidth - one.clientWidth],
         size: parseFloat(getComputedStyle(one).fontSize),
         reach: ['.start-clock', '.start-done'].map(part => isIn(document.querySelector(part)))
       };
     });
-    assert(isWhole, `${name}: all ${title.length} letters are in sight`);
+    assert(Math.max(...hidden) <= 1, `${name}: all ${title.length} letters are in sight at ${size}, not hidden by ${hidden}`);
     assert.deepEqual(reach, [true, true], `${name}: the clock and "Done" stay in reach below ${title.length} letters`);
     sizes.push(size);
     await close();

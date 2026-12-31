@@ -113,11 +113,11 @@
     line-height: 1.35;
     letter-spacing: 0;
   }
-  /* So many words also get the room of a smaller clock, and the empty room below the buttons. */
+  /* So many words also get the room of a smaller clock, and some of the empty room around the buttons. */
   .start-title[data-fit='4'] {
-    max-height: max(7.5rem, 100dvh - 25.5rem + 11vh - 12px - var(--text-clock));
+    max-height: max(7.5rem, 100dvh - 24rem + 11vh - 12px - var(--text-clock));
     font-size: var(--text-base);
-    line-height: 1.4;
+    line-height: 1.35;
     letter-spacing: 0;
     text-wrap: wrap;
   }
@@ -145,6 +145,10 @@
   .start-main:has([data-fit='4']) > .start-clock {
     margin-top: 18px;
     font-size: var(--text-clock);
+  }
+  .start-main:has([data-fit='4']) > .start-acts {
+    gap: 8px;
+    margin-top: 16px;
   }
   .start-main > .kind-line {
     margin-top: 4px;
