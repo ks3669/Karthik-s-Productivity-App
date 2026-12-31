@@ -57,6 +57,16 @@ export function listFits(text: string): Fits {
 /** The day that the words name, if they do. */
 export const dayIn = (words: string, now: Date) => (!isTooLong(words) && namesDay(words, now) ? readReminder(words, now).date : null);
 
+/**
+ * What to look for. A day or a time stands in everything that is planned for it, so "Dentist Friday 3 PM" would also find
+ * the lunch on Friday. Only the words without them say what it is about.
+ */
+export function toLookFor(words: string, now: Date): string {
+  if (isTooLong(words) || dayAlone(words, now)) return words;
+  const { title, date, time, repeat } = readReminder(words, now);
+  return date || time || repeat ? title : words;
+}
+
 /** What the words can become and what was found, in the order of the lines. `pressed` is a day that was chosen by hand. */
 export function whatFits(
   words: string,

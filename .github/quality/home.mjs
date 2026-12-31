@@ -580,6 +580,15 @@ async function theMoonAside(browser, origin) {
       for (const words of await page.evaluate(onTheMoon, [name, mode, sky])) hits.push(`${width}, ${mode}, ${sky}: ${words}`);
   }
   assert.deepEqual(hits, [], 'No words lie on the sun or the moon');
+  // A name takes a second line on a phone. The line to type in still stands above the boat, also between the bars of a browser.
+  for (const [width, height] of [[360, 640], [375, 667], [390, 664], [390, 844], [430, 740]]) {
+    await resize(page, { width, height });
+    const [line, boat] = await page.evaluate(() => {
+      document.querySelector('.home-greeting').textContent = 'Good afternoon, Karthik';
+      return ['.home .pill', '.sea-boat > svg'].map(part => document.querySelector(part).getBoundingClientRect().toJSON());
+    });
+    assert(line.bottom <= boat.top, `The line stands above the boat at ${width} and ${height}: ${line.bottom}, ${boat.top}`);
+  }
   await resize(page, { width: 5120, height: 1440 });
   await page.waitForFunction(() => Math.abs(document.querySelector('.sky').getBoundingClientRect().right - innerWidth) <= 1);
   console.log('Home: the moon keeps clear of long names, and a very wide window is full, passed');

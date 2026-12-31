@@ -87,10 +87,16 @@ describe('the days below the line', () => {
     expect(days().map((one) => one.textContent)).toEqual(['Today30', 'Thu31', 'Fri1', 'Sat2', 'Sun3', 'Mon4', 'Tue5']);
     expect(litDay()).toBe('Friday, January 1, 2 planned');
     expect(days().map((one) => one.querySelectorAll('.dot').length)).toEqual([1, 0, 2, 0, 0, 0, 0]);
-    expect(headings()[0]).toBe('Add');
+    expect(headings(), 'What only has the same day is no news').toEqual(['Add']);
     expect(lit()).toBe('Remind me: Call SamFriday, 3:00 PM');
     await key('Enter');
     expect(onAdd.mock.calls).toEqual([['call Sam friday 3pm']]);
+  });
+
+  it('stand above what is found by the other words', async () => {
+    await type('dentist card friday 3pm');
+    expect(headings()).toEqual(['Add', 'Found']);
+    expect(lines()).toEqual(['Remind me: Dentist card', 'Write it as a note', 'Dentist', 'Insurance card']);
   });
 
   it('take it to the day that is pressed, with the time that was typed', async () => {

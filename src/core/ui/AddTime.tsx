@@ -53,10 +53,11 @@ export function AddTime({ onAdd, className = '' }: AddTimeProps) {
       isKeyboardHere.current = true;
       setIsOpen(false);
     };
-    document.addEventListener('click', outside);
+    // Before anybody else. The press that opened it is still on its way up through the page, and it is none beside it.
+    document.addEventListener('click', outside, true);
     document.addEventListener('keydown', escape, true);
     return () => {
-      document.removeEventListener('click', outside);
+      document.removeEventListener('click', outside, true);
       document.removeEventListener('keydown', escape, true);
     };
   }, [isOpen]);

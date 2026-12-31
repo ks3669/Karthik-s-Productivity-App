@@ -3,7 +3,7 @@ import { SmartSearchStatus } from '../../../core/search/SmartSearchStatus';
 import { useWorkspaceSearch } from '../../../core/search/useWorkspaceSearch';
 import { isSeveral, MANY, tasksIn } from '../../../domain/reminders/pasted';
 import { needsDone, type FoundLine } from '../foundLines';
-import { dayIn, isOffer, listFits, whatFits, type Fits } from '../fits';
+import { dayIn, isOffer, listFits, toLookFor, whatFits, type Fits } from '../fits';
 import { DayRow } from './DayRow';
 import type { FindKeys, FindRestProps } from './FindBar';
 import { FoundButton, FoundPanel } from './FoundPanel';
@@ -38,8 +38,8 @@ export function FindRest(props: FindRestProps) {
   const isList = useMemo(() => isSeveral(query), [query]);
   const words = query.trim();
   const now = new Date();
-  // Nobody looks for a whole page.
-  const results = useWorkspaceSearch(isList ? '' : query, 5);
+  // Nobody looks for a pasted list.
+  const results = useWorkspaceSearch(isList ? '' : toLookFor(words, now), 5);
   // Matching by meaning is opt-in, so only promise it once this device can do it.
   const smart = results.searchMode === 'hybrid';
   useEffect(() => onSmart(smart), [onSmart, smart]);

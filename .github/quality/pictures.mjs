@@ -82,6 +82,16 @@ export async function takePictures(browser, origin) {
     say('computer-menu', await app.page.screenshot({ type: 'jpeg', quality: 80, clip: { x: 0, y: 0, width: 520, height: 420 } }));
     await app.done();
   });
+  for (const [device, screen] of [['computer', COMPUTER], ['phone', PHONE], ['short', { ...PHONE, viewport: { width: 390, height: 664 } }]]) for (const homeMode of ['light', 'dark']) jobs.push(async () => {
+    const app = await open(browser, origin, screen, true, '/#home', { now: NOW, called: 'Karthik', saved: { [REMINDERS]: reminders, [NOTES]: [], karthik_playground_settings_v1: { palette: 'velvet', backdrop: 'picture', homeMode } } });
+    await app.page.emulateMedia({ colorScheme: homeMode });
+    await app.page.getByText('Good evening, Karthik').waitFor();
+    await app.page.locator('.home-start').waitFor();
+    await settled(app.page);
+    await app.page.waitForTimeout(400);
+    say(`mine-${device}-${homeMode}`, await app.page.screenshot({ type: 'jpeg', quality: 78 }));
+    await app.done();
+  });
   const waiting = [...jobs];
   await Promise.all(Array.from({ length: 3 }, async () => {
     while (waiting.length) await waiting.shift()().catch(error => console.error('PICTURE FAILED', error.message));

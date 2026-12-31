@@ -183,6 +183,9 @@
   .found-question > :is(.when-cal, .field) {
     margin-top: 12px;
   }
+  .found-question > .when-cal {
+    width: 100%;
+  }
   .found-question > .field {
     display: block;
     max-width: 22rem;

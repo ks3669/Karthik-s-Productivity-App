@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AddTime } from './AddTime';
@@ -91,4 +92,15 @@ it('closes when somebody presses anywhere else', async () => {
   await press('Add time');
   await press('Elsewhere');
   expect(lengths()).toEqual([]);
+});
+
+it('stays open after the very press that opened it, although the page is drawn before that press is over', async () => {
+  // A browser lets React draw between two listeners of the same press. A press from a test does not, so this does it.
+  const drawNow = () => flushSync(() => {});
+  document.body.addEventListener('click', drawNow);
+  await press('Add time');
+  expect(lengths()).toHaveLength(5);
+  await press('Elsewhere');
+  expect(lengths()).toEqual([]);
+  document.body.removeEventListener('click', drawNow);
 });
