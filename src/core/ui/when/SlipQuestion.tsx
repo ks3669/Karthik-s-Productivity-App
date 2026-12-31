@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { DayGrid } from '../../../core/ui/when/DayGrid';
 import { clockTime, dayTitle, onDay as onThatDay } from '../../../domain/reminders/inWords';
 import { parseTimeMinutes } from '../../../domain/reminders/overdue';
 import type { ReadReminder } from '../../../domain/reminders/readReminder';
@@ -8,6 +7,8 @@ import { readTime } from '../../../domain/reminders/readTime';
 import { createEmptySchedule } from '../../../domain/reminders/schedule';
 import { withAnswer, type SlippedReminder } from '../../../domain/reminders/slips';
 import type { ReminderItem } from '../../../domain/reminders/types';
+import { DayGrid } from './DayGrid';
+import './question.css';
 
 const inWords = (time: string) => clockTime(parseTimeMinutes(time) ?? 0);
 

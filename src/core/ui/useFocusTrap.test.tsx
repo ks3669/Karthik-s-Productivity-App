@@ -224,6 +224,18 @@ describe('useFocusTrap', () => {
       expect([isOff('Row'), at()]).toEqual([false, 'Row']);
     });
 
+    it('also when the next one opens while the last one still fades with the keyboard in it', async () => {
+      const step = (name: string, isLeaving = false) => <Window key={name} isLeaving={isLeaving}><button type="button">{name}</button></Window>;
+      await show(<App />);
+      button('Row').focus();
+      await show(<App>{[step('First')]}</App>);
+      await show(<App>{[step('First', true), step('Second')]}</App>);
+      expect(at()).toBe('Second');
+      await show(<App>{[step('Second')]}</App>);
+      await show(<App />);
+      expect(at()).toBe('Row');
+    });
+
     it('and the window below, which has the keyboard as soon as the one on top fades', async () => {
       const lower = <Window key="below"><button type="button">Below</button></Window>;
       const upper = (isLeaving: boolean) => <Window key="above" isLeaving={isLeaving}><div inert={isLeaving}><button type="button">Above</button></div></Window>;
@@ -287,6 +299,14 @@ describe('useFocusTrap', () => {
     button('Close').blur();
     await pass(5000);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('takes it from what is around everything, which nobody can type in', async () => {
+    await show(<Page />);
+    await show(<Page><Window><button type="button">Close</button></Window></Page>);
+    host.tabIndex = -1;
+    host.focus();
+    expect(at()).toBe('Close');
   });
 
   it('with two windows only the one on top hears a key', async () => {

@@ -140,6 +140,23 @@ words (`homeLine.ts`), and while something lies open on Home its own one is quie
 
 `.github/quality/homeBar.mjs` types all of it in real browsers.
 
+## Reminders that a note offers
+
+Below the words of an open note waits what reads like something to do: `SmartAdd.tsx`, with the purple words and the
+stars. Nothing is made before somebody presses, and nothing is asked before that either.
+
+- `src/domain/reminders/lineOffer.ts` decides. It is made of rules and uses the reader of Home and Reminders, so a line means
+  the same everywhere. There is no model, no request and nothing to download. In doubt it says nothing.
+- `lineOffer.examples.json` has 764 made-up lines. The test fails with the first wrong offer, and when fewer good ones are
+  found than before. A line that is wrong somewhere goes in there first.
+- Only lines that are typed here count (`useLineOffers.ts`), read in a pause of two seconds or when somebody is done. What
+  was there already, was pasted or came from another device is left alone. An offer waits as long as the app is open, and
+  after two noes in a row nothing new comes until the note is opened again. None of this is saved.
+- A day or a time that is missing or does not exist is asked with the question of Home, which is why that lives in
+  `src/core/ui/when/SlipQuestion.tsx`.
+
+`.github/quality/smartAdd.mjs` writes such lines in real browsers.
+
 ## Verification
 
 A new version of the app never loads an open page again while somebody would lose something. It waits

@@ -71,3 +71,22 @@ it('makes a field as high as its words, says so, and fits them again when the wi
   act(() => void window.dispatchEvent(new Event('resize')));
   expect([part().dataset.fit, part().style.height]).toEqual(['0', '60px']);
 });
+
+it('fits them again when only the room for them changes, like by a card of a reminder that comes in', () => {
+  const looks: (() => void)[] = [];
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(look: () => void) { looks.push(look); }
+    observe() {}
+    disconnect() {}
+  });
+  heights = [90, 80, 70, 60, 50];
+  act(() => root.render(<Line words="Two or three lines" />));
+  expect(part().dataset.fit).toBe('0');
+  part().style.maxHeight = '75px';
+  act(() => looks.forEach((look) => look()));
+  expect([part().dataset.fit, part().style.height]).toEqual(['2', '70px']);
+  // It also hears of its own new height. That is no reason to begin again.
+  onFit.mockClear();
+  act(() => looks.forEach((look) => look()));
+  expect(onFit).not.toHaveBeenCalled();
+});

@@ -7,7 +7,7 @@ import { dayIn, isOffer, listFits, toLookFor, whatFits, type Fits } from '../fit
 import { DayRow } from './DayRow';
 import type { FindKeys, FindRestProps } from './FindBar';
 import { FoundButton, FoundPanel } from './FoundPanel';
-import { SlipQuestion } from './SlipQuestion';
+import { SlipQuestion } from '../../../core/ui/when/SlipQuestion';
 import { SmartHint } from './SmartHint';
 import { SureQuestion } from './SureQuestion';
 import { useFindActions } from './useFindActions';

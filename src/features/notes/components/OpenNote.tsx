@@ -11,6 +11,7 @@ import type { NoteItem } from '../../../domain/notes/types';
 import { useAboveKeyboard } from '../hooks/useAboveKeyboard';
 import { useBeginWriting } from '../hooks/useBeginWriting';
 import { useEditorFile } from '../hooks/useEditorFile';
+import { useLineOffers } from '../hooks/useLineOffers';
 import { hasNestedOutline, normalizeLegacyNoteHtml, plainWords } from '../utils/noteHtml';
 import { changedLabel, createdLabel, getNoteWordCount, noteExcerpt, noteName, wordsLabel } from '../utils/noteSummary';
 import type { Bin } from './BinItem';
@@ -20,6 +21,7 @@ import { NoteMenu } from './NoteMenu';
 import { ToReminder } from './ToReminder';
 import { NoteText } from './NoteText';
 import { RelatedNotesPanel } from './RelatedNotesPanel';
+import { SmartAdd } from './SmartAdd';
 
 interface OpenNoteProps {
   /** Give it `key={note.id}`: another note is another sheet of paper. */
@@ -73,6 +75,11 @@ export function OpenNote({
   const [hasRoom, setRoom] = useState(false);
   const [related, setRelated] = useState<RelatedNoteHit[]>([]);
   const reminders = useSavedReminders();
+  const smart = useLineOffers(note, reminders, isWriting);
+  const change: typeof onChange = (patch) => {
+    smart.typed(patch);
+    onChange(patch);
+  };
   const title = noteName(note);
   const noteTitle = note.title || 'Untitled Note';
   const html = note.html || '';
@@ -102,7 +109,7 @@ export function OpenNote({
   useLayoutEffect(() => {
     const isEmpty = !after.current?.childElementCount;
     setRoom((had) => isWriting && (had || isEmpty));
-  }, [isWriting, related, reminders, text]);
+  }, [isWriting, related, reminders, text, smart.offers]);
 
   // Pointing at a related note marks the words it shares. A finger cannot point, so without a mouse the words of
   // all of them are marked while somebody writes. Like every mark here, they are only drawn and never saved.
@@ -180,7 +187,7 @@ export function OpenNote({
               ref={begin.title}
               rows={1}
               value={note.title}
-              onChange={(event) => onChange({ title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
+              onChange={(event) => change({ title: event.target.value.replace(/\s*\n\s*/g, ' ') })}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                 event.preventDefault();
@@ -219,17 +226,28 @@ export function OpenNote({
           field={begin.field}
           paper={paper}
           onReady={setPaper}
-          onChange={(html) => onChange({ html })}
+          onChange={(html) => change({ html })}
           onOpenReminders={onOpenReminders}
         />
       </article>
 
       <div ref={after} className="note-after fade-in">
+        <SmartAdd
+          offers={smart.offers}
+          readAgain={smart.readAgain}
+          onAnswer={smart.answer}
+          noteId={note.id}
+          noteTitle={noteTitle}
+          reminders={reminders ?? []}
+          isWriting={isWriting}
+          onOpenReminders={onOpenReminders}
+        />
         <LinkedReminders
           noteId={note.id}
           noteTitle={noteTitle}
           noteHtml={text}
           reminders={reminders}
+          offered={smart.offers.map(({ read }) => read.title)}
         />
         {related.length > 0 && (
           <RelatedNotesPanel

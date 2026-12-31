@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openToday } from './leaves.mjs';
 
 // On weak wifi, like in a plane, a file gets lost on the way now and then. On the first visit nothing is stored yet.
 // One lost file was once enough for an empty page, a timer that was a black disc, or a window that nobody could see.
 // Here each important file gets lost, once or every time, and the page has to come anyway.
 
-const APP = /\/assets\/index-[^/]*\.js$/;
+/** The first script and the first styles, by the names the page itself asks for. Other parts can begin with "index" too. */
+const [APP, STYLES] = ['js', 'css'].map(kind => {
+  const [name] = readFileSync('dist/index.html', 'utf8').match(new RegExp(`/assets/index-[^"/]*\\.${kind}`));
+  return new RegExp(name.replaceAll('.', '\\.') + '$');
+});
 const isStyled = page => page.waitForFunction(() => {
   const home = document.querySelector('.home');
   return home && getComputedStyle(home).display === 'flex';
@@ -94,7 +99,7 @@ async function appNeverComes({ browser, origin }) {
 }
 
 async function styles({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, /\/assets\/index-[^/]*\.css$/, 2);
+  const { page, wifi, close } = await visit(browser, origin, STYLES, 2);
   await isStyled(page);
   assert.equal(await page.locator('link[data-lost]').count(), 0);
   assert.ok(wifi.asked >= 3);

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import '../../../core/ui/when/question.css';
 
 interface SureQuestionProps {
   count: number;

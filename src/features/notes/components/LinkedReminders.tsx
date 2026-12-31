@@ -16,17 +16,20 @@ interface LinkedRemindersProps {
   noteHtml: string;
   /** All of them. Nothing until they were read. */
   reminders?: ReminderItem[];
+  /** The titles that `SmartAdd` offers right above. The same line is not offered twice. */
+  offered: readonly string[];
 }
 
 /** The reminders made from this note, and an offer to make one of each open checklist item. */
-export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders }: LinkedRemindersProps) {
+export function LinkedReminders({ noteId, noteTitle, noteHtml, reminders, offered }: LinkedRemindersProps) {
   const [said, setSaid] = useState('');
 
   const linked = reminders?.filter((reminder) => reminder.sourceNoteId === noteId) ?? [];
-  const missing = useMemo(
-    () => (reminders ? checklistWithoutReminders(noteId, noteHtml, reminders).length : 0),
+  const lines = useMemo(
+    () => (reminders ? checklistWithoutReminders(noteId, noteHtml, reminders) : []),
     [noteId, noteHtml, reminders]
   );
+  const missing = lines.every(({ title }) => offered.includes(title)) ? 0 : lines.length;
 
   if (linked.length === 0 && missing === 0) return null;
 
