@@ -5,7 +5,7 @@ import { bringTitle, growOut, shrinkBack, still, takeTitleBack } from './grow';
 import {
   closeLeaf, leafIsGone, nameLeaf, originOf, useDrawnLeaves, useLeafNames, useLeaves, type Leaf, type LeafKind
 } from './leaves';
-import { coverPage, takeKeyboard } from './useFocusTrap';
+import { coverPage, hasWindow, takeKeyboard } from './useFocusTrap';
 import './leaf.css';
 
 /** Said until the leaf has told its own name. */
@@ -152,7 +152,8 @@ export function useGrowing(leaf: Leaf, isLeaving: boolean, whole: RefObject<HTML
       for (const move of whole.current!.getAnimations?.({ subtree: true }) ?? []) move.cancel();
       // The words of the page to start with are there from the first moment, and must not stand on the page below.
       growOut({ skin, shade, parts: leaf.kind === 'start' ? [bar, body] : [bar] }, originOf(leaf));
-      if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
+      // With the back button of the browser it can open behind a window. The keyboard stays in that.
+      if (!hasWindow() && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
       return;
     }
     const origin = originOf(leaf);
