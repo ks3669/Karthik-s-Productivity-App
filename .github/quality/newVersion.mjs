@@ -37,6 +37,8 @@ const findNew = page => page.evaluate(async () => {
   await registration.update();
   while (!registration.waiting) await new Promise(resolve => setTimeout(resolve, 50));
 });
+/** Somebody does something. From then on the page is theirs, and a new version waits. */
+const touch = page => page.keyboard.press('Shift');
 const hide = (page, isHidden) => page.evaluate(hidden => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -113,6 +115,7 @@ async function checkOtherTab(browser, site) {
   const other = await open();
   await other.getByLabel('New primary reminder').fill('Buy a present for');
   const now = String(site.version);
+  await touch(page);
   site.version += 1;
   await findNew(page);
   await hide(page, true);
@@ -122,11 +125,30 @@ async function checkOtherTab(browser, site) {
   await other.close();
   await later(page, 2, site.version);
   // Opened anew after all tabs were closed, the app is the new one at once.
+  await touch(page);
   site.version += 1;
   await findNew(page);
   await page.close();
   await new Promise(resolve => setTimeout(resolve, 500));
   assert.equal(await release(await open()), String(site.version));
+  await context.close();
+}
+
+/**
+ * A phone stops an app that is out of sight, and all its clocks. It is opened again after hours, and nobody loads the page.
+ * So it asks for a new version itself, and shows it before somebody begins.
+ */
+async function checkComingBack(browser, site) {
+  const { context, page } = await usedBefore(browser, site);
+  await touch(page);
+  await hide(page, true);
+  site.version += 1;
+  // Hours go by, and nothing runs in the meantime.
+  await page.clock.setSystemTime(Date.now() + 5 * 3_600_000);
+  assert.equal(await release(page), String(site.version - 1));
+  await hide(page, false);
+  await page.waitForFunction(version => document.querySelector('meta[name="release"]')?.content === version, String(site.version));
+  await page.getByLabel('New primary reminder').waitFor();
   await context.close();
 }
 
@@ -170,7 +192,7 @@ async function usedBeforeWithout(browser, site) {
 }
 
 export async function checkNewVersion(browser) {
-  await Promise.all([checkWriting, checkOtherTab, checkOldPage, checkWithout].map(async walk => {
+  await Promise.all([checkWriting, checkOtherTab, checkComingBack, checkOldPage, checkWithout].map(async walk => {
     const site = await openSite();
     try {
       await walk(browser, site);
@@ -178,5 +200,5 @@ export async function checkNewVersion(browser) {
       site.close();
     }
   }));
-  console.log('A new version waits for half a sentence, for the other tab and until nobody looks');
+  console.log('A new version waits for half a sentence, for the other tab and until nobody looks, and is there when somebody comes back');
 }

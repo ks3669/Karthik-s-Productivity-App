@@ -208,11 +208,13 @@ async function finds(browser, origin) {
 async function findsOnPhones(browser, origin) {
   for (const width of [320, 390]) {
     const items = [found(LONG, { date: '2026-12-29', time: '09:00', tag: 'Urgent', sourceSubject: LONG, reason: LONG }), ...FOUND];
-    const { page, press, done: close } = await open(browser, origin, { viewport: { width, height: 700 }, hasTouch: true, isMobile: true }, true, '/#reminder',
+    const { page, press, done: close } = await open(browser, origin, { viewport: { width, height: 700 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true, '/#reminder',
       { now: NOW, saved: { [REMINDERS]: [], [FINDS]: waiting(items) } });
     await press(`More for: ${LONG}`);
     await findsOf(page).getByRole('button', { name: 'Change it', exact: true }).tap();
     await findsOf(page).getByLabel('Title', { exact: true }).waitFor();
+    // What opened pushes the next row down. A press on something that still moves can end beside it on a slow machine.
+    await standsStill(page, '.finds');
     await press('More for: Return the books');
     // The one that was open before may still be closing, with a "Dismiss" of its own.
     await findsOf(page).getByRole('group', { name: 'More for: Return the books' }).getByRole('button', { name: 'Dismiss', exact: true }).waitFor();

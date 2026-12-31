@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bell, Trash2 } from 'lucide-react';
 import { Dialog, Overlay } from './Dialog';
+import { LeafPlaces } from './LeafPlaces';
+import { closeLeaves, openLeaf } from './leaves';
 import { MoreMenu } from './MoreMenu';
 import { Notice } from './Notice';
 import { HeaderSlotProvider, PageHeader } from './PageHeader';
@@ -176,6 +178,27 @@ describe('Dialog', () => {
     await drag(window_(), window_());
     expect(closed).toHaveBeenCalledOnce();
   });
+});
+
+it('what opens on the page takes the keyboard, but never out of a window that lies over it', async () => {
+  const page = (window: ReactNode) => <main className="ws-shell"><LeafPlaces page="Home" />{window}</main>;
+  const leaf = () => document.querySelector('.leaf');
+  await show(page(null));
+  await act(async () => openLeaf('today'));
+  expect(document.activeElement).toBe(leaf());
+  await act(async () => closeLeaves());
+
+  await show(page(<Overlay><Dialog title="Welcome back" onClose={() => {}}><button type="button">Sign in</button></Dialog></Overlay>));
+  button('Sign in')!.focus();
+  const taken: (EventTarget | null)[] = [];
+  const note = ({ target }: FocusEvent) => void taken.push(target);
+  document.addEventListener('focusin', note);
+  await act(async () => openLeaf('today'));
+  document.removeEventListener('focusin', note);
+  expect(leaf()).not.toBeNull();
+  expect(taken, 'Safari would not give it back').toEqual([]);
+  expect(document.activeElement).toBe(button('Sign in'));
+  await act(async () => closeLeaves());
 });
 
 it('Notice is read out, and what closes it has a name', async () => {

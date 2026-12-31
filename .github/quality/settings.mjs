@@ -38,8 +38,15 @@ export async function checkSettings(browser, origin) {
 
 async function openSettings(...how) {
   const opened = await open(...how);
-  await opened.page.locator('.settings').waitFor();
-  return opened;
+  const { page, press } = opened;
+  await page.locator('.settings').waitFor();
+  // Opens a question, which unfolds below its row. On a slow machine a press on something that still moves can end beside
+  // it, and then nothing is answered.
+  const ask = async name => {
+    await press(name);
+    await settled(page);
+  };
+  return { ...opened, ask };
 }
 
 /** The whole page in short: a line for each row, with the names of what can be pressed or typed in. */
@@ -56,7 +63,7 @@ const rows = page => page.locator('.settings').evaluate(settings => {
 });
 
 async function guest(browser, origin) {
-  const { page, button, press, row, says, toast, stored, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, false);
+  const { page, button, press, ask, row, says, toast, stored, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, false);
   assert.deepEqual(await rows(page), GUEST_ROWS, 'every row of a guest');
   assert.equal(await page.title(), 'Settings · Productivity Hub');
   const body = page.locator('body');
@@ -130,10 +137,11 @@ async function guest(browser, origin) {
   // Clearing is asked about. Only the answer deletes, and only what the words say.
   // A double click opens the question and leaves it open.
   await button('Clear data').dblclick();
+  await settled(page);
   await press('Keep them');
   await hasKeyboard(button('Clear data'));
   assert.equal((await stored(NOTES)).length, 1);
-  await press('Clear data');
+  await ask('Clear data');
   await page.getByRole('group', { name: 'This cannot be undone.' }).getByRole('button', { name: 'Delete reminders and notes' }).click();
   await toast('Your reminders and notes here are deleted');
   assert.equal(await stored(SUMMARY), null, 'the old summary is gone');
@@ -169,7 +177,7 @@ async function guest(browser, origin) {
 }
 
 async function account(browser, origin) {
-  const { page, server, button, press, row, says, toast, isRed, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, true);
+  const { page, server, button, press, ask, row, says, toast, isRed, hasKeyboard, done } = await openSettings(browser, origin, DESKTOP, true);
   await page.getByRole('switch', { name: 'Smart Search', checked: true }).waitFor();
   await says('Sync', /^Last synced at/);
   await button('Turn on vault').waitFor();
@@ -181,7 +189,7 @@ async function account(browser, origin) {
   await press('Retry sync');
   await button('Retry sync').waitFor();
   assert.equal(await row('Sync').locator('.is-late').count(), 1, 'the reason has the colour of something that waits');
-  await press('Reload');
+  await ask('Reload');
   await press('Yes, reload');
   await isRed(row('Reload from the cloud').getByText(/^Cloud pull HTTP 503/));
   assert.equal(await page.locator('.said-words').getByText('Everything is loaded again').count(), 0, 'it never says that it worked');
@@ -192,11 +200,11 @@ async function account(browser, origin) {
   // Reloading asks for everything, not only for the news, and what another device wrote is there.
   server.rows.set(NOTES, [{ ...note('phone', 'Written on the phone'), updatedAt: Date.now() }]);
   server.pulls = [];
-  await press('Reload');
+  await ask('Reload');
   await press('Not now');
   await hasKeyboard(button('Reload'));
   assert.deepEqual(server.pulls, [], 'nothing is loaded before the yes');
-  await press('Reload');
+  await ask('Reload');
   await press('Yes, reload');
   await toast('Everything is loaded again');
   assert(server.pulls.includes('everything'), `it asked for ${server.pulls}`);

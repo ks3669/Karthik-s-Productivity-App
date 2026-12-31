@@ -149,30 +149,43 @@ describe('the line on Home', () => {
       vi.stubGlobal('visualViewport', view);
       return view;
     };
+    /** All that was found is so high. */
+    const found = (height: number) => vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(height);
     const room = () => [bar().hasAttribute('data-up'), bar().style.getPropertyValue('--up'), bar().style.getPropertyValue('--room')];
     afterEach(() => vi.restoreAllMocks());
 
-    it('goes up as far as it has to on a big screen, and down again', async () => {
+    it('stays in the middle of a big screen, with everything below it', async () => {
       small(false);
       seen(900);
-      stand(560);
+      stand(419);
+      found(300);
+      await show(FindRest);
+      await act(async () => input().focus());
+      await type('milk');
+      expect(room()).toEqual([false, '0px', '361px']);
+    });
+
+    it('goes up there only as far as it has to, and down again once nothing is typed', async () => {
+      small(false);
+      seen(900);
+      stand(419);
+      const height = found(300);
       await show(FindRest);
       await act(async () => input().focus());
       expect(bar().hasAttribute('data-up'), 'Nothing is typed yet').toBe(false);
-      await type('milk');
-      expect(room()).toEqual([true, '-232px', '452px']);
+      // A whole month to pick a day from.
+      height.mockReturnValue(420);
+      await type('dentist jan 38');
+      expect(room()).toEqual([true, '-59px', '420px']);
+      height.mockReturnValue(300);
+      await type('dentist jan 3');
+      expect(room(), 'It does not go down under somebody who types').toEqual([true, '-59px', '420px']);
+      // And nothing takes the whole window.
+      height.mockReturnValue(2000);
+      await type('dentist jan 38');
+      expect(room()).toEqual([true, '-199px', '560px']);
       await type('');
       expect(bar().hasAttribute('data-up')).toBe(false);
-    });
-
-    it('stays where it is in a tall window', async () => {
-      small(false);
-      seen(900);
-      stand(300);
-      await show(FindRest);
-      await act(async () => input().focus());
-      await type('milk');
-      expect(room()).toEqual([false, '0px', '480px']);
     });
 
     it('goes to the top on a phone, above the letters on its screen', async () => {

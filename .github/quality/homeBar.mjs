@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { NOTES, REMINDERS, open, until } from './account.mjs';
 import { settled } from './leaves.mjs';
 
-// The line below the button on Home finds everything and takes everything. This types into it as people do: what and
+// The line in the middle of Home finds everything and takes everything. This types into it as people do: what and
 // when, only a day, a day and a time that do not exist, and thousands of pasted lines. With a mouse, with a finger, and
 // on the smallest phone. All that falls open has to be in sight, and nothing may be saved that nobody meant.
 

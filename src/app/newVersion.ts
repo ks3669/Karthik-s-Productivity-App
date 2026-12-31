@@ -2,6 +2,8 @@
 const MARK = 'new-version-waits-v1';
 const HIDDEN_FOR_MS = 60_000;
 const UNTOUCHED_FOR_MS = 10 * 60_000;
+/** Somebody has just opened the app, or come back to it, and has not begun with anything yet. */
+const JUST_CAME_FOR_MS = 15_000;
 const LOOK_EVERY_MS = 30_000;
 
 /** An open note or window would be closed. */
@@ -28,31 +30,53 @@ function loadAgain(): void {
   if (!wouldLoseSomething()) window.location.reload();
 }
 
+/** A browser looks for a new version only when a page is opened. An app on a phone stays open for days, so it asks itself. */
+async function lookForNew(): Promise<void> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  // Without the internet there is nothing to find.
+  await registration?.update().catch(() => {});
+}
+
 /**
- * A new version comes in the background and waits until the page is out of sight, or nobody has touched it
- * for a while. Then the page loads again by itself. When all tabs are closed, the browser changes it.
+ * A new version comes in the background and waits until the page is out of sight, or nobody has touched it for a while.
+ * Then the page loads again by itself. A phone stops an app that is out of sight, and its clocks with it. So the new
+ * version also comes in the moment somebody opens the app or comes back to it, before they touch anything.
+ * When all tabs are closed, the browser changes it.
  */
 export function keepUpToDate(register: (options: { immediate: boolean; onNeedRefresh(): void }) => unknown): void {
   let touchedAt = Date.now();
   let hiddenAt = Date.now();
+  let cameAt = Date.now();
   for (const name of ['pointerdown', 'keydown', 'wheel', 'scroll']) {
-    window.addEventListener(name, () => { touchedAt = Date.now(); }, { capture: true, passive: true });
+    window.addEventListener(name, () => {
+      touchedAt = Date.now();
+      cameAt = -Infinity;
+    }, { capture: true, passive: true });
   }
-  document.addEventListener('visibilitychange', () => { hiddenAt = touchedAt = Date.now(); });
 
   const takeOver = async () => {
-    const isQuiet = document.visibilityState === 'hidden' ? Date.now() - hiddenAt >= HIDDEN_FOR_MS
-      : Date.now() - touchedAt >= UNTOUCHED_FOR_MS;
+    const now = Date.now();
+    const isQuiet = document.visibilityState === 'hidden' ? now - hiddenAt >= HIDDEN_FOR_MS
+      : now - cameAt < JUST_CAME_FOR_MS || now - touchedAt >= UNTOUCHED_FOR_MS;
     if (!isQuiet || wouldLoseSomething()) return;
-    const waiting = (await navigator.serviceWorker.getRegistration())?.waiting;
+    const waiting = (await navigator.serviceWorker?.getRegistration())?.waiting;
     if (!waiting) return;
     navigator.serviceWorker.addEventListener('controllerchange', loadAgain);
     waiting.postMessage({ type: 'TAKE_OVER_IF_ALONE' });
   };
+  document.addEventListener('visibilitychange', () => {
+    const wasAwayFor = Date.now() - hiddenAt;
+    hiddenAt = touchedAt = Date.now();
+    if (document.visibilityState === 'hidden' || wasAwayFor < HIDDEN_FOR_MS) return;
+    cameAt = Date.now();
+    void takeOver();
+    void lookForNew();
+  });
   let isWaiting = false;
   register({
     immediate: true,
     onNeedRefresh() {
+      void takeOver();
       if (!isWaiting) window.setInterval(() => void takeOver(), LOOK_EVERY_MS);
       isWaiting = true;
     }

@@ -28,7 +28,13 @@ async function visit(browser, origin, file, times, { before, address = '/#home',
     return wifi.asked <= wifi.times ? route.abort('connectionreset') : wifi.answer(route);
   });
   await page.goto(origin + address, { waitUntil: 'commit' });
-  return { page, wifi, close: () => context.close() };
+  // Parts of the app that are loaded ahead name the first script as something they need. When they come early enough,
+  // Safari's engine asks for it once more, although it is there.
+  const wasAskedFor = times => {
+    const most = browser.browserType().name() === 'webkit' ? times + 1 : times;
+    assert(wifi.asked >= times && wifi.asked <= most, `The page asked ${wifi.asked} times for a file that came when it was asked for ${times} times`);
+  };
+  return { page, wifi, wasAskedFor, close: () => context.close() };
 }
 
 /** Runs in the page: writes down each notice when it appears. Some stand there for half a second, too short to look for them. */
@@ -46,19 +52,19 @@ const wroteDown = async (page, words) => {
 };
 
 async function appItself({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
+  const { page, wasAskedFor, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
   await page.locator('.home h1').waitFor();
   await isStyled(page);
-  assert.equal(wifi.asked, 3);
+  wasAskedFor(3);
   await wroteDown(page, 'Weak connection. Trying again…');
   await close();
 }
 
 /** Somebody presses the link in a mail, and the app gets lost at that moment. What the link said still has to be told. */
 async function linkOfAMail({ browser, origin }) {
-  const { page, wifi, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
+  const { page, wasAskedFor, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
   await page.getByText(/^This link is too old or was used already\./).waitFor();
-  assert.equal(wifi.asked, 2);
+  wasAskedFor(2);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
