@@ -358,7 +358,7 @@ async function leavesThePageFree(browser, origin, { name, one, several, low, ...
   await isStill();
   await find.fill('task');
   const found = page.getByRole('region', { name: 'Search results' });
-  await found.getByRole('button', { name: /^Start a note/ }).waitFor();
+  await found.getByRole('button', { name: 'Write it as a note', exact: true }).waitFor();
   // The page moves to make room for what was found.
   await isStill();
   await liesAbove(found, 'what was found');

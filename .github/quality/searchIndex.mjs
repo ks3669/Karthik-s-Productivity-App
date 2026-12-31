@@ -52,9 +52,9 @@ export async function checkSearchIndex(browser, origin) {
     });
     const search = async () => {
       await openToday(page);
-      await page.locator('.universal-search-hint').click();
+      await page.locator('.today .universal-search-hint').click();
       await page.waitForFunction(() => localStorage.getItem('karthik_pg_smart_categories_enabled_v1') === '1');
-      await page.locator('.universal-search-input').fill('space travel');
+      await page.locator('.today .universal-search-input').fill('space travel');
       // The words differ, so only the index can find this note.
       await page.locator('.universal-search-results').getByText('Rocket plans', { exact: true }).first().waitFor();
       for (let i = 0; i < 60 && (await readIndex()).keys.length < 2; i++) await page.waitForTimeout(100);

@@ -79,7 +79,7 @@ export async function checkServerSearch(browser, origin) {
     };
     const search = async () => {
       await openToday(page);
-      await page.locator('.universal-search-input').fill('check teeth');
+      await page.locator('.today .universal-search-input').fill('check teeth');
       await results.waitFor();
     };
     const onDevice = () => page.evaluate(async (name) => {
@@ -181,7 +181,7 @@ export async function checkServerSearch(browser, origin) {
     await turn(false);
     asked.length = 0;
     await add('Sew the curtains');
-    await second.locator('.universal-search-input').fill('soft fabric');
+    await second.locator('.today .universal-search-input').fill('soft fabric');
     await second.waitForTimeout(1500);
     assert.deepEqual([read, asked], [[], []], 'the other tab did not hear the no');
     await turn(true);
@@ -195,7 +195,7 @@ export async function checkServerSearch(browser, origin) {
     await untilOnDevice(6);
     read.length = 0;
     meanwhile = () => { state = 'off'; };
-    await page.locator('.universal-search-input').fill('check tyre');
+    await page.locator('.today .universal-search-input').fill('check tyre');
     await results.getByText('Check tyres').waitFor();
     for (let i = 0; i < 80 && (await onDevice()).length; i++) await page.waitForTimeout(100);
     assert.equal((await onDevice()).length, 0, 'the codes stayed on this device');

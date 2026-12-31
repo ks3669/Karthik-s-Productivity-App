@@ -5,7 +5,6 @@ import { useNarrow } from '../../../core/ui/useNarrow';
 import type { HomeLine } from '../homeLine';
 import type { HomeReminders } from '../reminders';
 import { FindBar, type FindRestProps } from './FindBar';
-import './homeBar.css';
 
 interface HomeBarProps {
   reminders: Pick<HomeReminders, 'all' | 'add' | 'addMany' | 'takenBack'>;
