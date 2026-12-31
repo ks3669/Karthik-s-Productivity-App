@@ -24,12 +24,16 @@ export function readCompany(row: string): Company {
   return { key: key(name), name, category: CATEGORIES[row.charCodeAt(0) - 'A'.charCodeAt(0)] };
 }
 
+/** Money sent to a person, or from one. There 'WENDY S' is somebody with the initial S, and not the restaurant. */
+const PERSON_PAID = /\b(?:ZELLE|ZEL|VENMO|CASH ?APP|SQC|TRANSFER (?:TO|FROM))\b/;
+
 /**
  * The ways a line can be read when a name is looked for in it. `key` drops dots, which is right for 'U.S. BANK', but in
  * 'NETFLIX.COM' the dot stands between two words. And many banks lose the apostrophe: 'TRADER JOE S' is Trader Joe's.
  */
 function spellings(description: string): Set<string> {
   const texts = [key(description), key(description.replaceAll('.', ' '))];
+  if (texts.some((text) => PERSON_PAID.test(text))) return new Set(texts);
   return new Set([...texts, ...texts.map((text) => text.replace(/([A-Z]{2}) S(?= |$)/g, '$1S'))]);
 }
 

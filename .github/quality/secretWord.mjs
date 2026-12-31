@@ -132,7 +132,8 @@ async function useEverything({ page, button }) {
   const openLine = async () => {
     await page.getByRole('searchbox', { name: 'Find a line' }).fill(BANK_WORD);
     await page.locator('.finance-day .finance-line').first().click();
-    // It unfolds first. A button that slides away between finger down and finger up is not pressed, and no person is that quick.
+    // The test program pushes a button that is still covered into view, and it slides back while the payment unfolds. A press
+    // can miss it then. For a person the button stands still and is only uncovered.
     await settled(page);
   };
   await openLine();

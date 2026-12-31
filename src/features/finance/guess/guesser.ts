@@ -47,8 +47,8 @@ export function makeGuesser(files: GuesserFiles, bar: number, listBelow = LIST_C
 
   function pick(standing: Company[], line: () => Float32Array): Company | undefined {
     let best: Company | undefined;
-    // Below zero a line has less in common with the name than with any other: 'ZELLE TO SAM TARGET' is not the shop.
-    // So also the only name that stands there can be refused.
+    // Below zero a line has less in common with the name than with any other: 'KING COUNTY METRO' is not the shop Metro.
+    // So also the only name that stands there can be refused. Not every wrong one is: 'ZELLE TO SAM TARGET' gets the shop.
     let most = 0;
     for (const one of standing) {
       const close = closeness(line(), nameNumbers(one.key));
@@ -72,8 +72,8 @@ export function makeGuesser(files: GuesserFiles, bar: number, listBelow = LIST_C
       const text = modelText(description, amount);
       const company = pick(finder.standing(description), () => lineNumbers(lineText(text)));
       const { sure, category } = readerSays(text);
-      // The list only proposes. The chooser can refuse every name, also the only one, so a model decides each company and
-      // with it the category that the company brings.
+      // The list only proposes. The chooser can refuse every name, also the only one, so a model decides each company.
+      // The category of the list is switched off as shipped (`LIST_CATEGORY_BELOW`), and then only the reader says one.
       const guess: Guess = company ? { company: company.name, companyBy: 'model' } : {};
       if (company?.category && sure < listBelow) Object.assign(guess, { category: company.category, categoryBy: 'model' });
       else if (category && category !== 'Unclear' && sure >= bar) Object.assign(guess, { category, categoryBy: 'model' });

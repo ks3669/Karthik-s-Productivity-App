@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { companyFinder } from './companies';
+import { keyOf, merchantKey } from '../../../domain/finance/find';
+import { companyFinder, readCompany } from './companies';
 import { makeGuesser, type GuesserFiles } from './guesser';
 import examples from './guess.examples.json';
 import shipped from './shipped.json';
@@ -72,6 +73,14 @@ describe('a company with its own category', () => {
     expect(guessed).toMatchObject({ companyBy: 'model', categoryBy: 'model' });
   });
 
+  it('never says one as shipped', () => {
+    // As the worker starts it: without a third number, so this is the one that people get.
+    const rows = examples.rows.filter(({ reader, withList }) => reader !== withList);
+    const asShipped = makeGuesser(files, shipped.bar)(rows.map(({ line: description, in: came }) => ({ description, amount: came ? 5 : -5 })));
+    expect(rows.length).toBeGreaterThan(10);
+    expect(asShipped.map(({ category = '' }) => category)).toEqual(rows.map(({ reader }) => reader));
+  });
+
   it('can be switched off with one number', () => {
     // Only the lines where it matters. `sameAsLab.test.ts` reads all of them in both settings.
     const rows = examples.rows.filter(({ reader, withList }) => reader !== withList);
@@ -90,7 +99,7 @@ describe('a dot between two words', () => {
 });
 
 describe('a lost apostrophe', () => {
-  it.each([['TRADER JOE S #547 PASADENA CA', "Trader Joe's"], ["TRADER JOE'S #547 PASADENA CA", "Trader Joe's"], ['H-E-B #614', 'H-E-B']])('finds the company in %s', (line, company) => {
+  it.each([['TRADER JOE S #547 PASADENA CA', "Trader Joe's"], ["TRADER JOE'S #547 PASADENA CA", "Trader Joe's"], ['LOWE S #01234 AUSTIN TX', "Lowe's"], ['H-E-B #614', 'H-E-B']])('finds the company in %s', (line, company) => {
     expect(one(line)).toMatchObject({ company });
   });
 
@@ -102,6 +111,39 @@ describe('a lost apostrophe', () => {
     expect(names('J S MART')).toEqual(['S Mart']);
     expect(names('JOE S MART')).toEqual(['Joe', "Joe's", 'S Mart']);
     expect(names('H-E-B S 4')).toEqual(['H-E-B']);
+  });
+});
+
+describe('money to a person with the initial S', () => {
+  it.each([
+    ['ZELLE TO WENDY S', 'PERSON S WENDY'], ['ZELLE PAYMENT TO WENDY S JPM99ABC1234', 'PERSON S WENDY'],
+    ['ZELLE TO MICHAEL S ON 12/14 REF #RP0ABC123', 'PERSON MICHAEL S'], ['VENMO *WENDY S', 'PERSON S WENDY'], ['VENMO *MICHAEL S', 'PERSON MICHAEL S'],
+    ['CASH APP*WENDY S', 'PERSON S WENDY'], ['CASH APP*MICHAEL S', 'PERSON MICHAEL S'], ['ONLINE TRANSFER TO WENDY S', 'PERSON S WENDY']
+  ])('is no shop in %s', (description, person) => {
+    const { company } = one(description);
+    // At most the name of the service that sent it, never a shop. And it is not counted with visits to one.
+    expect([undefined, 'Zelle', 'Venmo', 'Cash App']).toContain(company);
+    expect(merchantKey(description)).toBe(person);
+    expect(['WENDYS', 'MICHAELS']).not.toContain(keyOf({ description, company }));
+  });
+
+  it('keeps the key of the person where no company is found', () => {
+    const description = 'ZELLE TO MICHAEL S ON 12/14 REF #RP0ABC123';
+    expect(keyOf({ description, ...one(description) })).toBe('PERSON MICHAEL S');
+  });
+
+  it('proposes none of all the companies whose name would come out of it', () => {
+    const list = new TextDecoder().decode(files.companies);
+    const { standing } = companyFinder(list);
+    const proposes = (line: string, name: string) => standing(line).some(({ key }) => key === name);
+    const lost = list.trimEnd().split('\n').map((row) => readCompany(row).key).filter((name) => /^[A-Z]{2,}S$/.test(name));
+    expect(lost.length).toBeGreaterThan(500);
+    for (const name of lost) {
+      const person = `${name.slice(0, -1)} S`;
+      for (const line of [`ZELLE TO ${person}`, `VENMO *${person}`, `CASH APP*${person}`]) if (proposes(line, name)) throw new Error(`${line} is ${name}`);
+      // A shop still has it.
+      if (!proposes(`POS DEBIT ${person} 1234`, name)) throw new Error(`${person} is not ${name}`);
+    }
   });
 });
 
