@@ -1,0 +1,230 @@
+/**
+ * The words of the Finance section. Everything here is plain data, so it can be saved, tested and exported as it is.
+ *
+ * Money is always counted in cents as a whole number: $12.34 is 1234. Sums of decimals drift (0.1 + 0.2 is not 0.3),
+ * sums of whole cents never do. Below zero is money that left the account, above zero is money that came in.
+ */
+export type Cents = number;
+
+/** A day as the calendar writes it: '2026-12-31'. */
+export type Day = string;
+
+/** The 24 kinds of spending and income. `Unclear` means: nobody can tell from the line, so we say nothing. */
+export const CATEGORIES = [
+  'Groceries', 'Restaurants', 'Shopping', 'Home', 'Transport', 'Travel', 'Entertainment', 'Subscriptions',
+  'Bills & Utilities', 'Housing', 'Health', 'Insurance', 'Personal Care & Fitness', 'Education', 'Pets',
+  'Charity & Gifts', 'Government & Taxes', 'Services', 'Fees & Interest', 'Loans & Debt', 'Cash & ATM',
+  'Transfer', 'Income', 'Unclear'
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/**
+ * Who said what a line is. Only `model` gets the pink stars.
+ *  - `you`: the person chose it. Nothing ever overrules that.
+ *  - `list`: the company stands in our list and no model had a hand in it. Nothing says this today.
+ *  - `rule`: a line the bank writes itself, like 'MONTHLY SERVICE FEE'.
+ *  - `model`: one of our models read the line. It can be wrong, so it is only an offer.
+ */
+export type SaidBy = 'you' | 'list' | 'rule' | 'model';
+
+/** One line of a statement, as the file has it. Nothing is worked out yet. */
+export interface StatementLine {
+  date: Day;
+  /** The bank's own words, unchanged. */
+  description: string;
+  amount: Cents;
+  /** A second text of the file, if it has one (memo, note, details). */
+  memo?: string;
+  checkNumber?: string;
+  /** What the bank says was left in the account after this line. */
+  balance?: Cents;
+  /** The bank's own number for this line (FITID in a QFX file). Two lines with the same one are the same line. */
+  bankId?: string;
+}
+
+export type AccountKind = 'checking' | 'savings' | 'card' | 'other';
+
+/** What a file says about itself. All of it is a guess the person can change before saving. */
+export interface FileAccount {
+  bank?: string;
+  name?: string;
+  kind?: AccountKind;
+  /** The last digits of the account number, never more than four. */
+  lastDigits?: string;
+}
+
+/** A file after reading. `lines` are sorted by day, oldest first. */
+export interface StatementFile {
+  /** For the person: 'Chase card, CSV'. */
+  format: string;
+  account: FileAccount;
+  lines: StatementLine[];
+  /** Rows of the file that are no line of the statement, with the reason in simple words. */
+  skipped: Array<{ row: number; why: string }>;
+}
+
+/** A file that could not be read, with words the person can act on. */
+export interface FileProblem {
+  problem: string;
+}
+
+export interface Account {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  lastDigits?: string;
+}
+
+/** One file that was taken in. Removing it removes its lines. */
+export interface ImportRecord {
+  id: string;
+  accountId: string;
+  fileName: string;
+  /** When it was taken in, in milliseconds. */
+  at: number;
+  lines: number;
+  from: Day;
+  to: Day;
+  /** True once the list and the models have read its lines. One without it is read the next time Finance is open. */
+  read?: boolean;
+}
+
+/** A saved line: what the bank wrote, plus what was worked out and what the person added. */
+export interface Transaction extends StatementLine {
+  id: string;
+  accountId: string;
+  importId: string;
+  /** The company as people call it: 'Netflix'. Empty when nobody knows. */
+  company?: string;
+  companyBy?: SaidBy;
+  category?: Category;
+  categoryBy?: SaidBy;
+  /** What the person wrote about it. */
+  note?: string;
+  /** A note of the Notes page that belongs to it. */
+  noteId?: string;
+  /** What the person looked at and said is fine, so it is not asked again. */
+  fine?: Array<'duplicate' | 'unusual'>;
+}
+
+/** What the person taught the app: every line of this merchant is this company and category. */
+export interface OwnRule {
+  /** `merchantKey` of the lines it counts for. */
+  key: string;
+  company?: string;
+  category?: Category;
+  at: number;
+}
+
+/** What the person decided about a charge that comes back: the reminder made for it, or 'do not offer again'. */
+export interface SeriesMark {
+  /** `merchantKey` of the series. */
+  key: string;
+  reminderId?: string;
+  quiet?: boolean;
+}
+
+/** Everything Finance saves. It stays on the device. */
+export interface FinanceData {
+  version: 1;
+  accounts: Account[];
+  imports: ImportRecord[];
+  rows: Transaction[];
+  rules: OwnRule[];
+  series: SeriesMark[];
+}
+
+export const EMPTY_FINANCE: FinanceData = { version: 1, accounts: [], imports: [], rows: [], rules: [], series: [] };
+
+/** What the list, the rules and the models say about one line. Any part can be missing. */
+export interface Guess {
+  company?: string;
+  companyBy?: Exclude<SaidBy, 'you'>;
+  category?: Category;
+  categoryBy?: Exclude<SaidBy, 'you'>;
+}
+
+export type Rhythm = 'weekly' | 'every two weeks' | 'monthly' | 'every three months' | 'yearly';
+
+/** A charge or an income that comes back: rent, a subscription, a salary. */
+export interface Series {
+  /** `merchantKey` of its lines. */
+  key: string;
+  /** For the person: 'Netflix'. */
+  name: string;
+  rhythm: Rhythm;
+  /** The usual amount. Below zero is money out. */
+  amount: Cents;
+  /** True when the amount is not the same every time, like a power bill. */
+  varies: boolean;
+  category?: Category;
+  /** Ids of its lines, oldest first. */
+  rowIds: string[];
+  last: Day;
+  /** The day the next one is expected. */
+  next: Day;
+  /** False when there are only two so far, or the days are uneven: then it is offered more quietly. */
+  sure: boolean;
+}
+
+/** Lines that look like the same payment taken twice. */
+export interface DoubleCharge {
+  rowIds: string[];
+  /** In simple words: 'Same amount at the same shop on the same day'. */
+  why: string;
+}
+
+/** A payment much higher than what this merchant or category usually takes. */
+export interface HighPayment {
+  rowId: string;
+  /** What is usual there. */
+  usual: Cents;
+}
+
+/** Chart 1, this month: what came in, what went out (as a positive number) and what is left of the two. */
+export interface ThisMonth {
+  month: string;
+  in: Cents;
+  out: Cents;
+  left: Cents;
+}
+
+/** Chart 2, where it went: one bar. `share` is its part of all spending of the month, from 0 to 1. */
+export interface Slice {
+  label: string;
+  /** Missing for 'Everything else' and for lines without a category. */
+  category?: Category;
+  amount: Cents;
+  share: number;
+}
+
+/** Chart 4, what comes back: one recurring charge of a month. `amount` is a positive number. */
+export interface FixedCost {
+  key: string;
+  name: string;
+  amount: Cents;
+  /** The day it was taken this month, or is expected. */
+  day: Day;
+  /** True when it was really taken already, false when it is only expected. */
+  taken: boolean;
+  varies: boolean;
+}
+
+/** Chart 5, day by day: all spending of the month up to and with this day, and the same for the month before. */
+export interface DayTotal {
+  /** 1 to 31 */
+  day: number;
+  /** Missing for the days of this month that have not come yet. */
+  total?: Cents;
+  /** Missing when the month before has no lines. */
+  before?: Cents;
+}
+
+/** Money of one month. `out` and the amounts by category are counted as positive numbers. */
+export interface MonthSum {
+  /** '2026-12' */
+  month: string;
+  in: Cents;
+  out: Cents;
+  byCategory: Partial<Record<Category, Cents>>;
+}

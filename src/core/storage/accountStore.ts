@@ -5,6 +5,8 @@ import { forgetAccountKey, getAccountKey } from './accountKey';
 import { dropMemory, readMemory, writeMemory } from './accountMemory';
 import { jsonForDatabase } from './cloudSyncAdapter';
 import { getDb, STORE_NAME } from './database';
+import { readLarge, saveLarge } from './deviceStore';
+import { inTurn } from './inTurn';
 import { PRIVATE_KEYS, STORAGE_KEYS } from './keys';
 import { openTabs, tab } from './openTabs';
 import { announceWorkspace, getActiveUserScopeId, listCloudSyncBaseKeys, onAccountLeft } from './scope';
@@ -27,6 +29,13 @@ const DEVICE = 'device';
 export const VAULT_KEYS = new Set<string>([...PRIVATE_KEYS, STORAGE_KEYS.BRIEFING_CACHE]);
 const isSynced = (base: string) => listCloudSyncBaseKeys().includes(base);
 
+/**
+ * What exists nowhere else, because it is never uploaded and cannot be made again. This tab's memory never has it:
+ * another tab can have saved something newer, so it is read from the device each time (`readOnlyHere`), and whoever
+ * saves it hears when that failed (`saveOnlyHere`). Change it only within `inTurn`.
+ */
+export const ONLY_HERE = new Set<string>([STORAGE_KEYS.FINANCE]);
+
 let loaded = false;
 let lastStamp = 0;
 const unsent = new Map<string, number>();
@@ -48,6 +57,7 @@ const loadListeners = new Set<() => void>();
 // Keeps larger, asynchronous saves in order.
 let queue: Promise<void> = Promise.resolve();
 let restoring: Promise<unknown> = Promise.resolve();
+let sealing: Promise<unknown> = Promise.resolve();
 
 function setLoaded(next: boolean): void {
   if (loaded === next) return;
@@ -82,9 +92,8 @@ function sealForVault(uid: string, base: string, json: string): Sealed {
 }
 
 /** Encrypts the current value, or returns null when no key is available. Never falls back to plain text. */
-function sealValue(uid: string, base: string): string | null {
+function sealValue(uid: string, base: string, json = readMemory(uid, base)): string | null {
   const key = getAccountKey(uid);
-  const json = readMemory(uid, base);
   if (!key || json === undefined) return null;
   return sealText(key, label(uid, base), JSON.stringify(sealForVault(uid, base, json)));
 }
@@ -192,11 +201,61 @@ export function markUnsent(uid: string, base: string): void {
   protect(uid, base, stamp);
 }
 
+/** Whether a value that never leaves the device can be saved for this account right now. */
+export const canKeepOnDevice = (uid: string) => Boolean(getAccountKey(uid)) && typeof indexedDB !== 'undefined';
+
 function keepOnDevice(uid: string, base: string): void {
   const box = sealValue(uid, base);
   if (!box || typeof indexedDB === 'undefined') return;
   const record = JSON.stringify({ stamp: nextStamp(), box });
   enqueue(async () => { await (await getDb()).put(STORE_NAME, record, slotName(uid, base, DEVICE)); });
+}
+
+/** The JSON text of what is saved here for this account, or undefined when nothing is. Fails when it cannot be opened. */
+async function openOnlyHere(uid: string, base: string): Promise<string | undefined> {
+  const raw = await readLarge(slotName(uid, base, DEVICE));
+  if (raw === undefined) return undefined;
+  const json = await openValue(uid, base, (JSON.parse(String(raw)) as { box: string }).box);
+  if (json === undefined) throw new Error('This copy cannot be opened now.');
+  return json;
+}
+
+export async function readOnlyHere(uid: string, base: string): Promise<unknown> {
+  const json = await openOnlyHere(uid, base);
+  return json === undefined ? undefined : JSON.parse(json);
+}
+
+/** Encrypts and saves, or fails. `instead` is the name of a copy that goes at the same moment. */
+export function saveOnlyHere(uid: string, base: string, value: unknown, instead?: string): Promise<void> {
+  return saveSealed(uid, base, JSON.stringify(value), instead);
+}
+
+async function saveSealed(uid: string, base: string, json: string, instead?: string): Promise<void> {
+  // With a locked vault it would only have the encryption of the account, so it is not saved at all.
+  const isOpen = getActiveUserScopeId() === uid && !isVaultLockedForUser(uid);
+  const box = isOpen ? sealValue(uid, base, json) : null;
+  if (!box) throw new Error('This account cannot save here now.');
+  const saving = saveLarge(slotName(uid, base, DEVICE), JSON.stringify({ stamp: nextStamp(), box }), instead);
+  // Whoever deletes the account's copies waits for this one first.
+  enqueue(() => saving);
+  return saving;
+}
+
+/** Also deletes a copy that cannot be opened. Behind a locked vault nothing goes. */
+export async function removeOnlyHere(uid: string, base: string): Promise<void> {
+  if (isVaultLockedForUser(uid)) throw new Error('The vault is locked.');
+  await (await getDb()).delete(STORE_NAME, slotName(uid, base, DEVICE));
+}
+
+/** The newest copy on the device gets the protection that counts now. One that cannot be opened stays as it is. */
+function sealAgain(uid: string, base: string): void {
+  const done = inTurn(base, async () => {
+    const json = await openOnlyHere(uid, base).catch(() => undefined);
+    if (json !== undefined) await saveSealed(uid, base, json);
+  }).catch(() => {
+    if (getActiveUserScopeId() === uid) reportSyncError('Could not save on this device. Check available storage before closing.');
+  });
+  sealing = Promise.all([sealing, done]);
 }
 
 export function removeAccountValue(uid: string, base: string): void {
@@ -241,6 +300,7 @@ export function markUploaded(uid: string, stamps: Record<string, number>): void 
 export function protectAgain(uid: string): void {
   for (const [base, stamp] of unsent) protect(uid, base, stamp);
   for (const base of [STORAGE_KEYS.SHARED_SEARCH_CACHE, STORAGE_KEYS.BRIEFING_CACHE]) keepOnDevice(uid, base);
+  for (const base of ONLY_HERE) sealAgain(uid, base);
 }
 
 /** Ids in the matching Recycle Bin, so merging two versions does not bring those items back. */
@@ -366,7 +426,7 @@ async function openSavedCopies(uid: string) {
   const others = slots.length ? await openTabs() : new Set<string>();
   others.delete(tab);
   for (const saved of slots) {
-    if (others.has(saved.holder)) continue;
+    if (others.has(saved.holder) || ONLY_HERE.has(saved.base)) continue;
     try {
       const json = await openValue(uid, saved.base, saved.box);
       if (json !== undefined) opened.push([saved, json]);
@@ -411,6 +471,7 @@ export function restoreSaved(uid: string): Promise<unknown> {
 /** Resolves when work saved on this device has been loaded and pending saves have finished. */
 export async function accountSettled(): Promise<void> {
   await restoring;
+  await sealing;
   await queue;
 }
 

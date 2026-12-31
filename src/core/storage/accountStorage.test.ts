@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS as K } from './keys';
+import { Large, pretendDatabase } from './pretendDatabase';
 import { ServerRows } from './pretendServer';
 
 const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -50,6 +51,13 @@ async function openTab(uid: string | null, { sync = true, keepOthers = false } =
   scope.setActiveUserScopeId(uid);
   if (uid && sync) await store.syncUserWorkspaceNow(uid, { fullRefresh: true });
   return { ...store, ...scope, ...account, ...leftovers, ...status };
+}
+
+/** Most tests here go without the large store of the browser. Statements are saved there or nowhere. */
+function withLargeStore(): Large {
+  const large = new Large();
+  vi.doMock('./database', () => pretendDatabase(large));
+  return large;
 }
 
 beforeEach(() => {
@@ -103,6 +111,7 @@ afterEach(() => {
   closeTabs();
   signOutTabs.splice(0).forEach((signOut) => signOut());
   pullFails = false;
+  vi.doUnmock('./database');
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -223,6 +232,7 @@ it('saves an edit encrypted before returning, then removes the copy once it is u
 });
 
 it('never writes anything readable for any kind of account data', async () => {
+  const large = withLargeStore();
   const tab = await openTab(ANN);
   for (const key of tab.listAccountBaseKeys()) await tab.localStore.set(key, [{ id: key, title: 'Readable marker', updatedAt: 1 }]);
   expect(deviceText()).not.toContain('Readable marker');
@@ -230,6 +240,8 @@ it('never writes anything readable for any kind of account data', async () => {
   tab.setActiveUserScopeId(null);
   expect(deviceText()).not.toContain('Readable marker');
   expect(savedCopies()).toHaveLength(0);
+  expect([...large.keys()]).toEqual([`karthik_pg_sealed_v1::${ANN}::${K.FINANCE}::device`]);
+  expect(JSON.stringify([...large])).not.toContain('Readable marker');
 });
 
 it('brings back work after a crash while offline, and uploads it', async () => {
@@ -881,4 +893,31 @@ it('removes every trace of a deleted account, and nothing of anyone else', async
   expect(JSON.parse(localStorage.getItem('karthik_pg_pending_idb_v1')!)).toEqual({ [`u_${BEN}::x`]: 1 });
   await tab.forgetAccount('');
   expect(localStorage.getItem(K.NOTES)).toBe(guest);
+});
+
+it('keeps imported statements on the device: never uploaded, not readable, and not for the next person', async () => {
+  const large = withLargeStore();
+  const ann = await openTab(ANN);
+  await ann.localStore.set(K.FINANCE, { version: 1, rows: [{ description: 'RENT FOR ANN MAPLE COURT' }] });
+  await ann.localStore.set(K.NOTES, [note('Goes up as always', 10)]);
+  await ann.syncUserWorkspaceNow(ANN);
+  expect(cloud.get(ANN)!.get(K.NOTES)).toMatchObject([{ title: 'Goes up as always' }]);
+  expect(cloud.get(ANN)!.has(K.FINANCE)).toBe(false);
+  expect(await ann.localStore.get(K.FINANCE, null)).toMatchObject({ rows: [{ description: 'RENT FOR ANN MAPLE COURT' }] });
+  expect(deviceText() + JSON.stringify([...large])).not.toMatch(/MAPLE COURT/);
+  const ben = await openTab(BEN);
+  expect(await ben.localStore.get(K.FINANCE, null)).toBeNull();
+  expect(cloud.get(BEN)!.has(K.FINANCE)).toBe(false);
+});
+
+it('says when statements cannot be saved here, instead of losing them without a word', async () => {
+  // This test page has no large store (IndexedDB), like a browser that refuses it.
+  const ann = await openTab(ANN);
+  expect(ann.canKeepOnDevice(ANN)).toBe(false);
+  await expect(ann.localStore.set(K.FINANCE, { version: 1 })).rejects.toThrow();
+  vi.stubGlobal('indexedDB', {});
+  expect(ann.canKeepOnDevice(ANN)).toBe(true);
+  keys.delete(BEN);
+  const ben = await openTab(BEN);
+  expect(ben.canKeepOnDevice(BEN)).toBe(false);
 });

@@ -8,7 +8,8 @@ import {
 import type { E2eeKeyring } from '../crypto/e2eeVault';
 import {
   accountSettled, changeAccountValue, getAccountValue, getUnsent, hasUnprotectedWork, isAccountLoaded,
-  markAccountLoaded, mergeServerValue, mergeTabValue, protectAgain, removeAccountValue, restoreSaved, takeRestored, VAULT_KEYS
+  markAccountLoaded, mergeServerValue, mergeTabValue, ONLY_HERE, protectAgain, readOnlyHere, removeAccountValue, removeOnlyHere,
+  restoreSaved, saveOnlyHere, takeRestored, VAULT_KEYS
 } from './accountStore';
 import { migrateVault, type StagedVault } from './vaultMigration';
 import { changeAccountList, joinServerLists, mergeTabList, tellLists, tellUnsent } from './accountLists';
@@ -16,8 +17,9 @@ import { clearScopeDejaVuVectors } from './dejaVuCleanup';
 import { changeList, forgetUnsaved, readSaved } from './deviceLists';
 import {
   clearPushedKeysIfUnchanged, deviceSettled, getDirtySeqMapForUser, isCloudSyncableKey,
-  markKeyDirty, removeDevice, saveDevice, writeDevice
+  markKeyDirty, readLarge, removeDevice, saveDevice, saveLarge, writeDevice
 } from './deviceStore';
+import { inTurn } from './inTurn';
 import { BIN_OF, E2EE_KEYRING_KEY, LIST_KEYS, STORAGE_KEYS, type ListKey } from './keys';
 import { moveOldWorkspace, noteAccountUsed } from './leftovers';
 import { sameVersions, type ListState } from './mergeChange';
@@ -573,10 +575,16 @@ export async function migrateGuestWorkspaceToUser(
 /**
  * What features use to read and save. Guest work goes to this browser's storage. A signed-in
  * account's work stays in memory, is saved encrypted until uploaded, and syncs per key.
+ * What is `ONLY_HERE` comes from the device each time. Reading and saving it fail when the device does.
  */
 export const localStore: StorageAdapter = {
   async get<T>(key: string, fallback: T, shown?: ListState): Promise<T> {
     const uid = getPrivateAccountId(key);
+    if (ONLY_HERE.has(key)) {
+      const name = getScopedStorageKey(key);
+      const saved = await (uid ? readOnlyHere(uid, key) : readLarge(name));
+      return saved === undefined || getScopedStorageKey(key) !== name ? fallback : saved as T;
+    }
     if (uid) {
       await accountSettled();
       if (getPrivateAccountId(key) !== uid || (VAULT_KEYS.has(key) && isVaultLockedForUser(uid))) return fallback;
@@ -591,6 +599,7 @@ export const localStore: StorageAdapter = {
 
   async set<T>(key: string, value: T): Promise<void> {
     const uid = getPrivateAccountId(key);
+    if (ONLY_HERE.has(key)) return uid ? saveOnlyHere(uid, key, value) : saveLarge(getScopedStorageKey(key), value);
     if (uid) {
       if (value === undefined || (VAULT_KEYS.has(key) && isVaultLockedForUser(uid))) return;
       // Everything up to here and in changeAccountValue is synchronous on purpose.
@@ -628,6 +637,7 @@ export const localStore: StorageAdapter = {
 
   async remove(key: string): Promise<void> {
     const uid = getPrivateAccountId(key);
+    if (ONLY_HERE.has(key)) return inTurn(key, () => uid ? removeOnlyHere(uid, key) : removeDevice(getScopedStorageKey(key)));
     if (uid) {
       if (!VAULT_KEYS.has(key) || !isVaultLockedForUser(uid)) removeAccountValue(uid, key);
       return;

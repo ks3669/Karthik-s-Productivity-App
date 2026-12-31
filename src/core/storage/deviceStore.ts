@@ -155,7 +155,8 @@ export async function readDevice(scopedKey: string): Promise<unknown> {
   }
 }
 
-const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH];
+/** Too big for the small store of the browser, which everything else needs: these go to the large one only. */
+const IDB_ONLY_SUFFIXES = [STORAGE_KEYS.NOTES_TRASH, STORAGE_KEYS.REMINDERS_TRASH, STORAGE_KEYS.FINANCE];
 
 function isIdbOnlyScopedKey(scopedKey: string): boolean {
   return IDB_ONLY_SUFFIXES.some(
@@ -188,6 +189,25 @@ export async function writeDevice(scopedKey: string, value: unknown): Promise<vo
   } catch {
     if (!wroteToIdb) throw new Error('Device storage is full.');
   }
+}
+
+/**
+ * For what exists nowhere else, see `ONLY_HERE`: it is in the large store or it is not saved. Both of these fail when
+ * that store does. A readable second copy in the small one would stay behind there, and be too big for it.
+ */
+export async function readLarge(name: string): Promise<unknown> {
+  return (await getDb()).get(STORE_NAME, name);
+}
+
+/** With `instead`, the copy of that name goes at the same moment: both happen, or nothing does. */
+export async function saveLarge(name: string, value: unknown, instead?: string): Promise<void> {
+  const db = await getDb();
+  if (!instead) {
+    await db.put(STORE_NAME, value, name);
+    return;
+  }
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  await Promise.all([tx.store.put(value, name), tx.store.delete(instead), tx.done]);
 }
 
 /** Saves a value. `accountId` is set for a local development account whose changes need uploading. */
