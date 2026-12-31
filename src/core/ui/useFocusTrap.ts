@@ -28,8 +28,12 @@ export const hasWindow = () => open.length > 0 || document.querySelector('dialog
 /** On the page or in a window below. What lies on top of all, like a card of a reminder or a password manager, is not. */
 const isBehind = (part: Element) => Boolean(part.closest('.ws-shell')) || open.some(({ box }) => box.contains(part));
 
-/** Where the keyboard belongs after a window that goes in this moment. A next one in its place takes that over. */
-let handedOn: OpenWindow['giveBack'] | undefined;
+/** Whether what somebody types now would go nowhere, or behind the window. What is around everything can hold the
+    keyboard for a moment, like the page itself, but nobody can type in it. */
+const isLost = (at: Element | null, { box }: OpenWindow) => !box.contains(at) && (!at || at.contains(box) || isBehind(at));
+
+/** The window that goes in this moment. A next one in its place takes over where the keyboard belongs after it. */
+let handedOn: OpenWindow | undefined;
 
 /** What is switched off now. */
 let off: Element[] = [];
@@ -102,10 +106,9 @@ function takeIn({ box, last, isOwn }: OpenWindow): void {
 }
 
 /** Nobody has the keyboard who could use it. The window itself only keeps it until something in it can take it. */
-function isWaiting({ box, isOwn }: OpenWindow): boolean {
+function isWaiting(one: OpenWindow): boolean {
   const at = document.activeElement;
-  if (at === box) return !isOwn && partsIn(box).length > 0;
-  return !box.contains(at) && (!at || at === document.body || isBehind(at));
+  return at === one.box ? !one.isOwn && partsIn(one.box).length > 0 : isLost(at, one);
 }
 
 /**
@@ -126,8 +129,8 @@ function insist(isMissing: () => boolean, take: () => void): () => void {
 
 /** After something on top is gone: the window below has the keyboard, unless a card over it does. */
 function backToFront(): void {
-  const [front, at] = [open.at(-1), document.activeElement];
-  if (front && !front.box.contains(at) && (!at || at === document.body || isBehind(at))) takeIn(front);
+  const front = open.at(-1);
+  if (front && isLost(document.activeElement, front)) takeIn(front);
 }
 
 /**
@@ -157,12 +160,14 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     const box = containerRef.current;
     if (!active || isLeaving || !box) return;
     if (!own.current) comeOut(box);
-    const giveBack = (document.activeElement === document.body && handedOn) || keyboardPlace();
+    // While the last one still fades, the keyboard can be in it.
+    const isHandedOn = document.activeElement === document.body || handedOn?.box.contains(document.activeElement);
+    const giveBack = (isHandedOn && handedOn?.giveBack) || keyboardPlace();
     const one = (own.current ??= { box, last: null, giveBack, isOwn: box.hasAttribute('tabindex') });
     open.push(one);
     switchOffBehind();
     return () => {
-      handedOn = one.giveBack;
+      handedOn = one;
       open.splice(open.indexOf(one), 1);
       switchOffBehind();
     };
@@ -176,7 +181,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     const onFocusIn = ({ target }: FocusEvent) => {
       if (!open.length || !isInFront(one) || !(target instanceof HTMLElement)) return;
       if (box.contains(target)) one.last = target === box && !one.isOwn ? null : target;
-      else if (isBehind(target)) takeIn(one);
+      else if (isLost(target, one)) takeIn(one);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isInFront(one)) return;
