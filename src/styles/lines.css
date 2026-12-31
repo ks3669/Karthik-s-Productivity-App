@@ -23,7 +23,7 @@
     color: var(--pal-text-muted);
     transition: color var(--in) var(--soft);
   }
-  .pill > input {
+  .pill > :is(input, textarea) {
     flex: 1;
     min-width: 0;
     height: 36px;
@@ -36,10 +36,10 @@
     font-size: var(--text-row);
     text-overflow: ellipsis;
   }
-  .pill:has(> input:focus) {
+  .pill:has(> :is(input, textarea):focus) {
     box-shadow: var(--ring), 0 0 0 4px color-mix(in srgb, var(--pal-accent) 9%, transparent);
   }
-  .pill:has(> input:focus) > svg {
+  .pill:has(> :is(input, textarea):focus) > svg {
     color: var(--pal-accent);
   }
   .pill > .icon-btn {
@@ -796,7 +796,7 @@
       min-height: 50px;
       border-radius: 25px;
     }
-    .pill > input {
+    .pill > :is(input, textarea) {
       height: 38px;
     }
     .pill > .icon-btn {

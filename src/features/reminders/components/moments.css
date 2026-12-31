@@ -161,6 +161,10 @@
     padding-inline: 20px;
     font-size: var(--text-sm);
   }
+  .ignition-time {
+    justify-content: flex-start;
+    margin: 4px 0 -8px -14px;
+  }
   .ignition-acts.is-days {
     margin-inline-start: -12px;
   }

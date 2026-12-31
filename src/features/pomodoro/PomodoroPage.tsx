@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { AddTime } from '../../core/ui/AddTime';
+import { KindLine } from '../../core/ui/KindLine';
 import { useScrollAndHighlight } from '../../core/ui/useScrollAndHighlight';
 import { ClockWords } from './components/ClockWords';
 import { ModeSwitch } from './components/ModeSwitch';
@@ -86,6 +88,8 @@ export function PomodoroPage({ onOpenNotes, onBackHome }: { onOpenNotes: () => v
   };
   const done = pomo.completedFocusSessions % ROUNDS;
   const doneInWords = `${done} of ${ROUNDS} rounds before a long break`;
+  // Not in a break: there nothing has to get done. Its place stays, so the buttons do not move.
+  const kind = <div className="timer-kind">{pomo.currentMode === 'focus' && <KindLine />}</div>;
 
   return (
     <section
@@ -98,7 +102,8 @@ export function PomodoroPage({ onOpenNotes, onBackHome }: { onOpenNotes: () => v
     >
       {isScene && <SailingScene mode={pomo.currentMode} {...clock} />}
       <TimerHeader onBackHome={onBackHome} />
-      <TaskLine task={pomo.taskLabel} onTask={pomo.setTaskLabel} />
+      {/* Its words have other sizes in each view, so each has a line of its own. */}
+      <TaskLine key={pomo.view} task={pomo.taskLabel} onTask={pomo.setTaskLabel} />
 
       <div className="timer-room">
         <ModeSwitch className="timer-modes" />
@@ -111,9 +116,11 @@ export function PomodoroPage({ onOpenNotes, onBackHome }: { onOpenNotes: () => v
           className={`timer-place${isFound ? ' just-found' : ''}`}
         >
           {isScene ? <ClockWords {...clock} /> : <ProgressRing {...clock} />}
+          {isScene && kind}
         </div>
 
         <div className="timer-side">
+          {!isScene && kind}
           <div className="timer-buttons">
             <button id="resetBtn" type="button" onClick={pomo.resetTimer} className="btn btn-ghost">
               Reset
@@ -125,6 +132,7 @@ export function PomodoroPage({ onOpenNotes, onBackHome }: { onOpenNotes: () => v
               Skip
             </button>
           </div>
+          {pomo.currentMode === 'focus' && <AddTime onAdd={pomo.addMinutes} />}
 
           <p className="timer-today">
             <span className="timer-rounds" role="img" aria-label={doneInWords} title={doneInWords}>

@@ -287,6 +287,10 @@ async function nothingJumps(browser, origin, width) {
   const before = await height(alone, 'two minutes alone');
   await answer(alone, 'Pause');
   assert.equal(await height(alone, 'two minutes alone, paused'), before, `${width} wide: that window stays as it is, too`);
+  await answer(alone, 'Add time');
+  assert.equal(await height(alone, 'the lengths to add'), before, `${width} wide: and when the five lengths come up`);
+  await answer(alone, 'Add 5 minutes');
+  await alone.getByText(/^6:\d\d$/).waitFor();
   await answer(alone, 'Park it');
   await alone.waitFor({ state: 'detached' });
   assert.equal((await stored('sprint-mom')).completed, false, 'Putting it aside ticked nothing');

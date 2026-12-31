@@ -277,7 +277,7 @@ async function checkMain(browser, origin) {
     await page.locator('.ws-nav').getByRole('button', { name: 'Reminders', exact: true }).click();
     await page.getByLabel('Focus on reminder: Review release').click();
     await page.getByRole('button', { name: 'Open the Focus Timer' }).click();
-    await page.locator('input[aria-label="Current focus task"]').waitFor();
+    await page.locator('[aria-label="Current focus task"]').waitFor();
     await page.waitForFunction(() => document.querySelector('[aria-label="Current focus task"]')?.value === 'Review release');
     console.log('Reminders to focus timer passed');
 

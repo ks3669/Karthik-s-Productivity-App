@@ -79,7 +79,7 @@ export async function checkDoNow(browser, origin) {
   }));
   await onBothScreens([oneThing, somethingEasier, aBatch, missedMeeting, missedInBatch, twoMinutes]);
   console.log('Start now: one thing at a time, something easier, several in a row, two minutes that go on elsewhere, and a question for a missed meeting, on a desktop and a phone passed');
-  await onBothScreens([untilTomorrow, nothingUseful, holdsBackPresses, keyboardStaysPut, alertStaysInReach]);
+  await onBothScreens([untilTomorrow, nothingUseful, holdsBackPresses, keyboardStaysPut, alertStaysInReach, allItsWords]);
   console.log('Start now: hidden until the next day, something to plan when nothing is left, presses held back right after a change, the keyboard left where it is, and an alert stays on top, on a desktop and a phone passed');
 }
 
@@ -189,8 +189,8 @@ async function oneThing(browser, origin, screen) {
   // A double tap opens it and presses nothing in it.
   await doubleTap(page, main);
   await settle();
-  assert.deepEqual(await shows(), { title: 'Water the plants', detail: ONLY_START, buttons: ['Stop', 'More ways', 'Done', EASY] },
-    `${name}: the late task comes first, and only "Done" and one way out are there`);
+  assert.deepEqual(await shows(), { title: 'Water the plants', detail: ONLY_START, buttons: ['Stop', 'More ways', 'Done', 'Add time', EASY] },
+    `${name}: the late task comes first, and only "Done", more time and one way out are there`);
   assert.equal(await everything(), before, `${name}: opening it changes nothing that is saved`);
 
   // It covers all of the window, also the menu, and everything on it can be reached.
@@ -207,7 +207,7 @@ async function oneThing(browser, origin, screen) {
       behind: [...document.querySelectorAll('.home button, .ws-nav button, .ws-mobile-dock button')].filter(button => !button.closest('[inert]')).length
     };
   });
-  assert.deepEqual(reach, { isAll: true, buttons: Array(4).fill(true), behind: 0 }, `${name}: one page, all buttons in reach, and nothing behind it is on`);
+  assert.deepEqual(reach, { isAll: true, buttons: Array(5).fill(true), behind: 0 }, `${name}: one page, all buttons in reach, and nothing behind it is on`);
 
   // "Done" ticks it. The second tap of a double tap does not begin the next one.
   await tapTwice('Done');
@@ -246,7 +246,7 @@ async function somethingEasier(browser, origin, screen) {
   await press(EASY);
   await titled('Call the dentist').waitFor();
   assert.equal(await card.locator('.start-state').innerText(), 'Just two minutes, 1 of 3');
-  assert.deepEqual((await shows()).buttons, ['Stop', 'More ways', 'Done', 'Skip']);
+  assert.deepEqual((await shows()).buttons, ['Stop', 'More ways', 'Done', 'Add time', 'Skip']);
   assert.equal(await pageOpen(), 'home');
   assert.equal(await everything(), before, `${name}: looking for something easier changes nothing that is saved`);
   // What was found that way is what "Start now" begins with from now on.
@@ -369,6 +369,18 @@ async function twoMinutes(browser, origin, screen) {
   await card.locator('.start-state').getByText('Two minutes are over. Well started.').waitFor();
   assert.equal(await seconds(), 0);
   assert.equal(await everything(), before, `${name}: none of it changes anything that is saved`);
+  // Some things take longer. Five more minutes go on from there, and one press takes them back.
+  await press('Add time');
+  await press('Add 5 minutes');
+  await until(async () => { const now = await seconds(); return now > 285 && now <= 300; }, `${name}: five minutes more`);
+  assert.equal(await card.locator('.start-state').innerText(), '7 minutes in all');
+  await press('Add time');
+  await press('Add 10 minutes');
+  await until(async () => await seconds() > 880, `${name}: and ten on top`);
+  await card.getByRole('button', { name: 'Undo', exact: true }).click();
+  await until(async () => await seconds() <= 300, `${name}: "Undo" takes the ten back`);
+  await page.clock.fastForward('05:05');
+  await card.locator('.start-state').getByText('Time is up. Well started.').waitFor();
   await press('Keep going, 25 minutes');
   await page.waitForFunction(() => document.body.getAttribute('data-view') === 'pomodoro');
   await page.getByLabel('Current focus task').waitFor();
@@ -414,7 +426,7 @@ async function untilTomorrow(browser, origin, screen) {
 async function nothingUseful(browser, origin, screen) {
   const milk = await openGuest(browser, origin, screen, [open('now-milk', 'Buy milk'), ...nothingToOffer()]);
   await milk.start();
-  assert.deepEqual(await milk.shows(), { title: 'Buy milk', detail: ONLY_START, buttons: ['Stop', 'More ways', 'Done'] },
+  assert.deepEqual(await milk.shows(), { title: 'Buy milk', detail: ONLY_START, buttons: ['Stop', 'More ways', 'Done', 'Add time'] },
     `${screen.name}: what has no day is offered when nothing else is there, and nothing easier when there is nothing else`);
   await milk.close();
 
@@ -500,6 +512,33 @@ async function keyboardStaysPut(browser, origin, screen) {
     assert.equal(await search.inputValue(), typed, `${name}: typing goes on after the data was read again`);
   }
   await close();
+}
+
+/** However long a reminder is, all of its words are in sight, and so are the clock and the button below it. */
+async function allItsWords(browser, origin, screen) {
+  const sentence = 'Think about taking the context outside of the window, and what that means for the chapter on memory. ';
+  const sizes = [];
+  for (const title of ['Call mom', sentence.trim(), sentence.repeat(2).trim(), sentence.repeat(4).trim()]) {
+    const { name, card, start, close } = await openGuest(browser, origin, screen, [open('now-long', title)]);
+    await start();
+    const { isWhole, size, reach } = await card.locator('.start-title').evaluate(one => {
+      const { width } = one.getBoundingClientRect();
+      const isIn = part => {
+        const box = part.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight && part.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      };
+      return {
+        isWhole: one.scrollHeight <= one.clientHeight + 1 && one.scrollWidth <= Math.ceil(width),
+        size: parseFloat(getComputedStyle(one).fontSize),
+        reach: ['.start-clock', '.start-done'].map(part => isIn(document.querySelector(part)))
+      };
+    });
+    assert(isWhole, `${name}: all ${title.length} letters are in sight`);
+    assert.deepEqual(reach, [true, true], `${name}: the clock and "Done" stay in reach below ${title.length} letters`);
+    sizes.push(size);
+    await close();
+  }
+  assert(sizes[0] > sizes[3] && sizes[3] >= 16, `${screen.name}: the letters get smaller, and stay big enough to read: ${sizes}`);
 }
 
 /** An alert that comes due meanwhile stays on top, and can be answered without leaving. */

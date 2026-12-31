@@ -83,8 +83,12 @@
     margin: 0 0 10px;
     font-size: var(--text-base);
   }
+  /* All of its words are in sight, however many there are: they get smaller until they fit (useFitted.ts). The room is
+     what the clock, the line below it and the buttons leave. */
   .start-title {
+    max-height: max(7.5rem, 100dvh - 25.5rem - var(--text-clock-start));
     margin: 0;
+    overflow-y: auto;
     font-family: var(--head);
     font-size: var(--text-grand);
     line-height: var(--text-grand--line-height);
@@ -92,11 +96,26 @@
     letter-spacing: -0.018em;
     text-wrap: balance;
     overflow-wrap: anywhere;
-    /* A very long one shows its beginning, or it would push the button off a phone. */
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
+  }
+  .start-title[data-fit='1'] {
+    font-size: var(--text-opened);
+    line-height: var(--text-opened--line-height);
+  }
+  .start-title[data-fit='2'] {
+    font-size: var(--text-title);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  .start-title[data-fit='3'] {
+    font-size: var(--text-xl);
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  .start-title[data-fit='4'] {
+    font-size: var(--text-base);
+    line-height: 1.4;
+    letter-spacing: 0;
+    text-wrap: wrap;
   }
   .start-detail {
     display: flex;
@@ -116,13 +135,28 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
+  .start-main > .kind-line {
+    margin-top: 4px;
+    font-size: var(--text-row);
+  }
   .start-acts {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 14px;
     width: 100%;
-    margin-top: 30px;
+    margin-top: 26px;
+  }
+  /* The two quiet ways side by side. The five lengths take a line of their own when there is no room beside them. */
+  .start-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 2px 4px;
+  }
+  .start-more .btn {
+    font-size: var(--text-base);
   }
   .start-done {
     min-width: 166px;

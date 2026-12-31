@@ -2,18 +2,28 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { Circle } from 'lucide-react';
 import { useSavedReminders } from '../../../core/bridge/useSavedReminders';
 import { WORKSPACE_SERVICE_ICONS } from '../../../core/theme/workspaceServices';
+import { useFitted } from '../../../core/ui/useFitted';
+import { LONGEST_TITLE } from '../../../domain/reminders/title';
 import { tasksToChoose, type TaskToChoose } from '../tasks';
 
 const Sign = WORKSPACE_SERVICE_ICONS.pomodoro;
 const NONE: TaskToChoose[] = [];
 
+/** Words that need more than one line push the clock down. So it hears how much, and gives them that room. */
+const makeRoom = (field: HTMLTextAreaElement) => {
+  const { height, minHeight } = getComputedStyle(field);
+  const more = Math.max(0, (parseFloat(height) || 0) - (parseFloat(minHeight) || 0));
+  field.closest<HTMLElement>('.timer')?.style.setProperty('--line-more', `${Math.round(more)}px`);
+};
+
 /**
  * The white line: what somebody is working on. Today's reminders fall open below it, so nobody has to
- * type. When one is chosen the keyboard leaves the line, and Space starts the clock.
+ * type. When one is chosen the keyboard leaves the line, and Space starts the clock. All words are in sight, however
+ * long the reminder is: so it is a field of several lines, in which Enter still means "done".
  */
 export function TaskLine({ task, onTask }: { task: string; onTask: (words: string) => void }) {
   const id = useId();
-  const field = useRef<HTMLInputElement>(null);
+  const field = useFitted<HTMLTextAreaElement>(task, makeRoom);
   const [isOpen, setIsOpen] = useState(false);
   /** Words that were just typed look for a reminder. The ones that stood there already do not. */
   const [hasTyped, setHasTyped] = useState(false);
@@ -49,9 +59,9 @@ export function TaskLine({ task, onTask }: { task: string; onTask: (words: strin
   return (
     <div className="pill">
       <Sign size={18} aria-hidden="true" />
-      <input
+      <textarea
         ref={field}
-        type="text"
+        rows={1}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={isOn}
@@ -59,12 +69,13 @@ export function TaskLine({ task, onTask }: { task: string; onTask: (words: strin
         aria-activedescendant={found[at] && `${id}-${at}`}
         autoComplete="off"
         enterKeyHint="done"
-        maxLength={80}
+        maxLength={LONGEST_TITLE}
         value={task}
         onChange={(event) => {
           setHasTyped(true);
           setAt(-1);
-          onTask(event.target.value);
+          // What is pasted can have more lines. Here it is one thing.
+          onTask(event.target.value.replace(/\s*\n\s*/g, ' '));
         }}
         onFocus={() => {
           setHasTyped(false);

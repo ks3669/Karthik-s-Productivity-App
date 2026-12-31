@@ -2,8 +2,10 @@ import { useCallback, useState } from 'react';
 import { onAccountLeft } from '../../core/storage/scope';
 import { currentSprintStep, sprintStepKind, sprintSummary, type SprintState, type SprintStepKind } from '../../domain/reminders/sprint';
 import type { ReminderItem } from '../../domain/reminders/types';
+import { LONGEST_ROUND } from '../../domain/round';
 
 export const TWO_MINUTES = 120_000;
+const MINUTE = 60_000;
 
 /** Two minutes that run in the start card, for one thing or for several, one after the other. */
 export interface StartRun {
@@ -19,6 +21,8 @@ export interface StartRun {
   endsAt: number | null;
   /** What was left when it was stopped, in milliseconds. */
   left: number;
+  /** How long the clock is in all, in milliseconds: two minutes, and what somebody added to them. */
+  length: number;
 }
 
 let running: StartRun | null = null;
@@ -45,20 +49,33 @@ export function nextRun(sprint: SprintState | null, reminders: readonly Reminder
     id: step.reminder.id,
     kind: sprintStepKind(step.reminder, now),
     endsAt: now.getTime() + TWO_MINUTES,
-    left: TWO_MINUTES
+    left: TWO_MINUTES,
+    length: TWO_MINUTES
   };
 }
 
-/** Whole seconds that are left. A clock of the device that was set back never makes them more than two minutes. */
-export function secondsLeft(run: StartRun, now: number): number {
-  const left = run.endsAt === null ? run.left : run.endsAt - now;
-  return Math.ceil(Math.min(TWO_MINUTES, Math.max(0, left)) / 1000);
-}
+/** What is left, in milliseconds. A clock of the device that was set back never makes it more than the clock is long. */
+const leftOf = ({ endsAt, left, length }: StartRun, now: number) =>
+  Math.min(length, Math.max(0, endsAt === null ? left : endsAt - now));
+
+/** Whole seconds that are left. */
+export const secondsLeft = (run: StartRun, now: number): number => Math.ceil(leftOf(run, now) / 1000);
 
 /** The same run, stopped for a moment or going on. */
 export function restOrGoOn(run: StartRun, now: number): StartRun {
   if (run.endsAt === null) return { ...run, endsAt: now + run.left };
-  return { ...run, endsAt: null, left: Math.min(TWO_MINUTES, Math.max(0, run.endsAt - now)) };
+  return { ...run, endsAt: null, left: leftOf(run, now) };
+}
+
+/**
+ * The same run with so many minutes more, or less when they are below zero. One that is over goes on with them. When
+ * nothing would be left, or it is as long as it can be, the same run comes back.
+ */
+export function withMinutes(run: StartRun, minutes: number, now: number): StartRun {
+  const more = Math.min(minutes * MINUTE, LONGEST_ROUND * MINUTE - run.length);
+  const left = leftOf(run, now) + more;
+  if (more === 0 || left <= 0 || run.length + more < TWO_MINUTES) return run;
+  return { ...run, length: run.length + more, left, endsAt: run.endsAt === null ? null : now + left };
 }
 
 /** At the end of several: "All 3 done", "2 done, 1 skipped". One that was taken back does not count as done. */

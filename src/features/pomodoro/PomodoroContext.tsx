@@ -12,6 +12,7 @@ import { consumePendingFocusTask } from '../../core/bridge/playgroundBridge';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { localStore } from '../../core/storage/localStore';
 import { getActiveUserScopeId, getLocalStorageJson, getScopedStorageKey } from '../../core/storage/scope';
+import { LONGEST_ROUND } from '../../domain/round';
 import { getAmbientSound, setAmbientSound, type AmbientSoundMode } from './utils/ambient';
 import { playCompletionChime } from './utils/sound';
 import { steadyClock, takeTurn } from './utils/steady';
@@ -29,7 +30,6 @@ const POMODORO_HISTORY_KEY = STORAGE_KEYS.POMODORO_HISTORY;
 
 /** Less than this is a start, not a round: its minutes count, but it brings no break and no dot for a round. */
 const ROUND_FROM = 15;
-const LONGEST = 180;
 
 type DailyHistoryMap = Record<string, { minutes: number; sessions: number }>;
 
@@ -105,7 +105,7 @@ function loadInitialPomodoroState(saved?: PersistedPomodoroState): PersistedPomo
         ? parsed.remainingSeconds
         : durations[currentMode] * 60;
     const own = Number(parsed.roundMinutes);
-    let roundMinutes = currentMode === 'focus' && own >= 1 && own <= LONGEST ? own : null;
+    let roundMinutes = currentMode === 'focus' && own >= 1 && own <= LONGEST_ROUND ? own : null;
 
     if (isRunning && endTime !== null) {
       const leftMs = endTime - Date.now();
@@ -213,8 +213,11 @@ interface PomodoroContextValue {
   advanceSession: (completedNormally: boolean) => void;
   /** Starts a focus round for this task at once. The length is only for this one, the settings stay. */
   startRound: (task: string, minutes: number) => void;
-  /** Makes the focus round that is going on so much longer. */
-  addMinutes: (minutes: number) => void;
+  /**
+   * Makes the focus round so much longer, or shorter again with minutes below zero. Gives back how many it were: none
+   * in a break, and no more than one round can have.
+   */
+  addMinutes: (minutes: number) => number;
   updateDuration: (mode: PomodoroMode, rawValue: string, fallback: number) => void;
   applyPendingTaskIfAny: () => void;
 }
@@ -490,13 +493,17 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   }, [durations.focus]);
 
   const addMinutes = useCallback((minutes: number) => {
-    const next = Math.min(LONGEST, (roundMinutes ?? durations.focus) + minutes);
-    const added = (next - (roundMinutes ?? durations.focus)) * 60;
-    if (currentMode !== 'focus' || added <= 0) return;
+    const was = roundMinutes ?? durations.focus;
+    const next = Math.min(LONGEST_ROUND, was + minutes);
+    const added = (next - was) * 60;
+    // Taking back is only for a round that was made longer, and never ends it.
+    const isTooLate = added < 0 && (roundMinutes === null || remainingSeconds + added <= 0);
+    if (currentMode !== 'focus' || added === 0 || isTooLate) return 0;
     if (endTimeRef.current !== null) endTimeRef.current += added * 1000;
     setRoundMinutes(next);
     setRemainingSeconds((left) => left + added);
-  }, [currentMode, durations.focus, roundMinutes]);
+    return next - was;
+  }, [currentMode, durations.focus, remainingSeconds, roundMinutes]);
 
   const startTimer = useCallback(() => {
     if (isRunning) return;

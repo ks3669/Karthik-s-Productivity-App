@@ -168,9 +168,9 @@ async function wholeRound(browser, origin) {
   await page.reload();
   await pill.getByText(BANK).waitFor();
   await pill.click();
-  await says('One thing. Everything else can wait.');
-  await press('More for this round');
-  await card.getByRole('button', { name: '+5 minutes' }).click();
+  await says('Little by little, it gets done.');
+  await press('Add time');
+  await press('Add 5 minutes');
   assert.match(await reads(), /^2[89]:/, 'Five minutes more');
 
   await page.clock.fastForward(30 * 60_000);

@@ -10,7 +10,7 @@
       transparent
     );
     transform-origin: 0 0;
-    animation: two-minute-light 120s linear both;
+    animation: two-minute-light linear both;
   }
   @keyframes two-minute-light {
     to {

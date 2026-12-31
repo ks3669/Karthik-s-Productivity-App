@@ -27,7 +27,7 @@ const wordsOnIt = () => {
         found.push({ words: text.data.trim(), colour: plain(color), enough: parseFloat(fontSize) >= 24 ? 3 : 4.5, x, y, width, height });
     }
     // What stands in a field is no text of the page.
-    for (const field of area.querySelectorAll('input')) {
+    for (const field of area.querySelectorAll('input, textarea')) {
       const { x, y, width, height } = field.getBoundingClientRect();
       const { color } = getComputedStyle(field, field.value ? undefined : '::placeholder');
       found.push({ words: field.value || field.placeholder, colour: plain(color), enough: 4.5, x, y, width, height });

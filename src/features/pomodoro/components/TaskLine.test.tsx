@@ -19,7 +19,7 @@ function Page({ start = '' }: { start?: string }) {
   return <TaskLine task={task} onTask={setTask} />;
 }
 const show = (start?: string) => act(async () => root.render(<Page start={start} />));
-const field = () => host.querySelector('input')!;
+const field = () => host.querySelector('textarea')!;
 const lines = () => [...host.querySelectorAll('[role="option"]')].map((el) => el.querySelector('span')!.textContent);
 const isOpen = () => field().getAttribute('aria-expanded') === 'true';
 const marked = () => host.querySelector('[role="option"][aria-selected="true"] span')?.textContent;
@@ -28,7 +28,7 @@ const key = (name: string, extra: KeyboardEventInit = {}) =>
   act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })));
 const type = (words: string) =>
   act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), words);
     field().dispatchEvent(new Event('input', { bubbles: true }));
   });
 
@@ -194,4 +194,15 @@ it('shows the newest answer, also when an older one arrives after it', async () 
   await act(async () => answers.at(-1)!([reminder('New')]));
   await act(async () => answers.slice(0, -1).forEach((answer) => answer([reminder('Old')])));
   expect(lines()).toEqual(['New']);
+});
+
+it('takes a reminder of any length over as it is, and makes one line of pasted lines', async () => {
+  const long = 'Think about taking the context outside of the window, and what that means for the chapter on memory. '.repeat(4).trim();
+  store.get.mockResolvedValue([reminder(long)]);
+  await show();
+  await enter();
+  await act(async () => host.querySelector<HTMLElement>('[role="option"]')!.click());
+  expect(field().value).toBe(long);
+  await type('Buy milk\n  and bread\r\nand jam');
+  expect(field().value).toBe('Buy milk and bread and jam');
 });

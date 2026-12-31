@@ -105,7 +105,39 @@ it('has a light that rests with the clock and is gone with it, and then only ask
   expect(host.textContent).toContain('0:00');
   expect(host.textContent).toContain('You started. Keep going or call it a win?');
   expect(light()).toBeNull();
-  expect(words()).toEqual(['Done', 'Keep going (25m)', 'Park it']);
+  expect(words()).toEqual(['Done', 'Keep going (25m)', 'Add time', 'Park it']);
+});
+
+it('gets longer while it runs and after it is over, and goes on from there', () => {
+  const button = (name: string) =>
+    Array.from(host.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)!;
+  const press = (name: string) => act(() => button(name).click());
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const clock = () => host.querySelector('[role="timer"]')!.textContent;
+  const light = () => host.querySelector<HTMLElement>('.two-minute-light')!.style;
+  act(() => {
+    root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
+  });
+  wait(30_000);
+  press('Add time');
+  wait(400);
+  press('Add 5 minutes');
+  expect(clock()).toBe('6:30');
+  expect([light().animationDuration, light().animationDelay]).toEqual(['420s', '-30s']);
+  wait(60_000);
+  expect(clock()).toBe('5:30');
+  // What was said about it can be taken back.
+  press('Undo');
+  expect(clock()).toBe('0:30');
+
+  wait(31_000);
+  expect(host.textContent).toContain('You started. Keep going or call it a win?');
+  press('Add time');
+  wait(400);
+  press('Add 10 minutes');
+  expect(clock()).toBe('10:00');
+  wait(5_000);
+  expect(clock()).toBe('9:55');
 });
 
 it('offers no Skip button on its own', () => {
@@ -113,7 +145,7 @@ it('offers no Skip button on its own', () => {
     root.render(<TwoMinuteIgnition reminder={sampleReminder} onComplete={vi.fn()} onClose={vi.fn()} />);
   });
   const labels = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
-  expect(labels).toEqual(['Done', 'Pause', 'Park it']);
+  expect(labels).toEqual(['Done', 'Pause', 'Add time', 'Park it']);
   expect(host.textContent).toContain('2-Minute Ignition');
   expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
     '2-Minute Ignition for File quarterly taxes'
@@ -146,6 +178,7 @@ it('as one step of a quick sprint, says where it is, leaves Done to the sprint, 
   expect(Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual([
     'Done',
     'Pause',
+    'Add time',
     'Skip',
     'Stop sprint'
   ]);
