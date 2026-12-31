@@ -87,7 +87,9 @@
      what the clock, the line below it and the buttons leave. */
   .start-title {
     max-height: max(7.5rem, 100dvh - 25.5rem - var(--text-clock-start));
-    margin: 0;
+    /* The letters reach a little below their line. Firefox would scroll for that. */
+    margin: 0 0 -0.2em;
+    padding-bottom: 0.2em;
     overflow-y: auto;
     font-family: var(--head);
     font-size: var(--text-grand);
