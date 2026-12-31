@@ -158,6 +158,37 @@ stars. Nothing is made before somebody presses, and nothing is asked before that
 
 `.github/quality/smartAdd.mjs` writes such lines in real browsers.
 
+## Finance
+
+Finance takes in the statement files that banks let people download, says what each line is, and counts. All of it
+happens on the device, and what it saves never leaves the device.
+
+- **Saved on the device only.** `STORAGE_KEYS.FINANCE` holds everything (`FinanceData` in `src/domain/finance/types.ts`).
+  It is in `CLOUD_EXCLUDED_KEYS`, so no upload ever sees it, and in `PRIVATE_KEYS`, so it is encrypted for an account and
+  protected by a vault. There is no copy online: `canSaveHere` (`src/core/storage/onlyHere.ts`) says whether it can be
+  saved right now, and the page tells the person when it cannot, instead of losing it without a word. A guest's copy is
+  in the large store of the browser only. It goes with the account's other leftovers after 30 days (`tidyDevice`).
+- **One copy, changed in turns.** `src/features/finance/store.ts` holds it for the open page. Every change is a function
+  of the newest copy (`changeFinance`), and another tab of the same person hears each one.
+- **Pure parts in `src/domain/finance`.** `read/` turns the text of a CSV, QFX or OFX file into lines and adds them
+  without ever adding one twice. `find/` gives every merchant one key, finds charges that come back, payments taken
+  twice and payments far above the usual, and counts the numbers of the five charts. Money is whole cents; below zero
+  is money out. None of it knows React, the browser or the time of day.
+- **Who said it.** A company or category carries who said it (`SaidBy`): the person, our list, a rule about the bank's
+  own lines, or a model. Only `model` gets the pink stars. What the person sets is never overruled, and becomes a rule
+  for every line of that merchant (`teach`).
+- **The models** (`src/features/finance/guess`) are two small networks in plain TypeScript in a Web Worker, with the
+  list of company names. Their files lie in `public/finance/`, are fetched from our own site with the first import and
+  never at the start of the app, and are kept in the browser. They were trained on made-up lines; the scripts and the
+  results are in the lab, outside this repository.
+- **Speaking with the rest** (`src/features/finance/links`): a charge that comes back can become a repeating reminder
+  through `src/core/bridge`, a payment leads to its day in the calendar and to a note. Features do not import each
+  other, so Finance uses only `src/core` and `src/domain`. Such a reminder or note is made only after a press, is an
+  ordinary reminder or note from then on (so it syncs), and holds the company's name, the day and the rhythm, never
+  the amount or the bank's own words.
+
+`.github/quality/finance.mjs` takes in a made-up statement in real browsers and fails when any request carries a word of it.
+
 ## Verification
 
 A new version of the app never loads an open page again while somebody would lose something. It waits

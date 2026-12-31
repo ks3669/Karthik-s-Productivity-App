@@ -61,7 +61,8 @@ const PLACE_HINTS: Record<ServiceKey, string> = {
   calendar: 'Month and week',
   reminder: 'Tasks and alerts',
   notes: 'Write and find',
-  pomodoro: 'Timed work and breaks'
+  pomodoro: 'Timed work and breaks',
+  finance: 'Statements and spending'
 };
 
 /** What opens with ⌘K: one white line for finding, going somewhere and adding, and below it what fits. */

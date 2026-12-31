@@ -49,6 +49,7 @@ export const PAGES = {
   calendar: reminders,
   reminder: reminders,
   notes: once(() => import('../features/notes')),
+  finance: once(() => import('../features/finance')),
   settings: once(() => import('../features/settings/AccountSettingsPage')),
   about: once(() => import('../features/about/AboutPage'))
 };

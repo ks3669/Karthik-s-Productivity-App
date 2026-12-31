@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 it('starts with a short list of places', () => {
-  expect(names()).toEqual(['Calendar', 'Reminders', 'Notes', 'Focus Timer', 'Home', 'Settings']);
+  expect(names()).toEqual(['Calendar', 'Reminders', 'Notes', 'Focus Timer', 'Finance', 'Home', 'Settings']);
 });
 
 it('moves with the arrow keys, around the ends too, and Enter opens the marked line', async () => {
