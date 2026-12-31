@@ -99,7 +99,7 @@ async function offering(browser, origin, screen) {
   await page.keyboard.press('Escape');
   await asks.waitFor({ state: 'detached' });
   await line('Pay the gardener').getByRole('button', { name: 'Which day? Pay the gardener', exact: true }).click();
-  await asks.getByRole('button', { name: new RegExp(`${MONTH} 20\\b`) }).click();
+  await asks.getByRole('gridcell', { name: new RegExp(`${MONTH} 20\\b`) }).click();
   await offers.first().waitFor({ state: 'detached' });
   assert.match((await reminders()).find(({ title }) => title === 'Pay the gardener').schedule.date, /-20$/);
   await done();
