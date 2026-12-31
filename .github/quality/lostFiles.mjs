@@ -24,9 +24,10 @@ function countLoads() {
 }
 
 /**
- * A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it, and `loads` says
- * how often the page itself was loaded. The first script can be asked for once more after the app is there: parts that are
- * loaded ahead name it as something they need, and Safari's engine asks for it again then.
+ * A first visit on which this file gets lost so many times. `asked` counts how often the page wanted it, and `loadedFor`
+ * checks how often the page itself was loaded. The first script can be asked for once more after the app is there: parts that are
+ * loaded ahead name it as something they need, and Safari's engine asks for it again then. And Firefox asks for a lost
+ * file once more by itself, so there the page is loaded less often. It is never loaded once too much.
  */
 async function visit(browser, origin, file, times, { before, address = '/#home', answer = route => route.continue() } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 760 } });
@@ -40,8 +41,12 @@ async function visit(browser, origin, file, times, { before, address = '/#home',
     return wifi.asked <= wifi.times ? route.abort('connectionreset') : wifi.answer(route);
   });
   await page.goto(origin + address, { waitUntil: 'commit' });
-  const loads = () => page.evaluate(() => Number(sessionStorage.getItem('page-loads')));
-  return { page, wifi, loads, close: () => context.close() };
+  const loadedFor = async lost => {
+    const loads = await page.evaluate(() => Number(sessionStorage.getItem('page-loads')));
+    const isFirefox = browser.browserType().name() === 'firefox';
+    assert(loads === lost + 1 || (isFirefox && loads >= 1 && loads <= lost), `Once, and again for each of ${lost} times that the app got lost, not ${loads} times`);
+  };
+  return { page, wifi, loadedFor, close: () => context.close() };
 }
 
 /** Runs in the page: writes down each notice when it appears. Some stand there for half a second, too short to look for them. */
@@ -59,19 +64,19 @@ const wroteDown = async (page, words) => {
 };
 
 async function appItself({ browser, origin }) {
-  const { page, loads, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
+  const { page, loadedFor, close } = await visit(browser, origin, APP, 2, { before: writeDownNotices });
   await page.locator('.home h1').waitFor();
   await isStyled(page);
-  assert.equal(await loads(), 3, 'It was loaded again for each time that the app got lost, and not once more');
+  await loadedFor(2);
   await wroteDown(page, 'Weak connection. Trying again…');
   await close();
 }
 
 /** Somebody presses the link in a mail, and the app gets lost at that moment. What the link said still has to be told. */
 async function linkOfAMail({ browser, origin }) {
-  const { page, loads, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
+  const { page, loadedFor, close } = await visit(browser, origin, APP, 1, { address: '/#error=access_denied&error_code=otp_expired' });
   await page.getByText(/^This link is too old or was used already\./).waitFor();
-  assert.equal(await loads(), 2);
+  await loadedFor(1);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('mail-link')), null);
   await close();
 }
