@@ -23,7 +23,11 @@ export async function openToday(page) {
   const count = page.locator('.home-count');
   await count.waitFor();
   const today = onTop(page).locator('.today');
-  if (await today.count() === 0) await count.click();
+  const isThere = await today.count() > 0;
+  if (!isThere) await count.click();
   await today.locator('.days').waitFor();
+  // What is pressed next can lie right where the number was. A press that comes this soon reads as the second one of a
+  // double tap and does nothing (`pressed.ts`), and no person is that quick.
+  if (!isThere) await page.waitForTimeout(400);
   return today;
 }
