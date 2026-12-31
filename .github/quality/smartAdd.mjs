@@ -99,8 +99,13 @@ async function offering(browser, origin, screen) {
   await page.keyboard.press('Escape');
   await asks.waitFor({ state: 'detached' });
   await line('Pay the gardener').getByRole('button', { name: 'Which day? Pay the gardener', exact: true }).click();
+  // Nobody presses a day before the calendar has opened. Until then it can still move under the finger.
+  await page.waitForTimeout(500);
   await asks.getByRole('gridcell', { name: new RegExp(`${MONTH} 20\\b`) }).click();
-  await offers.first().waitFor({ state: 'detached' });
+  await offers.first().waitFor({ state: 'detached' }).catch(async () => {
+    const seen = await page.evaluate(() => ['.smart-add', '.said-words'].map(part => document.querySelector(part)?.innerText.replace(/\s+/g, ' ').slice(0, 300)));
+    assert.fail(`The day answers the question ${where}: ${JSON.stringify([seen, await reminders()])}`);
+  });
   assert.match((await reminders()).find(({ title }) => title === 'Pay the gardener').schedule.date, /-20$/);
   await done();
 }
