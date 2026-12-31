@@ -5,6 +5,7 @@ import { dayAlone, namesDay, readReminder, type ReadReminder } from '../../domai
 import { toIsoDate } from '../../domain/reminders/schedule';
 import { readSlips, type SlippedReminder } from '../../domain/reminders/slips';
 import type { ReminderItem } from '../../domain/reminders/types';
+import { isTooLong } from '../../domain/reminders/title';
 import { AS_NOTE, dayLines, foundLines, type FoundLine } from './foundLines';
 
 /** Some lines under a small heading. */
@@ -27,6 +28,7 @@ export interface Fits {
   isLooking: boolean;
 }
 
+const NOTHING_HEARD: ReadReminder = { title: '', tag: 'General', date: null, time: null };
 export const isOffer = ({ kind }: FoundLine) => kind === 'add' || kind === 'write';
 const group = (name: string, ...lines: FoundLine[]): Group => ({ name, parts: [{ lines }] });
 
@@ -53,7 +55,7 @@ export function listFits(text: string): Fits {
 }
 
 /** The day that the words name, if they do. */
-export const dayIn = (words: string, now: Date) => (namesDay(words, now) ? readReminder(words, now).date : null);
+export const dayIn = (words: string, now: Date) => (!isTooLong(words) && namesDay(words, now) ? readReminder(words, now).date : null);
 
 /** What the words can become and what was found, in the order of the lines. `pressed` is a day that was chosen by hand. */
 export function whatFits(
@@ -63,7 +65,8 @@ export function whatFits(
   saved: readonly ReminderItem[],
   pressed: string | null
 ): Fits {
-  const heard = readReminder(words, now);
+  // A whole page in one line can only become a note. Nobody looks for a day in it.
+  const heard = isTooLong(words) ? NOTHING_HEARD : readReminder(words, now);
   const reminder = pressed ? { ...heard, date: pressed } : heard;
   const day = reminder.date ?? undefined;
   const { first, reminders, notes, offers } = foundLines(words, results, now, saved, reminder);
