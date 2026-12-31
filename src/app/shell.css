@@ -498,6 +498,19 @@
     flex-direction: column;
     padding: 0;
   }
+  /* In a low window its first words stand in the line of the bar. So the page reaches up behind it, and begins below it. */
+  @media (min-height: 481px) {
+    body[data-view='home'] .ws-stage-body {
+      margin-top: calc(-58px - env(safe-area-inset-top));
+      padding-top: calc(58px + env(safe-area-inset-top));
+    }
+    body[data-view='home'] .ws-bar[data-scrolled='true'] {
+      background: var(--pal-bg);
+    }
+    body[data-view='home'][data-backdrop='picture'] .ws-bar[data-scrolled='true'] {
+      background: var(--air-top);
+    }
+  }
   body[data-view='home'] .ws-notice,
   .ws-shell[data-sidebar='full'] .ws-notice {
     align-self: center;

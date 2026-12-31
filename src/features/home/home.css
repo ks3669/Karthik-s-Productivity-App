@@ -1,15 +1,27 @@
-/* Home: the date, a greeting, how much there is today and one button to begin. Behind them lies the picture. There is
-   nothing else on it, so whoever is tired finds the button and whoever is not is not held up. */
+/* Home: the date, a greeting, how much there is today, one button to begin, and the line to type in. Behind them lies the
+   picture. There is nothing else on it, so whoever is tired finds the button and whoever is not is not held up. */
 @layer components {
   .home {
+    /* How far down the words would begin with the button in the middle, and how far all of them go up from there: the
+       line to type in stands in that place. In a low window the date only goes up until it is beside the signs of the
+       bar, which is 43px above the page. */
+    --down: clamp(4px, 13vh - 48px, 110px);
+    --most: 96px;
+    --up-by: min(var(--most), var(--down) + 43px);
+    /* The middle of the sun or the moon, below the bar: beside the words, further out than a long name may reach. */
+    --moon: max(20%, min(120px, 30%));
     position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
     align-items: center;
     box-sizing: border-box;
-    padding: clamp(4px, 13vh - 48px, 110px) var(--gutter) 0;
+    padding: var(--down) var(--gutter) 0;
     text-align: center;
+  }
+  .home > :is(.hello, .home-now, .home-bar) {
+    position: relative;
+    top: calc(-1 * var(--up-by));
   }
   .home > * {
     width: min(100%, 72rem);
@@ -92,7 +104,24 @@
     font-weight: 400;
   }
 
-  /* Without the picture the same words stand in the middle of the page. */
+  /* The words fill the middle there. Beside the number and the button is room, however many lines the greeting has. */
+  @media (max-width: 700px), (orientation: portrait) {
+    .home {
+      --moon: 170px;
+    }
+  }
+  /* On a phone the date stands in the line of the bar, between its signs. */
+  @media (max-width: 700px) and (min-height: 481px) {
+    body[data-backdrop='picture'] .home:not(.ws-notice ~ .home) .home-date {
+      position: relative;
+      top: calc(var(--up-by) - var(--down) - 43px);
+    }
+  }
+
+  /* Without the picture there is room above and below on every screen. */
+  :where(body:not([data-backdrop='picture'])) .home {
+    --up-by: var(--most);
+  }
   body:not([data-backdrop='picture']) .home > .hello {
     margin-top: auto;
   }
@@ -106,14 +135,15 @@
 
   @media (min-width: 960px) {
     .home {
-      padding-top: clamp(4px, 15vh - 46px, 150px);
+      --down: clamp(4px, 15vh - 46px, 150px);
     }
   }
   /* A short phone, also a longer one with the bars of its browser. The words stand closer together, so that the boat
      can be seen below them. */
   @media (max-width: 700px) and (max-height: 700px) {
     .home {
-      padding-top: 8px;
+      --down: 8px;
+      --most: 86px;
     }
     .home-now {
       min-height: 140px;
@@ -125,6 +155,9 @@
   }
   /* A phone that lies on its side. */
   @media (max-height: 480px) {
+    .home {
+      --up-by: 0px;
+    }
     .home-now {
       min-height: 122px;
       margin-top: 8px;
@@ -133,6 +166,11 @@
       min-height: 52px;
       margin-top: 12px;
     }
+  }
+
+  /* Something is said above them, and that comes first. */
+  .home:is(.ws-notice ~ *) {
+    --up-by: 0px;
   }
 
   /* ---------- The line below the button ---------- */

@@ -60,7 +60,9 @@ function useRoom(place: RefObject<HTMLDivElement | null>, isFinding: boolean) {
       // Its place on the page. Only the white part of it goes up.
       const own = line.getBoundingClientRect();
       const around = page.getBoundingClientRect();
-      const top = Math.max(around.top, seen?.offsetTop ?? 0) + EDGE;
+      // The page reaches up behind the bar, and its words begin below that.
+      const start = around.top + (parseFloat(getComputedStyle(page).paddingTop) || 0);
+      const top = Math.max(start, seen?.offsetTop ?? 0) + EDGE;
       const end = Math.min(around.bottom, (seen?.offsetTop ?? 0) + (seen?.height ?? window.innerHeight)) - EDGE;
       const goal = isSmall ? top : Math.max(top, Math.min(own.top, end - NEEDS - own.height));
       const up = Math.min(0, Math.round(goal - own.top));
