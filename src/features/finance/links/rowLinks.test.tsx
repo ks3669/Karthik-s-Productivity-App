@@ -134,6 +134,9 @@ it('exports what is shown, or all of it, and the whole as a backup', async () =>
   expect(theWord.now()!.words).toBe('The file could not be made. Try again');
   await show(2);
   expect(names()).toEqual(['Export all 2 lines (CSV)', 'Download a backup (JSON)', 'Delete all finance data']);
+  await act(async () => void (await changeFinance((now) => ({ ...now, rows: Array.from({ length: 5007 }, (_, at) => row(String(at))) }))));
+  await show(0);
+  expect(names()[0]).toBe('Export all 5,007 lines (CSV)');
 });
 
 it('deletes everything, but only after the question', async () => {

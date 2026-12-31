@@ -70,8 +70,7 @@ export async function checkFinance(browser, origin) {
   assert.equal(pieceIn('Netflix payment, Garden plan, Monthly, 1767366900000'), undefined, 'and not where there is none');
   await Promise.all([[DESKTOP, false], [PHONE, false], [DESKTOP, true], [PHONE, true]].map(([screen, signedIn]) =>
     oneStatement(browser, origin, screen, signedIn).catch(error => {
-      error.message = `${screen.name}, ${signedIn ? 'signed in' : 'guest'}: ${error.message}`;
-      throw error;
+      throw new Error(`${screen.name}, ${signedIn ? 'signed in' : 'guest'}: ${error.message}`, { cause: error });
     })));
   console.log('A statement is read, counted, changed, turned into a reminder and saved as a file, by guests and with an account, and nothing of it leaves the device');
 }
@@ -103,6 +102,22 @@ async function start(browser, origin, screen, signedIn) {
     if (new URL(socket.url()).host !== DATABASE) went.wrong.push(`an open line goes to ${socket.url()}`);
     socket.on('framesent', ({ payload }) => look('the open line', payload.toString('utf8')));
   });
+  // The quiet line goes after less than three seconds, and a busy machine can look too late. So all it says is written down.
+  await context.addInitScript(() => {
+    const said = window.saidSoFar = [];
+    let last = null;
+    new MutationObserver(() => {
+      const line = document.querySelector('.said-words');
+      if (line && line !== last) said.push(line.textContent);
+      last = line;
+    }).observe(document, { subtree: true, childList: true });
+    // The made-up clock runs on from page to page, but the browser counts its fades from the start of each page. A window
+    // that closes would then wait to fade for as long as the page before was open. So both begin together here.
+    const [clock, frame] = [performance.now.bind(performance), window.requestAnimationFrame.bind(window)];
+    const ahead = clock() - (document.timeline.currentTime ?? 0);
+    performance.now = () => clock() - ahead;
+    window.requestAnimationFrame = draw => frame(at => draw(at - ahead));
+  });
   await page.reload();
   const press = async part => {
     await settled(page);
@@ -115,6 +130,11 @@ async function start(browser, origin, screen, signedIn) {
       await press(place(words));
       await there.waitFor();
     },
+    /** Waits until the quiet line has said it. What it said before that does not count again. */
+    toast: words => until(() => page.evaluate(({ source, flags }) => {
+      const at = window.saidSoFar.findIndex(one => new RegExp(source, flags).test(one));
+      return window.saidSoFar.splice(0, at + 1).length > 0;
+    }, words instanceof RegExp ? { source: words.source, flags: words.flags } : { source: words.replace(/[.()?]/g, '\\$&'), flags: '' }), `${name}: the quiet line says "${words}"`),
     button: words => page.getByRole('button', { name: words }).filter({ visible: true }).first(),
     /** The words of a part, with single spaces. */
     words: async part => (await part.innerText()).replace(/\s+/g, ' ').trim(),
@@ -172,7 +192,7 @@ const canUse = async ({ page, screen }, inside) => {
 
 /** Chooses the file like a person does, and says yes. */
 async function takeIn(app) {
-  const { page, press, words, name } = app;
+  const { page, press, words, name, toast } = app;
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
   await chooser.setFiles(FILE);
   const window = page.getByRole('dialog', { name: 'Import statement' });
@@ -181,8 +201,12 @@ async function takeIn(app) {
   await settled(page);
   assert.deepEqual(await canUse(app, '[role=dialog]'), [], `${name}: the window can be read and pressed`);
   await press(window.getByRole('button', { name: `Import ${statement.length} lines` }));
-  await window.waitFor({ state: 'detached' });
-  await page.locator('.said-words').getByText(`Imported ${statement.length} lines`).waitFor();
+  await window.waitFor({ state: 'detached' }).catch(async error => {
+    // Either the save has failed, and the window says so, or there was never an answer.
+    error.message += ` The window still says: ${await words(window)}`;
+    throw error;
+  });
+  await toast(`Imported ${statement.length} lines`);
   await isRead({ page });
 }
 /** The companies are read next to the page. That begins a moment after the import, so only a line with a category says that it is done. */

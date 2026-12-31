@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Archive, FileDown, Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { getActiveUserScopeId } from '../../../core/storage/scope';
 import { Unfold } from '../../../core/ui/Unfold';
 import { useSay } from '../../../core/ui/useSay';
 import type { FinanceData, Transaction } from '../../../domain/finance/types';
 import { deleteFinance } from '../store';
+import { count } from '../words';
 import { newestFirst, saveBackup, saveCsv } from './export';
 import './links.css';
 
@@ -16,7 +17,7 @@ interface FinanceMenuProps {
   close: () => void;
 }
 
-const lines = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`;
+const lines = (many: number) => count(many, 'line');
 
 /** Getting everything out as a file, and deleting it: for the More menu of the page. */
 export function FinanceMenu({ data, shown, close }: FinanceMenuProps) {
@@ -47,18 +48,18 @@ export function FinanceMenu({ data, shown, close }: FinanceMenuProps) {
     <>
       {shown.length > 0 && shown.length < rows.length && (
         <button type="button" className="menu-item" onClick={() => save(() => saveCsv(shown, accounts))}>
-          <FileDown size={16} aria-hidden="true" />
+          <Download size={16} aria-hidden="true" />
           <span>{`Export the ${lines(shown.length)} shown (CSV)`}</span>
         </button>
       )}
       {rows.length > 0 && (
         <button type="button" className="menu-item" onClick={() => save(() => saveCsv(newestFirst(rows), accounts))}>
-          <FileDown size={16} aria-hidden="true" />
+          <Download size={16} aria-hidden="true" />
           <span>{rows.length === 1 ? 'Export the line (CSV)' : `Export all ${lines(rows.length)} (CSV)`}</span>
         </button>
       )}
       <button type="button" className="menu-item" onClick={() => save(() => saveBackup(data))}>
-        <Archive size={16} aria-hidden="true" />
+        <Download size={16} aria-hidden="true" />
         <span>Download a backup (JSON)</span>
       </button>
       {/* There is no copy online, so whoever stays away longer has only this file (`tidyDevice`). */}

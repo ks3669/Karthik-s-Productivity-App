@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DESKTOP, NOTES, NOTES_BIN, PASSPHRASE, REMINDERS, note, open, until } from './account.mjs';
-import { onTop, openToday } from './leaves.mjs';
+import { onTop, openToday, settled } from './leaves.mjs';
 
 // One made-up word stands and is typed in every place of the app that takes words. Everything that leaves the
 // browser is watched: the word may only go where the person expects it. A new feature that sends words
@@ -124,9 +124,16 @@ async function useEverything({ page, button }) {
   await file.waitFor({ state: 'attached' });
   await file.setInputFiles({ name: `${BANK_WORD}.csv`, mimeType: 'text/csv', buffer: Buffer.from(STATEMENT) });
   await page.getByRole('dialog').getByRole('button', { name: 'Import 2 lines' }).click();
+  // Our model names the shops next to the page, and what it says moves the lines below. A line with a category says that it is done.
+  await page.waitForFunction(() => {
+    const line = document.querySelector('.finance .finance-quiet[role=status]');
+    return line && !line.textContent.trim() && document.querySelector('.finance-line .tag');
+  });
   const openLine = async () => {
     await page.getByRole('searchbox', { name: 'Find a line' }).fill(BANK_WORD);
     await page.locator('.finance-day .finance-line').first().click();
+    // It unfolds first. A button that slides away between finger down and finger up is not pressed, and no person is that quick.
+    await settled(page);
   };
   await openLine();
   // The note is saved like any other. Its title says when it was, and no word of the bank with a number in it.
