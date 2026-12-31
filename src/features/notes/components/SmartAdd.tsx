@@ -15,8 +15,6 @@ import { parseTimeMinutes } from '../../../domain/reminders/overdue';
 import { heardSchedule, readReminder, saysWhen, type ReadReminder } from '../../../domain/reminders/readReminder';
 import type { ReminderItem } from '../../../domain/reminders/types';
 import type { OfferedLine } from '../hooks/useLineOffers';
-import { keepCursor } from './AskWhen';
-import './smartAdd.css';
 
 /** What the line says about when. A part that has to be asked for is not claimed. */
 function knownWhen({ read, asks }: LineOffer, now: Date): string {
@@ -139,7 +137,8 @@ function SmartLine({ offer, isAsked, isWriting, reminders, onPress, onNo, onSave
         <span className="smart-title">{read.title}</span>
         {when && <span className="smart-when">{when}</span>}
       </div>
-      <div className="smart-answers" onMouseDown={keepCursor}>
+      {/* A press with the mouse leaves the cursor in the text. */}
+      <div className="smart-answers" onMouseDown={(event) => event.preventDefault()}>
         <button
           type="button"
           className="btn plain is-strong smart-yes"

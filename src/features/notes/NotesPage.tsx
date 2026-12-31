@@ -35,6 +35,7 @@ import { foldOlder } from './utils/foldOlder';
 import { libraryRows, visibleRows } from './utils/libraryRows';
 import './lineBells.css';
 import './notes.css';
+import './smartAdd.css';
 
 const ImportNoteModal = lazy(() =>
   import('./components/ImportNoteModal').then((m) => ({ default: m.ImportNoteModal }))
