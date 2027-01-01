@@ -152,6 +152,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;
+    text-wrap: balance;
     white-space: normal;
   }
 }
