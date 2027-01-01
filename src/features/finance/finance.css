@@ -548,53 +548,6 @@
   .finance .dot[data-hue] {
     --dot: color-mix(in srgb, var(--strong) calc(100% * var(--part-dot)), var(--pal-card));
   }
-  .finance-kind {
-    position: relative;
-  }
-  .finance-kind > .field {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    text-align: start;
-  }
-  .finance-kind > .field > svg {
-    margin-inline-start: auto;
-    color: var(--pal-text-muted);
-  }
-  .finance-kind-list {
-    position: absolute;
-    z-index: var(--layer-opened);
-    top: calc(100% + 4px);
-    left: -14px;
-    width: 250px;
-    max-height: 330px;
-    overflow-y: auto;
-    padding: 5px;
-    border: 1px solid var(--hair);
-    border-radius: var(--radius-md);
-    background: var(--above);
-    box-shadow: var(--pal-float);
-  }
-  .finance-kind-list > div + div {
-    margin-top: 5px;
-    padding-top: 5px;
-    border-top: 1px solid var(--hair);
-  }
-  .finance-kind-list [role='option'] {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 5px 10px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .finance-kind-list [role='option']:hover {
-    background: var(--pal-hover);
-  }
-  .finance-kind-list [aria-selected='true'] {
-    background: var(--pal-accent-soft);
-  }
 
   /* ---------- Accounts (draft) ---------- */
   .finance-which {

@@ -2,9 +2,8 @@ import { useId, useMemo } from 'react';
 import type { AppView } from '../../core/theme/ThemeContext';
 import { Ai } from '../../core/ui/Ai';
 import { keyOf, teach } from '../../domain/finance/find';
-import { type Account, type Category, type Transaction } from '../../domain/finance/types';
+import { CATEGORIES, type Account, type Category, type Transaction } from '../../domain/finance/types';
 import { changedRows, type Save } from './change';
-import { KindChoice } from './KindChoice';
 import { RowLinks } from './links';
 import { isGuessedKind, isGuessedName, knownCategory, nameOf, type Only } from './shown';
 import { useDraft } from './useDraft';
@@ -88,7 +87,17 @@ export function LineDetails({ row, rows, account, save, onLead, onShow }: LineDe
           <label htmlFor={`${id}-category`}>{isGuessedKind(row) ? <Ai>Category</Ai> : 'Category'}</label>
         </dt>
         <dd>
-          <KindChoice id={`${id}-category`} value={knownCategory(row)} onChange={(category) => void say({ category })} />
+          <select
+            id={`${id}-category`}
+            className="field"
+            value={knownCategory(row) ?? ''}
+            onChange={(event) => void say({ category: event.target.value as Category })}
+          >
+            {!knownCategory(row) && <option value="">Choose one</option>}
+            {CATEGORIES.map((one) => (
+              <option key={one}>{one}</option>
+            ))}
+          </select>
         </dd>
         <dt>
           <label htmlFor={`${id}-note`}>Your note</label>
