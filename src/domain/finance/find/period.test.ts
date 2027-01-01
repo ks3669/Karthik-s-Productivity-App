@@ -314,6 +314,30 @@ describe('the time before', () => {
     expect(before(rows)).toBeUndefined();
     expect(runningOf(rows, december, 'out', '2026-12-12')[11]).toEqual({ day: '2026-12-12', total: 1000, before: 1000, added: 0 });
   });
+  it('is no line over time either once the stretch is over and one card ends too early', () => {
+    const on = (accountId: string, ...dates: string[]) => dates.map(date => line(date, 'H-E-B #1', -1000, 'Groceries', { accountId }));
+    const rows = [...on('one', '2026-11-02', '2026-11-29', '2026-12-04', '2026-12-31'), ...on('two', '2026-11-03', '2026-11-28', '2026-12-10')];
+    const isCompared = (lines: Transaction[], today: string) => runningOf(lines, december, 'out', today).some(day => 'before' in day);
+    expect(isCompared(rows, '2027-01-01')).toBe(false);
+    // on its last day the month still goes on, and the line stays
+    expect(isCompared(rows, '2026-12-31')).toBe(true);
+    // the next statement of the card brings the line back
+    expect(isCompared([...rows, ...on('two', '2027-01-09')], '2027-01-10')).toBe(true);
+    // only the time before goes, and the stretch itself stays as it is
+    const withoutBefore = runningOf(rows, december, 'out', '2026-12-31').map(({ before: _before, ...day }) => day);
+    expect(runningOf(rows, december, 'out', '2027-01-01')).toEqual(withoutBefore);
+  });
+  it('is a line over time exactly when the numbers on top compare, for every stretch that is over', () => {
+    const seen = { yes: 0, no: 0 };
+    for (const rows of LIVES) for (const period of PERIODS) for (const month of ['2026-06', '2026-11', '2026-12']) for (const end of ['31', '27', '12']) {
+      const stretch = stretchOf(month, period);
+      const taken = rows.filter(({ date }) => date <= `${month}-${end}`);
+      const compared = Boolean(before(taken, stretch));
+      seen[compared ? 'yes' : 'no']++;
+      for (const follow of FOLLOW) expect(runningOf(taken, stretch, follow, LATER).some(day => 'before' in day)).toBe(compared);
+    }
+    expect(Math.min(seen.yes, seen.no)).toBeGreaterThan(20);
+  });
 });
 
 describe('over time and day by day, up to today', () => {

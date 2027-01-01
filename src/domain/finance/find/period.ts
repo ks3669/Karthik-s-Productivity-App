@@ -96,12 +96,15 @@ function isWhole(rows: readonly Transaction[], stretch: Stretch): boolean {
   return accounts.length > 0 && accounts.every(account => goingOn.has(account));
 }
 
+/** The lines to compare the whole stretch with, or none when it is not whole itself. Ten days of December say nothing next to a whole November. */
+const linesToCompare = (rows: readonly Transaction[], stretch: Stretch): Transaction[] => (isWhole(rows, stretch) ? linesBefore(rows, stretch) : []);
+
 /**
- * Money in, money out and what is left, for the stretch and for the time before it. Ten days of December say nothing next
- * to a whole November, so a stretch that is still going on, or that was only taken in half, has no time before it here.
+ * Money in, money out and what is left, for the stretch and for the time before it. A stretch that is still going on, or
+ * that was only taken in half, has no time before it here.
  */
 export function stretchSum(rows: readonly Transaction[], stretch: Stretch): StretchSum {
-  const before = isWhole(rows, stretch) ? linesBefore(rows, stretch) : [];
+  const before = linesToCompare(rows, stretch);
   return { ...inOut(purseOf(within(rows, stretch))), ...(before.length ? { before: inOut(purseOf(before)) } : {}) };
 }
 
@@ -269,11 +272,15 @@ function knownDays(here: readonly Transaction[], { from, to }: Time, today: Day)
 /**
  * The running sum of what the line follows, for every day of the stretch. On its last day it is the number on top of the
  * page. 'Money out' can go down, and even start below zero, on a day when a shop paid something back.
+ *
+ * While the stretch is still going on, the time before it is there up to the same day. Once it is over, both stand side by
+ * side as a whole, so the time before is only there when the numbers on top compare as well.
  */
 export function runningOf(rows: readonly Transaction[], stretch: Stretch, follow: Follow, today: Day): RunningDay[] {
   const here = within(rows, stretch);
   const added = addedOf(here, stretch.from, knownDays(here, stretch, today), follow);
-  const earlier = linesBefore(rows, stretch);
+  const isOver = today > stretch.to;
+  const earlier = isOver ? linesToCompare(rows, stretch) : linesBefore(rows, stretch);
   const [now, before] = [sumsSoFar(added), earlier.length ? sumsSoFar(addedOf(earlier, stretch.before.from, lengthOf(stretch.before), follow)) : []];
   const first = numberOf(stretch.from);
   return Array.from({ length: lengthOf(stretch) }, (_, index) => {

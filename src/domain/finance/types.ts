@@ -235,7 +235,7 @@ export interface InOut {
 
 /**
  * The three numbers on top of the page. `before` is missing when the two times cannot be compared: when the time before has
- * no line, when an account only begins later, and when the stretch is still going on.
+ * no line, when an account only begins later, when one ends too early, and when the stretch is still going on.
  */
 export interface StretchSum extends InOut {
   before?: InOut;
@@ -281,7 +281,10 @@ export interface RunningDay {
   day: Day;
   /** Missing for the days that have not come yet. */
   total?: Cents;
-  /** As far into the time before as this day is into the stretch. Missing when that time cannot be compared. */
+  /**
+   * As far into the time before as this day is into the stretch. Missing when that time cannot be compared, and once the
+   * stretch is over, also when the numbers on top have no time before.
+   */
   before?: Cents;
   /** What this day alone changed. */
   added: Cents;
