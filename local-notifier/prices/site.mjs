@@ -50,14 +50,18 @@ async function open(url, asker) {
 const siteOf = (home) => companyOf(new URL(home.url).hostname);
 const isOn = (url, home) => [home.url, home.asked].some((one) => companyOf(new URL(one).hostname) === companyOf(new URL(url).hostname));
 
+const isShared = (url, slug) => SHARED.has(companyOf(new URL(url).hostname)) && !companyOf(new URL(url).hostname).startsWith(`${slug}.`);
+
 /** The website from the open list. It must be in the page's own names as well, or in its address. */
 async function fromList(name, companies, asker) {
-  const url = companies.flatMap(({ urls }) => urls.slice(0, 1)).find((one) => !SHARED.has(companyOf(new URL(one).hostname)) || companyOf(new URL(one).hostname).startsWith(`${slugOf(name)}.`));
+  const slug = slugOf(name);
+  const url = companies.flatMap(({ urls }) => urls.slice(0, 1)).find((one) => !isShared(one, slug));
   if (!url) return {};
   const found = await open(url, asker);
   if (!found.home) return found;
-  const isInAddress = slugOf(name).length >= 3 && siteOf(found.home).replace(/[^a-z0-9]/g, '').includes(slugOf(name));
-  return isInAddress || isNamed(found.home.seen, name) !== 'no' ? found : {};
+  const named = isNamed(found.home.seen, name);
+  const isInAddress = slug.length >= 3 && siteOf(found.home).replace(/[^a-z0-9]/g, '').includes(slug);
+  return isInAddress || named !== 'no' ? { ...found, named } : {};
 }
 
 /** Tries other endings. These are nobody's first choice, so only a name that is hard to have by chance is looked for. */
@@ -74,26 +78,27 @@ async function fromOtherEndings(name, asker) {
 
 /**
  * Guesses 'name.com' first. Many companies are called by one common word, and then the page of another one says that
- * name just as well. So for a single word the open list is asked too, and it decides when it knows a company of
- * exactly this name at another address.
+ * name just as well. So the open list is asked too: for a single word, for a guess that was sent on to another
+ * company's address, and for a page that could not be read. It decides when it knows a company of this name elsewhere.
  */
 async function byName(asked, asker) {
   const name = companyIn(asked);
   const slug = slugOf(name);
-  const host = hostIn(name);
-  const guess = slug.length >= 2 ? await open(`https://www.${host || `${slug}.com`}/`, asker) : {};
-  // The page could not be read, so it could not say its name. That it sends programs away is all that is known.
-  if (guess.refuses) return guess;
+  const host = hostIn(name) || (slug.length >= 2 ? `${slug}.com` : '');
+  const guess = host ? await open(`https://www.${host}/`, asker) : {};
   const named = guess.home ? isNamed(guess.home.seen, name) : 'no';
-  if (named === 'yes' && (wordsOf(name).length > 1 || host)) return guess;
-  const isGuess = (urls) => Boolean(guess.home) && urls.some((url) => isOn(url, guess.home));
+  const isStraight = guess.home && siteOf(guess.home) === companyOf(host);
+  if (named === 'yes' && isStraight && (wordsOf(name).length > 1 || hostIn(name))) return guess;
+
+  const isGuess = (urls) => urls.some((url) => (guess.home ? isOn(url, guess.home) : guess.refuses === companyOf(new URL(url).hostname)));
   // Without a guess to compare with, the first company of that name is taken.
-  const companies = await lookUp(name, asker, (urls) => (guess.home ? isGuess(urls) : urls.length > 0));
+  const companies = await lookUp(name, asker, (urls) => (guess.home || guess.refuses ? isGuess(urls) : urls.length > 0));
   if (companies.some(({ urls }) => isGuess(urls))) return guess;
-  // The page confirms itself, and no other company of exactly this name is known.
-  if (named === 'yes' && !companies.some(({ isLabel }) => isLabel)) return guess;
   const listed = await fromList(name, companies, asker);
-  if (listed.home || listed.refuses) return listed;
+  // The list may know this name only as a second name. Then the page there must say it as plainly as the guess does.
+  const isSure = companies.some(({ isLabel }) => isLabel) || named !== 'yes' || listed.named === 'yes';
+  if ((listed.home || listed.refuses) && isSure) return listed;
+  if (guess.refuses || named === 'yes') return guess;
   return guess.home || companies.length ? {} : fromOtherEndings(name, asker);
 }
 

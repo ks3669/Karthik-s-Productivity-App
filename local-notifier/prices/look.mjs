@@ -3,7 +3,7 @@ import { makeAsker } from './asker.mjs';
 import { readHtml } from './html.mjs';
 import { companyOf } from './names.mjs';
 import { offersFrom } from './offers.mjs';
-import { TELLING, guessesFor, inOrder, keyOf, linksIn } from './pages.mjs';
+import { TELLING, guessesFor, inOrder, isStudentGuess, keyOf, linksIn } from './pages.mjs';
 import { findSite, isPage } from './site.mjs';
 
 /** So many pages are asked for at the same moment. What they link to can still be read after them. */
@@ -17,6 +17,7 @@ async function nextOf(picks, most, asker, hosts) {
   const next = [];
   for (const pick of picks) {
     if (next.length === most || asker.left() <= next.length) break;
+    if (isStudentGuess(pick) && next.some(isStudentGuess)) continue;
     const { host } = new URL(pick.url);
     if (!asker.knows(pick.url)) {
       // One call for the rules and one for the page.
