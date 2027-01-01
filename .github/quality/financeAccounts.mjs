@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { until } from './account.mjs';
-import { CHARTS, TIMES, card, choose, cutAmounts, flowFaults, follow, linesOf, nothingWrong, reading, show, way, wrongAtAnyWidth } from './financeCard.mjs';
-import { BANK, CARD } from './financeStatements.mjs';
+import { CHARTS, TIMES, card, choose, cutAmounts, flowFaults, follow, linesOf, nothingWrong, show, way, wrongAtAnyWidth } from './financeCard.mjs';
+import { BANK, CARD, OFFICE } from './financeStatements.mjs';
+import { dotIs } from './financeLooks.mjs';
 import { settled } from './leaves.mjs';
 
 // One person has a bank account and a credit card that is paid from it. First only the card is here: then there is spending, and
@@ -49,13 +50,14 @@ const bankSums = sums => [['In', sums.in], ['Out', sums.out], ['Left', sums.in -
 const cardSums = sums => [['Spent', sums.spent], ['Paid to the card', sums.paid]];
 
 /** Takes in one more file. What reads the lines has come with the first one. */
-async function takeIn({ page, press, toast, late }, { path, lines }, isRead) {
+async function takeIn({ page, press, toast, late }, { file, lines }, isRead) {
+  const many = `${lines.length} line${lines.length > 1 ? 's' : ''}`;
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
-  await chooser.setFiles(path);
+  await chooser.setFiles(file);
   const window = page.getByRole('dialog', { name: 'Import statement' });
-  await press(window.getByRole('button', { name: `Import ${lines.length} lines` }));
+  await press(window.getByRole('button', { name: `Import ${many}`, exact: true }));
   await window.waitFor({ state: 'detached' });
-  await toast(`Imported ${lines.length} lines`);
+  await toast(`Imported ${many}`);
   late.letCome();
   await isRead({ page });
 }
@@ -157,6 +159,21 @@ async function anotherCard(app) {
   }
 }
 
+/** In the new year there is only a fee that was paid to an office for immigration. It has a category and a colour of its own, and was spent. */
+async function anOffice(app, isRead) {
+  const { page, name, words } = app;
+  await takeIn(app, OFFICE, isRead);
+  const where = `${name}, a fee for immigration`;
+  const fee = -OFFICE.lines[0].amount;
+  await topSays(app, bankSums({ in: 0, out: fee }), where);
+  const line = page.locator('.finance-day .finance-line');
+  assert.equal(await line.count(), 1, `${where}: it is the only line of the new month`);
+  assert.equal(await words(line.locator('.tag')), 'Immigration', `${where}: its line says so`);
+  assert(await dotIs(line.locator('.tag'), 'red'), `${where}: and has the red dot`);
+  await choose(app, 'Where it went');
+  assert.match(await card(page).locator('.finance-boxes > button').first().getAttribute('aria-label'), new RegExp(`^Immigration \\${money(fee)}`), `${where}: the chart has it as what was spent`);
+}
+
 export async function twoAccounts(app, { canUse, isRead }) {
   const { page, name, screen } = app;
   await takeIn(app, CARD, isRead);
@@ -189,5 +206,5 @@ export async function twoAccounts(app, { canUse, isRead }) {
   await page.getByRole('combobox', { name: 'Month' }).selectOption('2026-12');
   await pick(app, all);
   await topSays(app, bankSums({ in: counted('2026-12').in, out: counted('2026-12').out + counted('2026-12').spent }), `${name}, both accounts again`);
-  assert(await reading(app));
+  await anOffice(app, isRead);
 }

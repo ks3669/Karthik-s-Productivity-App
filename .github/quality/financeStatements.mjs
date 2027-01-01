@@ -18,9 +18,10 @@ export function cells(text) {
 export const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
 const isoDay = day => day.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, '$3-$1-$2');
 /** A file and its lines. `where` says in which columns day, words, amount and kind of movement are. */
-const read = (name, where) => ({
-  path: FOLDER + name,
-  lines: cells(readFileSync(FOLDER + name, 'utf8')).slice(1).map(line => {
+const read = (name, where, text = readFileSync(FOLDER + name, 'utf8')) => ({
+  /** What the chooser of files gets. */
+  file: { name, mimeType: 'text/csv', buffer: Buffer.from(text) },
+  lines: cells(text).slice(1).map(line => {
     const [day, description, amount, type] = where.map(at => line[at]);
     return { date: isoDay(day), description, amount: cents(amount), type };
   })
@@ -31,13 +32,17 @@ export const ACCOUNT = read('checking-three-months.csv', [1, 2, 3, 4]);
 /** The same three months of one person: the account of the bank, and the credit card that is paid from it. */
 export const BANK = read('chase4821_sam-bank.csv', [1, 2, 3, 4]);
 export const CARD = read('chase9931_sam-card.csv', [0, 2, 5, 4]);
+/** A day later the same person has paid a fee to an office with that card, and nothing else. */
+export const OFFICE = read('chase9931_sam-january.csv', [0, 2, 5, 4], `Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+01/01/2027,01/02/2027,USCIS PHOENIX AZ,Professional Services,Sale,-760.00,
+`);
 
 /**
  * What only these statements know: two of their words side by side, their long numbers and their larger amounts. One word
  * alone can also stand in the app, like "payment".
  */
 function onlyIn(statements) {
-  const all = new Set(statements.map(({ path }) => path.slice(FOLDER.length, -4).replace(/[^a-z0-9]/g, '.')));
+  const all = new Set(statements.map(({ file }) => file.name.slice(0, -4).replace(/[^a-z0-9]/g, '.')));
   for (const { description, amount } of statements.flatMap(({ lines }) => lines)) {
     const words = description.match(/[A-Za-z]+|\d+/g);
     words.forEach((word, i) => {

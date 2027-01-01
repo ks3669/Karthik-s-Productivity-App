@@ -38,6 +38,8 @@ function painted(part) {
   const token = name => seen(getComputedStyle(document.body).getPropertyValue(name));
   const hues = ['green', 'orange', 'teal', 'pink', 'purple', 'yellow', 'blue', 'red', 'gray'];
   const [tints, strong] = ['hue', 'dot'].map(kind => Object.fromEntries(hues.map(hue => [hue, token(`--${kind}-${hue}`)])));
+  // Immigration stands out on purpose, so its areas have the strong red of the dot.
+  tints.red = strong.red;
   const found = { paper: seen(paper), tints, strong, boxes: [], slices: [], bands: [], bars: [], dots: [] };
   for (const box of part.querySelectorAll('.finance-boxes > button')) found.boxes.push(look(box, named(box), 'backgroundColor', [...box.querySelectorAll('span')]));
   for (const row of part.querySelectorAll('.finance-beside button')) {
@@ -78,6 +80,17 @@ function mixedFrom(colour, paper, hues) {
     return { name, much, beside: Math.hypot(...way.map((part, at) => part * much - away[at])) };
   }).sort((a, b) => a.beside - b.beside)[0];
 }
+
+/** The dot in this part has the colour of this name, at its full strength, as it is seen. */
+export const dotIs = (part, hue) => part.locator('.dot').evaluate((dot, hue) => {
+  const pen = Object.assign(document.createElement('canvas'), { width: 2, height: 1 }).getContext('2d', { willReadFrequently: true });
+  [getComputedStyle(dot).backgroundColor, getComputedStyle(document.body).getPropertyValue(`--dot-${hue}`)].forEach((colour, at) => {
+    pen.fillStyle = colour;
+    pen.fillRect(at, 0, 1, 1);
+  });
+  const all = [...pen.getImageData(0, 0, 2, 1).data];
+  return dot.checkVisibility() && all.slice(0, 4).every((part, at) => Math.abs(part - all[at + 4]) <= 1);
+}, hue);
 
 /** The colours of one chart in all looks: these `kinds` of parts. `add` writes down what is wrong. */
 export async function inEveryLook({ page }, chart, kinds, add) {
