@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { until } from './account.mjs';
 import { inEveryLook } from './financeLooks.mjs';
+import { cents } from './financeStatements.mjs';
 import { onTop, settled, stepsAreMade } from './leaves.mjs';
 
 // The card with the five charts. What a chart says is counted again from the file of the bank, and what it leads to has
@@ -10,7 +11,6 @@ const CHARTS = ['Where it went', 'In and out', 'Over time', 'Money flow', 'Day b
 /** What the switch says, what the page calls that time, and its first month. The statement ends in December. */
 export const TIMES = [['Month', 'December 2026', '2026-12'], ['3 months', 'Oct to Dec 2026', '2026-10'], ['6 months', 'Jul to Dec 2026', '2026-07'], ['Year', 'Jan to Dec 2026', '2026-01']];
 
-const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
 const amountsIn = words => (words.match(/-?\$[\d,]+(?:\.\d\d)?/g) ?? []).map(cents);
 
 const card = page => page.locator('.finance-card');
@@ -18,7 +18,7 @@ const card = page => page.locator('.finance-card');
 const line = page => card(page).locator('.finance-reading:not([aria-hidden] *)');
 const reading = ({ page, words }) => words(line(page));
 /** All parts of the drawing that can be pressed, without the list beside it, which says the same again. */
-const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *)');
+const parts = page => card(page).locator('button[aria-pressed]:not(.finance-beside *, .finance-card-head *)');
 
 /** Amounts that end in "…" or behind the edge of their box. A long name may be cut off, an amount never. */
 const cutAmounts = page => card(page).evaluate(part => {
@@ -372,6 +372,8 @@ async function ring(app, where, out, isWhole) {
   assert.equal(rows.reduce((sum, { amount }) => sum + amount, 0), out, `${where}: all rows beside the ring together are what went out`);
   const svg = drawing.locator('svg');
   const { width } = await svg.boundingBox();
+  // A second press on the chosen slice would go into it.
+  const isChosen = async label => (await reading(app)).startsWith(`${label} `);
   let before = 0;
   const middles = rows.map(({ label, amount }) => {
     const turn = ((before + amount / 2) / out) * 2 * Math.PI;
@@ -380,17 +382,17 @@ async function ring(app, where, out, isWhole) {
   });
   for (const { label, amount, x, y } of middles.filter(({ wide }, at) => wide > 3 && (isWhole || at === 1))) {
     await settled(page);
-    // A second press on the chosen slice would go into it.
-    if ((await reading(app)).startsWith(`${label} `)) continue;
+    if (await isChosen(label)) continue;
     await (screen.hasTouch ? svg.tap({ position: { x, y } }) : svg.click({ position: { x, y } }));
     const said = await reading(app);
     assert(said.startsWith(`${label} `) && amountsIn(said)[0] === amount, `${where}: the slice of ${label} says so, and not "${said}"`);
   }
   // A slice that is thinner than a finger can be pressed in the list beside it.
-  const last = rows.at(-1);
-  await press(card(page).locator('.finance-beside button').last());
-  assert.equal(amountsIn(await reading(app))[0], last.amount, `${where}: the row of ${last.label} says what its slice has`);
-  await press(card(page).locator('.finance-beside button').nth(1));
+  for (const at of [rows.length - 1, 1]) {
+    const { label, amount } = rows[at];
+    if (!await isChosen(label)) await press(card(page).locator('.finance-beside button').nth(at));
+    assert.equal(amountsIn(await reading(app))[0], amount, `${where}: the row of ${label} says what its slice has`);
+  }
   assert.equal((await follow(app, way(page, 'Show these lines'), where)).net, rows[1].amount, `${where}: the lines of the second slice add up to it`);
 }
 

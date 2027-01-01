@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
 import { chartFollows, coloursAre, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
+import { ACCOUNT, cells, cents, searchFor } from './financeStatements.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -16,7 +16,6 @@ import { readDevice } from './storage.mjs';
 
 const DESKTOP = { name: 'desktop', viewport: { width: 1280, height: 900 } };
 const PHONE = { name: 'phone', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const FILE = 'src/domain/finance/read/samples/checking-three-months.csv';
 /** Saturday January 2, 2027, a quarter past nine in Texas. The statement ends two days before. */
 const NOW = Date.UTC(2027, 0, 2, 15, 15);
 const BEN = '00000000-0000-4000-8000-0000000000b2';
@@ -24,48 +23,9 @@ const DATABASE = 'mock.supabase.co';
 /** The names and models that read a statement are a megabyte and more, and a busy machine takes its time with them. */
 const READING = 60_000;
 
-/** The cells of a CSV file, line by line. */
-function cells(text) {
-  const lines = [[]];
-  for (const [, quoted, plain, end] of text.matchAll(/(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n|$)/g)) {
-    lines.at(-1).push(quoted?.replaceAll('""', '"') ?? plain);
-    if (end === '') break;
-    if (end !== ',') lines.push([]);
-  }
-  return lines.filter(line => line.length > 1);
-}
-const cents = words => Math.round(Number(words.replace(/[$,+]/g, '')) * 100);
-const statement = cells(readFileSync(FILE, 'utf8')).slice(1).map(([, day, description, amount, type]) => {
-  const [month, date, year] = day.split('/');
-  // Money that goes to the own savings or to the own card is not spent. The bank says so in a column of its own.
-  return { date: `${year}-${month}-${date}`, description, amount: cents(amount), isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(type), isReturn: / PURCHASE RETURN$/.test(description) };
-});
-
-/**
- * What only the statement knows: two of its words side by side, its long numbers and its larger amounts. One word alone
- * can also stand in the app, like "payment".
- */
-const pieces = (() => {
-  const all = new Set(['checking.three.months']);
-  for (const { description, amount } of statement) {
-    const words = description.match(/[A-Za-z]+|\d+/g);
-    words.forEach((word, i) => {
-      if (/^\d{6,}$/.test(word)) all.add(`(?<!\\d)${word}(?!\\d)`);
-      if (i && (words[i - 1] + word).length >= 8 && /[A-Z]{3}/i.test(words[i - 1] + word)) all.add(`${words[i - 1]}[^A-Za-z0-9]{1,8}${word}`);
-    });
-    if (Math.abs(amount) >= 10_000) all.add(`(?<![\\d.])${(Math.abs(amount) / 100).toFixed(2).replace('.', '\\.')}(?!\\d)`);
-  }
-  return new RegExp([...all].join('|'), 'i');
-})();
-/** The same text as it is, as an address writes it, and what is packed in Base64, wherever that begins. */
-function unpacked(text) {
-  const all = [text];
-  try { all.push(decodeURIComponent(text.replaceAll('+', ' '))); } catch { /* Not an address. */ }
-  for (const [packed] of text.matchAll(/[A-Za-z0-9+/_-]{16,}/g))
-    for (let from = 0; from < 4; from += 1) all.push(Buffer.from(packed.slice(from), 'base64').toString('latin1'));
-  return all;
-}
-const pieceIn = text => unpacked(text).map(one => one.match(pieces)?.[0]).find(Boolean);
+/** The lines of that statement. Money that goes to the own savings is not spent. The bank says so in a column of its own. */
+const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(line.type), isReturn: / PURCHASE RETURN$/.test(line.description) }));
+const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
 
 export async function checkFinance(browser, origin) {
   for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
@@ -150,7 +110,7 @@ async function start(browser, origin, screen, signedIn) {
     /** Nobody finds a piece of the statement on this page, and with `everywhere` also not on this device. */
     async nothingLeft(what, everywhere) {
       const seen = await page.evaluate(() => [document.title, document.body.innerText, ...[...document.querySelectorAll('input, textarea')].map(({ value }) => value)].join('\n'));
-      assert.equal(`${seen}\n${everywhere ? await page.evaluate(readDevice) : ''}`.match(pieces)?.[0], undefined, what);
+      assert.equal(plainPieceIn(`${seen}\n${everywhere ? await page.evaluate(readDevice) : ''}`), undefined, what);
     },
     async signOut() {
       await page.evaluate(() => { location.hash = 'settings'; });
@@ -203,7 +163,7 @@ const canUse = async ({ page, screen }, inside) => {
 async function takeIn(app) {
   const { page, press, words, name, toast, late } = app;
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page.getByRole('button', { name: 'Import statement' }))]);
-  await chooser.setFiles(FILE);
+  await chooser.setFiles(ACCOUNT.path);
   const window = page.getByRole('dialog', { name: 'Import statement' });
   await window.waitFor();
   assert.match(await words(window), new RegExp(`${statement.length} lines from Oct 1 to Dec 31, 2026`), `${name}: the window says what is in the file`);
@@ -394,7 +354,7 @@ async function anotherPerson(app, signedIn, before) {
   const anns = server.rows;
   if (signedIn) {
     // For an account everything is stored encrypted, also while that person is here.
-    assert.equal((await page.evaluate(readDevice)).match(pieces)?.[0], undefined, `${name}: the device keeps it encrypted`);
+    assert.equal(plainPieceIn(await page.evaluate(readDevice)), undefined, `${name}: the device keeps it encrypted`);
     await signOut();
     await go('Finance', isEmpty);
     await nothingLeft(`${name}: a guest finds nothing after signing out`, true);
