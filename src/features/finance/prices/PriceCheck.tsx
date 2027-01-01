@@ -3,7 +3,6 @@ import type { Stretch, Transaction } from '../../../domain/finance/types';
 import { ALL, pick, type Only } from '../shown';
 import { useGoesOn } from '../useGoesOn';
 import { companyOf } from './company';
-import { ADDRESS_MAY_LEAVE } from './mayLeave';
 import type { Ask, Offer } from './types';
 import { usePrices, type Look } from './usePrices';
 import { groupWords, linkWords, lookingWords, nothingWords, readWords, siteIn, untilNextWords } from './words';
@@ -59,7 +58,7 @@ function OfCompany({ name }: { name: string }) {
       <div role="status">
         <Answered look={look} name={name} quiet={quiet} />
       </div>
-      {look.state === 'no-site' && ADDRESS_MAY_LEAVE && <TheirAddress name={name} onAsk={(next) => andOn(() => ask(next))()} />}
+      {look.state === 'no-site' && <TheirAddress name={name} onAsk={(next) => andOn(() => ask(next))()} />}
     </div>
   );
 }

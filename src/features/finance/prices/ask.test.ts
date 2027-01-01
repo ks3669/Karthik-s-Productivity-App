@@ -3,9 +3,6 @@ import examples from '../../../../local-notifier/prices/answers.examples.json';
 import { askForPrices } from './ask';
 import type { Ask } from './types';
 
-const may = vi.hoisted(() => ({ ADDRESS_MAY_LEAVE: false }));
-vi.mock('./mayLeave', () => may);
-
 const sent: Array<[string, RequestInit]> = [];
 let answer: (init: RequestInit) => Promise<Response>;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Promise.resolve(new Response(JSON.stringify(body), { status, headers }));
@@ -13,7 +10,6 @@ const ask = (what: Ask, signal = new AbortController().signal) => askForPrices(w
 const NOTHING = { state: 'nothing', site: 'lingopath.example', pages: 8, read: '2027-01-01T22:19:30.000Z' };
 
 beforeEach(() => {
-  may.ADDRESS_MAY_LEAVE = false;
   sent.length = 0;
   answer = () => json({ state: 'no-site' });
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
@@ -42,10 +38,7 @@ it('sends nothing that is no company, and no more than was agreed on', async () 
   expect(sent).toEqual([]);
 });
 
-it('sends a typed address only when that is allowed', async () => {
-  expect(await ask({ site: 'ironwoodfitness.example' })).toBeNull();
-  expect(sent).toEqual([]);
-  may.ADDRESS_MAY_LEAVE = true;
+it('sends a typed address only as the bare name of a site', async () => {
   expect(await ask({ site: 'ironwoodfitness.example' })).toEqual({ state: 'no-site' });
   expect(sent[0]![1].body).toBe('{"site":"ironwoodfitness.example"}');
   expect(await ask({ site: 'https://ironwoodfitness.example/join' })).toBeNull();

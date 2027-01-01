@@ -1,4 +1,3 @@
-import { ADDRESS_MAY_LEAVE } from './mayLeave';
 import { isAnswer, isAsk, type Answer, type Ask } from './types';
 
 /** A look takes a second or two. Whoever has waited this long gets no answer any more. */
@@ -18,11 +17,11 @@ function inOurTime(answer: Answer, serverSays: string | null): Answer {
 
 /**
  * The one request of Finance that says something about a statement, and only after a press. It holds the name of the
- * company and nothing else: no amount, no account, no sign-in, no word about the person. Null when no answer came that
- * can be trusted.
+ * company, or the web address that somebody typed for it, and nothing else: no amount, no account, no sign-in, no word
+ * about the person. Null when no answer came that can be trusted.
  */
 export async function askForPrices(ask: Ask, signal: AbortSignal): Promise<Answer | null> {
-  if (!isAsk(ask) || ('site' in ask && !ADDRESS_MAY_LEAVE) || signal.aborted) return null;
+  if (!isAsk(ask) || signal.aborted) return null;
   const end = new AbortController();
   const stop = () => end.abort();
   const timer = setTimeout(stop, PATIENCE_MS);

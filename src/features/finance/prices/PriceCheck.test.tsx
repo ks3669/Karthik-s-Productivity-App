@@ -8,9 +8,6 @@ import type { Transaction } from '../../../domain/finance/types';
 import type { Only } from '../shown';
 import { PriceCheck } from './PriceCheck';
 
-const may = vi.hoisted(() => ({ ADDRESS_MAY_LEAVE: false }));
-vi.mock('./mayLeave', () => may);
-
 const line = (id: string, description: string, amount = -1299): Transaction =>
   ({ id, accountId: 'a', importId: 'i', date: `2026-12-${id}`, description, amount });
 const rows = [
@@ -56,7 +53,6 @@ const found = (more: object = {}) => ({
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  may.ADDRESS_MAY_LEAVE = false;
   // Somebody else was here before, so nothing is known any more.
   setActiveUserScopeId('nobody');
   setActiveUserScopeId(null);
@@ -134,8 +130,8 @@ it('says when nothing was found, when programs are not allowed, and when there i
   expect(words()).toBe('reelbox.example does not allow programs to read its pages.Open reelbox.exampleNot their site');
   expect(host.querySelector('a')!.href).toBe('https://reelbox.example/');
   await look('Ironwood Fitness', { state: 'no-site' });
-  expect(words()).toBe('No website was found for “Ironwood Fitness”.');
-  expect(names()).toEqual([]);
+  expect(words()).toBe('No website was found for “Ironwood Fitness”.Read itOnly that address leaves this device.');
+  expect(names()).toEqual(['Read it']);
 });
 
 it('says when there were too many checks, and when no answer came that can be trusted', async () => {
@@ -174,10 +170,10 @@ it('keeps an answer while the page is open, and says how old it is', async () =>
 it('never asks again for a company whose site is not theirs', async () => {
   await look('Tunehaven', found());
   await press('Not their site');
-  expect(words()).toBe('No website was found for “Tunehaven”.');
+  expect(words()).toBe('No website was found for “Tunehaven”.Read itOnly that address leaves this device.');
   await open('Reelbox');
   await open('Tunehaven');
-  expect(words()).toBe('No website was found for “Tunehaven”.');
+  expect(words()).toBe('No website was found for “Tunehaven”.Read itOnly that address leaves this device.');
   expect(asked).toHaveLength(1);
 });
 
@@ -227,8 +223,7 @@ it('keeps the keyboard at the answer, unless somebody has gone on', async () => 
   expect(document.activeElement).toBe(part());
 });
 
-it('has a field for the address only when that may leave, and sends only the name of the site', async () => {
-  may.ADDRESS_MAY_LEAVE = true;
+it('takes the address that somebody types, and sends only the name of the site', async () => {
   await look('Ironwood Fitness', { state: 'no-site' });
   expect(words()).toBe('No website was found for “Ironwood Fitness”.Read itOnly that address leaves this device.');
   const type = (typed: string) => act(async () => {
