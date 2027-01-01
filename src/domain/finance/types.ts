@@ -183,7 +183,7 @@ export interface HighPayment {
   usual: Cents;
 }
 
-/** Chart 1, this month: what came in, what went out (as a positive number) and what is left of the two. */
+/** One month: what came in, what went out (as a positive number) and what is left of the two. */
 export interface ThisMonth {
   month: string;
   in: Cents;
@@ -191,7 +191,7 @@ export interface ThisMonth {
   left: Cents;
 }
 
-/** Chart 2, where it went: one bar. `share` is its part of all spending of the month, from 0 to 1. */
+/** One category of spending. `share` is its part of all spending of the month, from 0 to 1. */
 export interface Slice {
   label: string;
   /** Missing for 'Everything else' and for lines without a category. */
@@ -200,7 +200,7 @@ export interface Slice {
   share: number;
 }
 
-/** Chart 4, what comes back: one recurring charge of a month. `amount` is a positive number. */
+/** One recurring charge of a month. `amount` is a positive number. */
 export interface FixedCost {
   key: string;
   name: string;
@@ -210,25 +210,6 @@ export interface FixedCost {
   /** True when it was really taken already, false when it is only expected. */
   taken: boolean;
   varies: boolean;
-}
-
-/** Chart 5, day by day: all spending of the month up to and with this day, and the same for the month before. */
-export interface DayTotal {
-  /** 1 to 31 */
-  day: number;
-  /** Missing for the days of this month that have not come yet. */
-  total?: Cents;
-  /** Missing when the month before has no lines. */
-  before?: Cents;
-}
-
-/** Money of one month. `out` and the amounts by category are counted as positive numbers. */
-export interface MonthSum {
-  /** '2026-12' */
-  month: string;
-  in: Cents;
-  out: Cents;
-  byCategory: Partial<Record<Category, Cents>>;
 }
 
 /** How much time the page shows: the chosen month alone, or the 3, 6 or 12 months that end with it. */

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { daysOf, flowOf, keyOf, partsOf, runningOf, stepsOf, stretchOf, stretchSum, thisMonth, whereItWent } from '../../domain/finance/find';
 import { dice, madeUpAccount } from '../../domain/finance/find/madeUp.test.help';
 import type { Period, Transaction } from '../../domain/finance/types';
-import { ALL, forNewMonth, forNewStretch, isAll, isLedFrom, linesInside, linesOfDay, linesOfEnd, linesOfPart, linesOfStep, pick, shownWords, type Only, type Shown } from './shown';
+import { ALL, forNewStretch, isAll, isLedFrom, linesInside, linesOfDay, linesOfEnd, linesOfPart, linesOfStep, pick, shownWords, type Only, type Shown } from './shown';
 
 const row = (id: string, date: string, amount: number, more: Partial<Transaction> = {}): Transaction =>
   ({ id, accountId: 'a', importId: 'i', date, description: `SHOP ${id}`, amount, ...more });
@@ -16,7 +16,8 @@ const rows = [
   row('early', '2026-02-03', -500, { company: 'Corner Cup', category: 'Restaurants' }),
   row('old', '2025-12-01', -500, { company: 'Corner Cup', category: 'Restaurants' })
 ];
-const ids = (shown: Partial<Shown>) => pick(rows, '2026-12', { ...ALL, ...shown }).map(({ id }) => id);
+const december = stretchOf('2026-12', 'month');
+const ids = (shown: Partial<Shown>) => pick(rows, december, { ...ALL, ...shown }).map(({ id }) => id);
 
 it('shows the month, newest first, and lines of one day in the order of the bank', () => {
   expect(ids({})).toEqual(['blank', 'riddle', 'move', 'pay', 'coffee', 'rent']);
@@ -54,17 +55,17 @@ it('says above the list what it shows', () => {
   expect(isAll({ ...ALL, find: '  ' })).toBe(true);
 });
 
-it('keeps a category for the next month, but not a day or a merchant', () => {
-  expect(forNewMonth({ ...ALL, category: 'Pets' }).category).toBe('Pets');
-  expect(forNewMonth({ ...ALL, only: { by: 'in' } }).only).toEqual({ by: 'in' });
-  expect(forNewMonth({ ...ALL, only: { by: 'day', day: '2026-12-01' } }).only).toBeNull();
+it('keeps a category for the next month or length of time, but not a day or a merchant', () => {
+  expect(forNewStretch({ ...ALL, category: 'Pets' }).category).toBe('Pets');
+  expect(forNewStretch({ ...ALL, only: { by: 'in' } }).only).toEqual({ by: 'in' });
+  expect(forNewStretch({ ...ALL, only: { by: 'day', day: '2026-12-01' } }).only).toBeNull();
 });
 
 it('shows behind In, Out and each bar exactly the lines that add up to it, also when more came back than was spent', () => {
   // The example of the review: $20 was spent on shopping and $100 came back, so $80 came in and nothing went out.
   const shop = { company: 'Harbor Outfitters', category: 'Shopping' as const };
   const month = [row('bought', '2026-12-02', -2000, shop), row('back', '2026-12-09', 10000, { ...shop, description: 'HARBOR OUTFITTERS REFUND' })];
-  const lines = (all: Transaction[], shown: Partial<Shown>) => pick(all, '2026-12', { ...ALL, ...shown });
+  const lines = (all: Transaction[], shown: Partial<Shown>) => pick(all, december, { ...ALL, ...shown });
   const sum = (all: Transaction[], shown: Partial<Shown>) => lines(all, shown).reduce((cents, { amount }) => cents + amount, 0);
   expect(thisMonth(month, '2026-12')).toMatchObject({ in: 8000, out: 0 });
   expect(lines(month, { only: { by: 'in' } }).map(({ id }) => id)).toEqual(['back', 'bought']);
@@ -146,10 +147,9 @@ it('says above the list which part of a chart it shows', () => {
   expect(forNewStretch({ ...ALL, only: linesOfPart(part, [part]) }).only).toBeNull();
 });
 
-it('takes a stretch or one month, and then only its own lines', () => {
+it('shows all lines of a stretch and no other', () => {
   const all = pick(rows, stretchOf('2026-12', 'year'), ALL).map(({ id }) => id);
   expect(all).toEqual(['blank', 'riddle', 'move', 'pay', 'coffee', 'rent', 'early']);
-  expect(pick(rows, stretchOf('2026-12', 'month'), ALL)).toEqual(pick(rows, '2026-12', ALL));
 });
 
 it('leads from a whole category on the left of the flow to all its lines', () => {

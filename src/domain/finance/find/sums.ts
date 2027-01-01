@@ -1,5 +1,4 @@
-import type { Category, Cents, Day, MonthSum, Slice, Transaction } from '../types';
-import { monthOf } from './days';
+import type { Category, Cents, Day, Slice, Transaction } from '../types';
 import { bankWords, keyOf, kindOfKey } from './merchant';
 
 /**
@@ -111,20 +110,9 @@ export function slicesOf({ byCategory, out }: Pick<Purse, 'byCategory' | 'out'>,
   return rest ? [...slices, { label: REST, amount: rest, share: rest / out }] : slices;
 }
 
-export function sumOf(month: string, rows: Iterable<Transaction>): MonthSum {
+/** In, out and every category of some lines counted together. */
+export function sumOf(rows: Iterable<Transaction>): Pick<Purse, 'in' | 'out' | 'byCategory'> {
   const purse = new Purse();
   for (const row of rows) purse.add(row);
-  return { month, in: purse.in, out: purse.out, byCategory: purse.byCategory };
-}
-
-/** Money in and out for every month that has a line, oldest first. Transfers between own accounts count as neither. */
-export function monthSums(rows: readonly Transaction[]): MonthSum[] {
-  const months = new Map<string, Transaction[]>();
-  for (const row of rows) {
-    const month = monthOf(row.date);
-    const list = months.get(month);
-    if (list) list.push(row);
-    else months.set(month, [row]);
-  }
-  return [...months].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, lines]) => sumOf(month, lines));
+  return { in: purse.in, out: purse.out, byCategory: purse.byCategory };
 }
