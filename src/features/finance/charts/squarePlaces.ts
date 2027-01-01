@@ -24,7 +24,30 @@ export function squarePlaces(from: Day, to: Day): SquarePlace[] {
   }));
 }
 
-/** How far each key goes: in a sheet a week is one row, side by side it is one column. */
+/** The names of the weekdays stand in front of the weeks and take so many pixels. */
+const NAMES = 30;
+/** A square with fewer pixels would only be a dot. */
+const LEAST = 10;
+
+/**
+ * The weeks of a longer time side by side. Where they have no room in one row, as a year on a phone, half a year stands below
+ * the other, and on the smallest phones a third. So all of the time can be seen at once.
+ */
+export function bandsOf(months: readonly string[], to: Day, width: number): { bands: SquarePlace[][]; weeks: number; isSmall: boolean } {
+  const inBands = (many: number) => {
+    const bands = Array.from({ length: months.length / many }, (_, index) => {
+      const next = months[(index + 1) * many];
+      return squarePlaces(`${months[index * many]}-01`, next ? dayOf(numberOf(`${next}-01`) - 1) : to);
+    });
+    const weeks = Math.max(...bands.map((band) => (band.at(-1)?.week ?? 0) + 1));
+    return { bands, weeks, size: (width - NAMES) / weeks };
+  };
+  const all = [12, 6, 4, 3].filter((many) => months.length % many === 0).map(inBands);
+  const { size, ...fits } = all.find((one) => one.size >= LEAST) ?? all.at(-1) ?? inBands(months.length);
+  return { ...fits, isSmall: size < 18 };
+}
+
+/** How many days each key goes: in a sheet a week is one row, side by side it is one column. */
 export function farOf(key: string, isSheet: boolean): number | undefined {
   const [along, across] = isSheet ? [7, 1] : [1, 7];
   return { ArrowUp: -along, ArrowDown: along, ArrowLeft: -across, ArrowRight: across, Home: -Infinity, End: Infinity }[key];

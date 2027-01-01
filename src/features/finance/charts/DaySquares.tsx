@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { memo, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { daysOf } from '../../../domain/finance/find';
 import type { Day, DaySquare, Stretch } from '../../../domain/finance/types';
 import { linesOfDay } from '../shown';
@@ -6,7 +6,8 @@ import { count, dollars, inTime, monthOf, monthShort, weekdayWords } from '../wo
 import { Beside } from './card/Beside';
 import { Reading } from './card/Reading';
 import type { ChartProps } from './card/types';
-import { farOf, squarePlaces } from './squarePlaces';
+import { useWidth } from './card/useWidth';
+import { bandsOf, farOf, squarePlaces, type SquarePlace } from './squarePlaces';
 import './daySquares.css';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -30,26 +31,21 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
 
   /** At first the last day with a payment. */
   const at = days.find(({ day }) => day === chosen) ?? [...days].reverse().find(hasLines);
-  const choose = useCallback((day: Day) => {
+  const choose = (day: Day) => {
     setChosen(day);
     setPointed('');
-  }, []);
-  const lead = (day: Day) => onLead(linesOfDay({ day }));
-  /** Chooses a day, and the keyboard goes there. */
-  const goTo = (day: Day) => {
-    choose(day);
-    whole.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus();
   };
+  const lead = (day: Day) => onLead(linesOfDay({ day }));
 
   const step = (event: KeyboardEvent) => {
-    if (!at) return;
+    if (!at || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Enter') {
       if (hasLines(at)) lead(at.day);
     } else {
       const far = farOf(event.key, stretch.period === 'month');
       if (far === undefined) return;
       const to = days[Math.min(days.length - 1, Math.max(0, days.indexOf(at) + far))];
-      if (to) goTo(to.day);
+      if (to) choose(to.day);
     }
     event.preventDefault();
   };
@@ -64,7 +60,7 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
       </Reading>
       <div className="finance-squares-parts">
         <div>
-          <Squares days={days} stretch={stretch} chosen={at.day} onChoose={choose} onPoint={setPointed} onKeyDown={step} />
+          <Squares {...{ days, stretch, at, chosen }} pointed={read.day} onChoose={choose} onPoint={setPointed} onKeyDown={step} />
           <p className="finance-squares-key" aria-hidden="true">
             <span>Nothing</span>
             {[0, 1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)}
@@ -75,7 +71,10 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
           heading={biggest.length === 5 ? 'The five biggest days' : biggest.length === 1 ? 'The biggest day' : 'The biggest days'}
           rows={biggest.map(({ day, out }) => ({ key: day, name: weekdayWords(day), amount: out }))}
           chosen={at.day}
-          onPress={goTo}
+          onPress={(day) => {
+            choose(day);
+            whole.current?.querySelector<HTMLElement>('[role="slider"]')?.focus();
+          }}
           onPoint={(day) => setPointed(day ?? '')}
         />
       </div>
@@ -83,99 +82,121 @@ export function DaySquares({ rows, stretch, today, shown, onLead, onDay }: Chart
   );
 }
 
+/** The day whose square is nearest. So a finger never misses, also where a square is smaller than the finger. */
+function dayNear({ currentTarget, clientX, clientY }: PointerEvent): Day {
+  let [nearest, least] = ['', Infinity];
+  for (const square of currentTarget.querySelectorAll<HTMLElement>('[data-day]')) {
+    const { left, right, top, bottom } = square.getBoundingClientRect();
+    const far = Math.hypot(Math.max(left - clientX, 0, clientX - right), Math.max(top - clientY, 0, clientY - bottom));
+    if (far < least) [nearest, least] = [square.dataset.day ?? '', far];
+  }
+  return nearest;
+}
+
 interface SquaresProps {
   days: DaySquare[];
   stretch: Stretch;
+  /** The day that is read out while the mouse is on none. */
+  at: DaySquare;
+  /** What somebody has chosen, or nothing yet. */
   chosen: Day;
+  pointed: Day;
   onChoose: (day: Day) => void;
   onPoint: (day: Day) => void;
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
-const dayUnder = ({ target }: { target: EventTarget }) => (target as Element).closest<HTMLElement>('[data-day]')?.dataset.day ?? '';
-
-function Squares({ days, stretch, chosen, onChoose, onPoint, onKeyDown }: SquaresProps) {
-  const scroller = useRef<HTMLDivElement>(null);
+/** All squares are one thing to press: a tap finds the nearest day, and a finger that slides goes from day to day. */
+function Squares({ days, stretch, at, chosen, pointed, onChoose, onPoint, onKeyDown }: SquaresProps) {
   const isSheet = stretch.period === 'month';
-  const places = useMemo(() => squarePlaces(stretch.from, stretch.to), [stretch.from, stretch.to]);
-  const weeks = (places.at(-1)?.week ?? 0) + 1;
+  const beforeFinger = useRef<Day>('');
+  const [room, width] = useWidth();
+  const { bands, weeks, isSmall } = useMemo(
+    () => (isSheet ? { bands: [squarePlaces(stretch.from, stretch.to)], weeks: 0, isSmall: false } : bandsOf(stretch.months, stretch.to, width)),
+    [isSheet, stretch, width]
+  );
   const known = useMemo(() => new Map(days.map((square) => [square.day, square])), [days]);
-
-  // What does not fit begins with its newest days.
-  useLayoutEffect(() => {
-    const box = scroller.current;
-    if (box) box.scrollLeft = box.scrollWidth;
-  }, [stretch.from, stretch.to]);
+  const marks: Record<Day, 'pointed' | 'chosen'> = { [pointed]: 'pointed', [at.day]: 'chosen' };
 
   return (
-    <div ref={scroller} className="finance-squares-room">
+    <div ref={room}>
       <div
-        className={isSheet ? 'finance-squares-sheet' : 'finance-squares-weeks'}
+        className="finance-squares-all"
+        data-small={isSmall}
         style={{ '--weeks': weeks } as CSSProperties}
-        role="group"
+        role="slider"
+        tabIndex={0}
         aria-label="What went out on each day"
-        onPointerOver={(event: PointerEvent) => { if (event.pointerType === 'mouse') onPoint(dayUnder(event)); }}
-        onPointerLeave={() => onPoint('')}
-        onClick={(event) => {
-          const day = dayUnder(event);
-          if (day) onChoose(day);
+        // Up and down go from day to day where the weeks stand side by side. Whoever hears the page uses these two.
+        aria-orientation={isSheet ? 'horizontal' : 'vertical'}
+        aria-valuemin={1}
+        aria-valuemax={days.length}
+        aria-valuenow={days.indexOf(at) + 1}
+        aria-valuetext={`${weekdayWords(at.day)}, ${amountWords(at)}`}
+        onPointerDown={(event) => {
+          if (event.button > 0) return;
+          beforeFinger.current = chosen;
+          onChoose(dayNear(event));
         }}
+        onPointerMove={(event) => {
+          if (event.buttons & 1) onChoose(dayNear(event));
+          else if (event.pointerType === 'mouse') onPoint(dayNear(event));
+        }}
+        // The finger moves the page and not the chart, so nothing was chosen.
+        onPointerCancel={() => onChoose(beforeFinger.current)}
+        onPointerLeave={() => onPoint('')}
         onKeyDown={onKeyDown}
       >
-        {WEEKDAYS.map((name, weekday) => (
-          <span key={name} className="finance-squares-weekday" aria-hidden="true" style={isSheet ? { gridArea: `1 / ${weekday + 1}` } : { gridArea: `${weekday + 2} / 1` }}>
-            {(isSheet || weekday % 2 === 0) && weekday < (isSheet ? 7 : 5) && name}
-          </span>
-        ))}
-        {/* The names of the months go away behind this corner when the weeks are moved. */}
-        {!isSheet && <span className="finance-squares-weekday" aria-hidden="true" style={{ gridArea: '1 / 1' }} />}
-        {!isSheet && places.filter(({ day }) => day.endsWith('-01')).map(({ day, week }) => (
-          <span key={day} className="finance-squares-month" aria-hidden="true" style={{ gridArea: `1 / ${week + 2}` }}>{monthShort(monthOf(day))}</span>
-        ))}
-        {places.map(({ day, weekday, week }) => (
-          <Square
-            key={day}
-            day={day}
-            square={known.get(day)}
-            isSheet={isSheet}
-            isChosen={day === chosen}
-            row={isSheet ? week + 2 : weekday + 2}
-            column={isSheet ? weekday + 1 : week + 2}
-          />
+        {bands.map((places) => (
+          <div key={places[0]?.day} className={isSheet ? 'finance-squares-sheet' : 'finance-squares-weeks'} aria-hidden="true">
+            <Names places={places} isSheet={isSheet} />
+            {places.map(({ day, weekday, week }) => (
+              <Square
+                key={day}
+                day={day}
+                level={known.get(day)?.level}
+                mark={marks[day]}
+                isSheet={isSheet}
+                row={isSheet ? week + 2 : weekday + 2}
+                column={isSheet ? weekday + 1 : week + 2}
+              />
+            ))}
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
+/** The weekdays above a sheet, or in front of the weeks with every second one left out, and the months above those. */
+const Names = ({ places, isSheet }: { places: SquarePlace[]; isSheet: boolean }) => (
+  <>
+    {WEEKDAYS.map((name, weekday) => (isSheet || [0, 2, 4].includes(weekday)) && (
+      <span key={name} className="finance-squares-weekday" style={{ gridArea: isSheet ? `1 / ${weekday + 1}` : `${weekday + 2} / 1` }}>{name}</span>
+    ))}
+    {!isSheet && places.filter(({ day }) => day.endsWith('-01')).map(({ day, week }) => (
+      <span key={day} className="finance-squares-month" style={{ gridArea: `1 / ${week + 2}` }}>{monthShort(monthOf(day))}</span>
+    ))}
+  </>
+);
+
 interface SquareProps {
   day: Day;
   /** Missing for a day that has not come yet, and for one before the first line, of which nobody knows anything. */
-  square: DaySquare | undefined;
+  level: DaySquare['level'] | undefined;
+  mark: 'pointed' | 'chosen' | undefined;
   isSheet: boolean;
-  isChosen: boolean;
   row: number;
   column: number;
 }
 
 /** One day. A year has 365 of them, so each is only drawn again when something about it has changed. */
-const Square = memo(function Square({ day, square, isSheet, isChosen, row, column }: SquareProps) {
-  const number = isSheet && Number(day.slice(8));
-  const style = { gridArea: `${row} / ${column}` };
-  // Its place stays empty, and in the sheet it has its number, so the month looks whole. It cannot be pressed.
-  if (!square) return isSheet ? <span className="finance-square" aria-hidden="true" style={style}>{number}</span> : null;
+const Square = memo(function Square({ day, level, mark, isSheet, row, column }: SquareProps) {
+  // Without a level its place stays empty, and in the sheet it has its number, so the month looks whole.
+  if (level === undefined && !isSheet) return null;
   return (
-    <button
-      type="button"
-      className="finance-square"
-      data-day={day}
-      data-level={square.level}
-      aria-label={`${weekdayWords(day)}, ${amountWords(square)}`}
-      aria-pressed={isChosen}
-      tabIndex={isChosen ? 0 : -1}
-      style={style}
-    >
-      {number}
-    </button>
+    <span className="finance-square" data-day={level === undefined ? undefined : day} data-level={level} data-mark={mark} style={{ gridArea: `${row} / ${column}` }}>
+      {isSheet && Number(day.slice(8))}
+    </span>
   );
 });
