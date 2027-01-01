@@ -65,32 +65,43 @@ export function linesBegin(rows: readonly Transaction[], stretch: Time): Day | u
   return begin && begin > stretch.from ? begin : undefined;
 }
 
+/** The accounts that matter for a comparison. One that only moved own money does not, because such lines count nowhere. */
+const accountsCounted = (rows: readonly Transaction[], { to, before }: Stretch): string[] =>
+  accountsOf(within(rows, { from: before.from, to }).filter(row => countedAs(row).as !== 'neither'));
+
 /**
  * The lines of the time before, or none when they would compare badly. Somebody who took in three months has nothing
  * to compare six months with. An account that only begins later would make the time before look cheap, and one that has
  * no line now, like a card not taken in yet, would make this time look cheap.
  */
 function linesBefore(rows: readonly Transaction[], stretch: Stretch): Transaction[] {
-  const before = within(rows, stretch.before);
   const first = firstDays(rows);
-  const here = accountsOf(within(rows, stretch));
+  const here = new Set(accountsOf(within(rows, stretch)));
   const latest = dayOf(numberOf(stretch.before.from) + QUIET_START);
-  const isMissingNow = ({ accountId }: Transaction) => !here.includes(accountId);
-  // moves between own accounts count nowhere, so an account that only has those does not matter
-  if (before.some(row => isMissingNow(row) && countedAs(row).as !== 'neither')) return [];
-  return here.every(account => (first.get(account) ?? '9') < latest) ? before : [];
+  const isInBoth = (account: string) => here.has(account) && (first.get(account) ?? '9') < latest;
+  return accountsCounted(rows, stretch).every(isInBoth) ? within(rows, stretch.before) : [];
 }
 
-/** The lines can end so many days before the stretch does, and it still counts as whole. */
+/** The lines of an account can end so many days before the stretch does, and it still counts as whole. */
 const QUIET_END = 3;
+
+/**
+ * Whether the lines of each account go on to the end of the stretch. One card whose statement closed on the 10th is enough to
+ * make this time look cheap.
+ */
+function isWhole(rows: readonly Transaction[], stretch: Stretch): boolean {
+  const end = dayOf(numberOf(stretch.to) - QUIET_END);
+  const goingOn = new Set(accountsOf(rows.filter(({ date }) => date >= end)));
+  const accounts = accountsCounted(rows, stretch);
+  return accounts.length > 0 && accounts.every(account => goingOn.has(account));
+}
 
 /**
  * Money in, money out and what is left, for the stretch and for the time before it. Ten days of December say nothing next
  * to a whole November, so a stretch that is still going on, or that was only taken in half, has no time before it here.
  */
 export function stretchSum(rows: readonly Transaction[], stretch: Stretch): StretchSum {
-  const end = dayOf(numberOf(stretch.to) - QUIET_END);
-  const before = rows.some(({ date }) => date >= end) ? linesBefore(rows, stretch) : [];
+  const before = isWhole(rows, stretch) ? linesBefore(rows, stretch) : [];
   return { ...inOut(purseOf(within(rows, stretch))), ...(before.length ? { before: inOut(purseOf(before)) } : {}) };
 }
 
@@ -133,32 +144,37 @@ function biggest<G extends Group>(groups: G[], most: number): { named: G[]; rest
   return { named: groups.slice(0, end), rest };
 }
 
-/** How many companies stand inside a category before the others are one. */
+/** So many companies stand inside a category before the others are one. */
 const INSIDE = 7;
 
-function insideOf(rows: Transaction[]): PartInside[] {
-  const { named, rest } = biggest(byCompany(rows, -1), INSIDE);
+function insideOf(rows: Transaction[], most: number): PartInside[] {
+  const { named, rest } = biggest(byCompany(rows, -1), most);
   const whole = named.reduce((sum, { amount }) => sum + amount, rest.amount);
   const all: PartInside[] = named.map(one => ({ ...one, share: one.amount / whole }));
   if (rest.amount > 0) all.push({ label: REST, ...rest, share: rest.amount / whole });
   return all;
 }
 
-/** Spending by category, biggest first, at most `most` of them and then 'Everything else', each with its companies. */
-export function partsOf(rows: readonly Transaction[], stretch: Stretch, most = 7): Part[] {
+/**
+ * Spending by category, biggest first, at most `most` of them and then 'Everything else'. Each has its companies in the same way, at
+ * most `companies` of them. A phone has room for fewer boxes, so it asks for fewer.
+ */
+export function partsOf(rows: readonly Transaction[], stretch: Stretch, most = 7, companies = INSIDE): Part[] {
   const here = within(rows, stretch);
   const purse = purseOf(here);
   const slices = slicesOf(purse, most);
   const named = new Map<Category, number>();
   slices.forEach(({ label, category }, index) => { if (label !== REST) named.set(category ?? 'Unclear', index); });
+  // A category that adds up to nothing has no slice. Its lines belong to the others, and when there are none, to no slice.
+  const others = slices.findIndex(({ label }) => label === REST);
   const lines: Transaction[][] = slices.map(() => []);
   for (const row of here) {
     const side = purse.sideOf(row);
-    if (side.as === 'out') lines[named.get(side.category) ?? slices.length - 1]?.push(row);
+    if (side.as === 'out') lines[named.get(side.category) ?? others]?.push(row);
   }
   return slices.map((slice, index) => {
     const own = lines[index] ?? [];
-    return { ...slice, count: own.filter(({ amount }) => amount < 0).length, inside: insideOf(own) };
+    return { ...slice, count: own.filter(({ amount }) => amount < 0).length, inside: insideOf(own, companies) };
   });
 }
 
@@ -330,13 +346,17 @@ export function flowOf(rows: readonly Transaction[], stretch: Stretch, most = 7)
   const sources: FlowEnd[] = named.map(({ label, amount, key, category }) => ({ label, amount, kind: 'source', key, ...(category ? { category } : {}) }));
   if (rest.amount > 0) sources.push({ label: REST, amount: rest.amount, kind: 'source' });
   const uses: FlowEnd[] = slicesOf(purse, most).map(({ label, amount, category }) => ({ label, amount, kind: 'use', ...(category ? { category } : {}) }));
-  if (out > into) sources.push({ label: 'From before', amount: out - into, kind: 'from before' });
+  if (out > into) sources.push({ label: 'More than came in', amount: out - into, kind: 'from before' });
   if (into > out) uses.push({ label: 'Left', amount: into - out, kind: 'left' });
   return { total: Math.max(into, out), sources, uses };
 }
 
-/** The part of the days with spending that took less, for the levels 2, 3 and 4. Half of all days are in level 1. */
-const LEVELS = [0.5, 0.8, 0.94];
+/**
+ * How dark a day is, by its amount next to the biggest day: 1 up to a 16th of it, 2 up to a quarter, 3 up to 9 of 16 parts, and 4 above.
+ * The steps grow on purpose. With even ones the day of the rent would give nearly all other days the same lightest square.
+ */
+const levelOf = (out: Cents, most: Cents): DaySquare['level'] =>
+  out <= 0 ? 0 : ([1, 2, 3] as const).find(level => 16 * out <= level * level * most) ?? 4;
 
 /**
  * Every day of the stretch with what went out on it, less what shops paid back on it. It begins with the first line, when that is
@@ -354,14 +374,6 @@ export function daysOf(rows: readonly Transaction[], stretch: Stretch, today: Da
     const lines = (byDay.get(day) ?? []).filter(row => countedAs(row).as === 'out');
     return { day, out: lines.reduce((sum, { amount }) => sum - amount, 0), count: lines.filter(({ amount }) => amount < 0).length };
   });
-  const spent = days.map(({ out }) => out).filter(out => out > 0).sort((a, b) => a - b);
-  const lower = new Map<Cents, number>();
-  spent.forEach((out, index) => { if (!lower.has(out)) lower.set(out, index); });
-  const levelOf = (out: Cents): DaySquare['level'] => {
-    if (out <= 0) return 0;
-    if (out === spent[spent.length - 1]) return 4;
-    const part = (lower.get(out) ?? 0) / (spent.length - 1);
-    return (1 + LEVELS.filter(bar => part >= bar).length) as DaySquare['level'];
-  };
-  return days.map(one => ({ ...one, level: levelOf(one.out) }));
+  const most = Math.max(0, ...days.map(({ out }) => out));
+  return days.map(one => ({ ...one, level: levelOf(one.out, most) }));
 }

@@ -16,7 +16,7 @@ interface BesideProps {
   heading?: string;
   /** Chooses the same part as a press on the drawing, and moves the keyboard there. */
   onPress: (key: string) => void;
-  /** The mouse is on a row, or on none. */
+  /** The mouse moves on a row, or has left it. A row that comes up under a resting mouse does not count. */
   onPoint?: (key: string | null) => void;
 }
 
@@ -36,7 +36,7 @@ export function Beside({ rows, chosen, heading, onPress, onPoint }: BesideProps)
               tabIndex={-1}
               data-on={key === chosen || undefined}
               onClick={() => onPress(key)}
-              onPointerEnter={() => onPoint?.(key)}
+              onPointerMove={() => onPoint?.(key)}
               onPointerLeave={() => onPoint?.(null)}
             >
               <span>{name}</span>

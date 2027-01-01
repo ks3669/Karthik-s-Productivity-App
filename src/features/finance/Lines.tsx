@@ -89,29 +89,21 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
       </div>
       <div className="finance-tools">
         <FindBox value={shown.find} onChange={(find) => onShown({ ...shown, find })} label="Find a line" />
-        <select
-          className="finance-choice"
-          aria-label="Category"
+        <Choice
+          label="Category"
+          all="All categories"
           value={shown.category}
-          onChange={(event) => onShown({ ...shown, only: null, category: event.target.value as Category })}
-        >
-          <option value="">All categories</option>
-          {categories.map((one) => (
-            <option key={one} value={one}>{one === NO_CATEGORY ? 'No category' : one}</option>
-          ))}
-        </select>
+          options={categories.map((one) => [one, one === NO_CATEGORY ? 'No category' : one])}
+          onChange={(category) => onShown({ ...shown, only: null, category: category as Category })}
+        />
         {accounts.length > 1 && (
-          <select
-            className="finance-choice"
-            aria-label="Account"
+          <Choice
+            label="Account"
+            all="All accounts"
             value={shown.account}
-            onChange={(event) => onShown({ ...shown, account: event.target.value })}
-          >
-            <option value="">All accounts</option>
-            {accounts.map((one) => (
-              <option key={one.id} value={one.id}>{accountWords(one)}</option>
-            ))}
-          </select>
+            options={accounts.map((one) => [one.id, accountWords(one)])}
+            onChange={(account) => onShown({ ...shown, account })}
+          />
         )}
       </div>
       {picked.length === 0 && <p className="finance-quiet">No line fits.</p>}
@@ -154,3 +146,26 @@ export function Lines({ rows, accounts, stretch, shown, onShown, onLead, save, o
     </section>
   );
 }
+
+interface ChoiceProps {
+  label: string;
+  /** What it says when nothing is chosen. */
+  all: string;
+  value: string;
+  options: ReadonlyArray<readonly [value: string, words: string]>;
+  onChange: (value: string) => void;
+}
+
+/**
+ * One of several, as words with a small arrow. The field of the browser lies unseen on top of the words: an iPhone
+ * zooms the page in when a field has small letters, so the field has large ones and the words do not.
+ */
+const Choice = ({ label, all, value, options, onChange }: ChoiceProps) => (
+  <span className="finance-choice" data-chosen={value !== '' || undefined}>
+    <span aria-hidden="true">{options.find(([one]) => one === value)?.[1] ?? all}</span>
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{all}</option>
+      {options.map(([one, words]) => <option key={one} value={one}>{words}</option>)}
+    </select>
+  </span>
+);

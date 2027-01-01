@@ -309,7 +309,7 @@ export interface Flow {
   uses: FlowEnd[];
 }
 
-/** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, among the most of this stretch. */
+/** Chart 'Day by day': one day. `level` goes from 0, nothing went out, to 4, more than half of the biggest day of the stretch. */
 export interface DaySquare {
   day: Day;
   /** Below zero when more came back on this day than went out. The level is 0 then. */

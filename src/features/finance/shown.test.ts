@@ -128,6 +128,43 @@ it('leads from every part of the five charts to lines that add up to it, in ever
   expect(compared).toBeGreaterThan(3000);
 });
 
+/** A few lines with small round amounts, so that a company or a whole category often adds up to nothing, or below it. */
+function fewLines(seed: number): Transaction[] {
+  const roll = dice(seed);
+  return Array.from({ length: roll.whole(3, 14) }, (_, index) => {
+    const category = roll.pick(['Groceries', 'Health', 'Shopping', 'Income', undefined] as const);
+    const day = String(roll.whole(1, 31)).padStart(2, '0');
+    return row(`few${index}`, `2026-12-${day}`, roll.whole(1, 5) * (roll.chance(0.65) ? -1000 : 1000), {
+      description: `${category ?? 'OTHER'} SHOP`, company: `${category ?? 'Other'} ${roll.pick(['Oak', 'Elm', 'Birch'])}`, ...(category ? { category } : {})
+    });
+  });
+}
+
+it('leads from every part to its own lines and payments, also when a category adds up to nothing', () => {
+  let nothing = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const all = fewLines(seed);
+    const behind = (only: Only) => {
+      const lines = pick(all, december, { ...ALL, only });
+      return { amount: lines.reduce((sum, { amount }) => sum - amount, 0), count: lines.filter(({ amount }) => amount < 0).length };
+    };
+    for (const [most, companies] of [[7, 7], [2, 7], [2, 1], [1, 2]] as const) {
+      const parts = partsOf(all, december, most, companies);
+      for (const part of parts) {
+        expect({ seed, part: part.label, ...behind(linesOfPart(part, parts)) }).toEqual({ seed, part: part.label, amount: part.amount, count: part.count });
+        expect({ seed, part: part.label, amount: part.inside.reduce((sum, { amount }) => sum + amount, 0) }).toEqual({ seed, part: part.label, amount: part.amount });
+        for (const one of part.inside) {
+          expect({ seed, one: one.label, ...behind(linesInside(one, part, parts)) }).toEqual({ seed, one: one.label, amount: one.amount, count: one.count });
+        }
+      }
+    }
+    const sums = new Map<string, number>();
+    for (const { category = 'none', amount } of all) sums.set(category, (sums.get(category) ?? 0) + amount);
+    if ([...sums.values()].includes(0)) nothing++;
+  }
+  expect(nothing).toBeGreaterThan(50);
+});
+
 it('says above the list which part of a chart it shows', () => {
   const words = (only: Only | null) => shownWords({ ...ALL, only }, []);
   const week = { from: '2026-12-07', to: '2026-12-13', isMonth: false, in: 1, out: 1, left: 0 };

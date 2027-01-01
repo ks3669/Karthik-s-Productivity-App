@@ -92,7 +92,7 @@ export function MonthView({ data, newest, stretch, shown, onShown, today, save, 
           onShow('calendar');
         }}
       />
-      <Drawer label={`What comes back in ${monthName(month)}`} open={isOpen} onToggle={() => setIsOpen(!isOpen)}>
+      <Drawer label={`Repeating charges in ${monthName(month)}`} open={isOpen} onToggle={() => setIsOpen(!isOpen)}>
         <ComesBack rows={rows} marks={data.series} month={month} today={today} onLead={leadTo} />
       </Drawer>
       <Lines
