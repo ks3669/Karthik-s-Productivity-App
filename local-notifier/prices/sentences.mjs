@@ -223,8 +223,8 @@ const WAYS = [
 
 /** Sentences about something else, however much money and however many students they name. */
 const ABOUT_OTHERS = /\b(?:donat\w*|proceeds|scholarships?|grants?|sweepstakes?|contests?|win|winners?|raffles?|raised|charit\w*|fundrais\w*|average|late|overdue|penalt(?:y|ies)|fine[sd]|(?:bring|refer|invite)(?:s|ing)? (?:an?|your|their) friends?|surve(?:y|yed)|salar(?:y|ies)|wages?|earn(?:s|ed|ing)?|hir(?:e|ing)|tutors?|tuition|loans?|refinanc\w*|cash ?back|apr|apy|copays?|deductibles?|i|i'm|i've|my)\b/;
-/** What was, or is not. */
-const NOT_SO = /\b(?:not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|without|exclud\w+|except|ineligible|unavailable|expired?|ended)\b/;
+/** What was, what may come, or what is not. */
+const NOT_SO = /\b(?:used to (?:offer|have|give|get|be|provide)|previously offered|stopped|discontinued|unable|neither|nor|coming soon|in the future|not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|without|exclud\w+|except|ineligible|unavailable|expired?|ended)\b/;
 const NO_HARM = /\b(?:not (?:just|only)|no (?:commitment|code|credit card|contract|strings|matter|extra|ads?|hidden|additional|promo)|don't (?:miss|forget|wait|worry))\b/g;
 /** Somebody else does it, or it is told of them. */
 const TOLD_OF_THEM = /\b(?:of|by|with|help|helps|helping|helped|among|like|than|about|from|hire|find|meet|how|why|what|where|because|watch) (?:the )?$/;
