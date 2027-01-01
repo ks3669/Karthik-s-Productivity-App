@@ -1,4 +1,6 @@
+import type { Page } from '../../domain/finance/read';
 import type { FileProblem } from '../../domain/finance/types';
+import { isPdf, readPdf } from './readPdf';
 
 const MB = 1024 * 1024;
 /** Larger than any statement of a person. A bigger file would hold up the page. */
@@ -8,7 +10,7 @@ export const MOST_BACKUP_BYTES = 100 * MB;
 /** A backup is known by the end of its name. */
 export const isBackup = ({ name }: Pick<File, 'name'>): boolean => /\.json$/i.test(name);
 /** What the file chooser offers. */
-export const KINDS = '.csv,.qfx,.ofx,.qbo,.txt,.json';
+export const KINDS = '.csv,.qfx,.ofx,.qbo,.pdf,.txt,.json';
 
 /**
  * The words of a file. Most files are written as UTF-8. Older programs of banks write Windows-1252, and read as
@@ -25,15 +27,17 @@ export function textOf(bytes: Uint8Array): string {
   }
 }
 
-/** Reads a file in the page. It never leaves the device. */
-export async function readFile(file: File): Promise<string | FileProblem> {
+/** Reads a file in the page: its text, or the pages of a PDF. It never leaves the device. */
+export async function readFile(file: File): Promise<string | Page[] | FileProblem> {
   if (isBackup(file)) {
     if (file.size > MOST_BACKUP_BYTES) return { problem: 'This backup is larger than 100 MB. That is too large to open here.' };
   } else if (file.size > MOST_BYTES) {
     return { problem: 'This file is larger than 10 MB. Download a shorter time from your bank and try again.' };
   }
   try {
-    const text = textOf(new Uint8Array(await file.arrayBuffer()));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (isPdf(bytes)) return await readPdf(bytes);
+    const text = textOf(bytes);
     return text.trim() ? text : { problem: 'This file is empty.' };
   } catch {
     // It was moved or deleted after it was chosen, or a folder was dropped here.

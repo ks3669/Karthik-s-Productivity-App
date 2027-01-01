@@ -3,6 +3,7 @@ import { Dialog } from '../../core/ui/Dialog';
 import { Notice } from '../../core/ui/Notice';
 import type { Account, FinanceData } from '../../domain/finance/types';
 import { COULD_NOT_SAVE } from './change';
+import { Checked, ReadLines } from './CheckedLines';
 import { freeName, knownAccount, spanOf, withFile, type Found } from './useImport';
 import { accountWords, count, spanWords } from './words';
 
@@ -21,6 +22,7 @@ const NAMED = 5;
 /** Says what was found in a file, before anything is saved, and asks for the account. */
 export function ImportWindow({ found, data, onClose, onImport }: ImportWindowProps) {
   const { file, fresh } = found;
+  const { check } = file;
   const [accountId, setAccountId] = useState(() => knownAccount(data.accounts, file, fresh.name)?.id ?? NEW);
   const [suggested] = useState(() => freeName(data.accounts, fresh.name));
   const [name, setName] = useState(suggested);
@@ -38,6 +40,7 @@ export function ImportWindow({ found, data, onClose, onImport }: ImportWindowPro
       <p className="dialog-text">
         {count(file.lines.length, 'line')} {spanWords(from, to)}. {file.format}.
       </p>
+      {check && <Checked check={check} />}
       {already > 0 && (
         <p className="dialog-text">
           {added === 0 ? 'All of them are already here.' : `${already.toLocaleString('en-US')} of them ${already === 1 ? 'is' : 'are'} already here.`}
@@ -74,12 +77,13 @@ export function ImportWindow({ found, data, onClose, onImport }: ImportWindowPro
           </label>
         )}
         {/* Below the account, so the keyboard begins with what has to be answered. */}
+        {check && <ReadLines lines={file.lines} isOpen={!check.fits} />}
         {file.skipped.length > 0 && (
           <details className="finance-skipped">
             <summary>{count(file.skipped.length, 'row')} left out</summary>
             <ul>
               {file.skipped.slice(0, NAMED).map(({ row, why }) => (
-                <li key={row}>Row {row}: {why}</li>
+                <li key={`${row} ${why}`}>{check ? why : `Row ${row}: ${why}`}</li>
               ))}
               {file.skipped.length > NAMED && <li>And {file.skipped.length - NAMED} more</li>}
             </ul>
