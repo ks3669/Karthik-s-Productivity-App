@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { NOTES, REMINDERS, note, open, readable, until } from './account.mjs';
 import { chartFollows, coloursAre, dayInCalendar, everyChart, gapInWords, nothingMoved, onlyKeys, show, staysPut, sumsAre, TIMES, watchPlaces, withLessMotion } from './financeCard.mjs';
-import { ACCOUNT, cells, cents, searchFor } from './financeStatements.mjs';
+import { twoAccounts } from './financeAccounts.mjs';
+import { ACCOUNT, BANK, CARD, cells, cents, searchFor } from './financeStatements.mjs';
 import { onTop, settled } from './leaves.mjs';
 import { serverRows } from './serverRows.mjs';
 import { readDevice } from './storage.mjs';
@@ -26,20 +27,35 @@ const READING = 60_000;
 /** The lines of that statement. Money that goes to the own savings is not spent. The bank says so in a column of its own. */
 const statement = ACCOUNT.lines.map(line => ({ ...line, isOwn: ['ACCT_XFER', 'LOAN_PMT'].includes(line.type), isReturn: / PURCHASE RETURN$/.test(line.description) }));
 const { plain: plainPieceIn, packed: pieceIn } = searchFor(ACCOUNT);
+/** The same for the two statements of somebody who also has a credit card. */
+const ofBoth = searchFor(BANK, CARD);
 
 export async function checkFinance(browser, origin) {
   for (const sample of ['Trader Joe s 452', encodeURIComponent('MAPLE COURT APTS'), Buffer.from('x: BRIGHTWATER LOGISTICS PAYROLL').toString('base64'), '{"amount":2148.36}'])
     assert(pieceIn(sample), `a piece of the statement is seen in ${sample}`);
   assert.equal(pieceIn('Netflix payment, Garden plan, Monthly, 1767366900000'), undefined, 'and not where there is none');
-  await Promise.all([[DESKTOP, false], [PHONE, false], [DESKTOP, true], [PHONE, true]].map(([screen, signedIn]) =>
-    oneStatement(browser, origin, screen, signedIn).catch(error => {
-      throw new Error(`${screen.name}, ${signedIn ? 'signed in' : 'guest'}: ${error.message}`, { cause: error });
-    })));
+  const named = (walk, name) => walk.catch(error => {
+    throw new Error(`${name}: ${error.message}`, { cause: error });
+  });
+  await Promise.all([
+    ...[[DESKTOP, false], [PHONE, false], [DESKTOP, true], [PHONE, true]].map(([screen, signedIn]) =>
+      named(oneStatement(browser, origin, screen, signedIn), `${screen.name}, ${signedIn ? 'signed in' : 'guest'}`)),
+    ...[DESKTOP, PHONE].map(screen => named(accountAndCard(browser, origin, screen), `${screen.name}, an account and a card`))
+  ]);
   console.log('A statement is read, counted, changed, turned into a reminder and saved as a file, by guests and with an account, and nothing of it leaves the device');
 }
 
-/** Opens Home and writes down every request from its first moment on. */
-async function start(browser, origin, screen, signedIn) {
+/** A guest takes in a credit card, and then the bank account it is paid from. */
+async function accountAndCard(browser, origin, screen) {
+  const app = await start(browser, origin, screen, false, ofBoth.packed);
+  await app.go('Finance', app.page.getByText('They are never uploaded.'));
+  await twoAccounts(app, { canUse, isRead });
+  assert.deepEqual([...new Set(app.went.wrong)], [], `${app.name}: nothing of the two statements leaves the device`);
+  await app.done();
+}
+
+/** Opens Home and writes down every request from its first moment on. None may carry what `search` finds: a piece of a statement. */
+async function start(browser, origin, screen, signedIn, search = pieceIn) {
   const { name, ...how } = screen;
   // The names and models that read a statement come when the walk lets them, so there is time to see what stands where before that.
   const late = { file: /^\/finance\/.+\.(bin|txt)$/ };
@@ -49,7 +65,7 @@ async function start(browser, origin, screen, signedIn) {
   const context = page.context();
   const went = { files: [], wrong: [] };
   const look = (where, text, isSaving = false) => {
-    const piece = pieceIn(text);
+    const piece = search(text);
     if (piece) went.wrong.push(`"${piece}" goes to ${where}`);
     // The name of a reminder that somebody has made is saved in their account like any other. A guest has none.
     if (/netflix/i.test(text) && !(signedIn && isSaving)) went.wrong.push(`the name of the company goes to ${where}`);
@@ -469,7 +485,7 @@ function paper(lines, { lost, isTwo, isSilent } = {}) {
 }
 
 /** What a card paid for, and the payment for it. A card prints money out as a plain amount, and money in with a minus. */
-const CARD = [['2026-10-05', 'Greenleaf Market', 4_510], ['2026-10-08', 'Corner Cup Coffee', 500], ['2026-10-12', 'Harbor Outfitters', 6_000], ['2026-10-30', 'Payment thank you', -10_000]]
+const ON_CARD = [['2026-10-05', 'Greenleaf Market', 4_510], ['2026-10-08', 'Corner Cup Coffee', 500], ['2026-10-12', 'Harbor Outfitters', 6_000], ['2026-10-30', 'Payment thank you', -10_000]]
   .map(([date, description, amount]) => ({ date, description, amount }));
 /** The paper of that card. It also has the sentences about accounts that every bank prints. */
 function cardPaper() {
@@ -481,8 +497,8 @@ function cardPaper() {
   write([50, 'Pay online from your checking or savings account.']);
   write([50, 'Member FDIC']);
   sum('Previous balance', 50_000);
-  sum('New balance', CARD.reduce((all, { amount }) => all + amount, 50_000));
-  list(CARD);
+  sum('New balance', ON_CARD.reduce((all, { amount }) => all + amount, 50_000));
+  list(ON_CARD);
   return printed();
 }
 
@@ -526,12 +542,12 @@ async function badPapers(app, lines, choose, window) {
   // With all signs turned the balances of a card fit as well. So here each amount is looked at, and not only the word "Checked".
   await choose(cardPaper());
   await window.waitFor({ timeout: READING });
-  await press(window.getByText(`All ${CARD.length} lines`, { exact: true }));
+  await press(window.getByText(`All ${ON_CARD.length} lines`, { exact: true }));
   await window.locator('.finance-read li').first().waitFor();
   // Part by part: where the words of two parts meet, not every browser puts a space between them.
   const read = await window.locator('.finance-read li').evaluateAll(all => all.map(one => [...one.children].slice(1).map(part => part.textContent.trim()).join(' ')));
   assert.deepEqual(read.sort(),
-    CARD.map(({ description, amount }) => `${amount < 0 ? '+' : ''}$${(Math.abs(amount) / 100).toFixed(2)} ${description}`).sort(), `${name}: what a card paid for is money out, and its payment is money in`);
+    ON_CARD.map(({ description, amount }) => `${amount < 0 ? '+' : ''}$${(Math.abs(amount) / 100).toFixed(2)} ${description}`).sort(), `${name}: what a card paid for is money out, and its payment is money in`);
   await press(window.getByRole('button', { name: 'Cancel', exact: true }));
   await window.waitFor({ state: 'detached' });
 

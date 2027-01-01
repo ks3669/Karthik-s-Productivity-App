@@ -52,8 +52,8 @@ function painted(part) {
       found.bars.push(look(row.querySelector('i'), name, 'backgroundColor'));
     });
   }
-  // A slice says nothing itself. The biggest begins at the top, in the order of the list beside the ring.
-  found.slices = [...part.querySelectorAll('.finance-pie path')].map(slice => look(slice, '', 'fill'));
+  // The line around the chosen slice is drawn as well, and has no name.
+  for (const slice of part.querySelectorAll('.finance-pie path[aria-label]')) found.slices.push(look(slice, named(slice), 'fill'));
   return found;
 }
 
