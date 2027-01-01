@@ -48,13 +48,22 @@ const FEES: Readonly<Record<string, readonly [name: string, closer?: typeof PLAI
   'BANK WIRE FEE': ['wire fee'], 'BANK FOREIGN TRANSACTION FEE': ['foreign transaction fee']
 };
 const A_FEE = /\b(?:FEES?|CHARGE|SURCHARGE)\b/i;
+/**
+ * Some banks write the name of the account or of a payment after their fee, so the line has no key of a bank. Nobody else takes a
+ * fee for an overdraft. A monthly fee can also be one of a gym, so that line has to be under fees already.
+ */
+const OVERDRAFT = /^OVERDRAFT (?:ITEM )?(?:FEE|CHARGE)\b/i;
+const MONTHLY = /^MONTHLY (?:SERVICE |MAINTENANCE |ACCOUNT )?(?:FEE|CHARGE)\b/i;
+const isWithName = ({ category }: Transaction, words: string): boolean => MONTHLY.test(words) && category === 'Fees & Interest';
 const ONCE_A_YEAR = /\b(?:MEMBERSHIP|ANNUAL|YEARLY)\b/i;
 
 /** What kind of fee a line is, or nothing for every other line. */
-function feeOf({ description, amount }: Transaction): string | undefined {
+export function feeOf(row: Transaction): string | undefined {
+  const { description, amount } = row;
   if (amount >= 0 || !A_FEE.test(description) || ONCE_A_YEAR.test(description)) return undefined;
-  const [name, closer] = FEES[merchantKey(description)] ?? [];
   const words = bankWords({ description }).toUpperCase();
+  if (OVERDRAFT.test(words)) return 'overdraft fee';
+  const [name, closer] = FEES[isWithName(row, words) ? 'BANK FEE' : merchantKey(description)] ?? [];
   return closer?.find(([has]) => has.test(words))?.[1] ?? name;
 }
 

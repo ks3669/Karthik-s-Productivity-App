@@ -229,6 +229,8 @@ describe('a new charge that comes back', () => {
     const none = (rows: Transaction[]) => expect(fresh([...around(), ...rows])).toEqual([]);
     none(monthly('Zelle payment to Katherine Walker 1TE0XYZ', 1, [-120000, -120000, -120000], 'Housing'));
     none(monthly('MONTHLY SERVICE FEE', 28, [-1200, -1200], 'Fees & Interest'));
+    // Also when the bank writes the name of the account after its fee: that is one of the bank fees already.
+    none(monthly('Monthly Fee Business Adv Fundamentals', 9, [-1600, -1600], 'Fees & Interest'));
     none(monthly('ACME ROBOTICS PAYROLL', 15, [231450, 231450], 'Income'));
     none(monthly('Payment to Chase card ending in 7730', 18, [-40000, -40000, -40000], 'Transfer'));
     none(monthly('TWIN FOX STUDIO AUSTIN TX', 9, [-3800, -3800], 'Charity & Gifts'));
@@ -271,6 +273,14 @@ describe('the fees of the bank', () => {
     expect(findFees(service(-1200, -1200).map(row => ({ ...row, company: 'Chase' })))).toMatchObject({ total: 2400 });
   });
 
+  it('are found when the bank writes the name of the account or of a payment after them', () => {
+    const named = (words: string, category?: Category) => findFees(monthly(words, 30, [-1600, -1600], category));
+    expect(named('Monthly Fee Business Adv Fundamentals', 'Fees & Interest')).toMatchObject({ total: 3200, kinds: [{ name: 'monthly service fee', each: 1600 }] });
+    expect(named('OVERDRAFT FEE FOR A $20.00 ITEM')).toMatchObject({ total: 3200, kinds: [{ name: 'overdraft fee', times: 2 }] });
+    // A gym can take a monthly fee as well, and it is not under the fees of the bank.
+    expect(named('MONTHLY FEE PLANET FIT CLUB', 'Personal Care & Fitness')).toBeUndefined();
+    expect(named('PLANET FIT CLUB MONTHLY FEE', 'Fees & Interest')).toBeUndefined();
+  });
   it('are not said for one single month, and not for a few dollars', () => {
     expect(findFees(service(-1200))).toBeUndefined();
     expect(findFees([...service(-1200), line('2026-12-09', 'OVERDRAFT FEE', -3500)])).toBeUndefined();

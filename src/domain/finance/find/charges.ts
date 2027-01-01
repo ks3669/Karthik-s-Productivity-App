@@ -1,6 +1,7 @@
 import type { Cents, Day, Rhythm, Series, Transaction } from '../types';
 import { numberOf } from './days';
 import { keyOf, kindOfKey } from './merchant';
+import { feeOf } from './fees';
 import { STEPS } from './rhythm';
 import { countedAs } from './sums';
 
@@ -15,7 +16,7 @@ export interface Charge {
 /** Money that only moves between own accounts is no charge. What a card was paid with is many purchases and not one price. */
 export function isCharge(row: Transaction): boolean {
   const counted = countedAs(row);
-  return row.amount < 0 && counted.as === 'out' && counted.category !== 'Credit card' && kindOfKey(keyOf(row)) === 'company';
+  return row.amount < 0 && counted.as === 'out' && counted.category !== 'Credit card' && kindOfKey(keyOf(row)) === 'company' && !feeOf(row);
 }
 
 /**
