@@ -1,0 +1,95 @@
+/* In and out: two thin columns for every week or month. */
+@layer components {
+  .finance-steps {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    /* A finger that goes up or down still moves the page. */
+    touch-action: pan-y;
+  }
+  .finance-step {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    /* More room between two weeks than between the two columns of one. */
+    padding-inline: 3px;
+  }
+  .finance-step[data-here='true']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    width: min(100% - 2px, 72px);
+    border-radius: 4px;
+    background: var(--ink-band);
+  }
+  /* The column moves up into its place from below, and what is below cannot be seen. */
+  .finance-column {
+    position: relative;
+    flex: 0 1 clamp(11px, 12%, 16px);
+    min-width: 3px;
+    overflow: hidden;
+  }
+  .finance-column > i {
+    display: block;
+    height: 100%;
+    border-radius: 1.5px 1.5px 0 0;
+    background: var(--ink-in);
+    transition: transform 0.16s var(--soft);
+  }
+  .finance-column[data-side='out'] > i {
+    background: var(--ink-out);
+  }
+
+  /* The names of the two columns, which also switch them off. */
+  .finance-sides {
+    display: flex;
+    gap: 14px;
+  }
+  .finance-sides > button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--pal-text-muted);
+    font: inherit;
+    white-space: nowrap;
+  }
+  .finance-sides > button:hover {
+    color: var(--pal-text);
+  }
+  .finance-sides > button::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--side);
+    border-radius: 2px;
+    background: var(--side);
+  }
+  .finance-sides > button[data-side='in'] {
+    --side: var(--ink-in);
+  }
+  .finance-sides > button[data-side='out'] {
+    --side: var(--ink-out);
+  }
+  .finance-sides > button[aria-pressed='false']::before {
+    background: none;
+  }
+}
+
+@media (pointer: coarse) {
+  @layer components {
+    .finance-sides > button {
+      min-height: 40px;
+    }
+  }
+}
