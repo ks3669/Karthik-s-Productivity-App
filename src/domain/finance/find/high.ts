@@ -2,7 +2,7 @@ import type { Category, Cents, HighPayment, Transaction } from '../types';
 import { keyOf, kindOfKey } from './merchant';
 
 /**
- * The only kinds of spending where 'much more than usual' can be told from the lines alone. Rent, flights, taxes, loans
+ * The only kinds of spending where 'much more than usual' can be told from the lines alone. Rent, flights, taxes, fees to offices, loans
  * and schools are left out on purpose, because high and right is ordinary there. The same goes for doctors, vets,
  * furniture, gifts, and shops that sell a pen as well as a computer. A line without a category is left out too: it could be one of those.
  */

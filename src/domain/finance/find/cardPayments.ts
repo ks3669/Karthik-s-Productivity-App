@@ -15,17 +15,28 @@ const LATER = 7;
 const QUIET = 3;
 
 const PAID = String.raw`(?:E-?)?(?:PAY|PAYMENT|PMT|PYMT)|EPAYMENT|AUTOPAY|CRCARDPMT|CCPYMT|BILL ?PAY`;
-/** A word that only a credit card has. */
-const CARD = /\b(?:CREDIT|CR|CC) ?(?:CARD|CRD)\b|\bCRCARDPMT\b|\bCCPYMT\b|\bCARDMEMBER\b|\bCARD (?:SERV|SERVICES?|SRVC|SVCS?)\b|\b(?:CITI|CHASE|WELLS FARGO) CARDS?\b|\b(?:APPLE ?CARD|BARCLAYCARD)\b|\b(?:TO|PAYMENT) CRD \d|\b(?:VISA|MASTERCARD) (?:ONLINE )?(?:PAYMENT|PMT|PYMT)\b/;
+/** More ways in which a bank cuts these words short. On a card shops write some of them as well: 'AMAZON MKTPLACE PMTS'. */
+const PAYS = String.raw`(?<![A-Z])(?:${PAID}|PAYMNT|PYMNTS?|PAYMENTS|PMTS|PYMTS)\b`;
+/** Banks and shops that have a card of their own. Many other things are a card as well, so only these names count before the word. */
+const NAMES = String.raw`CITI|CHASE|WELLS FARGO|WF|US ?BANK|PNC|TD BANK|NFCU|NAVY FEDERAL|USAA|TRUIST|REGIONS|BOFA|BANK OF AMERICA|KEYBANK|FIFTH THIRD|HUNTINGTON|CITIZENS|PENFED|BILT|MISSION LANE|PETAL|ROBINHOOD|TARGET|MACYS?|KOHLS?|NORDSTROM|BEST BUY|COSTCO|WALMART|LOWES|GAP|SAMS CLUB`;
+/** What only a credit card has. */
+const CARD = new RegExp([
+  String.raw`\b(?:CREDIT|CR|CC) ?(?:CARD|CRD)\b`, String.raw`\bCRCARDPMT\b`, String.raw`\bCCPYMT\b`, String.raw`\bCARDMEMBER\b`, String.raw`\bCARD (?:SERV|SERVICES?|SRVC|SVCS?)\b`,
+  String.raw`\b(?:CITI|CHASE|WELLS FARGO) CARDS?\b`, String.raw`\b(?:APPLE ?CARD|BARCLAYCARD|CITICARDS?)\b`, String.raw`\b(?:${NAMES}) ?CARDS?\b.*${PAYS}`, String.raw`(?<![A-Z])STORE ?CRD(?![A-Z])`,
+  String.raw`\b(?:TO|PAYMENT) CRD \d`, String.raw`\bTRANSFER\b.* TO .*\bCARD X{2,}\d{4}\b`, String.raw`\bBANK\b.*\bCC ${PAYS}`,
+  String.raw`\b(?:VISA|MASTERCARD) (?:DES:)?(?:ONLINE )?(?:PAYMENT|PMT|PYMT)\b`
+].join('|'));
+/** Banks that do little else than cards, so the word can also stand before the name: 'AUTHORIZED PMT COMENITY BANK'. */
+const ONLY_CARDS = String.raw`\b(?:BREAD FINANCIAL|COMENITY(?! DIRECT)|SYNCB|SYF|CBNA|DSNB|CREDIT ONE|FIRST PREMIER|PREMIER BANKCARD)\b`;
 /** Companies to which nearly everybody pays a card. Other banks lend money for houses as well, so their name alone says nothing. */
-const ISSUER = new RegExp(String.raw`\b(?:AMEX|AMERICAN EXPRESS|DISCOVER|CAPITAL ONE|CITI(?! BIKE)|SYNCHRONY|SYNCB|COMENITY|CREDIT ONE|GSBANK)\b.*(?<![A-Z])(?:${PAID})\b`);
+const ISSUER = new RegExp(String.raw`\b(?:AMEX|AMERICAN EXPRESS|DISCOVER|CAPITAL ONE|CITI(?! BIKE)|SYNCHRONY|GSBANK)\b.*${PAYS}|\bNAVY FEDERAL\b.*\bEPAY\b|${ONLY_CARDS}.*${PAYS}|${PAYS}.*${ONLY_CARDS}`);
 /** With one of these it is another thing that a bank takes money for. */
-const NO_CARD = /\b(?:LOANS?|MORTGAGE|MTG|CARPAY|HELOC|STUDENT|LEASE|SAVINGS?|SAV|INVEST\w*|BROKERAGE|DEPOSIT|ATM|FEE|INTEREST|ZELLE|PURCHASE|DEBIT CARD|GIFT CARD|AUTO(?! ?(?:PAY|PAYMENT|PMT|PYMT)\b))\b/;
+const NO_CARD = /\b(?:LOANS?|MORTGAGE|MTG|CARPAY|HELOC|STUDENT|LEASE|INSURANCE|PREPAID|CASH ADVANCE|FTB|NYS DTF|IRS|TAX|SAVINGS?|SAV|INVEST\w*|BROKERAGE|DEPOSIT|ATM|FEE|INTEREST|ZELLE|PURCHASE|DEBIT CARD|GIFT CARD|AUTO(?! ?(?:PAY|PAYMENT|PMT|PYMT)\b))\b/;
 /** Only this, and nobody knows to whom. */
 const ONLY_PAYMENT = /^\s*(?:ACH |ELECTRONIC |AUTOMATIC )?(?:E-?)?PAYMENT[\s\d#*-]*$/;
 const ARRIVED = new RegExp(String.raw`\bTHANK ?YOU\b|\bDIRECTPAY\b|(?<![A-Z])(?:${PAID})\b(?!.*\bREVERS)`);
 /** Most lines are from shops. Without one of these there is nothing to find, and working out a key would take its time for nothing. */
-const MAYBE = /PAY|PMT|PYMT|CARD|CRD|THANK/;
+const MAYBE = /PAY|PMT|PYM|CARD|CRD|THANK/;
 /** Lines that the bank writes about other things, and money sent to people. A check can pay anybody, so it can pay a card. */
 const ELSE = /^BANK (?!CARD PAYMENT|OWN TRANSFER)|^NOBODY (?:WIRE|ZELLE|VENMO|PAYPAL|CASH APP|APPLE CASH|GOOGLE PAY|WALLET)/;
 
