@@ -30,6 +30,13 @@ export interface PaperRow {
 
 type Placed = Piece & { from: number };
 
+/** More than any statement has: each of 200 pages full of small print. A file that was made to hold more would hold up the page. */
+export const MOST_LETTERS = 1_000_000;
+/** No row on paper is as long as this. */
+const LONGEST_ROW = 3_000;
+
+export const lettersOf = ({ pieces }: Page): number => pieces.reduce((sum, { text }) => sum + text.length, 0);
+
 /** Dots that lead the eye from a name to its amount. */
 const DOTS = /\.{3,}|\u2026+|(?<=^|\s)\.(?=\s|$)/g;
 
@@ -48,9 +55,13 @@ function wordsOf({ text, x, right, y, height }: Piece, from: number): Placed[] {
 function inOrder(words: readonly Placed[]): Piece[] {
   const row: Placed[] = [];
   const once: Placed[] = [];
+  /** Where each word was taken last. All others of the same letters are further to the left, so only this one can be near. */
+  const last = new Map<string, number>();
   for (const word of [...words].sort((a, b) => a.x - b.x)) {
     // both copies can be cut into pieces, so they are compared before the pieces are put together
-    if (!once.some(({ text, x }) => text === word.text && Math.abs(x - word.x) < word.height * 0.15)) once.push(word);
+    if (word.x - (last.get(word.text) ?? -Infinity) < word.height * 0.15) continue;
+    last.set(word.text, word.x);
+    once.push(word);
   }
   for (const word of once) {
     const before = row.at(-1);
@@ -77,7 +88,7 @@ function rowsOnPage({ width, height, pieces }: Page, page: number): PaperRow[] {
   return groups.map((group) => {
     const row = inOrder(group);
     return {
-      page, y: group[0]?.y ?? 0, height: Math.max(...row.map((word) => word.height)), words: row,
+      page, y: group[0]?.y ?? 0, height: row.reduce((most, word) => Math.max(most, word.height), 0), words: row,
       text: row.map(({ text }) => text).join(' '), isRepeated: false
     };
   });
@@ -90,11 +101,16 @@ function rowsOnPage({ width, height, pieces }: Page, page: number): PaperRow[] {
 const placeOf = ({ text, y }: PaperRow) =>
   `${Math.round(y / 3)}|${text.replace(/^\d{1,2}[/-]\d/.test(text) ? /(?<=\bpage )\d+/gi : /\d+/g, '0').toLowerCase()}`;
 
-/** All rows of all pages, from the top of the first to the end of the last. */
-export function rowsOf(pages: readonly Page[]): PaperRow[] {
+/** All rows of all pages, from the top of the first to the end of the last. Nothing when it is more than a statement holds. */
+export function rowsOf(pages: readonly Page[]): PaperRow[] | undefined {
+  if (pages.reduce((sum, page) => sum + lettersOf(page), 0) > MOST_LETTERS) return undefined;
   const rows = pages.flatMap((page, at) => rowsOnPage(page, at + 1));
+  if (rows.some(({ text }) => text.length > LONGEST_ROW)) return undefined;
   const seen = new Map<string, Set<number>>();
-  for (const row of rows) seen.set(placeOf(row), (seen.get(placeOf(row)) ?? new Set<number>()).add(row.page));
+  for (const row of rows) {
+    const place = placeOf(row);
+    seen.set(place, (seen.get(place) ?? new Set<number>()).add(row.page));
+  }
   const isAtEdge = ({ page, y }: PaperRow) => {
     const { height } = pages[page - 1] ?? { height: 0 };
     return y < height * 0.25 || y > height * 0.85;

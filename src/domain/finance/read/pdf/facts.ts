@@ -2,6 +2,7 @@ import type { AccountKind, Cents, FileAccount } from '../../types';
 import { lastDigitsOf } from '../lines';
 import { amountsIn, type Amount } from './amounts';
 import { above } from './columns';
+import { kindOf, type Kind } from './kind';
 import { cellsOf, type PaperRow } from './rows';
 
 /** A balance that the paper names, and the row it stands in. */
@@ -72,18 +73,9 @@ export function balancesOf(rows: readonly PaperRow[], isCard: boolean): { starts
   return { starts: all(START), ends: all(END) };
 }
 
-/** Words that only the paper of a card has, and those of an account. */
-const CARD = [/\bminimum payment\b/i, /\bcredit (?:limit|line)\b/i, /\bpayment due\b/i, /\bcash advances?\b/i, /\bbalance transfers?\b/i, /\bannual percentage rate\b/i,
-  /\bpayments? (?:and|&) (?:other )?credits\b/i, /\bcredit card (?:statement|account)\b/i, /\bavailable credit\b/i, /\bpurchases\b/i];
-const ACCOUNT = [/\bdeposits?\b/i, /\bwithdrawals?\b/i, /\bchecking\b/i, /\bsavings\b/i, /\boverdraft\b/i, /\b(?:ending|closing) (?:daily )?balance\b/i,
-  /\b(?:beginning|opening) balance\b/i, /\bchecks (?:paid|cleared)\b/i, /\bdirect deposits?\b/i, /\badditions\b|\bsubtractions\b/i, /\bmember fdic\b/i];
-
-/** What kind of account the paper is about. Nothing when it has about as much of one as of the other. */
-function kindOf(text: string): AccountKind | undefined {
-  const [card, account] = [CARD, ACCOUNT].map((words) => words.filter((word) => word.test(text)).length) as [number, number];
-  if (Math.abs(card - account) < (card && account ? 2 : 1)) return undefined;
-  if (card > account) return 'card';
-  const [checking, savings] = [/\bchecking\b/gi, /\bsavings\b/gi].map((word) => text.match(word)?.length ?? 0) as [number, number];
+/** What an account is called, when it is one. */
+function calledIn(text: string): AccountKind {
+  const [checking, savings] = [/\bchecking\b/gi, /\bsavings\b(?! bank)/gi].map((word) => text.match(word)?.length ?? 0) as [number, number];
   return savings > checking ? 'savings' : checking ? 'checking' : 'other';
 }
 
@@ -98,26 +90,31 @@ const BANKS: ReadonlyArray<[string, RegExp]> = [
 
 const NUMBER = /\b(?:account|acct|card)\b(?:\s+(?:number|no\.?|num|#))?(?:\s+ending)?(?:\s+in)?\s*[:#]?\s*((?:[\dx*\u2022.-]+\s?){1,6})/gi;
 
-/** The last digits of every account number that the paper names. */
+/** What is said about an account that only helps this one out, and about its debit card. */
+const HELPER = /\b(?:overdraft|protection|linked|transfers?|debit card)\b/i;
+
+/** The last digits of every account number that these rows name. */
 const numbersIn = (rows: readonly PaperRow[]) => new Set(rows.flatMap(({ text }) =>
   [...text.matchAll(NUMBER)].flatMap(({ 0: all, 1: number = '' }) =>
     (/number|no\b|num|#|ending|:/i.test(all) && /\d{4}[\s.-]*$/.test(number) && !/\d[.]\d{2}\s*$/.test(number) ? lastDigitsOf(number) ?? [] : []))));
 
-export interface Facts {
+export interface Facts extends Kind {
+  /** Without its kind, because that one decides too much to be guessed. */
   account: FileAccount;
-  /** How many account numbers it names. */
+  /** What it is called when it is an account. */
+  called: AccountKind;
+  /** How many account numbers it names, without those of accounts that only help this one out. */
   numbers: number;
 }
 
 /** What the paper says about its account. `rows` are the ones that hold no payments: those name other banks. */
 export function factsOf(rows: readonly PaperRow[]): Facts {
-  const kind = kindOf(rows.map(({ text }) => text).join('\n'));
   const head = rows.filter(({ page }) => page === 1).map(({ text }) => text).join('\n');
   const banks = BANKS.filter(([, words]) => words.test(head)).map(([bank]) => bank);
   const numbers = numbersIn(rows);
   const [lastDigits] = numbers.size === 1 ? numbers : [];
   return {
-    account: { ...(banks.length === 1 ? { bank: banks[0] } : {}), ...(kind ? { kind } : {}), ...(lastDigits ? { lastDigits } : {}) },
-    numbers: numbers.size
+    account: { ...(banks.length === 1 ? { bank: banks[0] } : {}), ...(lastDigits ? { lastDigits } : {}) },
+    ...kindOf(rows), called: calledIn(rows.map(({ text: words }) => words).join('\n')), numbers: numbersIn(rows.filter(({ text }) => !HELPER.test(text))).size
   };
 }

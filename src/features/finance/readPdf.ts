@@ -1,5 +1,5 @@
 import type { FileProblem } from '../../domain/finance/types';
-import type { Page, Piece } from '../../domain/finance/read';
+import { lettersOf, MOST_LETTERS, type Page, type Piece } from '../../domain/finance/read';
 
 /** No statement has more pages, and each one takes its time. */
 const MOST_PAGES = 200;
@@ -45,6 +45,7 @@ export async function readPdf(bytes: Uint8Array): Promise<Page[] | FileProblem> 
     const paper = await task.promise;
     if (paper.numPages > MOST_PAGES) return { problem: `This PDF has more than ${MOST_PAGES} pages. Download a shorter time from your bank and try again.` };
     const pages: Page[] = [];
+    let letters = 0;
     for (let number = 1; number <= paper.numPages; number += 1) {
       const page = await paper.getPage(number);
       const { width, height, transform } = page.getViewport({ scale: 1 });
@@ -56,8 +57,12 @@ export async function readPdf(bytes: Uint8Array): Promise<Page[] | FileProblem> 
         // what is printed along the edge of the paper belongs to no row
         return a > 0 && Math.abs(b) < a * 0.1 ? [{ text: item.str, x, right: x + item.width, y, height: Math.abs(d) }] : [];
       });
-      pages.push({ width, height, pieces });
+      const read = { width, height, pieces };
+      pages.push(read);
       page.cleanup();
+      // the rest is not needed any more: this is no statement, and whoever reads the pages says so
+      letters += lettersOf(read);
+      if (letters > MOST_LETTERS) break;
     }
     return pages;
   } catch (error) {
